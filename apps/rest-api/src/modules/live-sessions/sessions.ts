@@ -7,10 +7,10 @@ import {
   endLiveSessionForUser,
   renewLiveSessionForUser,
 } from "@repo/supabase/queries/ingest/live-sessions";
-import { getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { env } from "@/env";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { ipAddress } from "@/lib/node-schemas";
+import { accountHasLiveAccess, LIVE_ACCESS_PRODUCT } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
 import { sessionLatencyMs } from "@/modules/live-sessions/latency";
 import type { LiveIngestEndpoint } from "@/schemas/env";
@@ -93,7 +93,7 @@ export interface LiveSessionExpiry {
  * expires_at as ISO 8601 UTC and the whole seconds until then (rounded
  * down, so a phone never waits past it; 0 once it has passed).
  */
-function sessionExpiry(expiresAt: string, now: number): LiveSessionExpiry {
+export function sessionExpiry(expiresAt: string, now: number): LiveSessionExpiry {
   const at = new Date(expiresAt);
   return { expires_at: at.toISOString(), expires_in: Math.max(0, Math.floor((at.getTime() - now) / 1000)) };
 }
@@ -128,7 +128,7 @@ export async function createLiveSession({ userId, streamKey, ip }: CreateLiveSes
   ]);
   if (invalidWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: invalidWait };
 
-  const owner = await getStreamKeyOwner(supabase, streamKey, "cloud_obs");
+  const owner = await getStreamKeyOwner(supabase, streamKey, LIVE_ACCESS_PRODUCT);
   if (!owner || owner.user_id !== userId) return { ok: false, reason: "invalid_key" };
   invalidKeys.refund([userKey, ipKey]);
 
@@ -207,7 +207,7 @@ export async function renewLiveSession(userId: string, wireId: string): Promise<
 
   // The plan, as in the node lookup: losing it turns the keys off, but that
   // sweep runs later than the plan ends.
-  if (!(await getUserActiveSubscriptionId(supabase, userId, "cloud_obs"))) return { ok: false, reason: "not_found" };
+  if (!(await accountHasLiveAccess(userId))) return { ok: false, reason: "not_found" };
 
   const { data, error } = await renewLiveSessionForUser(supabase, wireId, userId, env.LIVE_SESSION_LIFETIME_S);
   if (error) {

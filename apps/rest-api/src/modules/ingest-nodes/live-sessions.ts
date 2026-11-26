@@ -3,10 +3,8 @@ import { supabase } from "@repo/supabase";
 import { decryptToken } from "@repo/supabase/crypto";
 import { getOutputKeysForKey } from "@repo/supabase/queries/ingest/ingest";
 import { getLiveSessionByWireId, type LiveSessionLookup } from "@repo/supabase/queries/ingest/live-sessions";
-import { getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
-import { TtlCache } from "@repo/ttl-cache";
-import { AttemptLimiter } from "@/lib/attempt-limiter";
-import { TokenBucketLimiter } from "@/lib/token-bucket";
+import { NodeLookupLimits } from "@/modules/ingest-nodes/lookup-limits";
+import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 import { sessionLatencyMs } from "@/modules/live-sessions/latency";
 
 // An ingest node looks up a StreamWizard Live session by the wire id in the
@@ -17,36 +15,18 @@ import { sessionLatencyMs } from "@/modules/live-sessions/latency";
 // can't tell one from another.
 
 /**
- * Lookups that find nothing, per node, as an alarm for a node probing wire
- * ids (SWIRL-142 / SWIRL-180). 60 per 10-minute fixed window, from the first
- * miss, per rest-api replica. Only misses count: the database is read first,
- * and a miss is counted right after (no await in between, so parallel
- * requests can't slip past). Over the limit a miss gets 429 instead of 404,
- * is not counted and doesn't extend the window, and the first refusal in a
- * window is reported once.
- *
- * A session the node may serve is always served, whatever the miss count:
- * wire ids are 64 random bits, so answering valid ids while a node is over
- * its limit gives a prober nothing, and refusing them would let junk
- * lookups take a node offline for every phone.
+ * The phone sessions' own lookup limits per node (lookup-limits.ts): 60
+ * misses per 10 minutes, 30 requests a second with bursts of 100. A session
+ * the node may serve is always served, whatever the miss count.
  */
-const MISS_LIMIT = 60;
-const misses = new AttemptLimiter({ windowMs: 10 * 60 * 1000 });
-/** Node key -> end of the miss window already reported, so each window reports once. */
-const reportedWindows = new TtlCache<number>({ ttlMs: 10 * 60 * 1000 });
-
-/**
- * Load limit, per node, on every lookup (valid ones too), checked before the
- * database read: 30 a second, bursts of 100, per rest-api replica. A
- * refused request is not a miss.
- */
-const requests = new TokenBucketLimiter({ ratePerSecond: 30, burst: 100 });
+const limits = new NodeLookupLimits({
+  reportMessage: "ingest node over its live session miss limit",
+  reportTag: "live-sessions.miss-limit",
+});
 
 /** Tests only. */
 export function resetLiveSessionLookupLimits(): void {
-  misses.clear();
-  reportedWindows.clear();
-  requests.clear();
+  limits.clear();
 }
 
 export interface LiveSessionForNode {
@@ -83,27 +63,8 @@ async function findServableSession(wireId: string, now: () => number): Promise<L
   }
   // The plan is checked again here: losing it turns the keys off, but that
   // sweep runs later than the plan ends.
-  if (!(await getUserActiveSubscriptionId(supabase, row.user_id, "cloud_obs"))) return null;
+  if (!(await accountHasLiveAccess(row.user_id))) return null;
   return row;
-}
-
-/**
- * Counts a miss, or refuses it over the limit. Synchronous: the caller
- * decides "miss" and calls this with no await in between.
- */
-function countMiss(nodeId: string, nodeKey: string): LookupLiveSessionResult {
-  const wait = misses.take([{ key: nodeKey, limit: MISS_LIMIT }]);
-  if (wait === null) return { ok: false, reason: "not_found" };
-
-  const windowEnd = misses.windowEndsAt(nodeKey);
-  if (windowEnd !== null && reportedWindows.get(nodeKey) !== windowEnd) {
-    reportedWindows.set(nodeKey, windowEnd, { expiresAt: windowEnd });
-    // The node id only: never the looked-up wire id, a secret or a key.
-    reportError(new Error("ingest node over its live session miss limit"), "live-sessions.miss-limit", {
-      node_id: nodeId,
-    });
-  }
-  return { ok: false, reason: "too_many_misses", retryAfterSeconds: wait };
 }
 
 /**
@@ -115,12 +76,12 @@ export async function lookupLiveSession(
   wireId: string | null,
   now: () => number = Date.now,
 ): Promise<LookupLiveSessionResult> {
-  const nodeKey = `node:${nodeId}`;
-  const busyWait = requests.take(nodeKey);
+  const busyWait = limits.takeRequest(nodeId);
   if (busyWait !== null) return { ok: false, reason: "too_many_requests", retryAfterSeconds: busyWait };
 
   const row = wireId ? await findServableSession(wireId, now) : null;
-  if (!row) return countMiss(nodeId, nodeKey);
+  // Counted right after the read, with no await in between.
+  if (!row) return limits.countMiss(nodeId);
 
   const outputs = await getOutputKeysForKey(supabase, row.key_id);
   if (outputs.error) return { ok: false, reason: "failed" };
