@@ -75,6 +75,7 @@ const realSubscriptions = await import("@repo/supabase/queries/subscriptions/sub
 mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
   getUserActiveSubscriptionId: async (_c: unknown, user: string) => (planHolders.has(user) ? `sub-${user}` : null),
+  userHasActiveSubscription: async (_c: unknown, user: string) => planHolders.has(user),
 }));
 const realLive = await import("@repo/supabase/queries/ingest/live-sessions");
 mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({

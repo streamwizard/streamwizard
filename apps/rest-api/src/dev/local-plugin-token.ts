@@ -1,4 +1,4 @@
-import { chmodSync, writeFileSync } from "fs";
+import { closeSync, constants, fchmodSync, openSync, writeSync } from "fs";
 import { parseArgs } from "util";
 import { supabase } from "@repo/supabase";
 import { hashPluginToken, newPluginToken } from "@/modules/obs-plugin/token";
@@ -28,8 +28,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Why this env is not the local Supabase, or null when it is. */
 export function notLocalReason(env: Record<string, string | undefined>): string | null {
-  const nodeEnv = env.NODE_ENV ?? "development";
-  if (nodeEnv !== "development") return `NODE_ENV is ${nodeEnv}, not development`;
+  if (env.NODE_ENV !== "development") return `NODE_ENV is ${env.NODE_ENV ?? "not set"}, not development`;
   const raw = env.SUPABASE_URL;
   if (!raw) return "SUPABASE_URL is not set";
   let url: URL;
@@ -71,8 +70,14 @@ async function create(user: string, name: string, out: string | undefined): Prom
   if (error) die(`could not make the instance (${error.code})`);
   log(`instance ${data.id} ("${name}", home) for ${owner.name}`);
   if (out) {
-    writeFileSync(out, `${token}\n`, { mode: 0o600 });
-    chmodSync(out, 0o600);
+    // 0600 from the start, and never through a symbolic link.
+    const fd = openSync(out, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600);
+    try {
+      fchmodSync(fd, 0o600);
+      writeSync(fd, `${token}\n`);
+    } finally {
+      closeSync(fd);
+    }
     log(`token written to ${out} (0600); it is shown nowhere else`);
   } else {
     log("token on stdout, once; it is stored nowhere");

@@ -39,6 +39,8 @@ type Row = {
 let rows: Map<string, Row>;
 let keyActive: boolean;
 let planActive: boolean;
+/** While true the plan read fails, as when the database can't be reached. */
+let planReadFails = false;
 let lookups: number;
 /** While set, every session read waits for it: lets a test hold parallel requests at the read. */
 let readGate: Promise<void> | null = null;
@@ -75,6 +77,10 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
   getUserActiveSubscriptionId: async (_c: unknown, user: string, product: string) =>
     planActive && user === USER && product === "cloud_obs" ? "sub-1" : null,
+  userHasActiveSubscription: async (_c: unknown, user: string, product: string) => {
+    if (planReadFails) throw new Error("connection refused");
+    return planActive && user === USER && product === "cloud_obs";
+  },
 }));
 const realLive = await import("@repo/supabase/queries/ingest/live-sessions");
 mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
@@ -209,6 +215,17 @@ describe("GET /live-sessions/:session_id", () => {
   it("404 when the owner lost the Cloud OBS plan", async () => {
     planActive = false;
     await expectNotFound(await lookup(WIRE_ID));
+  });
+
+  it("a failed plan read is a 500, not a 404, and not a miss", async () => {
+    planReadFails = true;
+    try {
+      for (let i = 0; i < 5; i++) expect((await lookup(WIRE_ID)).status).toBe(500);
+    } finally {
+      planReadFails = false;
+    }
+    // None of them counted: 60 real misses still fit in the window.
+    expect((await missN(60)).every((s) => s === 404)).toBe(true);
   });
 
   it("500 without the secret when it can't be decrypted", async () => {

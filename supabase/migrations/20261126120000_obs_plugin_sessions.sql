@@ -16,10 +16,25 @@
 --
 -- A session stops being returned once it expires, is ended by the plugin, or
 -- is revoked: by a newer session of the same instance, or by the instance
--- being revoked or getting another token (trigger below).
+-- being revoked or getting another token or owner (trigger below).
 --
 -- Service-role only: RLS on, no policies, nothing granted to anon or
 -- authenticated. The tables hold token hashes and session secrets.
+
+-- Lets a cloud plugin instance reference its OBS instance together with the
+-- owner (the foreign key below). "id" alone is already unique, so this adds
+-- no rule to obs_instances.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'obs_instances_id_user_id_key' AND conrelid = 'public.obs_instances'::regclass
+    ) THEN
+        ALTER TABLE "public"."obs_instances"
+            ADD CONSTRAINT "obs_instances_id_user_id_key" UNIQUE ("id", "user_id");
+    END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS "public"."obs_plugin_instances" (
     "id" uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -28,7 +43,9 @@ CREATE TABLE IF NOT EXISTS "public"."obs_plugin_instances" (
     -- Home: the computer's name, from the plugin. Cloud: fixed.
     "name" text NOT NULL,
     -- Cloud only: the cloud OBS instance this token belongs to. Deleting the
-    -- instance deletes this row and, through it, the sessions.
+    -- instance deletes this row and, through it, the sessions. The foreign
+    -- key includes user_id: a cloud row can only have its OBS instance's
+    -- owner, because a session gets that owner's output keys.
     "obs_instance_id" uuid,
     -- SHA-256 of the plugin token, 64 lowercase hex characters.
     "token_hash" text NOT NULL,
@@ -53,8 +70,8 @@ CREATE TABLE IF NOT EXISTS "public"."obs_plugin_instances" (
     CONSTRAINT "obs_plugin_instances_os_check" CHECK ("os" IS NULL OR char_length("os") <= 64),
     CONSTRAINT "obs_plugin_instances_user_id_fkey" FOREIGN KEY ("user_id")
         REFERENCES "auth"."users"("id") ON DELETE CASCADE,
-    CONSTRAINT "obs_plugin_instances_obs_instance_id_fkey" FOREIGN KEY ("obs_instance_id")
-        REFERENCES "public"."obs_instances"("id") ON DELETE CASCADE
+    CONSTRAINT "obs_plugin_instances_obs_instance_owner_fkey" FOREIGN KEY ("obs_instance_id", "user_id")
+        REFERENCES "public"."obs_instances"("id", "user_id") ON UPDATE CASCADE ON DELETE CASCADE
 );
 
 ALTER TABLE "public"."obs_plugin_instances" OWNER TO "postgres";
@@ -269,11 +286,11 @@ $$;
 REVOKE ALL ON FUNCTION "public"."revoke_obs_plugin_instance"(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION "public"."revoke_obs_plugin_instance"(uuid, uuid) TO "service_role";
 
--- A revoked instance, or one that got another token, revokes its open
--- sessions: a session is tied to the token that opened it. Fires for any
--- writer, so a plain UPDATE of the row can't leave a session open. Security
--- invoker: only the service role and postgres write this table, and both may
--- write plugin_sessions.
+-- A revoked instance, one that got another token or one that got another
+-- owner revokes its open sessions: a session is tied to the token that
+-- opened it and carries its owner. Fires for any writer, so a plain UPDATE
+-- of the row can't leave a session open. Security invoker: only the service
+-- role and postgres write this table, and both may write plugin_sessions.
 CREATE OR REPLACE FUNCTION "public"."revoke_plugin_sessions_for_instance"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -294,22 +311,67 @@ REVOKE ALL ON FUNCTION "public"."revoke_plugin_sessions_for_instance"() FROM PUB
 
 DROP TRIGGER IF EXISTS "obs_plugin_instances_revoke_plugin_sessions" ON "public"."obs_plugin_instances";
 CREATE TRIGGER "obs_plugin_instances_revoke_plugin_sessions"
-    AFTER UPDATE OF "revoked_at", "token_hash" ON "public"."obs_plugin_instances"
+    AFTER UPDATE OF "revoked_at", "token_hash", "user_id" ON "public"."obs_plugin_instances"
     FOR EACH ROW
     WHEN ((NEW."revoked_at" IS NOT NULL AND OLD."revoked_at" IS NULL)
-          OR NEW."token_hash" IS DISTINCT FROM OLD."token_hash")
+          OR NEW."token_hash" IS DISTINCT FROM OLD."token_hash"
+          OR NEW."user_id" IS DISTINCT FROM OLD."user_id")
     EXECUTE FUNCTION "public"."revoke_plugin_sessions_for_instance"();
 
--- Sessions that ended, were revoked or expired more than 7 days ago are
--- deleted daily. Nothing reads them after that; the 7 days are for looking
--- into a problem.
+-- Revoked is for good: revoked_at never goes back to NULL and never moves.
+-- rest-api remembers a revoked token as dead for a few seconds and the
+-- website shows when an instance was revoked; both rely on this. A cloud
+-- OBS that needs a token again after its instance was revoked gets a new
+-- row: delete the revoked one (its sessions go with it) and insert, in one
+-- transaction.
+CREATE OR REPLACE FUNCTION "public"."keep_obs_plugin_instance_revoked"()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+BEGIN
+    RAISE EXCEPTION 'a revoked plugin instance stays revoked' USING ERRCODE = '23514';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION "public"."keep_obs_plugin_instance_revoked"() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS "obs_plugin_instances_keep_revoked" ON "public"."obs_plugin_instances";
+CREATE TRIGGER "obs_plugin_instances_keep_revoked"
+    BEFORE UPDATE OF "revoked_at" ON "public"."obs_plugin_instances"
+    FOR EACH ROW
+    WHEN (OLD."revoked_at" IS NOT NULL AND NEW."revoked_at" IS DISTINCT FROM OLD."revoked_at")
+    EXECUTE FUNCTION "public"."keep_obs_plugin_instance_revoked"();
+
+-- Deletes sessions that ended, were revoked or expired more than 7 days
+-- ago, and returns how many. Nothing reads them after that; the 7 days are
+-- for looking into a problem. Run daily by pg_cron (as postgres).
+CREATE OR REPLACE FUNCTION "public"."purge_old_plugin_sessions"()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_deleted integer;
+BEGIN
+    DELETE FROM public.plugin_sessions s
+    WHERE s.expires_at < now() - interval '7 days'
+       OR s.ended_at < now() - interval '7 days'
+       OR s.revoked_at < now() - interval '7 days';
+    GET DIAGNOSTICS v_deleted = ROW_COUNT;
+    RETURN v_deleted;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION "public"."purge_old_plugin_sessions"() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION "public"."purge_old_plugin_sessions"() TO "service_role";
+
 CREATE EXTENSION IF NOT EXISTS "pg_cron" WITH SCHEMA "extensions";
 
 SELECT cron.schedule(
     'purge-plugin-sessions',
     '23 3 * * *',
-    $$ DELETE FROM public.plugin_sessions
-       WHERE expires_at < now() - interval '7 days'
-          OR ended_at < now() - interval '7 days'
-          OR revoked_at < now() - interval '7 days' $$
+    $$ SELECT public.purge_old_plugin_sessions() $$
 );

@@ -54,6 +54,7 @@ obsPluginRoutes.post("/sessions", async (c) => {
 obsPluginRoutes.post("/sessions/:session_id/renew", async (c) => {
   const result = await renewPluginSession({
     authorization: c.req.header("Authorization"),
+    ip: clientIp(c),
     wireId: parseWireId(c.req.param("session_id")),
   });
   if (result.ok) return c.json(result.session);
@@ -72,9 +73,16 @@ obsPluginRoutes.post("/sessions/:session_id/renew", async (c) => {
 obsPluginRoutes.post("/sessions/:session_id/end", async (c) => {
   const result = await endPluginSession({
     authorization: c.req.header("Authorization"),
+    ip: clientIp(c),
     wireId: parseWireId(c.req.param("session_id")),
   });
   if (result.ok) return c.body(null, 204);
-  if (result.reason === "invalid_token") return c.json(INVALID_TOKEN, 401);
-  return c.json(SESSION_NOT_FOUND, 404);
+  switch (result.reason) {
+    case "rate_limited":
+      return tooManyAttempts(c, result.retryAfterSeconds);
+    case "invalid_token":
+      return c.json(INVALID_TOKEN, 401);
+    case "not_found":
+      return c.json(SESSION_NOT_FOUND, 404);
+  }
 });

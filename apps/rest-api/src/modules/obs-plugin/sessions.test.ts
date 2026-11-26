@@ -63,6 +63,8 @@ let names: Map<string, string>;
 let tokens: Map<string, string>;
 let instanceLookups: number;
 let instanceLookupFails: boolean;
+/** While true the plan read fails, as when the database can't be reached. */
+let planReadFails: boolean;
 let createError: string | null;
 let takenWireIds: number;
 let createLifetimes: number[];
@@ -117,6 +119,10 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
   getUserActiveSubscriptionId: async (_c: unknown, user: string, product: string) =>
     product === "cloud_obs" && planHolders.has(user) ? `sub-${user}` : null,
+  userHasActiveSubscription: async (_c: unknown, user: string, product: string) => {
+    if (planReadFails) throw new Error("connection refused");
+    return product === "cloud_obs" && planHolders.has(user);
+  },
 }));
 const realUsers = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
@@ -252,6 +258,7 @@ beforeEach(async () => {
   ];
   instanceLookups = 0;
   instanceLookupFails = false;
+  planReadFails = false;
   createError = null;
   takenWireIds = 0;
   createLifetimes = [];
@@ -282,8 +289,10 @@ const post = (path: string, auth: string | null, ip = nextIp()) =>
     headers: { "cf-connecting-ip": ip, ...(auth !== null ? { Authorization: auth } : {}) },
   });
 const create = (instanceId = INSTANCE_A, ip?: string) => post("/sessions", `Bearer ${tokenOf(instanceId)}`, ip);
-const renew = (sessionId: string, instanceId = INSTANCE_A) => post(`/sessions/${sessionId}/renew`, `Bearer ${tokenOf(instanceId)}`);
-const end = (sessionId: string, instanceId = INSTANCE_A) => post(`/sessions/${sessionId}/end`, `Bearer ${tokenOf(instanceId)}`);
+const renew = (sessionId: string, instanceId = INSTANCE_A, ip?: string) =>
+  post(`/sessions/${sessionId}/renew`, `Bearer ${tokenOf(instanceId)}`, ip);
+const end = (sessionId: string, instanceId = INSTANCE_A, ip?: string) =>
+  post(`/sessions/${sessionId}/end`, `Bearer ${tokenOf(instanceId)}`, ip);
 const lookup = (sessionId: string, nodeKey = NODE_A_KEY) =>
   app.request(`/api/ingest-nodes/plugin-sessions/${sessionId}`, { headers: { Authorization: `Bearer ${nodeKey}` } });
 
@@ -495,6 +504,22 @@ describe("POST /api/obs-plugin/sessions", () => {
     await createOk();
   });
 
+  it("a failed plan read is a 500 on create, renew and the node lookup: never 'no access', never a miss", async () => {
+    const created = await createOk();
+    planReadFails = true;
+    for (const res of [await create(INSTANCE_A2), await renew(created.session_id)]) {
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: "Internal server error", requestId: null });
+    }
+    for (let i = 0; i < 5; i++) expect((await lookup(created.session_id)).status).toBe(500);
+    planReadFails = false;
+    // The failed lookups were not counted as misses, and nothing was lost.
+    for (let i = 0; i < 60; i++) expect((await lookup(unknownId(i))).status).toBe(404);
+    expect((await lookup(created.session_id)).status).toBe(200);
+    expect((await renew(created.session_id)).status).toBe(200);
+    expect(sessions.size).toBe(1);
+  });
+
   it("retries a taken wire id", async () => {
     takenWireIds = 2;
     await createOk();
@@ -538,6 +563,29 @@ describe("limits", () => {
     expect(instanceLookups).toBe(120);
     // Another IP is not affected.
     await createOk();
+  });
+
+  it("120 renews and ends a minute per IP, counted before the token is read, apart from the creates", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    const ip = "203.0.113.60";
+    const created = await createOk();
+    for (let i = 0; i < 60; i++) {
+      expect((await post(`/sessions/${created.session_id}/renew`, `Bearer ${newPluginToken()}`, ip)).status).toBe(401);
+      expect((await post(`/sessions/${created.session_id}/end`, `Bearer ${newPluginToken()}`, ip)).status).toBe(401);
+    }
+    const reads = instanceLookups;
+    for (const res of [await renew(created.session_id, INSTANCE_A, ip), await end(created.session_id, INSTANCE_A, ip)]) {
+      expect(res.status).toBe(429);
+      expect(res.headers.get("retry-after")).toBe("60");
+      expect(await res.json()).toEqual({ error: "Too many attempts. Try again later." });
+    }
+    expect(instanceLookups).toBe(reads);
+    expect(sessions.get(created.session_id)!.ended_at).toBeNull();
+    // Creates from that IP have their own count, and other IPs go on.
+    expect((await create(INSTANCE_A2, ip)).status).toBe(201);
+    expect((await renew(created.session_id)).status).toBe(200);
+    setSystemTime(new Date("2026-11-26T11:01:00.100Z"));
+    expect((await end(created.session_id, INSTANCE_A, ip)).status).toBe(204);
   });
 
   it("parallel creates can't slip past the instance limit", async () => {

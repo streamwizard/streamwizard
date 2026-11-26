@@ -3517,11 +3517,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "obs_plugin_instances_obs_instance_id_fkey"
-            columns: ["obs_instance_id"]
-            isOneToOne: true
+            foreignKeyName: "obs_plugin_instances_obs_instance_owner_fkey"
+            columns: ["obs_instance_id", "user_id"]
+            isOneToOne: false
             referencedRelation: "obs_instances"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "user_id"]
           },
         ]
       }
@@ -5136,6 +5136,7 @@ export type Database = {
         Args: { p_instance_id: string; p_user_id?: string }
         Returns: boolean
       }
+      purge_old_plugin_sessions: { Args: never; Returns: number }
       delete_user_data: {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string

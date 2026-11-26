@@ -8,7 +8,6 @@ const local = { NODE_ENV: "development", SUPABASE_URL: "http://127.0.0.1:54321",
 describe("local-plugin-token: local Supabase only", () => {
   it("accepts the local Supabase on localhost, 127.0.0.1 and ::1", () => {
     expect(notLocalReason(local)).toBeNull();
-    expect(notLocalReason({ ...local, NODE_ENV: undefined })).toBeNull();
     expect(notLocalReason({ ...local, SUPABASE_URL: "http://localhost:54321" })).toBeNull();
     expect(notLocalReason({ ...local, SUPABASE_URL: "http://[::1]:54321" })).toBeNull();
   });
@@ -33,7 +32,8 @@ describe("local-plugin-token: local Supabase only", () => {
     }
   });
 
-  it("refuses staging and production, and a missing service key", () => {
+  it("refuses staging and production, an unset NODE_ENV, and a missing service key", () => {
+    expect(notLocalReason({ ...local, NODE_ENV: undefined })).not.toBeNull();
     expect(notLocalReason({ ...local, NODE_ENV: "production" })).not.toBeNull();
     expect(notLocalReason({ ...local, NODE_ENV: "staging" })).not.toBeNull();
     expect(notLocalReason({ ...local, SUPABASE_SECRET_KEY: undefined })).not.toBeNull();

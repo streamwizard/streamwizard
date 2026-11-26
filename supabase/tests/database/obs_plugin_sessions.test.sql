@@ -1,10 +1,11 @@
 -- OBS plugin instances and sessions (20261126120000): service role only, one
--- open session per instance, renewal, and a revoked instance or a changed
--- token revokes the instance's open sessions.
+-- open session per instance, renewal, a revoked instance or a changed token
+-- or owner revokes the instance's open sessions, revoked stays revoked, a
+-- cloud instance has its OBS instance's owner, and the purge of old sessions.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(52);
+SELECT plan(68);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5e219000-0000-4000-8000-0000000000a1', 'swirl219-a@test.local', '{"provider":"email"}', '{}'),
@@ -12,7 +13,8 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
 INSERT INTO public.obs_nodes (id, name, max_instances) VALUES
   ('5e219000-0000-4000-8000-0000000000c1', 'swirl219-node', 4);
 INSERT INTO public.obs_instances (id, user_id, node_id, container_name, resolution, vram_allocated_mb, memory_mb, cpu_quota, shm_size) VALUES
-  ('5e219000-0000-4000-8000-0000000000c2', '5e219000-0000-4000-8000-0000000000a1', '5e219000-0000-4000-8000-0000000000c1', 'swirl219-a', '1080p', 512, 2048, 2, '1g');
+  ('5e219000-0000-4000-8000-0000000000c2', '5e219000-0000-4000-8000-0000000000a1', '5e219000-0000-4000-8000-0000000000c1', 'swirl219-a', '1080p', 512, 2048, 2, '1g'),
+  ('5e219000-0000-4000-8000-0000000000c3', '5e219000-0000-4000-8000-0000000000b1', '5e219000-0000-4000-8000-0000000000c1', 'swirl219-b', '1080p', 512, 2048, 2, '1g');
 -- d1: A's home OBS. d2: B's home OBS. d3: A's cloud OBS. d4: A's, revoked.
 INSERT INTO public.obs_plugin_instances (id, user_id, kind, name, obs_instance_id, token_hash, revoked_at) VALUES
   ('5e219000-0000-4000-8000-0000000000d1', '5e219000-0000-4000-8000-0000000000a1', 'home', 'PC of A', NULL, repeat('a', 64), NULL),
@@ -184,6 +186,38 @@ SELECT is_empty('SELECT pg_temp.open_wire_ids()', 'a new token revokes the insta
 SELECT results_eq($$SELECT pg_temp.open_session('5e219000-0000-4000-8000-0000000000d3', repeat('e', 64), '00000000000000c2')$$,
   ARRAY['00000000000000c2'], 'the new token opens a session');
 
+-- Revoked is for good -----------------------------------------------------------------
+SELECT throws_ok(
+  $$UPDATE public.obs_plugin_instances SET revoked_at = NULL WHERE id = '5e219000-0000-4000-8000-0000000000d1'$$,
+  '23514', NULL, 'a revoked instance cannot be un-revoked');
+SELECT throws_ok(
+  $$UPDATE public.obs_plugin_instances SET revoked_at = now() + interval '1 hour' WHERE id = '5e219000-0000-4000-8000-0000000000d1'$$,
+  '23514', NULL, 'the time an instance was revoked cannot be moved');
+SELECT lives_ok(
+  $$UPDATE public.obs_plugin_instances SET name = 'Old PC, renamed' WHERE id = '5e219000-0000-4000-8000-0000000000d1'$$,
+  'a revoked instance can still be renamed');
+SELECT is_empty($$SELECT pg_temp.open_session('5e219000-0000-4000-8000-0000000000d1', repeat('a', 64), '00000000000000a5')$$,
+  'and it still opens no session');
+
+-- A cloud instance has its OBS instance's owner -------------------------------------
+SELECT throws_ok(
+  $$UPDATE public.obs_plugin_instances SET user_id = '5e219000-0000-4000-8000-0000000000b1' WHERE id = '5e219000-0000-4000-8000-0000000000d3'$$,
+  '23503', NULL, 'a cloud instance cannot get another owner than its OBS instance');
+RESET ROLE;
+-- When the OBS instance changes hands, the plugin instance follows and its
+-- open session, which carries the old owner, is revoked.
+UPDATE public.obs_instances SET user_id = '5e219000-0000-4000-8000-0000000000b1' WHERE id = '5e219000-0000-4000-8000-0000000000c2';
+SELECT is(
+  (SELECT user_id FROM public.obs_plugin_instances WHERE id = '5e219000-0000-4000-8000-0000000000d3'),
+  '5e219000-0000-4000-8000-0000000000b1'::uuid, 'the plugin instance follows its OBS instance''s owner');
+SELECT is_empty('SELECT pg_temp.open_wire_ids()', 'a new owner revokes the instance''s open session');
+SET LOCAL ROLE service_role;
+SELECT results_eq($$SELECT pg_temp.open_session('5e219000-0000-4000-8000-0000000000d3', repeat('e', 64), '00000000000000c3')$$,
+  ARRAY['00000000000000c3'], 'the instance opens a session again');
+SELECT is(
+  (SELECT user_id FROM public.plugin_sessions WHERE wire_id = '00000000000000c3'),
+  '5e219000-0000-4000-8000-0000000000b1'::uuid, 'and it belongs to the new owner');
+
 -- Table rules ------------------------------------------------------------------------
 SELECT throws_ok(
   $$INSERT INTO public.obs_plugin_instances (user_id, kind, name, token_hash)
@@ -193,7 +227,42 @@ SELECT throws_ok(
   $$INSERT INTO public.obs_plugin_instances (user_id, kind, name, token_hash)
     VALUES ('5e219000-0000-4000-8000-0000000000a1', 'home', 'Twin', repeat('e', 64))$$,
   '23505', NULL, 'token hashes are unique');
+SELECT throws_ok(
+  $$INSERT INTO public.obs_plugin_instances (user_id, kind, name, obs_instance_id, token_hash)
+    VALUES ('5e219000-0000-4000-8000-0000000000a1', 'cloud', 'Wrong owner', '5e219000-0000-4000-8000-0000000000c3', repeat('2', 64))$$,
+  '23503', NULL, 'a cloud instance cannot be made for another account than its OBS instance''s');
+SELECT throws_ok(
+  $$INSERT INTO public.obs_plugin_instances (user_id, kind, name, obs_instance_id, token_hash)
+    VALUES ('5e219000-0000-4000-8000-0000000000b1', 'cloud', 'Second', '5e219000-0000-4000-8000-0000000000c2', repeat('3', 64))$$,
+  '23505', NULL, 'one plugin instance per OBS instance');
+
+-- Purge ----------------------------------------------------------------------------------
 RESET ROLE;
+
+SET LOCAL ROLE authenticated;
+SELECT throws_ok('SELECT public.purge_old_plugin_sessions()', '42501', NULL, 'a signed-in user cannot run the purge');
+RESET ROLE;
+
+-- f1..f3: expired, ended and revoked more than 7 days ago. f4..f6: the same, 6 days ago.
+INSERT INTO public.plugin_sessions (wire_id, instance_id, user_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at)
+VALUES
+  ('00000000000000f1', '5e219000-0000-4000-8000-0000000000d4', '5e219000-0000-4000-8000-0000000000a1', 'ct', 'iv', 'tag', 1, now() - interval '9 days', now() - interval '8 days', NULL, NULL),
+  ('00000000000000f2', '5e219000-0000-4000-8000-0000000000d4', '5e219000-0000-4000-8000-0000000000a1', 'ct', 'iv', 'tag', 1, now() - interval '9 days', now() + interval '1 day', now() - interval '8 days', NULL),
+  ('00000000000000f3', '5e219000-0000-4000-8000-0000000000d4', '5e219000-0000-4000-8000-0000000000a1', 'ct', 'iv', 'tag', 1, now() - interval '9 days', now() + interval '1 day', NULL, now() - interval '8 days'),
+  ('00000000000000f4', '5e219000-0000-4000-8000-0000000000d4', '5e219000-0000-4000-8000-0000000000a1', 'ct', 'iv', 'tag', 1, now() - interval '7 days', now() - interval '6 days', NULL, NULL),
+  ('00000000000000f5', '5e219000-0000-4000-8000-0000000000d4', '5e219000-0000-4000-8000-0000000000a1', 'ct', 'iv', 'tag', 1, now() - interval '7 days', now() + interval '1 day', now() - interval '6 days', NULL),
+  ('00000000000000f6', '5e219000-0000-4000-8000-0000000000d4', '5e219000-0000-4000-8000-0000000000a1', 'ct', 'iv', 'tag', 1, now() - interval '7 days', now() + interval '1 day', NULL, now() - interval '6 days');
+SELECT lives_ok('SELECT public.purge_old_plugin_sessions()', 'the purge runs');
+SELECT results_eq(
+  $$SELECT wire_id FROM public.plugin_sessions WHERE instance_id = '5e219000-0000-4000-8000-0000000000d4' ORDER BY wire_id$$,
+  ARRAY['00000000000000f4', '00000000000000f5', '00000000000000f6'],
+  'sessions that expired, ended or were revoked more than 7 days ago are gone, newer ones stay');
+SELECT is(
+  (SELECT count(*)::int FROM public.plugin_sessions WHERE wire_id IN ('00000000000000a2', '00000000000000c3')),
+  2, 'the purge leaves this test''s recent sessions alone');
+SELECT is(
+  (SELECT command FROM cron.job WHERE jobname = 'purge-plugin-sessions'),
+  ' SELECT public.purge_old_plugin_sessions() ', 'the daily job runs the purge');
 
 -- Deleting the cloud OBS instance removes its plugin instance and sessions.
 DELETE FROM public.obs_instances WHERE id = '5e219000-0000-4000-8000-0000000000c2';
