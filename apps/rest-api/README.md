@@ -16,6 +16,13 @@ The API gateway. Twitch EventSub webhooks, clip sync, and analytics endpoints �
 - `GET /api/clips/sync-status` — current sync status.
 - `POST /api/live/sessions`, `POST /api/live/sessions/:session_id/renew`, `POST /api/live/sessions/:session_id/end` — StreamWizard Live sessions for the signed-in phone app (`modules/live-sessions/`). The create response includes `latency_ms`, the session's latency budget, and `expires_in`, the whole seconds until `expires_at`. Renew extends one of the user's open sessions in place (same id and secret) to now plus `LIVE_SESSION_LIFETIME_S` and answers `{ session_id, expires_at, expires_in }`; the ingest node picks the new `expires_at` up at its next lookup. Every session that can't be renewed (unknown, someone else's, ended, revoked, expired, key turned off, no Cloud OBS plan) gets the same 404. Renewals are limited to 10 a minute per user (429 with `Retry-After`).
 - `GET /api/ingest-nodes/live-sessions/:session_id` — an ingest node looks up a live session's secret by wire id (node API key). The response includes `created_at` (a restarted node refuses sessions created before it started) and the same `latency_ms` the phone got, so both ends use one budget. Every session the node may not serve (unknown, malformed, expired, ended, revoked, key turned off, no Cloud OBS plan) is a miss and gets the same 404. Limits, per node and per rest-api replica: 30 lookups a second with bursts of 100 (429 `Too many requests`, `Retry-After: 1`), and 60 misses per 10-minute window, after which further misses get 429 `Too many unknown sessions` with `Retry-After` until the window ends, reported to Sentry once per window. A session the node may serve is always served, also over the miss limit.
+- `POST /api/obs-plugin/sessions`, `POST /api/obs-plugin/sessions/:session_id/renew`, `POST /api/obs-plugin/sessions/:session_id/end` — plugin sessions for the StreamWizard OBS plugin (`modules/obs-plugin/`), the plugin-side twin of the live session routes. The plugin signs in with its plugin token, `Authorization: Bearer swlp_<43 base64url characters>`: one token per OBS instance (`obs_plugin_instances`), stored only as its SHA-256, looked up on every call with no cache of valid tokens. No Supabase session, no CORS, and not counted by the 401 IP lockout.
+  - Create answers 201 with `session_id`, `session_secret` (once, never again), `protocol_version`, `ingest`, `expires_at`, `expires_in`, `latency_ms`, `instance` (`id`, `name`) and `account` (`display_name`, a string, empty when the account has no name). Every call gives a new session and revokes the instance's open ones.
+  - `401 Invalid plugin token` for a missing, malformed, unknown or revoked token, on all three routes: the token is dead, the plugin deletes it and stops asking. `403` when the account has no Cloud OBS plan (the token stays good). `503` when `LIVE_PLUGIN_INGEST_ENDPOINTS` is empty. `429` with `Retry-After` over a limit. A failed database read is a `500`, never a `401`.
+  - Renew extends one of the instance's open sessions in place to now plus `LIVE_PLUGIN_SESSION_LIFETIME_S` and answers `{ session_id, expires_at, expires_in }`; every session that can't be renewed (unknown, another instance's, ended, revoked, expired, no plan) gets the same 404. End answers 204, also for a session that had ended; 404 for a session that is not the instance's.
+  - Limits, per rest-api replica: creates 120 a minute per IP (counted before the token is read) and 6 a minute per instance; renewals 10 a minute per instance. An unknown or revoked token is remembered as dead for 5 seconds, so a loop on it costs one read per 5 seconds. More than 10 new sessions in an hour for one instance is reported to Sentry once per hour (a crash loop, or two holders of one token).
+  - Every answer has `Cache-Control: no-store`. The token, the secret and the `Authorization` header are never logged.
+- `GET /api/ingest-nodes/plugin-sessions/:session_id` — an ingest node looks up a plugin session's secret by wire id (node API key). Answers `session_id`, `session_secret`, `protocol_version`, `user_id`, `instance_id`, `output_keys` (every active output key of the account, oldest first, read at each lookup), `created_at`, `expires_at` and the same `latency_ms` the plugin got. Every session the node may not serve (unknown, malformed, expired, ended, revoked, instance revoked, no Cloud OBS plan) gets the same 404. The same limits as the live session lookup, with their own counters: 30 lookups a second with bursts of 100, 60 misses per 10 minutes, a servable session is always served.
 
 EventSub notifications go through `src/modules/eventsub/registry.ts`, which dispatches to typed handlers in `src/modules/eventsub/handlers/`. All database access goes through `@repo/supabase/queries/*`; every Helix call goes through `@repo/twitch-api`.
 
@@ -42,8 +49,10 @@ src/
       storage-credentials.ts  MinIO STS policies and credential cache
       node/       node-level domain code (claim, me, reconcile, plan limits, users, shared storage)
       instances/  domain code for one of the node's instances (CRUD, secrets, events, storage, stream key), create token, plan sweep
-    ingest-nodes/ routes.ts, schemas.ts, domain code (claim, me, sessions, session-stats, ws-token, live-sessions lookup)
-    live-sessions/ routes.ts, schemas.ts, StreamWizard Live session create/end and the wire id / secret helpers
+    ingest-nodes/ routes.ts, schemas.ts, domain code (claim, me, sessions, session-stats, ws-token, live-sessions and plugin-sessions lookups, their shared lookup limits)
+    live-sessions/ routes.ts, schemas.ts, StreamWizard Live session create/end, the wire id / secret helpers, access.ts (who may use StreamWizard Live)
+    obs-plugin/   routes.ts, the OBS plugin's token (token.ts) and its sessions (create, renew, end)
+  dev/            local-only helpers (local-plugin-token.ts)
     streams/      routes.ts (clip sync mount), clip sync, viewer-count poller, stream video lookup
 ```
 
@@ -70,3 +79,15 @@ Listens on port `8080` (override with `PORT`).
 `LIVE_LATENCY_MS` (optional, default `2000`, whole milliseconds `800`–`5000`, anything else stops boot) is the latency budget every StreamWizard Live session states as `latency_ms`, in the create response and in the node lookup (`modules/live-sessions/latency.ts`). It is not stored per session: both answers read the current value, which changes only with a restart, so a session created before a restart that changed it would be looked up with the new value while its phone keeps the old one.
 
 `LIVE_SESSION_LIFETIME_S` (optional, default `86400`, whole seconds `60`–`86400`, anything else stops boot) is how long a StreamWizard Live session lasts after it is created or renewed. 86400 is the protocol's upper bound: the ingest node clamps an expiry further ahead and forgets spent session ids after 24 hours.
+
+`LIVE_PLUGIN_INGEST_ENDPOINTS`, `LIVE_PLUGIN_LATENCY_MS` and `LIVE_PLUGIN_SESSION_LIFETIME_S` (all optional) are the same three settings for OBS plugin sessions (`/api/obs-plugin`), with the same shapes and boot rules. `LIVE_PLUGIN_INGEST_ENDPOINTS` lists the ingest's plugin port (not the phone port); unset or `[]` makes `POST /api/obs-plugin/sessions` answer 503. `LIVE_PLUGIN_LATENCY_MS` defaults to `300` (whole milliseconds `100`–`2000`). `LIVE_PLUGIN_SESSION_LIFETIME_S` defaults to `86400` (whole seconds `60`–`86400`).
+
+### A plugin token for local tests
+
+Until the device-code login and the cloud token route exist, `src/dev/local-plugin-token.ts` makes a home plugin instance in the **local** Supabase and gives its token out once. It stops unless `SUPABASE_URL` is plain http on localhost / 127.0.0.1 / ::1 and `NODE_ENV` is `development`. From `apps/rest-api`, with the local env file:
+
+```bash
+bun --env-file=.env.swirl-local src/dev/local-plugin-token.ts create --user <users.name or e-mail> --out <token file>
+```
+
+Without `--out` the token goes to stdout. `list --user <...>` shows a user's instances, `revoke --instance <id>` revokes one (its token gets 401 from then on, its open sessions are revoked).
