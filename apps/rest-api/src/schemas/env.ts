@@ -31,6 +31,49 @@ export const LIVE_SESSION_LIFETIME_S_MAX = 86400;
 export const LIVE_SESSION_LIFETIME_S_DEFAULT = 86400;
 
 /**
+ * OBS plugin session latency budget range and default in milliseconds
+ * (LIVE_PLUGIN_LATENCY_MS). The ingest-to-plugin hop is one link between
+ * datacenters, so its budget is far below the phone's.
+ */
+export const LIVE_PLUGIN_LATENCY_MS_MIN = 100;
+export const LIVE_PLUGIN_LATENCY_MS_MAX = 2000;
+export const LIVE_PLUGIN_LATENCY_MS_DEFAULT = 300;
+
+/**
+ * OBS plugin session lifetime range and default in seconds
+ * (LIVE_PLUGIN_SESSION_LIFETIME_S). The same protocol bound as
+ * LIVE_SESSION_LIFETIME_S.
+ */
+export const LIVE_PLUGIN_SESSION_LIFETIME_S_MIN = 60;
+export const LIVE_PLUGIN_SESSION_LIFETIME_S_MAX = 86400;
+export const LIVE_PLUGIN_SESSION_LIFETIME_S_DEFAULT = 86400;
+
+/**
+ * An optional JSON array of {"host","port"} ingest addresses: unset, blank
+ * or [] gives an empty list, a malformed value stops boot.
+ */
+function ingestEndpointList() {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (!raw?.trim()) return [];
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        json = undefined;
+      }
+      const parsed = liveIngestEndpointsSchema.safeParse(json);
+      if (!parsed.success) {
+        ctx.addIssue({ code: "custom", message: 'must be a JSON array of {"host": string, "port": 1-65535}' });
+        return z.NEVER;
+      }
+      return parsed.data;
+    });
+}
+
+/**
  * An optional whole number in min..max (at most 5 digits): unset or blank
  * gives the default, anything else stops boot. Never clamped.
  */
@@ -178,24 +221,7 @@ export const envSchema = z.object({
   // StreamWizard Live: the ingest addresses POST /api/live/sessions hands the
   // phone app, as a JSON array of {"host","port"}. Not a secret. Optional:
   // unset or [] makes that route answer 503; a malformed value stops boot.
-  LIVE_INGEST_ENDPOINTS: z
-    .string()
-    .optional()
-    .transform((raw, ctx) => {
-      if (!raw?.trim()) return [];
-      let json: unknown;
-      try {
-        json = JSON.parse(raw);
-      } catch {
-        json = undefined;
-      }
-      const parsed = liveIngestEndpointsSchema.safeParse(json);
-      if (!parsed.success) {
-        ctx.addIssue({ code: "custom", message: 'must be a JSON array of {"host": string, "port": 1-65535}' });
-        return z.NEVER;
-      }
-      return parsed.data;
-    }),
+  LIVE_INGEST_ENDPOINTS: ingestEndpointList(),
 
   // StreamWizard Live: the latency budget every new session states, in ms
   // (latency_ms in POST /api/live/sessions and the node lookup), so the
@@ -213,6 +239,30 @@ export const envSchema = z.object({
     LIVE_SESSION_LIFETIME_S_MIN,
     LIVE_SESSION_LIFETIME_S_MAX,
     LIVE_SESSION_LIFETIME_S_DEFAULT,
+    "seconds",
+  ),
+
+  // OBS plugin sessions (POST /api/obs-plugin/sessions, the plugin side of
+  // StreamWizard Live). Same shapes and boot rules as the three LIVE_*
+  // settings above, with their own values. Not secrets.
+  //
+  // The ingest addresses the plugin connects to (the node's plugin port, not
+  // the phone port). Unset or [] makes the create route answer 503.
+  LIVE_PLUGIN_INGEST_ENDPOINTS: ingestEndpointList(),
+  // latency_ms of every plugin session, in the create answer and the node
+  // lookup. Unset or empty: 300. A whole number in 100..2000, else boot stops.
+  LIVE_PLUGIN_LATENCY_MS: wholeNumberInRange(
+    LIVE_PLUGIN_LATENCY_MS_MIN,
+    LIVE_PLUGIN_LATENCY_MS_MAX,
+    LIVE_PLUGIN_LATENCY_MS_DEFAULT,
+    "milliseconds",
+  ),
+  // How long a plugin session lasts after it is created or renewed. Unset
+  // or empty: 86400. A whole number in 60..86400, else boot stops.
+  LIVE_PLUGIN_SESSION_LIFETIME_S: wholeNumberInRange(
+    LIVE_PLUGIN_SESSION_LIFETIME_S_MIN,
+    LIVE_PLUGIN_SESSION_LIFETIME_S_MAX,
+    LIVE_PLUGIN_SESSION_LIFETIME_S_DEFAULT,
     "seconds",
   ),
 

@@ -4,6 +4,7 @@ import { ingestNodeAuth } from "@/middleware/ingest-node-auth";
 import { claimIngestNode, type ClaimFailure } from "@/modules/ingest-nodes/claim";
 import { lookupLiveSession } from "@/modules/ingest-nodes/live-sessions";
 import { updateIngestNodeMe } from "@/modules/ingest-nodes/me";
+import { lookupPluginSession } from "@/modules/ingest-nodes/plugin-sessions";
 import {
   claimIngestNodeSchema,
   endIngestSessionSchema,
@@ -108,6 +109,29 @@ ingestNodeRoutes.post("/session-stats", ingestNodeAuth(), async (c) => {
 ingestNodeRoutes.get("/live-sessions/:session_id", ingestNodeAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const result = await lookupLiveSession(c.var.ingestNodeId, parseWireId(c.req.param("session_id")));
+  if (result.ok) return c.json(result.session);
+  switch (result.reason) {
+    case "too_many_requests":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many requests" }, 429);
+    case "too_many_misses":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many unknown sessions" }, 429);
+    case "not_found":
+      return c.json({ error: "Session not found" }, 404);
+    case "failed":
+      return c.json({ error: "Could not look up the session" }, 500);
+  }
+});
+
+// An OBS plugin session, by the wire id in the plugin's first packet: the
+// secret both ends derive their keys from, the owner, the plugin instance and
+// the account's output keys. Same answers as the live-session lookup above,
+// with its own limits (plugin-sessions.ts). Carries a secret: never cached,
+// never logged.
+ingestNodeRoutes.get("/plugin-sessions/:session_id", ingestNodeAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const result = await lookupPluginSession(c.var.ingestNodeId, parseWireId(c.req.param("session_id")));
   if (result.ok) return c.json(result.session);
   switch (result.reason) {
     case "too_many_requests":

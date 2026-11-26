@@ -118,3 +118,42 @@ describe("LIVE_SESSION_LIFETIME_S", () => {
     }
   });
 });
+
+describe("LIVE_PLUGIN_* (OBS plugin sessions)", () => {
+  const parse = (extra: Record<string, string | undefined>) => envSchema.safeParse({ ...base, ...extra });
+
+  it("defaults: no endpoints, 300 ms, 86400 s, apart from the phone's settings", () => {
+    const env = parse({ LIVE_INGEST_ENDPOINTS: '[{"host":"192.168.1.20","port":7000}]', LIVE_LATENCY_MS: "4000", LIVE_SESSION_LIFETIME_S: "600" }).data;
+    expect(env?.LIVE_PLUGIN_INGEST_ENDPOINTS).toEqual([]);
+    expect(env?.LIVE_PLUGIN_LATENCY_MS).toBe(300);
+    expect(env?.LIVE_PLUGIN_SESSION_LIFETIME_S).toBe(86400);
+    expect(parse({ LIVE_PLUGIN_LATENCY_MS: " ", LIVE_PLUGIN_SESSION_LIFETIME_S: "" }).data?.LIVE_PLUGIN_LATENCY_MS).toBe(300);
+  });
+
+  it("LIVE_PLUGIN_INGEST_ENDPOINTS takes a JSON array of host and port, else boot stops", () => {
+    expect(parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: '[{"host":"ingest.example.test","port":7001}]' }).data?.LIVE_PLUGIN_INGEST_ENDPOINTS).toEqual([
+      { host: "ingest.example.test", port: 7001 },
+    ]);
+    for (const bad of ["ingest.example.test:7001", "{}", '[{"host":"a"}]', '[{"host":"a","port":0}]', '[{"host":"a","port":70000}]']) {
+      expect(parse({ LIVE_PLUGIN_INGEST_ENDPOINTS: bad }).success).toBe(false);
+    }
+  });
+
+  it("LIVE_PLUGIN_LATENCY_MS takes whole milliseconds from 100 to 2000, never clamped", () => {
+    for (const [raw, ms] of [["100", 100], ["300", 300], ["2000", 2000], [" 450 ", 450]] as const) {
+      expect(parse({ LIVE_PLUGIN_LATENCY_MS: raw }).data?.LIVE_PLUGIN_LATENCY_MS).toBe(ms);
+    }
+    for (const bad of ["99", "2001", "0", "-1", "300.5", "3e2", "300ms", "abc"]) {
+      expect(parse({ LIVE_PLUGIN_LATENCY_MS: bad }).success).toBe(false);
+    }
+  });
+
+  it("LIVE_PLUGIN_SESSION_LIFETIME_S takes whole seconds from 60 to 86400, never clamped", () => {
+    for (const [raw, seconds] of [["60", 60], ["3600", 3600], ["86400", 86400]] as const) {
+      expect(parse({ LIVE_PLUGIN_SESSION_LIFETIME_S: raw }).data?.LIVE_PLUGIN_SESSION_LIFETIME_S).toBe(seconds);
+    }
+    for (const bad of ["59", "86401", "0", "-60", "600.5", "10m", "999999"]) {
+      expect(parse({ LIVE_PLUGIN_SESSION_LIFETIME_S: bad }).success).toBe(false);
+    }
+  });
+});
