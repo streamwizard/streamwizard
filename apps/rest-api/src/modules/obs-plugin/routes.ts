@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { clientIp } from "@/middleware/security/client-ip";
 import { parseWireId } from "@/modules/live-sessions/credentials";
+import { listPluginFeeds } from "@/modules/obs-plugin/feeds";
 import { createPluginSession, endPluginSession, renewPluginSession } from "@/modules/obs-plugin/sessions";
 
 // /api/obs-plugin: the StreamWizard OBS plugin, authenticated with its plugin
@@ -16,6 +17,7 @@ import { createPluginSession, endPluginSession, renewPluginSession } from "@/mod
 
 /** One answer for a missing, malformed, unknown or revoked token. */
 const INVALID_TOKEN = { error: "Invalid plugin token" };
+const NO_ACCESS = { error: "This account has no access to StreamWizard Live" };
 const SESSION_NOT_FOUND = { error: "Session not found" };
 
 function tooManyAttempts(c: Context, retryAfterSeconds: number) {
@@ -30,6 +32,22 @@ obsPluginRoutes.use("*", async (c, next) => {
   await next();
 });
 
+// The account's feeds for the plugin's picker: id and name, never a key.
+obsPluginRoutes.get("/feeds", async (c) => {
+  const result = await listPluginFeeds({ authorization: c.req.header("Authorization"), ip: clientIp(c) });
+  if (result.ok) return c.json({ feeds: result.feeds });
+  switch (result.reason) {
+    case "rate_limited":
+      return tooManyAttempts(c, result.retryAfterSeconds);
+    case "invalid_token":
+      return c.json(INVALID_TOKEN, 401);
+    case "no_access":
+      return c.json(NO_ACCESS, 403);
+    case "failed":
+      return c.json({ error: "Could not list the feeds" }, 500);
+  }
+});
+
 // A new session on every call; the instance's open ones are revoked. The
 // only answer that carries a session secret, once.
 obsPluginRoutes.post("/sessions", async (c) => {
@@ -41,7 +59,7 @@ obsPluginRoutes.post("/sessions", async (c) => {
     case "invalid_token":
       return c.json(INVALID_TOKEN, 401);
     case "no_access":
-      return c.json({ error: "This account has no access to StreamWizard Live" }, 403);
+      return c.json(NO_ACCESS, 403);
     case "unavailable":
       return c.json({ error: "Live streaming is not available right now" }, 503);
     case "failed":

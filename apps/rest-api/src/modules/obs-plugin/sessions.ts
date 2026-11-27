@@ -99,7 +99,7 @@ const MAX_WIRE_ID_ATTEMPTS = 3;
 const UNIQUE_VIOLATION = "23505";
 
 /** The plugin instance a valid token belongs to. */
-interface PluginInstance {
+export interface PluginInstance {
   id: string;
   userId: string;
   name: string;
@@ -113,7 +113,7 @@ interface PluginInstance {
  * Throws when the database can't be read: that must be a 500, never a 401,
  * because a 401 makes the plugin delete its token.
  */
-async function authenticatePlugin(authorization: string | undefined): Promise<PluginInstance | null> {
+export async function authenticatePlugin(authorization: string | undefined): Promise<PluginInstance | null> {
   const token = readPluginToken(authorization);
   if (token === null) return null;
   const tokenHash = hashPluginToken(token);
