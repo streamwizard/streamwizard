@@ -44,6 +44,11 @@ export interface PluginSessionForNode {
    */
   output_keys: string[];
   /**
+   * The same keys in the same order with their row id, the feed id the
+   * plugin picks from GET /api/obs-plugin/feeds.
+   */
+  feeds: { id: string; output_key: string }[];
+  /**
    * When the session was created. A restarted node refuses sessions created
    * before it started: an earlier process may have used their keys.
    */
@@ -115,6 +120,7 @@ export async function lookupPluginSession(
       user_id: row.user_id,
       instance_id: row.instance_id,
       output_keys: (outputs.data ?? []).map((o) => o.output_key),
+      feeds: (outputs.data ?? []).map((o) => ({ id: o.id, output_key: o.output_key })),
       created_at: new Date(row.created_at).toISOString(),
       expires_at: new Date(row.expires_at).toISOString(),
       latency_ms: pluginSessionLatencyMs(),

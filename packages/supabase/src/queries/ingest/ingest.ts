@@ -95,7 +95,7 @@ export const getOutputKeysForKey = withMetrics(
  * Every active OBS output key of an account, whichever stream key it hangs
  * under, oldest first (a stable order, so a caller can compare two reads).
  * What a plugin session may receive: the plugin is the account's OBS, not
- * one stream key's.
+ * one stream key's. `id` and `label` name a feed to the plugin (never the key).
  */
 export const getActiveOutputKeysForUser = withMetrics(
   "ingest_output_keys",
@@ -103,7 +103,7 @@ export const getActiveOutputKeysForUser = withMetrics(
   async (client: DBClient, userId: string) =>
     client
       .from("ingest_output_keys")
-      .select("output_key")
+      .select("id, label, output_key")
       .eq("user_id", userId)
       .eq("is_active", true)
       .order("created_at", { ascending: true })
