@@ -14,6 +14,7 @@ import {
   updateInstanceByContainer,
 } from "@/modules/obs-nodes/instances/crud";
 import { forwardInstanceEvent } from "@/modules/obs-nodes/instances/events";
+import { issueInstancePluginToken, revokeInstancePluginToken } from "@/modules/obs-nodes/instances/plugin-token";
 import { readInstanceSecrets } from "@/modules/obs-nodes/instances/secrets";
 import { issueInstanceStorageCredentials } from "@/modules/obs-nodes/instances/storage-credentials";
 import { getStreamKeyForNode } from "@/modules/obs-nodes/instances/stream-key";
@@ -125,6 +126,28 @@ instanceRoutes.get("/:id/secrets", async (c) => {
   if (result.ok) return c.json(result.secrets);
   if (result.reason === "not_found") return c.json(INSTANCE_NOT_FOUND, 404);
   return c.json({ error: "Could not read instance secrets" }, 500);
+});
+
+// The OBS plugin token for this instance (SWIRL-221): a new one per call, the
+// old one and its sessions die. Returned once. Never log the response body.
+instanceRoutes.post("/:id/plugin-token", async (c) => {
+  c.header("Cache-Control", "no-store");
+  const id = parseUuid(c.req.param("id"));
+  if (!id) return c.json(INSTANCE_NOT_FOUND, 404);
+  const result = await issueInstancePluginToken(c.var.nodeId, id);
+  if (result.ok) return c.json({ token: result.token }, 201);
+  if (result.reason === "not_found") return c.json(INSTANCE_NOT_FOUND, 404);
+  return c.json({ error: "Could not issue a plugin token" }, 500);
+});
+
+// Revokes the plugin token (container stopped). 204 also without a token.
+instanceRoutes.delete("/:id/plugin-token", async (c) => {
+  const id = parseUuid(c.req.param("id"));
+  if (!id) return c.json(INSTANCE_NOT_FOUND, 404);
+  const result = await revokeInstancePluginToken(c.var.nodeId, id);
+  if (result.ok) return c.body(null, 204);
+  if (result.reason === "not_found") return c.json(INSTANCE_NOT_FOUND, 404);
+  return c.json({ error: "Could not revoke the plugin token" }, 500);
 });
 
 // Temporary MinIO credentials for this instance's config and media folders.
