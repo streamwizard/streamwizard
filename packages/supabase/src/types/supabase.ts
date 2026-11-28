@@ -3154,6 +3154,63 @@ export type Database = {
           },
         ]
       }
+      // Copied from `bun run gen-types` output (20261120120000_live_sessions); a full regen would pull in unrelated drift.
+      live_sessions: {
+        Row: {
+          created_at: string
+          created_ip: unknown
+          ended_at: string | null
+          expires_at: string
+          id: string
+          key_id: string
+          protocol_version: number
+          revoked_at: string | null
+          secret_ciphertext: string
+          secret_iv: string
+          secret_tag: string
+          user_id: string
+          wire_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_ip?: unknown
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          key_id: string
+          protocol_version: number
+          revoked_at?: string | null
+          secret_ciphertext: string
+          secret_iv: string
+          secret_tag: string
+          user_id: string
+          wire_id: string
+        }
+        Update: {
+          created_at?: string
+          created_ip?: unknown
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          key_id?: string
+          protocol_version?: number
+          revoked_at?: string | null
+          secret_ciphertext?: string
+          secret_iv?: string
+          secret_tag?: string
+          user_id?: string
+          wire_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_sessions_key_id_fkey"
+            columns: ["key_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_stream_keys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       obs_auto_switcher_configs: {
         Row: {
           advanced_thresholds: Json | null
@@ -3411,6 +3468,60 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "obs_nodes"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      // Hand-written in the gen-types shape (20261126120000_obs_plugin_sessions); a full regen would pull in unrelated drift.
+      obs_plugin_instances: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+          last_ip: unknown
+          last_used_at: string | null
+          name: string
+          obs_instance_id: string | null
+          os: string | null
+          plugin_version: string | null
+          revoked_at: string | null
+          token_hash: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          kind: string
+          last_ip?: unknown
+          last_used_at?: string | null
+          name: string
+          obs_instance_id?: string | null
+          os?: string | null
+          plugin_version?: string | null
+          revoked_at?: string | null
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+          last_ip?: unknown
+          last_used_at?: string | null
+          name?: string
+          obs_instance_id?: string | null
+          os?: string | null
+          plugin_version?: string | null
+          revoked_at?: string | null
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "obs_plugin_instances_obs_instance_owner_fkey"
+            columns: ["obs_instance_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "obs_instances"
+            referencedColumns: ["id", "user_id"]
           },
         ]
       }
@@ -4009,6 +4120,63 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "integrations_twitch"
             referencedColumns: ["twitch_user_id"]
+          },
+        ]
+      }
+      // Hand-written in the gen-types shape (20261126120000_obs_plugin_sessions).
+      plugin_sessions: {
+        Row: {
+          created_at: string
+          created_ip: unknown
+          ended_at: string | null
+          expires_at: string
+          id: string
+          instance_id: string
+          protocol_version: number
+          revoked_at: string | null
+          secret_ciphertext: string
+          secret_iv: string
+          secret_tag: string
+          user_id: string
+          wire_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_ip?: unknown
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          instance_id: string
+          protocol_version: number
+          revoked_at?: string | null
+          secret_ciphertext: string
+          secret_iv: string
+          secret_tag: string
+          user_id: string
+          wire_id: string
+        }
+        Update: {
+          created_at?: string
+          created_ip?: unknown
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          instance_id?: string
+          protocol_version?: number
+          revoked_at?: string | null
+          secret_ciphertext?: string
+          secret_iv?: string
+          secret_tag?: string
+          user_id?: string
+          wire_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plugin_sessions_instance_id_fkey"
+            columns: ["instance_id"]
+            isOneToOne: false
+            referencedRelation: "obs_plugin_instances"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -4912,6 +5080,63 @@ export type Database = {
         Returns: undefined
       }
       admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
+      // Copied from `bun run gen-types` output (20261120120000_live_sessions, 20261123120000_live_session_renewal); a full regen would pull in unrelated drift.
+      create_live_session: {
+        Args: {
+          p_created_ip?: unknown
+          p_key_id: string
+          p_lifetime_s?: number
+          p_protocol_version: number
+          p_secret_ciphertext: string
+          p_secret_iv: string
+          p_secret_tag: string
+          p_stream_key: string
+          p_user_id: string
+          p_wire_id: string
+        }
+        Returns: {
+          expires_at: string
+          wire_id: string
+        }[]
+      }
+      // Hand-written in the gen-types shape (20261123120000_live_session_renewal).
+      renew_live_session: {
+        Args: { p_lifetime_s: number; p_user_id: string; p_wire_id: string }
+        Returns: {
+          expires_at: string
+          wire_id: string
+        }[]
+      }
+      // Hand-written in the gen-types shape (20261126120000_obs_plugin_sessions).
+      create_plugin_session: {
+        Args: {
+          p_created_ip?: unknown
+          p_instance_id: string
+          p_lifetime_s?: number
+          p_protocol_version: number
+          p_secret_ciphertext: string
+          p_secret_iv: string
+          p_secret_tag: string
+          p_token_hash: string
+          p_wire_id: string
+        }
+        Returns: {
+          expires_at: string
+          wire_id: string
+        }[]
+      }
+      renew_plugin_session: {
+        Args: { p_instance_id: string; p_lifetime_s: number; p_wire_id: string }
+        Returns: {
+          expires_at: string
+          wire_id: string
+        }[]
+      }
+      revoke_obs_plugin_instance: {
+        Args: { p_instance_id: string; p_user_id?: string }
+        Returns: boolean
+      }
+      purge_old_plugin_sessions: { Args: never; Returns: number }
       delete_user_data: {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string

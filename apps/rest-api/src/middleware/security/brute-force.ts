@@ -34,7 +34,13 @@ const MAX_TRACKED_IPS = 50_000;
 // Routes that prove the caller another way (Twitch's HMAC signature, bearer
 // secrets, node API keys). Their callers are a handful of fixed machines, so
 // a lockout here could only ever block Twitch or our own nodes (SW-482).
-const EXEMPT_PREFIXES = ["/webhooks/", "/internal/", "/api/obs-nodes", "/api/ingest-nodes"];
+//
+// "/api/obs-plugin/" is the OBS plugin with its plugin token (SWIRL-219). A
+// revoked plugin gets 401s; counting them would lock the phone app on the
+// same IP out of /api/live, and one bad OBS on a cloud node would lock out
+// every OBS on it. The plugin routes have their own limits
+// (modules/obs-plugin/sessions.ts).
+const EXEMPT_PREFIXES = ["/webhooks/", "/internal/", "/api/obs-nodes", "/api/ingest-nodes", "/api/obs-plugin/"];
 
 export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
   const config: BruteForceOptions = {

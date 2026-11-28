@@ -1,0 +1,307 @@
+import { reportError } from "@repo/sentry";
+import { supabase } from "@repo/supabase";
+import { encryptToken } from "@repo/supabase/crypto";
+import {
+  createPluginSession as insertPluginSession,
+  endPluginSessionForInstance,
+  getPluginInstanceByTokenHash,
+  renewPluginSessionForInstance,
+} from "@repo/supabase/queries/obs-plugin/plugin-sessions";
+import { getUserNames } from "@repo/supabase/queries/users/user";
+import { TtlCache } from "@repo/ttl-cache";
+import { env } from "@/env";
+import { AttemptLimiter } from "@/lib/attempt-limiter";
+import { ipAddress } from "@/lib/node-schemas";
+import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
+import { LIVE_PROTOCOL_VERSION, sessionExpiry, type LiveSessionExpiry } from "@/modules/live-sessions/sessions";
+import { pluginSessionLatencyMs } from "@/modules/obs-plugin/latency";
+import { hashPluginToken, readPluginToken } from "@/modules/obs-plugin/token";
+import type { LiveIngestEndpoint } from "@/schemas/env";
+
+// The OBS plugin exchanges its plugin token for a plugin session (SWIRL-146,
+// SWIRL-219): a wire id, a 32-byte secret, the ingest addresses and the
+// latency budget, the plugin-side twin of a phone session
+// (live-sessions/sessions.ts). One session per OBS process run: every create
+// gives a new session and revokes the instance's open ones. The secret is
+// returned by create only, once; no call gives an existing session's secret
+// to a token holder.
+//
+// A session lasts LIVE_PLUGIN_SESSION_LIFETIME_S (at most 24 h). The plugin
+// renews it before it runs out; a renewal moves expires_at in place and the
+// ingest node picks that up at its next lookup.
+//
+// The token is looked up by its SHA-256 on every call, with no cache of
+// valid tokens: a revoked instance is refused at its next call. A token that
+// is unknown, malformed or revoked gets one answer ("invalid_token", 401):
+// the plugin then deletes it and stops asking.
+//
+// The plugin token, the session secret and the Authorization header never
+// reach a log, an error report or a URL.
+
+/**
+ * Limits, per rest-api replica (in-memory, like the phone's).
+ *
+ * Creates: 120 a minute per IP (a cloud node's OBS instances share one IP)
+ * and 6 a minute per instance. Renewals: 10 a minute per instance. Renew and
+ * end together: 120 a minute per IP, apart from the creates' count, so a
+ * node that stops and starts its instances in one minute doesn't use up its
+ * creates with its ends. A real plugin opens a session per OBS start and
+ * renews about once a day, so these only bite on a loop.
+ *
+ * The per-IP limits are counted before the token is read: these routes are
+ * not behind the 401 IP lockout, and without them a caller with made-up
+ * tokens could make the database read on every request.
+ */
+const WINDOW_MS = 60 * 1000;
+const CREATES_PER_IP = 120;
+const CREATES_PER_INSTANCE = 6;
+const RENEWALS_PER_INSTANCE = 10;
+const RENEWS_AND_ENDS_PER_IP = 120;
+
+const creates = new AttemptLimiter({ windowMs: WINDOW_MS });
+const renewals = new AttemptLimiter({ windowMs: WINDOW_MS });
+const renewsAndEnds = new AttemptLimiter({ windowMs: WINDOW_MS });
+
+/**
+ * Token hashes that were just found unknown or revoked, for 5 seconds, so a
+ * plugin looping on a dead token costs one read per 5 seconds instead of
+ * one per request. Dead tokens only: a valid token is never cached, and a
+ * dead one can't come back (a token is random and made together with its
+ * row; revoked is for good).
+ */
+const DEAD_TOKEN_TTL_MS = 5 * 1000;
+const deadTokenHashes = new TtlCache<true>({ ttlMs: DEAD_TOKEN_TTL_MS, maxEntries: 10_000 });
+
+/**
+ * More than 10 new sessions in an hour for one instance is reported, once
+ * per hour window: a real OBS makes one per start, so this is a crash loop
+ * or two holders of one token pushing each other out (a stolen token).
+ * Nothing is refused here; the per-minute limit does that.
+ */
+const NEW_SESSIONS_PER_HOUR_ALARM = 10;
+const HOUR_MS = 60 * 60 * 1000;
+const hourlyCreates = new AttemptLimiter({ windowMs: HOUR_MS });
+const reportedHours = new TtlCache<number>({ ttlMs: HOUR_MS });
+
+/** Tests only. */
+export function resetPluginSessionLimits(): void {
+  creates.clear();
+  renewals.clear();
+  renewsAndEnds.clear();
+  deadTokenHashes.clear();
+  hourlyCreates.clear();
+  reportedHours.clear();
+}
+
+/** A wire id collision is a 1-in-2^64 event; a few retries are plenty. */
+const MAX_WIRE_ID_ATTEMPTS = 3;
+const UNIQUE_VIOLATION = "23505";
+
+/** The plugin instance a valid token belongs to. */
+export interface PluginInstance {
+  id: string;
+  userId: string;
+  name: string;
+  /** The token's hash, for the insert's "still this token" check. Never the token. */
+  tokenHash: string;
+}
+
+/**
+ * The instance behind an Authorization header, or null for every token that
+ * is not a live one: no header, another scheme, malformed, unknown, revoked.
+ * Throws when the database can't be read: that must be a 500, never a 401,
+ * because a 401 makes the plugin delete its token.
+ */
+export async function authenticatePlugin(authorization: string | undefined): Promise<PluginInstance | null> {
+  const token = readPluginToken(authorization);
+  if (token === null) return null;
+  const tokenHash = hashPluginToken(token);
+  if (deadTokenHashes.get(tokenHash)) return null;
+
+  const row = await getPluginInstanceByTokenHash(supabase, tokenHash);
+  if (!row || row.revoked_at) {
+    deadTokenHashes.set(tokenHash, true);
+    return null;
+  }
+  return { id: row.id, userId: row.user_id, name: row.name, tokenHash };
+}
+
+function noteNewSession(instanceId: string): void {
+  const key = `instance:${instanceId}`;
+  if (hourlyCreates.take([{ key, limit: NEW_SESSIONS_PER_HOUR_ALARM }]) === null) return;
+  const windowEnd = hourlyCreates.windowEndsAt(key);
+  if (windowEnd === null || reportedHours.get(key) === windowEnd) return;
+  reportedHours.set(key, windowEnd, { expiresAt: windowEnd });
+  // The instance id only: never the token, a session id or a secret.
+  reportError(new Error("plugin instance opened more than 10 sessions in an hour"), "plugin-sessions.many-sessions", {
+    instance_id: instanceId,
+  });
+}
+
+export interface CreatedPluginSession extends LiveSessionExpiry {
+  session_id: string;
+  session_secret: string;
+  protocol_version: number;
+  ingest: LiveIngestEndpoint[];
+  /** The session's latency budget in ms; the node lookup states the same (latency.ts). */
+  latency_ms: number;
+  /** The OBS instance the token belongs to, for the plugin's "logged in as" line. */
+  instance: { id: string; name: string };
+  /** `display_name` is always a string, empty when the account has no name. */
+  account: { display_name: string };
+}
+
+export type CreatePluginSessionResult =
+  | { ok: true; session: CreatedPluginSession }
+  | { ok: false; reason: "invalid_token" | "no_access" | "unavailable" | "failed" }
+  | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
+
+export interface PluginRequest {
+  /** The Authorization header as sent. */
+  authorization: string | undefined;
+  /** The caller's IP (clientIp), for the per-IP limits and, on create, the row. */
+  ip: string;
+}
+
+/** POST /api/obs-plugin/sessions */
+export async function createPluginSession({ authorization, ip }: PluginRequest): Promise<CreatePluginSessionResult> {
+  const ipWait = creates.take([{ key: `ip:${ip}`, limit: CREATES_PER_IP }]);
+  if (ipWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
+
+  const instance = await authenticatePlugin(authorization);
+  if (!instance) return { ok: false, reason: "invalid_token" };
+
+  const ingest = env.LIVE_PLUGIN_INGEST_ENDPOINTS;
+  if (ingest.length === 0) return { ok: false, reason: "unavailable" };
+
+  const instanceWait = creates.take([{ key: `instance:${instance.id}`, limit: CREATES_PER_INSTANCE }]);
+  if (instanceWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: instanceWait };
+
+  if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "no_access" };
+  // Read before the insert: once the session exists its answer must go out.
+  const displayName = (await getUserNames(supabase, [instance.userId])).get(instance.userId) ?? "";
+
+  const secret = newSessionSecret();
+  const encrypted = encryptToken(secret);
+  const createdIp = ipAddress.safeParse(ip).success ? ip : null;
+
+  for (let attempt = 0; attempt < MAX_WIRE_ID_ATTEMPTS; attempt++) {
+    const { data, error } = await insertPluginSession(supabase, {
+      instance_id: instance.id,
+      token_hash: instance.tokenHash,
+      wire_id: newWireId(),
+      secret_ciphertext: encrypted.ciphertext,
+      secret_iv: encrypted.iv,
+      secret_tag: encrypted.authTag,
+      protocol_version: LIVE_PROTOCOL_VERSION,
+      created_ip: createdIp,
+      lifetime_s: env.LIVE_PLUGIN_SESSION_LIFETIME_S,
+    });
+    if (error?.code === UNIQUE_VIOLATION) continue;
+    if (error) {
+      // Only the code: a database error's detail can echo the row's values.
+      reportError(new Error(`create_plugin_session failed (${error.code})`), "plugin-sessions.create", {
+        instance_id: instance.id,
+      });
+      return { ok: false, reason: "failed" };
+    }
+    // The instance was revoked or got another token between the check and the insert.
+    if (!data) return { ok: false, reason: "invalid_token" };
+    noteNewSession(instance.id);
+    return {
+      ok: true,
+      session: {
+        session_id: data.wire_id,
+        session_secret: secret,
+        protocol_version: LIVE_PROTOCOL_VERSION,
+        ingest,
+        ...sessionExpiry(data.expires_at, Date.now()),
+        latency_ms: pluginSessionLatencyMs(),
+        instance: { id: instance.id, name: instance.name },
+        account: { display_name: displayName },
+      },
+    };
+  }
+  reportError(new Error("create_plugin_session kept hitting taken wire ids"), "plugin-sessions.create", {
+    instance_id: instance.id,
+  });
+  return { ok: false, reason: "failed" };
+}
+
+export interface RenewedPluginSession extends LiveSessionExpiry {
+  session_id: string;
+}
+
+export type RenewPluginSessionResult =
+  | { ok: true; session: RenewedPluginSession }
+  | { ok: false; reason: "invalid_token" | "not_found" | "failed" }
+  | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
+
+/**
+ * POST /api/obs-plugin/sessions/:session_id/renew. Extends one of the
+ * instance's sessions to now plus LIVE_PLUGIN_SESSION_LIFETIME_S, in place
+ * (same id and secret). "not_found" for every session that may not be
+ * renewed: unknown, malformed id (`wireId` null), another instance's, ended,
+ * revoked, expired, or the account without access (the node lookup's
+ * rules), so a caller learns nothing from the refusal.
+ */
+export async function renewPluginSession({
+  authorization,
+  ip,
+  wireId,
+}: PluginRequest & { wireId: string | null }): Promise<RenewPluginSessionResult> {
+  const ipWait = renewsAndEnds.take([{ key: `ip:${ip}`, limit: RENEWS_AND_ENDS_PER_IP }]);
+  if (ipWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
+
+  const instance = await authenticatePlugin(authorization);
+  if (!instance) return { ok: false, reason: "invalid_token" };
+
+  const wait = renewals.take([{ key: `instance:${instance.id}`, limit: RENEWALS_PER_INSTANCE }]);
+  if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
+  if (!wireId) return { ok: false, reason: "not_found" };
+
+  if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "not_found" };
+
+  const { data, error } = await renewPluginSessionForInstance(
+    supabase,
+    wireId,
+    instance.id,
+    env.LIVE_PLUGIN_SESSION_LIFETIME_S,
+  );
+  if (error) {
+    // Only the code, as in create.
+    reportError(new Error(`renew_plugin_session failed (${error.code})`), "plugin-sessions.renew", {
+      instance_id: instance.id,
+    });
+    return { ok: false, reason: "failed" };
+  }
+  if (!data) return { ok: false, reason: "not_found" };
+  return { ok: true, session: { session_id: data.wire_id, ...sessionExpiry(data.expires_at, Date.now()) } };
+}
+
+export type EndPluginSessionResult =
+  | { ok: true }
+  | { ok: false; reason: "invalid_token" | "not_found" }
+  | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
+
+/**
+ * POST /api/obs-plugin/sessions/:session_id/end. Ends one of the instance's
+ * sessions; ok also when it had already ended or was revoked. "not_found"
+ * when the instance has no session with this id, the same as for another
+ * instance's.
+ */
+export async function endPluginSession({
+  authorization,
+  ip,
+  wireId,
+}: PluginRequest & { wireId: string | null }): Promise<EndPluginSessionResult> {
+  const ipWait = renewsAndEnds.take([{ key: `ip:${ip}`, limit: RENEWS_AND_ENDS_PER_IP }]);
+  if (ipWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
+
+  const instance = await authenticatePlugin(authorization);
+  if (!instance) return { ok: false, reason: "invalid_token" };
+  if (!wireId) return { ok: false, reason: "not_found" };
+  if ((await endPluginSessionForInstance(supabase, wireId, instance.id)) === null) return { ok: false, reason: "not_found" };
+  return { ok: true };
+}

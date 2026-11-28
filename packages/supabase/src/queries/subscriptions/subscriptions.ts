@@ -119,12 +119,8 @@ export async function isActiveSubscriptionOfUser(
  * Returns the ID of the user's subscription for the given product that may
  * launch things (active or trialing, period not over), or null.
  */
-export async function getUserActiveSubscriptionId(
-  supabase: SupabaseClient<Database>,
-  userId: string,
-  productId: string,
-): Promise<string | null> {
-  const { data } = await supabase
+function selectActiveSubscription(supabase: SupabaseClient<Database>, userId: string, productId: string) {
+  return supabase
     .from("user_subscriptions")
     .select("id, plans!inner(product_id)")
     .eq("user_id", userId)
@@ -134,7 +130,32 @@ export async function getUserActiveSubscriptionId(
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+}
+
+export async function getUserActiveSubscriptionId(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  productId: string,
+): Promise<string | null> {
+  const { data } = await selectActiveSubscription(supabase, userId, productId);
   return data?.id ?? null;
+}
+
+/**
+ * Whether the user holds a plan for the product that may start things: the
+ * rule of getUserActiveSubscriptionId, but a failed read throws instead of
+ * reading as "no plan". For callers where "no plan" ends something that is
+ * running (a live session's lookup or renewal), so a database hiccup must
+ * not look like a lost plan.
+ */
+export async function userHasActiveSubscription(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  productId: string,
+): Promise<boolean> {
+  const { data, error } = await selectActiveSubscription(supabase, userId, productId);
+  if (error) throw error;
+  return data !== null;
 }
 
 /**
