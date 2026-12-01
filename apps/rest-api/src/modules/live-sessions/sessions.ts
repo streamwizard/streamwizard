@@ -41,7 +41,9 @@ export const LIVE_PROTOCOL_VERSION = 1;
  * IP (several phones behind one carrier NAT). Invalid keys: 10 per 10
  * minutes per user, 20 per 10 minutes per IP. Every attempt is counted
  * before the key lookup, so parallel requests can't slip past; a valid key
- * gives its invalid-key attempt back.
+ * gives its invalid-key attempt back. A 503 (no ingest node) also takes a
+ * create slot: the node list is read after the create limit, so a loop
+ * can't hammer the database.
  *
  * Renewals: 10 a minute per user. A phone renews well before expiry, so
  * this only bites on a loop.
