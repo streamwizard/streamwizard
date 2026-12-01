@@ -512,6 +512,17 @@ describe("GET /api/live/regions", () => {
   });
 });
 
+describe("pickIngestTarget", () => {
+  it("random 0 takes the region's first node, random 0.999 its last", async () => {
+    const { pickIngestTarget } = await import("./regions");
+    const nodes = realRegions.liveNodesFromRows([nodeRow("us-1", US), nodeRow("eu-3", EU), nodeRow("eu-1", EU), nodeRow("eu-2", EU)]);
+    const host = (random: () => number) => pickIngestTarget(nodes, "eu-west", random).ingest[0]?.host;
+    expect(host(() => 0)).toBe("eu-1.ingest.example.test");
+    expect(host(() => 0.999)).toBe("eu-3.ingest.example.test");
+    expect(pickIngestTarget(nodes, "us-east", () => 0.999)).toEqual({ region: "us-east", ingest: [{ host: "us-1.ingest.example.test", port: 7000 }] });
+  });
+});
+
 describe("POST /api/live/sessions with ingest regions", () => {
   beforeEach(() => {
     nodeRows = [nodeRow("eu-1", EU), nodeRow("eu-2", EU), nodeRow("us-1", US)];
