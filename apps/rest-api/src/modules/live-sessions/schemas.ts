@@ -15,4 +15,9 @@ export const wireIdSchema = z
 /** POST /api/live/sessions */
 export const createLiveSessionSchema = z.object({
   stream_key: z.string().min(1).max(256),
+  /** An ingest region id (ingest_regions.id); absent or unknown gets the default region. */
+  region: z
+    .string()
+    .regex(/^[a-z0-9-]{1,32}$/)
+    .optional(),
 });
