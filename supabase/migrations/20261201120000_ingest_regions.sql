@@ -2,7 +2,8 @@
 -- (GET /api/live/regions) and picks one when it opens a session. A region
 -- is a slug ops sets up; an ingest node joins one with region_id.
 --
--- A "live node" (one rest-api hands to phones) is: status 'linked', a host
+-- A "live node" (one rest-api hands to phones) is: status 'linked', not in
+-- maintenance (deliberately down), a host
 -- (COALESCE(public_hostname, public_ip)), a live_port, and a region that is
 -- active. A region with no live node is not listed.
 --

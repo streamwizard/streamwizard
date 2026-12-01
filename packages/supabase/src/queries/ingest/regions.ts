@@ -5,7 +5,7 @@ type DBClient = SupabaseClient<Database>;
 
 /**
  * An ingest node a phone can stream to with the StreamWizard Live protocol:
- * linked, with a host, a live_port and an active region.
+ * linked, not in maintenance, with a host, a live_port and an active region.
  */
 export interface LiveIngestNode {
   name: string;
@@ -18,6 +18,7 @@ export interface LiveIngestNode {
 export interface LiveIngestNodeRow {
   name: string;
   status: string;
+  maintenance: boolean;
   public_hostname: string | null;
   public_ip: string | null;
   live_port: number | null;
@@ -33,7 +34,7 @@ export function liveNodesFromRows(rows: LiveIngestNodeRow[]): LiveIngestNode[] {
   const nodes: LiveIngestNode[] = [];
   for (const row of rows) {
     const host = row.public_hostname ?? row.public_ip;
-    if (row.status !== "linked" || !host || row.live_port === null || !row.region?.active) continue;
+    if (row.status !== "linked" || row.maintenance || !host || row.live_port === null || !row.region?.active) continue;
     const { id, label, sort } = row.region;
     nodes.push({ name: row.name, host, live_port: row.live_port, region: { id, label, sort } });
   }
@@ -45,8 +46,9 @@ export function liveNodesFromRows(rows: LiveIngestNodeRow[]): LiveIngestNode[] {
 export async function listLiveIngestNodes(client: DBClient): Promise<{ data: LiveIngestNode[] | null; error: string | null }> {
   const { data, error } = await client
     .from("ingest_nodes")
-    .select("name, status, public_hostname, public_ip, live_port, region:ingest_regions!inner(id, label, sort, active)")
+    .select("name, status, maintenance, public_hostname, public_ip, live_port, region:ingest_regions!inner(id, label, sort, active)")
     .eq("status", "linked")
+    .eq("maintenance", false)
     .not("live_port", "is", null);
   if (error) return { data: null, error: error.message };
   return { data: liveNodesFromRows(data), error: null };

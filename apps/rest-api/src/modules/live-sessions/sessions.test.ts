@@ -432,6 +432,7 @@ const US = { id: "us-east", label: "US East", sort: 20, active: true };
 const nodeRow = (name: string, region: LiveIngestNodeRow["region"], extra: Partial<LiveIngestNodeRow> = {}): LiveIngestNodeRow => ({
   name,
   status: "linked",
+  maintenance: false,
   public_hostname: `${name}.ingest.example.test`,
   public_ip: null,
   live_port: 7000,
@@ -470,6 +471,7 @@ describe("GET /api/live/regions", () => {
       nodeRow("eu-noport", EU, { live_port: null }),
       nodeRow("eu-nohost", EU, { public_hostname: null, public_ip: null }),
       nodeRow("eu-pending", EU, { status: "pending" }),
+      nodeRow("eu-maint", EU, { maintenance: true }),
       nodeRow("noregion", null),
       nodeRow("us-1", US),
     ];
@@ -514,6 +516,14 @@ describe("POST /api/live/sessions with ingest regions", () => {
     const body = await createIn("us-east");
     expect(body.region).toBe("us-east");
     expect(body.ingest).toEqual([{ host: "us-1.ingest.example.test", port: 7000 }]);
+  });
+
+  it("never picks a node in maintenance", async () => {
+    nodeRows = [nodeRow("eu-maint", EU, { maintenance: true }), nodeRow("eu-1", EU)];
+    for (let i = 0; i < 6; i++) {
+      resetLiveSessionLimits();
+      expect((await createIn("eu-west")).ingest).toEqual([{ host: "eu-1.ingest.example.test", port: 7000 }]);
+    }
   });
 
   it("picks among the region's nodes only", async () => {
