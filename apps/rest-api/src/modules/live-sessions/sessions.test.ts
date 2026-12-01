@@ -486,6 +486,16 @@ describe("GET /api/live/regions", () => {
     expect(nodeListCalls).toBe(0);
   });
 
+  it("403 without Live access, before reading the nodes", async () => {
+    nodeRows = [nodeRow("eu-1", EU)];
+    planHolders.delete(USER_A);
+    const res = await listRegions(1);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This account has no access to StreamWizard Live" });
+    expect(nodeListCalls).toBe(0);
+    expect((await listRegions(2)).status).toBe(200);
+  });
+
   it("limits listing to 30 a minute per user", async () => {
     for (let i = 0; i < 30; i++) expect((await listRegions(1)).status).toBe(200);
     const res = await listRegions(1);

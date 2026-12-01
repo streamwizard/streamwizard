@@ -3,6 +3,7 @@ import { supabase } from "@repo/supabase";
 import { type LiveIngestNode, listLiveIngestNodes } from "@repo/supabase/queries/ingest/regions";
 import { env } from "@/env";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
+import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 import type { LiveIngestEndpoint } from "@/schemas/env";
 
 // Ingest regions for the phone app: GET /api/live/regions lists the regions
@@ -60,13 +61,19 @@ export async function loadLiveNodes(): Promise<LiveIngestNode[] | null> {
 
 export type ListLiveRegionsResult =
   | { ok: true; list: LiveRegionList }
-  | { ok: false; reason: "failed" }
+  | { ok: false; reason: "no_access" | "failed" }
   | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
 
-/** GET /api/live/regions */
+/** GET /api/live/regions. Only accounts with Live access see node addresses. */
 export async function listLiveRegions(userId: string): Promise<ListLiveRegionsResult> {
   const wait = lists.take([{ key: `user:${userId}`, limit: LISTS_PER_USER }]);
   if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
+  try {
+    if (!(await accountHasLiveAccess(userId))) return { ok: false, reason: "no_access" };
+  } catch (err) {
+    reportError(err, "live-sessions.regions", { user_id: userId });
+    return { ok: false, reason: "failed" };
+  }
   const nodes = await loadLiveNodes();
   if (!nodes) return { ok: false, reason: "failed" };
   return { ok: true, list: regionsFromNodes(nodes) };

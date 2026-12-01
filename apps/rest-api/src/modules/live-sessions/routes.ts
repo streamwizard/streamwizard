@@ -23,11 +23,15 @@ liveSessionRoutes.get("/regions", supabaseAuth(), async (c) => {
   if (!user) return c.json(UNAUTHORIZED, 401);
   const result = await listLiveRegions(user.id);
   if (result.ok) return c.json(result.list);
-  if (result.reason === "rate_limited") {
-    c.header("Retry-After", String(result.retryAfterSeconds));
-    return c.json({ error: "Too many attempts. Try again later." }, 429);
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "no_access":
+      return c.json({ error: "This account has no access to StreamWizard Live" }, 403);
+    case "failed":
+      return c.json({ error: "Could not list the regions" }, 500);
   }
-  return c.json({ error: "Could not list the regions" }, 500);
 });
 
 liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
