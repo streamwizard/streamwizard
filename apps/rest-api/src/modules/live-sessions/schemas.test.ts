@@ -32,6 +32,15 @@ describe("createLiveSessionSchema", () => {
       expect(createLiveSessionSchema.safeParse(bad).success).toBe(false);
     }
   });
+
+  it("takes an optional region slug of 1..32 lowercase letters, digits and dashes", () => {
+    expect(createLiveSessionSchema.parse({ stream_key: "k" })).toEqual({ stream_key: "k" });
+    expect(createLiveSessionSchema.parse({ stream_key: "k", region: "eu-west" })).toEqual({ stream_key: "k", region: "eu-west" });
+    expect(createLiveSessionSchema.safeParse({ stream_key: "k", region: "a".repeat(32) }).success).toBe(true);
+    for (const region of ["", "a".repeat(33), "EU-West", "eu_west", "eu west", "eu.west", 7, null]) {
+      expect(createLiveSessionSchema.safeParse({ stream_key: "k", region }).success).toBe(false);
+    }
+  });
 });
 
 const base = {

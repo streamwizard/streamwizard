@@ -2692,12 +2692,14 @@ export type Database = {
           hostname: string | null
           id: string
           lan_ip: string | null
+          live_port: number | null
           maintenance: boolean
           max_concurrent_sessions: number | null
           name: string
           public_hostname: string | null
           public_ip: string | null
           ram_total_mb: number | null
+          region_id: string | null
           status: string
           storage_total_mb: number | null
           tailscale_ip: string | null
@@ -2714,12 +2716,14 @@ export type Database = {
           hostname?: string | null
           id?: string
           lan_ip?: string | null
+          live_port?: number | null
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name: string
           public_hostname?: string | null
           public_ip?: string | null
           ram_total_mb?: number | null
+          region_id?: string | null
           status?: string
           storage_total_mb?: number | null
           tailscale_ip?: string | null
@@ -2736,18 +2740,28 @@ export type Database = {
           hostname?: string | null
           id?: string
           lan_ip?: string | null
+          live_port?: number | null
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name?: string
           public_hostname?: string | null
           public_ip?: string | null
           ram_total_mb?: number | null
+          region_id?: string | null
           status?: string
           storage_total_mb?: number | null
           tailscale_ip?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "ingest_nodes_region_id_fkey"
+            columns: ["region_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_regions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ingest_output_keys: {
         Row: {
@@ -2789,6 +2803,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ingest_regions: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          label: string
+          sort: number
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id: string
+          label: string
+          sort?: number
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          label?: string
+          sort?: number
+          updated_at?: string
+        }
+        Relationships: []
       }
       ingest_session_stats: {
         Row: {

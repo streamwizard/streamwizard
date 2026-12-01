@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { createHash, randomBytes } from "crypto";
 import { Hono } from "hono";
+import type { LiveIngestNodeRow } from "@repo/supabase/queries/ingest/regions";
 
 // POST /api/live/sessions, /renew and /end, against in-memory stand-ins for the
 // live_sessions table, the stream keys and the plans. The real crypto runs,
@@ -47,6 +48,11 @@ let createLifetimes: number[];
 /** Runs right after a successful key lookup, e.g. to rotate the key before the insert. */
 let afterOwnerLookup: (() => void) | null;
 
+/** ingest_nodes rows with their region, as listLiveIngestNodes reads them. Empty: the LIVE_INGEST_ENDPOINTS fallback. */
+let nodeRows: LiveIngestNodeRow[];
+let nodeListError: string | null;
+let nodeListCalls: number;
+
 const keyByValue = (value: string) => [...keys.values()].find((k) => k.stream_key === value);
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
@@ -76,6 +82,16 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
   getUserActiveSubscriptionId: async (_c: unknown, user: string) => (planHolders.has(user) ? `sub-${user}` : null),
   userHasActiveSubscription: async (_c: unknown, user: string) => planHolders.has(user),
+}));
+const realRegions = await import("@repo/supabase/queries/ingest/regions");
+mock.module("@repo/supabase/queries/ingest/regions", () => ({
+  ...realRegions,
+  // The real filter and order over the in-memory rows.
+  listLiveIngestNodes: async () => {
+    nodeListCalls++;
+    if (nodeListError) return { data: null, error: nodeListError };
+    return { data: realRegions.liveNodesFromRows(nodeRows), error: null };
+  },
 }));
 const realLive = await import("@repo/supabase/queries/ingest/live-sessions");
 mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
@@ -135,6 +151,7 @@ mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
 let app: Hono;
 let resetLiveSessionLimits: () => void;
 let resetLiveSessionLookupLimits: () => void;
+let resetLiveRegionLimits: () => void;
 let logged: string[] = [];
 const consoleSpies: ReturnType<typeof spyOn>[] = [];
 
@@ -142,6 +159,7 @@ beforeAll(async () => {
   const { liveSessionRoutes } = await import("@/modules/live-sessions/routes");
   const { ingestNodeRoutes } = await import("@/modules/ingest-nodes/routes");
   ({ resetLiveSessionLimits } = await import("./sessions"));
+  ({ resetLiveRegionLimits } = await import("./regions"));
   ({ resetLiveSessionLookupLimits } = await import("@/modules/ingest-nodes/live-sessions"));
   app = new Hono();
   // Stands in for supabaseMiddleware(): a request client whose getUser()
@@ -193,8 +211,12 @@ beforeEach(async () => {
   renewCalls = 0;
   createLifetimes = [];
   afterOwnerLookup = null;
+  nodeRows = [];
+  nodeListError = null;
+  nodeListCalls = 0;
   logged = [];
   resetLiveSessionLimits();
+  resetLiveRegionLimits();
   resetLiveSessionLookupLimits();
   const { env } = await import("@/env");
   (env as Record<string, unknown>).LIVE_INGEST_ENDPOINTS = ENDPOINTS;
@@ -240,6 +262,7 @@ type Created = {
   session_secret: string;
   protocol_version: number;
   ingest: unknown;
+  region: string | null;
   expires_at: string;
   expires_in: number;
   latency_ms: number;
@@ -257,13 +280,14 @@ describe("POST /api/live/sessions", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = (await res.json()) as Created;
-    expect(Object.keys(body).sort()).toEqual(["expires_at", "expires_in", "ingest", "latency_ms", "protocol_version", "session_id", "session_secret"]);
+    expect(Object.keys(body).sort()).toEqual(["expires_at", "expires_in", "ingest", "latency_ms", "protocol_version", "region", "session_id", "session_secret"]);
     expect(body.session_id).toMatch(/^[0-9a-f]{16}$/);
     expect(body.session_id).not.toBe("0000000000000000");
     expect(body.session_secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(Buffer.from(body.session_secret, "base64url")).toHaveLength(32);
     expect(body.protocol_version).toBe(1);
     expect(body.ingest).toEqual(ENDPOINTS);
+    expect(body.region).toBeNull();
     expect(body.expires_at).toBe("2026-11-21T11:00:00.000Z");
     expect(body.expires_in).toBe(86400);
     expect(body.latency_ms).toBe(2000);
@@ -399,6 +423,177 @@ describe("POST /api/live/sessions", () => {
     const res = await create({ stream_key: "sk-a-Zq81" });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Could not start the session" });
+  });
+});
+
+const EU = { id: "eu-west", label: "EU West", sort: 10, active: true };
+const US = { id: "us-east", label: "US East", sort: 20, active: true };
+/** A live ingest_nodes row in `region`; `extra` breaks one of the rules. */
+const nodeRow = (name: string, region: LiveIngestNodeRow["region"], extra: Partial<LiveIngestNodeRow> = {}): LiveIngestNodeRow => ({
+  name,
+  status: "linked",
+  maintenance: false,
+  public_hostname: `${name}.ingest.example.test`,
+  public_ip: null,
+  live_port: 7000,
+  region,
+  ...extra,
+});
+const listRegions = (user: number | null = 1) =>
+  app.request("/api/live/regions", { headers: user !== null ? { Authorization: `Bearer user-${user}` } : {} });
+
+describe("GET /api/live/regions", () => {
+  it("no live nodes: no regions, no default", async () => {
+    const res = await listRegions();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ regions: [], default: null });
+  });
+
+  it("orders regions by sort then id, pings each region's lowest-named node, first region is the default", async () => {
+    const ap = { id: "ap-south", label: "AP South", sort: 20, active: true };
+    nodeRows = [nodeRow("us-2", US), nodeRow("eu-b", EU), nodeRow("eu-a", EU, { public_hostname: null, public_ip: "203.0.113.9", live_port: 7100 }), nodeRow("ap-1", ap)];
+    const res = await listRegions();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      regions: [
+        { id: "eu-west", label: "EU West", ping: { host: "203.0.113.9", port: 7100 } },
+        { id: "ap-south", label: "AP South", ping: { host: "ap-1.ingest.example.test", port: 7000 } },
+        { id: "us-east", label: "US East", ping: { host: "us-2.ingest.example.test", port: 7000 } },
+      ],
+      default: "eu-west",
+    });
+  });
+
+  it("hides inactive regions and regions whose nodes aren't live", async () => {
+    nodeRows = [
+      nodeRow("off-1", { id: "off", label: "Off", sort: 0, active: false }),
+      nodeRow("eu-noport", EU, { live_port: null }),
+      nodeRow("eu-nohost", EU, { public_hostname: null, public_ip: null }),
+      nodeRow("eu-pending", EU, { status: "pending" }),
+      nodeRow("eu-maint", EU, { maintenance: true }),
+      nodeRow("noregion", null),
+      nodeRow("us-1", US),
+    ];
+    expect(await (await listRegions()).json()).toEqual({
+      regions: [{ id: "us-east", label: "US East", ping: { host: "us-1.ingest.example.test", port: 7000 } }],
+      default: "us-east",
+    });
+  });
+
+  it("needs a signed-in user", async () => {
+    expect((await listRegions(null)).status).toBe(401);
+    expect(nodeListCalls).toBe(0);
+  });
+
+  it("403 without Live access, before reading the nodes", async () => {
+    nodeRows = [nodeRow("eu-1", EU)];
+    planHolders.delete(USER_A);
+    const res = await listRegions(1);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This account has no access to StreamWizard Live" });
+    expect(nodeListCalls).toBe(0);
+    expect((await listRegions(2)).status).toBe(200);
+  });
+
+  it("limits listing to 30 a minute per user", async () => {
+    for (let i = 0; i < 30; i++) expect((await listRegions(1)).status).toBe(200);
+    const res = await listRegions(1);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await listRegions(2)).status).toBe(200);
+  });
+
+  it("500 with a generic message when the database fails", async () => {
+    nodeListError = "connection refused to db.internal";
+    const res = await listRegions();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Could not list the regions" });
+  });
+});
+
+describe("pickIngestTarget", () => {
+  it("random 0 takes the region's first node, random 0.999 its last", async () => {
+    const { pickIngestTarget } = await import("./regions");
+    const nodes = realRegions.liveNodesFromRows([nodeRow("us-1", US), nodeRow("eu-3", EU), nodeRow("eu-1", EU), nodeRow("eu-2", EU)]);
+    const host = (random: () => number) => pickIngestTarget(nodes, "eu-west", random).ingest[0]?.host;
+    expect(host(() => 0)).toBe("eu-1.ingest.example.test");
+    expect(host(() => 0.999)).toBe("eu-3.ingest.example.test");
+    expect(pickIngestTarget(nodes, "us-east", () => 0.999)).toEqual({ region: "us-east", ingest: [{ host: "us-1.ingest.example.test", port: 7000 }] });
+  });
+});
+
+describe("POST /api/live/sessions with ingest regions", () => {
+  beforeEach(() => {
+    nodeRows = [nodeRow("eu-1", EU), nodeRow("eu-2", EU), nodeRow("us-1", US)];
+  });
+  const createIn = async (region?: string) => {
+    const res = await create(region === undefined ? { stream_key: "sk-a-Zq81" } : { stream_key: "sk-a-Zq81", region });
+    expect(res.status).toBe(201);
+    return (await res.json()) as Created;
+  };
+
+  it("a known region gets one of its nodes", async () => {
+    const body = await createIn("us-east");
+    expect(body.region).toBe("us-east");
+    expect(body.ingest).toEqual([{ host: "us-1.ingest.example.test", port: 7000 }]);
+  });
+
+  it("never picks a node in maintenance", async () => {
+    nodeRows = [nodeRow("eu-maint", EU, { maintenance: true }), nodeRow("eu-1", EU)];
+    for (let i = 0; i < 6; i++) {
+      resetLiveSessionLimits();
+      expect((await createIn("eu-west")).ingest).toEqual([{ host: "eu-1.ingest.example.test", port: 7000 }]);
+    }
+  });
+
+  it("picks among the region's nodes only", async () => {
+    const hosts = new Set<string>();
+    for (let i = 0; i < 8; i++) {
+      resetLiveSessionLimits();
+      const body = await createIn("eu-west");
+      expect(body.region).toBe("eu-west");
+      hosts.add((body.ingest as { host: string }[])[0]!.host);
+    }
+    for (const host of hosts) expect(["eu-1.ingest.example.test", "eu-2.ingest.example.test"]).toContain(host);
+  });
+
+  it("an unknown or absent region gets the default region", async () => {
+    for (const region of ["mars-1", undefined]) {
+      resetLiveSessionLimits();
+      const body = await createIn(region);
+      expect(body.region).toBe("eu-west");
+      expect(body.ingest).toHaveLength(1);
+    }
+  });
+
+  it("no live node in the database: LIVE_INGEST_ENDPOINTS and no region, also when a region is asked", async () => {
+    nodeRows = [nodeRow("eu-noport", EU, { live_port: null })];
+    const body = await createIn("eu-west");
+    expect(body.region).toBeNull();
+    expect(body.ingest).toEqual(ENDPOINTS);
+  });
+
+  it("live nodes win over LIVE_INGEST_ENDPOINTS; with neither it is 503", async () => {
+    const { env } = await import("@/env");
+    (env as Record<string, unknown>).LIVE_INGEST_ENDPOINTS = [];
+    expect((await createIn()).region).toBe("eu-west");
+    nodeRows = [];
+    expect((await create({ stream_key: "sk-a-Zq81" })).status).toBe(503);
+  });
+
+  it("refuses a malformed region like any bad body", async () => {
+    expect((await create({ stream_key: "sk-a-Zq81", region: "EU West" })).status).toBe(400);
+    expect(nodeListCalls).toBe(0);
+    expect(ownerLookups).toBe(0);
+  });
+
+  it("500 when the node list fails, before the key lookup", async () => {
+    nodeListError = "boom";
+    const res = await create({ stream_key: "sk-a-Zq81" });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Could not start the session" });
+    expect(ownerLookups).toBe(0);
   });
 });
 

@@ -3,6 +3,7 @@ import { supabaseAuth } from "@/middleware/auth";
 import { clientIp } from "@/middleware/security/client-ip";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 import { createLiveSessionSchema } from "@/modules/live-sessions/schemas";
+import { listLiveRegions } from "@/modules/live-sessions/regions";
 import { createLiveSession, endLiveSession, renewLiveSession } from "@/modules/live-sessions/sessions";
 
 // /api/live: the StreamWizard Live phone app, signed in with a Supabase
@@ -15,6 +16,24 @@ const SESSION_NOT_FOUND = { error: "Session not found" };
 
 export const liveSessionRoutes = new Hono();
 
+// The ingest regions the phone can pick, with a node to ping in each.
+liveSessionRoutes.get("/regions", supabaseAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const result = await listLiveRegions(user.id);
+  if (result.ok) return c.json(result.list);
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "no_access":
+      return c.json({ error: "This account has no access to StreamWizard Live" }, 403);
+    case "failed":
+      return c.json({ error: "Could not list the regions" }, 500);
+  }
+});
+
 liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
@@ -22,7 +41,12 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
   const parsed = createLiveSessionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Invalid body" }, 400);
 
-  const result = await createLiveSession({ userId: user.id, streamKey: parsed.data.stream_key, ip: clientIp(c) });
+  const result = await createLiveSession({
+    userId: user.id,
+    streamKey: parsed.data.stream_key,
+    ip: clientIp(c),
+    region: parsed.data.region,
+  });
   if (result.ok) return c.json(result.session, 201);
   switch (result.reason) {
     case "unavailable":

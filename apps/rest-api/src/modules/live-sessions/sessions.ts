@@ -13,6 +13,7 @@ import { ipAddress } from "@/lib/node-schemas";
 import { accountHasLiveAccess, LIVE_ACCESS_PRODUCT } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
 import { sessionLatencyMs } from "@/modules/live-sessions/latency";
+import { loadLiveNodes, pickIngestTarget } from "@/modules/live-sessions/regions";
 import type { LiveIngestEndpoint } from "@/schemas/env";
 
 // The phone app opens a live session with one of the signed-in user's stream
@@ -40,7 +41,9 @@ export const LIVE_PROTOCOL_VERSION = 1;
  * IP (several phones behind one carrier NAT). Invalid keys: 10 per 10
  * minutes per user, 20 per 10 minutes per IP. Every attempt is counted
  * before the key lookup, so parallel requests can't slip past; a valid key
- * gives its invalid-key attempt back.
+ * gives its invalid-key attempt back. A 503 (no ingest node) also takes a
+ * create slot: the node list is read after the create limit, so a loop
+ * can't hammer the database.
  *
  * Renewals: 10 a minute per user. A phone renews well before expiry, so
  * this only bites on a loop.
@@ -75,6 +78,8 @@ export interface CreatedLiveSession {
   session_secret: string;
   protocol_version: number;
   ingest: LiveIngestEndpoint[];
+  /** The ingest region the session got (regions.ts), null on the LIVE_INGEST_ENDPOINTS fallback. */
+  region: string | null;
   expires_at: string;
   /** Whole seconds from now until expires_at, never negative. */
   expires_in: number;
@@ -108,13 +113,12 @@ export interface CreateLiveSessionInput {
   streamKey: string;
   /** The caller's IP (clientIp), for the per-IP limits and the row. */
   ip: string;
+  /** The region the phone asked for; absent or unknown gets the default. */
+  region?: string;
 }
 
 /** POST /api/live/sessions */
-export async function createLiveSession({ userId, streamKey, ip }: CreateLiveSessionInput): Promise<CreateLiveSessionResult> {
-  const ingest = env.LIVE_INGEST_ENDPOINTS;
-  if (ingest.length === 0) return { ok: false, reason: "unavailable" };
-
+export async function createLiveSession({ userId, streamKey, ip, region }: CreateLiveSessionInput): Promise<CreateLiveSessionResult> {
   const userKey = `user:${userId}`;
   const ipKey = `ip:${ip}`;
   const createWait = creates.take([
@@ -122,6 +126,13 @@ export async function createLiveSession({ userId, streamKey, ip }: CreateLiveSes
     { key: ipKey, limit: CREATES_PER_IP },
   ]);
   if (createWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: createWait };
+
+  // After the create limit, so a loop can't hammer the node list.
+  const nodes = await loadLiveNodes();
+  if (!nodes) return { ok: false, reason: "failed" };
+  const target = pickIngestTarget(nodes, region);
+  if (target.ingest.length === 0) return { ok: false, reason: "unavailable" };
+
   const invalidWait = invalidKeys.take([
     { key: userKey, limit: INVALID_KEYS_PER_USER },
     { key: ipKey, limit: INVALID_KEYS_PER_IP },
@@ -166,7 +177,8 @@ export async function createLiveSession({ userId, streamKey, ip }: CreateLiveSes
         session_id: data.wire_id,
         session_secret: secret,
         protocol_version: LIVE_PROTOCOL_VERSION,
-        ingest,
+        ingest: target.ingest,
+        region: target.region,
         ...sessionExpiry(data.expires_at, Date.now()),
         latency_ms: sessionLatencyMs(),
       },
