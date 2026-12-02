@@ -229,7 +229,7 @@ describe("POST /sessions for a StreamWizard Live session", () => {
   it("opens an swl row with the live session's owner, key and label", async () => {
     const res = await openLive();
     expect(res.status).toBe(201);
-    const body = (await res.json()) as { session_id: string };
+    const body = (await res.json()) as Record<string, unknown> & { session_id: string };
     expect(body).toEqual({
       session_id: body.session_id,
       user_id: USER,
