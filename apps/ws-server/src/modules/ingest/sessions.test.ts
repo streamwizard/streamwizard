@@ -37,7 +37,7 @@ function registry() {
   });
 }
 
-type Sample = { session_id: string; protocol: "rtmp" | "srt" | "srtla"; stats: Record<string, number> };
+type Sample = { session_id: string; protocol: "rtmp" | "srt" | "srtla" | "swl"; stats: Record<string, number> };
 const sample = (overrides: Partial<Sample> = {}): Sample => ({
   session_id: SESSION,
   protocol: "srt",
@@ -69,6 +69,21 @@ describe("ingest_stats routing", () => {
       payload: { kbps: 4500, rtt_ms: 30, session_id: SESSION, protocol: "srt", node_id: NODE_A, stream_key_id: KEY, label: "Camera 1" },
     });
     expect(lookups).toBe(0);
+  });
+
+  test("a StreamWizard Live sample carries its feed_state and latency_ms to the owner", async () => {
+    const reg = registry();
+    reg.register({ sessionId: SESSION, userId: USER, nodeId: NODE_A, streamKeyId: KEY, label: null });
+    const res = await resolveIngestStats(
+      reg,
+      NODE_A,
+      parsedStats({ session_id: SESSION, protocol: "swl", stats: { kbps: 630, latency_ms: 2000 }, feed_state: "recovering" }),
+    );
+    expect(res).toEqual({
+      ok: true,
+      userId: USER,
+      payload: { kbps: 630, latency_ms: 2000, session_id: SESSION, protocol: "swl", node_id: NODE_A, stream_key_id: KEY, feed_state: "recovering" },
+    });
   });
 
   test("a sample for another node's session is dropped", async () => {

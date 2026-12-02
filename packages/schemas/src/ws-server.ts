@@ -73,7 +73,7 @@ export const botNodeScopedMessageSchema = z.discriminatedUnion("kind", [
 const MAX_STAT_KEYS = 64;
 const MAX_STAT_KEY_LENGTH = 64;
 /** Payload fields ws-server sets itself; a stat with one of these names is dropped. */
-const IDENTITY_KEYS = new Set(["session_id", "protocol", "node_id", "stream_key_id", "label"]);
+const IDENTITY_KEYS = new Set(["session_id", "protocol", "node_id", "stream_key_id", "label", "feed_state"]);
 
 /**
  * A sample's stats: numeric, finite values only, at most MAX_STAT_KEYS of
@@ -99,6 +99,8 @@ export const ingestNodeStatsMessageSchema = z.object({
   session_id: z.uuid(),
   protocol: IngestStatsPayloadSchema.shape.protocol,
   stats: ingestStatValuesSchema,
+  /** A StreamWizard Live feed's outage state, next to the stats (numbers only). */
+  feed_state: IngestStatsPayloadSchema.shape.feed_state,
   /** ISO time the node received the sample. Not used by ws-server. */
   at: z.string().max(64).optional(),
 });
