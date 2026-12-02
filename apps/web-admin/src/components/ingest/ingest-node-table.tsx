@@ -151,8 +151,9 @@ export function IngestNodeTable({ rows }: { rows: IngestNodeListRow[] }) {
       cell: (row) => row.facts?.public_hostname ?? row.facts?.public_ip ?? "—",
     },
     {
-      // The Rust ingest's image tag as the node reports it; blank on
-      // ingest-media nodes. Two values in one fleet = version drift.
+      // The Rust ingest's image tag as the node reports it; blank on a node
+      // that never ran it, the last Rust version on one switched back to
+      // ingest-media. Two values in one fleet = version drift.
       key: "version",
       header: "Ingest version",
       mobile: "hidden",
