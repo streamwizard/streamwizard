@@ -2855,6 +2855,7 @@ export type Database = {
           id: string
           key_id: string
           last_bitrate_kbps: number | null
+          live_session_id: string | null
           node_id: string | null
           protocol: string
           remote_ip: unknown
@@ -2866,6 +2867,7 @@ export type Database = {
           id?: string
           key_id: string
           last_bitrate_kbps?: number | null
+          live_session_id?: string | null
           node_id?: string | null
           protocol: string
           remote_ip?: unknown
@@ -2877,6 +2879,7 @@ export type Database = {
           id?: string
           key_id?: string
           last_bitrate_kbps?: number | null
+          live_session_id?: string | null
           node_id?: string | null
           protocol?: string
           remote_ip?: unknown
@@ -2884,6 +2887,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "ingest_sessions_live_session_id_fkey"
+            columns: ["live_session_id"]
+            isOneToOne: false
+            referencedRelation: "live_sessions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "ingest_sessions_node_id_fkey"
             columns: ["node_id"]
@@ -2907,6 +2917,9 @@ export type Database = {
           is_active: boolean
           label: string
           last_used_at: string | null
+          outage_back_ms: number | null
+          outage_degraded_ms: number | null
+          outage_down_ms: number | null
           stream_key: string
           user_id: string
         }
@@ -2916,6 +2929,9 @@ export type Database = {
           is_active?: boolean
           label?: string
           last_used_at?: string | null
+          outage_back_ms?: number | null
+          outage_degraded_ms?: number | null
+          outage_down_ms?: number | null
           stream_key: string
           user_id: string
         }
@@ -2925,6 +2941,9 @@ export type Database = {
           is_active?: boolean
           label?: string
           last_used_at?: string | null
+          outage_back_ms?: number | null
+          outage_degraded_ms?: number | null
+          outage_down_ms?: number | null
           stream_key?: string
           user_id?: string
         }
