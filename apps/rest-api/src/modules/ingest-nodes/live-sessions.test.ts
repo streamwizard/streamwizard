@@ -179,6 +179,13 @@ describe("GET /live-sessions/:session_id", () => {
     expect(((await res.json()) as { latency_ms: number }).latency_ms).toBe(4000);
   });
 
+  it("states the stream key's outage thresholds, leaving out the ones it has none of", async () => {
+    Object.assign(rows.get(WIRE_ID)!, { outage_degraded_ms: 800, outage_down_ms: null, outage_back_ms: 0 });
+    const body = (await (await lookup(WIRE_ID)).json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ outage_degraded_ms: 800, outage_back_ms: 0 });
+    expect(body).not.toHaveProperty("outage_down_ms");
+  });
+
   it("404 for an unknown session", async () => {
     await expectNotFound(await lookup("00000000000000ff"));
   });

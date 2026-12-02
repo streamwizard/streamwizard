@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { claimToken, ipv4, mbCount, selfReportedIp } from "@/lib/node-schemas";
+import { wireIdSchema } from "@/modules/live-sessions/schemas";
 
 // Bodies an ingest node sends to /api/ingest-nodes/*. A node never names a
 // user or its own node id: rest-api takes the node from its API key and the
@@ -21,14 +22,26 @@ export type ClaimIngestNodeInput = z.infer<typeof claimIngestNodeSchema>;
 /** PATCH /me: the node reports its Tailscale IP once it has joined (`tailscale ip -4`). */
 export const patchIngestNodeMeSchema = z.object({ tailscale_ip: ipv4 });
 
-const protocol = z.enum(["rtmp", "srt", "srtla"]);
+/** "swl": StreamWizard Live, the phone app's own protocol (the Rust ingest). */
+const protocol = z.enum(["rtmp", "srt", "srtla", "swl"]);
+const remoteIp = z.string().max(64).nullable().optional();
 
-/** POST /sessions: authorize a stream key and open a session. */
-export const openIngestSessionSchema = z.object({
-  protocol,
-  stream_key: z.string().min(1).max(256),
-  remote_ip: z.string().max(64).nullable().optional(),
-});
+/**
+ * POST /sessions: authorize a stream key, or a StreamWizard Live session by
+ * its wire id, and open a session.
+ */
+export const openIngestSessionSchema = z.union([
+  z.object({
+    protocol: protocol.exclude(["swl"]),
+    stream_key: z.string().min(1).max(256),
+    remote_ip: remoteIp,
+  }),
+  z.object({
+    protocol: z.literal("swl"),
+    live_session_id: wireIdSchema,
+    remote_ip: remoteIp,
+  }),
+]);
 export type OpenIngestSessionInput = z.infer<typeof openIngestSessionSchema>;
 
 /** POST /sessions/:id/end */

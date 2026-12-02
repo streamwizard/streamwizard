@@ -119,9 +119,18 @@ export async function endLiveSessionForUser(
   return existing.data ? { endedNow: false } : null;
 }
 
-/** A live session as the ingest node lookup reads it, with its key's state. */
+type StreamKeyOutage = Pick<
+  Database["public"]["Tables"]["ingest_stream_keys"]["Row"],
+  "outage_degraded_ms" | "outage_down_ms" | "outage_back_ms"
+>;
+
+/**
+ * A live session as the ingest node lookup reads it, with its key's state,
+ * label and outage thresholds (null: the ingest's default).
+ */
 export type LiveSessionLookup = Pick<
   LiveSessionRow,
+  | "id"
   | "wire_id"
   | "user_id"
   | "key_id"
@@ -133,13 +142,13 @@ export type LiveSessionLookup = Pick<
   | "expires_at"
   | "ended_at"
   | "revoked_at"
-> & { key_is_active: boolean };
+> & { key_is_active: boolean; key_label: string | null } & StreamKeyOutage;
 
 const selectLiveSessionByWireId = withMetrics("live_sessions", "select", async (client: DBClient, wireId: string) =>
   client
     .from("live_sessions")
     .select(
-      "wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, ingest_stream_keys!inner(is_active)",
+      "id, wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, ingest_stream_keys!inner(is_active, label, outage_degraded_ms, outage_down_ms, outage_back_ms)",
     )
     .eq("wire_id", wireId)
     .maybeSingle(),
@@ -155,5 +164,12 @@ export async function getLiveSessionByWireId(client: DBClient, wireId: string): 
   if (!data) return null;
   const { ingest_stream_keys: key, ...session } = data;
   const keyRow = Array.isArray(key) ? key[0] : key;
-  return { ...session, key_is_active: keyRow?.is_active ?? false };
+  return {
+    ...session,
+    key_is_active: keyRow?.is_active ?? false,
+    key_label: keyRow?.label ?? null,
+    outage_degraded_ms: keyRow?.outage_degraded_ms ?? null,
+    outage_down_ms: keyRow?.outage_down_ms ?? null,
+    outage_back_ms: keyRow?.outage_back_ms ?? null,
+  };
 }

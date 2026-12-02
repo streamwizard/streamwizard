@@ -1,6 +1,7 @@
 import { supabase } from "@repo/supabase";
 import {
   endIngestSession,
+  endOpenIngestSessionsForLiveSession,
   getOutputKeysForKey,
   getStreamKeyOwner,
   insertIngestSession,
@@ -8,6 +9,7 @@ import {
 } from "@repo/supabase/queries/ingest/ingest";
 import { TtlCache } from "@repo/ttl-cache";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
+import { findServableSession } from "@/modules/ingest-nodes/live-sessions";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 
 // An ingest node opens a session when a streamer connects and ends it when
@@ -40,9 +42,21 @@ export interface OpenedSession {
 }
 
 /**
- * POST /api/ingest-nodes/sessions: authorizes a stream key and opens a
- * session on the calling node. "invalid_key" for an unknown or inactive key
- * (the node rejects the streamer).
+ * A StreamWizard Live session's owner and key, when a node may serve it now
+ * (the node lookup's rules: open, not expired, key active, plan held). The
+ * phone's stream key was checked when the session was created.
+ */
+async function liveSessionOwner(wireId: string) {
+  const row = await findServableSession(wireId);
+  return row && { user_id: row.user_id, key_id: row.key_id, label: row.key_label, live_session_id: row.id };
+}
+
+/**
+ * POST /api/ingest-nodes/sessions: authorizes a stream key, or a StreamWizard
+ * Live session by its wire id, and opens a session on the calling node.
+ * "invalid_key" for an unknown or inactive key or live session (the node
+ * rejects the streamer). Unknown live sessions count against the node's
+ * limit like bad keys.
  *
  * Latency matters: the media plane gives up after 5s.
  */
@@ -50,7 +64,7 @@ export async function openSession(
   nodeId: string,
   input: OpenIngestSessionInput,
 ): Promise<{ ok: true; session: OpenedSession } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
-  const { protocol, stream_key, remote_ip } = input;
+  const { protocol, remote_ip } = input;
 
   // Count the attempt before the lookup (synchronously, so concurrent
   // requests each see the ones before them).
@@ -60,12 +74,25 @@ export async function openSession(
     return { ok: false, reason: "rate_limited" };
   }
 
-  const owner = await getStreamKeyOwner(supabase, stream_key, "cloud_obs");
+  const owner =
+    input.protocol === "swl"
+      ? await liveSessionOwner(input.live_session_id)
+      : await getStreamKeyOwner(supabase, input.stream_key, "cloud_obs");
   if (!owner) return { ok: false, reason: "invalid_key" };
   // A valid key gives its attempt back.
   keyFailures.set(nodeId, Math.max(0, (keyFailures.get(nodeId) ?? 1) - 1));
 
-  void touchStreamKey(supabase, stream_key).catch(() => {});
+  const liveSessionId = "live_session_id" in owner ? owner.live_session_id : null;
+  if (liveSessionId) {
+    // A retried authorize (its answer was lost) or a restarted node leaves an
+    // open row behind: end it first. The database allows one open row per
+    // live session, so two authorizes in parallel can't both open one.
+    const ended = await endOpenIngestSessionsForLiveSession(supabase, liveSessionId);
+    if (ended.error) return { ok: false, reason: "failed" };
+    for (const row of ended.data ?? []) announceSessionEnded(row.id, row.user_id, row.node_id);
+  } else if (input.protocol !== "swl") {
+    void touchStreamKey(supabase, input.stream_key).catch(() => {});
+  }
 
   const [inserted, outputs] = await Promise.all([
     insertIngestSession(supabase, {
@@ -74,6 +101,7 @@ export async function openSession(
       protocol,
       remote_ip: remote_ip ?? null,
       node_id: nodeId,
+      live_session_id: liveSessionId,
     }),
     getOutputKeysForKey(supabase, owner.key_id),
   ]);
@@ -118,11 +146,20 @@ export async function endSession(nodeId: string, id: string, bitrate: number | n
   const ended = await endIngestSession(supabase, id, nodeId, bitrate === null ? null : Math.round(bitrate));
   if (!ended) return false;
 
-  void endIngestSessionOnWsServer(id);
-  if (ended.endedNow) {
-    // The node used to send this itself. The auto-switcher drops the session
-    // at once instead of waiting for its stats to time out.
-    void postInternalBroadcast(ended.user_id, "streamwizard.ingest_session_ended", { session_id: id, node_id: nodeId });
-  }
+  if (ended.endedNow) announceSessionEnded(id, ended.user_id, nodeId);
+  else void endIngestSessionOnWsServer(id);
   return true;
+}
+
+/**
+ * Tells ws-server a session ended, and the owner: the node used to send that
+ * itself. The auto-switcher drops the session at once instead of waiting for
+ * its stats to time out.
+ */
+function announceSessionEnded(id: string, userId: string, nodeId: string | null): void {
+  void endIngestSessionOnWsServer(id);
+  void postInternalBroadcast(userId, "streamwizard.ingest_session_ended", {
+    session_id: id,
+    ...(nodeId ? { node_id: nodeId } : {}),
+  });
 }
