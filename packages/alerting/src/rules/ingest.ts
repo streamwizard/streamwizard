@@ -167,7 +167,7 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
                   entityId: nodeId,
                   severity: "warn" as const,
                   value: n,
-                  message: `${n} session attempts refused on ${nodeId} in ${INGEST_COUNTER_WINDOW}: session table, lookups or key ring full, or the SRT input at its cap (a phone that keeps sending counts again)`,
+                  message: `${n} sessions refused on ${nodeId} in ${INGEST_COUNTER_WINDOW} (warn > ${t.warn}): session table or key ring full`,
                 }]
               : [];
           });

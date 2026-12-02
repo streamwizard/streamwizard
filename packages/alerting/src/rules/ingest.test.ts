@@ -69,13 +69,16 @@ describe("Rust ingest (SWIRL-151)", () => {
     expect(await error.evaluate(ctx)).toEqual([]);
   });
 
-  test("sessions refused because full: warn at the first", async () => {
+  test("sessions refused because full: warn over 20 in 5 min", async () => {
     const full = rule("ingest.sessions_refused_full");
-    sums = [{ nodeId: NODE, sums: { ingest_sessions_refused_full: 0 } }];
+    // One refused session (the ingest counts each id once) does not warn.
+    sums = [{ nodeId: NODE, sums: { ingest_sessions_refused_full: 1 } }];
     expect(await full.evaluate(ctx)).toEqual([]);
-    sums = [{ nodeId: NODE, sums: { ingest_sessions_refused_full: 2 } }];
+    sums = [{ nodeId: NODE, sums: { ingest_sessions_refused_full: 20 } }];
+    expect(await full.evaluate(ctx)).toEqual([]);
+    sums = [{ nodeId: NODE, sums: { ingest_sessions_refused_full: 21 } }];
     const [b] = await full.evaluate(ctx);
-    expect([b?.entityId, b?.severity, b?.value]).toEqual([NODE, "warn", 2]);
+    expect([b?.entityId, b?.severity, b?.value]).toEqual([NODE, "warn", 21]);
   });
 
   test("lookup failures: warn over 5, crit over 30 in 5 min", async () => {

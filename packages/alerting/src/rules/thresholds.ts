@@ -73,8 +73,10 @@ export const INGEST_CLOCK_ERROR_WARN_MS = 100;
 export const INGEST_CLOCK_ERROR_CRIT_MS = 500;
 /** Window of the counter rules (sessions refused, lookup failures). */
 export const INGEST_COUNTER_WINDOW = "5m";
-/** Any refusal at capacity is a full node; warn at the first. */
-export const INGEST_REFUSED_FULL_WARN = 0;
+/** Session ids refused because the session table or key ring was full,
+ *  each counted once by the ingest: more than this in the window warns, so
+ *  one phone or one packet cannot. */
+export const INGEST_REFUSED_FULL_WARN = 20;
 /** A phone retrying a dead rest-api fails once per 10 s negative TTL. */
 export const INGEST_LOOKUP_FAILURES_WARN = 5;
 export const INGEST_LOOKUP_FAILURES_CRIT = 30;
