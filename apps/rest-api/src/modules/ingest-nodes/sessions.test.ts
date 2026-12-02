@@ -192,6 +192,10 @@ describe("POST /sessions: stream key miss limit", () => {
 
   it("after 30 misses a miss gets 429, a valid key still 201, other nodes are not affected", async () => {
     await lockOut();
+    const refused = await junk("body");
+    expect(refused.status).toBe(429);
+    // ingest-control maps only this code to a refused key; any other 429 stays an error.
+    expect(await refused.json()).toEqual({ error: "Too many invalid stream keys", code: "key_miss_limit" });
     expect((await open()).status).toBe(201);
     expect((await junk("more")).status).toBe(429);
     expect((await junk("b", NODE_B_KEY)).status).toBe(403);
@@ -274,10 +278,12 @@ describe("POST /sessions: stream key miss limit", () => {
     expect([count(201), count(403), count(429)]).toEqual([10, 30, 10]);
   });
 
-  it("a database error answers 500 and is not counted", async () => {
+  it("a database error answers 500, is reported and is not counted", async () => {
     for (let i = 0; i < 40; i++) {
       expect((await post("/sessions", { protocol: "srt", stream_key: "db-down" })).status).toBe(500);
     }
+    expect(reports).toHaveLength(40);
+    expect(reports[0]).toMatchObject({ context: "ingest-sessions.key-lookup", message: "connection refused" });
     await lockOut();
     // ... and is not a miss over the limit either: still 500, not 429.
     expect((await post("/sessions", { protocol: "srt", stream_key: "db-down" })).status).toBe(500);

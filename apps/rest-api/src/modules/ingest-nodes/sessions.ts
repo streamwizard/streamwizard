@@ -87,7 +87,10 @@ export async function openSession(
 ): Promise<{ ok: true; session: OpenedSession } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
   const { protocol, stream_key, remote_ip } = input;
 
-  const owner = await getStreamKeyOwner(supabase, stream_key, "cloud_obs").catch(() => undefined);
+  const owner = await getStreamKeyOwner(supabase, stream_key, "cloud_obs").catch((error: unknown) => {
+    reportError(error, "ingest-sessions.key-lookup");
+    return undefined;
+  });
   if (owner === undefined) return { ok: false, reason: "failed" }; // a database error is not a miss
   if (!owner) return { ok: false, reason: countMiss(nodeId) };
 

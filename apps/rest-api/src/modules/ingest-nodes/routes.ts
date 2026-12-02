@@ -71,7 +71,8 @@ ingestNodeRoutes.post("/sessions", ingestNodeAuth(), async (c) => {
   if (result.ok) return c.json(result.session, 201);
   switch (result.reason) {
     case "rate_limited":
-      return c.json({ error: "Too many invalid stream keys" }, 429);
+      // The code tells ingest-control this is a refused key, not a busy rest-api or proxy.
+      return c.json({ error: "Too many invalid stream keys", code: "key_miss_limit" }, 429);
     case "invalid_key":
       return c.json({ error: "Invalid stream key" }, 403);
     case "failed":
