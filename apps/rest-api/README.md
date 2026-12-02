@@ -83,6 +83,8 @@ Listens on port `8080` (override with `PORT`).
 
 `LIVE_PLUGIN_INGEST_ENDPOINTS`, `LIVE_PLUGIN_LATENCY_MS` and `LIVE_PLUGIN_SESSION_LIFETIME_S` (all optional) are the same three settings for OBS plugin sessions (`/api/obs-plugin`), with the same shapes and boot rules. `LIVE_PLUGIN_INGEST_ENDPOINTS` lists the ingest's plugin port (not the phone port); unset or `[]` makes `POST /api/obs-plugin/sessions` answer 503. `LIVE_PLUGIN_LATENCY_MS` defaults to `300` (whole milliseconds `100`–`2000`). `LIVE_PLUGIN_SESSION_LIFETIME_S` defaults to `86400` (whole seconds `60`–`86400`).
 
+`LIVE_MIN_APP_VERSION` and `LIVE_PLUGIN_MIN_VERSION` (optional, `x.y.z`, anything else stops boot; unset means no minimum) are the oldest Android app and OBS plugin builds that may open a session (SWIRL-149, versioning policy in streamwizard-live's architecture §4.10). The build is read from the `User-Agent` product token, `streamwizard-live-android/x.y.z` or `streamwizard-obs-plugin/x.y.z`; a missing one counts as `0.0.0`. Below the minimum, `POST /api/live/sessions` and `POST /api/obs-plugin/sessions` answer `426 { error: "Update required", message, min_version }`, and the client shows `message`. Renew and end never check, so raising a minimum never cuts a running stream (`modules/live-sessions/client-version.ts`).
+
 ### A plugin token for local tests
 
 Until the device-code login and the cloud token route exist, `src/dev/local-plugin-token.ts` makes a home plugin instance in the **local** Supabase and gives its token out once. It stops unless `SUPABASE_URL` is plain http on localhost / 127.0.0.1 / ::1 and `NODE_ENV` is `development`. From `apps/rest-api`, with the local env file:

@@ -1,6 +1,8 @@
 import { Hono } from "hono";
+import { env } from "@/env";
 import { supabaseAuth } from "@/middleware/auth";
 import { clientIp } from "@/middleware/security/client-ip";
+import { ANDROID_APP_PRODUCT, APP_UPDATE_MESSAGE, refuseOldClient } from "@/modules/live-sessions/client-version";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 import { createLiveSessionSchema } from "@/modules/live-sessions/schemas";
 import { listLiveRegions } from "@/modules/live-sessions/regions";
@@ -38,6 +40,8 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
+  const tooOld = refuseOldClient(c, ANDROID_APP_PRODUCT, env.LIVE_MIN_APP_VERSION, APP_UPDATE_MESSAGE);
+  if (tooOld) return tooOld;
   const parsed = createLiveSessionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Invalid body" }, 400);
 

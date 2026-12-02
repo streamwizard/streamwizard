@@ -166,3 +166,21 @@ describe("LIVE_PLUGIN_* (OBS plugin sessions)", () => {
     }
   });
 });
+
+describe("LIVE_MIN_APP_VERSION and LIVE_PLUGIN_MIN_VERSION (SWIRL-149)", () => {
+  const parse = (extra: Record<string, string | undefined>) => envSchema.safeParse({ ...base, ...extra });
+
+  it("unset or blank is no minimum; x.y.z is kept, trimmed", () => {
+    expect(parse({}).data?.LIVE_MIN_APP_VERSION).toBeUndefined();
+    expect(parse({ LIVE_PLUGIN_MIN_VERSION: " " }).data?.LIVE_PLUGIN_MIN_VERSION).toBeUndefined();
+    expect(parse({ LIVE_MIN_APP_VERSION: " 0.2.0 " }).data?.LIVE_MIN_APP_VERSION).toBe("0.2.0");
+    expect(parse({ LIVE_PLUGIN_MIN_VERSION: "1.10.3" }).data?.LIVE_PLUGIN_MIN_VERSION).toBe("1.10.3");
+  });
+
+  it("anything but x.y.z stops boot", () => {
+    for (const bad of ["1", "1.2", "v1.2.3", "1.2.3-rc1", "1.2.x", "123456.0.0"]) {
+      expect(parse({ LIVE_MIN_APP_VERSION: bad }).success).toBe(false);
+      expect(parse({ LIVE_PLUGIN_MIN_VERSION: bad }).success).toBe(false);
+    }
+  });
+});

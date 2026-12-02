@@ -77,6 +77,22 @@ function ingestEndpointList() {
  * An optional whole number in min..max (at most 5 digits): unset or blank
  * gives the default, anything else stops boot. Never clamped.
  */
+/** An optional "x.y.z" minimum client build: unset or blank is no minimum, anything else stops boot. */
+function minimumVersion() {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      const value = raw?.trim();
+      if (!value) return undefined;
+      if (!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(value)) {
+        ctx.addIssue({ code: "custom", message: "must be a version x.y.z" });
+        return z.NEVER;
+      }
+      return value;
+    });
+}
+
 function wholeNumberInRange(min: number, max: number, fallback: number, unit: string) {
   return z
     .string()
@@ -265,6 +281,14 @@ export const envSchema = z.object({
     LIVE_PLUGIN_SESSION_LIFETIME_S_DEFAULT,
     "seconds",
   ),
+
+  // StreamWizard Live minimum client builds (SWIRL-149): POST
+  // /api/live/sessions and POST /api/obs-plugin/sessions answer 426 "please
+  // update" to an Android app or OBS plugin below it
+  // (modules/live-sessions/client-version.ts). Not secrets. Unset or empty:
+  // no minimum. Must be x.y.z, else boot stops.
+  LIVE_MIN_APP_VERSION: minimumVersion(),
+  LIVE_PLUGIN_MIN_VERSION: minimumVersion(),
 
   // Public half of the node-token key pair (@repo/node-token) as a JWKS,
   // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify

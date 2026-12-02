@@ -612,6 +612,34 @@ describe("limits", () => {
   });
 });
 
+describe("LIVE_PLUGIN_MIN_VERSION (SWIRL-149)", () => {
+  let env: Record<string, unknown>;
+  beforeAll(async () => {
+    ({ env } = (await import("@/env")) as unknown as { env: Record<string, unknown> });
+  });
+  afterEach(() => {
+    delete env.LIVE_PLUGIN_MIN_VERSION;
+  });
+  const createAs = (ua: string) =>
+    app.request("/api/obs-plugin/sessions", {
+      method: "POST",
+      headers: { "cf-connecting-ip": nextIp(), Authorization: `Bearer ${tokenOf(INSTANCE_A)}`, "User-Agent": ua },
+    });
+
+  it("a plugin below the minimum gets 426 please-update and no session; renew still works", async () => {
+    const { PLUGIN_UPDATE_MESSAGE } = await import("@/modules/live-sessions/client-version");
+    const { session_id } = await createOk();
+    env.LIVE_PLUGIN_MIN_VERSION = "0.2.0";
+    const res = await createAs("streamwizard-obs-plugin/0.1.0");
+    expect(res.status).toBe(426);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ error: "Update required", message: PLUGIN_UPDATE_MESSAGE, min_version: "0.2.0" });
+    expect(sessions.size).toBe(1);
+    expect((await renew(session_id)).status).toBe(200);
+    expect((await createAs("streamwizard-obs-plugin/0.2.0")).status).toBe(201);
+  });
+});
+
 describe("POST /api/obs-plugin/sessions/:session_id/renew", () => {
   it("moves the expiry to now plus the lifetime; the node sees it, with the same secret", async () => {
     setSystemTime(new Date("2026-11-26T11:00:00.000Z"));

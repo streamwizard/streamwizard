@@ -232,7 +232,7 @@ let ipCounter = 0;
 /** A fresh client IP per call unless one is given, so per-IP limits stay out of the way. */
 const nextIp = () => `198.51.100.${(ipCounter++ % 250) + 1}`;
 
-function create(body: unknown, opts: { user?: number | null; ip?: string } = {}) {
+function create(body: unknown, opts: { user?: number | null; ip?: string; ua?: string } = {}) {
   const user = opts.user === undefined ? 1 : opts.user;
   return app.request("/api/live/sessions", {
     method: "POST",
@@ -240,6 +240,7 @@ function create(body: unknown, opts: { user?: number | null; ip?: string } = {})
       "Content-Type": "application/json",
       "cf-connecting-ip": opts.ip ?? nextIp(),
       ...(user !== null ? { Authorization: `Bearer user-${user}` } : {}),
+      ...(opts.ua ? { "User-Agent": opts.ua } : {}),
     },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
@@ -827,6 +828,37 @@ describe("POST /api/live/sessions/:session_id/end", () => {
     const { session_id } = await createOk();
     expect((await end(session_id, null)).status).toBe(401);
     expect(sessions.get(session_id)!.ended_at).toBeNull();
+  });
+});
+
+describe("LIVE_MIN_APP_VERSION (SWIRL-149)", () => {
+  let env: Record<string, unknown>;
+  beforeAll(async () => {
+    ({ env } = (await import("@/env")) as unknown as { env: Record<string, unknown> });
+  });
+  afterEach(() => {
+    delete env.LIVE_MIN_APP_VERSION;
+  });
+
+  it("an app below the minimum gets 426 please-update before its key is looked up", async () => {
+    const { APP_UPDATE_MESSAGE } = await import("@/modules/live-sessions/client-version");
+    env.LIVE_MIN_APP_VERSION = "0.2.0";
+    for (const ua of [undefined, "streamwizard-live-android/0.1.0"]) {
+      const res = await create({ stream_key: "sk-a-Zq81" }, { ua });
+      expect(res.status).toBe(426);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({ error: "Update required", message: APP_UPDATE_MESSAGE, min_version: "0.2.0" });
+    }
+    expect(ownerLookups).toBe(0);
+    expect(sessions.size).toBe(0);
+    expect((await create({ stream_key: "sk-a-Zq81" }, { ua: "streamwizard-live-android/0.2.0" })).status).toBe(201);
+  });
+
+  it("never cuts a running stream: renew and end of an older app's session still work", async () => {
+    const { session_id } = await createOk();
+    env.LIVE_MIN_APP_VERSION = "9.0.0";
+    expect((await renew(session_id)).status).toBe(200);
+    expect((await end(session_id)).status).toBe(204);
   });
 });
 
