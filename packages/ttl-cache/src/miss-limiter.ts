@@ -37,4 +37,8 @@ export class MissLimiter {
     if (entry) entry.count++;
     else this.counts.set(key, { count: 1 });
   }
+
+  clear(): void {
+    this.counts.clear();
+  }
 }

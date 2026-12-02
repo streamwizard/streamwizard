@@ -1,3 +1,4 @@
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import {
   endIngestSession,
@@ -7,6 +8,7 @@ import {
   touchStreamKey,
 } from "@repo/supabase/queries/ingest/ingest";
 import { TtlCache } from "@repo/ttl-cache";
+import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 
@@ -16,19 +18,50 @@ import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 // opened; another node's session gets the same 404 as a missing one.
 
 /**
- * Stream-key lookups per node, against a node probing keys through this route
- * (the global brute-force guard only counts 401s per IP, and a bad key is a
- * 403). Each attempt is counted before the lookup, so parallel requests can't
- * slip past the limit, and given back when the key turns out valid, so normal
- * streaming never adds up. Every attempt, blocked ones too, restarts the
- * window: a node that keeps trying stays blocked. Per rest-api replica.
+ * Stream keys that find nothing, per node, as an alarm and a brake on a node
+ * probing keys (SWIRL-181 / SWIRL-324). 30 per 10-minute fixed window, from
+ * the first miss, per rest-api replica. Only misses count: the key is looked
+ * up first, and a miss is counted right after (no await in between, so
+ * parallel requests can't slip past). Over the limit a miss gets 429 instead
+ * of 403, is not counted and doesn't extend the window, and the first refusal
+ * in a window is reported once.
+ *
+ * A key that is found is always served, whatever the miss count: keys are 32
+ * random bytes, so serving them while a node is over its limit gives a prober
+ * nothing, and refusing them would let junk keys (or one encoder retrying a
+ * lapsed plan) take a node offline for every streamer.
  */
-const KEY_FAILURE_LIMIT = 30;
-const keyFailures = new TtlCache<number>({ ttlMs: 10 * 60 * 1000, maxEntries: 10_000 });
+const KEY_MISS_LIMIT = 30;
+const KEY_MISS_WINDOW_MS = 10 * 60 * 1000;
+const keyMisses = new MissLimiter({ limit: KEY_MISS_LIMIT, windowMs: KEY_MISS_WINDOW_MS, maxEntries: 10_000 });
+/**
+ * Nodes whose current miss window has been reported. A counted miss starts or
+ * fills a window, never one that is already over the limit, so it clears the
+ * mark for the next window.
+ */
+const reportedNodes = new TtlCache<true>({ ttlMs: KEY_MISS_WINDOW_MS, maxEntries: 10_000 });
 
 /** Tests only. */
 export function resetKeyFailures(): void {
-  keyFailures.clear();
+  keyMisses.clear();
+  reportedNodes.clear();
+}
+
+/** Counts a miss, or refuses it over the limit. Synchronous: call it right after the lookup. */
+function countMiss(nodeId: string): "invalid_key" | "rate_limited" {
+  if (!keyMisses.isBlocked(nodeId)) {
+    keyMisses.recordMiss(nodeId);
+    reportedNodes.delete(nodeId);
+    return "invalid_key";
+  }
+  if (!reportedNodes.get(nodeId)) {
+    reportedNodes.set(nodeId, true);
+    // The node id only: never the stream key.
+    reportError(new Error("ingest node over its stream key miss limit"), "ingest-sessions.key-miss-limit", {
+      node_id: nodeId,
+    });
+  }
+  return "rate_limited";
 }
 
 export interface OpenedSession {
@@ -42,7 +75,9 @@ export interface OpenedSession {
 /**
  * POST /api/ingest-nodes/sessions: authorizes a stream key and opens a
  * session on the calling node. "invalid_key" for an unknown or inactive key
- * (the node rejects the streamer).
+ * or an owner without a plan (the node rejects the streamer), "rate_limited"
+ * for such a key over the node's miss limit, "failed" when the database can't
+ * answer (not a miss).
  *
  * Latency matters: the media plane gives up after 5s.
  */
@@ -52,18 +87,9 @@ export async function openSession(
 ): Promise<{ ok: true; session: OpenedSession } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
   const { protocol, stream_key, remote_ip } = input;
 
-  // Count the attempt before the lookup (synchronously, so concurrent
-  // requests each see the ones before them).
-  const attempts = (keyFailures.get(nodeId) ?? 0) + 1;
-  keyFailures.set(nodeId, Math.min(attempts, KEY_FAILURE_LIMIT + 1));
-  if (attempts > KEY_FAILURE_LIMIT) {
-    return { ok: false, reason: "rate_limited" };
-  }
-
-  const owner = await getStreamKeyOwner(supabase, stream_key, "cloud_obs");
-  if (!owner) return { ok: false, reason: "invalid_key" };
-  // A valid key gives its attempt back.
-  keyFailures.set(nodeId, Math.max(0, (keyFailures.get(nodeId) ?? 1) - 1));
+  const owner = await getStreamKeyOwner(supabase, stream_key, "cloud_obs").catch(() => undefined);
+  if (owner === undefined) return { ok: false, reason: "failed" }; // a database error is not a miss
+  if (!owner) return { ok: false, reason: countMiss(nodeId) };
 
   void touchStreamKey(supabase, stream_key).catch(() => {});
 
