@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
-import { getUserActiveSubscriptionId } from "../subscriptions/subscriptions";
+import { usersWithActiveSubscription } from "../subscriptions/subscriptions";
 import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
@@ -24,23 +24,26 @@ export interface StreamKeyOwner {
  * on every connect. Mirrors getIrlCollectorTokenUserId in ./irl.ts.
  *
  * The key must be active and its owner must hold a plan for `productId` that
- * may start things (getUserActiveSubscriptionId: active or trialing, period
- * not over). Null otherwise, the same answer as for an unknown key.
+ * may start things (active or trialing, period not over). Null otherwise, the
+ * same answer as for an unknown key. Throws when a query fails, so a database
+ * error is never taken for a bad key.
  */
 export async function getStreamKeyOwner(
   client: DBClient,
   streamKey: string,
   productId: string,
 ): Promise<StreamKeyOwner | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("ingest_stream_keys")
     .select("id, user_id, label")
     .eq("stream_key", streamKey)
     .eq("is_active", true)
     .maybeSingle();
 
+  if (error) throw error;
   if (!data) return null;
-  if (!(await getUserActiveSubscriptionId(client, data.user_id, productId))) return null;
+  // usersWithActiveSubscription throws on error; getUserActiveSubscriptionId would answer "no plan".
+  if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
   return { user_id: data.user_id, key_id: data.id, label: data.label };
 }
 
