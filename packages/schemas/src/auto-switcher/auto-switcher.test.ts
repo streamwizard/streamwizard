@@ -42,6 +42,16 @@ describe("presets against a session's latency budget", () => {
     expect(scaleThresholdsToLatency(P.fast, Number.NaN)).toBe(P.fast);
   });
 
+  test("a huge budget counts as 8000 ms; 0 leaves the preset", () => {
+    const capped = scaleThresholdsToLatency(P.relaxed, 8000);
+    expect(capped).toMatchObject({ rtt_max_ms: 4000, bitrate_trigger_polls: 12, rtt_trigger_polls: 12, loss_trigger_polls: 12 });
+    for (const huge of [8001, 1e9, Number.MAX_SAFE_INTEGER, Number.POSITIVE_INFINITY]) {
+      expect(scaleThresholdsToLatency(P.relaxed, huge)).toEqual(capped);
+      expect(resolveAutoSwitcherThresholds(simple("relaxed"), huge)).toEqual(capped);
+    }
+    expect(resolveAutoSwitcherThresholds(simple("fast"), 0)).toBe(P.fast);
+  });
+
   test("advanced thresholds are never scaled", () => {
     const custom = { ...P.balanced, rtt_max_ms: 1234 };
     expect(resolveAutoSwitcherThresholds({ mode: "advanced", sensitivity_preset: "fast", advanced_thresholds: custom }, 2000)).toEqual(custom);

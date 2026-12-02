@@ -103,8 +103,13 @@ export function resolveAutoSwitcherThresholds(
 
 /** The ingest buffer the presets were tuned against (SRT's 4 s). */
 const PRESET_LATENCY_MS = 4000;
-/** StreamWizard Live's smallest budget; a lower stated value is taken as this. */
+/**
+ * The budgets scaling follows: StreamWizard Live's smallest, and twice SRT's
+ * 4 s. A stated value outside is taken as the nearest, so a bad sample can't
+ * scale the thresholds to nothing or to minutes.
+ */
 const MIN_LATENCY_MS = 800;
+const MAX_LATENCY_MS = 8000;
 
 /**
  * Preset thresholds for a session with a `latencyMs` budget. The presets'
@@ -114,8 +119,9 @@ const MIN_LATENCY_MS = 800;
  * startup and offline values don't depend on the buffer and stay.
  */
 export function scaleThresholdsToLatency(t: AutoSwitcherThresholds, latencyMs: number): AutoSwitcherThresholds {
+  // 0, negative or NaN states no budget: the preset as it is.
   if (!(latencyMs > 0)) return t;
-  const factor = Math.max(latencyMs, MIN_LATENCY_MS) / PRESET_LATENCY_MS;
+  const factor = Math.min(Math.max(latencyMs, MIN_LATENCY_MS), MAX_LATENCY_MS) / PRESET_LATENCY_MS;
   const polls = (n: number) => Math.min(120, Math.max(1, Math.round(n * factor)));
   return {
     ...t,
