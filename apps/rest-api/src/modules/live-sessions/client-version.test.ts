@@ -17,6 +17,19 @@ describe("clientBuild", () => {
       expect(clientBuild(ua, ANDROID_APP_PRODUCT)).toEqual([0, 0, 0]);
     }
   });
+
+  it("never cuts a part longer than 5 digits short", () => {
+    for (const ua of ["streamwizard-live-android/1.2.123456", "streamwizard-live-android/123456.0.0", "streamwizard-live-android/1.123456.0"]) {
+      expect(clientBuild(ua, ANDROID_APP_PRODUCT)).toEqual([0, 0, 0]);
+    }
+    expect(clientBuild("streamwizard-live-android/1.2.12345", ANDROID_APP_PRODUCT)).toEqual([1, 2, 12345]);
+  });
+
+  it("counts a pre-release or build suffix as its release", () => {
+    for (const v of ["1.2.3-rc1", "1.2.3+debug", "1.2.3-alpha.4"]) {
+      expect(clientBuild(`streamwizard-live-android/${v}`, ANDROID_APP_PRODUCT)).toEqual([1, 2, 3]);
+    }
+  });
 });
 
 describe("refuseOldClient", () => {
@@ -39,6 +52,8 @@ describe("refuseOldClient", () => {
       expect((await call("0.9.0", ua)).status).toBe(201);
     }
     expect((await call("0.10.0", "streamwizard-live-android/0.9.9")).status).toBe(426);
+    // A pre-release of the minimum is let through as the minimum itself.
+    expect((await call("1.0.0", "streamwizard-live-android/1.0.0-rc1")).status).toBe(201);
   });
 
   it("never refuses without a minimum", async () => {

@@ -8,8 +8,9 @@ import type { Context } from "hono";
 //
 // The build comes from the User-Agent product token the client sends,
 // "streamwizard-live-android/1.2.3" or "streamwizard-obs-plugin/1.2.3"
-// (anything after x.y.z is ignored). A missing or unreadable token counts as
-// 0.0.0: older than every build that sends one.
+// (a suffix after x.y.z is ignored, so a pre-release counts as its release).
+// A missing or unreadable token counts as 0.0.0: older than every build
+// that sends one.
 
 /** User-Agent product of the Android app (POST /api/live/sessions). */
 export const ANDROID_APP_PRODUCT = "streamwizard-live-android";
@@ -23,9 +24,14 @@ export const PLUGIN_UPDATE_MESSAGE =
 
 type Version = [number, number, number];
 
-/** "x.y.z" at the start of `text` (each part at most 5 digits), else null. */
+/**
+ * "x.y.z" at the start of `text` (each part at most 5 digits, so "1.2.123456"
+ * is unreadable, not 1.2.12345), else null. What follows is ignored: a
+ * pre-release or build suffix ("1.2.3-rc1", "1.2.3+debug") counts as its
+ * release, 1.2.3.
+ */
 export function parseVersion(text: string): Version | null {
-  const m = /^(\d{1,5})\.(\d{1,5})\.(\d{1,5})/.exec(text);
+  const m = /^(\d{1,5})\.(\d{1,5})\.(\d{1,5})(?!\d)/.exec(text);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
