@@ -19,8 +19,21 @@ export const claimIngestNodeSchema = z.object({
 });
 export type ClaimIngestNodeInput = z.infer<typeof claimIngestNodeSchema>;
 
-/** PATCH /me: the node reports its Tailscale IP once it has joined (`tailscale ip -4`). */
-export const patchIngestNodeMeSchema = z.object({ tailscale_ip: ipv4 });
+/**
+ * PATCH /me: the node reports its Tailscale IP once it has joined (`tailscale
+ * ip -4`, install.sh) and the Rust ingest's build version whenever it changes
+ * (ingest-control, SWIRL-150). At least one of the two.
+ */
+export const patchIngestNodeMeSchema = z
+  .object({
+    tailscale_ip: ipv4.optional(),
+    // An image tag (sha-abc1234, v1.2.0, 0.1.0-dev).
+    ingest_version: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/)
+      .optional(),
+  })
+  .refine((b) => b.tailscale_ip !== undefined || b.ingest_version !== undefined);
 
 /** "swl": StreamWizard Live, the phone app's own protocol (the Rust ingest). */
 const protocol = z.enum(["rtmp", "srt", "srtla", "swl"]);
