@@ -38,8 +38,21 @@ let broadcasts: { userId: string; type: string; payload: unknown }[];
 let registerFails: boolean;
 let nextId: number;
 let deletedNodes: Set<string>;
+/** While set, every live session read throws, as a failed database read does. */
+let liveReadFails: boolean;
+/** Inserts the unique index refused. */
+let conflicts: number;
+let reports: string[];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+// Spread the real exports: bun shares module mocks across test files.
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({
+  ...realSentry,
+  reportError: (_error: unknown, context: string) => {
+    reports.push(context);
+  },
+}));
 mock.module("@/env", () => ({
   env: { NODE_TOKEN_PUBLIC_JWKS: undefined, WS_SERVER_URL: "ws://ws.test" },
 }));
@@ -58,16 +71,18 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   touchStreamKey: async () => {},
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null }),
   insertIngestSession: async (_c: unknown, row: Omit<SessionRow, "id" | "ended_at" | "last_bitrate_kbps">) => {
-    // The partial unique index: one open row per live session.
-    if (row.live_session_id && [...sessions.values()].some((s) => s.live_session_id === row.live_session_id && !s.ended_at)) {
+    // The partial unique index: one open row per live session and node.
+    const open = (s: SessionRow) => s.live_session_id === row.live_session_id && s.node_id === row.node_id && !s.ended_at;
+    if (row.live_session_id && [...sessions.values()].some(open)) {
+      conflicts++;
       return { data: null, error: { code: "23505" } };
     }
     const id = `5e550000-0000-4000-8000-${String(++nextId).padStart(12, "0")}`;
     sessions.set(id, { ...row, id, ended_at: null, last_bitrate_kbps: null });
     return { data: { id }, error: null };
   },
-  endOpenIngestSessionsForLiveSession: async (_c: unknown, liveSessionId: string) => {
-    const open = [...sessions.values()].filter((s) => s.live_session_id === liveSessionId && !s.ended_at);
+  endOpenIngestSessionsForLiveSession: async (_c: unknown, liveSessionId: string, nodeId: string) => {
+    const open = [...sessions.values()].filter((s) => s.live_session_id === liveSessionId && s.node_id === nodeId && !s.ended_at);
     for (const s of open) s.ended_at = "now";
     return { data: open.map((s) => ({ id: s.id, user_id: s.user_id, node_id: s.node_id })), error: null };
   },
@@ -88,7 +103,10 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
 const realLive = await import("@repo/supabase/queries/ingest/live-sessions");
 mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
   ...realLive,
-  getLiveSessionByWireId: async (_c: unknown, wireId: string) => liveRows.get(wireId) ?? null,
+  getLiveSessionByWireId: async (_c: unknown, wireId: string) => {
+    if (liveReadFails) throw new Error("connection reset");
+    return liveRows.get(wireId) ?? null;
+  },
 }));
 const realSubscriptions = await import("@repo/supabase/queries/subscriptions/subscriptions");
 mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
@@ -156,6 +174,9 @@ beforeEach(async () => {
   registerFails = false;
   nextId = 0;
   deletedNodes = new Set();
+  liveReadFails = false;
+  conflicts = 0;
+  reports = [];
   resetKeyFailures();
   service.resetSigningKey();
   const { env } = await import("@/env");
@@ -241,9 +262,9 @@ describe("POST /sessions for a StreamWizard Live session", () => {
     expect(registered).toEqual([{ session_id: body.session_id, user_id: USER, node_id: NODE_A, stream_key_id: KEY_ID, label: "Phone" }]);
   });
 
-  it("a retried authorize ends the open row first, so no orphan is left", async () => {
+  it("a retried authorize ends the node's open row first, so no orphan is left", async () => {
     const first = ((await (await openLive()).json()) as { session_id: string }).session_id;
-    const res = await openLive(NODE_B_KEY);
+    const res = await openLive();
     expect(res.status).toBe(201);
     const second = ((await res.json()) as { session_id: string }).session_id;
     await settle();
@@ -253,6 +274,41 @@ describe("POST /sessions for a StreamWizard Live session", () => {
     expect(broadcasts).toEqual([
       { userId: USER, type: "streamwizard.ingest_session_ended", payload: { session_id: first, node_id: NODE_A } },
     ]);
+  });
+
+  it("another node's open row of the live session is left alone", async () => {
+    const theirs = ((await (await openLive(NODE_B_KEY)).json()) as { session_id: string }).session_id;
+    const res = await openLive();
+    expect(res.status).toBe(201);
+    const mine = ((await res.json()) as { session_id: string }).session_id;
+    await settle();
+    expect(sessions.get(theirs)!.ended_at).toBeNull();
+    expect(sessions.get(mine)).toMatchObject({ node_id: NODE_A, ended_at: null });
+    expect(unregistered).toEqual([]);
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("two authorizes at once both answer normally and leave one open row", async () => {
+    const [a, b] = await Promise.all([openLive(), openLive()]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    // The race happened: the index refused one insert, which ended the other
+    // row and inserted again.
+    expect(conflicts).toBe(1);
+    const open = [...sessions.values()].filter((s) => s.live_session_id === LIVE_ID && !s.ended_at);
+    expect(open).toHaveLength(1);
+    expect(sessions.size).toBe(2);
+  });
+
+  it("a failed read never counts toward the limit: the node keeps being served", async () => {
+    liveReadFails = true;
+    for (let i = 0; i < 40; i++) expect((await openLive()).status).toBe(500);
+    expect(reports).toHaveLength(40);
+    expect(new Set(reports)).toEqual(new Set(["ingest-nodes.open-session"]));
+    liveReadFails = false;
+    expect((await openLive()).status).toBe(201);
+    // And it left no attempt behind: 30 unknown ids still fit under the limit.
+    for (let i = 0; i < 29; i++) expect((await openLive(NODE_A_KEY, `00000000000002${String(i).padStart(2, "0")}`)).status).toBe(403);
+    expect((await openLive()).status).toBe(201);
   });
 
   it("an unknown, ended, revoked or expired live session gets 403 and opens nothing", async () => {

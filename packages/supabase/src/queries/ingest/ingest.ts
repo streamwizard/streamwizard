@@ -74,7 +74,7 @@ export interface IngestSessionInsert {
   remote_ip?: string | null;
   /** The ingest node that opened it (rest-api takes it from the node's key). */
   node_id: string;
-  /** live_sessions.id of a "swl" session. At most one open row per live session. */
+  /** live_sessions.id of a "swl" session. At most one open row per live session and node. */
   live_session_id?: string | null;
 }
 
@@ -87,17 +87,19 @@ export const insertIngestSession = withMetrics(
 );
 
 /**
- * Ends the open rows of a live session, on any node (a retried authorize, or
- * a node that restarted and lost them). Returns the rows it ended.
+ * Ends this node's open rows of a live session (a retried authorize, or a
+ * node that restarted and lost them). Another node's rows are left alone: a
+ * node only ends what it opened. Returns the rows it ended.
  */
 export const endOpenIngestSessionsForLiveSession = withMetrics(
   "ingest_sessions",
   "update",
-  async (client: DBClient, liveSessionId: string) =>
+  async (client: DBClient, liveSessionId: string, nodeId: string) =>
     client
       .from("ingest_sessions")
       .update({ ended_at: new Date().toISOString() })
       .eq("live_session_id", liveSessionId)
+      .eq("node_id", nodeId)
       .is("ended_at", null)
       .select("id, user_id, node_id"),
 );

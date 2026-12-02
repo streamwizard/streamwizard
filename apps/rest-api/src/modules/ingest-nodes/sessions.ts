@@ -1,3 +1,4 @@
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import {
   endIngestSession,
@@ -6,6 +7,7 @@ import {
   getStreamKeyOwner,
   insertIngestSession,
   touchStreamKey,
+  type IngestSessionInsert,
 } from "@repo/supabase/queries/ingest/ingest";
 import { TtlCache } from "@repo/ttl-cache";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
@@ -21,7 +23,9 @@ import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
  * Stream-key lookups per node, against a node probing keys through this route
  * (the global brute-force guard only counts 401s per IP, and a bad key is a
  * 403). Each attempt is counted before the lookup, so parallel requests can't
- * slip past the limit, and given back when the key turns out valid, so normal
+ * slip past the limit, and given back when the key turns out valid or the
+ * lookup fails (a database error is no bad key: counting it would let the
+ * node's retries during a hiccup lock out every stream on it), so normal
  * streaming never adds up. Every attempt, blocked ones too, restarts the
  * window: a node that keeps trying stays blocked. Per rest-api replica.
  */
@@ -31,6 +35,10 @@ const keyFailures = new TtlCache<number>({ ttlMs: 10 * 60 * 1000, maxEntries: 10
 /** Tests only. */
 export function resetKeyFailures(): void {
   keyFailures.clear();
+}
+
+function giveAttemptBack(nodeId: string): void {
+  keyFailures.set(nodeId, Math.max(0, (keyFailures.get(nodeId) ?? 1) - 1));
 }
 
 export interface OpenedSession {
@@ -44,7 +52,8 @@ export interface OpenedSession {
 /**
  * A StreamWizard Live session's owner and key, when a node may serve it now
  * (the node lookup's rules: open, not expired, key active, plan held). The
- * phone's stream key was checked when the session was created.
+ * phone's stream key was checked when the session was created. Throws when
+ * the session or the plan can't be read.
  */
 async function liveSessionOwner(wireId: string) {
   const row = await findServableSession(wireId);
@@ -74,41 +83,34 @@ export async function openSession(
     return { ok: false, reason: "rate_limited" };
   }
 
-  const owner =
-    input.protocol === "swl"
-      ? await liveSessionOwner(input.live_session_id)
-      : await getStreamKeyOwner(supabase, input.stream_key, "cloud_obs");
-  if (!owner) return { ok: false, reason: "invalid_key" };
-  // A valid key gives its attempt back.
-  keyFailures.set(nodeId, Math.max(0, (keyFailures.get(nodeId) ?? 1) - 1));
-
-  const liveSessionId = "live_session_id" in owner ? owner.live_session_id : null;
-  if (liveSessionId) {
-    // A retried authorize (its answer was lost) or a restarted node leaves an
-    // open row behind: end it first. The database allows one open row per
-    // live session, so two authorizes in parallel can't both open one.
-    const ended = await endOpenIngestSessionsForLiveSession(supabase, liveSessionId);
-    if (ended.error) return { ok: false, reason: "failed" };
-    for (const row of ended.data ?? []) announceSessionEnded(row.id, row.user_id, row.node_id);
-  } else if (input.protocol !== "swl") {
-    void touchStreamKey(supabase, input.stream_key).catch(() => {});
+  let owner: Awaited<ReturnType<typeof liveSessionOwner>> | Awaited<ReturnType<typeof getStreamKeyOwner>>;
+  try {
+    owner =
+      input.protocol === "swl"
+        ? await liveSessionOwner(input.live_session_id)
+        : await getStreamKeyOwner(supabase, input.stream_key, "cloud_obs");
+  } catch (err) {
+    // Not a bad key: the attempt doesn't count (see keyFailures).
+    giveAttemptBack(nodeId);
+    reportError(err, "ingest-nodes.open-session", { node_id: nodeId });
+    return { ok: false, reason: "failed" };
   }
+  if (!owner) return { ok: false, reason: "invalid_key" };
+  giveAttemptBack(nodeId);
+  if (input.protocol !== "swl") void touchStreamKey(supabase, input.stream_key).catch(() => {});
 
-  const [inserted, outputs] = await Promise.all([
-    insertIngestSession(supabase, {
+  const [sessionId, outputs] = await Promise.all([
+    insertSessionRow({
       user_id: owner.user_id,
       key_id: owner.key_id,
       protocol,
       remote_ip: remote_ip ?? null,
       node_id: nodeId,
-      live_session_id: liveSessionId,
+      live_session_id: "live_session_id" in owner ? owner.live_session_id : null,
     }),
     getOutputKeysForKey(supabase, owner.key_id),
   ]);
-  if (inserted.error || !inserted.data) {
-    return { ok: false, reason: "failed" };
-  }
-  const sessionId = inserted.data.id;
+  if (!sessionId) return { ok: false, reason: "failed" };
   if (outputs.error) {
     // Don't leave an open session behind for a stream the node will reject.
     await endIngestSession(supabase, sessionId, nodeId, null).catch(() => {});
@@ -135,6 +137,28 @@ export async function openSession(
       output_keys: (outputs.data ?? []).map((o) => o.output_key),
     },
   };
+}
+
+/**
+ * Inserts the session row; its id, or null on failure. For a live session,
+ * this node's open row of it is ended first: a retried authorize (its answer
+ * was lost) or a restarted node leaves one behind. Another node's row is left
+ * alone (a node only ends what it opened); the unique index is per live
+ * session and node. Two authorizes in parallel both get past the end, and
+ * the index refuses the second insert (23505): that one ends the row the
+ * first opened and inserts once more, so both answer normally.
+ */
+async function insertSessionRow(row: IngestSessionInsert): Promise<string | null> {
+  for (let attempt = 1; ; attempt++) {
+    if (row.live_session_id) {
+      const ended = await endOpenIngestSessionsForLiveSession(supabase, row.live_session_id, row.node_id);
+      if (ended.error) return null;
+      for (const r of ended.data ?? []) announceSessionEnded(r.id, r.user_id, r.node_id);
+    }
+    const inserted = await insertIngestSession(supabase, row);
+    if (inserted.data) return inserted.data.id;
+    if (!row.live_session_id || inserted.error?.code !== "23505" || attempt === 2) return null;
+  }
 }
 
 /**
