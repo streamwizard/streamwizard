@@ -1,5 +1,6 @@
 import type { AlertRule, RuleOverrides } from "../types";
 import {
+  queryHostSystemFieldSums,
   queryIngestStreamActivity,
 } from "@repo/metrics";
 import type { Breach } from "../types";
@@ -7,6 +8,14 @@ import {
   DISK_CRIT_PCT,
   DISK_WARN_PCT,
   INGEST_BANDWIDTH_WARN_PCT,
+  INGEST_CLOCK_DRIFT_CRIT_PPM,
+  INGEST_CLOCK_DRIFT_WARN_PPM,
+  INGEST_CLOCK_ERROR_CRIT_MS,
+  INGEST_CLOCK_ERROR_WARN_MS,
+  INGEST_COUNTER_WINDOW,
+  INGEST_LOOKUP_FAILURES_CRIT,
+  INGEST_LOOKUP_FAILURES_WARN,
+  INGEST_REFUSED_FULL_WARN,
   INGEST_NIC_CAPACITY_MBPS,
   INGEST_STALL_MIN_SESSION_AGE_MS,
   NODE_CPU_WARN_PCT,
@@ -108,6 +117,84 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
           ctx.registry.ingestNodes
             .filter((n) => n.status === "linked" && !n.maintenance)
             .map((n) => ({ entityId: n.id, label: n.tailscaleIp ? `${n.name} (${n.tailscaleIp})` : n.name })),
+      },
+      overrides,
+    ),
+    // The Rust ingest (SWIRL-151): fields from its /health, written into
+    // host_system by ingest-control. A node on ingest-media (Python) has none,
+    // so these stay quiet there. A stopped or hung Rust ingest stops the
+    // host_system writes altogether: ingest.node_silent above.
+    thresholdRule(
+      {
+        id: "ingest.clock_drift",
+        title: "Ingest clock drift high",
+        forTicks: 2,
+        warn: INGEST_CLOCK_DRIFT_WARN_PPM,
+        crit: INGEST_CLOCK_DRIFT_CRIT_PPM,
+        unit: "ppm",
+        fetch: (ctx) => hostSystemField(ctx, (f) => f.ingest_clock_drift_ppm_max),
+        format: (node, v, t) =>
+          `Clock drift between phones and the ingest on ${node} up to ${v.toFixed(0)} ppm (warn > ${t.warn}, crit > ${t.crit}); on every session: the node's clock (chrony, clocksource), on one: that phone`,
+      },
+      overrides,
+    ),
+    thresholdRule(
+      {
+        id: "ingest.clock_error",
+        title: "Ingest playout clock behind",
+        forTicks: 2,
+        warn: INGEST_CLOCK_ERROR_WARN_MS,
+        crit: INGEST_CLOCK_ERROR_CRIT_MS,
+        unit: "ms",
+        fetch: (ctx) => hostSystemField(ctx, (f) => f.ingest_clock_error_ms_max),
+        format: (node, v, t) =>
+          `Playout clock on ${node} up to ${v.toFixed(0)} ms off its target (warn > ${t.warn} ms, crit > ${t.crit} ms): a clock drifts faster than the 500 ppm slew limit`,
+      },
+      overrides,
+    ),
+    customRule(
+      {
+        id: "ingest.sessions_refused_full",
+        title: "Ingest refusing sessions: full",
+        forTicks: 1,
+        warn: { default: INGEST_REFUSED_FULL_WARN, unit: `per ${INGEST_COUNTER_WINDOW}`, direction: "above" },
+        async evaluate(_ctx, t) {
+          const nodes = await queryHostSystemFieldSums(["ingest_sessions_refused_full"], INGEST_COUNTER_WINDOW);
+          return nodes.flatMap(({ nodeId, sums }) => {
+            const n = sums.ingest_sessions_refused_full ?? 0;
+            return n > t.warn
+              ? [{
+                  entityId: nodeId,
+                  severity: "warn" as const,
+                  value: n,
+                  message: `${n} session attempts refused on ${nodeId} in ${INGEST_COUNTER_WINDOW}: session table, lookups or key ring full, or the SRT input at its cap (a phone that keeps sending counts again)`,
+                }]
+              : [];
+          });
+        },
+      },
+      overrides,
+    ),
+    customRule(
+      {
+        id: "ingest.lookup_failures",
+        title: "Ingest session lookups failing",
+        forTicks: 1,
+        warn: { default: INGEST_LOOKUP_FAILURES_WARN, unit: `per ${INGEST_COUNTER_WINDOW}`, direction: "above" },
+        crit: { default: INGEST_LOOKUP_FAILURES_CRIT, unit: `per ${INGEST_COUNTER_WINDOW}`, direction: "above" },
+        async evaluate(_ctx, t) {
+          const nodes = await queryHostSystemFieldSums(["ingest_lookup_failures"], INGEST_COUNTER_WINDOW);
+          return nodes.flatMap(({ nodeId, sums }) => {
+            const n = sums.ingest_lookup_failures ?? 0;
+            if (n <= t.warn) return [];
+            return [{
+              entityId: nodeId,
+              severity: n > t.crit ? ("crit" as const) : ("warn" as const),
+              value: n,
+              message: `${n} rest-api session lookups or re-checks from ${nodeId} got no usable answer in ${INGEST_COUNTER_WINDOW} (unreachable, timeout, 5xx, rejected node key)`,
+            }];
+          });
+        },
       },
       overrides,
     ),

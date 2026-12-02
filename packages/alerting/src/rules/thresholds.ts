@@ -62,6 +62,22 @@ export const EVENTSUB_SHARDS_DEGRADED_PCT = 25;
 /** Below this many shards, eventsub.disconnected already says it all. */
 export const EVENTSUB_SHARDS_DEGRADED_MIN_SHARDS = 2;
 export const INGEST_STALL_MIN_SESSION_AGE_MS = 2 * 60 * 1000;
+// The Rust ingest (SWIRL-151; its /health, via ingest-control's host_system).
+/** |drift| between a phone's and the ingest's clock: real crystals stay under
+ *  100 ppm; the playout clock follows at most 500 ppm (crit just below). */
+export const INGEST_CLOCK_DRIFT_WARN_PPM = 200;
+export const INGEST_CLOCK_DRIFT_CRIT_PPM = 450;
+/** Playout clock behind its target: the ingest's own warning starts at
+ *  100 ms (CLOCK_ERROR_WARN_US); 500 ms is a visible A/V or latency fault. */
+export const INGEST_CLOCK_ERROR_WARN_MS = 100;
+export const INGEST_CLOCK_ERROR_CRIT_MS = 500;
+/** Window of the counter rules (sessions refused, lookup failures). */
+export const INGEST_COUNTER_WINDOW = "5m";
+/** Any refusal at capacity is a full node; warn at the first. */
+export const INGEST_REFUSED_FULL_WARN = 0;
+/** A phone retrying a dead rest-api fails once per 10 s negative TTL. */
+export const INGEST_LOOKUP_FAILURES_WARN = 5;
+export const INGEST_LOOKUP_FAILURES_CRIT = 30;
 // Proxmox backups: the defaults live in @repo/backups so the /backups page
 // and these rules share one source.
 export const BACKUP_STALE_WARN_HOURS = BACKUP_THRESHOLDS.staleWarnHours;
