@@ -14,7 +14,8 @@ let nextConnId = 1;
 /**
  * Resolves a subscriber token to a user id. Two kinds are accepted: a Supabase
  * JWT (a signed-in dashboard user) or an overlay scene's subscriber token (a
- * browser source, which has no session).
+ * browser source, which has no session). It comes from `Authorization: Bearer`
+ * (native clients) or `?token=` (browser sources); both get the same checks.
  *
  * The two shapes never overlap, so each token costs at most one Supabase call
  * and anything of neither shape costs none: subscriber_token is always 32
@@ -162,7 +163,11 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
     return new Response("Too Many Requests", { status: 429 });
   }
 
-  const subscriberToken = token;
+  // Native apps send the token in `Authorization: Bearer` so it stays out of
+  // URLs; browser sources can't set WebSocket headers, so ?token= stays. A
+  // header that isn't exactly one Bearer token counts as no header.
+  const bearer = /^Bearer +(\S+)$/i.exec(req.headers.get("authorization") ?? "");
+  const subscriberToken = bearer?.[1] ?? token;
   if (!subscriberToken) {
     trackWsAuthFailure("subscriber", "missing_token");
     return new Response("Unauthorized: missing token", { status: 401 });
