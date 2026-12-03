@@ -116,7 +116,8 @@ describe("subscriber token in the Authorization header", () => {
 
   test("a scene token in the header upgrades", async () => {
     expect(await subscribe("hdr-scene", `bearer ${GOOD_SCENE}`)).toBeUndefined();
-    expect(upgraded?.data).toMatchObject({ userId: "user-scene", credential: { kind: "scene" } });
+    // modules/revoke re-checks scene sockets with the stored token, so it must be the header's.
+    expect(upgraded?.data).toMatchObject({ userId: "user-scene", credential: { kind: "scene", token: GOOD_SCENE } });
   });
 
   test("the header wins over ?token=", async () => {
@@ -126,12 +127,12 @@ describe("subscriber token in the Authorization header", () => {
   });
 
   for (const bad of ["Basic x", "Bearer", "Bearer ", `Bearer ${GOOD_JWT} extra`, `Token ${GOOD_JWT}`]) {
-    test(`a malformed header (${bad.split(" ")[0]}…) falls back to ?token=`, async () => {
+    test(`a malformed header (${JSON.stringify(bad).slice(0, 20)}) falls back to ?token=`, async () => {
       expect(await subscribe(`hdr-bad-q-${bad}`, bad, GOOD_SCENE)).toBeUndefined();
       expect(upgraded?.data).toMatchObject({ userId: "user-scene" });
     });
 
-    test(`a malformed header (${bad.split(" ")[0]}…) without ?token= is a missing token`, async () => {
+    test(`a malformed header (${JSON.stringify(bad).slice(0, 20)}) without ?token= is a missing token`, async () => {
       const res = await subscribe(`hdr-bad-${bad}`, bad);
       expect(res?.status).toBe(401);
       expect(await res?.text()).toBe("Unauthorized: missing token");
