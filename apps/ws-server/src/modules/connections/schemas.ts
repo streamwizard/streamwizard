@@ -25,7 +25,8 @@ const csvSet = z
 
 export const upgradeQuerySchema = z.object({
   role: z.enum(CONNECTION_ROLES),
-  /** Subscriber token (64-hex scene token or a Supabase JWT) or the monitor secret. */
+  /** Subscriber token (64-hex scene token or a Supabase JWT) or the monitor token.
+   *  For browser sources; native clients send `Authorization: Bearer`, which wins. */
   token: z.string().min(1).max(16_384).optional(),
   /** Subscriber: the event types this socket wants. */
   channels: csvSet,
