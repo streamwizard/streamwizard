@@ -1,0 +1,3 @@
+logs/
+# The repo-wide "build" ignore must not swallow the Wizard's build guide.
+!src/modules/minecraft/wizard/guides/build/

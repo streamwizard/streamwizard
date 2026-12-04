@@ -7,6 +7,9 @@ export type { TwitchCheermote, TwitchCheermoteTier } from "./bits";
 export type { CreatorGoal, CreatorGoalType } from "./goals";
 export type { AdSchedule } from "./ads";
 export type { HelixPoll, HelixPollChoice, HelixPollStatus } from "./polls";
+export type { CustomRewardInput, HelixCustomReward, RedemptionSettleStatus } from "./channel-points";
+export { TwitchChannelPointsClient } from "./channel-points";
+export { TwitchChatClient } from "./chat";
 export type { HelixPrediction, HelixPredictionOutcome, HelixPredictionStatus } from "./predictions";
 export type {
   Conduit,
@@ -38,6 +41,7 @@ import { TwitchAuthClient } from "./auth";
 import { TwitchGoalsClient } from "./goals";
 import { TwitchPollsClient } from "./polls";
 import { TwitchPredictionsClient } from "./predictions";
+import { TwitchChannelPointsClient } from "./channel-points";
 
 export class TwitchApi {
   public chat: TwitchChatClient;
@@ -56,6 +60,7 @@ export class TwitchApi {
   public goals: TwitchGoalsClient;
   public polls: TwitchPollsClient;
   public predictions: TwitchPredictionsClient;
+  public channelPoints: TwitchChannelPointsClient;
 
   constructor(broadcaster_id: string | null = null) {
     this.chat = new TwitchChatClient(broadcaster_id);
@@ -74,5 +79,6 @@ export class TwitchApi {
     this.goals = new TwitchGoalsClient(broadcaster_id);
     this.polls = new TwitchPollsClient(broadcaster_id);
     this.predictions = new TwitchPredictionsClient(broadcaster_id);
+    this.channelPoints = new TwitchChannelPointsClient(broadcaster_id);
   }
 }

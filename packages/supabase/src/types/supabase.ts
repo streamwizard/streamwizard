@@ -3154,6 +3154,419 @@ export type Database = {
           },
         ]
       }
+      // Hand-added with 20261113150000_minecraft_channel_points.sql (copied from
+      // a regen of the local DB).
+      minecraft_channel_point_reward_instances: {
+        Row: {
+          created_at: string
+          reward_id: string
+          twitch_reward_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          reward_id: string
+          twitch_reward_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          reward_id?: string
+          twitch_reward_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minecraft_channel_point_reward_instances_reward_id_fkey"
+            columns: ["reward_id"]
+            isOneToOne: false
+            referencedRelation: "minecraft_channel_point_rewards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      minecraft_channel_point_rewards: {
+        Row: {
+          action: string
+          background_color: string
+          cost: number
+          created_at: string
+          global_cooldown_seconds: number
+          id: string
+          in_rotation: boolean
+          is_global_cooldown_enabled: boolean
+          is_max_per_stream_enabled: boolean
+          is_max_per_user_per_stream_enabled: boolean
+          is_user_input_required: boolean
+          max_per_stream: number
+          max_per_user_per_stream: number
+          metadata_template: Json
+          prompt: string
+          server_id: string
+          should_redemptions_skip_request_queue: boolean
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          action: string
+          background_color: string
+          cost: number
+          created_at?: string
+          global_cooldown_seconds?: number
+          id?: string
+          in_rotation?: boolean
+          is_global_cooldown_enabled?: boolean
+          is_max_per_stream_enabled?: boolean
+          is_max_per_user_per_stream_enabled?: boolean
+          is_user_input_required?: boolean
+          max_per_stream?: number
+          max_per_user_per_stream?: number
+          metadata_template?: Json
+          prompt?: string
+          server_id: string
+          should_redemptions_skip_request_queue?: boolean
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          action?: string
+          background_color?: string
+          cost?: number
+          created_at?: string
+          global_cooldown_seconds?: number
+          id?: string
+          in_rotation?: boolean
+          is_global_cooldown_enabled?: boolean
+          is_max_per_stream_enabled?: boolean
+          is_max_per_user_per_stream_enabled?: boolean
+          is_user_input_required?: boolean
+          max_per_stream?: number
+          max_per_user_per_stream?: number
+          metadata_template?: Json
+          prompt?: string
+          server_id?: string
+          should_redemptions_skip_request_queue?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      minecraft_players: {
+        Row: {
+          announce_packs: boolean
+          announce_refunds: boolean
+          created_at: string
+          id: string
+          player_name: string | null
+          player_uuid: string
+          server_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          announce_packs?: boolean
+          announce_refunds?: boolean
+          created_at?: string
+          id?: string
+          player_name?: string | null
+          player_uuid: string
+          server_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          announce_packs?: boolean
+          announce_refunds?: boolean
+          created_at?: string
+          id?: string
+          player_name?: string | null
+          player_uuid?: string
+          server_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      minecraft_reward_pack_items: {
+        Row: {
+          pack_id: string
+          reward_id: string
+        }
+        Insert: {
+          pack_id: string
+          reward_id: string
+        }
+        Update: {
+          pack_id?: string
+          reward_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minecraft_reward_pack_items_pack_id_fkey"
+            columns: ["pack_id"]
+            isOneToOne: false
+            referencedRelation: "minecraft_reward_packs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "minecraft_reward_pack_items_reward_id_fkey"
+            columns: ["reward_id"]
+            isOneToOne: false
+            referencedRelation: "minecraft_channel_point_rewards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      minecraft_reward_packs: {
+        Row: {
+          created_at: string
+          duration_minutes: number
+          id: string
+          name: string
+          position: number
+          server_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          duration_minutes?: number
+          id?: string
+          name: string
+          position?: number
+          server_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          duration_minutes?: number
+          id?: string
+          name?: string
+          position?: number
+          server_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      minecraft_rotations: {
+        Row: {
+          pack_id: string | null
+          running: boolean
+          server_id: string
+          started_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          pack_id?: string | null
+          running?: boolean
+          server_id: string
+          started_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          pack_id?: string | null
+          running?: boolean
+          server_id?: string
+          started_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minecraft_rotations_pack_id_fkey"
+            columns: ["pack_id"]
+            isOneToOne: false
+            referencedRelation: "minecraft_reward_packs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // Hand-added with 20261115180000_minecraft_rotation_per_streamer.sql.
+      minecraft_rotation_assignments: {
+        Row: {
+          pack_id: string | null
+          server_id: string
+          started_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          pack_id?: string | null
+          server_id: string
+          started_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          pack_id?: string | null
+          server_id?: string
+          started_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minecraft_rotation_assignments_pack_id_fkey"
+            columns: ["pack_id"]
+            isOneToOne: false
+            referencedRelation: "minecraft_reward_packs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // Hand-added with 20261113190000_minecraft_wizard_notes.sql.
+      minecraft_coen_journal: {
+        Row: {
+          created_at: string
+          entry: string
+          id: number
+          player_name: string
+          player_uuid: string
+          server_id: string
+          village: string | null
+        }
+        Insert: {
+          created_at?: string
+          entry: string
+          id?: never
+          player_name: string
+          player_uuid: string
+          server_id: string
+          village?: string | null
+        }
+        Update: {
+          created_at?: string
+          entry?: string
+          id?: never
+          player_name?: string
+          player_uuid?: string
+          server_id?: string
+          village?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minecraft_coen_journal_player_fkey"
+            columns: ["server_id", "player_uuid"]
+            isOneToOne: false
+            referencedRelation: "minecraft_coen_players"
+            referencedColumns: ["server_id", "player_uuid"]
+          },
+        ]
+      }
+      minecraft_coen_players: {
+        Row: {
+          claims_coen: boolean
+          created_at: string
+          kills: number
+          last_seen_at: string | null
+          meetings: number
+          player_name: string
+          player_uuid: string
+          server_id: string
+        }
+        Insert: {
+          claims_coen?: boolean
+          created_at?: string
+          kills?: number
+          last_seen_at?: string | null
+          meetings?: number
+          player_name: string
+          player_uuid: string
+          server_id: string
+        }
+        Update: {
+          claims_coen?: boolean
+          created_at?: string
+          kills?: number
+          last_seen_at?: string | null
+          meetings?: number
+          player_name?: string
+          player_uuid?: string
+          server_id?: string
+        }
+        Relationships: []
+      }
+      minecraft_wizard_journal: {
+        Row: {
+          created_at: string
+          entry: string
+          id: number
+          player_uuid: string
+          server_id: string
+        }
+        Insert: {
+          created_at?: string
+          entry: string
+          id?: never
+          player_uuid: string
+          server_id: string
+        }
+        Update: {
+          created_at?: string
+          entry?: string
+          id?: never
+          player_uuid?: string
+          server_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minecraft_wizard_journal_player_fkey"
+            columns: ["server_id", "player_uuid"]
+            isOneToOne: false
+            referencedRelation: "minecraft_wizard_notes"
+            referencedColumns: ["server_id", "player_uuid"]
+          },
+        ]
+      }
+      minecraft_wizard_notes: {
+        Row: {
+          attacks: number
+          call_name: string | null
+          created_at: string
+          food: number
+          hits: number
+          last_seen_at: string | null
+          meetings: number
+          notes: string
+          player_name: string | null
+          player_uuid: string
+          server_id: string
+          slew: number
+          spared: number
+          updated_at: string
+        }
+        Insert: {
+          attacks?: number
+          call_name?: string | null
+          created_at?: string
+          food?: number
+          hits?: number
+          last_seen_at?: string | null
+          meetings?: number
+          notes?: string
+          player_name?: string | null
+          player_uuid: string
+          server_id: string
+          slew?: number
+          spared?: number
+          updated_at?: string
+        }
+        Update: {
+          attacks?: number
+          call_name?: string | null
+          created_at?: string
+          food?: number
+          hits?: number
+          last_seen_at?: string | null
+          meetings?: number
+          notes?: string
+          player_name?: string | null
+          player_uuid?: string
+          server_id?: string
+          slew?: number
+          spared?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       obs_auto_switcher_configs: {
         Row: {
           advanced_thresholds: Json | null

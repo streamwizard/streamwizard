@@ -10,12 +10,14 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
     "@repo/metrics": "workspace:*",
     "@repo/schemas": "workspace:*",
     "@repo/sentry": "workspace:*",
     "@repo/service-token": "workspace:*",
     "@repo/supabase": "workspace:*",
     "@repo/ttl-cache": "workspace:*",
+    "@repo/twitch-api": "workspace:*",
     "@repo/types": "workspace:*",
     "@sentry/bun": "^10",
     "zod": "^4.4.3"

@@ -69,6 +69,11 @@ export const TWITCH_SCOPE_SETS = {
   alert_vips: ["channel:read:vips"],
   // channel.moderator.add: the new mod alert.
   alert_mods: ["moderation:read"],
+  // Minecraft channel-point redeems (ws-server modules/minecraft): Create,
+  // Update and Delete Custom Reward, and Update Redemption Status to fulfill
+  // or refund a redeem once the mod answers. Asked for when the streamer
+  // links a Minecraft player.
+  minecraft: ["channel:manage:redemptions"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TwitchScopeFeature = Exclude<keyof typeof TWITCH_SCOPE_SETS, "base">;
@@ -86,6 +91,7 @@ export const TWITCH_SCOPE_FEATURE_PRODUCTS: Record<TwitchScopeFeature, string | 
   alert_bans: null,
   alert_vips: null,
   alert_mods: null,
+  minecraft: null,
 };
 
 export const TWITCH_SCOPE_FEATURES = Object.keys(TWITCH_SCOPE_FEATURE_PRODUCTS) as TwitchScopeFeature[];

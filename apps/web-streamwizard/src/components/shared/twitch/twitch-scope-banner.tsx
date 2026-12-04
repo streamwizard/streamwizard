@@ -24,6 +24,10 @@ export const TWITCH_SCOPE_COPY: Record<TwitchScopeFeature, { title: string; body
     title: "The new mod alert needs one more Twitch permission",
     body: "Twitch only tells StreamWizard who your mods are with your say-so. It is read only: StreamWizard never adds or removes a mod.",
   },
+  minecraft: {
+    title: "Minecraft redeems need one more Twitch permission",
+    body: "StreamWizard creates the Minecraft channel-point rewards on your channel, then marks each redeem done once it ran in game, or refunds the points when it couldn't. Twitch only allows that with your say-so.",
+  },
 };
 
 /**

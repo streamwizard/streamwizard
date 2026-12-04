@@ -4,6 +4,13 @@ import { rooms, broadcastToRoom } from "@/modules/rooms/rooms";
 import { broadcastToMonitors } from "@/modules/monitor/broadcast";
 import { sanitizePayload } from "@/modules/monitor/sanitize";
 import { broadcastToConsumers } from "@/modules/consumers/consumers";
+import { reportError } from "@repo/sentry";
+import { env } from "@/lib/env";
+import { minecraftRedemptions, minecraftRiftChat, minecraftVillagers } from "@/modules/minecraft/channel-points";
+import { REDEMPTION_ADD } from "@/modules/minecraft/redemptions";
+import { CHAT_CLEAR, CHAT_CLEAR_USER, CHAT_MESSAGE, CHAT_MESSAGE_DELETE } from "@/modules/minecraft/villagers/filter";
+
+const VILLAGER_CHAT_TYPES: ReadonlySet<string> = new Set([CHAT_MESSAGE, CHAT_MESSAGE_DELETE, CHAT_CLEAR_USER, CHAT_CLEAR]);
 
 /**
  * Single routing path for a parsed `{userId, type, payload}` bot broadcast,
@@ -32,6 +39,29 @@ export function routeBotBroadcast(msg: BotBroadcast, source?: string): { deliver
   });
 
   broadcastToConsumers(msg.userId, msg.type, msg.payload);
+
+  // A channel-point redeem may be one of the streamer's Minecraft rewards.
+  if (msg.type === REDEMPTION_ADD && env.MINECRAFT_SERVER_KEYS) {
+    void minecraftRedemptions.handle(msg.userId, msg.payload).catch((err) => reportError(err, "minecraft.redemption", { userId: msg.userId }));
+  }
+
+  // Chat lines of a streamer standing in a Minecraft village may be said by its villagers.
+  if (VILLAGER_CHAT_TYPES.has(msg.type) && env.MINECRAFT_SERVER_KEYS && env.VILLAGER_CHAT_ENABLED) {
+    try {
+      minecraftVillagers.chat(msg.userId, msg.type, msg.payload);
+    } catch (err) {
+      reportError(err, "minecraft.villager_chat", { userId: msg.userId });
+    }
+  }
+
+  // ... and float in the sky of their rift while they are in it.
+  if (VILLAGER_CHAT_TYPES.has(msg.type) && env.MINECRAFT_SERVER_KEYS && env.RIFT_CHAT_ENABLED) {
+    try {
+      minecraftRiftChat.chat(msg.userId, msg.type, msg.payload);
+    } catch (err) {
+      reportError(err, "minecraft.rift_chat", { userId: msg.userId });
+    }
+  }
 
   if (!room) {
     trackWsMessageDrop("bot", "room_not_found");

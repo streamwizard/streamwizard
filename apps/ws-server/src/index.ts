@@ -8,6 +8,7 @@ import { fetch, websocket } from "@/app";
 import { startKeepalive } from "@/modules/connections/keepalive";
 import { startMonitorSnapshots } from "@/modules/monitor/jobs";
 import { startRevokeSweep } from "@/modules/revoke/jobs";
+import { startRotationTicks, startVillagerTicks } from "@/modules/minecraft/jobs";
 import type { ConnectionData } from "@/types/connections";
 
 initMetrics(BUCKETS.wsServer);
@@ -17,6 +18,8 @@ const server = Bun.serve<ConnectionData>({ port: env.PORT, fetch, websocket });
 startKeepalive();
 startMonitorSnapshots();
 startRevokeSweep();
+startRotationTicks();
+startVillagerTicks();
 
 // Without a signal handler the container is killed outright on deploy and any
 // queued Sentry event dies with it.

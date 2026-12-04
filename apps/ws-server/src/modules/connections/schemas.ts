@@ -4,7 +4,7 @@ import { z } from "zod";
 // token is good is the role's own check in upgrade.ts. Unknown params are
 // dropped (older clients send `source`, which the token now carries).
 
-export const CONNECTION_ROLES = ["subscriber", "bot", "monitor", "consumer", "ingest-node"] as const;
+export const CONNECTION_ROLES = ["subscriber", "bot", "monitor", "consumer", "ingest-node", "minecraft", "minecraft-dev"] as const;
 
 const MAX_LIST_ITEMS = 200;
 

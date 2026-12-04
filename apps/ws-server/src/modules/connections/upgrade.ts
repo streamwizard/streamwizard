@@ -4,7 +4,11 @@ import { trackWsAuthFailure } from "@repo/metrics";
 import { isRateLimited } from "@/middleware/rate-limit";
 import { authorizeService, serviceAuthConfigured } from "@/middleware/service-auth";
 import type { ConnectionData } from "@/types/connections";
+import { env } from "@/lib/env";
+import { createMinecraftServerAuth } from "@/modules/minecraft/server-auth";
 import { parseUpgradeQuery } from "./schemas";
+
+const minecraftAuth = createMinecraftServerAuth(env.MINECRAFT_SERVER_KEYS);
 
 type BunServer = import("bun").Server<ConnectionData>;
 
@@ -58,8 +62,11 @@ function upgradeOrFail(
     data: { ...data, connectedAt: Date.now(), connId: `c-${nextConnId++}` } as ConnectionData,
   });
   if (!upgraded) {
-    // Ingest nodes report under the bot label, as they did when they were bots.
-    trackWsAuthFailure(role === "monitor" ? "unknown" : role === "ingest-node" ? "bot" : role, "upgrade_failed");
+    // Ingest nodes and Minecraft servers report under the bot label.
+    trackWsAuthFailure(
+      role === "monitor" || role === "minecraft-dev" ? "unknown" : role === "ingest-node" || role === "minecraft" ? "bot" : role,
+      "upgrade_failed",
+    );
     return new Response("Upgrade Failed", { status: 500 });
   }
   return undefined;
@@ -152,6 +159,47 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
       userId: "_bot",
       ingestNodeId: nodeId,
       source: `ingest-node:${nodeId}`,
+      channels: new Set<string>(),
+    });
+  }
+
+  // --- Minecraft (a server running the StreamWizard mod; per-server key) ---
+  if (role === "minecraft") {
+    if (!minecraftAuth.configured()) {
+      return new Response("Minecraft not configured", { status: 404 });
+    }
+    const serverId = minecraftAuth.authenticate(req.headers.get("authorization"));
+    if (!serverId) {
+      trackWsAuthFailure("bot", "invalid_bot_key");
+      return new Response("Unauthorized", { status: 401 });
+    }
+    return upgradeOrFail(server, req, "minecraft", {
+      role: "minecraft",
+      userId: "_minecraft",
+      minecraftServerId: serverId,
+      source: `minecraft:${serverId}`,
+      channels: new Set<string>(),
+    });
+  }
+
+  // --- Minecraft dev console (a browser page; dev only) ---
+  // Browsers can't set headers on a WebSocket, so the page sends the server's
+  // key as ?token=. Answers 404 unless MINECRAFT_DEV_CONSOLE is on and this
+  // isn't production, so the role can't exist where real streams run.
+  if (role === "minecraft-dev") {
+    if (!env.MINECRAFT_DEV_CONSOLE || env.NODE_ENV === "production" || !minecraftAuth.configured()) {
+      return new Response("Not Found", { status: 404 });
+    }
+    const serverId = minecraftAuth.authenticate(token ? `Bearer ${token}` : null);
+    if (!serverId) {
+      trackWsAuthFailure("unknown", "invalid_token");
+      return new Response("Unauthorized", { status: 401 });
+    }
+    return upgradeOrFail(server, req, "minecraft-dev", {
+      role: "minecraft-dev",
+      userId: "_minecraft_dev",
+      minecraftServerId: serverId,
+      source: `minecraft-dev:${serverId}`,
       channels: new Set<string>(),
     });
   }

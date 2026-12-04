@@ -24,6 +24,11 @@ export interface ConnectionData {
    */
   ingestNodeId?: string;
   /**
+   * Minecraft only: the server this socket speaks for, from the key it
+   * authenticated with (MINECRAFT_SERVER_KEYS). Never from anything it sends.
+   */
+  minecraftServerId?: string;
+  /**
    * Subscriber only: the credential the upgrade was authorised with,
    * so it can be re-checked later (see revoke.ts). "scene" is an overlay's
    * subscriber_token, "session" a dashboard user's Supabase JWT.
