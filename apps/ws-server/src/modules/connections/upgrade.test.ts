@@ -9,20 +9,24 @@ process.env.TOKEN_ENCRYPTION_KEY ??= "test-key";
 
 const calls = { getUser: 0, sceneLookup: 0 };
 
+// The only tokens the Supabase stand-ins accept.
+const GOOD_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJnb29kIn0.Z29vZA";
+const GOOD_SCENE = "b".repeat(64);
+
 mock.module("@repo/supabase", () => ({
   supabase: {
     auth: {
-      getUser: () => {
+      getUser: (token: string) => {
         calls.getUser++;
-        return Promise.resolve({ data: { user: null } });
+        return Promise.resolve({ data: { user: token === GOOD_JWT ? { id: "user-jwt" } : null } });
       },
     },
   },
 }));
 mock.module("@repo/supabase/queries/overlays/overlays", () => ({
-  getOverlaySceneBySubscriberToken: () => {
+  getOverlaySceneBySubscriberToken: (_db: unknown, token: string) => {
     calls.sceneLookup++;
-    return Promise.resolve({ data: null });
+    return Promise.resolve({ data: token === GOOD_SCENE ? { user_id: "user-scene" } : null });
   },
   selectSceneOwnersByTokens: () => Promise.resolve({ data: [] }),
 }));
@@ -90,6 +94,60 @@ describe("anonymous upgrades", () => {
       expect(calls.sceneLookup).toBe(20);
     });
   }
+});
+
+describe("subscriber token in the Authorization header", () => {
+  function subscribe(ip: string, authorization?: string, queryToken?: string) {
+    const query = queryToken === undefined ? "" : `&token=${encodeURIComponent(queryToken)}`;
+    const headers: Record<string, string> = { "cf-connecting-ip": ip };
+    if (authorization !== undefined) headers.authorization = authorization;
+    return handleUpgrade(new Request(`http://ws.local/ws?role=subscriber${query}`, { headers }), server);
+  }
+
+  test("without a header, ?token= still upgrades", async () => {
+    expect(await subscribe("hdr-none", undefined, GOOD_JWT)).toBeUndefined();
+    expect(upgraded?.data).toMatchObject({ userId: "user-jwt", credential: { kind: "session" } });
+  });
+
+  test("a JWT in the header upgrades without ?token=", async () => {
+    expect(await subscribe("hdr-jwt", `Bearer ${GOOD_JWT}`)).toBeUndefined();
+    expect(upgraded?.data).toMatchObject({ role: "subscriber", userId: "user-jwt", credential: { kind: "session" } });
+  });
+
+  test("a scene token in the header upgrades", async () => {
+    expect(await subscribe("hdr-scene", `bearer ${GOOD_SCENE}`)).toBeUndefined();
+    // modules/revoke re-checks scene sockets with the stored token, so it must be the header's.
+    expect(upgraded?.data).toMatchObject({ userId: "user-scene", credential: { kind: "scene", token: GOOD_SCENE } });
+  });
+
+  test("the header wins over ?token=", async () => {
+    expect(await subscribe("hdr-wins", `Bearer ${GOOD_JWT}`, "not-a-token")).toBeUndefined();
+    expect(upgraded?.data).toMatchObject({ userId: "user-jwt" });
+    expect(calls).toEqual({ getUser: 1, sceneLookup: 0 });
+  });
+
+  for (const bad of ["Basic x", "Bearer", "Bearer ", `Bearer ${GOOD_JWT} extra`, `Token ${GOOD_JWT}`]) {
+    test(`a malformed header (${JSON.stringify(bad).slice(0, 20)}) falls back to ?token=`, async () => {
+      expect(await subscribe(`hdr-bad-q-${bad}`, bad, GOOD_SCENE)).toBeUndefined();
+      expect(upgraded?.data).toMatchObject({ userId: "user-scene" });
+    });
+
+    test(`a malformed header (${JSON.stringify(bad).slice(0, 20)}) without ?token= is a missing token`, async () => {
+      const res = await subscribe(`hdr-bad-${bad}`, bad);
+      expect(res?.status).toBe(401);
+      expect(await res?.text()).toBe("Unauthorized: missing token");
+      expect(upgraded).toBeNull();
+    });
+  }
+
+  test("an invalid token in the header is refused", async () => {
+    for (const bad of [JWT, SCENE, "not-a-token"]) {
+      const res = await subscribe("hdr-invalid", `Bearer ${bad}`, GOOD_SCENE);
+      expect(res?.status).toBe(401);
+      expect(await res?.text()).toBe("Unauthorized: invalid token");
+    }
+    expect(upgraded).toBeNull();
+  });
 });
 
 describe("monitor upgrades", () => {
