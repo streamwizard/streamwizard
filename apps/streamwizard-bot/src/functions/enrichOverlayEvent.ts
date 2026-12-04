@@ -1,9 +1,12 @@
 import {
   peekBadgesCached,
+  peekThirdPartyEmotesCached,
   peekUserCached,
   warmBadges,
+  warmThirdPartyEmotes,
   warmUser,
   type BadgeMap,
+  type ThirdPartyEmoteMap,
 } from "@repo/twitch-assets";
 
 /**
@@ -53,6 +56,27 @@ function enrichBadges(badges: unknown, map: BadgeMap): unknown {
       url_4x: version.url_4x,
     };
   });
+}
+
+/**
+ * The 7TV/BTTV/FFZ emotes a chat message uses, keyed by name, so a client can
+ * draw them without its own lookup. Only whitespace-separated words of `text`
+ * fragments count, matched exactly: Twitch already marks its own emotes as
+ * `emote` fragments, and chat clients don't match `KEKW!` either.
+ */
+function usedThirdPartyEmotes(message: unknown, map: ThirdPartyEmoteMap): ThirdPartyEmoteMap | undefined {
+  const fragments = (message as { fragments?: unknown } | undefined)?.fragments;
+  if (!Array.isArray(fragments)) return undefined;
+
+  let used: ThirdPartyEmoteMap | undefined;
+  for (const fragment of fragments as Array<{ type?: unknown; text?: unknown }>) {
+    if (fragment?.type !== "text" || typeof fragment.text !== "string") continue;
+    for (const word of fragment.text.split(/\s+/)) {
+      // Own-property check: a word like "constructor" must not hit Object.prototype.
+      if (word && Object.hasOwn(map, word)) (used ??= {})[word] = map[word]!;
+    }
+  }
+  return used;
 }
 
 /**
@@ -114,11 +138,14 @@ export async function enrichOverlayEvent(
   const event = payload as Record<string, unknown>;
   const userId = AVATAR_EVENTS.has(eventType) ? subjectUserId(event) : undefined;
 
-  // Both lookups together: they're independent, and serialising them would
-  // spend the budget twice for one event.
-  const [badgeMap, user] = await Promise.all([
+  const isChat = eventType === "channel.chat.message";
+
+  // All lookups together: they're independent, and serialising them would
+  // spend the budget once per lookup for one event.
+  const [badgeMap, user, emoteMap] = await Promise.all([
     Array.isArray(event.badges) ? withinBudget(peekBadgesCached(broadcasterId)) : undefined,
     userId ? withinBudget(peekUserCached(userId)) : undefined,
+    isChat ? withinBudget(peekThirdPartyEmotesCached(broadcasterId)) : undefined,
   ]);
 
   let enriched: Record<string, unknown> | undefined;
@@ -132,6 +159,13 @@ export async function enrichOverlayEvent(
   if (userId) {
     if (user) mutate().user_profile_image_url = user.profile_image_url;
     else warmUser(userId);
+  }
+
+  if (isChat) {
+    if (emoteMap) {
+      const used = usedThirdPartyEmotes(event.message, emoteMap);
+      if (used) mutate().third_party_emotes = used;
+    } else warmThirdPartyEmotes(broadcasterId);
   }
 
   return enriched ?? event;
