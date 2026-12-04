@@ -10,12 +10,13 @@ const emote = (name: string, provider: "7tv" | "bttv" | "ffz" = "7tv") => ({
 });
 
 let emoteMap: Record<string, ReturnType<typeof emote>> | undefined;
+let emoteMaps: Array<Record<string, ReturnType<typeof emote>>> | undefined;
 const warmed: string[] = [];
 
 mock.module("@repo/twitch-assets", () => ({
   peekBadgesCached: async () => ({ moderator: { "1": { url_1x: "b1", url_2x: "b2", url_4x: "b4" } } }),
   peekUserCached: async () => ({ profile_image_url: "https://x/avatar.png" }),
-  peekThirdPartyEmotesCached: async () => emoteMap,
+  peekThirdPartyEmotesCached: async () => emoteMaps ?? (emoteMap && [emoteMap]),
   warmBadges: () => {},
   warmUser: () => {},
   warmThirdPartyEmotes: (id: string) => warmed.push(id),
@@ -33,6 +34,7 @@ function chat(fragments: Array<{ type: string; text: string }>) {
 
 beforeEach(() => {
   emoteMap = { KEKW: emote("KEKW"), catJAM: emote("catJAM", "bttv"), constructor: emote("constructor") };
+  emoteMaps = undefined;
   warmed.length = 0;
 });
 
@@ -51,6 +53,14 @@ describe("enrichOverlayEvent third_party_emotes", () => {
     ]))) as Record<string, unknown>;
     expect(out.third_party_emotes).toEqual({ KEKW: emote("KEKW") });
     expect(warmed).toEqual(["b1"]);
+  });
+
+  test("the first map that has a name wins (maps come highest precedence first)", async () => {
+    emoteMaps = [{ KEKW: emote("KEKW", "ffz") }, { KEKW: emote("KEKW", "bttv"), catJAM: emote("catJAM", "bttv") }];
+    const out = (await enrichOverlayEvent("b1", "channel.chat.message", chat([
+      { type: "text", text: "KEKW catJAM constructor toString" },
+    ]))) as Record<string, unknown>;
+    expect(out.third_party_emotes).toEqual({ KEKW: emote("KEKW", "ffz"), catJAM: emote("catJAM", "bttv") });
   });
 
   test("a word only in an emote fragment is ignored", async () => {

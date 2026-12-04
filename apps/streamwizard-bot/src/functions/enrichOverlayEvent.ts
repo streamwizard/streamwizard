@@ -64,7 +64,7 @@ function enrichBadges(badges: unknown, map: BadgeMap): unknown {
  * fragments count, matched exactly: Twitch already marks its own emotes as
  * `emote` fragments, and chat clients don't match `KEKW!` either.
  */
-function usedThirdPartyEmotes(message: unknown, map: ThirdPartyEmoteMap): ThirdPartyEmoteMap | undefined {
+function usedThirdPartyEmotes(message: unknown, maps: ThirdPartyEmoteMap[]): ThirdPartyEmoteMap | undefined {
   const fragments = (message as { fragments?: unknown } | undefined)?.fragments;
   if (!Array.isArray(fragments)) return undefined;
 
@@ -72,8 +72,11 @@ function usedThirdPartyEmotes(message: unknown, map: ThirdPartyEmoteMap): ThirdP
   for (const fragment of fragments as Array<{ type?: unknown; text?: unknown }>) {
     if (fragment?.type !== "text" || typeof fragment.text !== "string") continue;
     for (const word of fragment.text.split(/\s+/)) {
-      // Own-property check: a word like "constructor" must not hit Object.prototype.
-      if (word && Object.hasOwn(map, word)) (used ??= {})[word] = map[word]!;
+      if (!word) continue;
+      // Maps come highest precedence first. Own-property check: a word like
+      // "constructor" must not hit Object.prototype.
+      const hit = maps.find((map) => Object.hasOwn(map, word))?.[word];
+      if (hit) (used ??= {})[word] = hit;
     }
   }
   return used;
@@ -142,7 +145,7 @@ export async function enrichOverlayEvent(
 
   // All lookups together: they're independent, and serialising them would
   // spend the budget once per lookup for one event.
-  const [badgeMap, user, emoteMap] = await Promise.all([
+  const [badgeMap, user, emoteMaps] = await Promise.all([
     Array.isArray(event.badges) ? withinBudget(peekBadgesCached(broadcasterId)) : undefined,
     userId ? withinBudget(peekUserCached(userId)) : undefined,
     isChat ? withinBudget(peekThirdPartyEmotesCached(broadcasterId)) : undefined,
@@ -162,8 +165,8 @@ export async function enrichOverlayEvent(
   }
 
   if (isChat) {
-    if (emoteMap) {
-      const used = usedThirdPartyEmotes(event.message, emoteMap);
+    if (emoteMaps) {
+      const used = usedThirdPartyEmotes(event.message, emoteMaps);
       if (used) mutate().third_party_emotes = used;
     }
     // Also on a hit: the map may hold only some providers. Warm skips the ones in memory.
