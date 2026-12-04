@@ -1,5 +1,5 @@
 import { TwitchApi } from "@repo/twitch-api";
-import { ASSET_TTL, getCached, setCached, singleFlight } from "./cache";
+import { ASSET_TTL, getCached, peekCached, peekMemory, setCached, singleFlight } from "./cache";
 import type { ChannelEmoteMap, ThirdPartyEmote, ThirdPartyEmoteMap, ThirdPartyProvider } from "./types";
 
 /**
@@ -153,11 +153,14 @@ export function isThirdPartyProvider(value: string): value is ThirdPartyProvider
   return value in FETCHERS;
 }
 
+const thirdPartyKey = (provider: ThirdPartyProvider, broadcasterId: string) =>
+  `tpemotes:${provider}:${broadcasterId}`;
+
 export async function resolveThirdPartyEmotes(
   provider: ThirdPartyProvider,
   broadcasterId: string
 ): Promise<ThirdPartyEmoteMap> {
-  const key = `tpemotes:${provider}:${broadcasterId}`;
+  const key = thirdPartyKey(provider, broadcasterId);
   const cached = await getCached<ThirdPartyEmoteMap>(key);
   if (cached) return cached;
 
@@ -166,6 +169,43 @@ export async function resolveThirdPartyEmotes(
     await setCached(key, map, ASSET_TTL.thirdPartyEmotes);
     return map;
   });
+}
+
+/**
+ * Cache-only (memory, then Supabase; never upstream), for the enrichment path.
+ * Returns the cached providers' maps, undefined only when none is cached.
+ *
+ * Ordered highest precedence first (ffz, bttv, 7tv): look a name up in the
+ * first map that has it. That is the chat widget's `use-chat-assets` merge
+ * order, so the bot and the widget draw the same emote. Kept as separate maps
+ * because merging would copy every emote of every provider per chat message.
+ */
+export async function peekThirdPartyEmotesCached(
+  broadcasterId: string
+): Promise<ThirdPartyEmoteMap[] | undefined> {
+  const maps = await Promise.all(
+    [...THIRD_PARTY_PROVIDERS]
+      .reverse()
+      .map((p) => peekCached<ThirdPartyEmoteMap>(thirdPartyKey(p, broadcasterId)))
+  );
+  const cached = maps.filter((m): m is ThirdPartyEmoteMap => m !== undefined);
+  return cached.length > 0 ? cached : undefined;
+}
+
+/**
+ * Fire-and-forget fill of the providers not in memory yet. Cheap enough to call
+ * on every chat message: a warm provider costs one memory read, so a partial
+ * cache (say only 7TV warmed by a widget) still gets the other providers filled.
+ *
+ * The flight covers the cache read too: resolveThirdPartyEmotes reads Supabase
+ * before its own flight, so without it every message during a refresh adds a select.
+ */
+export function warmThirdPartyEmotes(broadcasterId: string): void {
+  for (const provider of THIRD_PARTY_PROVIDERS) {
+    const key = thirdPartyKey(provider, broadcasterId);
+    if (peekMemory(key) !== undefined) continue;
+    void singleFlight(`warm:${key}`, () => resolveThirdPartyEmotes(provider, broadcasterId)).catch(() => {});
+  }
 }
 
 // --------------------------------------------------------- channel's own

@@ -43,6 +43,8 @@ export { toPublicPrediction, RECENT_PREDICTION_MS } from "./predictions";
 
 export {
   resolveThirdPartyEmotes,
+  peekThirdPartyEmotesCached,
+  warmThirdPartyEmotes,
   resolveChannelEmotes,
   resolveGlobalTwitchEmotes,
   isThirdPartyProvider,
