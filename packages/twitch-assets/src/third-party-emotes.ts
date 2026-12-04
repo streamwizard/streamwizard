@@ -1,5 +1,5 @@
 import { TwitchApi } from "@repo/twitch-api";
-import { ASSET_TTL, getCached, setCached, singleFlight } from "./cache";
+import { ASSET_TTL, getCached, peekCached, setCached, singleFlight } from "./cache";
 import type { ChannelEmoteMap, ThirdPartyEmote, ThirdPartyEmoteMap, ThirdPartyProvider } from "./types";
 
 /**
@@ -153,11 +153,14 @@ export function isThirdPartyProvider(value: string): value is ThirdPartyProvider
   return value in FETCHERS;
 }
 
+const thirdPartyKey = (provider: ThirdPartyProvider, broadcasterId: string) =>
+  `tpemotes:${provider}:${broadcasterId}`;
+
 export async function resolveThirdPartyEmotes(
   provider: ThirdPartyProvider,
   broadcasterId: string
 ): Promise<ThirdPartyEmoteMap> {
-  const key = `tpemotes:${provider}:${broadcasterId}`;
+  const key = thirdPartyKey(provider, broadcasterId);
   const cached = await getCached<ThirdPartyEmoteMap>(key);
   if (cached) return cached;
 
@@ -166,6 +169,30 @@ export async function resolveThirdPartyEmotes(
     await setCached(key, map, ASSET_TTL.thirdPartyEmotes);
     return map;
   });
+}
+
+/**
+ * Cache-only (memory, then Supabase; never upstream), for the enrichment path.
+ * Merges whichever providers are cached; undefined only when none is.
+ *
+ * Later providers win a name collision, the same order the chat widget's
+ * `use-chat-assets` merge uses, so the bot and the widget draw the same emote.
+ */
+export async function peekThirdPartyEmotesCached(
+  broadcasterId: string
+): Promise<ThirdPartyEmoteMap | undefined> {
+  const maps = await Promise.all(
+    THIRD_PARTY_PROVIDERS.map((p) => peekCached<ThirdPartyEmoteMap>(thirdPartyKey(p, broadcasterId)))
+  );
+  if (maps.every((m) => m === undefined)) return undefined;
+  return Object.assign({}, ...maps) as ThirdPartyEmoteMap;
+}
+
+/** Fire-and-forget fill of the providers not cached yet. */
+export function warmThirdPartyEmotes(broadcasterId: string): void {
+  for (const provider of THIRD_PARTY_PROVIDERS) {
+    void resolveThirdPartyEmotes(provider, broadcasterId).catch(() => {});
+  }
 }
 
 // --------------------------------------------------------- channel's own
