@@ -44,6 +44,15 @@ describe("enrichOverlayEvent third_party_emotes", () => {
     expect(out.third_party_emotes).toEqual({ KEKW: emote("KEKW"), catJAM: emote("catJAM", "bttv") });
   });
 
+  test("a hit still asks warm to fill providers that are missing", async () => {
+    emoteMap = { KEKW: emote("KEKW") }; // only 7TV cached
+    const out = (await enrichOverlayEvent("b1", "channel.chat.message", chat([
+      { type: "text", text: "KEKW" },
+    ]))) as Record<string, unknown>;
+    expect(out.third_party_emotes).toEqual({ KEKW: emote("KEKW") });
+    expect(warmed).toEqual(["b1"]);
+  });
+
   test("a word only in an emote fragment is ignored", async () => {
     const out = (await enrichOverlayEvent("b1", "channel.chat.message", chat([
       { type: "text", text: "look " },

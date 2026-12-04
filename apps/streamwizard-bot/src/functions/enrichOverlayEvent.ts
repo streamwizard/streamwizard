@@ -165,7 +165,9 @@ export async function enrichOverlayEvent(
     if (emoteMap) {
       const used = usedThirdPartyEmotes(event.message, emoteMap);
       if (used) mutate().third_party_emotes = used;
-    } else warmThirdPartyEmotes(broadcasterId);
+    }
+    // Also on a hit: the map may hold only some providers. Warm skips the ones in memory.
+    warmThirdPartyEmotes(broadcasterId);
   }
 
   return enriched ?? event;

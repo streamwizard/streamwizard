@@ -1,5 +1,5 @@
 import { TwitchApi } from "@repo/twitch-api";
-import { ASSET_TTL, getCached, peekCached, setCached, singleFlight } from "./cache";
+import { ASSET_TTL, getCached, peekCached, peekMemory, setCached, singleFlight } from "./cache";
 import type { ChannelEmoteMap, ThirdPartyEmote, ThirdPartyEmoteMap, ThirdPartyProvider } from "./types";
 
 /**
@@ -188,9 +188,14 @@ export async function peekThirdPartyEmotesCached(
   return Object.assign({}, ...maps) as ThirdPartyEmoteMap;
 }
 
-/** Fire-and-forget fill of the providers not cached yet. */
+/**
+ * Fire-and-forget fill of the providers not in memory yet. Cheap enough to call
+ * on every chat message: a warm provider costs one memory read, so a partial
+ * cache (say only 7TV warmed by a widget) still gets the other providers filled.
+ */
 export function warmThirdPartyEmotes(broadcasterId: string): void {
   for (const provider of THIRD_PARTY_PROVIDERS) {
+    if (peekMemory(thirdPartyKey(provider, broadcasterId)) !== undefined) continue;
     void resolveThirdPartyEmotes(provider, broadcasterId).catch(() => {});
   }
 }
