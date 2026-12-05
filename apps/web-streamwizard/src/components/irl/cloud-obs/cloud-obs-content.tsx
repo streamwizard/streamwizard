@@ -35,7 +35,7 @@ import { openViewerWindow } from "@repo/obs-web";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import { AutoSwitcherTab } from "@/components/irl/auto-switcher/auto-switcher-tab";
 import { listOutputKeys } from "@/actions/irl/ingest-output-keys";
-import { ALERTS_SCENE_NAME, IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl } from "@/lib/obs/obs-irl";
+import { ALERTS_SCENE_NAME, IRL_SCENE_NAME, IRL_SOURCE_NAME, OBS_PLUGIN_SOURCES, obsPullUrl } from "@/lib/obs/obs-irl";
 import { useIngestSourceGuard } from "@/hooks/obs/use-ingest-source-guard";
 import { IngestSourceProblemDialog } from "@/components/irl/ingest-source-problem-dialog";
 
@@ -181,7 +181,13 @@ export function CloudObsContent({
       const justCreated = justCreatedKeyIdRef.current === primaryKey.id;
       if (justCreated || showSetupStepper) {
         try {
-          await obs.addMediaSourceToScene(IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl(obsPullHost, outputKey.output_key));
+          // The plugin source names the feed by its row id, so the scene
+          // file holds no output key; OBS without the plugin gets SRT.
+          if (OBS_PLUGIN_SOURCES && (await obs.hasStreamwizardSource())) {
+            await obs.addStreamwizardSourceToScene(IRL_SCENE_NAME, IRL_SOURCE_NAME, outputKey.id);
+          } else {
+            await obs.addMediaSourceToScene(IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl(obsPullHost, outputKey.output_key));
+          }
           justCreatedKeyIdRef.current = null;
           toast.success("Ingest source added to OBS", {
             description: `Your feed is now wired into the "${IRL_SCENE_NAME}" scene.`,
