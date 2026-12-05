@@ -1,17 +1,18 @@
 -- StreamWizard Live sessions (20261120120000): service role only, one open
 -- session per stream key, and a rotated or deactivated key revokes its open
--- sessions.
+-- sessions. Per-session latency budget (20261205120000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(17);
+SELECT plan(23);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5e460000-0000-4000-8000-0000000000a1', 'swirl46-a@test.local', '{"provider":"email"}', '{}'),
   ('5e460000-0000-4000-8000-0000000000b1', 'swirl46-b@test.local', '{"provider":"email"}', '{}');
 INSERT INTO public.ingest_stream_keys (id, user_id, stream_key) VALUES
   ('5e460000-0000-4000-8000-0000000000a2', '5e460000-0000-4000-8000-0000000000a1', 'swirl46-key-a'),
-  ('5e460000-0000-4000-8000-0000000000a3', '5e460000-0000-4000-8000-0000000000a1', 'swirl46-key-a2');
+  ('5e460000-0000-4000-8000-0000000000a3', '5e460000-0000-4000-8000-0000000000a1', 'swirl46-key-a2'),
+  ('5e460000-0000-4000-8000-0000000000a4', '5e460000-0000-4000-8000-0000000000a1', 'swirl46-key-a3');
 
 CREATE FUNCTION pg_temp.open_session(p_key uuid, p_stream_key text, p_wire text)
 RETURNS SETOF text LANGUAGE sql AS $$
@@ -21,7 +22,14 @@ $$;
 CREATE FUNCTION pg_temp.open_wire_ids() RETURNS SETOF text LANGUAGE sql AS $$
   SELECT wire_id FROM public.live_sessions WHERE revoked_at IS NULL AND ended_at IS NULL ORDER BY wire_id
 $$;
-GRANT EXECUTE ON FUNCTION pg_temp.open_session(uuid, text, text), pg_temp.open_wire_ids() TO service_role;
+CREATE FUNCTION pg_temp.open_with_latency(p_wire text, p_latency integer)
+RETURNS SETOF integer LANGUAGE sql AS $$
+  SELECT s.latency_ms FROM public.create_live_session(
+    '5e460000-0000-4000-8000-0000000000a1', '5e460000-0000-4000-8000-0000000000a4', 'swirl46-key-a3', p_wire,
+    'ct', 'iv', 'tag', 1::smallint, NULL, 86400, p_latency) s
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.open_session(uuid, text, text), pg_temp.open_wire_ids(),
+  pg_temp.open_with_latency(text, integer) TO service_role;
 
 -- Clients get nothing ----------------------------------------------------------
 SET LOCAL ROLE anon;
@@ -80,6 +88,21 @@ SELECT results_eq('SELECT pg_temp.open_wire_ids()', ARRAY['00000000000000a3'],
 
 UPDATE public.ingest_stream_keys SET is_active = false WHERE id = '5e460000-0000-4000-8000-0000000000a3';
 SELECT is_empty('SELECT pg_temp.open_wire_ids()', 'turning a key off revokes its open session');
+
+-- Latency budget per session (SWIRL-374), on a third key so the checks above stay as they are
+SET LOCAL ROLE service_role;
+SELECT throws_ok($$SELECT pg_temp.open_with_latency('00000000000000c1', 799)$$,
+  '22023', NULL, 'a latency budget under 800 ms is refused');
+SELECT throws_ok($$SELECT pg_temp.open_with_latency('00000000000000c1', 10001)$$,
+  '22023', NULL, 'a latency budget over 10000 ms is refused');
+SELECT results_eq($$SELECT pg_temp.open_with_latency('00000000000000c1', 8000)$$,
+  ARRAY[8000], 'the function returns the stored latency budget');
+SELECT is((SELECT latency_ms FROM public.live_sessions WHERE wire_id = '00000000000000c1'), 8000,
+  'the latency budget is stored with the session');
+SELECT lives_ok($$SELECT pg_temp.open_with_latency('00000000000000c2', NULL)$$, 'a session without a latency budget opens');
+SELECT ok((SELECT latency_ms IS NULL FROM public.live_sessions WHERE wire_id = '00000000000000c2'),
+  'no latency budget is stored as NULL');
+RESET ROLE;
 
 SELECT * FROM finish();
 ROLLBACK;

@@ -5129,7 +5129,7 @@ export type Database = {
         Args: {
           p_created_ip?: unknown
           p_key_id: string
-          p_latency_ms?: number | null
+          p_latency_ms?: number
           p_lifetime_s?: number
           p_protocol_version: number
           p_secret_ciphertext: string
