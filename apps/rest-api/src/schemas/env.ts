@@ -12,12 +12,14 @@ const liveIngestEndpointsSchema = z.array(liveIngestEndpointSchema).max(32);
 export type LiveIngestEndpoint = z.infer<typeof liveIngestEndpointSchema>;
 
 /**
- * StreamWizard Live latency budget range and default in milliseconds
- * (LIVE_LATENCY_MS and the phone's latency_ms), the protocol's: an ingest
- * node and the phone refuse a session outside it.
+ * StreamWizard Live latency budget range in milliseconds, the protocol's
+ * (the phone's latency_ms and LIVE_MAX_LATENCY_MS): an ingest node and the
+ * phone refuse a session outside it.
  */
 export const LIVE_LATENCY_MS_MIN = 800;
-export const LIVE_LATENCY_MS_MAX = 10000;
+export const LIVE_SESSION_LATENCY_MS_MAX = 10000;
+/** LIVE_LATENCY_MS range top and default: apps before SWIRL-374 refuse a create answer over 5000 ms. */
+export const LIVE_LATENCY_MS_MAX = 5000;
 export const LIVE_LATENCY_MS_DEFAULT = 2000;
 /**
  * Default of LIVE_MAX_LATENCY_MS: ingest builds before SWIRL-374 refuse a
@@ -248,15 +250,15 @@ export const envSchema = z.object({
   // no latency_ms (apps before SWIRL-374), in ms. The session stores it, and
   // the create answer and the node lookup state it, so the phone and the
   // ingest node use the same one. Not a secret. Unset or empty: 2000. Must
-  // be a whole number in 800..10000 and at most LIVE_MAX_LATENCY_MS, else
-  // boot stops.
+  // be a whole number in 800..5000 (old apps refuse more) and at most
+  // LIVE_MAX_LATENCY_MS, else boot stops.
   LIVE_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_LATENCY_MS_MAX, LIVE_LATENCY_MS_DEFAULT, "milliseconds"),
   // StreamWizard Live: the highest latency budget a new session gets, in ms.
   // A phone asking for more is capped to it (the answer's latency_ms says
   // so). Ingest builds before SWIRL-374 refuse over 5000, so: 5000 until
   // every ingest node runs the new build, then 10000. Unset or empty: 5000.
   // Must be a whole number in 800..10000, else boot stops.
-  LIVE_MAX_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_LATENCY_MS_MAX, LIVE_MAX_LATENCY_MS_DEFAULT, "milliseconds"),
+  LIVE_MAX_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_SESSION_LATENCY_MS_MAX, LIVE_MAX_LATENCY_MS_DEFAULT, "milliseconds"),
 
   // StreamWizard Live: how long a session lasts after it is created or
   // renewed, in seconds (expires_at and expires_in in POST /api/live/sessions

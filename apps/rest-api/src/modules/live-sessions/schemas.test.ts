@@ -124,8 +124,8 @@ describe("LIVE_MAX_LATENCY_MS", () => {
     expect(parse(" ").data?.LIVE_MAX_LATENCY_MS).toBe(5000);
   });
 
-  it("takes whole milliseconds from 800 to 10000, and lets LIVE_LATENCY_MS go up to it", () => {
-    expect(parse("10000", "10000").data).toMatchObject({ LIVE_MAX_LATENCY_MS: 10000, LIVE_LATENCY_MS: 10000 });
+  it("takes whole milliseconds from 800 to 10000", () => {
+    expect(parse("10000", "5000").data).toMatchObject({ LIVE_MAX_LATENCY_MS: 10000, LIVE_LATENCY_MS: 5000 });
     expect(parse("800", "800").data).toMatchObject({ LIVE_MAX_LATENCY_MS: 800, LIVE_LATENCY_MS: 800 });
     for (const bad of ["799", "10001", "5000.5", "abc"]) {
       expect(parse(bad).success).toBe(false);
@@ -135,7 +135,12 @@ describe("LIVE_MAX_LATENCY_MS", () => {
   it("LIVE_LATENCY_MS above it stops boot", () => {
     expect(parse("3000", "3001").success).toBe(false);
     expect(parse("1500").success).toBe(false); // the 2000 default is over it
-    expect(parse("10000", "10001").success).toBe(false);
+  });
+
+  it("LIVE_LATENCY_MS stays at most 5000 even with a higher LIVE_MAX_LATENCY_MS: old apps refuse more", () => {
+    for (const latency of ["5001", "8000", "10000"]) {
+      expect(parse("10000", latency).success).toBe(false);
+    }
   });
 });
 
