@@ -13,6 +13,9 @@ const OP_REQUEST_BATCH = 8;
 const OP_REQUEST_BATCH_RESPONSE = 9;
 const OP_EVENT = 5;
 
+/** The StreamWizard OBS plugin's source kind (apps/obs-plugin in streamwizard-live). */
+export const STREAMWIZARD_SOURCE_KIND = "streamwizard_source";
+
 const REQUEST_TIMEOUT_MS = 10_000;
 
 interface BatchResult {
@@ -333,22 +336,47 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     }
   }, [request]);
 
-  const addMediaSourceToScene = useCallback(async (sceneName: string, inputName: string, url: string) => {
-    const created = await request<{ sceneItemId: number }>("CreateInput", {
-      sceneName,
-      inputName,
-      inputKind: "ffmpeg_source",
-      inputSettings: {
+  // Creates an input in `sceneName`, enabled and filling the canvas.
+  const addFilledInputToScene = useCallback(
+    async (sceneName: string, inputName: string, inputKind: string, inputSettings: Record<string, unknown>) => {
+      const created = await request<{ sceneItemId: number }>("CreateInput", {
+        sceneName,
+        inputName,
+        inputKind,
+        inputSettings,
+        sceneItemEnabled: true,
+      });
+      await fillCanvas(sceneName, created.sceneItemId);
+      await fetchScenes();
+    },
+    [request, fillCanvas, fetchScenes],
+  );
+
+  const addMediaSourceToScene = useCallback(
+    (sceneName: string, inputName: string, url: string) =>
+      addFilledInputToScene(sceneName, inputName, "ffmpeg_source", {
         is_local_file: false,
         input: url,
         restart_on_activate: false,
         reconnect_delay_sec: 2,
-      },
-      sceneItemEnabled: true,
-    });
-    await fillCanvas(sceneName, created.sceneItemId);
-    await fetchScenes();
-  }, [request, fillCanvas, fetchScenes]);
+      }),
+    [addFilledInputToScene],
+  );
+
+  // A StreamWizard plugin source (SWIRL-241) showing the feed `feedId` (the
+  // ingest_output_keys row id; not a secret, unlike the output key).
+  const addStreamwizardSourceToScene = useCallback(
+    (sceneName: string, inputName: string, feedId: string) =>
+      addFilledInputToScene(sceneName, inputName, STREAMWIZARD_SOURCE_KIND, { feed_id: feedId }),
+    [addFilledInputToScene],
+  );
+
+  // Whether this OBS has the StreamWizard plugin's source (it is only in our
+  // cloud OBS image).
+  const hasStreamwizardSource = useCallback(async () => {
+    const data = await request<{ inputKinds: string[] }>("GetInputKindList", { unversioned: true });
+    return data.inputKinds.includes(STREAMWIZARD_SOURCE_KIND);
+  }, [request]);
 
   // Puts a source that still exists (in another scene) into `sceneName`,
   // filling the canvas like addMediaSourceToScene.
@@ -627,6 +655,8 @@ export function useObsWebSocket({ getWsUrl, password }: UseObsWebSocketOptions) 
     setSceneItemEnabled,
     setSourceFilterEnabled,
     addMediaSourceToScene,
+    addStreamwizardSourceToScene,
+    hasStreamwizardSource,
     addExistingSourceToScene,
     getInputSettings,
     setInputSettings,
