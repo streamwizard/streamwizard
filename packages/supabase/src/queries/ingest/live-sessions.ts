@@ -23,6 +23,8 @@ export interface LiveSessionInsert {
   created_ip: string | null;
   /** Seconds until the session expires, 60..86400 (the function refuses others). */
   lifetime_s: number;
+  /** The session's latency budget, 800..10000 ms (the function refuses others). */
+  latency_ms: number;
 }
 
 const callCreateLiveSession = withMetrics("live_sessions", "insert", async (client: DBClient, row: LiveSessionInsert) =>
@@ -37,6 +39,7 @@ const callCreateLiveSession = withMetrics("live_sessions", "insert", async (clie
     p_protocol_version: row.protocol_version,
     p_created_ip: row.created_ip,
     p_lifetime_s: row.lifetime_s,
+    p_latency_ms: row.latency_ms,
   }),
 );
 
@@ -49,7 +52,10 @@ const callCreateLiveSession = withMetrics("live_sessions", "insert", async (clie
 export async function createLiveSession(
   client: DBClient,
   row: LiveSessionInsert,
-): Promise<{ data: { wire_id: string; expires_at: string } | null; error: { code: string } | null }> {
+): Promise<{
+  data: { wire_id: string; expires_at: string; latency_ms: number | null } | null;
+  error: { code: string } | null;
+}> {
   const { data, error } = await callCreateLiveSession(client, row);
   if (error) return { data: null, error: { code: error.code } };
   return { data: data?.[0] ?? null, error: null };
@@ -133,13 +139,14 @@ export type LiveSessionLookup = Pick<
   | "expires_at"
   | "ended_at"
   | "revoked_at"
+  | "latency_ms"
 > & { key_is_active: boolean };
 
 const selectLiveSessionByWireId = withMetrics("live_sessions", "select", async (client: DBClient, wireId: string) =>
   client
     .from("live_sessions")
     .select(
-      "wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, ingest_stream_keys!inner(is_active)",
+      "wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, latency_ms, ingest_stream_keys!inner(is_active)",
     )
     .eq("wire_id", wireId)
     .maybeSingle(),
