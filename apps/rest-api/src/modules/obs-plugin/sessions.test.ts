@@ -27,6 +27,11 @@ const USER_B = "0e0e0000-0000-4000-8000-0000000000b1";
 const INSTANCE_A = "1a570000-0000-4000-8000-0000000000a1";
 const INSTANCE_A2 = "1a570000-0000-4000-8000-0000000000a2";
 const INSTANCE_B = "1a570000-0000-4000-8000-0000000000b1";
+const FEED_A1 = "feed0000-0000-4000-8000-0000000000a1";
+const FEED_A_OFF = "feed0000-0000-4000-8000-0000000000a0";
+const FEED_A2 = "feed0000-0000-4000-8000-0000000000a2";
+const FEED_A3 = "feed0000-0000-4000-8000-0000000000a3";
+const FEED_B1 = "feed0000-0000-4000-8000-0000000000b1";
 
 type Instance = {
   id: string;
@@ -52,7 +57,7 @@ type Session = {
   ended_at: string | null;
   revoked_at: string | null;
 };
-type OutputKey = { user_id: string; output_key: string; is_active: boolean };
+type OutputKey = { id: string; label: string; user_id: string; output_key: string; is_active: boolean };
 
 let instances: Map<string, Instance>;
 let sessions: Map<string, Session>;
@@ -110,7 +115,7 @@ const realIngest = await import("@repo/supabase/queries/ingest/ingest");
 mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   ...realIngest,
   getActiveOutputKeysForUser: async (_c: unknown, user: string) => ({
-    data: outputKeys.filter((o) => o.user_id === user && o.is_active).map((o) => ({ output_key: o.output_key })),
+    data: outputKeys.filter((o) => o.user_id === user && o.is_active).map(({ id, label, output_key }) => ({ id, label, output_key })),
     error: null,
   }),
 }));
@@ -204,6 +209,7 @@ mock.module("@repo/supabase/queries/obs-plugin/plugin-sessions", () => ({
 let app: Hono;
 let resetPluginSessionLimits: () => void;
 let resetPluginSessionLookupLimits: () => void;
+let resetPluginFeedLimits: () => void;
 let resetLiveSessionLookupLimits: () => void;
 let newPluginToken: () => string;
 let logged: string[] = [];
@@ -214,6 +220,7 @@ beforeAll(async () => {
   const { ingestNodeRoutes } = await import("@/modules/ingest-nodes/routes");
   const { createApiErrorHandler } = await import("@/middleware/error-handler");
   ({ resetPluginSessionLimits } = await import("./sessions"));
+  ({ resetPluginFeedLimits } = await import("./feeds"));
   ({ resetPluginSessionLookupLimits } = await import("@/modules/ingest-nodes/plugin-sessions"));
   ({ resetLiveSessionLookupLimits } = await import("@/modules/ingest-nodes/live-sessions"));
   ({ newPluginToken } = await import("./token"));
@@ -251,10 +258,10 @@ beforeEach(async () => {
     [USER_B, "streamer_b"],
   ]);
   outputKeys = [
-    { user_id: USER_A, output_key: "out-a-1", is_active: true },
-    { user_id: USER_A, output_key: "out-a-off", is_active: false },
-    { user_id: USER_A, output_key: "out-a-2", is_active: true },
-    { user_id: USER_B, output_key: "out-b-1", is_active: true },
+    { id: FEED_A1, label: "Main cam", user_id: USER_A, output_key: "out-a-1", is_active: true },
+    { id: FEED_A_OFF, label: "Old", user_id: USER_A, output_key: "out-a-off", is_active: false },
+    { id: FEED_A2, label: "Backpack", user_id: USER_A, output_key: "out-a-2", is_active: true },
+    { id: FEED_B1, label: "B cam", user_id: USER_B, output_key: "out-b-1", is_active: true },
   ];
   instanceLookups = 0;
   instanceLookupFails = false;
@@ -267,6 +274,7 @@ beforeEach(async () => {
   reports = [];
   logged = [];
   resetPluginSessionLimits();
+  resetPluginFeedLimits();
   resetPluginSessionLookupLimits();
   resetLiveSessionLookupLimits();
   const { env } = await import("@/env");
@@ -766,6 +774,10 @@ describe("GET /api/ingest-nodes/plugin-sessions/:session_id", () => {
       user_id: USER_A,
       instance_id: INSTANCE_A,
       output_keys: ["out-a-1", "out-a-2"],
+      feeds: [
+        { id: FEED_A1, output_key: "out-a-1" },
+        { id: FEED_A2, output_key: "out-a-2" },
+      ],
       created_at: "2026-11-26T11:00:00.000Z",
       expires_at: "2026-11-27T11:00:00.000Z",
       latency_ms: 300,
@@ -775,8 +787,13 @@ describe("GET /api/ingest-nodes/plugin-sessions/:session_id", () => {
   it("reads the output keys at every lookup", async () => {
     const created = await createOk();
     outputKeys.find((o) => o.output_key === "out-a-1")!.is_active = false;
-    outputKeys.push({ user_id: USER_A, output_key: "out-a-3", is_active: true });
-    expect(((await (await lookup(created.session_id)).json()) as { output_keys: string[] }).output_keys).toEqual(["out-a-2", "out-a-3"]);
+    outputKeys.push({ id: FEED_A3, label: "New", user_id: USER_A, output_key: "out-a-3", is_active: true });
+    const body = (await (await lookup(created.session_id)).json()) as { output_keys: string[]; feeds: unknown };
+    expect(body.output_keys).toEqual(["out-a-2", "out-a-3"]);
+    expect(body.feeds).toEqual([
+      { id: FEED_A2, output_key: "out-a-2" },
+      { id: FEED_A3, output_key: "out-a-3" },
+    ]);
   });
 
   it("one 404 for unknown, malformed, ended, revoked, expired, instance revoked and account without access", async () => {
@@ -868,6 +885,75 @@ describe("GET /api/ingest-nodes/plugin-sessions/:session_id", () => {
     expect(res.headers.get("retry-after")).toBe("1");
     expect(await res.json()).toEqual({ error: "Too many requests" });
     expect((await lookup(created.session_id, NODE_B_KEY)).status).toBe(200);
+  });
+});
+
+describe("GET /api/obs-plugin/feeds", () => {
+  const feeds = (auth: string | null, ip = nextIp()) =>
+    app.request("/api/obs-plugin/feeds", {
+      headers: { "cf-connecting-ip": ip, ...(auth !== null ? { Authorization: auth } : {}) },
+    });
+  const KEY_VALUES = ["out-a-1", "out-a-off", "out-a-2", "out-b-1"];
+  const expectNoKeys = (text: string) => {
+    expect(text).not.toContain("output_key");
+    for (const key of KEY_VALUES) expect(text).not.toContain(key);
+  };
+
+  it("a valid token gets its account's active feeds, oldest first, id and name only", async () => {
+    const res = await feeds(`Bearer ${tokenOf(INSTANCE_A)}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({
+      feeds: [
+        { id: FEED_A1, name: "Main cam" },
+        { id: FEED_A2, name: "Backpack" },
+      ],
+    });
+    expectNoKeys(text);
+  });
+
+  it("another account's feeds never appear", async () => {
+    const text = await (await feeds(`Bearer ${tokenOf(INSTANCE_B)}`)).text();
+    expect(JSON.parse(text)).toEqual({ feeds: [{ id: FEED_B1, name: "B cam" }] });
+    expect(text).not.toContain(FEED_A1);
+    expect(text).not.toContain(FEED_A2);
+  });
+
+  it("one 401 for a revoked, unknown, malformed or missing token, with no feed data", async () => {
+    revokeInstance(INSTANCE_A);
+    for (const auth of [`Bearer ${tokenOf(INSTANCE_A)}`, `Bearer ${newPluginToken()}`, "Bearer swlp_short", null]) {
+      const res = await feeds(auth);
+      expect(res.status).toBe(401);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      const text = await res.text();
+      expect(JSON.parse(text)).toEqual(INVALID_TOKEN);
+      expect(text).not.toContain("feed");
+      expectNoKeys(text);
+    }
+  });
+
+  it("403 when the account has no access, 500 without detail when the token read fails", async () => {
+    planHolders.delete(USER_A);
+    const res = await feeds(`Bearer ${tokenOf(INSTANCE_A)}`);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "This account has no access to StreamWizard Live" });
+    instanceLookupFails = true;
+    const failed = await feeds(`Bearer ${tokenOf(INSTANCE_B)}`);
+    expect(failed.status).toBe(500);
+    expectNoKeys(await failed.text());
+  });
+
+  it("429 with Retry-After over the per-instance and per-IP limits", async () => {
+    for (let i = 0; i < 30; i++) expect((await feeds(`Bearer ${tokenOf(INSTANCE_A)}`)).status).toBe(200);
+    const res = await feeds(`Bearer ${tokenOf(INSTANCE_A)}`);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    for (let i = 0; i < 120; i++) await feeds(null, "203.0.113.9");
+    const before = instanceLookups;
+    const ipRes = await feeds(`Bearer ${tokenOf(INSTANCE_B)}`, "203.0.113.9");
+    expect(ipRes.status).toBe(429);
+    expect(instanceLookups).toBe(before);
   });
 });
 
