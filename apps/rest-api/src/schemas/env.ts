@@ -2,6 +2,120 @@ import { z } from "zod";
 import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk";
 import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
 
+/** One ingest address the phone app sends its bonded stream to (LIVE_INGEST_ENDPOINTS). */
+const liveIngestEndpointSchema = z.object({
+  // A hostname or an IP literal.
+  host: z.string().trim().min(1).max(253),
+  port: z.number().int().min(1).max(65535),
+});
+const liveIngestEndpointsSchema = z.array(liveIngestEndpointSchema).max(32);
+export type LiveIngestEndpoint = z.infer<typeof liveIngestEndpointSchema>;
+
+/**
+ * StreamWizard Live latency budget range in milliseconds, the protocol's
+ * (the phone's latency_ms and LIVE_MAX_LATENCY_MS): an ingest node and the
+ * phone refuse a session outside it.
+ */
+export const LIVE_LATENCY_MS_MIN = 800;
+export const LIVE_SESSION_LATENCY_MS_MAX = 10000;
+/** LIVE_LATENCY_MS range top and default: apps before SWIRL-374 refuse a create answer over 5000 ms. */
+export const LIVE_LATENCY_MS_MAX = 5000;
+export const LIVE_LATENCY_MS_DEFAULT = 2000;
+/**
+ * Default of LIVE_MAX_LATENCY_MS: ingest builds before SWIRL-374 refuse a
+ * session over 5000 ms (§4.10 versioning gate).
+ */
+export const LIVE_MAX_LATENCY_MS_DEFAULT = 5000;
+
+/**
+ * StreamWizard Live session lifetime range and default in seconds
+ * (LIVE_SESSION_LIFETIME_S). 86400 is the protocol's upper bound: an ingest
+ * node clamps an expiry further ahead and forgets spent session ids after
+ * 24 hours.
+ */
+export const LIVE_SESSION_LIFETIME_S_MIN = 60;
+export const LIVE_SESSION_LIFETIME_S_MAX = 86400;
+export const LIVE_SESSION_LIFETIME_S_DEFAULT = 86400;
+
+/**
+ * OBS plugin session latency budget range and default in milliseconds
+ * (LIVE_PLUGIN_LATENCY_MS). The ingest-to-plugin hop is one link between
+ * datacenters, so its budget is far below the phone's.
+ */
+export const LIVE_PLUGIN_LATENCY_MS_MIN = 100;
+export const LIVE_PLUGIN_LATENCY_MS_MAX = 2000;
+export const LIVE_PLUGIN_LATENCY_MS_DEFAULT = 300;
+
+/**
+ * OBS plugin session lifetime range and default in seconds
+ * (LIVE_PLUGIN_SESSION_LIFETIME_S). The same protocol bound as
+ * LIVE_SESSION_LIFETIME_S.
+ */
+export const LIVE_PLUGIN_SESSION_LIFETIME_S_MIN = 60;
+export const LIVE_PLUGIN_SESSION_LIFETIME_S_MAX = 86400;
+export const LIVE_PLUGIN_SESSION_LIFETIME_S_DEFAULT = 86400;
+
+/**
+ * An optional JSON array of {"host","port"} ingest addresses: unset, blank
+ * or [] gives an empty list, a malformed value stops boot.
+ */
+function ingestEndpointList() {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      if (!raw?.trim()) return [];
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        json = undefined;
+      }
+      const parsed = liveIngestEndpointsSchema.safeParse(json);
+      if (!parsed.success) {
+        ctx.addIssue({ code: "custom", message: 'must be a JSON array of {"host": string, "port": 1-65535}' });
+        return z.NEVER;
+      }
+      return parsed.data;
+    });
+}
+
+/**
+ * An optional whole number in min..max (at most 5 digits): unset or blank
+ * gives the default, anything else stops boot. Never clamped.
+ */
+function wholeNumberInRange(min: number, max: number, fallback: number, unit: string) {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      const value = raw?.trim();
+      if (!value) return fallback;
+      const n = /^\d{1,5}$/.test(value) ? Number(value) : NaN;
+      if (!(n >= min && n <= max)) {
+        ctx.addIssue({ code: "custom", message: `must be a whole number of ${unit}, ${min}-${max}` });
+        return z.NEVER;
+      }
+      return n;
+    });
+}
+
+/** An optional "x.y.z" minimum client build: unset or blank is no minimum, anything else stops boot. */
+function minimumVersion() {
+  return z
+    .string()
+    .optional()
+    .transform((raw, ctx) => {
+      const value = raw?.trim();
+      if (!value) return undefined;
+      if (!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(value)) {
+        ctx.addIssue({ code: "custom", message: "must be a version x.y.z" });
+        return z.NEVER;
+      }
+      return value;
+    });
+}
+
 export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "staging", "production"]).default("development"),
   // Read by @repo/sentry (and @repo/posthog/server) as the environment name,
@@ -127,6 +241,68 @@ export const envSchema = z.object({
   CMS_SITE_URL: z.string().url().optional(),
   CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
 
+  // StreamWizard Live: the ingest addresses POST /api/live/sessions hands the
+  // phone app, as a JSON array of {"host","port"}. Not a secret. Optional:
+  // unset or [] makes that route answer 503; a malformed value stops boot.
+  LIVE_INGEST_ENDPOINTS: ingestEndpointList(),
+
+  // StreamWizard Live: the latency budget of a new session whose phone sends
+  // no latency_ms (apps before SWIRL-374), in ms. The session stores it, and
+  // the create answer and the node lookup state it, so the phone and the
+  // ingest node use the same one. Not a secret. Unset or empty: 2000. Must
+  // be a whole number in 800..5000 (old apps refuse more) and at most
+  // LIVE_MAX_LATENCY_MS, else boot stops.
+  LIVE_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_LATENCY_MS_MAX, LIVE_LATENCY_MS_DEFAULT, "milliseconds"),
+  // StreamWizard Live: the highest latency budget a new session gets, in ms.
+  // A phone asking for more is capped to it (the answer's latency_ms says
+  // so). Ingest builds before SWIRL-374 refuse over 5000, so: 5000 until
+  // every ingest node runs the new build, then 10000. Unset or empty: 5000.
+  // Must be a whole number in 800..10000, else boot stops.
+  LIVE_MAX_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_SESSION_LATENCY_MS_MAX, LIVE_MAX_LATENCY_MS_DEFAULT, "milliseconds"),
+
+  // StreamWizard Live: how long a session lasts after it is created or
+  // renewed, in seconds (expires_at and expires_in in POST /api/live/sessions
+  // and .../renew). Not a secret. Unset or empty: 86400. Must be a whole
+  // number in 60..86400, else boot stops.
+  LIVE_SESSION_LIFETIME_S: wholeNumberInRange(
+    LIVE_SESSION_LIFETIME_S_MIN,
+    LIVE_SESSION_LIFETIME_S_MAX,
+    LIVE_SESSION_LIFETIME_S_DEFAULT,
+    "seconds",
+  ),
+
+  // OBS plugin sessions (POST /api/obs-plugin/sessions, the plugin side of
+  // StreamWizard Live). Same shapes and boot rules as the three LIVE_*
+  // settings above, with their own values. Not secrets.
+  //
+  // The ingest addresses the plugin connects to (the node's plugin port, not
+  // the phone port). Unset or [] makes the create route answer 503.
+  LIVE_PLUGIN_INGEST_ENDPOINTS: ingestEndpointList(),
+  // latency_ms of every plugin session, in the create answer and the node
+  // lookup. Unset or empty: 300. A whole number in 100..2000, else boot stops.
+  LIVE_PLUGIN_LATENCY_MS: wholeNumberInRange(
+    LIVE_PLUGIN_LATENCY_MS_MIN,
+    LIVE_PLUGIN_LATENCY_MS_MAX,
+    LIVE_PLUGIN_LATENCY_MS_DEFAULT,
+    "milliseconds",
+  ),
+  // How long a plugin session lasts after it is created or renewed. Unset
+  // or empty: 86400. A whole number in 60..86400, else boot stops.
+  LIVE_PLUGIN_SESSION_LIFETIME_S: wholeNumberInRange(
+    LIVE_PLUGIN_SESSION_LIFETIME_S_MIN,
+    LIVE_PLUGIN_SESSION_LIFETIME_S_MAX,
+    LIVE_PLUGIN_SESSION_LIFETIME_S_DEFAULT,
+    "seconds",
+  ),
+
+  // StreamWizard Live minimum client builds (SWIRL-149): POST
+  // /api/live/sessions and POST /api/obs-plugin/sessions answer 426 "please
+  // update" to an Android app or OBS plugin below it
+  // (modules/live-sessions/client-version.ts). Not secrets. Unset or empty:
+  // no minimum. Must be x.y.z, else boot stops.
+  LIVE_MIN_APP_VERSION: minimumVersion(),
+  LIVE_PLUGIN_MIN_VERSION: minimumVersion(),
+
   // Public half of the node-token key pair (@repo/node-token) as a JWKS,
   // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify
   // the 60-second tokens web-admin and web-streamwizard sign for them. Not a
@@ -145,6 +321,9 @@ export const envSchema = z.object({
       }
       return jwks;
     }),
+}).refine((env) => env.LIVE_LATENCY_MS <= env.LIVE_MAX_LATENCY_MS, {
+  message: "LIVE_LATENCY_MS must be at most LIVE_MAX_LATENCY_MS",
+  path: ["LIVE_LATENCY_MS"],
 });
 
 export type Env = z.infer<typeof envSchema>;

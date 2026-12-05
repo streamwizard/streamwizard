@@ -1,0 +1,101 @@
+import { Hono } from "hono";
+import { env } from "@/env";
+import { supabaseAuth } from "@/middleware/auth";
+import { clientIp } from "@/middleware/security/client-ip";
+import { ANDROID_APP_PRODUCT, APP_UPDATE_MESSAGE, refuseOldClient } from "@/modules/live-sessions/client-version";
+import { parseWireId } from "@/modules/live-sessions/credentials";
+import { createLiveSessionSchema, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
+import { listLiveRegions } from "@/modules/live-sessions/regions";
+import { createLiveSession, endLiveSession, renewLiveSession } from "@/modules/live-sessions/sessions";
+
+// /api/live: the StreamWizard Live phone app, signed in with a Supabase
+// access token (Authorization: Bearer). Mounted after the "/api/*" CORS and
+// Supabase middleware in app.ts. Responses that carry a session secret are
+// never cached and never logged.
+
+const UNAUTHORIZED = { error: "Unauthorized", message: "Please sign in to access this resource" };
+const SESSION_NOT_FOUND = { error: "Session not found" };
+
+export const liveSessionRoutes = new Hono();
+
+// The ingest regions the phone can pick, with a node to ping in each.
+liveSessionRoutes.get("/regions", supabaseAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const result = await listLiveRegions(user.id);
+  if (result.ok) return c.json(result.list);
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "no_access":
+      return c.json({ error: "This account has no access to StreamWizard Live" }, 403);
+    case "failed":
+      return c.json({ error: "Could not list the regions" }, 500);
+  }
+});
+
+liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const tooOld = refuseOldClient(c, ANDROID_APP_PRODUCT, env.LIVE_MIN_APP_VERSION, APP_UPDATE_MESSAGE);
+  if (tooOld) return tooOld;
+  const parsed = createLiveSessionSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    const latency = parsed.error.issues.some((issue) => issue.path[0] === "latency_ms");
+    return c.json({ error: latency ? LATENCY_MS_ERROR : "Invalid body" }, 400);
+  }
+
+  const result = await createLiveSession({
+    userId: user.id,
+    streamKey: parsed.data.stream_key,
+    ip: clientIp(c),
+    region: parsed.data.region,
+    latencyMs: parsed.data.latency_ms,
+  });
+  if (result.ok) return c.json(result.session, 201);
+  switch (result.reason) {
+    case "unavailable":
+      return c.json({ error: "Live streaming is not available right now" }, 503);
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "invalid_key":
+      return c.json({ error: "Invalid stream key" }, 403);
+    case "failed":
+      return c.json({ error: "Could not start the session" }, 500);
+  }
+});
+
+liveSessionRoutes.post("/sessions/:session_id/end", supabaseAuth(), async (c) => {
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const wireId = parseWireId(c.req.param("session_id"));
+  if (!wireId) return c.json(SESSION_NOT_FOUND, 404);
+  if (!(await endLiveSession(user.id, wireId))) return c.json(SESSION_NOT_FOUND, 404);
+  return c.body(null, 204);
+});
+
+// Extends the session in place (same id and secret) to now plus the
+// lifetime. Every session that can't be renewed gets the same 404.
+liveSessionRoutes.post("/sessions/:session_id/renew", supabaseAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const wireId = parseWireId(c.req.param("session_id"));
+  if (!wireId) return c.json(SESSION_NOT_FOUND, 404);
+
+  const result = await renewLiveSession(user.id, wireId);
+  if (result.ok) return c.json(result.session);
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "not_found":
+      return c.json(SESSION_NOT_FOUND, 404);
+    case "failed":
+      return c.json({ error: "Could not renew the session" }, 500);
+  }
+});
