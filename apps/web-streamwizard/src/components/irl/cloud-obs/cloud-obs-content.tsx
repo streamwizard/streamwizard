@@ -183,7 +183,8 @@ export function CloudObsContent({
         try {
           // The plugin source names the feed by its row id, so the scene
           // file holds no output key; OBS without the plugin gets SRT.
-          if (OBS_PLUGIN_SOURCES && (await obs.hasStreamwizardSource())) {
+          // A failed kind check counts as "no plugin": SRT still works.
+          if (OBS_PLUGIN_SOURCES && (await obs.hasStreamwizardSource().catch(() => false))) {
             await obs.addStreamwizardSourceToScene(IRL_SCENE_NAME, IRL_SOURCE_NAME, outputKey.id);
           } else {
             await obs.addMediaSourceToScene(IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl(obsPullHost, outputKey.output_key));
