@@ -43,9 +43,9 @@ export interface LiveSessionForNode {
   created_at: string;
   expires_at: string;
   /**
-   * The session's latency budget in ms: the value the phone got when it
-   * created the session, unless a restart changed LIVE_LATENCY_MS since
-   * (latency.ts). The node uses it for this session.
+   * The session's latency budget in ms: the value stored with the session,
+   * which the phone got when it created it (latency.ts). The node uses it
+   * for this session.
    */
   latency_ms: number;
 }
@@ -110,7 +110,7 @@ export async function lookupLiveSession(
       output_keys: (outputs.data ?? []).map((o) => o.output_key),
       created_at: new Date(row.created_at).toISOString(),
       expires_at: new Date(row.expires_at).toISOString(),
-      latency_ms: sessionLatencyMs(),
+      latency_ms: sessionLatencyMs(row.latency_ms),
     },
   };
 }
