@@ -1,18 +1,22 @@
 import { env } from "@/env";
 
-// The latency budget of StreamWizard Live sessions (SWIRL-133). The session
-// owns it: the phone takes latency_ms from POST /api/live/sessions and the
-// ingest node from its lookup, so the two ends can't differ. Both answers
-// read it here, from LIVE_LATENCY_MS.
+// The latency budget of StreamWizard Live sessions (SWIRL-133, SWIRL-374).
+// The session owns it: the phone may ask for one in POST /api/live/sessions
+// (latency_ms, 800..10000 ms), the session row stores the chosen value, and
+// the create answer and the ingest node lookup both state the stored one,
+// so the two ends can't differ.
 //
-// There is no column for it: a session gets the value current at each
-// answer. It only changes with a restart, so a session created before a
-// restart that changed LIVE_LATENCY_MS and looked up after it would get two
-// values; the node would then use the new one while the phone keeps the
-// old one. Acceptable while the value is one per deployment; a per-session
-// budget needs a column.
+// A phone that asks for nothing (apps before SWIRL-374) gets LIVE_LATENCY_MS.
+// A request above LIVE_MAX_LATENCY_MS is capped to it, not refused: ingest
+// builds before SWIRL-374 refuse a session over 5000 ms (§4.10), and the
+// streamer should still go live. The answer's latency_ms tells the phone.
 
-/** latency_ms for a session answer, in milliseconds (800..5000). */
-export function sessionLatencyMs(): number {
-  return env.LIVE_LATENCY_MS;
+/** The budget a new session gets for what the phone asked (ms). */
+export function chooseLatencyMs(requested: number | undefined): number {
+  return Math.min(requested ?? env.LIVE_LATENCY_MS, env.LIVE_MAX_LATENCY_MS);
+}
+
+/** latency_ms for a session answer: the row's value, or LIVE_LATENCY_MS for rows from before the column. */
+export function sessionLatencyMs(stored: number | null): number {
+  return stored ?? env.LIVE_LATENCY_MS;
 }

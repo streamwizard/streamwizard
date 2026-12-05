@@ -35,6 +35,7 @@ type Row = {
   expires_at: string;
   ended_at: string | null;
   revoked_at: string | null;
+  latency_ms: number | null;
 };
 let rows: Map<string, Row>;
 let keyActive: boolean;
@@ -127,6 +128,7 @@ beforeEach(async () => {
         expires_at: "2026-11-21T10:00:00+00:00",
         ended_at: null,
         revoked_at: null,
+        latency_ms: 2000,
       },
     ],
   ]);
@@ -171,7 +173,17 @@ describe("GET /live-sessions/:session_id", () => {
     });
   });
 
-  it("states the latency budget from LIVE_LATENCY_MS", async () => {
+  it("states the latency budget stored with the session, not the current LIVE_LATENCY_MS", async () => {
+    rows.get(WIRE_ID)!.latency_ms = 8000;
+    const { env } = await import("@/env");
+    (env as Record<string, unknown>).LIVE_LATENCY_MS = 4000;
+    const res = await lookup(WIRE_ID);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { latency_ms: number }).latency_ms).toBe(8000);
+  });
+
+  it("a row from before the latency column gets LIVE_LATENCY_MS", async () => {
+    rows.get(WIRE_ID)!.latency_ms = null;
     const { env } = await import("@/env");
     (env as Record<string, unknown>).LIVE_LATENCY_MS = 4000;
     const res = await lookup(WIRE_ID);

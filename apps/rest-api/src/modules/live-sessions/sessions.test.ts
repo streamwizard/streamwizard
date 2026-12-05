@@ -34,6 +34,7 @@ type Session = {
   expires_at: string;
   ended_at: string | null;
   revoked_at: string | null;
+  latency_ms: number | null;
 };
 let keys: Map<string, Key>;
 let sessions: Map<string, Session>;
@@ -57,7 +58,7 @@ const keyByValue = (value: string) => [...keys.values()].find((k) => k.stream_ke
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@/env", () => ({
-  env: { NODE_TOKEN_PUBLIC_JWKS: undefined, WS_SERVER_URL: undefined, LIVE_INGEST_ENDPOINTS: ENDPOINTS, LIVE_LATENCY_MS: 2000, LIVE_SESSION_LIFETIME_S: 86400 },
+  env: { NODE_TOKEN_PUBLIC_JWKS: undefined, WS_SERVER_URL: undefined, LIVE_INGEST_ENDPOINTS: ENDPOINTS, LIVE_LATENCY_MS: 2000, LIVE_MAX_LATENCY_MS: 5000, LIVE_SESSION_LIFETIME_S: 86400 },
 }));
 // Spread the real exports: bun shares module mocks across test files.
 const realNodeQueries = await import("@repo/supabase/queries/ingest/nodes");
@@ -100,7 +101,7 @@ mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
   // open sessions, insert.
   createLiveSession: async (
     _c: unknown,
-    row: Omit<Session, "created_at" | "expires_at" | "ended_at" | "revoked_at" | "stream_key_at_create"> & { stream_key: string; lifetime_s: number },
+    row: Omit<Session, "created_at" | "expires_at" | "ended_at" | "revoked_at" | "stream_key_at_create"> & { stream_key: string; lifetime_s: number; latency_ms: number },
   ) => {
     createLifetimes.push(row.lifetime_s);
     if (createError) return { data: null, error: { code: createError } };
@@ -119,7 +120,7 @@ mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
     const created_at = new Date().toISOString().replace("Z", "+00:00");
     const expires_at = new Date(Date.now() + lifetime_s * 1000).toISOString().replace("Z", "+00:00");
     sessions.set(row.wire_id, { ...rest, stream_key_at_create: stream_key, created_at, expires_at, ended_at: null, revoked_at: null });
-    return { data: { wire_id: row.wire_id, expires_at }, error: null };
+    return { data: { wire_id: row.wire_id, expires_at, latency_ms: row.latency_ms }, error: null };
   },
   // What renew_live_session does: the user's own open, unexpired session
   // with an active key gets now + lifetime.
@@ -221,6 +222,7 @@ beforeEach(async () => {
   const { env } = await import("@/env");
   (env as Record<string, unknown>).LIVE_INGEST_ENDPOINTS = ENDPOINTS;
   (env as Record<string, unknown>).LIVE_LATENCY_MS = 2000;
+  (env as Record<string, unknown>).LIVE_MAX_LATENCY_MS = 5000;
   (env as Record<string, unknown>).LIVE_SESSION_LIFETIME_S = 86400;
 });
 
@@ -338,13 +340,56 @@ describe("POST /api/live/sessions", () => {
     });
   });
 
-  it("both ends get LIVE_LATENCY_MS as the session's latency_ms", async () => {
+  it("without latency_ms both ends get LIVE_LATENCY_MS, stored with the session", async () => {
     const { env } = await import("@/env");
     (env as Record<string, unknown>).LIVE_LATENCY_MS = 4000;
     const created = await createOk();
     expect(created.latency_ms).toBe(4000);
+    expect(sessions.get(created.session_id)!.latency_ms).toBe(4000);
+    // A later env change doesn't move a session's budget.
+    (env as Record<string, unknown>).LIVE_LATENCY_MS = 1000;
     const looked = (await (await lookup(created.session_id)).json()) as { latency_ms: number };
     expect(looked.latency_ms).toBe(4000);
+  });
+
+  it("takes the phone's latency_ms from 800 up to LIVE_MAX_LATENCY_MS, and both ends get it", async () => {
+    const { env } = await import("@/env");
+    (env as Record<string, unknown>).LIVE_MAX_LATENCY_MS = 10000;
+    for (const ms of [800, 3500, 10000]) {
+      const res = await create({ stream_key: "sk-a-Zq81", latency_ms: ms });
+      expect(res.status).toBe(201);
+      const created = (await res.json()) as Created;
+      expect(created.latency_ms).toBe(ms);
+      expect(sessions.get(created.session_id)!.latency_ms).toBe(ms);
+      const looked = (await (await lookup(created.session_id)).json()) as { latency_ms: number };
+      expect(looked.latency_ms).toBe(ms);
+    }
+  });
+
+  it("caps latency_ms above LIVE_MAX_LATENCY_MS to it, still opens the session", async () => {
+    const res = await create({ stream_key: "sk-a-Zq81", latency_ms: 8000 });
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as Created;
+    expect(created.latency_ms).toBe(5000);
+    expect(sessions.get(created.session_id)!.latency_ms).toBe(5000);
+  });
+
+  it("400 with a clear message for latency_ms outside 800..10000 or not whole", async () => {
+    for (const latency_ms of [799, 10001, 2000.5, "2000", null, 0, -1]) {
+      const res = await create({ stream_key: "sk-a-Zq81", latency_ms });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "latency_ms must be a whole number of milliseconds, 800-10000" });
+    }
+    expect(sessions.size).toBe(0);
+  });
+
+  it("a row from before the latency column gets LIVE_LATENCY_MS in the lookup", async () => {
+    const created = await createOk();
+    sessions.get(created.session_id)!.latency_ms = null;
+    const { env } = await import("@/env");
+    (env as Record<string, unknown>).LIVE_LATENCY_MS = 3000;
+    const looked = (await (await lookup(created.session_id)).json()) as { latency_ms: number };
+    expect(looked.latency_ms).toBe(3000);
   });
 
   it("revokes the key's previous session, not the user's other keys' sessions", async () => {

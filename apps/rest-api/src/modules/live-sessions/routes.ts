@@ -4,7 +4,7 @@ import { supabaseAuth } from "@/middleware/auth";
 import { clientIp } from "@/middleware/security/client-ip";
 import { ANDROID_APP_PRODUCT, APP_UPDATE_MESSAGE, refuseOldClient } from "@/modules/live-sessions/client-version";
 import { parseWireId } from "@/modules/live-sessions/credentials";
-import { createLiveSessionSchema } from "@/modules/live-sessions/schemas";
+import { createLiveSessionSchema, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
 import { listLiveRegions } from "@/modules/live-sessions/regions";
 import { createLiveSession, endLiveSession, renewLiveSession } from "@/modules/live-sessions/sessions";
 
@@ -43,13 +43,17 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
   const tooOld = refuseOldClient(c, ANDROID_APP_PRODUCT, env.LIVE_MIN_APP_VERSION, APP_UPDATE_MESSAGE);
   if (tooOld) return tooOld;
   const parsed = createLiveSessionSchema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: "Invalid body" }, 400);
+  if (!parsed.success) {
+    const latency = parsed.error.issues.some((issue) => issue.path[0] === "latency_ms");
+    return c.json({ error: latency ? LATENCY_MS_ERROR : "Invalid body" }, 400);
+  }
 
   const result = await createLiveSession({
     userId: user.id,
     streamKey: parsed.data.stream_key,
     ip: clientIp(c),
     region: parsed.data.region,
+    latencyMs: parsed.data.latency_ms,
   });
   if (result.ok) return c.json(result.session, 201);
   switch (result.reason) {

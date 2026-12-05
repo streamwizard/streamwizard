@@ -12,7 +12,7 @@ import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { ipAddress } from "@/lib/node-schemas";
 import { accountHasLiveAccess, LIVE_ACCESS_PRODUCT } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
-import { sessionLatencyMs } from "@/modules/live-sessions/latency";
+import { chooseLatencyMs, sessionLatencyMs } from "@/modules/live-sessions/latency";
 import { loadLiveNodes, pickIngestTarget } from "@/modules/live-sessions/regions";
 import type { LiveIngestEndpoint } from "@/schemas/env";
 
@@ -115,10 +115,18 @@ export interface CreateLiveSessionInput {
   ip: string;
   /** The region the phone asked for; absent or unknown gets the default. */
   region?: string;
+  /** The latency budget the phone asked for (800..10000 ms); absent gets LIVE_LATENCY_MS. */
+  latencyMs?: number;
 }
 
 /** POST /api/live/sessions */
-export async function createLiveSession({ userId, streamKey, ip, region }: CreateLiveSessionInput): Promise<CreateLiveSessionResult> {
+export async function createLiveSession({
+  userId,
+  streamKey,
+  ip,
+  region,
+  latencyMs,
+}: CreateLiveSessionInput): Promise<CreateLiveSessionResult> {
   const userKey = `user:${userId}`;
   const ipKey = `ip:${ip}`;
   const createWait = creates.take([
@@ -162,6 +170,7 @@ export async function createLiveSession({ userId, streamKey, ip, region }: Creat
       protocol_version: LIVE_PROTOCOL_VERSION,
       created_ip: createdIp,
       lifetime_s: env.LIVE_SESSION_LIFETIME_S,
+      latency_ms: chooseLatencyMs(latencyMs),
     });
     if (error?.code === UNIQUE_VIOLATION) continue;
     if (error) {
@@ -180,7 +189,7 @@ export async function createLiveSession({ userId, streamKey, ip, region }: Creat
         ingest: target.ingest,
         region: target.region,
         ...sessionExpiry(data.expires_at, Date.now()),
-        latency_ms: sessionLatencyMs(),
+        latency_ms: sessionLatencyMs(data.latency_ms),
       },
     };
   }

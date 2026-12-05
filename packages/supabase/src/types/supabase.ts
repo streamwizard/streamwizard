@@ -3195,7 +3195,7 @@ export type Database = {
           },
         ]
       }
-      // Copied from `bun run gen-types` output (20261120120000_live_sessions); a full regen would pull in unrelated drift.
+      // Copied from `bun run gen-types` output (20261120120000_live_sessions, latency_ms hand-added for 20261205120000_live_session_latency); a full regen would pull in unrelated drift.
       live_sessions: {
         Row: {
           created_at: string
@@ -3204,6 +3204,7 @@ export type Database = {
           expires_at: string
           id: string
           key_id: string
+          latency_ms: number | null
           protocol_version: number
           revoked_at: string | null
           secret_ciphertext: string
@@ -3219,6 +3220,7 @@ export type Database = {
           expires_at?: string
           id?: string
           key_id: string
+          latency_ms?: number | null
           protocol_version: number
           revoked_at?: string | null
           secret_ciphertext: string
@@ -3234,6 +3236,7 @@ export type Database = {
           expires_at?: string
           id?: string
           key_id?: string
+          latency_ms?: number | null
           protocol_version?: number
           revoked_at?: string | null
           secret_ciphertext?: string
@@ -5121,11 +5124,12 @@ export type Database = {
         Returns: undefined
       }
       admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
-      // Copied from `bun run gen-types` output (20261120120000_live_sessions, 20261123120000_live_session_renewal); a full regen would pull in unrelated drift.
+      // Copied from `bun run gen-types` output (20261120120000_live_sessions, 20261123120000_live_session_renewal; p_latency_ms hand-added for 20261205120000_live_session_latency); a full regen would pull in unrelated drift.
       create_live_session: {
         Args: {
           p_created_ip?: unknown
           p_key_id: string
+          p_latency_ms?: number
           p_lifetime_s?: number
           p_protocol_version: number
           p_secret_ciphertext: string
@@ -5137,6 +5141,7 @@ export type Database = {
         }
         Returns: {
           expires_at: string
+          latency_ms: number | null
           wire_id: string
         }[]
       }

@@ -41,6 +41,16 @@ describe("createLiveSessionSchema", () => {
       expect(createLiveSessionSchema.safeParse({ stream_key: "k", region }).success).toBe(false);
     }
   });
+
+  it("takes an optional whole latency_ms from 800 to 10000", () => {
+    expect(createLiveSessionSchema.parse({ stream_key: "k" }).latency_ms).toBeUndefined();
+    for (const ms of [800, 5000, 10000]) {
+      expect(createLiveSessionSchema.parse({ stream_key: "k", latency_ms: ms }).latency_ms).toBe(ms);
+    }
+    for (const latency_ms of [799, 10001, 2000.5, "2000", null, Number.NaN, Infinity]) {
+      expect(createLiveSessionSchema.safeParse({ stream_key: "k", latency_ms }).success).toBe(false);
+    }
+  });
 });
 
 const base = {
@@ -93,7 +103,7 @@ describe("LIVE_LATENCY_MS", () => {
     expect(parse("  ").data?.LIVE_LATENCY_MS).toBe(2000);
   });
 
-  it("takes whole milliseconds from 800 to 5000", () => {
+  it("takes whole milliseconds from 800 to LIVE_MAX_LATENCY_MS (default 5000)", () => {
     for (const [raw, ms] of [["800", 800], ["4000", 4000], ["5000", 5000], [" 1500 ", 1500]] as const) {
       expect(parse(raw).data?.LIVE_LATENCY_MS).toBe(ms);
     }
@@ -102,6 +112,34 @@ describe("LIVE_LATENCY_MS", () => {
   it("anything else stops boot, never clamped", () => {
     for (const bad of ["799", "5001", "0", "-1", "2000.5", "2e3", "2s", "abc", "100000"]) {
       expect(parse(bad).success).toBe(false);
+    }
+  });
+});
+
+describe("LIVE_MAX_LATENCY_MS", () => {
+  const parse = (max?: string, latency?: string) => envSchema.safeParse({ ...base, LIVE_MAX_LATENCY_MS: max, LIVE_LATENCY_MS: latency });
+
+  it("unset or empty means 5000, the limit of ingest builds before SWIRL-374", () => {
+    expect(parse(undefined).data?.LIVE_MAX_LATENCY_MS).toBe(5000);
+    expect(parse(" ").data?.LIVE_MAX_LATENCY_MS).toBe(5000);
+  });
+
+  it("takes whole milliseconds from 800 to 10000", () => {
+    expect(parse("10000", "5000").data).toMatchObject({ LIVE_MAX_LATENCY_MS: 10000, LIVE_LATENCY_MS: 5000 });
+    expect(parse("800", "800").data).toMatchObject({ LIVE_MAX_LATENCY_MS: 800, LIVE_LATENCY_MS: 800 });
+    for (const bad of ["799", "10001", "5000.5", "abc"]) {
+      expect(parse(bad).success).toBe(false);
+    }
+  });
+
+  it("LIVE_LATENCY_MS above it stops boot", () => {
+    expect(parse("3000", "3001").success).toBe(false);
+    expect(parse("1500").success).toBe(false); // the 2000 default is over it
+  });
+
+  it("LIVE_LATENCY_MS stays at most 5000 even with a higher LIVE_MAX_LATENCY_MS: old apps refuse more", () => {
+    for (const latency of ["5001", "8000", "10000"]) {
+      expect(parse("10000", latency).success).toBe(false);
     }
   });
 });
