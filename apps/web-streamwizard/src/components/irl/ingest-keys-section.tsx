@@ -51,20 +51,17 @@ function formatLastUsed(value: string) {
   });
 }
 
-/** SRT first (one connection), then SRTLA (bonded), then the key. No host: only the key. */
-function ingestFields(host: string | null, key: string) {
-  const urls = host
-    ? [
-        { id: "srt-url", label: "SRT URL", hint: "One connection. For Larix and OBS.", value: `srt://${host}:8888` },
-        {
-          id: "srtla-url",
-          label: "SRTLA URL",
-          hint: "Bonded: many connections at once. For Belabox, Moblin and IRLToolkit.",
-          value: `srtla://${host}:5000`,
-        },
-      ]
-    : [];
-  return [...urls, { id: "stream-key", label: "Stream key", hint: "Some apps call this field streamid.", value: key }];
+/** SRT first (one connection), then SRTLA (bonded). Same for every key. */
+function ingestUrls(host: string) {
+  return [
+    { id: "srt-url", label: "SRT URL", hint: "One connection. For Larix and OBS.", value: `srt://${host}:8888` },
+    {
+      id: "srtla-url",
+      label: "SRTLA URL",
+      hint: "Bonded: many connections at once. For Belabox, Moblin and IRLToolkit.",
+      value: `srtla://${host}:5000`,
+    },
+  ];
 }
 
 export function IngestKeysSection({
@@ -81,8 +78,7 @@ export function IngestKeysSection({
   const [isPending, setIsPending] = useState(false);
   const [sendingDmId, setSendingDmId] = useState<string | null>(null);
 
-  // The newest active key: a disabled key must never be shown as the one to use.
-  const activeKey = keys.find((k) => k.is_active);
+  const hasActiveKey = keys.some((k) => k.is_active);
 
   const handleCreate = async () => {
     setIsPending(true);
@@ -134,8 +130,7 @@ export function IngestKeysSection({
         <CardHeader>
           <CardTitle>Other apps</CardTitle>
           <CardDescription>
-            Larix, OBS, Belabox and other apps need a URL and your stream key. Don&apos;t share the key. Anyone with it
-            can stream as you.
+            Larix, OBS, Belabox and other apps need a URL and a stream key. The URLs are the same for every key.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -146,9 +141,9 @@ export function IngestKeysSection({
               <AlertDescription>The URLs show up here when the server is ready.</AlertDescription>
             </Alert>
           )}
-          {activeKey ? (
+          {ingestHost && (
             <div className="space-y-4">
-              {ingestFields(ingestHost, activeKey.stream_key).map(({ id, label: fieldLabel, hint, value }) => (
+              {ingestUrls(ingestHost).map(({ id, label: fieldLabel, hint, value }) => (
                 <div key={id} className="space-y-1.5">
                   <Label htmlFor={id}>{fieldLabel}</Label>
                   <div className="flex items-center gap-2">
@@ -173,13 +168,12 @@ export function IngestKeysSection({
                   </p>
                 </div>
               ))}
-              {ingestHost && (
-                <p className="text-muted-foreground text-xs">
-                  App has only one field? Use <code>srt://{ingestHost}:8888?streamid=&lt;stream key&gt;</code>
-                </p>
-              )}
+              <p className="text-muted-foreground text-xs">
+                App has only one field? Use <code>srt://{ingestHost}:8888?streamid=&lt;stream key&gt;</code>
+              </p>
             </div>
-          ) : keys.length > 0 ? (
+          )}
+          {hasActiveKey ? null : keys.length > 0 ? (
             // Keys are turned off when a plan ends; a new key can't be made while one exists.
             <p className="text-muted-foreground text-sm">
               Your stream key is turned off. This happens when your plan ends.{" "}
@@ -212,7 +206,10 @@ export function IngestKeysSection({
         <Card>
           <CardHeader>
             <CardTitle>Your keys</CardTitle>
-            <CardDescription>Key leaked? Rotate it. Done with a key? Delete it.</CardDescription>
+            <CardDescription>
+              Copy a key into your app. Some apps call it streamid. Don&apos;t share a key. Anyone with it can stream as
+              you. Key leaked? Rotate it.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {keys.map((key) => (
