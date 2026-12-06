@@ -174,6 +174,18 @@ describe("redactPreviewPath", () => {
     expect(JSON.stringify(out)).not.toContain(TOKEN);
   });
 
+  it("does not throw on frozen or getter-only properties", () => {
+    const frozen = Object.freeze({ url: "/pricing" });
+    const getterOnly = {};
+    Object.defineProperty(getterOnly, "url", { get: () => "/pricing", enumerable: true });
+    const event = {
+      request: { url: `https://streamwizard.org/preview/${TOKEN}` },
+      contexts: { frozen, getterOnly },
+    } as unknown as ErrorEvent;
+    const out = options().beforeSend(event);
+    expect(JSON.stringify(out)).not.toContain(TOKEN);
+  });
+
   it("masks the token in transactions and their spans", () => {
     const event = {
       type: "transaction",
