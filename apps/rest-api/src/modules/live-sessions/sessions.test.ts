@@ -40,6 +40,7 @@ let keys: Map<string, Key>;
 let sessions: Map<string, Session>;
 let planHolders: Set<string>;
 let ownerLookups: number;
+let keyListError: string | null;
 let createError: string | null;
 let takenWireIds: number;
 let renewError: string | null;
@@ -54,7 +55,12 @@ let nodeRows: LiveIngestNodeRow[];
 let nodeListError: string | null;
 let nodeListCalls: number;
 
-const keyByValue = (value: string) => [...keys.values()].find((k) => k.stream_key === value);
+const KEY_A1 = "4e440000-0000-4000-8000-0000000000a1";
+const KEY_A2 = "4e440000-0000-4000-8000-0000000000a2";
+const KEY_B1 = "4e440000-0000-4000-8000-0000000000b1";
+const KEY_OFF = "4e440000-0000-4000-8000-0000000000a9";
+/** A key id nobody has. */
+const guessId = (i: number) => `9e990000-0000-4000-8000-${String(i).padStart(12, "0")}`;
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@/env", () => ({
@@ -69,12 +75,15 @@ mock.module("@repo/supabase/queries/ingest/nodes", () => ({
 const realIngest = await import("@repo/supabase/queries/ingest/ingest");
 mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   ...realIngest,
-  getStreamKeyOwner: async (_c: unknown, value: string, product: string) => {
+  // The user's active keys in insertion order (the real one orders by created_at).
+  listActiveIngestKeysForUser: async (_c: unknown, user: string, keyId?: string) => {
     ownerLookups++;
-    const key = keyByValue(value);
-    if (!key || !key.is_active || product !== "cloud_obs" || !planHolders.has(key.user_id)) return null;
-    afterOwnerLookup?.();
-    return { user_id: key.user_id, key_id: key.id, label: "Phone" };
+    if (keyListError) return { data: null, error: { code: keyListError } };
+    const data = [...keys.values()]
+      .filter((k) => k.user_id === user && k.is_active && (keyId === undefined || k.id === keyId))
+      .map(({ id, stream_key }) => ({ id, label: `Key ${id.slice(-2)}`, stream_key }));
+    if (data.length > 0) afterOwnerLookup?.();
+    return { data, error: null };
   },
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }], error: null }),
 }));
@@ -206,6 +215,7 @@ beforeEach(async () => {
   sessions = new Map();
   planHolders = new Set([USER_A, USER_B]);
   ownerLookups = 0;
+  keyListError = null;
   createError = null;
   takenWireIds = 0;
   renewError = null;
@@ -264,14 +274,15 @@ type Created = {
   session_id: string;
   session_secret: string;
   protocol_version: number;
+  stream_key_id: string;
   ingest: unknown;
   region: string | null;
   expires_at: string;
   expires_in: number;
   latency_ms: number;
 };
-const createOk = async (streamKey = "sk-a-Zq81", user = 1) => {
-  const res = await create({ stream_key: streamKey }, { user });
+const createOk = async (keyId = KEY_A1, user = 1) => {
+  const res = await create({ stream_key_id: keyId }, { user });
   expect(res.status).toBe(201);
   return (await res.json()) as Created;
 };
@@ -279,11 +290,11 @@ const createOk = async (streamKey = "sk-a-Zq81", user = 1) => {
 describe("POST /api/live/sessions", () => {
   it("opens a session: wire id, 32-byte secret, protocol version, ingest addresses, expiry", async () => {
     setSystemTime(new Date("2026-11-20T11:00:00.000Z"));
-    const res = await create({ stream_key: "sk-a-Zq81" }, { ip: "203.0.113.7" });
+    const res = await create({ stream_key_id: KEY_A1 }, { ip: "203.0.113.7" });
     expect(res.status).toBe(201);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = (await res.json()) as Created;
-    expect(Object.keys(body).sort()).toEqual(["expires_at", "expires_in", "ingest", "latency_ms", "protocol_version", "region", "session_id", "session_secret"]);
+    expect(Object.keys(body).sort()).toEqual(["expires_at", "expires_in", "ingest", "latency_ms", "protocol_version", "region", "session_id", "session_secret", "stream_key_id"]);
     expect(body.session_id).toMatch(/^[0-9a-f]{16}$/);
     expect(body.session_id).not.toBe("0000000000000000");
     expect(body.session_secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -315,8 +326,8 @@ describe("POST /api/live/sessions", () => {
   });
 
   it("gives every session its own id and secret", async () => {
-    const first = await createOk("sk-a-Zq81");
-    const second = await createOk("sk-a2-Zq81");
+    const first = await createOk(KEY_A1);
+    const second = await createOk(KEY_A2);
     expect(first.session_id).not.toBe(second.session_id);
     expect(first.session_secret).not.toBe(second.session_secret);
   });
@@ -356,7 +367,7 @@ describe("POST /api/live/sessions", () => {
     const { env } = await import("@/env");
     (env as Record<string, unknown>).LIVE_MAX_LATENCY_MS = 10000;
     for (const ms of [800, 3500, 10000]) {
-      const res = await create({ stream_key: "sk-a-Zq81", latency_ms: ms });
+      const res = await create({ stream_key_id: KEY_A1, latency_ms: ms });
       expect(res.status).toBe(201);
       const created = (await res.json()) as Created;
       expect(created.latency_ms).toBe(ms);
@@ -367,7 +378,7 @@ describe("POST /api/live/sessions", () => {
   });
 
   it("caps latency_ms above LIVE_MAX_LATENCY_MS to it, still opens the session", async () => {
-    const res = await create({ stream_key: "sk-a-Zq81", latency_ms: 8000 });
+    const res = await create({ stream_key_id: KEY_A1, latency_ms: 8000 });
     expect(res.status).toBe(201);
     const created = (await res.json()) as Created;
     expect(created.latency_ms).toBe(5000);
@@ -376,7 +387,7 @@ describe("POST /api/live/sessions", () => {
 
   it("400 with a clear message for latency_ms outside 800..10000 or not whole", async () => {
     for (const latency_ms of [799, 10001, 2000.5, "2000", null, 0, -1]) {
-      const res = await create({ stream_key: "sk-a-Zq81", latency_ms });
+      const res = await create({ stream_key_id: KEY_A1, latency_ms });
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "latency_ms must be a whole number of milliseconds, 800-10000" });
     }
@@ -393,9 +404,9 @@ describe("POST /api/live/sessions", () => {
   });
 
   it("revokes the key's previous session, not the user's other keys' sessions", async () => {
-    const other = await createOk("sk-a2-Zq81");
-    const first = await createOk("sk-a-Zq81");
-    const second = await createOk("sk-a-Zq81");
+    const other = await createOk(KEY_A2);
+    const first = await createOk(KEY_A1);
+    const second = await createOk(KEY_A1);
     expect(sessions.get(first.session_id)!.revoked_at).not.toBeNull();
     expect((await lookup(first.session_id)).status).toBe(404);
     expect((await lookup(second.session_id)).status).toBe(200);
@@ -403,39 +414,39 @@ describe("POST /api/live/sessions", () => {
   });
 
   it("needs a signed-in user", async () => {
-    expect((await create({ stream_key: "sk-a-Zq81" }, { user: null })).status).toBe(401);
+    expect((await create({ stream_key_id: KEY_A1 }, { user: null })).status).toBe(401);
     const res = await app.request("/api/live/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer not-a-token" },
-      body: JSON.stringify({ stream_key: "sk-a-Zq81" }),
+      body: JSON.stringify({ stream_key_id: KEY_A1 }),
     });
     expect(res.status).toBe(401);
     expect(ownerLookups).toBe(0);
   });
 
   it("refuses a bad body before looking anything up", async () => {
-    expect((await create({})).status).toBe(400);
-    expect((await create({ stream_key: "" })).status).toBe(400);
-    expect((await create({ stream_key: "x".repeat(257) })).status).toBe(400);
-    expect((await create({ stream_key: 42 })).status).toBe(400);
+    expect((await create(null)).status).toBe(400);
+    expect((await create({ stream_key_id: "" })).status).toBe(400);
+    expect((await create({ stream_key_id: "sk-a-Zq81" })).status).toBe(400);
+    expect((await create({ stream_key_id: 42 })).status).toBe(400);
     expect((await create("{not json")).status).toBe(400);
     expect(ownerLookups).toBe(0);
   });
 
   it("gives one answer for an unknown, inactive, plan-less or someone else's key", async () => {
     const answers = [];
-    for (const [streamKey, user] of [
-      ["nope", 1],
-      ["sk-off-Zq81", 1],
-      ["sk-b-Zq81", 1], // user B's key, user A asking
+    for (const [keyId, user] of [
+      [guessId(1), 1],
+      [KEY_OFF, 1],
+      [KEY_B1, 1], // user B's key, user A asking
     ] as const) {
-      const res = await create({ stream_key: streamKey }, { user });
+      const res = await create({ stream_key_id: keyId }, { user });
       answers.push([res.status, await res.json()]);
     }
     planHolders.delete(USER_B);
-    const res = await create({ stream_key: "sk-b-Zq81" }, { user: 2 });
+    const res = await create({ stream_key_id: KEY_B1 }, { user: 2 });
     answers.push([res.status, await res.json()]);
-    for (const answer of answers) expect(answer).toEqual([403, { error: "Invalid stream key" }]);
+    for (const answer of answers) expect(answer).toEqual([403, { error: "Invalid stream key", code: "invalid_key" }]);
     expect(sessions.size).toBe(0);
   });
 
@@ -443,16 +454,16 @@ describe("POST /api/live/sessions", () => {
     afterOwnerLookup = () => {
       keys.get("4e440000-0000-4000-8000-0000000000a1")!.stream_key = "rotated";
     };
-    const res = await create({ stream_key: "sk-a-Zq81" });
+    const res = await create({ stream_key_id: KEY_A1 });
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Invalid stream key" });
+    expect(await res.json()).toEqual({ error: "Invalid stream key", code: "invalid_key" });
     expect(sessions.size).toBe(0);
   });
 
   it("503 when no ingest endpoint is configured", async () => {
     const { env } = await import("@/env");
     (env as Record<string, unknown>).LIVE_INGEST_ENDPOINTS = [];
-    const res = await create({ stream_key: "sk-a-Zq81" });
+    const res = await create({ stream_key_id: KEY_A1 });
     expect(res.status).toBe(503);
     expect(ownerLookups).toBe(0);
     expect(sessions.size).toBe(0);
@@ -466,7 +477,7 @@ describe("POST /api/live/sessions", () => {
 
   it("500 with a generic message when the database fails", async () => {
     createError = "XX000";
-    const res = await create({ stream_key: "sk-a-Zq81" });
+    const res = await create({ stream_key_id: KEY_A1 });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Could not start the session" });
   });
@@ -487,6 +498,117 @@ const nodeRow = (name: string, region: LiveIngestNodeRow["region"], extra: Parti
 });
 const listRegions = (user: number | null = 1) =>
   app.request("/api/live/regions", { headers: user !== null ? { Authorization: `Bearer user-${user}` } : {} });
+
+describe("POST /api/live/sessions picks the account's key (SWIRL-400)", () => {
+  const removeKeys = (...ids: string[]) => ids.forEach((id) => keys.delete(id));
+
+  it("with the user's own key id: that key, its value passed on for the race guard", async () => {
+    const created = await createOk(KEY_A2);
+    expect(created.stream_key_id).toBe(KEY_A2);
+    expect(sessions.get(created.session_id)).toMatchObject({ key_id: KEY_A2, stream_key_at_create: "sk-a2-Zq81" });
+  });
+
+  it("without an id and one active key: that key", async () => {
+    removeKeys(KEY_A2);
+    const res = await create({});
+    expect(res.status).toBe(201);
+    const { session_id, stream_key_id } = (await res.json()) as Created;
+    expect(stream_key_id).toBe(KEY_A1);
+    expect(sessions.get(session_id)!.key_id).toBe(KEY_A1);
+  });
+
+  it("without an id and no active key: 422 no_key (an inactive key doesn't count)", async () => {
+    removeKeys(KEY_A1, KEY_A2);
+    const res = await create({});
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "No ingest key on this account", code: "no_key" });
+    expect(sessions.size).toBe(0);
+  });
+
+  it("without an id and two active keys: 422 key_required; an old build's raw stream_key is ignored", async () => {
+    for (const body of [{}, { stream_key: "sk-a-Zq81" }]) {
+      const res = await create(body);
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ error: "Pick an ingest key", code: "key_required" });
+    }
+    expect(sessions.size).toBe(0);
+  });
+
+  it("no_key and key_required don't count as invalid-key guesses", async () => {
+    // 7 s apart, so the per-minute create limit stays out of the way.
+    const t0 = new Date("2026-11-20T14:00:00.000Z").getTime();
+    for (let i = 0; i < 12; i++) {
+      setSystemTime(new Date(t0 + i * 7000));
+      expect((await create({}, { ip: "203.0.113.80" })).status).toBe(422);
+    }
+    setSystemTime(new Date(t0 + 12 * 7000));
+    expect((await create({ stream_key_id: KEY_A1 }, { ip: "203.0.113.80" })).status).toBe(201);
+  });
+
+  it("without a plan: invalid_key with two, one or no active keys", async () => {
+    planHolders.delete(USER_A);
+    for (const remove of [[], [KEY_A2], [KEY_A1]]) {
+      removeKeys(...remove);
+      const res = await create({});
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "Invalid stream key", code: "invalid_key" });
+    }
+    expect(keys.has(KEY_A1) || keys.has(KEY_A2)).toBe(false);
+  });
+
+  it("500 with a generic message when the key list fails", async () => {
+    keyListError = "XX000";
+    const res = await create({ stream_key_id: KEY_A1 });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Could not start the session" });
+  });
+});
+
+describe("GET /api/live/keys", () => {
+  const listKeys = (user: number | null = 1) =>
+    app.request("/api/live/keys", { headers: user !== null ? { Authorization: `Bearer user-${user}` } : {} });
+
+  it("lists the user's own active keys, id and label only, never the key value", async () => {
+    const res = await listKeys();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({
+      keys: [
+        { id: KEY_A1, label: "Key a1" },
+        { id: KEY_A2, label: "Key a2" },
+      ],
+    });
+    for (const k of keys.values()) expect(text).not.toContain(k.stream_key);
+    expect(text).not.toContain("stream_key");
+  });
+
+  it("an account without active keys gets an empty list", async () => {
+    expect(await (await listKeys(3)).json()).toEqual({ keys: [] });
+  });
+
+  it("needs a signed-in user", async () => {
+    expect((await listKeys(null)).status).toBe(401);
+    const res = await app.request("/api/live/keys", { headers: { Authorization: "Bearer not-a-token" } });
+    expect(res.status).toBe(401);
+    expect(ownerLookups).toBe(0);
+  });
+
+  it("limits listing to 30 a minute per user", async () => {
+    for (let i = 0; i < 30; i++) expect((await listKeys()).status).toBe(200);
+    const res = await listKeys();
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await listKeys(2)).status).toBe(200);
+  });
+
+  it("500 with a generic message when the database fails", async () => {
+    keyListError = "XX000";
+    const res = await listKeys();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Could not list the keys" });
+  });
+});
 
 describe("GET /api/live/regions", () => {
   it("no live nodes: no regions, no default", async () => {
@@ -574,7 +696,7 @@ describe("POST /api/live/sessions with ingest regions", () => {
     nodeRows = [nodeRow("eu-1", EU), nodeRow("eu-2", EU), nodeRow("us-1", US)];
   });
   const createIn = async (region?: string) => {
-    const res = await create(region === undefined ? { stream_key: "sk-a-Zq81" } : { stream_key: "sk-a-Zq81", region });
+    const res = await create(region === undefined ? { stream_key_id: KEY_A1 } : { stream_key_id: KEY_A1, region });
     expect(res.status).toBe(201);
     return (await res.json()) as Created;
   };
@@ -625,18 +747,18 @@ describe("POST /api/live/sessions with ingest regions", () => {
     (env as Record<string, unknown>).LIVE_INGEST_ENDPOINTS = [];
     expect((await createIn()).region).toBe("eu-west");
     nodeRows = [];
-    expect((await create({ stream_key: "sk-a-Zq81" })).status).toBe(503);
+    expect((await create({ stream_key_id: KEY_A1 })).status).toBe(503);
   });
 
   it("refuses a malformed region like any bad body", async () => {
-    expect((await create({ stream_key: "sk-a-Zq81", region: "EU West" })).status).toBe(400);
+    expect((await create({ stream_key_id: KEY_A1, region: "EU West" })).status).toBe(400);
     expect(nodeListCalls).toBe(0);
     expect(ownerLookups).toBe(0);
   });
 
   it("500 when the node list fails, before the key lookup", async () => {
     nodeListError = "boom";
-    const res = await create({ stream_key: "sk-a-Zq81" });
+    const res = await create({ stream_key_id: KEY_A1 });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Could not start the session" });
     expect(ownerLookups).toBe(0);
@@ -666,35 +788,35 @@ describe("rate limits", () => {
 
   it("a user who keeps trying invalid keys is blocked, also for valid ones, until the window ends", async () => {
     clock = T0 - 7000;
-    for (let i = 0; i < 10; i++) expect((await spacedCreate({ stream_key: `guess-${i}` })).status).toBe(403);
+    for (let i = 0; i < 10; i++) expect((await spacedCreate({ stream_key_id: guessId(i) })).status).toBe(403);
     // First guess at T0, this attempt 70 s later.
-    const retryAfter = await expect429(await spacedCreate({ stream_key: "sk-a-Zq81" }));
+    const retryAfter = await expect429(await spacedCreate({ stream_key_id: KEY_A1 }));
     expect(retryAfter).toBe(600 - 70);
     // Another user is not affected.
-    expect((await create({ stream_key: "sk-b-Zq81" }, { user: 2 })).status).toBe(201);
+    expect((await create({ stream_key_id: KEY_B1 }, { user: 2 })).status).toBe(201);
     setSystemTime(new Date(T0 + 10 * 60 * 1000 + 1000));
-    expect((await create({ stream_key: "sk-a-Zq81" })).status).toBe(201);
+    expect((await create({ stream_key_id: KEY_A1 })).status).toBe(201);
   });
 
   it("invalid keys from one IP are limited across users", async () => {
     for (let i = 0; i < 20; i++) {
-      expect((await create({ stream_key: `guess-${i}` }, { user: 100 + i, ip: "203.0.113.50" })).status).toBe(403);
+      expect((await create({ stream_key_id: guessId(i) }, { user: 100 + i, ip: "203.0.113.50" })).status).toBe(403);
     }
-    await expect429(await create({ stream_key: "sk-b-Zq81" }, { user: 2, ip: "203.0.113.50" }));
-    expect((await create({ stream_key: "sk-b-Zq81" }, { user: 2, ip: "203.0.113.51" })).status).toBe(201);
+    await expect429(await create({ stream_key_id: KEY_B1 }, { user: 2, ip: "203.0.113.50" }));
+    expect((await create({ stream_key_id: KEY_B1 }, { user: 2, ip: "203.0.113.51" })).status).toBe(201);
   });
 
   it("valid keys give their invalid-key attempt back", async () => {
     clock = T0 - 7000;
-    for (let i = 0; i < 9; i++) expect((await spacedCreate({ stream_key: `guess-${i}` })).status).toBe(403);
-    expect((await spacedCreate({ stream_key: "sk-a-Zq81" })).status).toBe(201);
-    expect((await spacedCreate({ stream_key: "guess-last" })).status).toBe(403);
-    await expect429(await spacedCreate({ stream_key: "guess-over" }));
+    for (let i = 0; i < 9; i++) expect((await spacedCreate({ stream_key_id: guessId(i) })).status).toBe(403);
+    expect((await spacedCreate({ stream_key_id: KEY_A1 })).status).toBe(201);
+    expect((await spacedCreate({ stream_key_id: guessId(98) })).status).toBe(403);
+    await expect429(await spacedCreate({ stream_key_id: guessId(99) }));
   });
 
   it("parallel guesses can't slip past the limit", async () => {
     const results = await Promise.all(
-      Array.from({ length: 25 }, (_, i) => create({ stream_key: `guess-${i}` }, { user: 200 + i, ip: "203.0.113.70" })),
+      Array.from({ length: 25 }, (_, i) => create({ stream_key_id: guessId(i) }, { user: 200 + i, ip: "203.0.113.70" })),
     );
     expect(results.filter((r) => r.status === 403)).toHaveLength(20);
     expect(results.filter((r) => r.status === 429)).toHaveLength(5);
@@ -702,20 +824,20 @@ describe("rate limits", () => {
   });
 
   it("limits creates per stream key", async () => {
-    for (let i = 0; i < 5; i++) await createOk("sk-a-Zq81");
-    await expect429(await create({ stream_key: "sk-a-Zq81" }));
-    await createOk("sk-a2-Zq81");
+    for (let i = 0; i < 5; i++) await createOk(KEY_A1);
+    await expect429(await create({ stream_key_id: KEY_A1 }));
+    await createOk(KEY_A2);
   });
 
   it("limits creates per user, and lets them through again a minute later", async () => {
     setSystemTime(new Date("2026-11-20T13:00:00.000Z"));
-    for (let i = 0; i < 5; i++) await createOk("sk-a-Zq81");
-    for (let i = 0; i < 5; i++) await createOk("sk-a2-Zq81");
-    const retryAfter = await expect429(await create({ stream_key: "sk-a2-Zq81" }));
+    for (let i = 0; i < 5; i++) await createOk(KEY_A1);
+    for (let i = 0; i < 5; i++) await createOk(KEY_A2);
+    const retryAfter = await expect429(await create({ stream_key_id: KEY_A2 }));
     expect(retryAfter).toBe(60);
-    expect((await create({ stream_key: "sk-b-Zq81" }, { user: 2 })).status).toBe(201);
+    expect((await create({ stream_key_id: KEY_B1 }, { user: 2 })).status).toBe(201);
     setSystemTime(new Date("2026-11-20T13:01:01.000Z"));
-    await createOk("sk-a2-Zq81");
+    await createOk(KEY_A2);
   });
 
   it("limits creates per IP across users", async () => {
@@ -723,10 +845,10 @@ describe("rate limits", () => {
       const id = `4e440000-0000-4000-8000-${String(500 + i).padStart(12, "0")}`;
       keys.set(id, { id, user_id: userId(500 + i), stream_key: `key-${500 + i}`, is_active: true });
       planHolders.add(userId(500 + i));
-      expect((await create({ stream_key: `key-${500 + i}` }, { user: 500 + i, ip: "203.0.113.60" })).status).toBe(201);
+      expect((await create({ stream_key_id: id }, { user: 500 + i, ip: "203.0.113.60" })).status).toBe(201);
     }
-    await expect429(await create({ stream_key: "sk-a-Zq81" }, { ip: "203.0.113.60" }));
-    expect((await create({ stream_key: "sk-a-Zq81" }, { ip: "203.0.113.61" })).status).toBe(201);
+    await expect429(await create({ stream_key_id: KEY_A1 }, { ip: "203.0.113.60" }));
+    expect((await create({ stream_key_id: KEY_A1 }, { ip: "203.0.113.61" })).status).toBe(201);
   });
 });
 
@@ -776,12 +898,12 @@ describe("POST /api/live/sessions/:session_id/renew", () => {
 
   it("one 404 for unknown, malformed, someone else's, ended, revoked, expired, key off and plan-less", async () => {
     setSystemTime(new Date(T0));
-    const own = await createOk("sk-a-Zq81");
-    const ended = await createOk("sk-a2-Zq81");
+    const own = await createOk(KEY_A1);
+    const ended = await createOk(KEY_A2);
     await end(ended.session_id);
-    const revoked = await createOk("sk-b-Zq81", 2);
-    const current = await createOk("sk-b-Zq81", 2); // revokes the previous one
-    const keyOff = await createOk("sk-a2-Zq81"); // a new session for the ended one's key
+    const revoked = await createOk(KEY_B1, 2);
+    const current = await createOk(KEY_B1, 2); // revokes the previous one
+    const keyOff = await createOk(KEY_A2); // a new session for the ended one's key
     keys.get("4e440000-0000-4000-8000-0000000000a2")!.is_active = false;
     const answers: [number, unknown][] = [];
     const record = async (res: Response) => answers.push([res.status, await res.json()]);
@@ -829,7 +951,7 @@ describe("POST /api/live/sessions/:session_id/renew", () => {
     // Misses count too.
     expect((await renew("00000000000000ff")).status).toBe(429);
     // Another user is not affected.
-    const other = await createOk("sk-b-Zq81", 2);
+    const other = await createOk(KEY_B1, 2);
     expect((await renew(other.session_id, 2)).status).toBe(200);
     setSystemTime(new Date(T0 + 61 * 1000));
     expect((await renew(session_id)).status).toBe(200);
@@ -889,14 +1011,14 @@ describe("LIVE_MIN_APP_VERSION (SWIRL-149)", () => {
     const { APP_UPDATE_MESSAGE } = await import("@/modules/live-sessions/client-version");
     env.LIVE_MIN_APP_VERSION = "0.2.0";
     for (const ua of [undefined, "streamwizard-live-android/0.1.0"]) {
-      const res = await create({ stream_key: "sk-a-Zq81" }, { ua });
+      const res = await create({ stream_key_id: KEY_A1 }, { ua });
       expect(res.status).toBe(426);
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(await res.json()).toEqual({ error: "Update required", message: APP_UPDATE_MESSAGE, min_version: "0.2.0" });
     }
     expect(ownerLookups).toBe(0);
     expect(sessions.size).toBe(0);
-    expect((await create({ stream_key: "sk-a-Zq81" }, { ua: "streamwizard-live-android/0.2.0" })).status).toBe(201);
+    expect((await create({ stream_key_id: KEY_A1 }, { ua: "streamwizard-live-android/0.2.0" })).status).toBe(201);
   });
 
   it("never cuts a running stream: renew and end of an older app's session still work", async () => {
@@ -910,19 +1032,19 @@ describe("LIVE_MIN_APP_VERSION (SWIRL-149)", () => {
 describe("secrets stay out of logs and errors", () => {
   it("no session secret or stream key in console output or error responses", async () => {
     const streamKeys = [...keys.values()].map((k) => k.stream_key);
-    const created = await createOk("sk-a-Zq81");
+    const created = await createOk(KEY_A1);
     await lookup(created.session_id);
 
     // Failure paths that log: a database error on create, an undecryptable
     // secret on lookup, a rejected sign-in.
     createError = "XX000";
-    const failed = await create({ stream_key: "sk-a2-Zq81" });
+    const failed = await create({ stream_key_id: KEY_A2 });
     createError = null;
-    const second = await createOk("sk-a2-Zq81");
+    const second = await createOk(KEY_A2);
     sessions.get(second.session_id)!.secret_tag = Buffer.alloc(16).toString("base64");
     const broken = await lookup(second.session_id);
     expect(broken.status).toBe(500);
-    await create({ stream_key: "sk-a-Zq81" }, { user: null });
+    await create({ stream_key_id: KEY_A1 }, { user: null });
     const renewed = await renew(created.session_id);
     renewError = "XX000";
     const failedRenew = await renew(created.session_id);
