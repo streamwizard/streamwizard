@@ -45,6 +45,21 @@ export async function getStreamKeyOwner(
 }
 
 /**
+ * The user's active ingest keys, oldest first; with `keyId` only that key
+ * (none when it isn't the user's or is off). The Live phone app names a key
+ * by id; the stream_key value stays server-side.
+ */
+export async function listActiveIngestKeysForUser(client: DBClient, userId: string, keyId?: string) {
+  let query = client
+    .from("ingest_stream_keys")
+    .select("id, label, stream_key")
+    .eq("user_id", userId)
+    .eq("is_active", true);
+  if (keyId !== undefined) query = query.eq("id", keyId);
+  return query.order("created_at").order("id");
+}
+
+/**
  * Turns all of a user's ingest keys on or off (keys are never deleted here).
  * Only rows that change are written; returns their ids. Throws on error.
  */
