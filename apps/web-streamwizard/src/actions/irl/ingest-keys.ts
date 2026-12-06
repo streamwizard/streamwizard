@@ -22,7 +22,7 @@ import { canCreateIngestKeys, INGEST_PLAN_REQUIRED } from "@/lib/obs/ingest-acce
 import { track } from "@/lib/tracking/track";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getDiscordUserIdForUser } from "@repo/supabase/queries/discord/discord";
-import { getActiveIngestNodeHosts } from "@repo/supabase/queries/ingest/nodes";
+import { getPublicIngestHost } from "@repo/supabase/queries/ingest/nodes";
 import { sendDiscordDirectMessage } from "@repo/discord-api";
 import { ingestKeyDmEmbed } from "./ingest-key-dm";
 import { revalidatePath } from "next/cache";
@@ -31,12 +31,10 @@ const INGEST_SETTINGS_PATH = "/dashboard/irl/ingest";
 
 const INGEST_SETTINGS_URL = `${env.NEXT_PUBLIC_BASE_URL}${INGEST_SETTINGS_PATH}`;
 
-/** Public host encoders push to: the linked ingest node's public domain when
- * ops has set one, else its public IP, then env. null = no server set up.
- * Mirrors the ingest page. */
+/** Public host encoders push to: newest linked node with a public host, then
+ * env. null = no server set up. Mirrors the ingest page. */
 async function resolveIngestHost(adminClient: ReturnType<typeof createAdminClient>): Promise<string | null> {
-  const hosts = await getActiveIngestNodeHosts(adminClient);
-  return hosts?.public_hostname ?? hosts?.public_ip ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
+  return (await getPublicIngestHost(adminClient)) ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
 }
 
 /**

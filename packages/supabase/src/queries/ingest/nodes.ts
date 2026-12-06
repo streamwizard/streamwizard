@@ -87,6 +87,21 @@ export async function getActiveIngestNodeHosts(client: DBClient): Promise<Ingest
   return data;
 }
 
+/** The public host encoders push SRT/SRTLA to: the newest linked node that
+ * has a public hostname or IP. A newer linked node without one (a test node,
+ * a node ops has not finished) must not hide the URLs. null = none set up. */
+export async function getPublicIngestHost(client: DBClient): Promise<string | null> {
+  const { data } = await client
+    .from("ingest_nodes")
+    .select("public_hostname, public_ip")
+    .eq("status", "linked")
+    .or("public_hostname.not.is.null,public_ip.not.is.null")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data?.public_hostname ?? data?.public_ip ?? null;
+}
+
 // Postgres unique_violation. ingest_nodes.name has a UNIQUE constraint
 // (ingest_nodes_name_key) since the name doubles as the node's hostname --
 // two nodes sharing one would mean two machines claiming the same hostname.
