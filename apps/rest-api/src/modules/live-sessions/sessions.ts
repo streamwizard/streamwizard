@@ -61,16 +61,21 @@ const INVALID_KEYS_PER_USER = 10;
 const INVALID_KEYS_PER_IP = 20;
 const RENEW_WINDOW_MS = 60 * 1000;
 const RENEWALS_PER_USER = 10;
+/** GET /api/live/keys: 30 a minute per user, as /regions. */
+const KEY_LIST_WINDOW_MS = 60 * 1000;
+const KEY_LISTS_PER_USER = 30;
 
 const creates = new AttemptLimiter({ windowMs: CREATE_WINDOW_MS });
 const invalidKeys = new AttemptLimiter({ windowMs: INVALID_KEY_WINDOW_MS });
 const renewals = new AttemptLimiter({ windowMs: RENEW_WINDOW_MS });
+const keyLists = new AttemptLimiter({ windowMs: KEY_LIST_WINDOW_MS });
 
 /** Tests only. */
 export function resetLiveSessionLimits(): void {
   creates.clear();
   invalidKeys.clear();
   renewals.clear();
+  keyLists.clear();
 }
 
 /** A wire id collision is a 1-in-2^64 event; a few retries are plenty. */
@@ -158,15 +163,17 @@ export async function createLiveSession({
     reportError(new Error(`list ingest keys failed (${keysError.code})`), "live-sessions.create", { user_id: userId });
     return { ok: false, reason: "failed" };
   }
+  // The plan first: a plan-less account gets "invalid_key" however many keys it has.
+  if (!(await getUserActiveSubscriptionId(supabase, userId, LIVE_ACCESS_PRODUCT))) {
+    return { ok: false, reason: "invalid_key" };
+  }
   // Not a guess at someone's key: the account just has none or several.
   if (streamKeyId === undefined && found.length !== 1) {
     invalidKeys.refund([userKey, ipKey]);
     return { ok: false, reason: found.length === 0 ? "no_key" : "key_required" };
   }
   const key = found[0];
-  if (!key || !(await getUserActiveSubscriptionId(supabase, userId, LIVE_ACCESS_PRODUCT))) {
-    return { ok: false, reason: "invalid_key" };
-  }
+  if (!key) return { ok: false, reason: "invalid_key" };
   invalidKeys.refund([userKey, ipKey]);
 
   const keyWait = creates.take([{ key: `key:${key.id}`, limit: CREATES_PER_KEY }]);
@@ -216,14 +223,19 @@ export async function createLiveSession({
   return { ok: false, reason: "failed" };
 }
 
-export type ListLiveKeysResult = { ok: true; keys: { id: string; label: string }[] } | { ok: false };
+export type ListLiveKeysResult =
+  | { ok: true; keys: { id: string; label: string }[] }
+  | { ok: false; reason: "failed" }
+  | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
 
 /** GET /api/live/keys: the user's active ingest keys, id and label only (never the key value). */
 export async function listLiveKeys(userId: string): Promise<ListLiveKeysResult> {
+  const wait = keyLists.take([{ key: `user:${userId}`, limit: KEY_LISTS_PER_USER }]);
+  if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
   const { data, error } = await listActiveIngestKeysForUser(supabase, userId);
   if (error) {
     reportError(new Error(`list ingest keys failed (${error.code})`), "live-sessions.keys", { user_id: userId });
-    return { ok: false };
+    return { ok: false, reason: "failed" };
   }
   return { ok: true, keys: data.map(({ id, label }) => ({ id, label })) };
 }

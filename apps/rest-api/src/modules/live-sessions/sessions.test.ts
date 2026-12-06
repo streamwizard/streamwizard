@@ -542,12 +542,15 @@ describe("POST /api/live/sessions picks the account's key (SWIRL-400)", () => {
     expect((await create({ stream_key_id: KEY_A1 }, { ip: "203.0.113.80" })).status).toBe(201);
   });
 
-  it("without a plan the only key gets the invalid_key answer", async () => {
-    removeKeys(KEY_A2);
+  it("without a plan: invalid_key with two, one or no active keys", async () => {
     planHolders.delete(USER_A);
-    const res = await create({});
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Invalid stream key", code: "invalid_key" });
+    for (const remove of [[], [KEY_A2], [KEY_A1]]) {
+      removeKeys(...remove);
+      const res = await create({});
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "Invalid stream key", code: "invalid_key" });
+    }
+    expect(keys.has(KEY_A1) || keys.has(KEY_A2)).toBe(false);
   });
 
   it("500 with a generic message when the key list fails", async () => {
@@ -586,6 +589,14 @@ describe("GET /api/live/keys", () => {
     const res = await app.request("/api/live/keys", { headers: { Authorization: "Bearer not-a-token" } });
     expect(res.status).toBe(401);
     expect(ownerLookups).toBe(0);
+  });
+
+  it("limits listing to 30 a minute per user", async () => {
+    for (let i = 0; i < 30; i++) expect((await listKeys()).status).toBe(200);
+    const res = await listKeys();
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await listKeys(2)).status).toBe(200);
   });
 
   it("500 with a generic message when the database fails", async () => {

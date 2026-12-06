@@ -42,8 +42,14 @@ liveSessionRoutes.get("/keys", supabaseAuth(), async (c) => {
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
   const result = await listLiveKeys(user.id);
-  if (!result.ok) return c.json({ error: "Could not list the keys" }, 500);
-  return c.json({ keys: result.keys });
+  if (result.ok) return c.json({ keys: result.keys });
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "failed":
+      return c.json({ error: "Could not list the keys" }, 500);
+  }
 });
 
 liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
