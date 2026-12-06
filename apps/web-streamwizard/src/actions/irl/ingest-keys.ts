@@ -161,7 +161,6 @@ export async function createIngestKey(label: string): Promise<{ data: IngestStre
     user_id: user.id,
     key_id: data.id,
     output_key: randomHexKey(),
-    label: "OBS output",
   });
 
   await notifyDiscord(user.id, data.label, data.stream_key);
