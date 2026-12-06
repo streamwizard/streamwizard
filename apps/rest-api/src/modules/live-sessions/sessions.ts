@@ -86,6 +86,8 @@ export interface CreatedLiveSession {
   session_id: string;
   session_secret: string;
   protocol_version: number;
+  /** The ingest key the session uses, also when picked from the account. */
+  stream_key_id: string;
   ingest: LiveIngestEndpoint[];
   /** The ingest region the session got (regions.ts), null on the LIVE_INGEST_ENDPOINTS fallback. */
   region: string | null;
@@ -212,6 +214,7 @@ export async function createLiveSession({
         session_id: data.wire_id,
         session_secret: secret,
         protocol_version: LIVE_PROTOCOL_VERSION,
+        stream_key_id: key.id,
         ingest: target.ingest,
         region: target.region,
         ...sessionExpiry(data.expires_at, Date.now()),

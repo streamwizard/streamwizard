@@ -274,6 +274,7 @@ type Created = {
   session_id: string;
   session_secret: string;
   protocol_version: number;
+  stream_key_id: string;
   ingest: unknown;
   region: string | null;
   expires_at: string;
@@ -293,7 +294,7 @@ describe("POST /api/live/sessions", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = (await res.json()) as Created;
-    expect(Object.keys(body).sort()).toEqual(["expires_at", "expires_in", "ingest", "latency_ms", "protocol_version", "region", "session_id", "session_secret"]);
+    expect(Object.keys(body).sort()).toEqual(["expires_at", "expires_in", "ingest", "latency_ms", "protocol_version", "region", "session_id", "session_secret", "stream_key_id"]);
     expect(body.session_id).toMatch(/^[0-9a-f]{16}$/);
     expect(body.session_id).not.toBe("0000000000000000");
     expect(body.session_secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -503,6 +504,7 @@ describe("POST /api/live/sessions picks the account's key (SWIRL-400)", () => {
 
   it("with the user's own key id: that key, its value passed on for the race guard", async () => {
     const created = await createOk(KEY_A2);
+    expect(created.stream_key_id).toBe(KEY_A2);
     expect(sessions.get(created.session_id)).toMatchObject({ key_id: KEY_A2, stream_key_at_create: "sk-a2-Zq81" });
   });
 
@@ -510,7 +512,8 @@ describe("POST /api/live/sessions picks the account's key (SWIRL-400)", () => {
     removeKeys(KEY_A2);
     const res = await create({});
     expect(res.status).toBe(201);
-    const { session_id } = (await res.json()) as Created;
+    const { session_id, stream_key_id } = (await res.json()) as Created;
+    expect(stream_key_id).toBe(KEY_A1);
     expect(sessions.get(session_id)!.key_id).toBe(KEY_A1);
   });
 
