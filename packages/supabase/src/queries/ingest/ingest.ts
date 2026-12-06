@@ -248,7 +248,7 @@ export const selectIngestKeyForUser = withMetrics(
   "ingest_stream_keys",
   "select",
   async (client: DBClient, id: string, userId: string) =>
-    client.from("ingest_stream_keys").select("label, stream_key").eq("id", id).eq("user_id", userId).maybeSingle(),
+    client.from("ingest_stream_keys").select("label, stream_key, is_active").eq("id", id).eq("user_id", userId).maybeSingle(),
 );
 
 export const selectIngestKeyIds = withMetrics(
