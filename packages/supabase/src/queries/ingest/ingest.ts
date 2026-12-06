@@ -7,8 +7,13 @@ type DBClient = SupabaseClient<Database>;
 
 /** A row of `ingest_stream_keys`, as `selectIngestKeys` and `insertIngestKey` return it. */
 export type IngestStreamKey = Database["public"]["Tables"]["ingest_stream_keys"]["Row"];
-/** A row of `ingest_output_keys`, as `selectOutputKeys` and `insertOutputKey` return it. */
-export type IngestOutputKey = Database["public"]["Tables"]["ingest_output_keys"]["Row"];
+/**
+ * A row of `ingest_output_keys` with its ingest key's label, as `selectOutputKeys`
+ * and `rotateOutputKeySecret` return it. A feed is named after its ingest key.
+ */
+export type IngestOutputKey = Database["public"]["Tables"]["ingest_output_keys"]["Row"] & { label: string };
+
+const OUTPUT_KEY_WITH_LABEL = "*, ...ingest_stream_keys!inner(label)";
 
 export type IngestProtocol = "rtmp" | "srt" | "srtla";
 
@@ -110,7 +115,8 @@ export const getOutputKeysForKey = withMetrics(
  * Every active OBS output key of an account, whichever stream key it hangs
  * under, oldest first (a stable order, so a caller can compare two reads).
  * What a plugin session may receive: the plugin is the account's OBS, not
- * one stream key's. `id` and `label` name a feed to the plugin (never the key).
+ * one stream key's. `id` and the ingest key's `label` name a feed to the plugin
+ * (never the key).
  */
 export const getActiveOutputKeysForUser = withMetrics(
   "ingest_output_keys",
@@ -118,7 +124,7 @@ export const getActiveOutputKeysForUser = withMetrics(
   async (client: DBClient, userId: string) =>
     client
       .from("ingest_output_keys")
-      .select("id, label, output_key")
+      .select("id, output_key, ...ingest_stream_keys!inner(label)")
       .eq("user_id", userId)
       .eq("is_active", true)
       .order("created_at", { ascending: true })
@@ -286,21 +292,10 @@ export const deleteIngestKey = withMetrics(
     client.from("ingest_stream_keys").delete().eq("id", id).eq("user_id", userId),
 );
 
-/** Ownership check before an output key is attached to an ingest key. */
-export const ingestKeyBelongsToUser = async (client: DBClient, keyId: string, userId: string) => {
-  const { data } = await client
-    .from("ingest_stream_keys")
-    .select("id")
-    .eq("id", keyId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  return !!data;
-};
-
 export const insertOutputKey = withMetrics(
   "ingest_output_keys",
   "insert",
-  async (client: DBClient, values: { user_id: string; key_id: string; output_key: string; label: string }) =>
+  async (client: DBClient, values: { user_id: string; key_id: string; output_key: string }) =>
     client.from("ingest_output_keys").insert(values).select("*").single(),
 );
 
@@ -308,7 +303,7 @@ export const selectOutputKeys = withMetrics(
   "ingest_output_keys",
   "select",
   async (client: DBClient, userId: string, keyId?: string) => {
-    const query = client.from("ingest_output_keys").select("*").eq("user_id", userId);
+    const query = client.from("ingest_output_keys").select(OUTPUT_KEY_WITH_LABEL).eq("user_id", userId);
     return (keyId ? query.eq("key_id", keyId) : query).order("created_at", { ascending: false });
   },
 );
@@ -322,7 +317,7 @@ export const rotateOutputKeySecret = withMetrics(
       .update({ output_key: outputKey })
       .eq("id", id)
       .eq("user_id", userId)
-      .select("*")
+      .select(OUTPUT_KEY_WITH_LABEL)
       .single(),
 );
 

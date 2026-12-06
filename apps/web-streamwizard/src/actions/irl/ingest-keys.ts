@@ -157,12 +157,13 @@ export async function createIngestKey(label: string): Promise<{ data: IngestStre
 
   // Every incoming key needs an OBS output key to be pullable. The user never
   // manages this directly, so it's created here rather than surfaced as a step.
-  await insertOutputKey(adminClient, {
+  const { error: outputError } = await insertOutputKey(adminClient, {
     user_id: user.id,
     key_id: data.id,
     output_key: randomHexKey(),
-    label: "OBS output",
   });
+  // Without it the key can't be pulled into OBS; report rather than lose it silently.
+  if (outputError) reportError(outputError, "ingest-keys.output-key", { key_id: data.id });
 
   await notifyDiscord(user.id, data.label, data.stream_key);
 
