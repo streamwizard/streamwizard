@@ -18,7 +18,12 @@ export function ingestKeyDmEmbed(
         { name: "SRT URL: one connection (Larix, OBS)", value: `\`\`\`srt://${host}:8888\`\`\`` },
         { name: "SRTLA URL: bonded (Belabox, Moblin, IRLToolkit)", value: `\`\`\`srtla://${host}:5000\`\`\`` },
       ]
-    : [{ name: "Stream server", value: "Not set up yet. The URLs show up on the Manage keys page once it is ready." }];
+    : [
+        {
+          name: "Stream server",
+          value: "Not set up yet. The URLs show up on the Manage keys page when the server is ready.",
+        },
+      ];
 
   return {
     embeds: [

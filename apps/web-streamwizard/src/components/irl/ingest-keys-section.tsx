@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Copy, Loader2, RefreshCw, ServerOff, Trash2 } from "lucide-react";
@@ -30,9 +31,13 @@ import {
 import { createIngestKey, deleteIngestKey, rotateIngestKey, sendIngestKeyDiscordDM } from "@/actions/irl/ingest-keys";
 import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
 
-function copy(value: string, what: string) {
-  navigator.clipboard.writeText(value);
-  toast.success(`${what} copied`);
+async function copy(value: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.success(`${what} copied`);
+  } catch {
+    toast.error(`Couldn't copy the ${what.toLowerCase()}. Select it and copy it by hand.`);
+  }
 }
 
 function formatLastUsed(value: string) {
@@ -138,7 +143,7 @@ export function IngestKeysSection({
             <Alert>
               <ServerOff />
               <AlertTitle>Stream server not set up yet</AlertTitle>
-              <AlertDescription>The URLs show up here once it is ready.</AlertDescription>
+              <AlertDescription>The URLs show up here when the server is ready.</AlertDescription>
             </Alert>
           )}
           {activeKey ? (
@@ -174,13 +179,17 @@ export function IngestKeysSection({
                 </p>
               )}
             </div>
+          ) : keys.length > 0 ? (
+            // Keys are turned off when a plan ends; a new key can't be made while one exists.
+            <p className="text-muted-foreground text-sm">
+              Your stream key is turned off. This happens when your plan ends.{" "}
+              <Link href="/dashboard/upgrade?feature=cloud_obs" className="text-foreground underline">
+                See plans
+              </Link>
+            </p>
           ) : (
             <div className="space-y-2">
-              <p className="text-muted-foreground text-sm">
-                {keys.length > 0
-                  ? "All your keys are turned off. Make a new one."
-                  : "No key yet. Make one to get your stream key."}
-              </p>
+              <p className="text-muted-foreground text-sm">No key yet. Make one to get your stream key.</p>
               <div className="flex items-center gap-2">
                 <Input
                   id="key-label"
@@ -214,7 +223,7 @@ export function IngestKeysSection({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{key.label}</span>
-                    {!key.is_active && <Badge variant="outline">off</Badge>}
+                    {!key.is_active && <Badge variant="outline">Turned off</Badge>}
                   </div>
                   <p className="text-muted-foreground truncate font-mono text-xs">{key.stream_key.slice(0, 12)}…</p>
                   <p className="text-muted-foreground text-xs">
@@ -233,7 +242,7 @@ export function IngestKeysSection({
                   <Button
                     size="icon"
                     variant="ghost"
-                    disabled={!canInteract || sendingDmId === key.id}
+                    disabled={!canInteract || !key.is_active || sendingDmId === key.id}
                     onClick={() => handleSendDm(key.id)}
                     title="Send to Discord"
                     aria-label={`Send ${key.label} to Discord`}

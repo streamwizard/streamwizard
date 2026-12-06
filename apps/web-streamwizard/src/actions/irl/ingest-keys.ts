@@ -71,6 +71,7 @@ export async function sendIngestKeyDiscordDM(id: string): Promise<{ error: strin
   const { data: key, error: keyError } = await selectIngestKeyForUser(adminClient, parsedId.data, user.id);
   if (keyError) return { error: toActionError(keyError, "actions/ingest-keys", "Couldn't send that DM. Try again?") };
   if (!key) return { error: "Key not found" };
+  if (!key.is_active) return { error: "This key is turned off. It can't be sent." };
 
   const discordUserId = await getDiscordUserIdForUser(adminClient, user.id).catch((error: unknown) => {
     reportError(error, "ingest-keys.discord-lookup");
@@ -110,19 +111,19 @@ export async function createIngestKey(label: string): Promise<{ data: IngestStre
   // second one. Guards against a double-click or a stale UI as much as intent.
   const { data: existing } = await selectIngestKeyIds(adminClient, user.id);
   if (existing && existing.length > 0) {
-    return { data: null, error: "You've already got an ingest key. Rotate it instead." };
+    return { data: null, error: "You already have a stream key. Rotate it instead." };
   }
 
   const { data, error } = await insertIngestKey(adminClient, {
     user_id: user.id,
     stream_key: randomHexKey(),
-    label: parsedLabel.data || "My Ingest Key",
+    label: parsedLabel.data || "My stream key",
   });
 
   if (error) {
     return {
       data: null,
-      error: toActionError(error, "actions/ingest-keys", "Couldn't create your ingest key. Try again?"),
+      error: toActionError(error, "actions/ingest-keys", "Couldn't create your stream key. Try again?"),
     };
   }
 
@@ -152,7 +153,7 @@ export async function listIngestKeys(): Promise<{ data: IngestStreamKey[] | null
 
   return {
     data,
-    error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your ingest keys. Try again?") : null,
+    error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your stream keys. Try again?") : null,
   };
 }
 
@@ -170,7 +171,7 @@ export async function rotateIngestKey(id: string): Promise<{ data: IngestStreamK
   if (error) {
     return {
       data: null,
-      error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your ingest key. Try again?"),
+      error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your stream key. Try again?"),
     };
   }
 
@@ -191,7 +192,7 @@ export async function deleteIngestKey(id: string): Promise<{ error: string | nul
 
   revalidatePath(INGEST_SETTINGS_PATH);
   if (error)
-    return { error: toActionError(error, "actions/ingest-keys", "Couldn't delete your ingest key. Try again?") };
+    return { error: toActionError(error, "actions/ingest-keys", "Couldn't delete your stream key. Try again?") };
   await track("ingest_key_deleted", { kind: "ingest" }, user);
   return { error: null };
 }
