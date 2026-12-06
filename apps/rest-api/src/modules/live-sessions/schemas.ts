@@ -17,7 +17,8 @@ export const LATENCY_MS_ERROR = `latency_ms must be a whole number of millisecon
 
 /** POST /api/live/sessions */
 export const createLiveSessionSchema = z.object({
-  stream_key: z.string().min(1).max(256),
+  /** One of the user's ingest_stream_keys ids; absent picks the account's only active key. */
+  stream_key_id: z.string().uuid().optional(),
   /** An ingest region id (ingest_regions.id); absent or unknown gets the default region. */
   region: z
     .string()

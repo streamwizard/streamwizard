@@ -6,7 +6,7 @@ import { ANDROID_APP_PRODUCT, APP_UPDATE_MESSAGE, refuseOldClient } from "@/modu
 import { parseWireId } from "@/modules/live-sessions/credentials";
 import { createLiveSessionSchema, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
 import { listLiveRegions } from "@/modules/live-sessions/regions";
-import { createLiveSession, endLiveSession, renewLiveSession } from "@/modules/live-sessions/sessions";
+import { createLiveSession, endLiveSession, listLiveKeys, renewLiveSession } from "@/modules/live-sessions/sessions";
 
 // /api/live: the StreamWizard Live phone app, signed in with a Supabase
 // access token (Authorization: Bearer). Mounted after the "/api/*" CORS and
@@ -36,6 +36,16 @@ liveSessionRoutes.get("/regions", supabaseAuth(), async (c) => {
   }
 });
 
+// The account's active ingest keys (id and label) the phone can stream with.
+liveSessionRoutes.get("/keys", supabaseAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const result = await listLiveKeys(user.id);
+  if (!result.ok) return c.json({ error: "Could not list the keys" }, 500);
+  return c.json({ keys: result.keys });
+});
+
 liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
@@ -50,7 +60,7 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
 
   const result = await createLiveSession({
     userId: user.id,
-    streamKey: parsed.data.stream_key,
+    streamKeyId: parsed.data.stream_key_id,
     ip: clientIp(c),
     region: parsed.data.region,
     latencyMs: parsed.data.latency_ms,
@@ -63,7 +73,11 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
       c.header("Retry-After", String(result.retryAfterSeconds));
       return c.json({ error: "Too many attempts. Try again later." }, 429);
     case "invalid_key":
-      return c.json({ error: "Invalid stream key" }, 403);
+      return c.json({ error: "Invalid stream key", code: "invalid_key" }, 403);
+    case "no_key":
+      return c.json({ error: "No ingest key on this account", code: "no_key" }, 422);
+    case "key_required":
+      return c.json({ error: "Pick an ingest key", code: "key_required" }, 422);
     case "failed":
       return c.json({ error: "Could not start the session" }, 500);
   }

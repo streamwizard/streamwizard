@@ -1,12 +1,13 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { encryptToken } from "@repo/supabase/crypto";
-import { getStreamKeyOwner } from "@repo/supabase/queries/ingest/ingest";
+import { listActiveIngestKeysForUser } from "@repo/supabase/queries/ingest/ingest";
 import {
   createLiveSession as insertLiveSession,
   endLiveSessionForUser,
   renewLiveSessionForUser,
 } from "@repo/supabase/queries/ingest/live-sessions";
+import { getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { env } from "@/env";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { ipAddress } from "@/lib/node-schemas";
@@ -16,11 +17,14 @@ import { chooseLatencyMs, sessionLatencyMs } from "@/modules/live-sessions/laten
 import { loadLiveNodes, pickIngestTarget } from "@/modules/live-sessions/regions";
 import type { LiveIngestEndpoint } from "@/schemas/env";
 
-// The phone app opens a live session with one of the signed-in user's stream
-// keys and gets a wire id, a secret and the ingest addresses back. The key
-// must be active, the user's own, and its owner must hold a Cloud OBS plan;
-// every refusal is the same "invalid_key", so a caller can't tell an unknown
-// key from someone else's. A new session revokes the key's open ones.
+// The phone app opens a live session with one of the signed-in user's ingest
+// keys, named by id (SWIRL-400: the raw key never leaves the server), and
+// gets a wire id, a secret and the ingest addresses back. Without an id the
+// account's only active key is used ("no_key" / "key_required" otherwise).
+// The key must be active, the user's own, and its owner must hold a Cloud
+// OBS plan; every refusal is the same "invalid_key", so a caller can't tell
+// an unknown key id from someone else's. A new session revokes the key's
+// open ones.
 //
 // A session lasts LIVE_SESSION_LIFETIME_S (at most 24 h). The phone renews it
 // before it runs out; a renewal moves expires_at to now plus the lifetime,
@@ -105,12 +109,13 @@ export function sessionExpiry(expiresAt: string, now: number): LiveSessionExpiry
 
 export type CreateLiveSessionResult =
   | { ok: true; session: CreatedLiveSession }
-  | { ok: false; reason: "unavailable" | "invalid_key" | "failed" }
+  | { ok: false; reason: "unavailable" | "invalid_key" | "no_key" | "key_required" | "failed" }
   | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
 
 export interface CreateLiveSessionInput {
   userId: string;
-  streamKey: string;
+  /** One of the user's ingest key ids; absent: the account's only active key. */
+  streamKeyId?: string;
   /** The caller's IP (clientIp), for the per-IP limits and the row. */
   ip: string;
   /** The region the phone asked for; absent or unknown gets the default. */
@@ -122,7 +127,7 @@ export interface CreateLiveSessionInput {
 /** POST /api/live/sessions */
 export async function createLiveSession({
   userId,
-  streamKey,
+  streamKeyId,
   ip,
   region,
   latencyMs,
@@ -147,11 +152,24 @@ export async function createLiveSession({
   ]);
   if (invalidWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: invalidWait };
 
-  const owner = await getStreamKeyOwner(supabase, streamKey, LIVE_ACCESS_PRODUCT);
-  if (!owner || owner.user_id !== userId) return { ok: false, reason: "invalid_key" };
+  const { data: found, error: keysError } = await listActiveIngestKeysForUser(supabase, userId, streamKeyId);
+  if (keysError) {
+    // Only the code, as below.
+    reportError(new Error(`list ingest keys failed (${keysError.code})`), "live-sessions.create", { user_id: userId });
+    return { ok: false, reason: "failed" };
+  }
+  // Not a guess at someone's key: the account just has none or several.
+  if (streamKeyId === undefined && found.length !== 1) {
+    invalidKeys.refund([userKey, ipKey]);
+    return { ok: false, reason: found.length === 0 ? "no_key" : "key_required" };
+  }
+  const key = found[0];
+  if (!key || !(await getUserActiveSubscriptionId(supabase, userId, LIVE_ACCESS_PRODUCT))) {
+    return { ok: false, reason: "invalid_key" };
+  }
   invalidKeys.refund([userKey, ipKey]);
 
-  const keyWait = creates.take([{ key: `key:${owner.key_id}`, limit: CREATES_PER_KEY }]);
+  const keyWait = creates.take([{ key: `key:${key.id}`, limit: CREATES_PER_KEY }]);
   if (keyWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: keyWait };
 
   const secret = newSessionSecret();
@@ -161,8 +179,9 @@ export async function createLiveSession({
   for (let attempt = 0; attempt < MAX_WIRE_ID_ATTEMPTS; attempt++) {
     const { data, error } = await insertLiveSession(supabase, {
       user_id: userId,
-      key_id: owner.key_id,
-      stream_key: streamKey,
+      key_id: key.id,
+      // The race guard: the insert checks id, value and is_active again.
+      stream_key: key.stream_key,
       wire_id: newWireId(),
       secret_ciphertext: encrypted.ciphertext,
       secret_iv: encrypted.iv,
@@ -195,6 +214,18 @@ export async function createLiveSession({
   }
   reportError(new Error("create_live_session kept hitting taken wire ids"), "live-sessions.create", { user_id: userId });
   return { ok: false, reason: "failed" };
+}
+
+export type ListLiveKeysResult = { ok: true; keys: { id: string; label: string }[] } | { ok: false };
+
+/** GET /api/live/keys: the user's active ingest keys, id and label only (never the key value). */
+export async function listLiveKeys(userId: string): Promise<ListLiveKeysResult> {
+  const { data, error } = await listActiveIngestKeysForUser(supabase, userId);
+  if (error) {
+    reportError(new Error(`list ingest keys failed (${error.code})`), "live-sessions.keys", { user_id: userId });
+    return { ok: false };
+  }
+  return { ok: true, keys: data.map(({ id, label }) => ({ id, label })) };
 }
 
 /**

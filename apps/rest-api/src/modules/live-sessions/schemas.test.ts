@@ -24,31 +24,33 @@ describe("wire ids", () => {
   });
 });
 
+const ID = "4e440000-0000-4000-8000-0000000000a1";
+
 describe("createLiveSessionSchema", () => {
-  it("takes a 1..256 character stream key and strips other keys", () => {
-    expect(createLiveSessionSchema.parse({ stream_key: "k", user_id: "someone-else" })).toEqual({ stream_key: "k" });
-    expect(createLiveSessionSchema.safeParse({ stream_key: "x".repeat(256) }).success).toBe(true);
-    for (const bad of [null, {}, { stream_key: "" }, { stream_key: "x".repeat(257) }, { stream_key: 1 }]) {
+  it("takes an optional key id (uuid), strips other keys, the old raw stream_key among them", () => {
+    expect(createLiveSessionSchema.parse({})).toEqual({});
+    expect(createLiveSessionSchema.parse({ stream_key_id: ID, stream_key: "sk-raw", user_id: "someone-else" })).toEqual({ stream_key_id: ID });
+    for (const bad of [null, { stream_key_id: "" }, { stream_key_id: "sk-raw" }, { stream_key_id: 1 }, { stream_key_id: null }]) {
       expect(createLiveSessionSchema.safeParse(bad).success).toBe(false);
     }
   });
 
   it("takes an optional region slug of 1..32 lowercase letters, digits and dashes", () => {
-    expect(createLiveSessionSchema.parse({ stream_key: "k" })).toEqual({ stream_key: "k" });
-    expect(createLiveSessionSchema.parse({ stream_key: "k", region: "eu-west" })).toEqual({ stream_key: "k", region: "eu-west" });
-    expect(createLiveSessionSchema.safeParse({ stream_key: "k", region: "a".repeat(32) }).success).toBe(true);
+    expect(createLiveSessionSchema.parse({})).toEqual({});
+    expect(createLiveSessionSchema.parse({ region: "eu-west" })).toEqual({ region: "eu-west" });
+    expect(createLiveSessionSchema.safeParse({ region: "a".repeat(32) }).success).toBe(true);
     for (const region of ["", "a".repeat(33), "EU-West", "eu_west", "eu west", "eu.west", 7, null]) {
-      expect(createLiveSessionSchema.safeParse({ stream_key: "k", region }).success).toBe(false);
+      expect(createLiveSessionSchema.safeParse({ region }).success).toBe(false);
     }
   });
 
   it("takes an optional whole latency_ms from 800 to 10000", () => {
-    expect(createLiveSessionSchema.parse({ stream_key: "k" }).latency_ms).toBeUndefined();
+    expect(createLiveSessionSchema.parse({}).latency_ms).toBeUndefined();
     for (const ms of [800, 5000, 10000]) {
-      expect(createLiveSessionSchema.parse({ stream_key: "k", latency_ms: ms }).latency_ms).toBe(ms);
+      expect(createLiveSessionSchema.parse({ latency_ms: ms }).latency_ms).toBe(ms);
     }
     for (const latency_ms of [799, 10001, 2000.5, "2000", null, Number.NaN, Infinity]) {
-      expect(createLiveSessionSchema.safeParse({ stream_key: "k", latency_ms }).success).toBe(false);
+      expect(createLiveSessionSchema.safeParse({ latency_ms }).success).toBe(false);
     }
   });
 });
