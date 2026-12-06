@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, Loader2, RefreshCw, ServerOff, Trash2 } from "lucide-react";
 import { FaDiscord } from "react-icons/fa";
 import {
+  Alert,
+  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -14,6 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
+  AlertTitle,
   Badge,
   Button,
   Card,
@@ -43,12 +46,20 @@ function formatLastUsed(value: string) {
   });
 }
 
-function ingestFields(host: string, key: string) {
-  return [
-    { label: "SRT URL", value: `srt://${host}:8888` },
-    { label: "SRTLA URL", value: `srtla://${host}:5000` },
-    { label: "Stream ID", value: key },
-  ];
+/** SRT first (one connection), then SRTLA (bonded), then the key. No host: only the key. */
+function ingestFields(host: string | null, key: string) {
+  const urls = host
+    ? [
+        { id: "srt-url", label: "SRT URL", hint: "One connection. For Larix and OBS.", value: `srt://${host}:8888` },
+        {
+          id: "srtla-url",
+          label: "SRTLA URL",
+          hint: "Bonded: many connections at once. For Belabox, Moblin and IRLToolkit.",
+          value: `srtla://${host}:5000`,
+        },
+      ]
+    : [];
+  return [...urls, { id: "stream-key", label: "Stream key", hint: "Some apps call this field streamid.", value: key }];
 }
 
 export function IngestKeysSection({
@@ -57,7 +68,7 @@ export function IngestKeysSection({
   canInteract = true,
 }: {
   initialKeys: IngestStreamKey[];
-  ingestHost: string;
+  ingestHost: string | null;
   canInteract?: boolean;
 }) {
   const [keys, setKeys] = useState<IngestStreamKey[]>(initialKeys);
@@ -65,7 +76,8 @@ export function IngestKeysSection({
   const [isPending, setIsPending] = useState(false);
   const [sendingDmId, setSendingDmId] = useState<string | null>(null);
 
-  const activeKey = keys[0];
+  // The newest active key: a disabled key must never be shown as the one to use.
+  const activeKey = keys.find((k) => k.is_active);
 
   const handleCreate = async () => {
     setIsPending(true);
@@ -77,7 +89,7 @@ export function IngestKeysSection({
     }
     setKeys((prev) => [data, ...prev]);
     setLabel("");
-    toast.success("New ingest key ready. Paste it into your encoder.");
+    toast.success("New stream key ready.");
   };
 
   const handleRotate = async (id: string) => {
@@ -87,7 +99,7 @@ export function IngestKeysSection({
       return;
     }
     setKeys((prev) => prev.map((k) => (k.id === id ? data : k)));
-    toast.success("Key rotated. The old one stops working now — update your encoder.");
+    toast.success("Key rotated. The old key no longer works. Update your app.");
   };
 
   const handleDelete = async (id: string) => {
@@ -115,43 +127,65 @@ export function IngestKeysSection({
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Stream ingest</CardTitle>
+          <CardTitle>Other apps</CardTitle>
           <CardDescription>
-            Push your IRL feed to StreamWizard over SRT or SRTLA. Your stream key is the
-            password — anyone who has it can stream as you, so treat it like one.
+            Larix, OBS, Belabox and other apps need a URL and your stream key. Don&apos;t share the key. Anyone with it
+            can stream as you.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          {!ingestHost && (
+            <Alert>
+              <ServerOff />
+              <AlertTitle>Stream server not set up yet</AlertTitle>
+              <AlertDescription>The URLs show up here once it is ready.</AlertDescription>
+            </Alert>
+          )}
           {activeKey ? (
-            <div className="space-y-3">
-              <Label>Your ingest settings</Label>
-              {ingestFields(ingestHost, activeKey.stream_key).map(({ label: fieldLabel, value }) => (
-                <div key={fieldLabel} className="flex items-center gap-2">
-                  <Badge variant="secondary" className="w-24 justify-center">
-                    {fieldLabel}
-                  </Badge>
-                  <Input readOnly value={value} className="font-mono text-xs" />
-                  <Button size="icon" variant="ghost" onClick={() => copy(value, fieldLabel)}>
-                    <Copy className="h-4 w-4" />
-                  </Button>
+            <div className="space-y-4">
+              {ingestFields(ingestHost, activeKey.stream_key).map(({ id, label: fieldLabel, hint, value }) => (
+                <div key={id} className="space-y-1.5">
+                  <Label htmlFor={id}>{fieldLabel}</Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id={id}
+                      readOnly
+                      value={value}
+                      className="font-mono text-xs"
+                      aria-describedby={`${id}-hint`}
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Copy ${fieldLabel}`}
+                      onClick={() => copy(value, fieldLabel)}
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <p id={`${id}-hint`} className="text-muted-foreground text-xs">
+                    {hint}
+                  </p>
                 </div>
               ))}
-              <p className="text-muted-foreground text-xs">
-                Most encoders have separate fields for the URL and the stream ID. Paste the stream
-                ID into <code>streamid</code>. Got one that only takes a single line? Use{" "}
-                <code>srt://{ingestHost}:8888?streamid=&lt;stream ID&gt;</code>. Bonded setups
-                (Belabox, IRLToolkit, Moblin) use the SRTLA URL.
-              </p>
+              {ingestHost && (
+                <p className="text-muted-foreground text-xs">
+                  App has only one field? Use <code>srt://{ingestHost}:8888?streamid=&lt;stream key&gt;</code>
+                </p>
+              )}
             </div>
           ) : (
             <div className="space-y-2">
               <p className="text-muted-foreground text-sm">
-                No key yet. Create one and you&apos;ll get your ingest URLs.
+                {keys.length > 0
+                  ? "All your keys are turned off. Make a new one."
+                  : "No key yet. Make one to get your stream key."}
               </p>
               <div className="flex items-center gap-2">
                 <Input
                   id="key-label"
-                  placeholder="Label (e.g. Belabox, phone, backup)"
+                  aria-label="Key name"
+                  placeholder="Name (e.g. Belabox, phone, backup)"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   disabled={isPending}
@@ -169,7 +203,7 @@ export function IngestKeysSection({
         <Card>
           <CardHeader>
             <CardTitle>Your keys</CardTitle>
-            <CardDescription>Rotate a key if it leaks. Delete one you&apos;re done with.</CardDescription>
+            <CardDescription>Key leaked? Rotate it. Done with a key? Delete it.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {keys.map((key) => (
@@ -180,17 +214,20 @@ export function IngestKeysSection({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{key.label}</span>
-                    {!key.is_active && <Badge variant="outline">disabled</Badge>}
+                    {!key.is_active && <Badge variant="outline">off</Badge>}
                   </div>
-                  <p className="text-muted-foreground truncate font-mono text-xs">
-                    {key.stream_key.slice(0, 12)}…
-                  </p>
+                  <p className="text-muted-foreground truncate font-mono text-xs">{key.stream_key.slice(0, 12)}…</p>
                   <p className="text-muted-foreground text-xs">
                     {key.last_used_at ? `Last used ${formatLastUsed(key.last_used_at)}` : "Never used"}
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button size="icon" variant="ghost" onClick={() => copy(key.stream_key, "Stream key")}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Copy stream key ${key.label}`}
+                    onClick={() => copy(key.stream_key, "Stream key")}
+                  >
                     <Copy className="h-4 w-4" />
                   </Button>
                   <Button
@@ -199,6 +236,7 @@ export function IngestKeysSection({
                     disabled={!canInteract || sendingDmId === key.id}
                     onClick={() => handleSendDm(key.id)}
                     title="Send to Discord"
+                    aria-label={`Send ${key.label} to Discord`}
                   >
                     {sendingDmId === key.id ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -206,12 +244,18 @@ export function IngestKeysSection({
                       <FaDiscord className="h-4 w-4" />
                     )}
                   </Button>
-                  <Button size="icon" variant="ghost" disabled={!canInteract} onClick={() => handleRotate(key.id)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    disabled={!canInteract}
+                    aria-label={`Rotate ${key.label}`}
+                    onClick={() => handleRotate(key.id)}
+                  >
                     <RefreshCw className="h-4 w-4" />
                   </Button>
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
-                      <Button size="icon" variant="ghost" disabled={!canInteract}>
+                      <Button size="icon" variant="ghost" disabled={!canInteract} aria-label={`Delete ${key.label}`}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </AlertDialogTrigger>

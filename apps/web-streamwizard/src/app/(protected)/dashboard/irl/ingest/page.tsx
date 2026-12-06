@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Smartphone } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@repo/ui";
 import { requireProductAccess } from "@/lib/require-product-access";
 import { listIngestKeys } from "@/actions/irl/ingest-keys";
 import { createAdminClient } from "@repo/supabase/next/admin";
@@ -18,9 +19,8 @@ export default async function IrlIngestPage() {
   ]);
 
   // Encoders push to the linked node's public domain (when ops has set one) or
-  // its public IP, falling back to env/placeholder only when no node is linked.
-  const ingestHost =
-    nodeHosts?.public_hostname ?? nodeHosts?.public_ip ?? env.NEXT_PUBLIC_INGEST_HOST ?? "your-stream-server";
+  // its public IP, then env. null means no server is set up: the page says so.
+  const ingestHost = nodeHosts?.public_hostname ?? nodeHosts?.public_ip ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
 
   return (
     <div className="w-full max-w-2xl space-y-6">
@@ -32,12 +32,15 @@ export default async function IrlIngestPage() {
           <ArrowLeft className="h-3.5 w-3.5" />
           Cloud OBS
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Ingest keys</h1>
-        <p className="text-muted-foreground text-sm">
-          Push your IRL feed to StreamWizard over SRT or SRTLA. Grab your key and URLs below, and rotate the key the
-          second it leaks.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">Stream keys</h1>
+        <p className="text-muted-foreground text-sm">Send your IRL stream to StreamWizard.</p>
       </div>
+
+      <Alert>
+        <Smartphone />
+        <AlertTitle>Streaming with the StreamWizard Live app?</AlertTitle>
+        <AlertDescription>Just log in. No key or URL needed.</AlertDescription>
+      </Alert>
 
       {!access.canInteract && <FeatureDisabledBanner />}
 

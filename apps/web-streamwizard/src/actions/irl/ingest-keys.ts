@@ -23,55 +23,20 @@ import { track } from "@/lib/tracking/track";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getDiscordUserIdForUser } from "@repo/supabase/queries/discord/discord";
 import { getActiveIngestNodeHosts } from "@repo/supabase/queries/ingest/nodes";
-import { sendDiscordDirectMessage, type DiscordMessagePayload } from "@repo/discord-api";
+import { sendDiscordDirectMessage } from "@repo/discord-api";
+import { ingestKeyDmEmbed } from "./ingest-key-dm";
 import { revalidatePath } from "next/cache";
 
 const INGEST_SETTINGS_PATH = "/dashboard/irl/ingest";
 
-const STREAMWIZARD_BLURPLE = 0x7c5cff;
+const INGEST_SETTINGS_URL = `${env.NEXT_PUBLIC_BASE_URL}${INGEST_SETTINGS_PATH}`;
 
-/** Public host encoders push to — the linked ingest node's public domain when
- * ops has set one, else its public IP, falling back to env/placeholder only
- * when no node is linked. Mirrors CloudObsPage. */
-async function resolveIngestHost(adminClient: ReturnType<typeof createAdminClient>): Promise<string> {
+/** Public host encoders push to: the linked ingest node's public domain when
+ * ops has set one, else its public IP, then env. null = no server set up.
+ * Mirrors the ingest page. */
+async function resolveIngestHost(adminClient: ReturnType<typeof createAdminClient>): Promise<string | null> {
   const hosts = await getActiveIngestNodeHosts(adminClient);
-  return (
-    hosts?.public_hostname ?? hosts?.public_ip ?? env.NEXT_PUBLIC_INGEST_HOST ?? "your-stream-server"
-  );
-}
-
-function ingestKeyDmEmbed(label: string, streamKey: string, host: string): DiscordMessagePayload {
-  return {
-    embeds: [
-      {
-        title: "🔑 Ingest Key",
-        description: `**Don't share this. Don't show it on stream.** Anyone who gets this key can stream to your channel.\n\nConnection info for **${label}** is below. Your stream ID is blurred. Tap it to reveal, tap the code block to copy. Most encoders have separate fields for the URL and the stream ID.`,
-        color: STREAMWIZARD_BLURPLE,
-        fields: [
-          { name: "SRT URL", value: `\`\`\`srt://${host}:8888\`\`\`` },
-          { name: "SRTLA URL", value: `\`\`\`srtla://${host}:5000\`\`\`` },
-          { name: "Stream ID", value: `||\`\`\`${streamKey}\`\`\`||` },
-          {
-            name: "Key leaked?",
-            value: "Rotate it right away from Manage keys below. Streaming won't stop until you do.",
-          },
-        ],
-      },
-    ],
-    components: [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 5,
-            label: "Manage keys",
-            url: `${env.NEXT_PUBLIC_BASE_URL}${INGEST_SETTINGS_PATH}`,
-          },
-        ],
-      },
-    ],
-  };
+  return hosts?.public_hostname ?? hosts?.public_ip ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
 }
 
 /**
@@ -88,7 +53,7 @@ async function notifyDiscord(userId: string, label: string, streamKey: string) {
     if (!discordUserId) return;
 
     const host = await resolveIngestHost(adminClient);
-    await sendDiscordDirectMessage(discordUserId, ingestKeyDmEmbed(label, streamKey, host));
+    await sendDiscordDirectMessage(discordUserId, ingestKeyDmEmbed(label, streamKey, host, INGEST_SETTINGS_URL));
   } catch (err) {
     reportError(err, "ingest-keys.notifyDiscord");
   }
@@ -117,7 +82,10 @@ export async function sendIngestKeyDiscordDM(id: string): Promise<{ error: strin
 
   try {
     const host = await resolveIngestHost(adminClient);
-    await sendDiscordDirectMessage(discordUserId, ingestKeyDmEmbed(key.label, key.stream_key, host));
+    await sendDiscordDirectMessage(
+      discordUserId,
+      ingestKeyDmEmbed(key.label, key.stream_key, host, INGEST_SETTINGS_URL),
+    );
   } catch (err) {
     // Usually the user has DMs from server members turned off: theirs to fix,
     // not a bug, so it's logged rather than reported.
@@ -152,7 +120,10 @@ export async function createIngestKey(label: string): Promise<{ data: IngestStre
   });
 
   if (error) {
-    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't create your ingest key. Try again?") };
+    return {
+      data: null,
+      error: toActionError(error, "actions/ingest-keys", "Couldn't create your ingest key. Try again?"),
+    };
   }
 
   // Every incoming key needs an OBS output key to be pullable. The user never
@@ -179,7 +150,10 @@ export async function listIngestKeys(): Promise<{ data: IngestStreamKey[] | null
   const adminClient = createAdminClient();
   const { data, error } = await selectIngestKeys(adminClient, user.id);
 
-  return { data, error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your ingest keys. Try again?") : null };
+  return {
+    data,
+    error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your ingest keys. Try again?") : null,
+  };
 }
 
 export async function rotateIngestKey(id: string): Promise<{ data: IngestStreamKey | null; error: string | null }> {
@@ -194,7 +168,10 @@ export async function rotateIngestKey(id: string): Promise<{ data: IngestStreamK
   const { data, error } = await rotateIngestKeySecret(adminClient, parsedId.data, user.id, randomHexKey());
 
   if (error) {
-    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your ingest key. Try again?") };
+    return {
+      data: null,
+      error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your ingest key. Try again?"),
+    };
   }
 
   revalidatePath(INGEST_SETTINGS_PATH);
@@ -213,7 +190,8 @@ export async function deleteIngestKey(id: string): Promise<{ error: string | nul
   const { error } = await deleteIngestKeyRow(adminClient, parsedId.data, user.id);
 
   revalidatePath(INGEST_SETTINGS_PATH);
-  if (error) return { error: toActionError(error, "actions/ingest-keys", "Couldn't delete your ingest key. Try again?") };
+  if (error)
+    return { error: toActionError(error, "actions/ingest-keys", "Couldn't delete your ingest key. Try again?") };
   await track("ingest_key_deleted", { kind: "ingest" }, user);
   return { error: null };
 }
