@@ -2755,7 +2755,6 @@ export type Database = {
           id: string
           is_active: boolean
           key_id: string
-          label: string
           last_used_at: string | null
           output_key: string
           user_id: string
@@ -2765,7 +2764,6 @@ export type Database = {
           id?: string
           is_active?: boolean
           key_id: string
-          label?: string
           last_used_at?: string | null
           output_key: string
           user_id: string
@@ -2775,7 +2773,6 @@ export type Database = {
           id?: string
           is_active?: boolean
           key_id?: string
-          label?: string
           last_used_at?: string | null
           output_key?: string
           user_id?: string
