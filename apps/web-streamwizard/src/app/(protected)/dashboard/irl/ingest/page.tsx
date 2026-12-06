@@ -4,7 +4,7 @@ import { Alert, AlertDescription, AlertTitle } from "@repo/ui";
 import { requireProductAccess } from "@/lib/require-product-access";
 import { listIngestKeys } from "@/actions/irl/ingest-keys";
 import { createAdminClient } from "@repo/supabase/next/admin";
-import { getActiveIngestNodeHosts } from "@repo/supabase/queries/ingest/nodes";
+import { getPublicIngestHost } from "@repo/supabase/queries/ingest/nodes";
 import { IngestLiveStats } from "@/components/irl/ingest-live-stats";
 import { IngestKeysSection } from "@/components/irl/ingest-keys-section";
 import { FeatureDisabledBanner } from "@/components/shared/feature-disabled-banner";
@@ -13,14 +13,13 @@ import { env } from "@/lib/env";
 export default async function IrlIngestPage() {
   const access = await requireProductAccess("cloud_obs");
 
-  const [{ data: keys }, nodeHosts] = await Promise.all([
+  const [{ data: keys }, nodeHost] = await Promise.all([
     listIngestKeys(),
-    getActiveIngestNodeHosts(createAdminClient()),
+    getPublicIngestHost(createAdminClient()),
   ]);
 
-  // Encoders push to the linked node's public domain (when ops has set one) or
-  // its public IP, then env. null means no server is set up: the page says so.
-  const ingestHost = nodeHosts?.public_hostname ?? nodeHosts?.public_ip ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
+  // Newest linked node with a public host, then env. null = no server set up: the page says so.
+  const ingestHost = nodeHost ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
 
   return (
     <div className="w-full max-w-2xl space-y-6">
