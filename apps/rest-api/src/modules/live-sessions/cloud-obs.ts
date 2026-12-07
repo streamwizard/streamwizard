@@ -19,8 +19,8 @@ export function cloudObsState(statuses: readonly string[]): CloudObsState {
   return "off";
 }
 
-/** The phone asks every 15 s while its live screen shows: 20 a minute per user leaves room for screen switches. */
-const STATE_READS_PER_USER = 20;
+/** The phone asks every 15 s while its live screen shows, every 3 s while a start runs: 30 a minute per user. */
+const STATE_READS_PER_USER = 30;
 const stateReads = new AttemptLimiter({ windowMs: 60 * 1000 });
 
 /** Tests only. */
@@ -55,11 +55,15 @@ const STARTS_PER_USER = 5;
 const starts = new AttemptLimiter({ windowMs: 60 * 1000 });
 /** The node answers once the container runs (config pull, plugin sync): give it 2 minutes. */
 const NODE_START_TIMEOUT_MS = 120 * 1000;
+/** A node refusal (plan, stream key, lock, secrets) comes back fast; wait this long for one before answering 202. */
+const NODE_REFUSAL_WINDOW_MS = 5 * 1000;
+/** The node's code for a user who has not connected Twitch (OIM StreamKeyNotGrantedError), passed on to the phone. */
+const STREAM_KEY_NOT_GRANTED = "stream_key_not_granted";
 
 export type CloudObsStartResult =
   | { ok: true; state: "running" | "starting"; accepted: boolean }
   | { ok: false; reason: "rate_limited"; retryAfterSeconds: number }
-  | { ok: false; reason: "no_instance" | "plan_required" | "not_configured" | "failed" };
+  | { ok: false; reason: "no_instance" | "plan_required" | "stream_key_not_granted" | "not_configured" | "failed" };
 
 interface StartInstanceRow {
   id: string;
@@ -77,6 +81,7 @@ export interface CloudObsStartDeps {
   signingConfigured: () => boolean;
   sign: (input: NodeTokenInput) => Promise<string>;
   fetch: (url: string, init: RequestInit) => Promise<Response>;
+  refusalWindowMs?: number;
 }
 
 const defaultStartDeps: CloudObsStartDeps = {
@@ -95,6 +100,46 @@ const defaultStartDeps: CloudObsStartDeps = {
 };
 
 let reportedNotConfigured = false;
+
+/** A missing or malformed signing key is a config problem: one report per process, not one per tap. */
+function notConfigured(err: unknown): CloudObsStartResult {
+  if (!reportedNotConfigured) {
+    reportedNotConfigured = true;
+    reportError(err, "live-sessions.cloud-obs-start: signing key");
+  }
+  return { ok: false, reason: "not_configured" };
+}
+
+type NodeAnswer = { status: number; code?: string } | { error: string };
+
+/** The node's answer as status (plus the code of a 409); never the token or a fetch error's message. */
+async function callNodeStart(deps: CloudObsStartDeps, url: string, token: string): Promise<NodeAnswer> {
+  try {
+    const res = await deps.fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(NODE_START_TIMEOUT_MS),
+    });
+    if (res.status === 409) {
+      const body = (await res.json().catch(() => null)) as { code?: unknown } | null;
+      return { status: 409, code: typeof body?.code === "string" ? body.code : undefined };
+    }
+    await res.body?.cancel().catch(() => {});
+    return { status: res.status };
+  } catch (err) {
+    return { error: (err as Error)?.name ?? "error" };
+  }
+}
+
+function reportNodeAnswer(answer: NodeAnswer, context: Record<string, string>): void {
+  // A timeout is a slow boot, 403/409 a refusal the user can act on: neither is a fault here.
+  if ("error" in answer) {
+    if (answer.error !== "TimeoutError") reportError(new Error(`cloud obs node start failed (${answer.error})`), "live-sessions.cloud-obs-start: node", context);
+  } else if (answer.status >= 300 && answer.status !== 403 && answer.status !== 409) {
+    reportError(new Error(`cloud obs node start failed (${answer.status})`), "live-sessions.cloud-obs-start: node", context);
+  }
+}
 
 /**
  * POST /api/live/cloud-obs/start: starts the user's stopped Cloud OBS on its node, as the web app
@@ -126,13 +171,7 @@ export async function startCloudObs(userId: string, deps: CloudObsStartDeps = de
     return { ok: false, reason: "failed" };
   }
 
-  if (!deps.signingConfigured()) {
-    if (!reportedNotConfigured) {
-      reportedNotConfigured = true;
-      reportError(new Error("NODE_TOKEN_SIGNING_JWK is not set: the phone can't start Cloud OBS"), "live-sessions.cloud-obs-start");
-    }
-    return { ok: false, reason: "not_configured" };
-  }
+  if (!deps.signingConfigured()) return notConfigured(new Error("NODE_TOKEN_SIGNING_JWK is not set: the phone can't start Cloud OBS"));
   const node = Array.isArray(instance.obs_nodes) ? instance.obs_nodes[0] : instance.obs_nodes;
   const apiUrl = node?.api_url;
   if (!apiUrl) {
@@ -144,23 +183,28 @@ export async function startCloudObs(userId: string, deps: CloudObsStartDeps = de
   try {
     token = await deps.sign({ nodeId: instance.node_id, userId, scope: "instances:control", instanceId: instance.id, role: "user" });
   } catch (err) {
-    reportError(err, "live-sessions.cloud-obs-start: sign", { user_id: userId });
-    return { ok: false, reason: "not_configured" };
+    return notConfigured(err);
   }
 
-  const context = { user_id: userId, instance_id: instance.id };
-  void deps
-    .fetch(`${apiUrl.replace(/\/+$/, "")}/instances/${instance.id}/start`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(NODE_START_TIMEOUT_MS),
-    })
-    .then((res) => {
-      if (!res.ok) reportError(new Error(`cloud obs node start failed (${res.status})`), "live-sessions.cloud-obs-start: node", context);
-    })
-    // Only the error's name: a fetch error message may carry the request.
-    .catch((err: unknown) => {
-      reportError(new Error(`cloud obs node start failed (${(err as Error)?.name ?? "error"})`), "live-sessions.cloud-obs-start: node", context);
-    });
-  return { ok: true, state: "starting", accepted: true };
+  const answer = callNodeStart(deps, `${apiUrl.replace(/\/+$/, "")}/instances/${instance.id}/start`, token);
+  void answer.then((a) => reportNodeAnswer(a, { user_id: userId, instance_id: instance.id }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const early = await Promise.race([
+    answer,
+    new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, deps.refusalWindowMs ?? NODE_REFUSAL_WINDOW_MS, null);
+    }),
+  ]);
+  clearTimeout(timer);
+  // Still booting after the window: the start runs on in the background.
+  if (early === null) return { ok: true, state: "starting", accepted: true };
+  if ("error" in early) return { ok: false, reason: "failed" };
+  if (early.status >= 200 && early.status < 300) return { ok: true, state: "starting", accepted: true };
+  if (early.status === 403) return { ok: false, reason: "plan_required" };
+  if (early.status === 409) {
+    // The node's other 409 is its start lock: a start is already running.
+    if (early.code === STREAM_KEY_NOT_GRANTED) return { ok: false, reason: "stream_key_not_granted" };
+    return { ok: true, state: "starting", accepted: false };
+  }
+  return { ok: false, reason: "failed" };
 }

@@ -86,6 +86,8 @@ liveSessionRoutes.post("/cloud-obs/start", supabaseAuth(), async (c) => {
       return c.json({ error: "No Cloud OBS on this account", code: "no_instance" }, 404);
     case "plan_required":
       return c.json({ error: "Your Cloud OBS plan isn't active.", code: "plan_required" }, 403);
+    case "stream_key_not_granted":
+      return c.json({ error: "Connect Twitch in StreamWizard first", code: "stream_key_not_granted" }, 409);
     case "not_configured":
       return c.json({ error: "Starting Cloud OBS is not available right now", code: "not_configured" }, 503);
     case "failed":
