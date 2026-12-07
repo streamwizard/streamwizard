@@ -309,6 +309,10 @@ export const envSchema = z.object({
   // secret, and one value per environment, not per node. Several keys may be
   // listed during a rotation. A private key here is refused at boot so it
   // can never reach a node. Optional: without it /me sends null.
+  // Private half (Ed25519 JWK with kid, read by @repo/node-token's signNodeToken), so POST
+  // /api/live/cloud-obs/start can sign the 60-second node token the web app also signs. A secret.
+  // Optional: without it that route answers 503 not_configured.
+  NODE_TOKEN_SIGNING_JWK: z.string().optional(),
   NODE_TOKEN_PUBLIC_JWKS: z
     .string()
     .optional()
