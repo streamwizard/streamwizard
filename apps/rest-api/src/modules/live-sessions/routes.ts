@@ -59,9 +59,15 @@ liveSessionRoutes.get("/cloud-obs", supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
-  const state = await getCloudObsState(user.id);
-  if (state === null) return c.json({ error: "Could not read the Cloud OBS state" }, 500);
-  return c.json({ state });
+  const result = await getCloudObsState(user.id);
+  if (result.ok) return c.json({ state: result.state });
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "failed":
+      return c.json({ error: "Could not read the Cloud OBS state" }, 500);
+  }
 });
 
 liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
