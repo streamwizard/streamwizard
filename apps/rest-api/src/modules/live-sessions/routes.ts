@@ -3,6 +3,7 @@ import { env } from "@/env";
 import { supabaseAuth } from "@/middleware/auth";
 import { clientIp } from "@/middleware/security/client-ip";
 import { ANDROID_APP_PRODUCT, APP_UPDATE_MESSAGE, refuseOldClient } from "@/modules/live-sessions/client-version";
+import { getCloudObsState } from "@/modules/live-sessions/cloud-obs";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 import { createLiveSessionSchema, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
 import { listLiveRegions } from "@/modules/live-sessions/regions";
@@ -49,6 +50,23 @@ liveSessionRoutes.get("/keys", supabaseAuth(), async (c) => {
       return c.json({ error: "Too many attempts. Try again later." }, 429);
     case "failed":
       return c.json({ error: "Could not list the keys" }, 500);
+  }
+});
+
+// Whether the account's Cloud OBS is running; the phone polls it while the
+// pre-live screen or live view is shown.
+liveSessionRoutes.get("/cloud-obs", supabaseAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const result = await getCloudObsState(user.id);
+  if (result.ok) return c.json({ state: result.state });
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "failed":
+      return c.json({ error: "Could not read the Cloud OBS state" }, 500);
   }
 });
 
