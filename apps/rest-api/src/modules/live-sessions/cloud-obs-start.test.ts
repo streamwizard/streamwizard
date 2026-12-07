@@ -1,6 +1,14 @@
-import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import type { NodeTokenInput } from "@repo/node-token";
 
+let reports: string[] = [];
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({
+  ...realSentry,
+  reportError: (_err: unknown, context: string) => {
+    reports.push(context);
+  },
+}));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@/env", () => ({ env: { NODE_TOKEN_PUBLIC_JWKS: undefined } }));
 const { resetCloudObsLimits, startCloudObs } = await import("@/modules/live-sessions/cloud-obs");
@@ -57,6 +65,7 @@ describe("startCloudObs", () => {
   });
 
   it("maps a fast node refusal", async () => {
+    reports = [];
     const answer = async (status: number, body: unknown = {}) => {
       resetCloudObsLimits();
       nodeResponse = async () => new Response(JSON.stringify(body), { status });
@@ -65,7 +74,9 @@ describe("startCloudObs", () => {
     expect(await answer(403, { code: "plan_required" })).toEqual({ ok: false, reason: "plan_required" });
     expect(await answer(409, { code: "stream_key_not_granted" })).toEqual({ ok: false, reason: "stream_key_not_granted" });
     expect(await answer(409, { error: "Instance operation already in progress" })).toEqual({ ok: true, state: "starting", accepted: false });
+    expect(reports).toEqual([]); // refusals the user can act on are not faults
     expect(await answer(500)).toEqual({ ok: false, reason: "failed" });
+    expect(reports).toEqual(["live-sessions.cloud-obs-start: node"]);
     nodeResponse = async () => {
       throw new TypeError("fetch failed");
     };
@@ -74,13 +85,12 @@ describe("startCloudObs", () => {
   });
 
   it("reports a missing or malformed signing key once", async () => {
-    const errors = spyOn(console, "error").mockImplementation(() => {});
+    reports = [];
     const bad = { sign: async () => Promise.reject(new Error("NODE_TOKEN_SIGNING_JWK must be an Ed25519 private JWK")) };
     expect(await startCloudObs(USER, deps([row("a", "stopped")], bad))).toEqual({ ok: false, reason: "not_configured" });
     expect(await startCloudObs(USER, deps([row("a", "stopped")], bad))).toEqual({ ok: false, reason: "not_configured" });
     expect(await startCloudObs(USER, deps([row("a", "stopped")], { signingConfigured: () => false }))).toEqual({ ok: false, reason: "not_configured" });
-    expect(errors).toHaveBeenCalledTimes(1);
-    errors.mockRestore();
+    expect(reports).toEqual(["live-sessions.cloud-obs-start: signing key"]);
   });
 
   it("answers 202 without waiting for a slow node", async () => {
