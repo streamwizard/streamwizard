@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
-import { getStreamKeyOwner, setIngestKeysActiveForUser } from "./ingest";
+import { getStreamKeyOwner, ingestKeyHasOpenSession, setIngestKeysActiveForUser } from "./ingest";
 
 /**
  * An ingest key only opens a session while its owner holds a plan that may
@@ -57,6 +57,14 @@ function fakeClient(tables: Record<string, Row[]>) {
           filters.push((row) => values.includes(valueOf(row, column)));
           return chain;
         },
+        is: (column: string, value: unknown) => {
+          filters.push((row) => valueOf(row, column) === value);
+          return chain;
+        },
+        gt: (column: string, value: string) => {
+          filters.push((row) => new Date(valueOf(row, column) as string) > new Date(value));
+          return chain;
+        },
         or: (expr: string) => {
           filters.push((row) => expr.split(",").some((term) => orTermMatches(row, term)));
           return chain;
@@ -67,7 +75,10 @@ function fakeClient(tables: Record<string, Row[]>) {
           return chain;
         },
         maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
-        then: (resolve: (value: { data: Row[]; error: null }) => unknown) => resolve({ data: run(), error: null }),
+        then: (resolve: (value: { data: Row[]; error: null; count: number }) => unknown) => {
+          const rows = run();
+          return resolve({ data: rows, error: null, count: rows.length });
+        },
       };
       return chain;
     },
@@ -187,5 +198,33 @@ describe("setIngestKeysActiveForUser", () => {
       },
     } as unknown as SupabaseClient<Database>;
     await expect(setIngestKeysActiveForUser(failing, "u1", false)).rejects.toThrow("db down");
+  });
+});
+
+describe("ingestKeyHasOpenSession", () => {
+  const NOW = Date.parse("2026-12-08T12:00:00Z");
+  const minutesAgo = (m: number) => new Date(NOW - m * 60_000).toISOString();
+  const session = (overrides: Row = {}): Row => ({
+    id: "s1", key_id: "key-1", user_id: "u1", started_at: minutesAgo(600), ended_at: null, ...overrides,
+  });
+  const open = async (sessions: Row[], stats: Row[] = []) =>
+    (await ingestKeyHasOpenSession(fakeClient({ ingest_sessions: sessions, ingest_session_stats: stats }), "key-1", "u1", NOW)).open;
+
+  test("a long stream that still sends stats is open", async () => {
+    expect(await open([session()], [{ session_id: "s1", recorded_at: minutesAgo(1) }])).toBe(true);
+  });
+
+  test("a session that just started is open before its first stats", async () => {
+    expect(await open([session({ started_at: minutesAgo(1) })])).toBe(true);
+  });
+
+  test("an unended session that went quiet (crashed node) is not", async () => {
+    expect(await open([session()], [{ session_id: "s1", recorded_at: minutesAgo(30) }])).toBe(false);
+  });
+
+  test("ended sessions and other users' sessions don't count", async () => {
+    const stats = [{ session_id: "s1", recorded_at: minutesAgo(1) }];
+    expect(await open([session({ ended_at: minutesAgo(2) })], stats)).toBe(false);
+    expect(await open([session({ user_id: "u2" })], stats)).toBe(false);
   });
 });

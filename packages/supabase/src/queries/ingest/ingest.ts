@@ -308,6 +308,33 @@ export const rotateIngestKeySecret = withMetrics(
       .single(),
 );
 
+// A node that crashes never sets ended_at, so an open row alone isn't proof of
+// a stream: it must have started or sent stats within this window.
+const OPEN_SESSION_QUIET_MS = 5 * 60 * 1000;
+
+/** True while a stream is using the key: an unended session that is new or still sending stats. */
+export const ingestKeyHasOpenSession = withMetrics(
+  "ingest_sessions",
+  "select",
+  async (client: DBClient, keyId: string, userId: string, now: number = Date.now()) => {
+    const since = new Date(now - OPEN_SESSION_QUIET_MS).toISOString();
+    const { data: sessions, error } = await client
+      .from("ingest_sessions")
+      .select("id, started_at")
+      .eq("key_id", keyId)
+      .eq("user_id", userId)
+      .is("ended_at", null);
+    if (error || !sessions?.length) return { open: false, error };
+    if (sessions.some((s) => Date.parse(s.started_at) > now - OPEN_SESSION_QUIET_MS)) return { open: true, error: null };
+    const { count, error: statsError } = await client
+      .from("ingest_session_stats")
+      .select("id", { count: "exact", head: true })
+      .in("session_id", sessions.map((s) => s.id))
+      .gt("recorded_at", since);
+    return { open: (count ?? 0) > 0, error: statsError };
+  },
+);
+
 export const deleteIngestKey = withMetrics(
   "ingest_stream_keys",
   "delete",
