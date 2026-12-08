@@ -21,7 +21,6 @@ import { sessionLatencyMs } from "@/modules/live-sessions/latency";
  * the node may serve is always served, whatever the miss count.
  */
 const limits = new NodeLookupLimits({
-  name: "live-session-misses",
   reportMessage: "ingest node over its live session miss limit",
   reportTag: "live-sessions.miss-limit",
 });
@@ -84,8 +83,8 @@ export async function lookupLiveSession(
   if (busyWait !== null) return { ok: false, reason: "too_many_requests", retryAfterSeconds: busyWait };
 
   const row = wireId ? await findServableSession(nodeId, wireId, now) : null;
-  // Counted right after the read; the count itself is atomic (lookup-limits.ts).
-  if (!row) return await limits.countMiss(nodeId);
+  // Counted right after the read, with no await in between.
+  if (!row) return limits.countMiss(nodeId);
 
   const outputs = await getOutputKeysForKey(supabase, row.key_id);
   if (outputs.error) return { ok: false, reason: "failed" };

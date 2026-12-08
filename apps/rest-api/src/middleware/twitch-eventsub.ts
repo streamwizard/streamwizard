@@ -11,36 +11,22 @@ import {
   TWITCH_MESSAGE_TYPE,
   verifySignature,
 } from "@/modules/eventsub/message"
-import { claimOnce, extendClaim, releaseClaim } from "@/lib/redis";
 import type { EventSubVerificationPayload, EventSubNotificationPayload, EventSubRevocationPayload } from "@repo/types/eventsub";
 
 /**
  * Message ids seen in the last MAX_MESSAGE_AGE_MS, mapped to when they expire.
  * Twitch may deliver the same message more than once and expects a 2xx for
- * duplicates without processing them again. With shared Redis the ids live
- * there (`evs:<id>`), so the replicas dedupe together; without it, or when
- * Redis fails, this in-process map does it. Older messages fail the
- * timestamp check.
+ * duplicates without processing them again. In memory, so it only dedupes
+ * within one rest-api instance; older messages fail the timestamp check.
  * Insertion order is expiry order, so pruning stops at the first live entry.
  */
 const seenMessageIds = new Map<string, number>();
-
-/**
- * The shared claim starts short, so a replica that dies mid-request doesn't
- * block Twitch's retry for 10 minutes; a 2xx extends it to MAX_MESSAGE_AGE_MS.
- */
-const PENDING_CLAIM_MS = 30_000;
 
 function pruneSeenMessageIds(now: number) {
   for (const [id, expiresAt] of seenMessageIds) {
     if (expiresAt > now) break;
     seenMessageIds.delete(id);
   }
-}
-
-function forget(messageId: string): void {
-  seenMessageIds.delete(messageId);
-  releaseClaim(`evs:${messageId}`);
 }
 
 /**
@@ -150,8 +136,7 @@ export function twitchEventSubVerification() {
     if (dedupe) {
       const now = Date.now();
       pruneSeenMessageIds(now);
-      const claimed = await claimOnce(`evs:${messageId}`, PENDING_CLAIM_MS);
-      if (claimed === false || seenMessageIds.has(messageId)) {
+      if (seenMessageIds.has(messageId)) {
         return c.body(null, 204);
       }
       seenMessageIds.set(messageId, now + MAX_MESSAGE_AGE_MS);
@@ -166,11 +151,11 @@ export function twitchEventSubVerification() {
     try {
       await next();
     } catch (error) {
-      if (dedupe) forget(messageId);
+      if (dedupe) seenMessageIds.delete(messageId);
       throw error;
     }
-    if (!dedupe) return;
-    if (c.error || c.res.status >= 500) forget(messageId);
-    else if (c.res.ok) extendClaim(`evs:${messageId}`, MAX_MESSAGE_AGE_MS);
+    if (dedupe && (c.error || c.res.status >= 500)) {
+      seenMessageIds.delete(messageId);
+    }
   };
 }

@@ -25,34 +25,20 @@ export async function getLiveStreamIdByBroadcasterId(
   return data?.stream_id ?? null;
 }
 
-/** Rows asked for per request; PostgREST's max_rows may cap it lower. */
-const LIVE_PAGE_SIZE = 1000;
-
 /**
  * Every broadcaster the table still marks live, with the stream id the
- * online handler stamped. Keyset-paged on broadcaster_id until an empty page,
- * so a server row cap below pageSize can't truncate it. Used to rebuild
- * in-memory pollers after a restart and by the worker's resync.
+ * online handler stamped. Used to rebuild in-memory pollers after a restart.
  */
 export async function getLiveBroadcasters(
-  client: DBClient,
-  pageSize = LIVE_PAGE_SIZE
+  client: DBClient
 ): Promise<{ broadcaster_id: string; stream_id: string }[]> {
-  const rows: { broadcaster_id: string; stream_id: string }[] = [];
-  let last: string | null = null;
-  for (;;) {
-    let query = client
-      .from("broadcaster_live_status")
-      .select("broadcaster_id, stream_id")
-      .eq("is_live", true)
-      .not("stream_id", "is", null);
-    if (last !== null) query = query.gt("broadcaster_id", last);
-    const { data, error } = await query.order("broadcaster_id").limit(pageSize);
-    if (error) throw error;
-    if (!data?.length) return rows;
-    for (const row of data) {
-      if (row.stream_id) rows.push({ broadcaster_id: row.broadcaster_id, stream_id: row.stream_id });
-    }
-    last = data[data.length - 1]!.broadcaster_id;
-  }
+  const { data, error } = await client
+    .from("broadcaster_live_status")
+    .select("broadcaster_id, stream_id")
+    .eq("is_live", true)
+    .not("stream_id", "is", null);
+  if (error) throw error;
+  return (data ?? []).flatMap((row) =>
+    row.stream_id ? [{ broadcaster_id: row.broadcaster_id, stream_id: row.stream_id }] : []
+  );
 }

@@ -1,5 +1,4 @@
 import { supabase } from "@repo/supabase";
-import { SharedAttemptLimiter } from "@/lib/shared-attempt-limiter";
 import {
   endIngestSession,
   getOutputKeysForKey,
@@ -7,6 +6,7 @@ import {
   insertIngestSession,
   touchStreamKey,
 } from "@repo/supabase/queries/ingest/ingest";
+import { TtlCache } from "@repo/ttl-cache";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 
@@ -20,11 +20,11 @@ import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
  * (the global brute-force guard only counts 401s per IP, and a bad key is a
  * 403). Each attempt is counted before the lookup, so parallel requests can't
  * slip past the limit, and given back when the key turns out valid, so normal
- * streaming never adds up. Shared across replicas through Redis when set.
- * Window changed (SWIRL-422): fixed 10 minutes from the first attempt, no longer restarted by every attempt.
+ * streaming never adds up. Every attempt, blocked ones too, restarts the
+ * window: a node that keeps trying stays blocked. Per rest-api replica.
  */
 const KEY_FAILURE_LIMIT = 30;
-const keyFailures = new SharedAttemptLimiter("ingest-key-failures", { windowMs: 10 * 60 * 1000 });
+const keyFailures = new TtlCache<number>({ ttlMs: 10 * 60 * 1000, maxEntries: 10_000 });
 
 /** Tests only. */
 export function resetKeyFailures(): void {
@@ -52,17 +52,18 @@ export async function openSession(
 ): Promise<{ ok: true; session: OpenedSession } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
   const { protocol, stream_key, remote_ip } = input;
 
-  // Count the attempt before the lookup (atomically, so concurrent requests
-  // each see the ones before them).
-  const nodeKey = `node:${nodeId}`;
-  if ((await keyFailures.take([{ key: nodeKey, limit: KEY_FAILURE_LIMIT }])) !== null) {
+  // Count the attempt before the lookup (synchronously, so concurrent
+  // requests each see the ones before them).
+  const attempts = (keyFailures.get(nodeId) ?? 0) + 1;
+  keyFailures.set(nodeId, Math.min(attempts, KEY_FAILURE_LIMIT + 1));
+  if (attempts > KEY_FAILURE_LIMIT) {
     return { ok: false, reason: "rate_limited" };
   }
 
   const owner = await getStreamKeyOwner(supabase, stream_key, "cloud_obs");
   if (!owner) return { ok: false, reason: "invalid_key" };
   // A valid key gives its attempt back.
-  await keyFailures.refund([nodeKey]);
+  keyFailures.set(nodeId, Math.max(0, (keyFailures.get(nodeId) ?? 1) - 1));
 
   void touchStreamKey(supabase, stream_key).catch(() => {});
 

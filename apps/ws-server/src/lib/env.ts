@@ -24,10 +24,6 @@ const schema = z.object({
   INFLUXDB_TOKEN: z.string().min(1).optional(),
   INFLUXDB_ORG: z.string().min(1).optional(),
 
-  // Redis/Valkey pub/sub that links ws-server replicas (modules/cluster).
-  // Unset: one process, local delivery only.
-  REDIS_URL: z.string().url().optional(),
-
   // Sentry
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_RELEASE: z.string().optional(),

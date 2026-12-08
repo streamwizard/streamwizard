@@ -151,7 +151,6 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const id of [BROADCASTER, "b2", "b3"]) if (poller.isPolling(id)) poller.stopPolling(id);
-  poller.forgetGaveUp();
   setSystemTime();
 });
 
@@ -446,50 +445,5 @@ describe("resume", () => {
     await start(BROADCASTER, "s2");
     expect(poller.getActivePollerCount()).toBe(1);
     expect(poller.isPolling(BROADCASTER)).toBe(true);
-  });
-
-  it("resync stops pollers whose stream went offline on another replica, keeps the rest", async () => {
-    liveRows = [
-      { broadcaster_id: "b2", stream_id: "s2" },
-      { broadcaster_id: "b3", stream_id: "s3" },
-    ];
-    const nextStreamId = ["s2", "s3"];
-    streamResult = async () => liveStream(nextStreamId.shift());
-    await poller.resume();
-    await settle();
-
-    liveRows = [{ broadcaster_id: "b3", stream_id: "s3" }];
-    await poller.resume();
-    expect(poller.isPolling("b2")).toBe(false);
-    expect(poller.isPolling("b3")).toBe(true);
-    expect(poller.getActivePollerCount()).toBe(1);
-  });
-
-  it("resync doesn't restart a stream the poller gave up on, until the live row names a new one", async () => {
-    await start();
-    streamResult = async () => undefined;
-    for (let i = 0; i < 3; i++) await poller.tick(BROADCASTER);
-    expect(poller.isPolling(BROADCASTER)).toBe(false);
-
-    // The live row still says STREAM_ID (stream.offline was lost).
-    liveRows = [{ broadcaster_id: BROADCASTER, stream_id: STREAM_ID }];
-    await poller.resume();
-    expect(poller.isPolling(BROADCASTER)).toBe(false);
-
-    liveRows = [{ broadcaster_id: BROADCASTER, stream_id: "s9" }];
-    streamResult = async () => liveStream("s9");
-    await poller.resume();
-    await settle();
-    expect(poller.isPolling(BROADCASTER)).toBe(true);
-  });
-
-  it("a replica without jobs ignores start and stop", () => {
-    poller.setEnabled(false);
-    try {
-      poller.startPolling(BROADCASTER, STREAM_ID);
-      expect(poller.isPolling(BROADCASTER)).toBe(false);
-    } finally {
-      poller.setEnabled(true);
-    }
   });
 });
