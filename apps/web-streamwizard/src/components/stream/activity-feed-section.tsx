@@ -7,12 +7,14 @@ interface ActivityFeedSectionProps {
   streamId: string;
   broadcasterId: string;
   isLive: boolean;
+  streamStartedAt: string | null;
 }
 
 export async function ActivityFeedSection({
   streamId,
   broadcasterId,
   isLive,
+  streamStartedAt,
 }: ActivityFeedSectionProps) {
   const events = await getActivityFeedData(streamId, broadcasterId);
 
@@ -31,7 +33,7 @@ export async function ActivityFeedSection({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <ActivityFeedClient initialEvents={events} streamId={streamId} isLive={isLive} />
+        <ActivityFeedClient initialEvents={events} streamStartedAt={streamStartedAt} isLive={isLive} />
       </CardContent>
     </Card>
   );
