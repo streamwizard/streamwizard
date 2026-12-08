@@ -2919,17 +2919,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "ingest_sessions_live_session_id_fkey"
-            columns: ["live_session_id"]
-            isOneToOne: false
-            referencedRelation: "live_sessions"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "ingest_sessions_key_id_fkey"
             columns: ["key_id"]
             isOneToOne: false
             referencedRelation: "ingest_stream_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ingest_sessions_live_session_id_fkey"
+            columns: ["live_session_id"]
+            isOneToOne: false
+            referencedRelation: "live_sessions"
             referencedColumns: ["id"]
           },
           {
@@ -4764,7 +4764,7 @@ export type Database = {
         Row: {
           avatar_url: string | null
           created_at: string
-          email: string
+          email: string | null
           id: string
           name: string
           updated_at: string
@@ -4772,7 +4772,7 @@ export type Database = {
         Insert: {
           avatar_url?: string | null
           created_at?: string
-          email: string
+          email?: string | null
           id: string
           name: string
           updated_at?: string
@@ -4780,7 +4780,7 @@ export type Database = {
         Update: {
           avatar_url?: string | null
           created_at?: string
-          email?: string
+          email?: string | null
           id?: string
           name?: string
           updated_at?: string
@@ -4900,6 +4900,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      close_stale_ingest_sessions: { Args: never; Returns: number }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {
@@ -5233,14 +5234,10 @@ export type Database = {
         Args: { entry_id: string }
         Returns: undefined
       }
-      insert_discord_integration: {
-        Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
-      }
       insert_integration: { Args: { p_user_id: string }; Returns: undefined }
       insert_twitch_integration: {
         Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
+        Returns: boolean
       }
       is_strong_admin: { Args: never; Returns: boolean }
       issue_cloud_plugin_token: {
@@ -5307,9 +5304,11 @@ export type Database = {
       }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       purge_backup_events: { Args: never; Returns: undefined }
+      purge_live_retention: { Args: { p_batch?: number }; Returns: Json }
       purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
       purge_old_plugin_sessions: { Args: never; Returns: number }
       purge_platform_event_message_text: { Args: never; Returns: number }
+      purge_retention: { Args: { p_batch?: number }; Returns: Json }
       record_guild_member_join: {
         Args: { p_guild_id: string; p_member_count: number; p_user_id: string }
         Returns: number
@@ -5392,6 +5391,7 @@ export type Database = {
           rating_count: number
         }[]
       }
+      upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
     }
     Enums: {

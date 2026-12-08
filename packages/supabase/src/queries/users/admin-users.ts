@@ -29,7 +29,7 @@ export interface UserListFilters {
 interface AdminUserBase {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   avatarUrl: string | null;
   createdAt: string;
   roles: string[];
@@ -129,7 +129,7 @@ export async function listUsers(
   const rows = data as unknown as {
     id: string;
     name: string;
-    email: string;
+    email: string | null;
     avatar_url: string | null;
     created_at: string;
     user_roles: { role: string }[];
