@@ -68,7 +68,7 @@ RESET ROLE;
 -- Visitors ---------------------------------------------------------------------
 SET LOCAL ROLE anon;
 SET LOCAL "request.jwt.claims" TO '{"role":"anon"}';
-SELECT is_empty('SELECT 1 FROM public.user_assets', 'anon reads no assets');
+SELECT throws_ok('SELECT 1 FROM public.user_assets', '42501', NULL, 'anon reads no assets');
 RESET ROLE;
 
 SELECT * FROM finish();

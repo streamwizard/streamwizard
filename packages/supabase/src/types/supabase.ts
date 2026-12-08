@@ -4042,6 +4042,7 @@ export type Database = {
           installs: number
           is_approved: boolean
           likes: number
+          source: Json | null
           tags: string[]
           title: string
           user_id: string
@@ -4054,6 +4055,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          source?: Json | null
           tags?: string[]
           title: string
           user_id: string
@@ -4066,6 +4068,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          source?: Json | null
           tags?: string[]
           title?: string
           user_id?: string
