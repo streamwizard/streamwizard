@@ -81,6 +81,17 @@ class ViewerCountPoller {
    * from broadcaster_live_status within RESYNC_INTERVAL_MS.
    */
   private enabled = true;
+  /**
+   * Broadcaster -> stream id this poller gave up on (Helix stopped listing it,
+   * or listed another id). resume() leaves that pair alone until the live row
+   * names a different stream, or it would restart what the poller just ended.
+   */
+  private gaveUp = new Map<string, string>();
+
+  /** Tests only. */
+  forgetGaveUp(): void {
+    this.gaveUp.clear();
+  }
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
@@ -95,6 +106,8 @@ class ViewerCountPoller {
    */
   startPolling(broadcasterId: string, streamId: string, videoId?: string | null): void {
     if (!this.enabled) return;
+    // An explicit start (stream.online) overrides an earlier give-up.
+    this.gaveUp.delete(broadcasterId);
     const existing = this.activePollers.get(broadcasterId);
 
     if (existing?.streamId === streamId) {
@@ -181,7 +194,10 @@ class ViewerCountPoller {
   async resume(): Promise<void> {
     try {
       const live = await getLiveBroadcasters(supabase);
-      const liveIds = new Set(live.map((row) => row.broadcaster_id));
+      const liveIds = new Map(live.map((row) => [row.broadcaster_id, row.stream_id]));
+      for (const [id, streamId] of this.gaveUp) {
+        if (liveIds.get(id) !== streamId) this.gaveUp.delete(id);
+      }
       let stopped = 0;
       for (const id of [...this.activePollers.keys()]) {
         if (!liveIds.has(id)) {
@@ -192,6 +208,7 @@ class ViewerCountPoller {
       let started = 0;
       for (const { broadcaster_id, stream_id } of live) {
         if (this.activePollers.get(broadcaster_id)?.streamId === stream_id) continue;
+        if (this.gaveUp.get(broadcaster_id) === stream_id) continue;
         this.startPolling(broadcaster_id, stream_id);
         started++;
       }
@@ -238,6 +255,7 @@ class ViewerCountPoller {
             `[ViewerCountPoller] Stream not found for ${broadcasterId} ` +
               `${state.consecutiveMisses} times in a row, stopping polling`,
           );
+          this.gaveUp.set(broadcasterId, streamId);
           this.stopPolling(broadcasterId);
         } else {
           console.log(
@@ -255,6 +273,7 @@ class ViewerCountPoller {
           `[ViewerCountPoller] Stream id changed for ${broadcasterId} ` +
             `(${streamId} -> ${stream.id}), stopping polling`,
         );
+        this.gaveUp.set(broadcasterId, streamId);
         this.stopPolling(broadcasterId);
         return;
       }
