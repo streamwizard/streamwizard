@@ -24,6 +24,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS commands_channel_id_default_command_id_key
   ON public.commands (channel_id, default_command_id);
 
 -- ── user_roles: a role is held once ──────────────────────────────────────────
+-- Removing a duplicate is not a revoke: keep on_user_roles_change quiet.
+SELECT set_config('streamwizard.suppress_role_event', 'on', true);
 DELETE FROM public.user_roles r
 USING public.user_roles older
 WHERE older.user_id = r.user_id
@@ -49,8 +51,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS discord_live_posts_broadcaster_id_stream_id_ke
   ON public.discord_live_posts (broadcaster_id, stream_id);
 
 -- ── clip folders ─────────────────────────────────────────────────────────────
--- A junction row without a folder or owner is invisible to every policy and
--- means nothing; one pointing at a clip that is gone is dead.
+-- A row with a folder but no owner gets the folder's owner. One without a
+-- folder means nothing; one pointing at a clip that is gone is dead.
+UPDATE public.clip_folder_junction j
+SET user_id = f.user_id
+FROM public.clip_folders f
+WHERE j.user_id IS NULL AND f.id = j.folder_id;
+
 DELETE FROM public.clip_folder_junction
 WHERE folder_id IS NULL OR user_id IS NULL
    OR NOT EXISTS (SELECT 1 FROM public.clips c WHERE c.twitch_clip_id = clip_folder_junction.clip_id);
@@ -82,17 +89,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS clip_folders_user_id_href_key
   ON public.clip_folders (user_id, href);
 
 -- Renames a folder and moves every descendant's href in one transaction.
--- The caller builds p_href (encodeURIComponent per segment, as on create).
+-- The caller passes the folder's own href segment (encodeURIComponent of the
+-- name, as on create); the parent's href is read here under a lock, so a
+-- parent renamed at the same time can't leave this folder on its old path.
 -- Security invoker: RLS keeps it to the caller's own folders.
-CREATE OR REPLACE FUNCTION public.rename_clip_folder (p_folder_id uuid, p_user_id uuid, p_name text, p_href text)
+DROP FUNCTION IF EXISTS public.rename_clip_folder (uuid, uuid, text, text);
+CREATE FUNCTION public.rename_clip_folder (p_folder_id uuid, p_user_id uuid, p_name text, p_segment text)
 RETURNS void
 LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 DECLARE
   v_old_href text;
+  v_parent_id uuid;
+  v_parent_href text;
+  p_href text;
 BEGIN
-  SELECT href INTO v_old_href
+  SELECT href, parent_folder_id INTO v_old_href, v_parent_id
   FROM public.clip_folders
   WHERE id = p_folder_id AND user_id = p_user_id
   FOR UPDATE;
@@ -100,6 +113,11 @@ BEGIN
   IF v_old_href IS NULL THEN
     RAISE EXCEPTION 'clip folder not found' USING ERRCODE = 'P0002';
   END IF;
+
+  IF v_parent_id IS NOT NULL THEN
+    SELECT href INTO v_parent_href FROM public.clip_folders WHERE id = v_parent_id FOR SHARE;
+  END IF;
+  p_href := CASE WHEN v_parent_href IS NULL THEN p_segment ELSE v_parent_href || '/' || p_segment END;
 
   UPDATE public.clip_folders
   SET name = p_name, href = p_href

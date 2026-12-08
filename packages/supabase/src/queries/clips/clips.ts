@@ -122,25 +122,13 @@ export async function editClipFolder(client: DBClient, folderId: string, folderN
     throw new ClipFolderError("A folder with this name already exists here.");
   }
 
-  let parentHref: string | null = null;
-  if (folder.parent_folder_id) {
-    const { data: parent, error: parentError } = await client
-      .from("clip_folders")
-      .select("href")
-      .eq("id", folder.parent_folder_id)
-      .eq("user_id", userId)
-      .single();
-
-    if (parentError || !parent) throw new ClipFolderError("Parent folder not found");
-    parentHref = parent.href;
-  }
-
   // One transaction renames the folder and moves its descendants' hrefs.
   const { error } = await client.rpc("rename_clip_folder", {
     p_folder_id: folderId,
     p_user_id: userId,
     p_name: folderName,
-    p_href: buildFolderHref(folderName, parentHref),
+    // The parent's path is added inside the transaction.
+    p_segment: buildFolderHref(folderName),
   });
   if (error) throw error;
 }

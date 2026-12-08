@@ -31,13 +31,18 @@ export async function getLatestLivePost(client: DBClient, broadcasterId: string)
   return data as PostedLivePost | null;
 }
 
+/** A claim this old without a message was left by a crash; the next delivery may take it over. */
+export const STALE_CLAIM_MS = 2 * 60_000;
+
 /**
  * Claims the post for a stream before anything goes to Discord. Null when
- * another delivery already claimed this stream: that one posts, this one stops.
+ * another delivery holds a live claim for this stream: that one posts, this
+ * one stops.
  */
 export async function claimLivePost(
   client: DBClient,
   row: Omit<DiscordLivePostInsert, "message_id"> & { stream_id: string },
+  now: Date = new Date(),
 ): Promise<{ id: string } | null> {
   const { data, error } = await client
     .from("discord_live_posts")
@@ -46,7 +51,21 @@ export async function claimLivePost(
     .maybeSingle();
 
   if (error) throw error;
-  return data;
+  if (data) return data;
+
+  // One conditional update: of two deliveries taking over, only one matches.
+  const { data: taken, error: takeError } = await client
+    .from("discord_live_posts")
+    .update({ posted_at: now.toISOString() })
+    .eq("broadcaster_id", row.broadcaster_id)
+    .eq("stream_id", row.stream_id)
+    .is("message_id", null)
+    .lt("posted_at", new Date(now.getTime() - STALE_CLAIM_MS).toISOString())
+    .select("id")
+    .maybeSingle();
+
+  if (takeError) throw takeError;
+  return taken;
 }
 
 export async function setLivePostMessage(client: DBClient, id: string, messageId: string): Promise<void> {
@@ -135,7 +154,12 @@ export async function listDiscordLiveOptIns(client: DBClient): Promise<DiscordLi
     client.from("users").select("id, name, avatar_url").in("id", ids),
     getTwitchUsernames(client, ids),
     client.from("user_preferences").select("user_id, discord_live_notifications, discord_live_role").in("user_id", ids),
-    client.from("discord_live_posts").select("user_id, posted_at").in("user_id", ids).order("posted_at", { ascending: false }),
+    client
+      .from("discord_live_posts")
+      .select("user_id, posted_at")
+      .in("user_id", ids)
+      .not("message_id", "is", null)
+      .order("posted_at", { ascending: false }),
   ]);
   if (usersError) throw usersError;
   if (prefsError) throw prefsError;

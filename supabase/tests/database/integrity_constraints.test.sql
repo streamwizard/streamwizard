@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(23);
+SELECT plan(25);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('53500000-0000-4000-8000-0000000000a1', 'sw535-a@test.local', '{"provider":"email"}', '{}'),
@@ -24,7 +24,7 @@ SELECT throws_ok($$INSERT INTO public.commands (channel_id, default_command_id) 
 SELECT lives_ok($$INSERT INTO public.commands (channel_id, default_command_id, enabled) VALUES ('sw535-channel', '53500000-0000-4000-8000-0000000000c1', false)
   ON CONFLICT (channel_id, default_command_id) DO UPDATE SET enabled = excluded.enabled$$,
   'the toggle upsert updates the existing row');
-SELECT results_eq($$SELECT enabled FROM public.commands WHERE channel_id = 'sw535-channel'$$, ARRAY[false], 'toggle turned it off');
+SELECT results_eq($$SELECT enabled FROM public.commands WHERE channel_id = 'sw535-channel' AND default_command_id = '53500000-0000-4000-8000-0000000000c1'$$, ARRAY[false], 'toggle turned it off');
 
 -- user_roles -----------------------------------------------------------------
 INSERT INTO public.user_roles (user_id, role) VALUES ('53500000-0000-4000-8000-0000000000a1', 'admin');
@@ -59,6 +59,10 @@ SELECT lives_ok($$SELECT public.rename_clip_folder('53500000-0000-4000-8000-0000
   'the owner renames a folder');
 SELECT results_eq($$SELECT href FROM public.clip_folders WHERE user_id = '53500000-0000-4000-8000-0000000000a1' ORDER BY href$$,
   ARRAY['a%20bc', 'a%20bc/kid', 'z', 'z/kid'], 'the child moved with it; the look-alike prefix did not');
+SELECT lives_ok($$SELECT public.rename_clip_folder('53500000-0000-4000-8000-0000000000f2', '53500000-0000-4000-8000-0000000000a1', 'kid2', 'kid2')$$,
+  'a child is renamed with only its own segment');
+SELECT results_eq($$SELECT href FROM public.clip_folders WHERE id = '53500000-0000-4000-8000-0000000000f2'$$,
+  ARRAY['z/kid2'], 'the parent path comes from the database');
 SET LOCAL "request.jwt.claims" TO '{"sub":"53500000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal1"}';
 SELECT throws_ok($$SELECT public.rename_clip_folder('53500000-0000-4000-8000-0000000000f1', '53500000-0000-4000-8000-0000000000a1', 'y', 'y')$$,
   'P0002', NULL, 'another user cannot rename it');

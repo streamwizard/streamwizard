@@ -5583,8 +5583,8 @@ export type Database = {
       rename_clip_folder: {
         Args: {
           p_folder_id: string
-          p_href: string
           p_name: string
+          p_segment: string
           p_user_id: string
         }
         Returns: undefined

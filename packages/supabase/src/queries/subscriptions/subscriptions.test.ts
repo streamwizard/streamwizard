@@ -64,7 +64,7 @@ const LIMITS = {
 describe("launch entitlement lookups", () => {
   test("getSubscriptionLimits: a plan whose limits lack the cloud_obs shape throws instead of launching", async () => {
     const { client } = recordingClient({ data: { plans: { limits: { max_instances: 1 } } } });
-    expect(getSubscriptionLimits(client, "sub-1", "cloud_obs")).rejects.toThrow("invalid cloud_obs shape");
+    await expect(getSubscriptionLimits(client, "sub-1", "cloud_obs")).rejects.toThrow("invalid cloud_obs shape");
   });
 
   test("getUserActiveSubscriptionId: active or trialing only, period not over", async () => {
