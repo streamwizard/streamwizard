@@ -5,7 +5,7 @@ import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
 
-/** A row of `ingest_stream_keys`, as `selectIngestKeys` and `insertIngestKey` return it. */
+/** A row of `ingest_stream_keys`, as `selectIngestKeys` and `createIngestKeyWithOutputKey` return it. */
 export type IngestStreamKey = Database["public"]["Tables"]["ingest_stream_keys"]["Row"];
 /**
  * A row of `ingest_output_keys` with its ingest key's label, as `selectOutputKeys`

@@ -5567,6 +5567,9 @@ export type Database = {
           is_active: boolean
           label: string
           last_used_at: string | null
+          outage_back_ms: number | null
+          outage_degraded_ms: number | null
+          outage_down_ms: number | null
           stream_key: string
           user_id: string
         }
