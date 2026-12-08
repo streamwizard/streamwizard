@@ -1,7 +1,11 @@
 import { ACTIVITY_FEED_EVENT_TYPES } from "@repo/supabase/queries/stream/activity-feed-types";
 import type { ActivityEvent } from "@/types/stream-analytics";
 
-export const ACTIVITY_FEED_CHANNELS: string[] = [...ACTIVITY_FEED_EVENT_TYPES];
+// stream.online / stream.offline arrive only on rest-api's webhook, which
+// doesn't send them to ws-server; the first load shows them.
+export const ACTIVITY_FEED_CHANNELS: string[] = ACTIVITY_FEED_EVENT_TYPES.filter(
+  (type) => type !== "stream.online" && type !== "stream.offline",
+);
 
 /**
  * A ws-server room frame as an Activity feed row, or null for anything else

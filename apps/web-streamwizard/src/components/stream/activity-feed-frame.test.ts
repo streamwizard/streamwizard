@@ -20,6 +20,8 @@ describe("activityEventFromFrame", () => {
     expect(activityEventFromFrame({ type: "ws:open" }, START, NOW, "x")).toBeNull();
     expect(activityEventFromFrame({ type: "channel.chat.message", payload: {} }, START, NOW, "x")).toBeNull();
     expect(activityEventFromFrame(null, START, NOW, "x")).toBeNull();
+    // Only rest-api sees these, and it doesn't send them to ws-server.
+    expect(activityEventFromFrame({ type: "stream.online", payload: {} }, START, NOW, "x")).toBeNull();
   });
 
   test("offset is 0 without a start time or before it", () => {
