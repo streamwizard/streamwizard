@@ -100,7 +100,12 @@ export async function updateTwitchTokens(
     refresh_token_tag: string;
   },
 ) {
-  return client.from("integrations_twitch").update(tokens).eq("user_id", userId);
+  // An update that matches no row is not an error to PostgREST: report the
+  // missing Twitch row instead of losing the tokens.
+  const { data, error } = await client.from("integrations_twitch").update(tokens).eq("user_id", userId).select("user_id");
+  if (error) return { error };
+  if (!data.length) return { error: new Error("No Twitch integration row for this user") };
+  return { error: null };
 }
 
 export async function getTwitchIntegrationWithTokenByUserId(client: DBClient, userId: string) {
