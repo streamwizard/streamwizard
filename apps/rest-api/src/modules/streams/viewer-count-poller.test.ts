@@ -446,4 +446,31 @@ describe("resume", () => {
     expect(poller.getActivePollerCount()).toBe(1);
     expect(poller.isPolling(BROADCASTER)).toBe(true);
   });
+
+  it("resync stops pollers whose stream went offline on another replica, keeps the rest", async () => {
+    liveRows = [
+      { broadcaster_id: "b2", stream_id: "s2" },
+      { broadcaster_id: "b3", stream_id: "s3" },
+    ];
+    const nextStreamId = ["s2", "s3"];
+    streamResult = async () => liveStream(nextStreamId.shift());
+    await poller.resume();
+    await settle();
+
+    liveRows = [{ broadcaster_id: "b3", stream_id: "s3" }];
+    await poller.resume();
+    expect(poller.isPolling("b2")).toBe(false);
+    expect(poller.isPolling("b3")).toBe(true);
+    expect(poller.getActivePollerCount()).toBe(1);
+  });
+
+  it("a replica without jobs ignores start and stop", () => {
+    poller.setEnabled(false);
+    try {
+      poller.startPolling(BROADCASTER, STREAM_ID);
+      expect(poller.isPolling(BROADCASTER)).toBe(false);
+    } finally {
+      poller.setEnabled(true);
+    }
+  });
 });

@@ -153,6 +153,15 @@ export const envSchema = z.object({
 
   // Sentry. Staging and production share one Doppler config, so the DSN is
   // namespaced per app; SENTRY_DSN is the fallback for the per-app dev configs.
+  // Two replicas (SWIRL-422): exactly one container runs the background
+  // jobs (viewer poller, token validator, sweeps, schedulers). Default true so
+  // a single container keeps them; the extra replicas set RUN_JOBS=false.
+  RUN_JOBS: z.stringbool().default(true),
+  // Redis/Valkey for the security lockouts shared across replicas
+  // (lib/attempt-limiter.ts, middleware/security/brute-force.ts). Unset:
+  // counters live in this process.
+  REDIS_URL: z.string().url().optional(),
+
   SENTRY_DSN_REST_API: z.string().url().optional(),
   SENTRY_DSN: z.string().url().optional(),
   SENTRY_RELEASE: z.string().optional(),

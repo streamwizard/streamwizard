@@ -14,6 +14,9 @@ import { findVideoIdForStream } from "@/modules/streams/stream-video";
  */
 const POLLING_INTERVAL_MS = 5 * 60 * 1000;
 
+/** How often the worker re-reads broadcaster_live_status (see resume()). */
+const RESYNC_INTERVAL_MS = 60 * 1000;
+
 /**
  * Pages of 100 clips fetched per tick. Each tick only asks for clips created
  * since the previous pull (plus overlap), so one page is the normal case; the
@@ -72,6 +75,16 @@ type PollerState = {
 class ViewerCountPoller {
   private activePollers = new Map<string, PollerState>();
   private nextGeneration = 0;
+  /**
+   * False on replicas that don't run jobs (RUN_JOBS=false). stream.online and
+   * stream.offline may land there; the worker's resync() picks the change up
+   * from broadcaster_live_status within RESYNC_INTERVAL_MS.
+   */
+  private enabled = true;
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+  }
 
   /**
    * Start polling viewer counts for a broadcaster's stream
@@ -81,6 +94,7 @@ class ViewerCountPoller {
    *   one, null if it didn't, undefined when unknown (resume after restart)
    */
   startPolling(broadcasterId: string, streamId: string, videoId?: string | null): void {
+    if (!this.enabled) return;
     const existing = this.activePollers.get(broadcasterId);
 
     if (existing?.streamId === streamId) {
@@ -130,6 +144,7 @@ class ViewerCountPoller {
    * @param broadcasterId - The broadcaster's Twitch user ID
    */
   stopPolling(broadcasterId: string): void {
+    if (!this.enabled) return;
     const state = this.activePollers.get(broadcasterId);
 
     if (state) {
@@ -157,21 +172,41 @@ class ViewerCountPoller {
   }
 
   /**
-   * Restart pollers for every broadcaster the database still marks live.
-   * Pollers only exist in memory, so a deploy mid-stream would otherwise end
-   * viewer samples and live clips for that stream. Never throws: a failure
-   * here must not take the API down with it.
+   * Match the pollers to the broadcasters the database marks live: start the
+   * missing ones, stop the ones no longer live. Pollers only exist in memory,
+   * so this runs on boot (a deploy mid-stream) and every RESYNC_INTERVAL_MS
+   * (a stream.online/offline that landed on another replica). Never throws: a
+   * failure here must not take the API down with it.
    */
   async resume(): Promise<void> {
     try {
       const live = await getLiveBroadcasters(supabase);
-      for (const { broadcaster_id, stream_id } of live) {
-        this.startPolling(broadcaster_id, stream_id);
+      const liveIds = new Set(live.map((row) => row.broadcaster_id));
+      let stopped = 0;
+      for (const id of [...this.activePollers.keys()]) {
+        if (!liveIds.has(id)) {
+          this.stopPolling(id);
+          stopped++;
+        }
       }
-      console.log(`[ViewerCountPoller] Resumed ${live.length} poller(s) from broadcaster_live_status`);
+      let started = 0;
+      for (const { broadcaster_id, stream_id } of live) {
+        if (this.activePollers.get(broadcaster_id)?.streamId === stream_id) continue;
+        this.startPolling(broadcaster_id, stream_id);
+        started++;
+      }
+      if (started || stopped) {
+        console.log(`[ViewerCountPoller] Resync from broadcaster_live_status: started ${started}, stopped ${stopped}`);
+      }
     } catch (error) {
       reportError(error, "viewer-count-poller.resume");
     }
+  }
+
+  /** resume() now and every RESYNC_INTERVAL_MS. Worker only. */
+  startResync(): ReturnType<typeof setInterval> {
+    void this.resume();
+    return setInterval(() => void this.resume(), RESYNC_INTERVAL_MS);
   }
 
   /**
