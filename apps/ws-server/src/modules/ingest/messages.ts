@@ -58,7 +58,7 @@ export type IngestStatsOutcome =
 export async function resolveIngestStats(
   registry: IngestSessionRegistry,
   nodeId: string,
-  msg: Pick<IngestNodeStats, "session_id" | "protocol" | "stats">,
+  msg: Pick<IngestNodeStats, "session_id" | "protocol" | "stats" | "feed_state">,
 ): Promise<IngestStatsOutcome> {
   const session = await registry.resolve(msg.session_id, nodeId);
   if (!session) return { ok: false, reason: "unknown_session" };
@@ -74,6 +74,7 @@ export async function resolveIngestStats(
     node_id: nodeId,
     stream_key_id: session.streamKeyId,
     ...(session.label !== null ? { label: session.label } : {}),
+    ...(msg.feed_state !== undefined ? { feed_state: msg.feed_state } : {}),
   };
   return { ok: true, userId: session.userId, payload };
 }

@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 import { useSession } from "@/providers/session-provider";
 
 // No update for this long means the stream has likely ended — the media plane
-// reports roughly every 2s while a session is active.
+// reports every second while a session is active.
 const STALE_MS = 6_000;
 
 type ConnStatus = "connecting" | "connected" | "disconnected";
@@ -98,7 +98,7 @@ export function IngestLiveStats() {
               <Stat label="RTT" value={stats.rtt_ms != null ? `${stats.rtt_ms.toFixed(0)} ms` : "—"} />
               <Stat
                 label="Packet loss"
-                value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/2s` : "—"}
+                value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/s` : "—"}
               />
               <Stat
                 label="Bandwidth est."
