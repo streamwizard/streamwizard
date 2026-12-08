@@ -13,7 +13,19 @@ const USER = "user-1";
 let liveTokens: Map<string, string>;
 let queries: string[][];
 
-mock.module("@repo/supabase", () => ({ supabase: {} }));
+/** Session token -> what supabase.auth.getUser answers. */
+let authAnswers: Map<string, () => Promise<unknown>>;
+let authCalls: string[];
+mock.module("@repo/supabase", () => ({
+  supabase: {
+    auth: {
+      getUser: (token: string) => {
+        authCalls.push(token);
+        return authAnswers.get(token)?.() ?? Promise.resolve({ data: { user: null }, error: null });
+      },
+    },
+  },
+}));
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
 // Mocks are process-wide in bun test, so keep every export auth.ts links against.
 mock.module("@repo/supabase/queries/overlays/overlays", () => ({
@@ -27,7 +39,7 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
   },
 }));
 
-const { closeSessionSockets, revokeUser, sweepSceneCredentials, trackCredentialSocket, untrackCredentialSocket, REVOKED_CLOSE_CODE } =
+const { sweepSessionCredentials, revokeUser, sweepSceneCredentials, trackCredentialSocket, untrackCredentialSocket, REVOKED_CLOSE_CODE } =
   await import("./revoke");
 
 type FakeSocket = ServerWebSocket<ConnectionData> & { closedWith: number | null };
@@ -55,6 +67,8 @@ describe("ws credential revocation", () => {
     for (const ws of opened.splice(0)) untrackCredentialSocket(ws);
     liveTokens = new Map();
     queries = [];
+    authAnswers = new Map();
+    authCalls = [];
   });
 
   test("after a key reset, only sockets on the old key are closed", async () => {
@@ -88,14 +102,46 @@ describe("ws credential revocation", () => {
     expect(overlay.closedWith).toBe(REVOKED_CLOSE_CODE);
   });
 
-  test("after a cluster bus outage, every dashboard-session socket is closed, overlays stay", () => {
+  test("after a cluster bus outage, only sessions Supabase rejects are closed; network errors keep sockets", async () => {
+    const ok = { data: { user: { id: USER } }, error: null };
+    authAnswers.set("valid", async () => ok);
+    authAnswers.set("revoked", async () => ({ data: { user: null }, error: { status: 403, message: "session not found" } }));
+    authAnswers.set("down", async () => ({ data: { user: null }, error: { status: 0, message: "fetch failed" } }));
+    authAnswers.set("throws", () => Promise.reject(new Error("boom")));
+    authAnswers.set("other-user", async () => ok);
+
     const overlay = open(socket("scene", "key"));
-    const mine = open(socket("session", "jwt-1"));
-    const theirs = open(socket("session", "jwt-2", "user-2"));
-    expect(closeSessionSockets()).toBe(2);
-    expect(mine.closedWith).toBe(REVOKED_CLOSE_CODE);
-    expect(theirs.closedWith).toBe(REVOKED_CLOSE_CODE);
-    expect(overlay.closedWith).toBeNull();
+    const valid = open(socket("session", "valid"));
+    const validTab2 = open(socket("session", "valid"));
+    const revoked = open(socket("session", "revoked"));
+    const revokedTab2 = open(socket("session", "revoked"));
+    const down = open(socket("session", "down"));
+    const throws = open(socket("session", "throws"));
+    const foreign = open(socket("session", "other-user", "user-2"));
+
+    expect(await sweepSessionCredentials()).toBe(3);
+    expect(revoked.closedWith).toBe(REVOKED_CLOSE_CODE);
+    expect(revokedTab2.closedWith).toBe(REVOKED_CLOSE_CODE);
+    expect(foreign.closedWith).toBe(REVOKED_CLOSE_CODE);
+    for (const ws of [overlay, valid, validTab2, down, throws]) expect(ws.closedWith).toBeNull();
+    // One lookup per distinct token, none for overlays.
+    expect(authCalls.sort()).toEqual(["down", "other-user", "revoked", "throws", "valid"]);
+  });
+
+  test("the session sweep runs at most 5 lookups at once", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    for (let i = 0; i < 12; i++) {
+      authAnswers.set(`t${i}`, async () => {
+        peak = Math.max(peak, ++inFlight);
+        await new Promise((r) => setTimeout(r, 2));
+        inFlight--;
+        return { data: { user: { id: USER } }, error: null };
+      });
+      open(socket("session", `t${i}`));
+    }
+    expect(await sweepSessionCredentials()).toBe(0);
+    expect(peak).toBe(5);
   });
 
   test("the sweep re-checks every user's overlay sockets in one query and leaves others alone", async () => {

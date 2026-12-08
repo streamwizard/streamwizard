@@ -4,7 +4,7 @@ import { trackWsAuthFailure } from "@repo/metrics";
 import { badRequest, parseJsonBody } from "@/lib/parse-body";
 import { authorizeService, serviceAuthConfigured } from "@/middleware/service-auth";
 import { getBotSockets } from "@/modules/monitor/broadcast";
-import { publishToCluster } from "@/modules/cluster/relay";
+import { publishToClusterWithRetry } from "@/modules/cluster/relay";
 import { REVOKED_CLOSE_CODE, revokeUser } from "./revoke";
 
 // Server-to-server credential revocation. The apps call it right after a
@@ -28,10 +28,11 @@ export async function handleInternalRevoke(req: Request): Promise<Response> {
   if (!body) return badRequest();
 
   // `closed` counts this replica's sockets only; the others close theirs from
-  // the cluster event. If that event didn't go out, answer 503 so the caller
-  // retries: a lost revoke would leave sockets open on the other replicas.
+  // the cluster event. The publish is retried here for ~2.5 s (callers don't
+  // retry); after that 503 says the other replicas may still hold sockets,
+  // which their resync after the outage re-checks.
   const [published, closed] = await Promise.all([
-    publishToCluster({ kind: "revoke", ...body }),
+    publishToClusterWithRetry({ kind: "revoke", ...body }),
     revokeUser(body.userId, body.scope),
   ]);
   if (closed > 0) console.log(`[revoke] user=${body.userId} scope=${body.scope} closed=${closed}`);
@@ -55,8 +56,8 @@ export async function handleRevokeIngestNode(req: Request, nodeId: string): Prom
   const id = z.uuid().safeParse(nodeId);
   if (!id.success) return badRequest();
 
-  // Local count only, and 503 when the other replicas weren't told, like /internal/revoke.
-  const published = publishToCluster({ kind: "revoke-node", nodeId: id.data });
+  // Local count only; publish retried, then 503, like /internal/revoke.
+  const published = publishToClusterWithRetry({ kind: "revoke-node", nodeId: id.data });
   const closed = closeIngestNode(id.data);
   if (closed > 0) console.log(`[revoke] ingest node=${id.data} closed=${closed}`);
   if (!(await published)) return Response.json({ ok: false, closed, error: "cluster unavailable" }, { status: 503 });

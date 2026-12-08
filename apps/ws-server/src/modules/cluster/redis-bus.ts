@@ -5,38 +5,43 @@ import type { Bus } from "./relay";
 const CHANNEL = "ws-server:cluster";
 const RETRY_MS = 2_000;
 
+type Client = Pick<RedisClient, "connect" | "close" | "onclose">;
+
 /**
  * Keeps one Redis connection up: connect, run `ready` (e.g. SUBSCRIBE), and on
- * any close or failure start over with a fresh client after RETRY_MS. Reports
+ * any close or failure start over with a fresh client after `retryMs`. Reports
  * once per outage. No offline queue: a command during an outage fails at once
- * instead of piling up and landing late.
+ * instead of piling up and landing late. `onBack` runs when `ready` succeeds
+ * after any failure (also a failed first connect at boot); a clean first
+ * connect doesn't run it. Exported with `create` and `retryMs` for tests.
  */
-function keepConnected(
+export function keepConnected<C extends Client = RedisClient>(
   url: string,
   role: string,
-  ready: (c: RedisClient) => Promise<unknown>,
+  ready: (c: C) => Promise<unknown>,
   onBack?: () => void,
-): () => RedisClient | null {
-  let current: RedisClient | null = null;
+  create: (url: string) => C = (u) => new RedisClient(u, { autoReconnect: false, enableOfflineQueue: false }) as unknown as C,
+  retryMs = RETRY_MS,
+): () => C | null {
+  let current: C | null = null;
   let healthy = true;
-  let everReady = false;
-  /** A ready connection was lost since the last one (the first connect is not a reconnect). */
+  /** Something failed since the last ready connection: messages may have been missed. */
   let lost = false;
 
   const connect = () => {
-    const client = new RedisClient(url, { autoReconnect: false, enableOfflineQueue: false });
+    const client = create(url);
     let failed = false;
     const retry = (error: unknown) => {
       if (failed) return;
       failed = true;
       if (current === client) current = null;
-      if (everReady) lost = true;
+      lost = true;
       if (healthy) reportError(error, `ws-server.cluster-${role}`);
       healthy = false;
       try {
         client.close();
       } catch {}
-      setTimeout(connect, RETRY_MS);
+      setTimeout(connect, retryMs);
     };
     client.onclose = (error) => retry(error ?? new Error(`redis ${role} closed`));
     client
@@ -47,7 +52,6 @@ function keepConnected(
         current = client;
         if (!healthy) console.log(`[cluster] redis ${role} back`);
         healthy = true;
-        everReady = true;
         if (lost) {
           lost = false;
           onBack?.();

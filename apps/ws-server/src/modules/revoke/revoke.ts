@@ -91,20 +91,54 @@ export async function revokeUser(userId: string, scope: RevokeScope): Promise<nu
   return closed;
 }
 
+const SESSION_CHECK_CONCURRENCY = 5;
+
+/** "invalid" only when Supabase answered that the token is bad; a network or 5xx error is "unknown". */
+async function sessionTokenState(token: string, userId: string): Promise<"valid" | "invalid" | "unknown"> {
+  try {
+    const { data, error } = await supabase.auth.getUser(token);
+    if (error) {
+      const status = (error as { status?: number }).status ?? 0;
+      return status >= 400 && status < 500 ? "invalid" : "unknown";
+    }
+    return data.user?.id === userId ? "valid" : "invalid";
+  } catch {
+    return "unknown";
+  }
+}
+
 /**
- * Closes every dashboard-session socket here; they reconnect and re-auth.
- * For after a cluster bus outage, when revokes may have been missed.
+ * Re-checks every dashboard-session socket here, one getUser per distinct
+ * token, 5 at a time, and closes only those Supabase rejects. For after a
+ * cluster bus outage, when revokes may have been missed. A failed lookup must
+ * not look like a revoked token: those sockets stay open. Returns how many closed.
  */
-export function closeSessionSockets(): number {
+export async function sweepSessionCredentials(): Promise<number> {
+  const byToken = new Map<string, ServerWebSocket<ConnectionData>[]>();
+  for (const set of socketsByUser.values()) {
+    for (const ws of set) {
+      if (ws.data.credential?.kind !== "session") continue;
+      const list = byToken.get(ws.data.credential.token) ?? [];
+      list.push(ws);
+      byToken.set(ws.data.credential.token, list);
+    }
+  }
+
+  const tokens = [...byToken.keys()];
   let closed = 0;
-  for (const set of [...socketsByUser.values()]) {
-    for (const ws of [...set]) {
-      if (ws.data.credential?.kind === "session") {
+  let next = 0;
+  const worker = async () => {
+    while (next < tokens.length) {
+      const sockets = byToken.get(tokens[next++]!)!;
+      // One token is one user; the socket's userId came from it at upgrade.
+      if ((await sessionTokenState(sockets[0]!.data.credential!.token, sockets[0]!.data.userId)) !== "invalid") continue;
+      for (const ws of sockets) {
         close(ws);
         closed++;
       }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(SESSION_CHECK_CONCURRENCY, tokens.length) }, worker));
   return closed;
 }
 

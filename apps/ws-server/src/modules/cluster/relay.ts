@@ -111,7 +111,24 @@ export function startCluster(bus: Bus, handlers: ClusterHandlers): void {
   relay = createRelay(bus, handlers);
 }
 
+/** Tests only: back to single-process mode. */
+export function stopCluster(): void {
+  relay = null;
+}
+
 /** Tell the other replicas. Resolves true without REDIS_URL (nobody to tell), false when the bus failed. */
 export function publishToCluster(event: ClusterEvent): Promise<boolean> {
   return relay ? relay.publish(event) : Promise.resolve(true);
+}
+
+/**
+ * publishToCluster, retried for a short bus blip: up to `attempts` tries,
+ * `delayMs` apart (2.5 s by default). For events that must not be lost (revokes).
+ */
+export async function publishToClusterWithRetry(event: ClusterEvent, attempts = 5, delayMs = 500): Promise<boolean> {
+  for (let i = 1; ; i++) {
+    if (await publishToCluster(event)) return true;
+    if (i >= attempts) return false;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
 }

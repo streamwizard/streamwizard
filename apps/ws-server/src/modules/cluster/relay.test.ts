@@ -6,7 +6,7 @@ mock.module("@repo/sentry", () => ({ reportError: (_e: unknown, where: string) =
 const drops: string[] = [];
 mock.module("@repo/metrics", () => ({ trackWsMessageDrop: (_r: string, reason: string) => drops.push(reason) }));
 
-const { createRelay } = await import("./relay");
+const { createRelay, startCluster, stopCluster, publishToClusterWithRetry } = await import("./relay");
 type Bus = import("./relay").Bus;
 type ClusterHandlers = import("./relay").ClusterHandlers;
 
@@ -132,6 +132,31 @@ describe("cluster relay", () => {
     expect(drops).toEqual(Array(5).fill("malformed_cluster_event"));
     expect(handlers.broadcast).not.toHaveBeenCalled();
     expect(handlers.revoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("publishToClusterWithRetry", () => {
+  test("rides out a short blip, then gives up", async () => {
+    let failures = 2;
+    const sent: string[] = [];
+    const handlers = { broadcast: mock(), revoke: mock(async () => 0), revokeNode: mock(), endIngestSession: mock(), resync: mock() };
+    startCluster(
+      {
+        publish: async (d) => {
+          if (failures-- > 0) throw new Error("blip");
+          sent.push(d);
+        },
+        subscribe: () => {},
+      },
+      handlers,
+    );
+    expect(await publishToClusterWithRetry({ kind: "revoke", userId: "u1", scope: "all" }, 5, 1)).toBe(true);
+    expect(sent).toHaveLength(1);
+
+    failures = 99;
+    expect(await publishToClusterWithRetry({ kind: "revoke", userId: "u1", scope: "all" }, 3, 1)).toBe(false);
+    expect(failures).toBe(96);
+    stopCluster();
   });
 });
 
