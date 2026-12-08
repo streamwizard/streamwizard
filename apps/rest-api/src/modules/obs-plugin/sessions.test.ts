@@ -621,6 +621,36 @@ describe("POST /api/obs-plugin/sessions picks the node (SWIRL-418)", () => {
     expect(sessions.size).toBe(0);
   });
 
+  it("renew: a bound session whose node still takes plugins renews", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU)];
+    const created = await createOk();
+    expect((await renew(created.session_id)).status).toBe(200);
+  });
+
+  it("renew: 404 when the session's node no longer takes plugins; the row stays", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU), nodeRow(NODE_B, "us-1", US)];
+    phoneNodeIds.set(USER_A, [NODE_B]);
+    const created = await createOk();
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU), nodeRow(NODE_B, "us-1", US, false)];
+    const res = await renew(created.session_id);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual(NOT_FOUND);
+    expect(sessions.get(created.session_id)!.revoked_at).toBeNull();
+  });
+
+  it("renew: 404 for an unbound session once a node with a plugin address exists", async () => {
+    const created = await createOk();
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU)];
+    expect((await renew(created.session_id)).status).toBe(404);
+    expect(sessions.get(created.session_id)!.revoked_at).toBeNull();
+  });
+
+  it("renew: an unbound session renews while no node takes plugins", async () => {
+    const created = await createOk();
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU, false)];
+    expect((await renew(created.session_id)).status).toBe(200);
+  });
+
   it("the node lookup serves a bound session on its node only; unbound on any (SE9)", async () => {
     nodeRows = [nodeRow(NODE_A, "eu-1", EU)];
     const bound = await createOk();

@@ -6,6 +6,7 @@ import {
   createPluginSession as insertPluginSession,
   endPluginSessionForInstance,
   getPluginInstanceByTokenHash,
+  getPluginSessionByWireId,
   renewPluginSessionForInstance,
 } from "@repo/supabase/queries/obs-plugin/plugin-sessions";
 import { getUserNames } from "@repo/supabase/queries/users/user";
@@ -202,15 +203,16 @@ export async function createPluginSession({ authorization, ip }: PluginRequest):
   const instance = await authenticatePlugin(authorization);
   if (!instance) return { ok: false, reason: "invalid_token" };
 
-  const target = await pickPluginTarget(instance.userId);
-  if (!target) return { ok: false, reason: "failed" };
-  const { ingest, nodeId } = target;
-  if (ingest.length === 0) return { ok: false, reason: "unavailable" };
-
   const instanceWait = creates.take([{ key: `instance:${instance.id}`, limit: CREATES_PER_INSTANCE }]);
   if (instanceWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: instanceWait };
 
   if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "no_access" };
+
+  // After the instance limit and the access check, so a loop can't hammer the node list.
+  const target = await pickPluginTarget(instance.userId);
+  if (!target) return { ok: false, reason: "failed" };
+  const { ingest, nodeId } = target;
+  if (ingest.length === 0) return { ok: false, reason: "unavailable" };
   // Read before the insert: once the session exists its answer must go out.
   const displayName = (await getUserNames(supabase, [instance.userId])).get(instance.userId) ?? "";
 
@@ -295,6 +297,7 @@ export async function renewPluginSession({
   if (!wireId) return { ok: false, reason: "not_found" };
 
   if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "not_found" };
+  if (await shouldMoveNode(wireId, instance.id)) return { ok: false, reason: "not_found" };
 
   const { data, error } = await renewPluginSessionForInstance(
     supabase,
@@ -311,6 +314,25 @@ export async function renewPluginSession({
   }
   if (!data) return { ok: false, reason: "not_found" };
   return { ok: true, session: { session_id: data.wire_id, ...sessionExpiry(data.expires_at, Date.now()) } };
+}
+
+/**
+ * True when the instance's session should move to another node: its node no
+ * longer takes plugins, or it is unbound while a node with a plugin address
+ * exists. The renewal is then refused so the plugin makes a new session at
+ * expiry (SWIRL-418); the row is left as it is. A failed read keeps renewing.
+ */
+async function shouldMoveNode(wireId: string, instanceId: string): Promise<boolean> {
+  try {
+    const nodes = await loadLiveNodes();
+    if (!nodes) return false;
+    const row = await getPluginSessionByWireId(supabase, wireId);
+    if (!row || row.instance_id !== instanceId) return false;
+    const pluginNodeIds = nodes.filter((n) => n.plugin).map((n) => n.id);
+    return row.node_id ? !pluginNodeIds.includes(row.node_id) : pluginNodeIds.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 export type EndPluginSessionResult =
