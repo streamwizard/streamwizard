@@ -95,3 +95,8 @@ export async function claimOnce(key: string, ttlMs: number): Promise<boolean | n
 export function releaseClaim(key: string): void {
   if (sharedRedisEnabled()) redisSend("DEL", [key]).catch(() => {});
 }
+
+/** Moves a claimOnce key's expiry to `ttlMs` from now. Best effort. */
+export function extendClaim(key: string, ttlMs: number): void {
+  if (sharedRedisEnabled()) redisSend("PEXPIRE", [key, String(ttlMs)]).catch(() => {});
+}

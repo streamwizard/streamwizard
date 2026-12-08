@@ -11,7 +11,7 @@ import {
   TWITCH_MESSAGE_TYPE,
   verifySignature,
 } from "@/modules/eventsub/message"
-import { claimOnce, releaseClaim } from "@/lib/redis";
+import { claimOnce, extendClaim, releaseClaim } from "@/lib/redis";
 import type { EventSubVerificationPayload, EventSubNotificationPayload, EventSubRevocationPayload } from "@repo/types/eventsub";
 
 /**
@@ -24,6 +24,12 @@ import type { EventSubVerificationPayload, EventSubNotificationPayload, EventSub
  * Insertion order is expiry order, so pruning stops at the first live entry.
  */
 const seenMessageIds = new Map<string, number>();
+
+/**
+ * The shared claim starts short, so a replica that dies mid-request doesn't
+ * block Twitch's retry for 10 minutes; a 2xx extends it to MAX_MESSAGE_AGE_MS.
+ */
+const PENDING_CLAIM_MS = 30_000;
 
 function pruneSeenMessageIds(now: number) {
   for (const [id, expiresAt] of seenMessageIds) {
@@ -144,7 +150,7 @@ export function twitchEventSubVerification() {
     if (dedupe) {
       const now = Date.now();
       pruneSeenMessageIds(now);
-      const claimed = await claimOnce(`evs:${messageId}`, MAX_MESSAGE_AGE_MS);
+      const claimed = await claimOnce(`evs:${messageId}`, PENDING_CLAIM_MS);
       if (claimed === false || seenMessageIds.has(messageId)) {
         return c.body(null, 204);
       }
@@ -163,6 +169,8 @@ export function twitchEventSubVerification() {
       if (dedupe) forget(messageId);
       throw error;
     }
-    if (dedupe && (c.error || c.res.status >= 500)) forget(messageId);
+    if (!dedupe) return;
+    if (c.error || c.res.status >= 500) forget(messageId);
+    else if (c.res.ok) extendClaim(`evs:${messageId}`, MAX_MESSAGE_AGE_MS);
   };
 }

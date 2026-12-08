@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { claimOnce, configureSharedRedis, redisSend } from "@/lib/redis";
+import { claimOnce, configureSharedRedis, extendClaim, redisSend } from "@/lib/redis";
 import { wentOfflineSince } from "@/modules/streams/offline-marker";
 import { SharedAttemptLimiter } from "@/lib/shared-attempt-limiter";
 import { bruteForceProtection } from "@/middleware/security/brute-force";
@@ -82,6 +82,15 @@ describe.skipIf(!process.env.REDIS_URL)("SharedAttemptLimiter over redis", () =>
     const key = `evs:t-${crypto.randomUUID()}`;
     expect(await claimOnce(key, 5_000)).toBe(true);
     expect(await claimOnce(key, 5_000)).toBe(false);
+  });
+
+  test("extendClaim moves a short claim's expiry out", async () => {
+    const key = `evs:t-${crypto.randomUUID()}`;
+    await claimOnce(key, 30_000);
+    expect(Number(await redisSend("PTTL", [key]))).toBeLessThanOrEqual(30_000);
+    extendClaim(key, 600_000);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(Number(await redisSend("PTTL", [key]))).toBeGreaterThan(30_000);
   });
 
   test("stream.offline marked on another replica is seen by stream.online here", async () => {
