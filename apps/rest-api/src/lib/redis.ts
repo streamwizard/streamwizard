@@ -2,10 +2,11 @@ import { RedisClient } from "bun";
 import { reportError } from "@repo/sentry";
 
 /**
- * Shared Redis (Valkey) for counters that must hold across rest-api replicas:
+ * Shared Redis (Valkey) for state that must hold across rest-api replicas:
  * the security lockouts (lib/shared-attempt-limiter.ts,
- * middleware/security/brute-force.ts). Off until index.ts calls
- * configureSharedRedis with REDIS_URL; tests never do, so they stay in-process.
+ * middleware/security/brute-force.ts) and the once-only claims (claimOnce).
+ * Off until index.ts calls configureSharedRedis with REDIS_URL; tests never
+ * do, so they stay in-process.
  *
  * Every call has a short timeout and throws on any failure, so a caller can
  * fall back to its in-process counter: a Redis outage limits per replica
@@ -74,4 +75,23 @@ export async function redisSend(command: string, args: string[]): Promise<unknow
 /** EVAL with KEYS and ARGV. */
 export function redisEval(script: string, keys: string[], args: (string | number)[]): Promise<unknown> {
   return redisSend("EVAL", [script, String(keys.length), ...keys, ...args.map(String)]);
+}
+
+/**
+ * `SET key 1 NX PX ttlMs`: true when this call claimed the key, false when it
+ * was already taken, null when shared Redis is off or failed (the caller then
+ * uses its in-process check).
+ */
+export async function claimOnce(key: string, ttlMs: number): Promise<boolean | null> {
+  if (!sharedRedisEnabled()) return null;
+  try {
+    return (await redisSend("SET", [key, "1", "NX", "PX", String(ttlMs)])) !== null;
+  } catch {
+    return null;
+  }
+}
+
+/** Gives a claimOnce key back. Best effort. */
+export function releaseClaim(key: string): void {
+  if (sharedRedisEnabled()) redisSend("DEL", [key]).catch(() => {});
 }

@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { configureSharedRedis } from "@/lib/redis";
+import { claimOnce, configureSharedRedis, redisSend } from "@/lib/redis";
+import { wentOfflineSince } from "@/modules/streams/offline-marker";
 import { SharedAttemptLimiter } from "@/lib/shared-attempt-limiter";
 import { bruteForceProtection } from "@/middleware/security/brute-force";
 
@@ -38,6 +39,15 @@ describe("SharedAttemptLimiter with Redis down", () => {
     expect(await limiter.windowEndsAt("user:1")).toBeGreaterThan(Date.now());
   });
 
+  test("claimOnce says null (use the local check), and refund goes back to the local count", async () => {
+    expect(await claimOnce("evs:x", 1000)).toBeNull();
+    const limiter = new SharedAttemptLimiter("t-down-refund", { windowMs: 60_000 });
+    expect(await limiter.take(LIMIT)).toBeNull();
+    expect(await limiter.take(LIMIT)).toBeNull();
+    await limiter.refund(["user:1"]);
+    expect(await limiter.take(LIMIT)).toBeNull();
+  });
+
   test("the 401 lockout still blocks per process", async () => {
     const app = new Hono();
     app.use("*", bruteForceProtection({ maxAttempts: 2 }));
@@ -66,5 +76,34 @@ describe.skipIf(!process.env.REDIS_URL)("SharedAttemptLimiter over redis", () =>
     expect(end).toBe(await b.windowEndsAt("user:1"));
     await b.refund(["user:1"]);
     expect(await a.take(LIMIT)).toBeNull();
+  });
+
+  test("claimOnce: first caller wins, the second sees it taken", async () => {
+    const key = `evs:t-${crypto.randomUUID()}`;
+    expect(await claimOnce(key, 5_000)).toBe(true);
+    expect(await claimOnce(key, 5_000)).toBe(false);
+  });
+
+  test("stream.offline marked on another replica is seen by stream.online here", async () => {
+    const id = `b-${crypto.randomUUID()}`;
+    const since = Date.now() - 1;
+    expect(await wentOfflineSince(id, since)).toBe(false);
+    await redisSend("SET", [`offline:${id}`, String(Date.now()), "PX", "5000"]);
+    expect(await wentOfflineSince(id, since)).toBe(true);
+  });
+
+  test("a 401 block set through Redis still holds after Redis goes away", async () => {
+    const ip = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+    const app = new Hono();
+    app.use("*", bruteForceProtection({ maxAttempts: 2 }));
+    app.get("/api/x", (c) => c.json({}, 401));
+    const hit = () => app.request("/api/x", { headers: { "cf-connecting-ip": ip } });
+    await hit();
+    await hit();
+    expect((await hit()).status).toBe(429);
+    configureSharedRedis("redis://127.0.0.1:1");
+    expect((await hit()).status).toBe(429);
+    configureSharedRedis(process.env.REDIS_URL);
+    await redisSend("DEL", [`bf:block:${ip}`]);
   });
 });

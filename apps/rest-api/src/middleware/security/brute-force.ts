@@ -115,7 +115,7 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
         });
       }
     } else if (c.res.ok && c.get("user")) {
-      await clearFailures(ip);
+      clearFailures(ip);
     }
   };
 
@@ -123,7 +123,12 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
     if (sharedRedisEnabled()) {
       try {
         const raw = await redisSend("GET", [`bf:block:${ip}`]);
-        if (raw !== null && raw !== undefined) return Number(raw);
+        if (raw !== null && raw !== undefined) {
+          const until = Number(raw);
+          // Keep a copy, so the block holds here if Redis goes away.
+          blocks.set(ip, until, { expiresAt: until });
+          return until;
+        }
       } catch {}
     }
     // Also honours a block set in-process while Redis was down.
@@ -133,9 +138,12 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
   async function countFailure(ip: string, until: number): Promise<number> {
     if (sharedRedisEnabled()) {
       try {
-        return Number(
+        const count = Number(
           await redisEval(FAIL, [`bf:fail:${ip}`, `bf:block:${ip}`], [config.windowMs, config.maxAttempts, until, config.blockDurationMs]),
         );
+        // Also block here, so an outage right after doesn't lift it.
+        if (count >= config.maxAttempts) blocks.set(ip, until, { expiresAt: until });
+        return count;
       } catch {}
     }
     const entry = failures.get(ip);
@@ -148,8 +156,9 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
     return count;
   }
 
-  async function clearFailures(ip: string): Promise<void> {
+  /** Fire and forget: an authenticated request never waits on Redis for this. */
+  function clearFailures(ip: string): void {
     failures.delete(ip);
-    if (sharedRedisEnabled()) await redisSend("DEL", [`bf:fail:${ip}`]).catch(() => {});
+    if (sharedRedisEnabled()) redisSend("DEL", [`bf:fail:${ip}`]).catch(() => {});
   }
 }

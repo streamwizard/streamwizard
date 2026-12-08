@@ -93,7 +93,7 @@ export async function lookupPluginSession(
   if (busyWait !== null) return { ok: false, reason: "too_many_requests", retryAfterSeconds: busyWait };
 
   const row = wireId ? await findServableSession(wireId, now) : null;
-  // Counted right after the read, with no await in between.
+  // Counted right after the read; the count itself is atomic (lookup-limits.ts).
   if (!row) return await limits.countMiss(nodeId);
 
   const outputs = await getActiveOutputKeysForUser(supabase, row.user_id);

@@ -1,3 +1,4 @@
+import { TtlCache } from "@repo/ttl-cache";
 import { AttemptLimiter, type AttemptLimit, type AttemptLimiterOptions } from "@/lib/attempt-limiter";
 import { redisEval, redisSend, sharedRedisEnabled } from "@/lib/redis";
 
@@ -39,6 +40,8 @@ return 0`;
 export class SharedAttemptLimiter {
   private readonly local: AttemptLimiter;
   private readonly windowMs: number;
+  /** Keys whose last counted attempt went to the in-process counter (Redis failed), so refund gives it back there. */
+  private readonly countedLocally: TtlCache<true>;
 
   /** `name` must be unique per limiter: it namespaces the Redis keys. */
   constructor(
@@ -47,6 +50,13 @@ export class SharedAttemptLimiter {
   ) {
     this.local = new AttemptLimiter(options);
     this.windowMs = options.windowMs;
+    this.countedLocally = new TtlCache({ ttlMs: options.windowMs, maxEntries: options.maxEntries ?? 10_000 });
+  }
+
+  private takeLocal(limits: readonly AttemptLimit[]): number | null {
+    const wait = this.local.take(limits);
+    if (wait === null) for (const { key } of limits) this.countedLocally.set(key, true);
+    return wait;
   }
 
   private redisKey(key: string): string {
@@ -64,9 +74,11 @@ export class SharedAttemptLimiter {
           [this.windowMs, ...limits.map((l) => l.limit)],
         ),
       );
-      return waitMs > 0 ? Math.max(1, Math.ceil(waitMs / 1000)) : null;
+      if (waitMs > 0) return Math.max(1, Math.ceil(waitMs / 1000));
+      for (const { key } of limits) this.countedLocally.delete(key);
+      return null;
     } catch {
-      return this.local.take(limits);
+      return this.takeLocal(limits);
     }
   }
 
@@ -83,15 +95,21 @@ export class SharedAttemptLimiter {
 
   async refund(keys: readonly string[]): Promise<void> {
     if (!sharedRedisEnabled()) return this.local.refund(keys);
+    // Back to the store that counted it: a refund to the other one would leave the count standing.
+    const local = keys.filter((k) => this.countedLocally.get(k));
+    const shared = keys.filter((k) => !this.countedLocally.get(k));
+    this.local.refund(local);
+    if (shared.length === 0) return;
     try {
-      await redisEval(REFUND, keys.map((k) => this.redisKey(k)), []);
+      await redisEval(REFUND, shared.map((k) => this.redisKey(k)), []);
     } catch {
-      this.local.refund(keys);
+      // Counted in Redis, can't give it back now: the count stands until its window ends (fails closed).
     }
   }
 
   /** Tests only (in-process counters). */
   clear(): void {
     this.local.clear();
+    this.countedLocally.clear();
   }
 }
