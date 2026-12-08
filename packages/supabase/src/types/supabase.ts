@@ -3965,6 +3965,32 @@ export type Database = {
           },
         ]
       }
+      overlay_widget_library_installs: {
+        Row: {
+          created_at: string
+          entry_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          entry_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          entry_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "overlay_widget_library_installs_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "overlay_widget_library_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       overlay_widget_templates: {
         Row: {
           created_at: string
@@ -5081,6 +5107,32 @@ export type Database = {
         }
         Returns: undefined
       }
+      create_ingest_key: {
+        Args: {
+          p_label: string
+          p_output_key: string
+          p_stream_key: string
+          p_user_id: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          is_active: boolean
+          label: string
+          last_used_at: string | null
+          outage_back_ms: number | null
+          outage_degraded_ms: number | null
+          outage_down_ms: number | null
+          stream_key: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ingest_stream_keys"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_live_session: {
         Args: {
           p_created_ip?: unknown
@@ -5273,6 +5325,10 @@ export type Database = {
         Returns: undefined
       }
       next_ticket_number: { Args: { p_guild_id: string }; Returns: number }
+      overlay_widget_source_snapshot: {
+        Args: { p_widget_id: string }
+        Returns: Json
+      }
       pick_random_overlay_clip: {
         Args: {
           p_broadcaster_id: string
@@ -5328,6 +5384,15 @@ export type Database = {
         Returns: number
       }
       release_platform_event_locks: { Args: never; Returns: number }
+      rename_clip_folder: {
+        Args: {
+          p_folder_id: string
+          p_name: string
+          p_segment: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       renew_live_session: {
         Args: { p_lifetime_s: number; p_user_id: string; p_wire_id: string }
         Returns: {
@@ -5341,41 +5406,6 @@ export type Database = {
           expires_at: string
           wire_id: string
         }[]
-      }
-      create_ingest_key: {
-        Args: {
-          p_label: string
-          p_output_key: string
-          p_stream_key: string
-          p_user_id: string
-        }
-        Returns: {
-          created_at: string
-          id: string
-          is_active: boolean
-          label: string
-          last_used_at: string | null
-          outage_back_ms: number | null
-          outage_degraded_ms: number | null
-          outage_down_ms: number | null
-          stream_key: string
-          user_id: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "ingest_stream_keys"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
-      rename_clip_folder: {
-        Args: {
-          p_folder_id: string
-          p_name: string
-          p_segment: string
-          p_user_id: string
-        }
-        Returns: undefined
       }
       reserve_user_asset: {
         Args: {
