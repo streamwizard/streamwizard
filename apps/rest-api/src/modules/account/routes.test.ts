@@ -10,11 +10,11 @@ const BROADCASTER = "1001";
 
 let calls: string[];
 let reported: string[];
-let tracked: { userId: string; event: string; props: unknown }[];
+let tracked: { userId: string; event: string; props: unknown; options: unknown }[];
 let tokenRow: { data: { access_token_ciphertext: string | null } | null; error: { code: string } | null };
 let integrationBroadcaster: string | null;
 let dataError: Error | null;
-let authError: Error | null;
+let authError: { message: string; status?: number; code?: string } | null;
 let discordEnv: { botToken: string; guildId: string } | null;
 let revokeData: string | null;
 
@@ -59,14 +59,19 @@ mock.module("@repo/supabase/queries/discord/discord", () => ({
   getGuildSettings: async () => ({ verified_role_id: "role-1" }),
   getDiscordUserIdForUser: async () => "d-1",
 }));
+const realTickets = await import("@repo/supabase/queries/tickets/tickets");
 mock.module("@repo/supabase/queries/tickets/tickets", () => ({
-  deleteTicketAttachments: async () => {
-    calls.push("ticketAttachments");
+  ...realTickets,
+  getTicketAttachmentKeysByAuthor: async () => {
+    calls.push("collectKeys");
+    return ["tickets/a.png"];
   },
 }));
 mock.module("@/lib/r2", () => ({
   r2: {
-    deleteObject: async () => {},
+    deleteObject: async (key: string) => {
+      calls.push(`deleteObject:${key}`);
+    },
     deletePrefix: async (prefix: string) => {
       calls.push(`deletePrefix:${prefix}`);
     },
@@ -112,12 +117,12 @@ mock.module("@repo/twitch-api", () => ({
 const realPosthog = await import("@repo/posthog/server");
 mock.module("@repo/posthog/server", () => ({
   ...realPosthog,
-  trackServer: (userId: string, event: string, props: unknown) => {
-    tracked.push({ userId, event, props });
+  trackServer: (userId: string, event: string, props: unknown, options: unknown) => {
+    tracked.push({ userId, event, props, options });
   },
 }));
 
-type TestUser = { id: string; created_at?: string; identities?: unknown[]; user_metadata?: unknown } | null;
+type TestUser = { id: string; email?: string; created_at?: string; identities?: unknown[]; user_metadata?: unknown } | null;
 let signedIn: TestUser;
 let app: Hono;
 let handleUserAuthorizationRevoke: typeof import("@/modules/eventsub/handlers/user-authorization-revoke").handleUserAuthorizationRevoke;
@@ -151,13 +156,18 @@ beforeEach(() => {
   revokeData = USER_ID;
   signedIn = {
     id: USER_ID,
+    email: "someone@example.com",
     created_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
     identities: [{ provider: "twitch", identity_data: { provider_id: BROADCASTER } }],
   };
 });
 
 const get = () => app.request("/api/account");
-const del = () => app.request("/api/account", { method: "DELETE" });
+const del = () => app.request("/api/account", { method: "DELETE", headers: { "User-Agent": "SWL-test" } });
+/** Lets the fire-and-forget R2 purge finish. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The R2 calls a full purge makes. */
+const R2_CALLS = ["deleteObject:tickets/a.png", `deletePrefix:assets/${USER_ID}/`];
 
 describe("GET /api/account", () => {
   it("is true when a Twitch token is stored, without the token", async () => {
@@ -192,36 +202,57 @@ describe("GET /api/account", () => {
 });
 
 describe("DELETE /api/account", () => {
-  it("runs the Twitch and Discord steps, then deletes the data and the user", async () => {
+  it("runs the Twitch and Discord steps, deletes the data, then the files and the user", async () => {
     const res = await del();
     expect(res.status).toBe(204);
-    expect(calls).toEqual([
+    await settle();
+    expect(calls.slice(0, 5)).toEqual([
       `revokeToken:${BROADCASTER}`,
       `deleteSub:sub-${BROADCASTER}`,
       "removeRole:d-1:role-1",
-      "ticketAttachments",
-      `deletePrefix:assets/${USER_ID}/`,
+      "collectKeys",
       `deleteAccountData:${USER_ID}`,
-      `deleteUser:${USER_ID}`,
-      `revokeSockets:${USER_ID}`,
     ]);
+    // The R2 purge runs after the data delete and is not awaited, so it may
+    // interleave with the auth user delete.
+    expect(calls.slice(5).sort()).toEqual([...R2_CALLS, `deleteUser:${USER_ID}`, `revokeSockets:${USER_ID}`].sort());
     // The failed token revoke is reported, not fatal.
     expect(reported).toEqual(["account.delete: twitch token"]);
-    expect(tracked).toEqual([{ userId: USER_ID, event: "account_deleted", props: { account_age_days: 3 } }]);
+    expect(tracked).toHaveLength(1);
+    expect(tracked[0]).toMatchObject({ userId: USER_ID, event: "account_deleted", props: { account_age_days: 3 } });
+    const options = tracked[0]!.options as { internal: boolean; request: Request };
+    expect(options.internal).toBe(false);
+    expect(options.request.headers.get("user-agent")).toBe("SWL-test");
   });
 
-  it("is 500 when the data delete fails, and keeps the auth user", async () => {
+  it("skips only the token revoke when no Twitch token is stored", async () => {
+    tokenRow = { data: { access_token_ciphertext: null }, error: null };
+    expect((await del()).status).toBe(204);
+    expect(calls).not.toContain(`revokeToken:${BROADCASTER}`);
+    expect(calls).toContain(`deleteSub:sub-${BROADCASTER}`);
+    expect(reported).toEqual([]);
+  });
+
+  it("is 500 when the data delete fails, and keeps the files and the auth user", async () => {
     dataError = new Error("rpc failed");
     const res = await del();
     expect(res.status).toBe(500);
     expect((await res.json()).error).toContain("Couldn't delete your account");
+    await settle();
     expect(calls).not.toContain(`deleteUser:${USER_ID}`);
+    for (const call of R2_CALLS) expect(calls).not.toContain(call);
     expect(tracked).toEqual([]);
   });
 
   it("is 500 when deleting the auth user fails", async () => {
-    authError = new Error("gotrue down");
+    authError = { message: "gotrue down", status: 500 };
     expect((await del()).status).toBe(500);
+    expect(tracked).toEqual([]);
+  });
+
+  it("is 204 without a second event when a concurrent delete already removed the user", async () => {
+    authError = { message: "User not found", status: 404, code: "user_not_found" };
+    expect((await del()).status).toBe(204);
     expect(tracked).toEqual([]);
   });
 
@@ -243,38 +274,32 @@ describe("DELETE /api/account", () => {
     signedIn = { id: USER_ID, identities: [] };
     discordEnv = null;
     expect((await del()).status).toBe(204);
-    expect(calls).toEqual([
-      "ticketAttachments",
-      `deletePrefix:assets/${USER_ID}/`,
-      `deleteAccountData:${USER_ID}`,
-      `deleteUser:${USER_ID}`,
-      `revokeSockets:${USER_ID}`,
-    ]);
+    await settle();
+    expect(calls.slice(0, 2)).toEqual(["collectKeys", `deleteAccountData:${USER_ID}`]);
+    expect(calls.slice(2).sort()).toEqual([...R2_CALLS, `deleteUser:${USER_ID}`, `revokeSockets:${USER_ID}`].sort());
   });
 });
 
 describe("user.authorization.revoke handler", () => {
   const event = { user_id: BROADCASTER } as never;
 
-  it("purges files, deletes the data by Twitch id and the auth user, without Twitch or Discord calls", async () => {
+  it("revokes the Discord role, deletes the data by Twitch id, then the files and the auth user, without Twitch calls", async () => {
     await handleUserAuthorizationRevoke(event);
-    expect(calls).toEqual([
-      "ticketAttachments",
-      `deletePrefix:assets/${USER_ID}/`,
-      `deleteUserData:${BROADCASTER}`,
-      `deleteUser:${USER_ID}`,
-      `revokeSockets:${USER_ID}`,
-    ]);
+    await settle();
+    expect(calls.slice(0, 3)).toEqual(["removeRole:d-1:role-1", "collectKeys", `deleteUserData:${BROADCASTER}`]);
+    expect(calls.slice(3).sort()).toEqual([...R2_CALLS, `deleteUser:${USER_ID}`, `revokeSockets:${USER_ID}`].sort());
   });
 
-  it("stops when the user is already gone", async () => {
+  it("stops when the user is already gone, keeping the files", async () => {
     revokeData = null;
     await handleUserAuthorizationRevoke(event);
+    await settle();
     expect(calls).not.toContain(`deleteUser:${USER_ID}`);
+    for (const call of R2_CALLS) expect(calls).not.toContain(call);
   });
 
   it("throws when deleting the auth user fails", async () => {
-    authError = new Error("gotrue down");
+    authError = { message: "gotrue down", status: 500 };
     await expect(handleUserAuthorizationRevoke(event)).rejects.toThrow("gotrue down");
   });
 });
