@@ -318,9 +318,12 @@ export async function renewPluginSession({
 
 /**
  * True when the instance's session should move to another node: its node no
- * longer takes plugins, or it is unbound while a node with a plugin address
- * exists. The renewal is then refused so the plugin makes a new session at
- * expiry (SWIRL-418); the row is left as it is. A failed read keeps renewing.
+ * longer takes plugins, the account's newest open phone session is on
+ * another plugin node (repairs a phone and a plugin created at the same
+ * moment), or it is unbound while a node outside maintenance takes plugins.
+ * The renewal is then refused so the plugin makes a new session at expiry,
+ * which follows the phone (SWIRL-418); the row is left as it is. A failed
+ * read keeps renewing.
  */
 async function shouldMoveNode(wireId: string, instanceId: string): Promise<boolean> {
   try {
@@ -328,8 +331,11 @@ async function shouldMoveNode(wireId: string, instanceId: string): Promise<boole
     if (!nodes) return false;
     const row = await getPluginSessionByWireId(supabase, wireId);
     if (!row || row.instance_id !== instanceId) return false;
-    const pluginNodeIds = nodes.filter((n) => n.plugin).map((n) => n.id);
-    return row.node_id ? !pluginNodeIds.includes(row.node_id) : pluginNodeIds.length > 0;
+    const pluginNodes = nodes.filter((n) => n.plugin);
+    if (!row.node_id) return pluginNodes.some((n) => !n.maintenance);
+    if (!pluginNodes.some((n) => n.id === row.node_id)) return true;
+    const phoneNode = boundNode(pluginNodes, await listOpenLiveSessionNodeIds(supabase, row.user_id));
+    return phoneNode !== null && phoneNode.id !== row.node_id;
   } catch {
     return false;
   }

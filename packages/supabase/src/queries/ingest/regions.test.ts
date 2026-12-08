@@ -24,3 +24,10 @@ describe("liveNodesFromRows plugin address (SWIRL-418)", () => {
     expect(liveNodesFromRows([row({})])[0]!.id).toBe("aaaaaaaa-0000-4000-8000-0000000000d1");
   });
 });
+
+describe("liveNodesFromRows maintenance (SWIRL-418)", () => {
+  test("a node in maintenance stays in the list, flagged, so open sessions can follow it", () => {
+    expect(liveNodesFromRows([row({ maintenance: true })])[0]!.maintenance).toBe(true);
+    expect(liveNodesFromRows([row({})])[0]!.maintenance).toBe(false);
+  });
+});

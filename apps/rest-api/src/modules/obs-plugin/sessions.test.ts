@@ -568,11 +568,11 @@ describe("POST /api/obs-plugin/sessions", () => {
 describe("POST /api/obs-plugin/sessions picks the node (SWIRL-418)", () => {
   const EU = { id: "eu-west", label: "EU West", sort: 10, active: true };
   const US = { id: "us-east", label: "US East", sort: 20, active: true };
-  const nodeRow = (id: string, name: string, region: LiveIngestNodeRow["region"], plugin = true): LiveIngestNodeRow => ({
+  const nodeRow = (id: string, name: string, region: LiveIngestNodeRow["region"], plugin = true, maintenance = false): LiveIngestNodeRow => ({
     id,
     name,
     status: "linked",
-    maintenance: false,
+    maintenance,
     public_hostname: `${name}.ingest.example.test`,
     public_ip: null,
     live_port: 7000,
@@ -643,6 +643,33 @@ describe("POST /api/obs-plugin/sessions picks the node (SWIRL-418)", () => {
     nodeRows = [nodeRow(NODE_A, "eu-1", EU)];
     expect((await renew(created.session_id)).status).toBe(404);
     expect(sessions.get(created.session_id)!.revoked_at).toBeNull();
+  });
+
+  it("renew: 404 when the account's phone session is on another plugin node (create race repair)", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU), nodeRow(NODE_B, "us-1", US)];
+    const created = await createOk();
+    expect(sessions.get(created.session_id)!.node_id).toBe(NODE_A);
+    phoneNodeIds.set(USER_A, [NODE_B]);
+    expect((await renew(created.session_id)).status).toBe(404);
+    expect(sessions.get(created.session_id)!.revoked_at).toBeNull();
+    phoneNodeIds.set(USER_A, [NODE_A]);
+    expect((await renew(created.session_id)).status).toBe(200);
+  });
+
+  it("maintenance: no new plugin lands there, a plugin there keeps renewing, and it follows a phone there", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU, true, true), nodeRow(NODE_B, "eu-2", EU)];
+    const fresh = await createOk();
+    expect(sessions.get(fresh.session_id)!.node_id).toBe(NODE_B);
+    phoneNodeIds.set(USER_A, [NODE_A]);
+    const following = await createOk(INSTANCE_A2);
+    expect(sessions.get(following.session_id)!.node_id).toBe(NODE_A);
+    expect((await renew(following.session_id, INSTANCE_A2)).status).toBe(200);
+  });
+
+  it("renew: an unbound session renews while only nodes in maintenance take plugins", async () => {
+    const created = await createOk();
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU, true, true)];
+    expect((await renew(created.session_id)).status).toBe(200);
   });
 
   it("renew: an unbound session renews while no node takes plugins", async () => {
