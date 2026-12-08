@@ -1,6 +1,7 @@
 -- SW-537, step 2: drop the tables the apps no longer use (system_events,
--- custom_commands, irl_geo_track, testimonials). Kept apart from
--- 20261208160000 so a production rollout can ship it after that code is live.
+-- custom_commands, irl_geo_track, testimonials), and take them out of
+-- delete_user_data and purge_retention. Kept apart from 20261208160000 so a
+-- production rollout can ship it after that code is live.
 
 -- Same as 20261025120000_keep_shared_clips_on_user_delete.sql without the
 -- deletes from the dropped tables.
@@ -148,6 +149,79 @@ BEGIN
   DELETE FROM public.users WHERE id = v_user_id;
 
   RETURN v_user_id;
+END;
+$$;
+
+-- Same as 20261208140000_data_retention.sql without system_events. Grants and
+-- the cron job are kept by CREATE OR REPLACE.
+CREATE OR REPLACE FUNCTION public.purge_retention(p_batch integer DEFAULT 5000)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_result jsonb := '{}'::jsonb;
+  v_count integer;
+BEGIN
+  DELETE FROM public.platform_events WHERE id IN (
+    SELECT id FROM public.platform_events
+    WHERE created_at < now() - interval '30 days'
+      AND (status IN ('delivered', 'skipped')
+           OR (status = 'failed' AND created_at < now() - interval '90 days'))
+    LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('platform_events', v_count);
+
+  DELETE FROM public.stream_events WHERE id IN (
+    SELECT id FROM public.stream_events
+    WHERE created_at < now() - interval '90 days' LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('stream_events', v_count);
+
+  DELETE FROM public.stream_viewer_counts WHERE id IN (
+    SELECT id FROM public.stream_viewer_counts
+    WHERE recorded_at < now() - interval '90 days' LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('stream_viewer_counts', v_count);
+
+  DELETE FROM public.alert_events WHERE id IN (
+    SELECT id FROM public.alert_events
+    WHERE created_at < now() - interval '90 days' LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('alert_events', v_count);
+
+  DELETE FROM public.discord_voice_sessions WHERE id IN (
+    SELECT id FROM public.discord_voice_sessions
+    WHERE left_at < now() - interval '90 days' LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('discord_voice_sessions', v_count);
+
+  DELETE FROM public.discord_settings_audit WHERE id IN (
+    SELECT id FROM public.discord_settings_audit
+    WHERE created_at < now() - interval '1 year' LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('discord_settings_audit', v_count);
+
+  DELETE FROM public.discord_daily_activity WHERE id IN (
+    SELECT id FROM public.discord_daily_activity
+    WHERE activity_date < current_date - interval '2 years' LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('discord_daily_activity', v_count);
+
+  DELETE FROM public.twitch_asset_cache WHERE cache_key IN (
+    SELECT cache_key FROM public.twitch_asset_cache
+    WHERE expires_at < now() - interval '1 day' LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('twitch_asset_cache', v_count);
+
+  UPDATE public.ingest_sessions SET remote_ip = NULL WHERE id IN (
+    SELECT id FROM public.ingest_sessions
+    WHERE remote_ip IS NOT NULL AND ended_at < now() - interval '30 days' LIMIT p_batch);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('ingest_sessions_remote_ip', v_count);
+
+  RETURN v_result;
 END;
 $$;
 

@@ -40,7 +40,8 @@ export default async function UserActivityPage({
     page,
     PAGE_SIZE,
   );
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // total is a planner estimate above 1000 rows: a full page always links to older ones, a short page is the last.
+  const pages = rows.length === PAGE_SIZE ? Math.max(page + 1, Math.ceil(total / PAGE_SIZE)) : page;
   const href = (next: { source?: UserActivitySource; page?: number }) => {
     const params = new URLSearchParams();
     const s = next.source ?? source;
@@ -85,7 +86,7 @@ export default async function UserActivityPage({
       {total > 0 && (
         <nav className="flex flex-wrap items-center justify-between gap-2 text-sm" aria-label="Pagination">
           <span className="text-muted-foreground tabular-nums">
-            {total} event{total === 1 ? "" : "s"}
+            {total >= 1000 && "about "}{total} event{total === 1 ? "" : "s"}
             {pages > 1 && ` · page ${page} of ${pages}`}
           </span>
           {pages > 1 && (

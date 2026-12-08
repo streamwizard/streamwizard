@@ -229,7 +229,7 @@ export async function listPlatformEvents(
   page: number,
   pageSize: number,
 ): Promise<{ events: PlatformEvent[]; total: number }> {
-  let query = client.from("platform_events").select("*", { count: "exact" });
+  let query = client.from("platform_events").select("*", { count: "estimated" });
 
   if (filters.type) query = query.eq("event_type", filters.type);
   else if (filters.types?.length) query = query.in("event_type", filters.types);

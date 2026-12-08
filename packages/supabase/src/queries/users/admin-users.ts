@@ -464,7 +464,7 @@ export async function listUserActivity(
     return activityPage(
       client
         .from("platform_events")
-        .select("id, event_type, status, created_at, actor_user_id, subject_user_id, payload, last_error", { count: "exact" })
+        .select("id, event_type, status, created_at, actor_user_id, subject_user_id, payload, last_error", { count: "estimated" })
         .or(`subject_user_id.eq.${ids.userId},actor_user_id.eq.${ids.userId}`)
         .order("id", { ascending: false })
         .range(start, end),
@@ -483,7 +483,7 @@ export async function listUserActivity(
   return activityPage(
     client
       .from("stream_events")
-      .select("id, event_type, status, created_at, event_data", { count: "exact" })
+      .select("id, event_type, status, created_at, event_data", { count: "estimated" })
       .eq("broadcaster_id", ids.twitchUserId)
       .order("created_at", { ascending: false })
       .range(start, end),
