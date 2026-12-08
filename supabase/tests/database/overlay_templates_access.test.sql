@@ -3,18 +3,15 @@
 -- Everything happens inside one transaction that is rolled back.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(19);
+SELECT plan(18);
 
 -- Fixtures (as postgres). Signup triggers create the public.users rows.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
-  ('f5000000-0000-4000-8000-000000000001', 'smp-admin@example.test', '{"provider":"twitch"}',
-   '{"nickname":"sw500smp","provider_id":"sw500-twitch-01"}'),
   ('f5000000-0000-4000-8000-000000000002', 'streamer@example.test', '{"provider":"twitch"}',
    '{"nickname":"sw500streamer","provider_id":"sw500-twitch-02"}'),
   ('f5000000-0000-4000-8000-000000000003', 'admin@example.test', '{"provider":"twitch"}',
    '{"nickname":"sw500admin","provider_id":"sw500-twitch-03"}');
 INSERT INTO public.user_roles (user_id, role) VALUES
-  ('f5000000-0000-4000-8000-000000000001', 'smp_admin'),
   ('f5000000-0000-4000-8000-000000000003', 'admin');
 
 INSERT INTO public.overlay_templates (id, slug, name, is_published) VALUES
@@ -45,43 +42,34 @@ SELECT is_empty(
 SELECT is_empty('SELECT user_id FROM public.user_roles', 'streamer has no role rows to read');
 RESET ROLE;
 
--- smp_admin with a plain session cannot write templates ---------------------
+-- An admin with a plain session cannot write templates ----------------------
 SELECT set_config('request.jwt.claims',
-  '{"sub":"f5000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal1"}', true);
+  '{"sub":"f5000000-0000-4000-8000-000000000003","role":"authenticated","aal":"aal1"}', true);
 SET LOCAL ROLE authenticated;
 SELECT throws_ok($$INSERT INTO public.overlay_templates (slug, name) VALUES ('sw500-new', 'New')$$,
-  '42501', NULL, 'smp_admin (aal1) cannot insert templates');
+  '42501', NULL, 'admin (aal1) cannot insert templates');
 SELECT throws_ok($$UPDATE public.overlay_templates SET name = 'Changed'$$,
-  '42501', NULL, 'smp_admin (aal1) cannot update templates');
+  '42501', NULL, 'admin (aal1) cannot update templates');
 SELECT throws_ok($$DELETE FROM public.overlay_template_items$$,
-  '42501', NULL, 'smp_admin (aal1) cannot delete template items');
+  '42501', NULL, 'admin (aal1) cannot delete template items');
 SELECT is_empty($$SELECT id FROM public.overlay_templates WHERE NOT is_published$$,
-  'smp_admin sees no unpublished templates');
+  'admin sees no unpublished templates');
 SELECT results_eq('SELECT user_id FROM public.user_roles',
-  $$VALUES ('f5000000-0000-4000-8000-000000000001'::uuid)$$, 'smp_admin (aal1) reads only own role');
+  $$VALUES ('f5000000-0000-4000-8000-000000000003'::uuid)$$, 'admin (aal1) reads only own role');
 RESET ROLE;
 
--- Even a TOTP-verified smp_admin cannot write templates ---------------------
-SELECT set_config('request.jwt.claims',
-  '{"sub":"f5000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
-SET LOCAL ROLE authenticated;
-SELECT throws_ok($$INSERT INTO public.overlay_widget_templates (slug, name) VALUES ('sw500-new', 'New')$$,
-  '42501', NULL, 'smp_admin (aal2) cannot insert widget templates');
-SELECT throws_ok($$UPDATE public.overlay_widget_templates SET name = 'Changed'$$,
-  '42501', NULL, 'smp_admin (aal2) cannot update widget templates');
-SELECT ok(
-  EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = 'f5000000-0000-4000-8000-000000000003'),
-  'smp_admin (aal2) reads other users'' role rows');
-SELECT throws_ok($$INSERT INTO public.user_roles (user_id, role) VALUES ('f5000000-0000-4000-8000-000000000002', 'admin')$$,
-  '42501', NULL, 'smp_admin (aal2) cannot grant roles');
-RESET ROLE;
-
--- The admin role alone does not unlock smp_admin's read ----------------------
+-- Even a TOTP-verified admin cannot write templates or read others' roles -----
 SELECT set_config('request.jwt.claims',
   '{"sub":"f5000000-0000-4000-8000-000000000003","role":"authenticated","aal":"aal2"}', true);
 SET LOCAL ROLE authenticated;
+SELECT throws_ok($$INSERT INTO public.overlay_widget_templates (slug, name) VALUES ('sw500-new', 'New')$$,
+  '42501', NULL, 'admin (aal2) cannot insert widget templates');
+SELECT throws_ok($$UPDATE public.overlay_widget_templates SET name = 'Changed'$$,
+  '42501', NULL, 'admin (aal2) cannot update widget templates');
+SELECT throws_ok($$INSERT INTO public.user_roles (user_id, role) VALUES ('f5000000-0000-4000-8000-000000000002', 'admin')$$,
+  '42501', NULL, 'admin (aal2) cannot grant roles');
 SELECT results_eq('SELECT user_id FROM public.user_roles',
-  $$VALUES ('f5000000-0000-4000-8000-000000000003'::uuid)$$, 'admin reads only own role row');
+  $$VALUES ('f5000000-0000-4000-8000-000000000003'::uuid)$$, 'admin (aal2) reads only own role row');
 RESET ROLE;
 
 SELECT * FROM finish();
