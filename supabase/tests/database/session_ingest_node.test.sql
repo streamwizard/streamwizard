@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(12);
+SELECT plan(13);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('5e418000-0000-4000-8000-0000000000a1', 'swirl418-a@test.local', '{"provider":"email"}', '{}');
@@ -53,6 +53,8 @@ SELECT is((SELECT node_id FROM public.plugin_sessions WHERE wire_id = '418000000
 SELECT results_eq($$SELECT s.wire_id FROM public.create_plugin_session('5e418000-0000-4000-8000-0000000000d2', repeat('f', 64),
     '41800000000000d2', 'ct', 'iv', 'tag', 1::smallint, NULL) s$$,
   ARRAY['41800000000000d2'], 'the old call without a node still opens a plugin session');
+SELECT ok((SELECT node_id IS NULL FROM public.plugin_sessions WHERE wire_id = '41800000000000d2'),
+  'a plugin session without a node stores NULL');
 SELECT throws_ok($$SELECT pg_temp.open_plugin('5e418000-0000-4000-8000-0000000000d2', repeat('f', 64), '41800000000000d3',
     '5e418000-0000-4000-8000-0000000000ff')$$,
   '23503', NULL, 'a plugin session on an unknown node is refused');
