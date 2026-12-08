@@ -36,6 +36,7 @@ type Row = {
   ended_at: string | null;
   revoked_at: string | null;
   latency_ms: number | null;
+  node_id?: string | null;
 };
 let rows: Map<string, Row>;
 let keyActive: boolean;
@@ -245,6 +246,21 @@ describe("GET /live-sessions/:session_id", () => {
     const res = await lookup(WIRE_ID);
     expect(res.status).toBe(500);
     expect(await res.text()).not.toContain(SECRET);
+  });
+
+  it("a session bound to another node is a miss there and served on its own node (SWIRL-418)", async () => {
+    rows.get(WIRE_ID)!.node_id = NODE_B;
+    await expectNotFound(await lookup(WIRE_ID, NODE_A_KEY));
+    expect((await lookup(WIRE_ID, NODE_B_KEY)).status).toBe(200);
+    // It counted as one of node A's misses: 59 more fit, then 429.
+    expect((await missN(59)).every((s) => s === 404)).toBe(true);
+    expect((await lookup(unknownId(99))).status).toBe(429);
+  });
+
+  it("an unbound session (env fallback) is served on any node (SWIRL-418)", async () => {
+    rows.get(WIRE_ID)!.node_id = null;
+    expect((await lookup(WIRE_ID, NODE_A_KEY)).status).toBe(200);
+    expect((await lookup(WIRE_ID, NODE_B_KEY)).status).toBe(200);
   });
 
   it("needs a node API key", async () => {
