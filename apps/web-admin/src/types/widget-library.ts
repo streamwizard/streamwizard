@@ -7,7 +7,8 @@ export interface PendingEntry {
   description: string;
   tags: string[];
   created_at: string;
-  overlay_widgets: {
+  /** The snapshot taken at submission: exactly what approval publishes. */
+  source: {
     html: string;
     js: string;
     extra_css: string;

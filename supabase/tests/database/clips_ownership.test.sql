@@ -86,8 +86,8 @@ RESET ROLE;
 -- Visitors ---------------------------------------------------------------------
 SET LOCAL ROLE anon;
 SET LOCAL "request.jwt.claims" TO '{"role":"anon"}';
-SELECT is_empty('SELECT 1 FROM public.twitch_clip_syncs', 'anon reads no sync state');
-SELECT is_empty('SELECT 1 FROM public.clip_folders', 'anon reads no folders');
+SELECT throws_ok('SELECT 1 FROM public.twitch_clip_syncs', '42501', NULL, 'anon reads no sync state');
+SELECT throws_ok('SELECT 1 FROM public.clip_folders', '42501', NULL, 'anon reads no folders');
 SELECT throws_ok($$UPDATE public.twitch_clip_syncs SET clip_count = 0$$,
   '42501', NULL, 'anon cannot write sync state');
 SELECT throws_ok('SELECT 1 FROM public.clips', '42501', NULL, 'anon cannot read the clips table');

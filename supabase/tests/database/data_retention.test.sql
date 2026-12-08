@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(28);
+SELECT plan(27);
 
 -- Grants -----------------------------------------------------------------------
 SELECT ok(NOT has_function_privilege('anon', 'public.purge_retention(integer)', 'EXECUTE'), 'anon cannot purge');
@@ -19,12 +19,6 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('54100000-0000-4000-8000-000000000001', 'sw541-retention@test.local', '{"provider":"twitch"}',
    '{"provider_id":"9541000001","nickname":"sw541_retention"}');
 INSERT INTO public.vods (stream_id, broadcaster_id) VALUES ('sw541-stream', '9541000001');
-
-INSERT INTO public.system_events (provider, event_type, created_at) VALUES
-  ('system', 'sw541.batch', now() - interval '40 days'),
-  ('system', 'sw541.batch', now() - interval '40 days'),
-  ('system', 'sw541.old', now() - interval '31 days'),
-  ('system', 'sw541.new', now() - interval '29 days');
 
 INSERT INTO public.platform_events (event_type, status, created_at) VALUES
   ('retention_test.delivered_old', 'delivered', now() - interval '31 days'),
@@ -82,12 +76,11 @@ INSERT INTO public.ingest_session_stats (session_id, user_id, protocol, recorded
   ('54100000-0000-4000-8000-0000000000b7', '54100000-0000-4000-8000-000000000001', 'srt', now() - interval '45 minutes');
 
 -- Batch limit --------------------------------------------------------------------
-SELECT is((public.purge_retention(1) ->> 'system_events')::int, 1, 'one run deletes at most p_batch rows per table');
+SELECT is((public.purge_retention(1) ->> 'platform_events')::int, 1, 'one run deletes at most p_batch rows per table');
 
 -- Purge ---------------------------------------------------------------------------
 SELECT public.purge_retention();
 
-SELECT is((SELECT count(*)::int FROM public.system_events WHERE event_type LIKE 'sw541.%'), 1, 'system_events: only the row younger than 30 days stays');
 SELECT is(
   (SELECT array_agg(event_type ORDER BY event_type) FROM public.platform_events WHERE event_type LIKE 'retention\_test.%'),
   ARRAY['retention_test.delivered_new', 'retention_test.failed_mid', 'retention_test.pending_old'],

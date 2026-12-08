@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 // The client you created from the Server-Side Auth instructions
 import { createClient } from "@repo/supabase/next/server";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
 import checkEventSubscriptions from "@/server/twitch/eventsub/check-event-subscriptions";
 import { encryptToken } from "@repo/supabase/crypto";
 import { updateTwitchTokens } from "@repo/supabase/queries/users/user";
@@ -83,8 +84,10 @@ export async function GET(request: Request) {
       data.session.provider_refresh_token,
     );
 
+    // Service role: browser roles have no access to the token columns. The
+    // user id comes from the session this request just exchanged.
     const { error: err } = await updateTwitchTokens(
-      supabase,
+      supabaseAdmin,
       data.session.user.id,
       {
         access_token_ciphertext: encryptedAccessToken.ciphertext,
@@ -110,7 +113,7 @@ export async function GET(request: Request) {
     try {
       const validation = await validateTwitchToken(data.session.provider_token);
       grantedScopes = validation.scopes;
-      const { error: scopeErr } = await setTwitchScopesByUserId(supabase, data.session.user.id, validation.scopes);
+      const { error: scopeErr } = await setTwitchScopesByUserId(supabaseAdmin, data.session.user.id, validation.scopes);
       if (scopeErr) throw scopeErr;
     } catch (scopeErr) {
       reportError(scopeErr, "auth/callback/twitch: scope sync failed");

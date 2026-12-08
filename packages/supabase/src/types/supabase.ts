@@ -315,25 +315,32 @@ export type Database = {
         Row: {
           clip_id: string
           created_at: string | null
-          folder_id: string | null
+          folder_id: string
           id: string
-          user_id: string | null
+          user_id: string
         }
         Insert: {
           clip_id: string
           created_at?: string | null
-          folder_id?: string | null
+          folder_id: string
           id?: string
-          user_id?: string | null
+          user_id: string
         }
         Update: {
           clip_id?: string
           created_at?: string | null
-          folder_id?: string | null
+          folder_id?: string
           id?: string
-          user_id?: string | null
+          user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "clip_folder_junction_clip_id_fkey"
+            columns: ["clip_id"]
+            isOneToOne: false
+            referencedRelation: "clips"
+            referencedColumns: ["twitch_clip_id"]
+          },
           {
             foreignKeyName: "clip_folder_junction_folder_id_fkey"
             columns: ["folder_id"]
@@ -1248,7 +1255,6 @@ export type Database = {
         Row: {
           channel_id: string
           created_at: string
-          custom_command_id: string | null
           default_command_id: string | null
           enabled: boolean
           id: string
@@ -1256,7 +1262,6 @@ export type Database = {
         Insert: {
           channel_id: string
           created_at?: string
-          custom_command_id?: string | null
           default_command_id?: string | null
           enabled?: boolean
           id?: string
@@ -1264,7 +1269,6 @@ export type Database = {
         Update: {
           channel_id?: string
           created_at?: string
-          custom_command_id?: string | null
           default_command_id?: string | null
           enabled?: boolean
           id?: string
@@ -1278,13 +1282,6 @@ export type Database = {
             referencedColumns: ["twitch_user_id"]
           },
           {
-            foreignKeyName: "commands_custom_command_id_fkey"
-            columns: ["custom_command_id"]
-            isOneToOne: false
-            referencedRelation: "custom_commands"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "commands_default_command_id_fkey"
             columns: ["default_command_id"]
             isOneToOne: false
@@ -1292,33 +1289,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      custom_commands: {
-        Row: {
-          action: string | null
-          command: string
-          context: Json | null
-          created_at: string
-          id: string
-          message: string | null
-        }
-        Insert: {
-          action?: string | null
-          command: string
-          context?: Json | null
-          created_at?: string
-          id?: string
-          message?: string | null
-        }
-        Update: {
-          action?: string | null
-          command?: string
-          context?: Json | null
-          created_at?: string
-          id?: string
-          message?: string | null
-        }
-        Relationships: []
       }
       default_chat_commands: {
         Row: {
@@ -1640,7 +1610,7 @@ export type Database = {
           ended_at: string | null
           game_name: string | null
           id: string
-          message_id: string
+          message_id: string | null
           posted_at: string
           started_at: string
           stream_id: string | null
@@ -1656,7 +1626,7 @@ export type Database = {
           ended_at?: string | null
           game_name?: string | null
           id?: string
-          message_id: string
+          message_id?: string | null
           posted_at?: string
           started_at: string
           stream_id?: string | null
@@ -1672,7 +1642,7 @@ export type Database = {
           ended_at?: string | null
           game_name?: string | null
           id?: string
-          message_id?: string
+          message_id?: string | null
           posted_at?: string
           started_at?: string
           stream_id?: string | null
@@ -2956,17 +2926,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "ingest_sessions_live_session_id_fkey"
-            columns: ["live_session_id"]
-            isOneToOne: false
-            referencedRelation: "live_sessions"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "ingest_sessions_key_id_fkey"
             columns: ["key_id"]
             isOneToOne: false
             referencedRelation: "ingest_stream_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ingest_sessions_live_session_id_fkey"
+            columns: ["live_session_id"]
+            isOneToOne: false
+            referencedRelation: "live_sessions"
             referencedColumns: ["id"]
           },
           {
@@ -3188,59 +3158,6 @@ export type Database = {
           },
         ]
       }
-      irl_geo_track: {
-        Row: {
-          accuracy: number | null
-          altitude: number | null
-          heading: number | null
-          id: string
-          inserted_at: string
-          latitude: number
-          longitude: number
-          recorded_at: string
-          session_id: string
-          speed: number | null
-          stream_id: string | null
-          user_id: string
-        }
-        Insert: {
-          accuracy?: number | null
-          altitude?: number | null
-          heading?: number | null
-          id?: string
-          inserted_at?: string
-          latitude: number
-          longitude: number
-          recorded_at: string
-          session_id: string
-          speed?: number | null
-          stream_id?: string | null
-          user_id: string
-        }
-        Update: {
-          accuracy?: number | null
-          altitude?: number | null
-          heading?: number | null
-          id?: string
-          inserted_at?: string
-          latitude?: number
-          longitude?: number
-          recorded_at?: string
-          session_id?: string
-          speed?: number | null
-          stream_id?: string | null
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "irl_geo_track_stream_id_fkey"
-            columns: ["stream_id"]
-            isOneToOne: false
-            referencedRelation: "vods"
-            referencedColumns: ["stream_id"]
-          },
-        ]
-      }
       live_sessions: {
         Row: {
           created_at: string
@@ -3400,39 +3317,6 @@ export type Database = {
           warning_source_enabled?: boolean
           warning_source_name?: string | null
           warning_source_uuid?: string | null
-        }
-        Relationships: []
-      }
-      obs_beta_feedback: {
-        Row: {
-          created_at: string
-          overall: Json
-          responses: Json
-          status: string
-          submitted_at: string | null
-          tester_info: Json
-          updated_at: string
-          user_id: string
-        }
-        Insert: {
-          created_at?: string
-          overall?: Json
-          responses?: Json
-          status?: string
-          submitted_at?: string | null
-          tester_info?: Json
-          updated_at?: string
-          user_id: string
-        }
-        Update: {
-          created_at?: string
-          overall?: Json
-          responses?: Json
-          status?: string
-          submitted_at?: string | null
-          tester_info?: Json
-          updated_at?: string
-          user_id?: string
         }
         Relationships: []
       }
@@ -4041,7 +3925,7 @@ export type Database = {
           id: string
           installs: number
           is_approved: boolean
-          likes: number
+          source: Json | null
           tags: string[]
           title: string
           user_id: string
@@ -4053,7 +3937,7 @@ export type Database = {
           id?: string
           installs?: number
           is_approved?: boolean
-          likes?: number
+          source?: Json | null
           tags?: string[]
           title: string
           user_id: string
@@ -4065,7 +3949,7 @@ export type Database = {
           id?: string
           installs?: number
           is_approved?: boolean
-          likes?: number
+          source?: Json | null
           tags?: string[]
           title?: string
           user_id?: string
@@ -4139,7 +4023,6 @@ export type Database = {
           id: string
           js: string
           name: string
-          preview_url: string | null
           tags: string[]
           updated_at: string
           user_id: string
@@ -4153,7 +4036,6 @@ export type Database = {
           id?: string
           js?: string
           name: string
-          preview_url?: string | null
           tags?: string[]
           updated_at?: string
           user_id: string
@@ -4167,7 +4049,6 @@ export type Database = {
           id?: string
           js?: string
           name?: string
-          preview_url?: string | null
           tags?: string[]
           updated_at?: string
           user_id?: string
@@ -4230,7 +4111,6 @@ export type Database = {
           name: string
           product_id: string
           sort_order: number
-          stripe_price_id: string | null
         }
         Insert: {
           created_at?: string
@@ -4240,7 +4120,6 @@ export type Database = {
           name: string
           product_id: string
           sort_order?: number
-          stripe_price_id?: string | null
         }
         Update: {
           created_at?: string
@@ -4250,7 +4129,6 @@ export type Database = {
           name?: string
           product_id?: string
           sort_order?: number
-          stripe_price_id?: string | null
         }
         Relationships: [
           {
@@ -4585,78 +4463,6 @@ export type Database = {
           },
         ]
       }
-      system_events: {
-        Row: {
-          broadcaster_id: string | null
-          created_at: string
-          error_message: string | null
-          event_data: Json
-          event_type: string
-          id: string
-          metadata: Json | null
-          provider: string
-          status: string
-          updated_at: string
-        }
-        Insert: {
-          broadcaster_id?: string | null
-          created_at?: string
-          error_message?: string | null
-          event_data?: Json
-          event_type: string
-          id?: string
-          metadata?: Json | null
-          provider: string
-          status?: string
-          updated_at?: string
-        }
-        Update: {
-          broadcaster_id?: string | null
-          created_at?: string
-          error_message?: string | null
-          event_data?: Json
-          event_type?: string
-          id?: string
-          metadata?: Json | null
-          provider?: string
-          status?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      testimonials: {
-        Row: {
-          active: boolean
-          content: string
-          created_at: string
-          href: string
-          id: string
-          profile_img: string
-          user_id: string | null
-          username: string
-        }
-        Insert: {
-          active?: boolean
-          content: string
-          created_at?: string
-          href: string
-          id?: string
-          profile_img: string
-          user_id?: string | null
-          username: string
-        }
-        Update: {
-          active?: boolean
-          content?: string
-          created_at?: string
-          href?: string
-          id?: string
-          profile_img?: string
-          user_id?: string | null
-          username?: string
-        }
-        Relationships: []
-      }
       twitch_app_token: {
         Row: {
           access_token_ciphertext: string | null
@@ -4832,7 +4638,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
-          role?: string
+          role: string
           user_id: string
         }
         Update: {
@@ -4926,7 +4732,6 @@ export type Database = {
           id: string
           plan_id: string
           status: string
-          stripe_customer_id: string | null
           stripe_subscription_id: string | null
           updated_at: string
           user_id: string
@@ -4939,7 +4744,6 @@ export type Database = {
           id?: string
           plan_id: string
           status?: string
-          stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
           updated_at?: string
           user_id: string
@@ -4952,7 +4756,6 @@ export type Database = {
           id?: string
           plan_id?: string
           status?: string
-          stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
           updated_at?: string
           user_id?: string
@@ -4971,28 +4774,25 @@ export type Database = {
         Row: {
           avatar_url: string | null
           created_at: string
-          email: string
+          email: string | null
           id: string
           name: string
-          role: string
           updated_at: string
         }
         Insert: {
           avatar_url?: string | null
           created_at?: string
-          email: string
+          email?: string | null
           id: string
           name: string
-          role?: string
           updated_at?: string
         }
         Update: {
           avatar_url?: string | null
           created_at?: string
-          email?: string
+          email?: string | null
           id?: string
           name?: string
-          role?: string
           updated_at?: string
         }
         Relationships: []
@@ -5037,10 +4837,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      add_clip_to_folder: {
-        Args: { p_clip_id: string; p_folder_id: string }
-        Returns: undefined
-      }
       admin_query_stats: {
         Args: { limit_count?: number }
         Returns: {
@@ -5114,6 +4910,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      close_stale_ingest_sessions: { Args: never; Returns: number }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {
@@ -5323,6 +5120,10 @@ export type Database = {
           wire_id: string
         }[]
       }
+      delete_account_data: {
+        Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
+        Returns: string
+      }
       delete_user_data: {
         Args: {
           p_actor_user_id?: string
@@ -5447,14 +5248,10 @@ export type Database = {
         Args: { entry_id: string }
         Returns: undefined
       }
-      insert_discord_integration: {
-        Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
-      }
       insert_integration: { Args: { p_user_id: string }; Returns: undefined }
       insert_twitch_integration: {
         Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
+        Returns: boolean
       }
       is_strong_admin: { Args: never; Returns: boolean }
       issue_cloud_plugin_token: {
@@ -5521,18 +5318,16 @@ export type Database = {
       }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       purge_backup_events: { Args: never; Returns: undefined }
+      purge_live_retention: { Args: { p_batch?: number }; Returns: Json }
       purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
       purge_old_plugin_sessions: { Args: never; Returns: number }
       purge_platform_event_message_text: { Args: never; Returns: number }
+      purge_retention: { Args: { p_batch?: number }; Returns: Json }
       record_guild_member_join: {
         Args: { p_guild_id: string; p_member_count: number; p_user_id: string }
         Returns: number
       }
       release_platform_event_locks: { Args: never; Returns: number }
-      remove_clip_from_folder: {
-        Args: { p_clip_id: string; p_folder_id: string }
-        Returns: undefined
-      }
       renew_live_session: {
         Args: { p_lifetime_s: number; p_user_id: string; p_wire_id: string }
         Returns: {
@@ -5546,6 +5341,41 @@ export type Database = {
           expires_at: string
           wire_id: string
         }[]
+      }
+      create_ingest_key: {
+        Args: {
+          p_label: string
+          p_output_key: string
+          p_stream_key: string
+          p_user_id: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          is_active: boolean
+          label: string
+          last_used_at: string | null
+          outage_back_ms: number | null
+          outage_degraded_ms: number | null
+          outage_down_ms: number | null
+          stream_key: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ingest_stream_keys"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rename_clip_folder: {
+        Args: {
+          p_folder_id: string
+          p_name: string
+          p_segment: string
+          p_user_id: string
+        }
+        Returns: undefined
       }
       reserve_user_asset: {
         Args: {
@@ -5573,13 +5403,6 @@ export type Database = {
       strip_platform_event_text: {
         Args: { p_keys: string[]; p_payload: Json }
         Returns: Json
-      }
-      sync_all_default_commands: {
-        Args: never
-        Returns: {
-          total_channels: number
-          total_commands_added: number
-        }[]
       }
       sync_default_commands_for_channels: {
         Args: { target_channel_id?: string }
@@ -5617,6 +5440,7 @@ export type Database = {
           rating_count: number
         }[]
       }
+      upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
     }
     Enums: {
@@ -5626,16 +5450,7 @@ export type Database = {
       feedback_priority: "low" | "medium" | "high" | "critical"
       feedback_status: "open" | "in_progress" | "resolved" | "closed"
       provider_type: "twitch" | "discord"
-      roles: "user" | "beta" | "admin"
       theme_type: "dark" | "light" | "system"
-      userlevel:
-        | "everyone"
-        | "follower"
-        | "vip"
-        | "subscriber"
-        | "moderator"
-        | "super_moderator"
-        | "broadcaster"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -5769,17 +5584,7 @@ export const Constants = {
       feedback_priority: ["low", "medium", "high", "critical"],
       feedback_status: ["open", "in_progress", "resolved", "closed"],
       provider_type: ["twitch", "discord"],
-      roles: ["user", "beta", "admin"],
       theme_type: ["dark", "light", "system"],
-      userlevel: [
-        "everyone",
-        "follower",
-        "vip",
-        "subscriber",
-        "moderator",
-        "super_moderator",
-        "broadcaster",
-      ],
     },
   },
 } as const

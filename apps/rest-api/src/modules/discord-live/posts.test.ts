@@ -34,6 +34,9 @@ let latest: Post | null;
 let sends: [string, unknown][];
 let edits: [string, string, unknown][];
 let inserts: Record<string, unknown>[];
+let claimed: Set<string>;
+let messages: [string, string][];
+let released: string[];
 let revived: [string, Record<string, unknown>][];
 let detailUpdates: [string, Record<string, unknown>][];
 let ended: [string, string][];
@@ -64,9 +67,19 @@ mock.module("@repo/supabase/queries/users/user", () => ({
 }));
 mock.module("@repo/supabase/queries/discord/live", () => ({
   getLatestLivePost: async () => latest,
-  insertLivePost: async (_client: unknown, row: Record<string, unknown>) => {
+  // Stands in for the unique (broadcaster_id, stream_id) index.
+  claimLivePost: async (_client: unknown, row: Record<string, unknown>) => {
+    const key = `${row.broadcaster_id}:${row.stream_id}`;
+    if (claimed.has(key)) return null;
+    claimed.add(key);
     inserts.push(row);
-    return { id: "row1", ...row };
+    return { id: "row1" };
+  },
+  setLivePostMessage: async (_client: unknown, id: string, messageId: string) => {
+    messages.push([id, messageId]);
+  },
+  deleteLivePost: async (_client: unknown, id: string) => {
+    released.push(id);
   },
   markLivePostEnded: async (_client: unknown, id: string, endedAt: string) => {
     ended.push([id, endedAt]);
@@ -150,6 +163,9 @@ beforeEach(() => {
   sends = [];
   edits = [];
   inserts = [];
+  claimed = new Set();
+  messages = [];
+  released = [];
   revived = [];
   detailUpdates = [];
   ended = [];
@@ -202,18 +218,18 @@ describe("formatStreamDuration", () => {
 });
 
 describe("postGoLive", () => {
-  it("posts and stores the message", async () => {
+  it("claims the stream, posts and stores the message", async () => {
     expect(await mod.postGoLive(stream)).toBe("posted");
 
     expect(sends).toHaveLength(1);
     expect(sends[0]?.[0]).toBe("c1");
+    expect(messages).toEqual([["row1", "m1"]]);
     expect(inserts).toEqual([
       {
         broadcaster_id: "b1",
         user_id: "u1",
         stream_id: "s1",
         channel_id: "c1",
-        message_id: "m1",
         title: "Title",
         game_name: "Game",
         user_login: "streamer",
@@ -274,10 +290,18 @@ describe("postGoLive", () => {
     expect(reported).toHaveLength(0);
   });
 
-  it("reports and resolves when Discord fails", async () => {
+  it("posts once when two stream.online deliveries for one stream race", async () => {
+    const results = await Promise.all([mod.postGoLive(stream), mod.postGoLive(stream)]);
+    expect(results.sort()).toEqual(["posted", "skipped"]);
+    expect(sends).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+  });
+
+  it("reports, releases the claim and resolves when Discord fails", async () => {
     sendError = new RateLimited("429");
     expect(await mod.postGoLive(stream)).toBe("skipped");
-    expect(inserts).toHaveLength(0);
+    expect(messages).toHaveLength(0);
+    expect(released).toEqual(["row1"]);
     expect(reported).toEqual(["eventsub.stream-online.discord-live"]);
   });
 });

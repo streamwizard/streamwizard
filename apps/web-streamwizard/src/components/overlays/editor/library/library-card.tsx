@@ -11,7 +11,7 @@ export interface LibraryEntry {
   description: string;
   tags: string[];
   installs: number;
-  overlay_widgets: {
+  source: {
     html: string;
     js: string;
     extra_css: string;
@@ -29,11 +29,11 @@ export function LibraryCard({
   isInstalling: boolean;
 }) {
   const srcdoc = buildWidgetSrcdoc(
-    entry.overlay_widgets.html,
-    entry.overlay_widgets.js,
-    entry.overlay_widgets.extra_css,
-    entry.overlay_widgets.fields,
-    mergeFieldValues(entry.overlay_widgets.fields, {})
+    entry.source.html,
+    entry.source.js,
+    entry.source.extra_css,
+    entry.source.fields,
+    mergeFieldValues(entry.source.fields, {})
   );
 
   return (

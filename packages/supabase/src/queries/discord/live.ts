@@ -2,34 +2,83 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { getTwitchUsernames } from "../users/user";
 
-// Go-live posts in the StreamWizard Discord (SW-336). rest-api writes one
-// row per message it posts; the newest row per broadcaster is what the
+// Go-live posts in the StreamWizard Discord (SW-336). rest-api claims one
+// row per stream before it posts (unique on broadcaster_id + stream_id, so a
+// second stream.online for the same stream finds the claim and stops), then
+// fills in message_id. The newest posted row per broadcaster is what the
 // cooldown and the stream.offline edit key on. web-admin reads for the
 // dashboard. Service-role only.
 
 type DBClient = SupabaseClient<Database>;
 export type DiscordLivePost = Database["public"]["Tables"]["discord_live_posts"]["Row"];
 export type DiscordLivePostInsert = Database["public"]["Tables"]["discord_live_posts"]["Insert"];
+/** A row whose message is in Discord (claims still waiting on Discord have no message_id). */
+export type PostedLivePost = DiscordLivePost & { message_id: string };
 
-/** Newest post for a broadcaster, ended or not. */
-export async function getLatestLivePost(client: DBClient, broadcasterId: string): Promise<DiscordLivePost | null> {
+/** Newest posted message for a broadcaster, ended or not. */
+export async function getLatestLivePost(client: DBClient, broadcasterId: string): Promise<PostedLivePost | null> {
   const { data, error } = await client
     .from("discord_live_posts")
     .select("*")
     .eq("broadcaster_id", broadcasterId)
+    .not("message_id", "is", null)
     .order("posted_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
   if (error) throw error;
-  return data;
+  // The filter above guarantees message_id.
+  return data as PostedLivePost | null;
 }
 
-export async function insertLivePost(client: DBClient, row: DiscordLivePostInsert): Promise<DiscordLivePost> {
-  const { data, error } = await client.from("discord_live_posts").insert(row).select("*").single();
+/** A claim this old without a message was left by a crash; the next delivery may take it over. */
+export const STALE_CLAIM_MS = 2 * 60_000;
+
+/**
+ * Claims the post for a stream before anything goes to Discord. Null when
+ * another delivery holds a live claim for this stream: that one posts, this
+ * one stops.
+ */
+export async function claimLivePost(
+  client: DBClient,
+  row: Omit<DiscordLivePostInsert, "message_id"> & { stream_id: string },
+  now: Date = new Date(),
+): Promise<{ id: string } | null> {
+  const { data, error } = await client
+    .from("discord_live_posts")
+    .upsert(row, { onConflict: "broadcaster_id,stream_id", ignoreDuplicates: true })
+    .select("id")
+    .maybeSingle();
 
   if (error) throw error;
-  return data;
+  if (data) return data;
+
+  // One conditional update: of two deliveries taking over, only one matches.
+  const { data: taken, error: takeError } = await client
+    .from("discord_live_posts")
+    .update({ posted_at: now.toISOString() })
+    .eq("broadcaster_id", row.broadcaster_id)
+    .eq("stream_id", row.stream_id)
+    .is("message_id", null)
+    .lt("posted_at", new Date(now.getTime() - STALE_CLAIM_MS).toISOString())
+    .select("id")
+    .maybeSingle();
+
+  if (takeError) throw takeError;
+  return taken;
+}
+
+export async function setLivePostMessage(client: DBClient, id: string, messageId: string): Promise<void> {
+  const { error } = await client.from("discord_live_posts").update({ message_id: messageId }).eq("id", id);
+
+  if (error) throw error;
+}
+
+/** Drops a claim whose Discord post failed, so a retry can claim the stream again. */
+export async function deleteLivePost(client: DBClient, id: string): Promise<void> {
+  const { error } = await client.from("discord_live_posts").delete().eq("id", id);
+
+  if (error) throw error;
 }
 
 export async function markLivePostEnded(client: DBClient, id: string, endedAt: string): Promise<void> {
@@ -105,7 +154,12 @@ export async function listDiscordLiveOptIns(client: DBClient): Promise<DiscordLi
     client.from("users").select("id, name, avatar_url").in("id", ids),
     getTwitchUsernames(client, ids),
     client.from("user_preferences").select("user_id, discord_live_notifications, discord_live_role").in("user_id", ids),
-    client.from("discord_live_posts").select("user_id, posted_at").in("user_id", ids).order("posted_at", { ascending: false }),
+    client
+      .from("discord_live_posts")
+      .select("user_id, posted_at")
+      .in("user_id", ids)
+      .not("message_id", "is", null)
+      .order("posted_at", { ascending: false }),
   ]);
   if (usersError) throw usersError;
   if (prefsError) throw prefsError;

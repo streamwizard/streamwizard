@@ -3,10 +3,11 @@ import type { getEnabledCommandsByChannel } from "@repo/supabase/queries/twitch/
 
 type ChannelCommandRows = Awaited<ReturnType<typeof getEnabledCommandsByChannel>>;
 type CommandRow = ChannelCommandRows[number];
-type CommandData = NonNullable<CommandRow["custom_commands"] | CommandRow["default_chat_commands"]>;
+type CommandData = NonNullable<CommandRow["default_chat_commands"]>;
 
 export interface MatchedCommand {
-  source: "custom" | "default";
+  /** Metrics label; only default commands exist. */
+  source: "default";
   data: CommandData;
 }
 
@@ -19,17 +20,13 @@ export interface MatchedCommand {
 const COMMANDS_TTL_MS = 60 * 1000;
 
 /**
- * Enabled commands by trigger. The first row with a trigger wins, and within a
- * row the custom command beats the default one, the same order the handler
- * used to match in.
+ * Enabled commands by trigger. The first row with a trigger wins.
  */
 export function indexCommands(rows: ChannelCommandRows): ReadonlyMap<string, MatchedCommand> {
   const byTrigger = new Map<string, MatchedCommand>();
   for (const row of rows) {
-    const custom = row.custom_commands;
-    if (custom && !byTrigger.has(custom.command)) byTrigger.set(custom.command, { source: "custom", data: custom });
-    const fallback = row.default_chat_commands;
-    if (fallback && !byTrigger.has(fallback.command)) byTrigger.set(fallback.command, { source: "default", data: fallback });
+    const command = row.default_chat_commands;
+    if (command && !byTrigger.has(command.command)) byTrigger.set(command.command, { source: "default", data: command });
   }
   return byTrigger;
 }
