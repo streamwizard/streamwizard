@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(27);
+SELECT plan(28);
 
 -- Grants -----------------------------------------------------------------------
 SELECT ok(NOT has_function_privilege('anon', 'public.purge_retention(integer)', 'EXECUTE'), 'anon cannot purge');
@@ -68,16 +68,18 @@ INSERT INTO public.ingest_sessions (id, user_id, key_id, protocol, remote_ip, no
   ('54100000-0000-4000-8000-0000000000a1', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', '192.0.2.1', '54100000-0000-4000-8000-000000000003', now() - interval '41 days', now() - interval '31 days'),
   ('54100000-0000-4000-8000-0000000000a2', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', '192.0.2.2', '54100000-0000-4000-8000-000000000003', now() - interval '30 days', now() - interval '29 days'),
   -- stale sessions
-  ('54100000-0000-4000-8000-0000000000b1', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, NULL, now() - interval '1 hour', NULL),
-  ('54100000-0000-4000-8000-0000000000b2', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, '54100000-0000-4000-8000-000000000003', now() - interval '1 hour', NULL),
-  ('54100000-0000-4000-8000-0000000000b3', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, '54100000-0000-4000-8000-000000000003', now() - interval '1 hour', NULL),
+  ('54100000-0000-4000-8000-0000000000b1', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, NULL, now() - interval '2 hours', NULL),
+  ('54100000-0000-4000-8000-0000000000b2', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, '54100000-0000-4000-8000-000000000003', now() - interval '2 hours', NULL),
+  ('54100000-0000-4000-8000-0000000000b3', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, '54100000-0000-4000-8000-000000000003', now() - interval '2 hours', NULL),
   ('54100000-0000-4000-8000-0000000000b4', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, '54100000-0000-4000-8000-000000000003', now() - interval '5 minutes', NULL),
   ('54100000-0000-4000-8000-0000000000b5', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, NULL, now() - interval '5 minutes', NULL),
-  ('54100000-0000-4000-8000-0000000000b6', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, '54100000-0000-4000-8000-000000000003', now() - interval '1 hour', NULL);
+  ('54100000-0000-4000-8000-0000000000b6', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, '54100000-0000-4000-8000-000000000003', now() - interval '2 hours', NULL),
+  ('54100000-0000-4000-8000-0000000000b7', '54100000-0000-4000-8000-000000000001', '54100000-0000-4000-8000-000000000002', 'srt', NULL, '54100000-0000-4000-8000-000000000003', now() - interval '2 hours', NULL);
 INSERT INTO public.ingest_session_stats (session_id, user_id, protocol, recorded_at) VALUES
   ('54100000-0000-4000-8000-0000000000b2', '54100000-0000-4000-8000-000000000001', 'srt', now() - interval '2 minutes'),
-  ('54100000-0000-4000-8000-0000000000b3', '54100000-0000-4000-8000-000000000001', 'srt', now() - interval '50 minutes'),
-  ('54100000-0000-4000-8000-0000000000b3', '54100000-0000-4000-8000-000000000001', 'srt', now() - interval '30 minutes');
+  ('54100000-0000-4000-8000-0000000000b3', '54100000-0000-4000-8000-000000000001', 'srt', now() - interval '100 minutes'),
+  ('54100000-0000-4000-8000-0000000000b3', '54100000-0000-4000-8000-000000000001', 'srt', now() - interval '70 minutes'),
+  ('54100000-0000-4000-8000-0000000000b7', '54100000-0000-4000-8000-000000000001', 'srt', now() - interval '45 minutes');
 
 -- Batch limit --------------------------------------------------------------------
 SELECT is((public.purge_retention(1) ->> 'system_events')::int, 1, 'one run deletes at most p_batch rows per table');
@@ -102,19 +104,20 @@ SELECT is((SELECT host(remote_ip) FROM public.ingest_sessions WHERE id = '541000
 SELECT ok(EXISTS (SELECT 1 FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000a1'), 'the ingest session row itself stays');
 
 -- Stale ingest sessions -------------------------------------------------------------
-SELECT is(public.close_stale_ingest_sessions() >= 3, true, 'closes the stale sessions');
+SELECT is(public.close_stale_ingest_sessions(), 3, 'closes the three stale sessions');
 SELECT is((SELECT ended_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b1'),
           (SELECT started_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b1'),
           'node deleted, no stats: closed at its start');
 SELECT is((SELECT ended_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b2'), NULL, 'stats 2 minutes ago: still live');
 SELECT is((SELECT ended_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b3'),
           (SELECT max(recorded_at) FROM public.ingest_session_stats WHERE session_id = '54100000-0000-4000-8000-0000000000b3'),
-          'stats stopped 30 minutes ago: closed at the last stats row');
+          'stats stopped 70 minutes ago: closed at the last stats row');
 SELECT is((SELECT ended_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b4'), NULL, 'started 5 minutes ago without stats yet: still open');
 SELECT is((SELECT ended_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b5'), NULL, 'node gone but started 5 minutes ago: still open');
 SELECT is((SELECT ended_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b6'),
           (SELECT started_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b6'),
-          'node alive but never sent stats in an hour: closed at its start');
+          'node alive but never sent stats in two hours: closed at its start');
+SELECT is((SELECT ended_at FROM public.ingest_sessions WHERE id = '54100000-0000-4000-8000-0000000000b7'), NULL, 'no stats for 45 minutes (an outage): still open');
 SELECT is(public.close_stale_ingest_sessions(), 0, 'a second run closes nothing');
 
 SELECT * FROM finish();
