@@ -19,7 +19,7 @@ export function routeBotBroadcast(msg: BotBroadcast, source?: string): { deliver
   const delivered = deliverBotBroadcast(msg, source);
   // shortcut: the drop metric counts "no room on the receiving replica", even when another replica has one; fine while replicas share load evenly.
   if (!delivered) trackWsMessageDrop("bot", "room_not_found");
-  publishToCluster({ kind: "broadcast", msg, source });
+  void publishToCluster({ kind: "broadcast", msg, source });
   return { delivered };
 }
 

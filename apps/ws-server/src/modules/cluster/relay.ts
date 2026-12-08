@@ -1,5 +1,8 @@
+import { z } from "zod";
 import { reportError } from "@repo/sentry";
-import type { BotBroadcast } from "@repo/schemas/ws-server";
+import { trackWsMessageDrop } from "@repo/metrics";
+import { botBroadcastMessageSchema, revokeRequestSchema, type BotBroadcast } from "@repo/schemas/ws-server";
+import { warnOnce } from "@/lib/warn-once";
 import type { RevokeScope } from "@/modules/revoke/revoke";
 
 /**
@@ -16,56 +19,86 @@ import type { RevokeScope } from "@/modules/revoke/revoke";
 /** One shared channel. Redis pub/sub echoes to the publisher too. */
 export interface Bus {
   publish(data: string): Promise<unknown>;
-  subscribe(onMessage: (data: string) => void): void;
+  /** `onResubscribed` runs when the subscription is back after an outage (not on the first connect). */
+  subscribe(onMessage: (data: string) => void, onResubscribed?: () => void): void;
 }
 
-export type ClusterEvent =
-  | { kind: "broadcast"; msg: BotBroadcast; source?: string }
-  | { kind: "revoke"; userId: string; scope: RevokeScope }
-  | { kind: "revoke-node"; nodeId: string };
+const eventSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("broadcast"), msg: botBroadcastMessageSchema, source: z.string().max(200).optional() }),
+  revokeRequestSchema.extend({ kind: z.literal("revoke") }),
+  z.object({ kind: z.literal("revoke-node"), nodeId: z.uuid() }),
+  z.object({ kind: z.literal("ingest-session-end"), sessionId: z.uuid() }),
+]);
+const envelopeSchema = z.object({ origin: z.string() });
+
+export type ClusterEvent = z.infer<typeof eventSchema>;
 
 export interface ClusterHandlers {
   broadcast(msg: BotBroadcast, source?: string): void;
   revoke(userId: string, scope: RevokeScope): Promise<unknown>;
   revokeNode(nodeId: string): void;
+  endIngestSession(sessionId: string): void;
+  /** Revokes published while this replica wasn't subscribed are gone: re-check its credentials. */
+  resync(): void;
 }
 
 export interface Relay {
-  publish(event: ClusterEvent): void;
+  /** Resolves false when the bus refused it (the other replicas didn't get it). */
+  publish(event: ClusterEvent): Promise<boolean>;
+}
+
+function drop(): void {
+  trackWsMessageDrop("bot", "malformed_cluster_event");
+  warnOnce("cluster:malformed", "[cluster] dropped a malformed bus message");
 }
 
 export function createRelay(bus: Bus, handlers: ClusterHandlers, origin: string = crypto.randomUUID()): Relay {
   let publishFailing = false;
 
-  bus.subscribe((data) => {
-    let event: ClusterEvent & { origin?: string };
+  const onMessage = (data: string) => {
+    let raw: unknown;
     try {
-      event = JSON.parse(data);
-    } catch (error) {
-      reportError(error, "ws-server.cluster-parse");
-      return;
+      raw = JSON.parse(data);
+    } catch {
+      return drop();
     }
-    if (event.origin === origin) return;
+    const from = envelopeSchema.safeParse(raw);
+    if (from.success && from.data.origin === origin) return;
+    const parsed = eventSchema.safeParse(raw);
+    if (!from.success || !parsed.success) return drop();
+
+    const event = parsed.data;
     try {
       if (event.kind === "broadcast") handlers.broadcast(event.msg, event.source);
       else if (event.kind === "revoke") {
         handlers.revoke(event.userId, event.scope).catch((error) => reportError(error, "ws-server.cluster-revoke"));
       } else if (event.kind === "revoke-node") handlers.revokeNode(event.nodeId);
+      else handlers.endIngestSession(event.sessionId);
     } catch (error) {
       reportError(error, "ws-server.cluster-deliver");
+    }
+  };
+
+  bus.subscribe(onMessage, () => {
+    try {
+      handlers.resync();
+    } catch (error) {
+      reportError(error, "ws-server.cluster-resync");
     }
   });
 
   return {
     publish(event) {
-      bus.publish(JSON.stringify({ ...event, origin })).then(
+      return bus.publish(JSON.stringify({ ...event, origin })).then(
         () => {
           publishFailing = false;
+          return true;
         },
         (error) => {
           // Once per outage, not once per message.
           if (!publishFailing) reportError(error, "ws-server.cluster-publish");
           publishFailing = true;
+          return false;
         },
       );
     },
@@ -78,7 +111,7 @@ export function startCluster(bus: Bus, handlers: ClusterHandlers): void {
   relay = createRelay(bus, handlers);
 }
 
-/** Tell the other replicas. A no-op without REDIS_URL. */
-export function publishToCluster(event: ClusterEvent): void {
-  relay?.publish(event);
+/** Tell the other replicas. Resolves true without REDIS_URL (nobody to tell), false when the bus failed. */
+export function publishToCluster(event: ClusterEvent): Promise<boolean> {
+  return relay ? relay.publish(event) : Promise.resolve(true);
 }

@@ -91,6 +91,23 @@ export async function revokeUser(userId: string, scope: RevokeScope): Promise<nu
   return closed;
 }
 
+/**
+ * Closes every dashboard-session socket here; they reconnect and re-auth.
+ * For after a cluster bus outage, when revokes may have been missed.
+ */
+export function closeSessionSockets(): number {
+  let closed = 0;
+  for (const set of [...socketsByUser.values()]) {
+    for (const ws of [...set]) {
+      if (ws.data.credential?.kind === "session") {
+        close(ws);
+        closed++;
+      }
+    }
+  }
+  return closed;
+}
+
 /** Backstop: re-check every scene-token socket on the server. */
 export async function sweepSceneCredentials(): Promise<number> {
   try {

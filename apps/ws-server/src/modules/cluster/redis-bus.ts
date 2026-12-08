@@ -11,9 +11,17 @@ const RETRY_MS = 2_000;
  * once per outage. No offline queue: a command during an outage fails at once
  * instead of piling up and landing late.
  */
-function keepConnected(url: string, role: string, ready: (c: RedisClient) => Promise<unknown>): () => RedisClient | null {
+function keepConnected(
+  url: string,
+  role: string,
+  ready: (c: RedisClient) => Promise<unknown>,
+  onBack?: () => void,
+): () => RedisClient | null {
   let current: RedisClient | null = null;
   let healthy = true;
+  let everReady = false;
+  /** A ready connection was lost since the last one (the first connect is not a reconnect). */
+  let lost = false;
 
   const connect = () => {
     const client = new RedisClient(url, { autoReconnect: false, enableOfflineQueue: false });
@@ -22,6 +30,7 @@ function keepConnected(url: string, role: string, ready: (c: RedisClient) => Pro
       if (failed) return;
       failed = true;
       if (current === client) current = null;
+      if (everReady) lost = true;
       if (healthy) reportError(error, `ws-server.cluster-${role}`);
       healthy = false;
       try {
@@ -38,6 +47,11 @@ function keepConnected(url: string, role: string, ready: (c: RedisClient) => Pro
         current = client;
         if (!healthy) console.log(`[cluster] redis ${role} back`);
         healthy = true;
+        everReady = true;
+        if (lost) {
+          lost = false;
+          onBack?.();
+        }
       }, retry);
   };
   connect();
@@ -57,8 +71,8 @@ export function redisBus(url: string): Bus {
       const client = pub();
       return client ? client.publish(CHANNEL, data) : Promise.reject(new Error("redis publisher not connected"));
     },
-    subscribe(onMessage) {
-      keepConnected(url, "subscribe", (c) => c.subscribe(CHANNEL, (message) => onMessage(message)));
+    subscribe(onMessage, onResubscribed) {
+      keepConnected(url, "subscribe", (c) => c.subscribe(CHANNEL, (message) => onMessage(message)), onResubscribed);
     },
   };
 }

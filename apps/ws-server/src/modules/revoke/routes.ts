@@ -27,10 +27,15 @@ export async function handleInternalRevoke(req: Request): Promise<Response> {
   const body = await parseJsonBody(req, revokeRequestSchema);
   if (!body) return badRequest();
 
-  publishToCluster({ kind: "revoke", ...body });
-  // `closed` counts this replica's sockets only; the others close theirs from the cluster event.
-  const closed = await revokeUser(body.userId, body.scope);
+  // `closed` counts this replica's sockets only; the others close theirs from
+  // the cluster event. If that event didn't go out, answer 503 so the caller
+  // retries: a lost revoke would leave sockets open on the other replicas.
+  const [published, closed] = await Promise.all([
+    publishToCluster({ kind: "revoke", ...body }),
+    revokeUser(body.userId, body.scope),
+  ]);
   if (closed > 0) console.log(`[revoke] user=${body.userId} scope=${body.scope} closed=${closed}`);
+  if (!published) return Response.json({ ok: false, closed, error: "cluster unavailable" }, { status: 503 });
   return Response.json({ ok: true, closed });
 }
 
@@ -50,10 +55,11 @@ export async function handleRevokeIngestNode(req: Request, nodeId: string): Prom
   const id = z.uuid().safeParse(nodeId);
   if (!id.success) return badRequest();
 
-  publishToCluster({ kind: "revoke-node", nodeId: id.data });
-  // Local count only, like /internal/revoke.
+  // Local count only, and 503 when the other replicas weren't told, like /internal/revoke.
+  const published = publishToCluster({ kind: "revoke-node", nodeId: id.data });
   const closed = closeIngestNode(id.data);
   if (closed > 0) console.log(`[revoke] ingest node=${id.data} closed=${closed}`);
+  if (!(await published)) return Response.json({ ok: false, closed, error: "cluster unavailable" }, { status: 503 });
   return Response.json({ ok: true, closed });
 }
 

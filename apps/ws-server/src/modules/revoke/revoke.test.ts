@@ -27,7 +27,7 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
   },
 }));
 
-const { revokeUser, sweepSceneCredentials, trackCredentialSocket, untrackCredentialSocket, REVOKED_CLOSE_CODE } =
+const { closeSessionSockets, revokeUser, sweepSceneCredentials, trackCredentialSocket, untrackCredentialSocket, REVOKED_CLOSE_CODE } =
   await import("./revoke");
 
 type FakeSocket = ServerWebSocket<ConnectionData> & { closedWith: number | null };
@@ -86,6 +86,16 @@ describe("ws credential revocation", () => {
 
     expect(await revokeUser(USER, "all")).toBe(1);
     expect(overlay.closedWith).toBe(REVOKED_CLOSE_CODE);
+  });
+
+  test("after a cluster bus outage, every dashboard-session socket is closed, overlays stay", () => {
+    const overlay = open(socket("scene", "key"));
+    const mine = open(socket("session", "jwt-1"));
+    const theirs = open(socket("session", "jwt-2", "user-2"));
+    expect(closeSessionSockets()).toBe(2);
+    expect(mine.closedWith).toBe(REVOKED_CLOSE_CODE);
+    expect(theirs.closedWith).toBe(REVOKED_CLOSE_CODE);
+    expect(overlay.closedWith).toBeNull();
   });
 
   test("the sweep re-checks every user's overlay sockets in one query and leaves others alone", async () => {

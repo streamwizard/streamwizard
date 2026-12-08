@@ -11,7 +11,8 @@ import { startRevokeSweep } from "@/modules/revoke/jobs";
 import { startCluster } from "@/modules/cluster/relay";
 import { redisBus } from "@/modules/cluster/redis-bus";
 import { deliverBotBroadcast } from "@/modules/broadcast/route-broadcast";
-import { revokeUser } from "@/modules/revoke/revoke";
+import { closeSessionSockets, revokeUser, sweepSceneCredentials } from "@/modules/revoke/revoke";
+import { ingestSessions } from "@/modules/ingest/sessions";
 import { closeIngestNode } from "@/modules/revoke/routes";
 import type { ConnectionData } from "@/types/connections";
 
@@ -24,7 +25,19 @@ startMonitorSnapshots();
 startRevokeSweep();
 // Several replicas share bot messages and revokes over Redis; unset = one process.
 if (env.REDIS_URL) {
-  startCluster(redisBus(env.REDIS_URL), { broadcast: deliverBotBroadcast, revoke: revokeUser, revokeNode: closeIngestNode });
+  startCluster(redisBus(env.REDIS_URL), {
+    broadcast: deliverBotBroadcast,
+    revoke: revokeUser,
+    revokeNode: closeIngestNode,
+    endIngestSession: (sessionId) => ingestSessions.end(sessionId),
+    // Revokes sent while this replica was unsubscribed are lost: re-check scene
+    // tokens now and make dashboard sessions re-auth.
+    resync: () => {
+      void sweepSceneCredentials();
+      const closed = closeSessionSockets();
+      console.log(`[cluster] resubscribed: swept scene tokens, closed ${closed} session socket(s)`);
+    },
+  });
   console.log("[cluster] replicas linked over redis");
 }
 
