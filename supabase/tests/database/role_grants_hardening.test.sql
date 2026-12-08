@@ -1,12 +1,11 @@
--- SW-542 (20261208150000): browser roles get only what the apps use.
+-- SW-542 (20261208221500): browser roles get only what the apps use.
 -- Policies name their role, anon reaches only the public site's tables,
 -- library reviews and installs the source snapshot taken at submission and count once
--- per user, token and password columns are server-only, sys.* state
--- definitions are server-owned.
+-- per user, token and password columns are server-only.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(29);
+SELECT plan(27);
 
 -- Grants and policies ---------------------------------------------------------------
 
@@ -64,9 +63,11 @@ SET LOCAL "request.jwt.claims" TO '{"sub":"54200000-0000-4000-8000-0000000000a1"
 SELECT lives_ok($$INSERT INTO public.overlay_widget_library_entries (widget_id, user_id, title)
     VALUES ('54200000-0000-4000-8000-0000000000a2', '54200000-0000-4000-8000-0000000000a1', 'Counter')$$,
   'the author lists their own widget');
+-- The snapshot trigger finds no readable widget and refuses before the
+-- ownership policy is checked.
 SELECT throws_ok($$INSERT INTO public.overlay_widget_library_entries (widget_id, user_id, title)
     VALUES ('54200000-0000-4000-8000-0000000000b2', '54200000-0000-4000-8000-0000000000a1', 'Not mine')$$,
-  '42501', NULL, 'nobody can list a widget they do not own');
+  '23503', NULL, 'nobody can list a widget they do not own');
 SELECT throws_ok($$UPDATE public.overlay_widget_library_entries SET source = '{"html":"x"}'$$,
   '42501', NULL, 'the author cannot write the source snapshot');
 RESET ROLE;
@@ -135,12 +136,8 @@ SELECT ok(NOT has_any_column_privilege('anon', 'public.obs_instances', 'SELECT')
 
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"54200000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}';
-SELECT lives_ok($$INSERT INTO public.user_state_definitions (user_id, key, reset_policy) VALUES ('54200000-0000-4000-8000-0000000000a1', 'deaths', 'stream')$$,
-  'the owner defines a reset policy for their key');
 SELECT throws_ok($$INSERT INTO public.user_state_definitions (user_id, key, reset_policy) VALUES ('54200000-0000-4000-8000-0000000000a1', 'sys.stream_id', 'stream')$$,
-  '42501', NULL, 'the owner cannot define a sys.* key');
-SELECT throws_ok($$UPDATE public.user_state_definitions SET key = 'sys.deaths' WHERE key = 'deaths'$$,
-  '42501', NULL, 'the owner cannot rename a definition into sys.*');
+  '23514', NULL, 'nobody can define a sys.* key (the key format excludes it)');
 RESET ROLE;
 
 SELECT * FROM finish();

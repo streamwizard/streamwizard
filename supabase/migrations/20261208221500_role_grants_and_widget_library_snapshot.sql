@@ -13,7 +13,8 @@
 -- 4. Browser roles no longer read or write encrypted token and password
 --    columns. The Twitch OAuth callback writes tokens with the service role.
 -- 5. Fixed search_path on the remaining functions without one.
--- 6. user_state_definitions gets the same sys.* guard as user_states.
+--    (user_state_definitions needs no sys.* guard: its key CHECK already
+--    rejects the sys. prefix.)
 
 -- 1. Policies and grants --------------------------------------------------------
 
@@ -208,10 +209,3 @@ ALTER FUNCTION public.record_guild_member_join(text, text, integer) SET search_p
 ALTER FUNCTION public.increment_daily_activity(text, text, date, integer, integer, integer, integer) SET search_path = '';
 ALTER FUNCTION public.overlay_scenes_set_updated_at() SET search_path = '';
 ALTER FUNCTION public.strip_platform_event_text(jsonb, text[]) SET search_path = '';
-
--- 6. user_state_definitions ------------------------------------------------------
-
--- Same rule as user_states: sys.* keys are written by the server only.
-ALTER POLICY "Users write own state definitions" ON public.user_state_definitions
-  USING ((SELECT auth.uid()) = user_id AND key !~ '^sys\.')
-  WITH CHECK ((SELECT auth.uid()) = user_id AND key !~ '^sys\.');

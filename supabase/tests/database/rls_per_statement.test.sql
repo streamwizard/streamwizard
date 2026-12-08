@@ -64,8 +64,8 @@ RESET ROLE;
 SET LOCAL ROLE anon;
 SET LOCAL "request.jwt.claims" TO '{"role":"anon"}';
 
-SELECT is_empty($$SELECT 1 FROM public.stream_events WHERE stream_id LIKE 'sw540-%'$$, 'anon reads no stream events');
-SELECT is_empty($$SELECT 1 FROM public.user_subscriptions WHERE user_id::text LIKE '54000000-%'$$, 'anon reads no subscriptions');
+SELECT throws_ok($$SELECT 1 FROM public.stream_events WHERE stream_id LIKE 'sw540-%'$$, '42501', NULL, 'anon reads no stream events');
+SELECT throws_ok($$SELECT 1 FROM public.user_subscriptions WHERE user_id::text LIKE '54000000-%'$$, '42501', NULL, 'anon reads no subscriptions');
 
 -- Admin without TOTP (aal1) is a normal user -------------------------------------------
 RESET ROLE;
