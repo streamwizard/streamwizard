@@ -1,34 +1,42 @@
 import { describe, expect, test } from "bun:test";
 import { getLiveBroadcasters } from "./live-status";
 
-/** Fake PostgREST: `total` live rows, served by .range like the real row cap. */
-function fakeClient(total: number) {
-  const ranges: [number, number][] = [];
-  const all = Array.from({ length: total }, (_, i) => ({ broadcaster_id: `b${i}`, stream_id: `s${i}` }));
-  const query = {
-    select: () => query,
-    eq: () => query,
-    not: () => query,
-    order: () => query,
-    range: async (from: number, to: number) => {
-      ranges.push([from, to]);
-      return { data: all.slice(from, to + 1), error: null };
-    },
+/**
+ * Fake PostgREST: `total` live rows sorted by broadcaster_id, honouring .gt
+ * and .limit, with a server row cap (`maxRows`) like PostgREST's max_rows.
+ */
+function fakeClient(total: number, maxRows = Infinity) {
+  const all = Array.from({ length: total }, (_, i) => ({ broadcaster_id: `b${String(i).padStart(3, "0")}`, stream_id: `s${i}` }));
+  const requests: (string | null)[] = [];
+  const from = () => {
+    let after: string | null = null;
+    const query = {
+      select: () => query,
+      eq: () => query,
+      not: () => query,
+      gt: (_col: string, value: string) => ((after = value), query),
+      order: () => query,
+      limit: async (n: number) => {
+        requests.push(after);
+        const rest = all.filter((r) => after === null || r.broadcaster_id > after);
+        return { data: rest.slice(0, Math.min(n, maxRows)), error: null };
+      },
+    };
+    return query;
   };
-  return { client: { from: () => query } as never, ranges };
+  return { client: { from } as never, requests };
 }
 
 describe("getLiveBroadcasters", () => {
-  test("pages past the row cap until a short page", async () => {
-    const { client, ranges } = fakeClient(5);
+  test("pages by broadcaster_id until an empty page", async () => {
+    const { client, requests } = fakeClient(5);
     const rows = await getLiveBroadcasters(client, 2);
-    expect(rows.map((r) => r.broadcaster_id)).toEqual(["b0", "b1", "b2", "b3", "b4"]);
-    expect(ranges).toEqual([[0, 1], [2, 3], [4, 5]]);
+    expect(rows.map((r) => r.broadcaster_id)).toEqual(["b000", "b001", "b002", "b003", "b004"]);
+    expect(requests).toEqual([null, "b001", "b003", "b004"]);
   });
 
-  test("an exact multiple ends on an empty page", async () => {
-    const { client, ranges } = fakeClient(4);
-    expect(await getLiveBroadcasters(client, 2)).toHaveLength(4);
-    expect(ranges).toHaveLength(3);
+  test("a server row cap below the page size doesn't truncate", async () => {
+    const { client } = fakeClient(7, 3);
+    expect(await getLiveBroadcasters(client, 1000)).toHaveLength(7);
   });
 });
