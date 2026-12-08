@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { createHash, randomBytes } from "crypto";
 import { Hono } from "hono";
+import type { LiveIngestNodeRow } from "@repo/supabase/queries/ingest/regions";
 
 // POST /api/obs-plugin/sessions, /renew and /end, and the ingest node's
 // GET /api/ingest-nodes/plugin-sessions/:session_id, against in-memory
@@ -56,6 +57,7 @@ type Session = {
   expires_at: string;
   ended_at: string | null;
   revoked_at: string | null;
+  node_id: string | null;
 };
 type OutputKey = { id: string; label: string; user_id: string; output_key: string; is_active: boolean };
 
@@ -76,6 +78,11 @@ let createLifetimes: number[];
 let renewError: string | null;
 /** Runs inside the stand-in for create_plugin_session, before its checks. */
 let beforeInsert: (() => void) | null;
+/** ingest_nodes rows with their region, as listLiveIngestNodes reads them. Empty: the env fallback. */
+let nodeRows: LiveIngestNodeRow[];
+/** The account's open phone sessions' nodes, newest first (listOpenLiveSessionNodeIds). */
+let phoneNodeIds: Map<string, string[]>;
+let phoneNodeReadFails: boolean;
 /** reportError calls. */
 let reports: { context: string; message: string; extra: Record<string, unknown> | undefined }[] = [];
 
@@ -139,6 +146,16 @@ const realLive = await import("@repo/supabase/queries/ingest/live-sessions");
 mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
   ...realLive,
   getLiveSessionByWireId: async () => null,
+  listOpenLiveSessionNodeIds: async (_c: unknown, user: string) => {
+    if (phoneNodeReadFails) throw { code: "08006" };
+    return phoneNodeIds.get(user) ?? [];
+  },
+}));
+const realRegions = await import("@repo/supabase/queries/ingest/regions");
+mock.module("@repo/supabase/queries/ingest/regions", () => ({
+  ...realRegions,
+  // The real filter and order over the in-memory rows.
+  listLiveIngestNodes: async () => ({ data: realRegions.liveNodesFromRows(nodeRows), error: null }),
 }));
 const realPlugin = await import("@repo/supabase/queries/obs-plugin/plugin-sessions");
 mock.module("@repo/supabase/queries/obs-plugin/plugin-sessions", () => ({
@@ -153,7 +170,7 @@ mock.module("@repo/supabase/queries/obs-plugin/plugin-sessions", () => ({
   // token, revoke the instance's open sessions, note the use, insert.
   createPluginSession: async (
     _c: unknown,
-    row: Pick<Session, "wire_id" | "instance_id" | "secret_ciphertext" | "secret_iv" | "secret_tag" | "protocol_version" | "created_ip"> & {
+    row: Pick<Session, "wire_id" | "instance_id" | "secret_ciphertext" | "secret_iv" | "secret_tag" | "protocol_version" | "created_ip" | "node_id"> & {
       token_hash: string;
       lifetime_s: number;
     },
@@ -271,6 +288,9 @@ beforeEach(async () => {
   createLifetimes = [];
   renewError = null;
   beforeInsert = null;
+  nodeRows = [];
+  phoneNodeIds = new Map();
+  phoneNodeReadFails = false;
   reports = [];
   logged = [];
   resetPluginSessionLimits();
@@ -542,6 +562,104 @@ describe("POST /api/obs-plugin/sessions", () => {
     expect(reports).toEqual([
       { context: "plugin-sessions.create", message: "create_plugin_session failed (XX000)", extra: { instance_id: INSTANCE_A } },
     ]);
+  });
+});
+
+describe("POST /api/obs-plugin/sessions picks the node (SWIRL-418)", () => {
+  const EU = { id: "eu-west", label: "EU West", sort: 10, active: true };
+  const US = { id: "us-east", label: "US East", sort: 20, active: true };
+  const nodeRow = (id: string, name: string, region: LiveIngestNodeRow["region"], plugin = true): LiveIngestNodeRow => ({
+    id,
+    name,
+    status: "linked",
+    maintenance: false,
+    public_hostname: `${name}.ingest.example.test`,
+    public_ip: null,
+    live_port: 7000,
+    plugin_host: plugin ? `${name}.plugin.example.test` : null,
+    plugin_port: plugin ? 7001 : null,
+    region,
+  });
+  const plugin = (name: string) => [{ host: `${name}.plugin.example.test`, port: 7001 }];
+
+  it("follows the account's phone session to its node", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU), nodeRow(NODE_B, "us-1", US)];
+    phoneNodeIds.set(USER_A, [NODE_B]);
+    const body = await createOk();
+    expect(body.ingest).toEqual(plugin("us-1"));
+    expect(sessions.get(body.session_id)!.node_id).toBe(NODE_B);
+  });
+
+  it("a phone node without a plugin address is skipped: a plugin node of the default region", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU), nodeRow(NODE_B, "us-1", US, false)];
+    phoneNodeIds.set(USER_A, [NODE_B]);
+    const body = await createOk();
+    expect(body.ingest).toEqual(plugin("eu-1"));
+    expect(sessions.get(body.session_id)!.node_id).toBe(NODE_A);
+  });
+
+  it("no phone session: a live node with a plugin address in the default region", async () => {
+    nodeRows = [nodeRow(NODE_B, "us-1", US), nodeRow(NODE_A, "eu-1", EU)];
+    phoneNodeIds.set(USER_B, [NODE_B]);
+    const body = await createOk();
+    expect(body.ingest).toEqual(plugin("eu-1"));
+    expect(sessions.get(body.session_id)!.node_id).toBe(NODE_A);
+  });
+
+  it("no live node with a plugin address: LIVE_PLUGIN_INGEST_ENDPOINTS and node_id null", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU, false)];
+    phoneNodeIds.set(USER_A, [NODE_A]);
+    const body = await createOk();
+    expect(body.ingest).toEqual(PLUGIN_ENDPOINTS);
+    expect(sessions.get(body.session_id)!.node_id).toBeNull();
+  });
+
+  it("500 when the phone sessions can't be read; nothing is stored", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU)];
+    phoneNodeReadFails = true;
+    expect((await create()).status).toBe(500);
+    expect(sessions.size).toBe(0);
+  });
+
+  it("renew: a bound session whose node still takes plugins renews", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU)];
+    const created = await createOk();
+    expect((await renew(created.session_id)).status).toBe(200);
+  });
+
+  it("renew: 404 when the session's node no longer takes plugins; the row stays", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU), nodeRow(NODE_B, "us-1", US)];
+    phoneNodeIds.set(USER_A, [NODE_B]);
+    const created = await createOk();
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU), nodeRow(NODE_B, "us-1", US, false)];
+    const res = await renew(created.session_id);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual(NOT_FOUND);
+    expect(sessions.get(created.session_id)!.revoked_at).toBeNull();
+  });
+
+  it("renew: 404 for an unbound session once a node with a plugin address exists", async () => {
+    const created = await createOk();
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU)];
+    expect((await renew(created.session_id)).status).toBe(404);
+    expect(sessions.get(created.session_id)!.revoked_at).toBeNull();
+  });
+
+  it("renew: an unbound session renews while no node takes plugins", async () => {
+    const created = await createOk();
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU, false)];
+    expect((await renew(created.session_id)).status).toBe(200);
+  });
+
+  it("the node lookup serves a bound session on its node only; unbound on any (SE9)", async () => {
+    nodeRows = [nodeRow(NODE_A, "eu-1", EU)];
+    const bound = await createOk();
+    expect((await lookup(bound.session_id, NODE_B_KEY)).status).toBe(404);
+    expect((await lookup(bound.session_id, NODE_A_KEY)).status).toBe(200);
+    nodeRows = [];
+    const unbound = await createOk(INSTANCE_A2);
+    expect((await lookup(unbound.session_id, NODE_A_KEY)).status).toBe(200);
+    expect((await lookup(unbound.session_id, NODE_B_KEY)).status).toBe(200);
   });
 });
 

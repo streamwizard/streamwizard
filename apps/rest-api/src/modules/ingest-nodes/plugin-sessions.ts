@@ -11,7 +11,8 @@ import { pluginSessionLatencyMs } from "@/modules/obs-plugin/latency";
 // plugin's first packet (SWIRL-146, SWIRL-219) and gets the session secret,
 // the owner, the plugin instance and the account's OBS output keys back: the
 // plugin-side twin of live-sessions.ts. A session the node may not serve
-// (unknown, expired, ended, revoked, instance revoked, owner without access)
+// (unknown, expired, ended, revoked, instance revoked, owner without access,
+// bound to another node)
 // is a miss: all misses get the same answer (404, or 429 over the miss
 // limit), so a node can't tell one from another.
 
@@ -68,11 +69,13 @@ export type LookupPluginSessionResult =
   | { ok: false; reason: "too_many_misses" | "too_many_requests"; retryAfterSeconds: number };
 
 /** The row when the node may serve it now, else null. */
-async function findServableSession(wireId: string, now: () => number): Promise<PluginSessionLookup | null> {
+async function findServableSession(nodeId: string, wireId: string, now: () => number): Promise<PluginSessionLookup | null> {
   const row = await getPluginSessionByWireId(supabase, wireId);
   if (!row || row.ended_at || row.revoked_at || row.instance_revoked || Date.parse(row.expires_at) <= now()) {
     return null;
   }
+  // Bound to another node (SWIRL-418): a miss here. Unbound (env fallback) is served anywhere.
+  if (row.node_id && row.node_id !== nodeId) return null;
   // The account's access is checked at every lookup: nothing revokes a
   // plugin session when a plan ends.
   if (!(await accountHasLiveAccess(row.user_id))) return null;
@@ -91,7 +94,7 @@ export async function lookupPluginSession(
   const busyWait = limits.takeRequest(nodeId);
   if (busyWait !== null) return { ok: false, reason: "too_many_requests", retryAfterSeconds: busyWait };
 
-  const row = wireId ? await findServableSession(wireId, now) : null;
+  const row = wireId ? await findServableSession(nodeId, wireId, now) : null;
   // Counted right after the read, with no await in between.
   if (!row) return limits.countMiss(nodeId);
 

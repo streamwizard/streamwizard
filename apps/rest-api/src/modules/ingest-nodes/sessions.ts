@@ -55,8 +55,8 @@ export interface OpenedSession {
  * phone's stream key was checked when the session was created. Throws when
  * the session or the plan can't be read.
  */
-async function liveSessionOwner(wireId: string) {
-  const row = await findServableSession(wireId);
+async function liveSessionOwner(nodeId: string, wireId: string) {
+  const row = await findServableSession(nodeId, wireId);
   return row && { user_id: row.user_id, key_id: row.key_id, label: row.key_label, live_session_id: row.id };
 }
 
@@ -87,7 +87,7 @@ export async function openSession(
   try {
     owner =
       input.protocol === "swl"
-        ? await liveSessionOwner(input.live_session_id)
+        ? await liveSessionOwner(nodeId, input.live_session_id)
         : await getStreamKeyOwner(supabase, input.stream_key, "cloud_obs");
   } catch (err) {
     // Not a bad key: the attempt doesn't count (see keyFailures).

@@ -1,7 +1,8 @@
 -- StreamWizard Live on the ingest tables (SWIRL-139, SWIRL-286).
 --
 -- 1. 'swl' is a protocol: a phone session of our own protocol, opened by the
---    Rust ingest through ingest-control with the live session's wire id.
+--    Rust ingest directly at rest-api POST /api/ingest-nodes/sessions with
+--    the live session's wire id.
 -- 2. ingest_sessions.live_session_id: the live session a 'swl' row serves.
 --    rest-api ends the calling node's open row of a live session before it
 --    opens a new one, and the partial unique index keeps it to one open row
@@ -18,22 +19,26 @@
 -- scans under a SHARE UPDATE EXCLUSIVE lock instead of ACCESS EXCLUSIVE.
 -- (`supabase db push` runs the file in one transaction, so the ADD's lock is
 -- held to the end anyway; the split matters once the steps run apart.)
+--
+-- Re-runnable (SW-534): IF NOT EXISTS on columns and indexes, every
+-- constraint dropped IF EXISTS before it is added again.
 
 ALTER TABLE "public"."ingest_sessions"
-    DROP CONSTRAINT "ingest_sessions_protocol_check",
+    DROP CONSTRAINT IF EXISTS "ingest_sessions_protocol_check",
     ADD CONSTRAINT "ingest_sessions_protocol_check"
         CHECK ("protocol" IN ('rtmp', 'srt', 'srtla', 'swl')) NOT VALID;
 ALTER TABLE "public"."ingest_sessions" VALIDATE CONSTRAINT "ingest_sessions_protocol_check";
 
 ALTER TABLE "public"."ingest_session_stats"
-    DROP CONSTRAINT "ingest_session_stats_protocol_check",
+    DROP CONSTRAINT IF EXISTS "ingest_session_stats_protocol_check",
     ADD CONSTRAINT "ingest_session_stats_protocol_check"
         CHECK ("protocol" IN ('rtmp', 'srt', 'srtla', 'swl')) NOT VALID;
 ALTER TABLE "public"."ingest_session_stats" VALIDATE CONSTRAINT "ingest_session_stats_protocol_check";
 
 -- A deleted live session keeps its ingest history (SET NULL).
 ALTER TABLE "public"."ingest_sessions"
-    ADD COLUMN "live_session_id" uuid,
+    ADD COLUMN IF NOT EXISTS "live_session_id" uuid,
+    DROP CONSTRAINT IF EXISTS "ingest_sessions_live_session_id_fkey",
     ADD CONSTRAINT "ingest_sessions_live_session_id_fkey" FOREIGN KEY ("live_session_id")
         REFERENCES "public"."live_sessions"("id") ON DELETE SET NULL NOT VALID;
 ALTER TABLE "public"."ingest_sessions" VALIDATE CONSTRAINT "ingest_sessions_live_session_id_fkey";
@@ -41,11 +46,11 @@ ALTER TABLE "public"."ingest_sessions" VALIDATE CONSTRAINT "ingest_sessions_live
 -- At most one open row per live session and node; also backs "end the
 -- node's open row". Not CONCURRENTLY: the migration runs in a transaction,
 -- and ingest_sessions is small (one row per stream), so the build is short.
-CREATE UNIQUE INDEX "ingest_sessions_open_live_session_idx"
+CREATE UNIQUE INDEX IF NOT EXISTS "ingest_sessions_open_live_session_idx"
     ON "public"."ingest_sessions" ("live_session_id", "node_id")
     WHERE "live_session_id" IS NOT NULL AND "ended_at" IS NULL;
 -- Backs the foreign key (live session deletes).
-CREATE INDEX "ingest_sessions_live_session_id_idx"
+CREATE INDEX IF NOT EXISTS "ingest_sessions_live_session_id_idx"
     ON "public"."ingest_sessions" ("live_session_id")
     WHERE "live_session_id" IS NOT NULL;
 
@@ -54,9 +59,10 @@ CREATE INDEX "ingest_sessions_live_session_id_idx"
 -- 500, down 3000), which the down > degraded check uses, so a row can't hold
 -- a set the ingest would refuse (it would fall back to all three defaults).
 ALTER TABLE "public"."ingest_stream_keys"
-    ADD COLUMN "outage_degraded_ms" integer,
-    ADD COLUMN "outage_down_ms" integer,
-    ADD COLUMN "outage_back_ms" integer,
+    ADD COLUMN IF NOT EXISTS "outage_degraded_ms" integer,
+    ADD COLUMN IF NOT EXISTS "outage_down_ms" integer,
+    ADD COLUMN IF NOT EXISTS "outage_back_ms" integer,
+    DROP CONSTRAINT IF EXISTS "ingest_stream_keys_outage_check",
     ADD CONSTRAINT "ingest_stream_keys_outage_check" CHECK (
         ("outage_degraded_ms" IS NULL OR "outage_degraded_ms" BETWEEN 100 AND 10000)
         AND ("outage_down_ms" IS NULL OR "outage_down_ms" <= 60000)

@@ -84,19 +84,44 @@ export interface IngestTarget {
   region: string | null;
   /** Empty when there is nowhere to stream to. */
   ingest: LiveIngestEndpoint[];
+  /** The node the session is bound to (SWIRL-418), null on the LIVE_INGEST_ENDPOINTS fallback. */
+  node_id: string | null;
 }
 
 /**
- * Where a new session streams to. The asked region when it has a live node,
- * else the default region; an unknown region never fails. No live node at
- * all: LIVE_INGEST_ENDPOINTS with no region.
+ * The node a new session streams to: one in the asked region when it has a
+ * live node, else in the default (first) region; an unknown region never
+ * fails. null when `nodes` is empty.
  */
-export function pickIngestTarget(nodes: LiveIngestNode[], region: string | undefined, random: () => number = Math.random): IngestTarget {
+export function pickIngestNode(nodes: LiveIngestNode[], region: string | undefined, random: () => number = Math.random): LiveIngestNode | null {
   const first = nodes[0];
-  if (!first) return { region: null, ingest: env.LIVE_INGEST_ENDPOINTS };
+  if (!first) return null;
   const id = region !== undefined && nodes.some((n) => n.region.id === region) ? region : first.region.id;
   const inRegion = nodes.filter((n) => n.region.id === id);
   // shortcut: random node, no load or capacity check; upgrade when nodes report load
-  const node = inRegion[Math.floor(random() * inRegion.length)] ?? first;
-  return { region: id, ingest: [endpoint(node)] };
+  return inRegion[Math.floor(random() * inRegion.length)] ?? first;
+}
+
+/** A phone session's target on `node`; no node: LIVE_INGEST_ENDPOINTS with no region. */
+export function phoneTarget(node: LiveIngestNode | null): IngestTarget {
+  if (!node) return { region: null, ingest: env.LIVE_INGEST_ENDPOINTS, node_id: null };
+  return { region: node.region.id, ingest: [endpoint(node)], node_id: node.id };
+}
+
+/** Where a new session streams to (pickIngestNode); no live node at all: LIVE_INGEST_ENDPOINTS with no region. */
+export function pickIngestTarget(nodes: LiveIngestNode[], region: string | undefined, random: () => number = Math.random): IngestTarget {
+  return phoneTarget(pickIngestNode(nodes, region, random));
+}
+
+/**
+ * The first of `nodeIds` (another session's nodes, newest first) that is in
+ * `nodes`, or null: a session follows the node of the account's other side
+ * so phone feed and OBS plugin meet on one node (SWIRL-418).
+ */
+export function boundNode(nodes: LiveIngestNode[], nodeIds: string[]): LiveIngestNode | null {
+  for (const id of nodeIds) {
+    const node = nodes.find((n) => n.id === id);
+    if (node) return node;
+  }
+  return null;
 }

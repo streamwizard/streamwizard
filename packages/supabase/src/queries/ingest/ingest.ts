@@ -11,9 +11,11 @@ export type IngestStreamKey = Database["public"]["Tables"]["ingest_stream_keys"]
  * A row of `ingest_output_keys` with its ingest key's label, as `selectOutputKeys`
  * and `rotateOutputKeySecret` return it. A feed is named after its ingest key.
  */
-export type IngestOutputKey = Database["public"]["Tables"]["ingest_output_keys"]["Row"] & { label: string };
+export type IngestOutputKey = Omit<Database["public"]["Tables"]["ingest_output_keys"]["Row"], "label"> & { label: string };
 
-const OUTPUT_KEY_WITH_LABEL = "*, ...ingest_stream_keys!inner(label)";
+// Explicit columns: ingest_output_keys.label is unused and dropped later (SW-534), so `*` would clash with the spread label.
+const OUTPUT_KEY_WITH_LABEL =
+  "id, user_id, key_id, output_key, is_active, created_at, last_used_at, ...ingest_stream_keys!inner(label)";
 
 /** "swl": StreamWizard Live, the phone app's own protocol. */
 export type IngestProtocol = "rtmp" | "srt" | "srtla" | "swl";

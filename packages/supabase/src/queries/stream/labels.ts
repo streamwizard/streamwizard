@@ -8,20 +8,14 @@ import { fetchAllPages } from "../../lib/fetch-all-pages";
  * `latest_*` column per kind of event. The bot upserts it, the overlay route
  * reads it with the service role, so the broadcaster filter here is what
  * keeps channels apart.
- *
- * The generated Database types don't carry this table yet, so its name is
- * cast the same way users/user-states.ts does.
  */
 
 type DBClient = SupabaseClient<Database>;
 
-const TABLE = "stream_labels" as never;
+const TABLE = "stream_labels";
 
 export async function selectStreamLabelsRow(client: DBClient, broadcasterId: string) {
-  return client.from(TABLE).select("*").eq("broadcaster_id", broadcasterId).maybeSingle() as unknown as Promise<{
-    data: Record<string, unknown> | null;
-    error: { message: string } | null;
-  }>;
+  return client.from(TABLE).select("*").eq("broadcaster_id", broadcasterId).maybeSingle();
 }
 
 /**
@@ -32,9 +26,9 @@ export async function selectStreamLabelsRow(client: DBClient, broadcasterId: str
 export async function upsertLatestLabels(client: DBClient, broadcasterId: string, columns: Record<string, LabelEntry>) {
   return client
     .from(TABLE)
-    .upsert({ broadcaster_id: broadcasterId, ...columns, updated_at: new Date().toISOString() } as never, {
+    .upsert({ broadcaster_id: broadcasterId, ...columns, updated_at: new Date().toISOString() }, {
       onConflict: "broadcaster_id",
-    }) as unknown as Promise<{ error: { message: string } | null }>;
+    });
 }
 
 /** Every one of a stream's label events, oldest first, paged past max_rows. */
@@ -76,7 +70,7 @@ export async function selectRecentLabelEventRows(
 
 /** Top 10 cheerers per calendar period (get_label_period_leaders). */
 export async function selectLabelPeriodLeaders(client: DBClient, broadcasterId: string) {
-  return client.rpc("get_label_period_leaders" as never, { p_broadcaster_id: broadcasterId } as never) as unknown as Promise<{
+  return client.rpc("get_label_period_leaders", { p_broadcaster_id: broadcasterId }) as unknown as Promise<{
     data: Record<LabelCalendarPeriod, LabelLeader[]> | null;
     error: { message: string } | null;
   }>;

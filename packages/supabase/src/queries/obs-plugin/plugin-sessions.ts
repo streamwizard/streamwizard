@@ -50,6 +50,8 @@ export interface PluginSessionInsert {
   created_ip: string | null;
   /** Seconds until the session expires, 60..86400 (the function refuses others). */
   lifetime_s: number;
+  /** The ingest node the session is bound to; null on the env endpoints fallback. */
+  node_id: string | null;
 }
 
 const callCreatePluginSession = withMetrics("plugin_sessions", "insert", async (client: DBClient, row: PluginSessionInsert) =>
@@ -63,6 +65,7 @@ const callCreatePluginSession = withMetrics("plugin_sessions", "insert", async (
     p_protocol_version: row.protocol_version,
     p_created_ip: row.created_ip,
     p_lifetime_s: row.lifetime_s,
+    p_node_id: row.node_id ?? undefined,
   }),
 );
 
@@ -161,13 +164,14 @@ export type PluginSessionLookup = Pick<
   | "expires_at"
   | "ended_at"
   | "revoked_at"
+  | "node_id"
 > & { instance_revoked: boolean };
 
 const selectPluginSessionByWireId = withMetrics("plugin_sessions", "select", async (client: DBClient, wireId: string) =>
   client
     .from("plugin_sessions")
     .select(
-      "wire_id, instance_id, user_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, obs_plugin_instances!inner(revoked_at)",
+      "wire_id, instance_id, user_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, node_id, obs_plugin_instances!inner(revoked_at)",
     )
     .eq("wire_id", wireId)
     .maybeSingle(),
@@ -185,4 +189,28 @@ export async function getPluginSessionByWireId(client: DBClient, wireId: string)
   const { obs_plugin_instances: instance, ...session } = data;
   const instanceRow = Array.isArray(instance) ? instance[0] : instance;
   return { ...session, instance_revoked: !instanceRow || instanceRow.revoked_at !== null };
+}
+
+const selectOpenPluginSessionNodeIds = withMetrics("plugin_sessions", "select", async (client: DBClient, userId: string) =>
+  client
+    .from("plugin_sessions")
+    .select("node_id")
+    .eq("user_id", userId)
+    .is("ended_at", null)
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .not("node_id", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(10),
+);
+
+/**
+ * The nodes of the user's open plugin sessions (not ended, revoked or
+ * expired), newest session first. A phone session follows them
+ * (SWIRL-418). Throws on error.
+ */
+export async function listOpenPluginSessionNodeIds(client: DBClient, userId: string): Promise<string[]> {
+  const { data, error } = await selectOpenPluginSessionNodeIds(client, userId);
+  if (error) throw error;
+  return data.flatMap((r) => (r.node_id ? [r.node_id] : []));
 }

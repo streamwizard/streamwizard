@@ -320,11 +320,17 @@ describe("POST /sessions for a StreamWizard Live session", () => {
       { expires_at: new Date(Date.now() - 1000).toISOString() },
       { key_is_active: false },
       { user_id: "0e0e0000-0000-4000-8000-0000000000ff" }, // no plan
+      { node_id: NODE_B }, // bound to another node (SWIRL-418)
     ]) {
       liveRows.set(WIRE_ID, { ...row, ...change });
       expect((await openLive()).status).toBe(403);
     }
     expect(sessions.size).toBe(0);
+  });
+
+  it("a live session bound to the calling node is served", async () => {
+    liveRows.set(WIRE_ID, { ...liveRows.get(WIRE_ID)!, node_id: NODE_A });
+    expect((await openLive()).status).toBe(201);
   });
 
   it("unknown live sessions count against the node like bad keys", async () => {

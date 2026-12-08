@@ -25,6 +25,8 @@ export interface LiveSessionInsert {
   lifetime_s: number;
   /** The session's latency budget, 800..10000 ms (the function refuses others). */
   latency_ms: number;
+  /** The ingest node the session is bound to; null on the env endpoints fallback. */
+  node_id: string | null;
 }
 
 const callCreateLiveSession = withMetrics("live_sessions", "insert", async (client: DBClient, row: LiveSessionInsert) =>
@@ -40,6 +42,7 @@ const callCreateLiveSession = withMetrics("live_sessions", "insert", async (clie
     p_created_ip: row.created_ip,
     p_lifetime_s: row.lifetime_s,
     p_latency_ms: row.latency_ms,
+    p_node_id: row.node_id ?? undefined,
   }),
 );
 
@@ -149,13 +152,14 @@ export type LiveSessionLookup = Pick<
   | "ended_at"
   | "revoked_at"
   | "latency_ms"
+  | "node_id"
 > & { key_is_active: boolean; key_label: string | null } & StreamKeyOutage;
 
 const selectLiveSessionByWireId = withMetrics("live_sessions", "select", async (client: DBClient, wireId: string) =>
   client
     .from("live_sessions")
     .select(
-      "id, wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, latency_ms, ingest_stream_keys!inner(is_active, label, outage_degraded_ms, outage_down_ms, outage_back_ms)",
+      "id, wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, latency_ms, node_id, ingest_stream_keys!inner(is_active, label, outage_degraded_ms, outage_down_ms, outage_back_ms)",
     )
     .eq("wire_id", wireId)
     .maybeSingle(),
@@ -179,4 +183,28 @@ export async function getLiveSessionByWireId(client: DBClient, wireId: string): 
     outage_down_ms: keyRow?.outage_down_ms ?? null,
     outage_back_ms: keyRow?.outage_back_ms ?? null,
   };
+}
+
+const selectOpenLiveSessionNodeIds = withMetrics("live_sessions", "select", async (client: DBClient, userId: string) =>
+  client
+    .from("live_sessions")
+    .select("node_id")
+    .eq("user_id", userId)
+    .is("ended_at", null)
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .not("node_id", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(10),
+);
+
+/**
+ * The nodes of the user's open live sessions (not ended, revoked or
+ * expired), newest session first. The OBS plugin's session follows them
+ * (SWIRL-418). Throws on error.
+ */
+export async function listOpenLiveSessionNodeIds(client: DBClient, userId: string): Promise<string[]> {
+  const { data, error } = await selectOpenLiveSessionNodeIds(client, userId);
+  if (error) throw error;
+  return data.flatMap((r) => (r.node_id ? [r.node_id] : []));
 }

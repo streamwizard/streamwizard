@@ -5,7 +5,7 @@
 -- Nullable: rows created before this migration have none, and rest-api
 -- answers LIVE_LATENCY_MS for them, as it did before.
 ALTER TABLE "public"."live_sessions"
-    ADD COLUMN "latency_ms" integer
+    ADD COLUMN IF NOT EXISTS "latency_ms" integer
         CONSTRAINT "live_sessions_latency_ms_check" CHECK ("latency_ms" BETWEEN 800 AND 10000);
 
 -- create_live_session gets p_latency_ms and returns the stored value.
