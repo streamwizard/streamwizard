@@ -1,13 +1,17 @@
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import {
   endIngestSession,
+  endOpenIngestSessionsForLiveSession,
   getOutputKeysForKey,
   getStreamKeyOwner,
   insertIngestSession,
   touchStreamKey,
+  type IngestSessionInsert,
 } from "@repo/supabase/queries/ingest/ingest";
 import { TtlCache } from "@repo/ttl-cache";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
+import { findServableSession } from "@/modules/ingest-nodes/live-sessions";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 
 // An ingest node opens a session when a streamer connects and ends it when
@@ -19,7 +23,9 @@ import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
  * Stream-key lookups per node, against a node probing keys through this route
  * (the global brute-force guard only counts 401s per IP, and a bad key is a
  * 403). Each attempt is counted before the lookup, so parallel requests can't
- * slip past the limit, and given back when the key turns out valid, so normal
+ * slip past the limit, and given back when the key turns out valid or the
+ * lookup fails (a database error is no bad key: counting it would let the
+ * node's retries during a hiccup lock out every stream on it), so normal
  * streaming never adds up. Every attempt, blocked ones too, restarts the
  * window: a node that keeps trying stays blocked. Per rest-api replica.
  */
@@ -31,6 +37,10 @@ export function resetKeyFailures(): void {
   keyFailures.clear();
 }
 
+function giveAttemptBack(nodeId: string): void {
+  keyFailures.set(nodeId, Math.max(0, (keyFailures.get(nodeId) ?? 1) - 1));
+}
+
 export interface OpenedSession {
   session_id: string;
   user_id: string;
@@ -40,9 +50,22 @@ export interface OpenedSession {
 }
 
 /**
- * POST /api/ingest-nodes/sessions: authorizes a stream key and opens a
- * session on the calling node. "invalid_key" for an unknown or inactive key
- * (the node rejects the streamer).
+ * A StreamWizard Live session's owner and key, when a node may serve it now
+ * (the node lookup's rules: open, not expired, key active, plan held). The
+ * phone's stream key was checked when the session was created. Throws when
+ * the session or the plan can't be read.
+ */
+async function liveSessionOwner(nodeId: string, wireId: string) {
+  const row = await findServableSession(nodeId, wireId);
+  return row && { user_id: row.user_id, key_id: row.key_id, label: row.key_label, live_session_id: row.id };
+}
+
+/**
+ * POST /api/ingest-nodes/sessions: authorizes a stream key, or a StreamWizard
+ * Live session by its wire id, and opens a session on the calling node.
+ * "invalid_key" for an unknown or inactive key or live session (the node
+ * rejects the streamer). Unknown live sessions count against the node's
+ * limit like bad keys.
  *
  * Latency matters: the media plane gives up after 5s.
  */
@@ -50,7 +73,7 @@ export async function openSession(
   nodeId: string,
   input: OpenIngestSessionInput,
 ): Promise<{ ok: true; session: OpenedSession } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
-  const { protocol, stream_key, remote_ip } = input;
+  const { protocol, remote_ip } = input;
 
   // Count the attempt before the lookup (synchronously, so concurrent
   // requests each see the ones before them).
@@ -60,27 +83,34 @@ export async function openSession(
     return { ok: false, reason: "rate_limited" };
   }
 
-  const owner = await getStreamKeyOwner(supabase, stream_key, "cloud_obs");
+  let owner: Awaited<ReturnType<typeof liveSessionOwner>> | Awaited<ReturnType<typeof getStreamKeyOwner>>;
+  try {
+    owner =
+      input.protocol === "swl"
+        ? await liveSessionOwner(nodeId, input.live_session_id)
+        : await getStreamKeyOwner(supabase, input.stream_key, "cloud_obs");
+  } catch (err) {
+    // Not a bad key: the attempt doesn't count (see keyFailures).
+    giveAttemptBack(nodeId);
+    reportError(err, "ingest-nodes.open-session", { node_id: nodeId });
+    return { ok: false, reason: "failed" };
+  }
   if (!owner) return { ok: false, reason: "invalid_key" };
-  // A valid key gives its attempt back.
-  keyFailures.set(nodeId, Math.max(0, (keyFailures.get(nodeId) ?? 1) - 1));
+  giveAttemptBack(nodeId);
+  if (input.protocol !== "swl") void touchStreamKey(supabase, input.stream_key).catch(() => {});
 
-  void touchStreamKey(supabase, stream_key).catch(() => {});
-
-  const [inserted, outputs] = await Promise.all([
-    insertIngestSession(supabase, {
+  const [sessionId, outputs] = await Promise.all([
+    insertSessionRow({
       user_id: owner.user_id,
       key_id: owner.key_id,
       protocol,
       remote_ip: remote_ip ?? null,
       node_id: nodeId,
+      live_session_id: "live_session_id" in owner ? owner.live_session_id : null,
     }),
     getOutputKeysForKey(supabase, owner.key_id),
   ]);
-  if (inserted.error || !inserted.data) {
-    return { ok: false, reason: "failed" };
-  }
-  const sessionId = inserted.data.id;
+  if (!sessionId) return { ok: false, reason: "failed" };
   if (outputs.error) {
     // Don't leave an open session behind for a stream the node will reject.
     await endIngestSession(supabase, sessionId, nodeId, null).catch(() => {});
@@ -110,6 +140,28 @@ export async function openSession(
 }
 
 /**
+ * Inserts the session row; its id, or null on failure. For a live session,
+ * this node's open row of it is ended first: a retried authorize (its answer
+ * was lost) or a restarted node leaves one behind. Another node's row is left
+ * alone (a node only ends what it opened); the unique index is per live
+ * session and node. Two authorizes in parallel both get past the end, and
+ * the index refuses the second insert (23505): that one ends the row the
+ * first opened and inserts once more, so both answer normally.
+ */
+async function insertSessionRow(row: IngestSessionInsert): Promise<string | null> {
+  for (let attempt = 1; ; attempt++) {
+    if (row.live_session_id) {
+      const ended = await endOpenIngestSessionsForLiveSession(supabase, row.live_session_id, row.node_id);
+      if (ended.error) return null;
+      for (const r of ended.data ?? []) announceSessionEnded(r.id, r.user_id, r.node_id);
+    }
+    const inserted = await insertIngestSession(supabase, row);
+    if (inserted.data) return inserted.data.id;
+    if (!row.live_session_id || inserted.error?.code !== "23505" || attempt === 2) return null;
+  }
+}
+
+/**
  * POST /api/ingest-nodes/sessions/:id/end
  * → true, also when it had already ended
  * → false when no session with this id was opened by this node
@@ -118,11 +170,20 @@ export async function endSession(nodeId: string, id: string, bitrate: number | n
   const ended = await endIngestSession(supabase, id, nodeId, bitrate === null ? null : Math.round(bitrate));
   if (!ended) return false;
 
-  void endIngestSessionOnWsServer(id);
-  if (ended.endedNow) {
-    // The node used to send this itself. The auto-switcher drops the session
-    // at once instead of waiting for its stats to time out.
-    void postInternalBroadcast(ended.user_id, "streamwizard.ingest_session_ended", { session_id: id, node_id: nodeId });
-  }
+  if (ended.endedNow) announceSessionEnded(id, ended.user_id, nodeId);
+  else void endIngestSessionOnWsServer(id);
   return true;
+}
+
+/**
+ * Tells ws-server a session ended, and the owner: the node used to send that
+ * itself. The auto-switcher drops the session at once instead of waiting for
+ * its stats to time out.
+ */
+function announceSessionEnded(id: string, userId: string, nodeId: string | null): void {
+  void endIngestSessionOnWsServer(id);
+  void postInternalBroadcast(userId, "streamwizard.ingest_session_ended", {
+    session_id: id,
+    ...(nodeId ? { node_id: nodeId } : {}),
+  });
 }

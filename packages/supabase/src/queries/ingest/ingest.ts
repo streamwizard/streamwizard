@@ -7,10 +7,18 @@ type DBClient = SupabaseClient<Database>;
 
 /** A row of `ingest_stream_keys`, as `selectIngestKeys` and `insertIngestKey` return it. */
 export type IngestStreamKey = Database["public"]["Tables"]["ingest_stream_keys"]["Row"];
-/** A row of `ingest_output_keys`, as `selectOutputKeys` and `insertOutputKey` return it. */
-export type IngestOutputKey = Database["public"]["Tables"]["ingest_output_keys"]["Row"];
+/**
+ * A row of `ingest_output_keys` with its ingest key's label, as `selectOutputKeys`
+ * and `rotateOutputKeySecret` return it. A feed is named after its ingest key.
+ */
+export type IngestOutputKey = Omit<Database["public"]["Tables"]["ingest_output_keys"]["Row"], "label"> & { label: string };
 
-export type IngestProtocol = "rtmp" | "srt" | "srtla";
+// Explicit columns: ingest_output_keys.label is unused and dropped later (SW-534), so `*` would clash with the spread label.
+const OUTPUT_KEY_WITH_LABEL =
+  "id, user_id, key_id, output_key, is_active, created_at, last_used_at, ...ingest_stream_keys!inner(label)";
+
+/** "swl": StreamWizard Live, the phone app's own protocol. */
+export type IngestProtocol = "rtmp" | "srt" | "srtla" | "swl";
 
 export interface StreamKeyOwner {
   user_id: string;
@@ -45,6 +53,21 @@ export async function getStreamKeyOwner(
 }
 
 /**
+ * The user's active ingest keys, oldest first; with `keyId` only that key
+ * (none when it isn't the user's or is off). The Live phone app names a key
+ * by id; the stream_key value stays server-side.
+ */
+export async function listActiveIngestKeysForUser(client: DBClient, userId: string, keyId?: string) {
+  let query = client
+    .from("ingest_stream_keys")
+    .select("id, label, stream_key")
+    .eq("user_id", userId)
+    .eq("is_active", true);
+  if (keyId !== undefined) query = query.eq("id", keyId);
+  return query.order("created_at").order("id");
+}
+
+/**
  * Turns all of a user's ingest keys on or off (keys are never deleted here).
  * Only rows that change are written; returns their ids. Throws on error.
  */
@@ -73,6 +96,8 @@ export interface IngestSessionInsert {
   remote_ip?: string | null;
   /** The ingest node that opened it (rest-api takes it from the node's key). */
   node_id: string;
+  /** live_sessions.id of a "swl" session. At most one open row per live session and node. */
+  live_session_id?: string | null;
 }
 
 /** Open a session row when a stream is authorized; returns the new session id. */
@@ -83,12 +108,50 @@ export const insertIngestSession = withMetrics(
     client.from("ingest_sessions").insert(data).select("id").single(),
 );
 
+/**
+ * Ends this node's open rows of a live session (a retried authorize, or a
+ * node that restarted and lost them). Another node's rows are left alone: a
+ * node only ends what it opened. Returns the rows it ended.
+ */
+export const endOpenIngestSessionsForLiveSession = withMetrics(
+  "ingest_sessions",
+  "update",
+  async (client: DBClient, liveSessionId: string, nodeId: string) =>
+    client
+      .from("ingest_sessions")
+      .update({ ended_at: new Date().toISOString() })
+      .eq("live_session_id", liveSessionId)
+      .eq("node_id", nodeId)
+      .is("ended_at", null)
+      .select("id, user_id, node_id"),
+);
+
 /** OBS output keys an authorized ingest key pushes to (active ones only). */
 export const getOutputKeysForKey = withMetrics(
   "ingest_output_keys",
   "select",
   async (client: DBClient, keyId: string) =>
     client.from("ingest_output_keys").select("output_key").eq("key_id", keyId).eq("is_active", true),
+);
+
+/**
+ * Every active OBS output key of an account, whichever stream key it hangs
+ * under, oldest first (a stable order, so a caller can compare two reads).
+ * What a plugin session may receive: the plugin is the account's OBS, not
+ * one stream key's. `id` and the ingest key's `label` name a feed to the plugin
+ * (never the key).
+ */
+export const getActiveOutputKeysForUser = withMetrics(
+  "ingest_output_keys",
+  "select",
+  async (client: DBClient, userId: string) =>
+    client
+      .from("ingest_output_keys")
+      .select("id, output_key, ...ingest_stream_keys!inner(label)")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true }),
 );
 
 const closeOpenSessionForNode = withMetrics(
@@ -208,7 +271,7 @@ export const selectIngestKeyForUser = withMetrics(
   "ingest_stream_keys",
   "select",
   async (client: DBClient, id: string, userId: string) =>
-    client.from("ingest_stream_keys").select("label, stream_key").eq("id", id).eq("user_id", userId).maybeSingle(),
+    client.from("ingest_stream_keys").select("label, stream_key, is_active").eq("id", id).eq("user_id", userId).maybeSingle(),
 );
 
 export const selectIngestKeyIds = withMetrics(
@@ -252,21 +315,10 @@ export const deleteIngestKey = withMetrics(
     client.from("ingest_stream_keys").delete().eq("id", id).eq("user_id", userId),
 );
 
-/** Ownership check before an output key is attached to an ingest key. */
-export const ingestKeyBelongsToUser = async (client: DBClient, keyId: string, userId: string) => {
-  const { data } = await client
-    .from("ingest_stream_keys")
-    .select("id")
-    .eq("id", keyId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  return !!data;
-};
-
 export const insertOutputKey = withMetrics(
   "ingest_output_keys",
   "insert",
-  async (client: DBClient, values: { user_id: string; key_id: string; output_key: string; label: string }) =>
+  async (client: DBClient, values: { user_id: string; key_id: string; output_key: string }) =>
     client.from("ingest_output_keys").insert(values).select("*").single(),
 );
 
@@ -274,7 +326,7 @@ export const selectOutputKeys = withMetrics(
   "ingest_output_keys",
   "select",
   async (client: DBClient, userId: string, keyId?: string) => {
-    const query = client.from("ingest_output_keys").select("*").eq("user_id", userId);
+    const query = client.from("ingest_output_keys").select(OUTPUT_KEY_WITH_LABEL).eq("user_id", userId);
     return (keyId ? query.eq("key_id", keyId) : query).order("created_at", { ascending: false });
   },
 );
@@ -288,7 +340,7 @@ export const rotateOutputKeySecret = withMetrics(
       .update({ output_key: outputKey })
       .eq("id", id)
       .eq("user_id", userId)
-      .select("*")
+      .select(OUTPUT_KEY_WITH_LABEL)
       .single(),
 );
 

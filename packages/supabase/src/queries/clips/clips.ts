@@ -297,8 +297,8 @@ type ClipRow = Database["public"]["Tables"]["clips"]["Row"];
  * random()` cannot be expressed through PostgREST, and the clips overlay widget
  * fetches a single clip per transition rather than a playlist.
  *
- * Cast because the function post-dates the generated `Database` types; regenerate
- * them (`supabase gen types`) and this can be typed directly.
+ * Cast because gen-types marks every SQL argument non-null, and most of these
+ * filters are nullable.
  */
 export async function pickRandomOverlayClip(
   client: DBClient,
@@ -334,14 +334,13 @@ export interface ShowcaseClipRow {
 
 /**
  * Top clips by views for the public showcase, capped per broadcaster so one
- * channel cannot fill the row. Anon-readable by design.
+ * channel cannot fill the row. Service role only: only synced Twitch clips.
  */
 export async function getShowcaseClips(client: DBClient, limit: number, perBroadcaster: number): Promise<ShowcaseClipRow[]> {
-  // Cast until gen-types picks the function up from the deployed schema.
-  const { data, error } = await client.rpc("get_showcase_clips" as never, {
+  const { data, error } = await client.rpc("get_showcase_clips", {
     p_limit: limit,
     p_per_broadcaster: perBroadcaster,
-  } as never);
+  });
   if (error) throw error;
   return (data ?? []) as ShowcaseClipRow[];
 }

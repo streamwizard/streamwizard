@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../../types/supabase";
+import type { Database, Json } from "../../types/supabase";
 
 /**
  * Shared cache of Twitch asset lookups (badges, emotes, cheermotes) so every
@@ -25,7 +25,7 @@ export async function upsertCachedAsset(
   return client.from("twitch_asset_cache").upsert(
     {
       cache_key: entry.cacheKey,
-      payload: entry.payload as never,
+      payload: entry.payload as Json,
       expires_at: new Date(entry.expiresAt).toISOString(),
       updated_at: new Date().toISOString(),
     },

@@ -46,7 +46,8 @@ export default async function DiscordLogPage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const { events, total } = await listPlatformEvents(supabaseAdmin, parseFilters(params), page, PAGE_SIZE);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // total is a planner estimate above 1000 rows: a full page always links to older ones, a short page is the last.
+  const pages = events.length === PAGE_SIZE ? Math.max(page + 1, Math.ceil(total / PAGE_SIZE)) : page;
   // Older rows or actors without a stored name: look them up.
   const actorNames = await getTwitchUsernames(supabaseAdmin, actorIdsToLookUp(events));
   const filtered = Object.entries(params).some(([key, value]) => key !== "page" && value);
@@ -104,7 +105,7 @@ export default async function DiscordLogPage({ searchParams }: { searchParams: P
           </Button>
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
-          {total} event{total === 1 ? "" : "s"}
+          {total >= 1000 && "about "}{total} event{total === 1 ? "" : "s"}
         </span>
       </form>
 

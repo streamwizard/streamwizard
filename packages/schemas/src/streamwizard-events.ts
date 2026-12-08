@@ -66,11 +66,13 @@ export const ObsSceneChangedPayloadSchema = z.object({
  * ahead of this package, and this schema doubles as the validator for
  * hand-edited demo payloads. A strict object would reject a payload carrying a
  * field the real producer already emits.
+ *
+ * "swl" is StreamWizard Live, the phone app's own protocol (the Rust ingest).
  */
 export const IngestStatsPayloadSchema = z
   .object({
     session_id: z.string(),
-    protocol: z.enum(["rtmp", "srt", "srtla"]),
+    protocol: z.enum(["rtmp", "srt", "srtla", "swl"]),
     /** Ingest node this session landed on (INGEST_NODE_ID). */
     node_id: z.string().optional(),
     /** Durable "camera" identity the session was authorized under. */
@@ -104,6 +106,11 @@ export const IngestStatsPayloadSchema = z
     loss_pct: z.number().optional(),
     drop_pct: z.number().optional(),
     retrans_pct: z.number().optional(),
+    // Rust ingest only: the receiver's latency budget in ms (the auto
+    // switcher scales its presets by it) and, for "swl", the feed's outage
+    // state, absent before the first video. An unknown state reads as absent.
+    latency_ms: z.number().optional(),
+    feed_state: z.enum(["live", "degraded", "down", "recovering"]).optional().catch(undefined),
   })
   .loose();
 

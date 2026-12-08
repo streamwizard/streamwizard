@@ -119,14 +119,12 @@ export async function fetchAlertTickSnapshot(
   client: DBClient,
   params: { env: string; lockName: string | null; lockTtlSeconds: number; owner: string },
 ): Promise<unknown> {
-  // Cast: generated types don't know service-only RPCs (same pattern as
-  // apply_user_state_op in users/user-states.ts).
-  const { data, error } = await client.rpc("alert_worker_tick_snapshot" as never, {
+  const { data, error } = await client.rpc("alert_worker_tick_snapshot", {
     p_env: params.env,
-    p_lock_name: params.lockName,
+    p_lock_name: params.lockName as string, // gen-types can't mark SQL args nullable; NULL skips the lock
     p_lock_ttl_seconds: params.lockTtlSeconds,
     p_owner: params.owner,
-  } as never);
+  });
   if (error) throw new Error(`Couldn't fetch alert tick snapshot: ${error.message}`);
   return data;
 }
@@ -142,11 +140,11 @@ export async function persistAlertTick(
     owner: string;
   },
 ): Promise<void> {
-  const { error } = await client.rpc("alert_worker_tick_persist" as never, {
+  const { error } = await client.rpc("alert_worker_tick_persist", {
     p_states: params.states,
     p_events: params.events,
-    p_lock_name: params.lockName,
+    p_lock_name: params.lockName as string, // gen-types can't mark SQL args nullable; NULL skips the lock
     p_owner: params.owner,
-  } as never);
+  });
   if (error) throw new Error(`Couldn't persist alert tick: ${error.message}`);
 }
