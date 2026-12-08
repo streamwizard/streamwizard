@@ -810,11 +810,27 @@ describe("POST /api/live/sessions follows the OBS plugin's node (SWIRL-418)", ()
   });
 
   it("skips plugin nodes that are no longer live, takes the next one", async () => {
-    nodeRows = [nodeRow("eu-1", EU), nodeRow("eu-maint", EU, { maintenance: true }), nodeRow("us-1", US)];
-    pluginNodeIds.set(USER_A, [nodeId("gone"), nodeId("eu-maint"), nodeId("eu-1")]);
+    nodeRows = [nodeRow("eu-1", EU), nodeRow("us-1", US)];
+    pluginNodeIds.set(USER_A, [nodeId("gone"), nodeId("eu-1")]);
     const body = await createIn("us-east");
     expect(body.region).toBe("eu-west");
     expect(sessions.get(body.session_id)!.node_id).toBe(nodeId("eu-1"));
+  });
+
+  it("follows the plugin onto a node in maintenance: maintenance never splits a running account", async () => {
+    nodeRows = [nodeRow("eu-1", EU), nodeRow("eu-maint", EU, { maintenance: true }), nodeRow("us-1", US)];
+    pluginNodeIds.set(USER_A, [nodeId("eu-maint")]);
+    const body = await createIn("us-east");
+    expect(body.region).toBe("eu-west");
+    expect(sessions.get(body.session_id)!.node_id).toBe(nodeId("eu-maint"));
+  });
+
+  it("no open plugin session: a node in maintenance takes no new account", async () => {
+    nodeRows = [nodeRow("eu-maint", EU, { maintenance: true }), nodeRow("eu-1", EU)];
+    for (let i = 0; i < 5; i++) {
+      const body = await createIn("eu-west");
+      expect(sessions.get(body.session_id)!.node_id).toBe(nodeId("eu-1"));
+    }
   });
 
   it("no plugin on a live node: the asked region, as before; the session stores the picked node", async () => {

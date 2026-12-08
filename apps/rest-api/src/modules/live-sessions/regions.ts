@@ -44,7 +44,7 @@ const endpoint = (node: LiveIngestNode): LiveIngestEndpoint => ({ host: node.hos
  */
 export function regionsFromNodes(nodes: LiveIngestNode[]): LiveRegionList {
   const regions: LiveRegion[] = [];
-  for (const node of nodes) {
+  for (const node of nodes.filter((n) => !n.maintenance)) {
     if (regions.at(-1)?.id !== node.region.id) regions.push({ id: node.region.id, label: node.region.label, ping: endpoint(node) });
   }
   return { regions, default: regions[0]?.id ?? null };
@@ -91,9 +91,10 @@ export interface IngestTarget {
 /**
  * The node a new session streams to: one in the asked region when it has a
  * live node, else in the default (first) region; an unknown region never
- * fails. null when `nodes` is empty.
+ * fails. Nodes in maintenance take no new accounts. null when none is left.
  */
-export function pickIngestNode(nodes: LiveIngestNode[], region: string | undefined, random: () => number = Math.random): LiveIngestNode | null {
+export function pickIngestNode(all: LiveIngestNode[], region: string | undefined, random: () => number = Math.random): LiveIngestNode | null {
+  const nodes = all.filter((n) => !n.maintenance);
   const first = nodes[0];
   if (!first) return null;
   const id = region !== undefined && nodes.some((n) => n.region.id === region) ? region : first.region.id;
@@ -116,7 +117,8 @@ export function pickIngestTarget(nodes: LiveIngestNode[], region: string | undef
 /**
  * The first of `nodeIds` (another session's nodes, newest first) that is in
  * `nodes`, or null: a session follows the node of the account's other side
- * so phone feed and OBS plugin meet on one node (SWIRL-418).
+ * so phone feed and OBS plugin meet on one node (SWIRL-418), also onto a
+ * node in maintenance, so maintenance never splits a running account.
  */
 export function boundNode(nodes: LiveIngestNode[], nodeIds: string[]): LiveIngestNode | null {
   for (const id of nodeIds) {
