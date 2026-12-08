@@ -11,7 +11,7 @@ beforeAll(async () => {
   const publicJwk = await exportJWK(publicKey);
   const kid = await calculateJwkThumbprint(publicJwk);
   process.env.NODE_TOKEN_SIGNING_JWK = JSON.stringify({ ...(await exportJWK(privateKey)), kid });
-  jwks = { keys: [{ kty: "OKP", crv: "Ed25519", x: publicJwk.x!, kid, alg: "EdDSA" }] };
+  jwks = { keys: [{ kty: "OKP", crv: "Ed25519", x: publicJwk.x!, kid, alg: "EdDSA", svc: "web-streamwizard" }] };
 });
 
 beforeEach(() => {
@@ -42,7 +42,8 @@ test("refuses a token with another scope", async () => {
 });
 
 test("refuses an admin token", async () => {
-  expect(await check(await createToken({ role: "admin" }))).toMatchObject({ ok: false, status: 403 });
+  // web-streamwizard's key may not sign role admin, so verification already fails.
+  expect(await check(await createToken({ role: "admin" }))).toMatchObject({ ok: false, status: 401 });
 });
 
 test("a token creates one row only", async () => {

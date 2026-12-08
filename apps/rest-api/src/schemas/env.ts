@@ -303,16 +303,18 @@ export const envSchema = z.object({
   LIVE_MIN_APP_VERSION: minimumVersion(),
   LIVE_PLUGIN_MIN_VERSION: minimumVersion(),
 
-  // Private half (Ed25519 JWK with kid, read by @repo/node-token's signNodeToken), so POST
-  // /api/live/cloud-obs/start can sign the 60-second node token the web app also signs. A secret.
+  // rest-api's own node-token private key (Ed25519 JWK with kid and svc
+  // "rest-api", read by @repo/node-token's signNodeToken), so POST
+  // /api/live/cloud-obs/start can sign an instances:control node token. A secret.
   // Optional: without it that route answers 503 not_configured.
   NODE_TOKEN_SIGNING_JWK: z.string().optional(),
 
-  // Public half of the node-token key pair (@repo/node-token) as a JWKS,
-  // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify
-  // the 60-second tokens web-admin and web-streamwizard sign for them. Not a
-  // secret, and one value per environment, not per node. Several keys may be
-  // listed during a rotation. A private key here is refused at boot so it
+  // Public halves of the node-token key pairs (@repo/node-token) as a JWKS,
+  // {"keys":[...]}: one key per signer (web-admin, web-streamwizard, rest-api),
+  // each naming its signer in svc. Sent to OBS nodes in GET /api/obs-nodes/me so
+  // they can verify the 60-second tokens signed for them. Not a secret, and one
+  // value per environment, not per node. Several keys per signer may be listed
+  // during a rotation. A private key here is refused at boot so it
   // can never reach a node. Optional: without it /me sends null.
   NODE_TOKEN_PUBLIC_JWKS: z
     .string()
@@ -321,7 +323,7 @@ export const envSchema = z.object({
       if (!raw) return null;
       const jwks = parseNodeTokenJwks(raw);
       if (!jwks) {
-        ctx.addIssue({ code: "custom", message: "must be a JWKS of Ed25519 public keys, each with a kid" });
+        ctx.addIssue({ code: "custom", message: "must be a JWKS of Ed25519 public keys, each with a kid and a known svc" });
         return z.NEVER;
       }
       return jwks;
