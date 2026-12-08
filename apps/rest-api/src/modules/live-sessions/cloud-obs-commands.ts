@@ -21,7 +21,7 @@ export function resetCloudObsCommandLimits(): void {
 export type CloudObsCommandResult =
   | { ok: true; body: ListScenesBody | { ok: true; sceneUuid: string } }
   | { ok: false; reason: "rate_limited"; retryAfterSeconds: number }
-  | { ok: false; reason: "no_instance" | "not_running" | "unknown_scene" | "obs_unreachable" | "failed" };
+  | { ok: false; reason: "no_instance" | "not_running" | "unknown_scene" | "obs_refused" | "obs_unreachable" | "failed" };
 
 interface ListScenesBody {
   currentSceneUuid: string | null;
@@ -36,7 +36,10 @@ export interface CloudObsCommandDeps {
 
 const defaultDeps: CloudObsCommandDeps = { listInstances: listUserInstances, sign: signNodeToken, fetch: (url, init) => fetch(url, init) };
 
-type NodeResult = { ok: true; response?: unknown } | { ok: false; error?: unknown };
+type NodeResult = { ok: true; response?: unknown } | { ok: false; error?: unknown; code?: unknown };
+
+/** obs-websocket RequestStatus.ResourceNotFound. */
+const OBS_RESOURCE_NOT_FOUND = 600;
 type NodeCall = { results: NodeResult[] } | { status: number } | { error: string };
 
 function nodeRequest(command: CloudObsCommand): { request: string; params?: Record<string, unknown> } {
@@ -123,9 +126,12 @@ async function run(userId: string, command: CloudObsCommand, deps: CloudObsComma
   }
 
   const first = answer.results[0];
-  // OBS answered but refused the switch: the scene was deleted or renamed since the phone listed it.
-  if (first && !first.ok && command.command === "switch_scene") return { out: { ok: false, reason: "unknown_scene" }, instanceId };
-  if (!first?.ok) return { out: { ok: false, reason: "obs_unreachable" }, instanceId };
+  if (!first) return { out: { ok: false, reason: "obs_unreachable" }, instanceId };
+  if (!first.ok) {
+    // OBS has no such scene: deleted or renamed since the phone listed it.
+    if (command.command === "switch_scene" && first.code === OBS_RESOURCE_NOT_FOUND) return { out: { ok: false, reason: "unknown_scene" }, instanceId };
+    return { out: { ok: false, reason: "obs_refused" }, instanceId };
+  }
   if (command.command === "switch_scene") return { out: { ok: true, body: { ok: true, sceneUuid: command.sceneUuid } }, instanceId };
   const list = toSceneList(first.response);
   return { out: list ? { ok: true, body: list } : { ok: false, reason: "obs_unreachable" }, instanceId };
