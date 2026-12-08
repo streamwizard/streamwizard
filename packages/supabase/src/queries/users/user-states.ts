@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../../types/supabase";
+import type { Database, Json } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -9,10 +9,6 @@ type DBClient = SupabaseClient<Database>;
  * Keys prefixed `sys.` are server-owned — RLS rejects a user write to them, so
  * only service-role callers (the bot, the rest-api EventSub handlers) may set
  * them. Everything else is the streamer's own.
- *
- * The generated Database types are refreshed by `bun run gen-types`, which
- * needs a running database; until that has been run against a stack carrying
- * this table, the casts below stand in for it.
  */
 
 export interface UserStateRow {
@@ -27,7 +23,7 @@ export interface UserStateEntry {
   value: unknown;
 }
 
-const TABLE = "user_states" as never;
+const TABLE = "user_states";
 
 export async function getUserStates(
   client: DBClient,
@@ -83,13 +79,13 @@ export async function setUserStates(
   const rows = entries.map((entry) => ({
     user_id: userId,
     key: entry.key,
-    value: entry.value,
+    value: entry.value as Json,
     updated_at: new Date().toISOString(),
   }));
 
   const { error } = await client
     .from(TABLE)
-    .upsert(rows as never, { onConflict: "user_id,key" });
+    .upsert(rows, { onConflict: "user_id,key" });
   if (error) throw error;
 }
 
@@ -107,7 +103,7 @@ export async function deleteUserState(
 // the key's reset policy and return the resulting row in one atomic step, so
 // two callers racing on the same counter can't lose an increment.
 
-const DEFINITIONS_TABLE = "user_state_definitions" as never;
+const DEFINITIONS_TABLE = "user_state_definitions";
 
 export interface UserStateOpResult {
   key: string;
@@ -122,17 +118,17 @@ export async function applyUserStateOp(
   op: "get" | "set" | "increment" | "delete",
   value?: unknown,
 ) {
-  return client.rpc("apply_user_state_op" as never, {
+  return client.rpc("apply_user_state_op", {
     p_user_id: userId,
     p_key: key,
     p_op: op,
-    p_value: value === undefined ? null : value,
-  } as never);
+    p_value: (value === undefined ? null : value) as Json,
+  });
 }
 
 /** Applies the 'stream' reset policy to every configured key, returning what changed. */
 export async function resetStreamStates(client: DBClient, userId: string) {
-  return client.rpc("reset_stream_states" as never, { p_user_id: userId } as never);
+  return client.rpc("reset_stream_states", { p_user_id: userId });
 }
 
 export async function selectUserStateDefinitions(client: DBClient, userId: string) {
@@ -154,7 +150,7 @@ export async function upsertUserStateDefinition(
 ) {
   return client
     .from(DEFINITIONS_TABLE)
-    .upsert({ ...definition, updated_at: new Date().toISOString() } as never, {
+    .upsert({ ...definition, reset_value: definition.reset_value as Json, updated_at: new Date().toISOString() }, {
       onConflict: "user_id,key",
     });
 }

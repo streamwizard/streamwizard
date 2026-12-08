@@ -35,5 +35,5 @@ export interface IrlGeoTrackInsert {
 export const insertIrlGeoTrack = withMetrics(
   "irl_geo_track",
   "insert",
-  async (client: DBClient, data: IrlGeoTrackInsert) => client.from("irl_geo_track" as never).insert(data as never),
+  async (client: DBClient, data: IrlGeoTrackInsert) => client.from("irl_geo_track").insert(data),
 );
