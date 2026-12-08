@@ -10,7 +10,7 @@ import { countActiveObsInstances, getAdminUser, revokeUserSessions } from "@repo
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
-import { deleteDiscordIntegration, deleteUserData, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
+import { deleteAccountData, deleteDiscordIntegration, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
 import { TwitchApi } from "@repo/twitch-api";
 import { BAD_INPUT, toActionError } from "@/lib/actions/action-error";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin-context";
@@ -491,22 +491,12 @@ async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchem
     else warnings.push("R2 isn't configured for web-admin, so their ticket screenshots were kept.");
   }
 
-  if (user.twitch) {
-    // Emits user.deleted (reason admin, with the actor) and wipes their rows.
-    const { error } = await deleteUserData(client, user.twitch.userId, "admin", actorId);
-    if (error) {
-      reportError(error, "users.delete");
-      return { error: "Couldn't delete their data. Try again?", warnings };
-    }
-  } else {
-    // No Twitch, so delete_user_data can't find them; the auth delete below
-    // cascades to public.users. Log it ourselves first, while the identity resolves.
-    const [identity, actor] = await Promise.all([eventIdentity(userId), actorIdentity(actorId)]);
-    await logPlatformEvent(
-      supabaseAdmin,
-      { type: "user.deleted", subjectUserId: userId, actorUserId: actorId, payload: { ...identity, ...actor, reason: "admin" } },
-      "users.platform-event",
-    );
+  // Emits user.deleted (reason admin, with the actor) and wipes their rows,
+  // with or without a Twitch link.
+  const { error: dataError } = await deleteAccountData(client, userId, "admin", actorId);
+  if (dataError) {
+    reportError(dataError, "users.delete");
+    return { error: "Couldn't delete their data. Try again?", warnings };
   }
 
   const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
