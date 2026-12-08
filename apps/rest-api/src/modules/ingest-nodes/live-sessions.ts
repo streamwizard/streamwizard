@@ -49,6 +49,14 @@ export interface LiveSessionForNode {
    * for this session.
    */
   latency_ms: number;
+  /**
+   * The stream key's outage thresholds for the node's feed state machine, in
+   * ms (SWIRL-286). Each is left out when the key has none: the node then
+   * takes its default.
+   */
+  outage_degraded_ms?: number;
+  outage_down_ms?: number;
+  outage_back_ms?: number;
 }
 
 export type LookupLiveSessionResult =
@@ -56,8 +64,15 @@ export type LookupLiveSessionResult =
   | { ok: false; reason: "not_found" | "failed" }
   | { ok: false; reason: "too_many_misses" | "too_many_requests"; retryAfterSeconds: number };
 
-/** The row when the node may serve it now, else null. */
-async function findServableSession(nodeId: string, wireId: string, now: () => number): Promise<LiveSessionLookup | null> {
+/**
+ * The row when the node may serve it now, else null. Also the check of a
+ * live session's authorize (sessions.ts).
+ */
+export async function findServableSession(
+  nodeId: string,
+  wireId: string,
+  now: () => number = Date.now,
+): Promise<LiveSessionLookup | null> {
   const row = await getLiveSessionByWireId(supabase, wireId);
   if (!row || row.ended_at || row.revoked_at || !row.key_is_active || Date.parse(row.expires_at) <= now()) {
     return null;
@@ -114,6 +129,9 @@ export async function lookupLiveSession(
       created_at: new Date(row.created_at).toISOString(),
       expires_at: new Date(row.expires_at).toISOString(),
       latency_ms: sessionLatencyMs(row.latency_ms),
+      ...(row.outage_degraded_ms != null ? { outage_degraded_ms: row.outage_degraded_ms } : {}),
+      ...(row.outage_down_ms != null ? { outage_down_ms: row.outage_down_ms } : {}),
+      ...(row.outage_back_ms != null ? { outage_back_ms: row.outage_back_ms } : {}),
     },
   };
 }

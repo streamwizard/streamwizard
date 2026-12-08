@@ -17,7 +17,8 @@ export type IngestOutputKey = Omit<Database["public"]["Tables"]["ingest_output_k
 const OUTPUT_KEY_WITH_LABEL =
   "id, user_id, key_id, output_key, is_active, created_at, last_used_at, ...ingest_stream_keys!inner(label)";
 
-export type IngestProtocol = "rtmp" | "srt" | "srtla";
+/** "swl": StreamWizard Live, the phone app's own protocol. */
+export type IngestProtocol = "rtmp" | "srt" | "srtla" | "swl";
 
 export interface StreamKeyOwner {
   user_id: string;
@@ -95,6 +96,8 @@ export interface IngestSessionInsert {
   remote_ip?: string | null;
   /** The ingest node that opened it (rest-api takes it from the node's key). */
   node_id: string;
+  /** live_sessions.id of a "swl" session. At most one open row per live session and node. */
+  live_session_id?: string | null;
 }
 
 /** Open a session row when a stream is authorized; returns the new session id. */
@@ -103,6 +106,24 @@ export const insertIngestSession = withMetrics(
   "insert",
   async (client: DBClient, data: IngestSessionInsert) =>
     client.from("ingest_sessions").insert(data).select("id").single(),
+);
+
+/**
+ * Ends this node's open rows of a live session (a retried authorize, or a
+ * node that restarted and lost them). Another node's rows are left alone: a
+ * node only ends what it opened. Returns the rows it ended.
+ */
+export const endOpenIngestSessionsForLiveSession = withMetrics(
+  "ingest_sessions",
+  "update",
+  async (client: DBClient, liveSessionId: string, nodeId: string) =>
+    client
+      .from("ingest_sessions")
+      .update({ ended_at: new Date().toISOString() })
+      .eq("live_session_id", liveSessionId)
+      .eq("node_id", nodeId)
+      .is("ended_at", null)
+      .select("id, user_id, node_id"),
 );
 
 /** OBS output keys an authorized ingest key pushes to (active ones only). */

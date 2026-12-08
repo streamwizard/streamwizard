@@ -8,6 +8,7 @@ import {
   ingestSessionRegistrationSchema,
   revokeRequestSchema,
 } from "./ws-server";
+import { IngestStatsPayloadSchema } from "./streamwizard-events";
 
 const ID = "5e550000-0000-4000-8000-000000000001";
 
@@ -56,6 +57,26 @@ describe("ingest-node frames", () => {
       user_id: "someone-else",
     });
     expect(parsed).toEqual({ kind: "ingest_stats", session_id: ID, protocol: "srtla", stats: { kbps: 4500 }, at: "2026-11-04T10:00:00.000Z" });
+  });
+
+  test("a StreamWizard Live sample keeps latency_ms and its feed_state; an unknown state is dropped", () => {
+    const frame = { kind: "ingest_stats", session_id: ID, protocol: "swl", stats: { kbps: 630, latency_ms: 2000, feed_state: 5 } };
+    expect(ingestNodeMessageSchema.parse({ ...frame, feed_state: "down" })).toEqual({
+      ...frame,
+      stats: { kbps: 630, latency_ms: 2000 },
+      feed_state: "down",
+    });
+    const unknown = ingestNodeMessageSchema.parse({ ...frame, feed_state: "exploded" });
+    expect(unknown).toEqual({ ...frame, stats: { kbps: 630, latency_ms: 2000 } });
+    expect((unknown as { feed_state?: unknown }).feed_state).toBeUndefined();
+  });
+
+  test("the consumer payload takes swl, latency_ms and the feed states", () => {
+    const base = { session_id: ID, protocol: "swl", kbps: 630, latency_ms: 2000 };
+    for (const state of ["live", "degraded", "down", "recovering"]) {
+      expect(IngestStatsPayloadSchema.parse({ ...base, feed_state: state })).toEqual({ ...base, feed_state: state } as never);
+    }
+    expect(IngestStatsPayloadSchema.parse({ ...base, feed_state: "exploded" }).feed_state).toBeUndefined();
   });
 
   test("node_metrics drops a node id the node put in the payload", () => {
