@@ -4,7 +4,7 @@ import { USER_NODE_SCOPES } from "@repo/node-token";
 
 export const mintNodeTokenSchema = z.object({
   instanceId: guidSchema,
-  // obs:command tokens come only from rest-api (POST /api/live/cloud-obs/commands, SWIRL-419).
+  // obs:command tokens come only from rest-api (POST /api/live/cloud-obs/session, SWIRL-431).
   scope: z.enum(USER_NODE_SCOPES).exclude(["obs:command"]),
 });
 
