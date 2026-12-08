@@ -12,6 +12,10 @@ test("refuses a key without a known signer", () => {
   expect(parseNodeTokenJwks(JSON.stringify({ keys: [{ ...publicKey, svc: "web-overlay" }] }))).toBeNull();
 });
 
+test("refuses two keys with the same kid", () => {
+  expect(parseNodeTokenJwks(JSON.stringify({ keys: [publicKey, { ...publicKey, svc: "web-admin" }] }))).toBeNull();
+});
+
 test("refuses a private key", () => {
   expect(parseNodeTokenJwks(JSON.stringify({ keys: [{ ...publicKey, d: "secret" }] }))).toBeNull();
 });

@@ -112,7 +112,10 @@ export async function verifyNodeToken(token: string, jwks: JSONWebKeySet, nodeId
   }
   if (role !== "user" && role !== "admin") throw new errors.JWTClaimValidationFailed("unknown role", payload, "role");
   if (iid !== undefined && typeof iid !== "string") throw new errors.JWTClaimValidationFailed("bad iid", payload, "iid");
-  const svc = (jwks.keys.find((key) => key.kid === protectedHeader.kid) as { svc?: unknown } | undefined)?.svc;
+  const kid = protectedHeader.kid;
+  const matches = typeof kid === "string" ? jwks.keys.filter((key) => key.kid === kid) : [];
+  if (matches.length !== 1) throw new errors.JWTClaimValidationFailed("kid must name exactly one key", payload, "kid");
+  const svc = (matches[0] as { svc?: unknown }).svc;
   if (!isNodeTokenSigner(svc)) throw new errors.JWTClaimValidationFailed("key names no known signer", payload, "kid");
   if (!signerMay(svc, role, scope)) {
     throw new errors.JWTClaimValidationFailed(`${svc} may not sign this role and scope`, payload, "scope");

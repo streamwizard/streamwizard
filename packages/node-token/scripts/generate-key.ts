@@ -19,11 +19,16 @@ import { isNodeTokenSigner, NODE_TOKEN_SIGNERS } from "../src/policy";
 //   doppler secrets set NODE_TOKEN_SIGNING_JWK -p <project> -c <config> < signing.jwk
 // then delete the out dir.
 //
-// Rollout and rotation, in this order:
-//   1. add the new public keys (with svc) to NODE_TOKEN_PUBLIC_JWKS and deploy rest-api,
-//   2. switch each app's NODE_TOKEN_SIGNING_JWK,
-//   3. deploy the nodes with the new verifier,
-//   4. drop the old public key (the old shared one, or the rotated-out one).
+// Rollout from the old shared key, in this order (the new rest-api refuses
+// any key without svc at boot, so it ships last):
+//   a. while the OLD rest-api still runs (its schema passes svc through), put
+//      the three new public keys (with svc) next to the old key in
+//      NODE_TOKEN_PUBLIC_JWKS,
+//   b. switch each app's NODE_TOKEN_SIGNING_JWK to its own key and redeploy it,
+//   c. drop the old key from NODE_TOKEN_PUBLIC_JWKS and deploy the new
+//      rest-api, web apps and nodes together.
+// Later rotations of one signer: add its new public key (with svc), deploy
+// rest-api, switch that signer's NODE_TOKEN_SIGNING_JWK, drop the old key.
 
 const [signer, outDir] = process.argv.slice(2);
 if (!isNodeTokenSigner(signer) || !outDir) {

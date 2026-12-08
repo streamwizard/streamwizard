@@ -164,6 +164,24 @@ test("verifyNodeToken refuses a key that names no signer", async () => {
   await expect(verifyNodeToken(token, jwks, "node-a")).rejects.toThrow("no known signer");
 });
 
+test("verifyNodeToken refuses a kid that names two keys", async () => {
+  const token = await signAs("web-admin", { nodeId: "node-a", userId: "admin-1", scope: "admin:ws-ticket", role: "admin" });
+  const adminKey = jwks.keys[1]!;
+  // jose would still pick a key by signature; the policy lookup must not guess.
+  await expect(verifyNodeToken(token, { keys: [adminKey, { ...adminKey }] }, "node-a")).rejects.toThrow();
+});
+
+test("verifyNodeToken refuses a token without a kid", async () => {
+  const { SignJWT, importJWK } = await import("jose");
+  const { kid: _kid, ...priv } = JSON.parse(signing["web-admin"]!);
+  const token = await new SignJWT({ scope: "admin:ws-ticket", role: "admin" })
+    .setProtectedHeader({ alg: "EdDSA" })
+    .setIssuer(NODE_TOKEN_ISSUER).setAudience("node-a").setSubject("a").setIssuedAt().setExpirationTime("60s").setJti("j")
+    .sign(await importJWK(priv, "EdDSA"));
+  const { kid: _k, ...kidless } = jwks.keys[1]!;
+  await expect(verifyNodeToken(token, { keys: [kidless] }, "node-a")).rejects.toThrow("exactly one key");
+});
+
 test("signNodeToken refuses what its key's svc may not sign", async () => {
   const saved = process.env.NODE_TOKEN_SIGNING_JWK;
   process.env.NODE_TOKEN_SIGNING_JWK = JSON.stringify({ ...JSON.parse(signing["web-streamwizard"]!), svc: "web-streamwizard" });

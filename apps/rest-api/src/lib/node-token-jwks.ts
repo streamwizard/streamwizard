@@ -14,7 +14,8 @@ export const nodeTokenJwksSchema = z.object({
         .passthrough()
         .refine((key) => !("d" in key), "private key material"),
     )
-    .min(1),
+    .min(1)
+    .refine((keys) => new Set(keys.map((key) => key.kid)).size === keys.length, "duplicate kid"),
 });
 
 export type NodeTokenJwks = z.infer<typeof nodeTokenJwksSchema>;
