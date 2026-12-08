@@ -4,8 +4,9 @@ import { supabaseAuth } from "@/middleware/auth";
 import { clientIp } from "@/middleware/security/client-ip";
 import { ANDROID_APP_PRODUCT, APP_UPDATE_MESSAGE, refuseOldClient } from "@/modules/live-sessions/client-version";
 import { getCloudObsState, startCloudObs } from "@/modules/live-sessions/cloud-obs";
+import { runCloudObsCommand } from "@/modules/live-sessions/cloud-obs-commands";
 import { parseWireId } from "@/modules/live-sessions/credentials";
-import { createLiveSessionSchema, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
+import { cloudObsCommandSchema, createLiveSessionSchema, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
 import { listLiveRegions } from "@/modules/live-sessions/regions";
 import { createLiveSession, endLiveSession, listLiveKeys, renewLiveSession } from "@/modules/live-sessions/sessions";
 
@@ -92,6 +93,33 @@ liveSessionRoutes.post("/cloud-obs/start", supabaseAuth(), async (c) => {
       return c.json({ error: "Starting Cloud OBS is not available right now", code: "not_configured" }, 503);
     case "failed":
       return c.json({ error: "Could not start Cloud OBS", code: "failed" }, 503);
+  }
+});
+
+// One OBS command on the account's running Cloud OBS (SWIRL-419): list or switch scenes.
+// Errors are { error: code } for the phone to branch on.
+liveSessionRoutes.post("/cloud-obs/commands", supabaseAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const parsed = cloudObsCommandSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid_command" }, 400);
+  const result = await runCloudObsCommand(user.id, parsed.data);
+  if (result.ok) return c.json(result.body);
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "rate_limited" }, 429);
+    case "no_instance":
+      return c.json({ error: "no_instance" }, 404);
+    case "not_running":
+      return c.json({ error: "not_running" }, 409);
+    case "unknown_scene":
+      return c.json({ error: "unknown_scene" }, 422);
+    case "obs_unreachable":
+      return c.json({ error: "obs_unreachable" }, 502);
+    case "failed":
+      return c.json({ error: "failed" }, 500);
   }
 });
 
