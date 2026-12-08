@@ -7,6 +7,7 @@ import {
   endPluginSessionForInstance,
   getPluginInstanceByTokenHash,
   getPluginSessionByWireId,
+  listOpenPluginSessionNodeIds,
   renewPluginSessionForInstance,
 } from "./plugin-sessions";
 
@@ -41,6 +42,14 @@ function fakeClient(results: Result[]) {
       },
       in(column: string, value: unknown) {
         call.filters.push([column, "in", value]);
+        return chain;
+      },
+      gt(column: string, value: unknown) {
+        call.filters.push([column, "gt", value]);
+        return chain;
+      },
+      not(column: string, op: string, value: unknown) {
+        call.filters.push([column, `not.${op}`, value]);
         return chain;
       },
       or(filter: string) {
@@ -83,6 +92,7 @@ const session = {
   expires_at: "2026-11-27T11:00:00+00:00",
   ended_at: null,
   revoked_at: null,
+  node_id: null,
 };
 
 describe("getPluginInstanceByTokenHash", () => {
@@ -143,6 +153,7 @@ describe("create, renew and end", () => {
     protocol_version: 1,
     created_ip: "203.0.113.7",
     lifetime_s: 600,
+    node_id: null,
   };
 
   test("create calls create_plugin_session with the instance, its token hash and the lifetime", async () => {
@@ -165,6 +176,13 @@ describe("create, renew and end", () => {
         filters: [],
       },
     ]);
+  });
+
+  test("create passes the node id when the session has one (SWIRL-418)", async () => {
+    const NODE = "aaaaaaaa-0000-4000-8000-0000000000d1";
+    const { client, calls } = fakeClient([{ data: [{ wire_id: WIRE, expires_at: session.expires_at }], error: null }]);
+    await createPluginSession(client, { ...insert, node_id: NODE });
+    expect((calls[0]!.args as { p_node_id?: string }).p_node_id).toBe(NODE);
   });
 
   test("create: no row means refused, an error keeps its code only", async () => {
@@ -224,5 +242,23 @@ describe("userHasActiveSubscription", () => {
       ["status", "in", ["active", "trialing"]],
     ]);
     expect(calls[0]!.filters[3]![1]).toBe("or");
+  });
+});
+
+describe("listOpenPluginSessionNodeIds (SWIRL-418)", () => {
+  test("the user's open, unexpired, bound sessions' nodes; a failed read throws", async () => {
+    const { client, calls } = fakeClient([{ data: [{ node_id: "n1" }, { node_id: "n2" }], error: null }]);
+    expect(await listOpenPluginSessionNodeIds(client, session.user_id)).toEqual(["n1", "n2"]);
+    expect(calls[0]!.table).toBe("plugin_sessions");
+    expect(calls[0]!.filters.map(([c, op]) => `${c} ${op}`)).toEqual([
+      "user_id eq",
+      "ended_at is",
+      "revoked_at is",
+      "expires_at gt",
+      "node_id not.is",
+    ]);
+    await expect(listOpenPluginSessionNodeIds(fakeClient([{ data: null, error: { code: "08006" } }]).client, "u")).rejects.toEqual({
+      code: "08006",
+    });
   });
 });
