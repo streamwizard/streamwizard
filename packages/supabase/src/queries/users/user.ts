@@ -59,6 +59,18 @@ export async function deleteUserData(client: DBClient, twitchUserId: string, rea
   });
 }
 
+/**
+ * deleteUserData by our user id, so it also covers an account without Twitch
+ * (see the delete_account_data function). Null data means no such user.
+ */
+export async function deleteAccountData(client: DBClient, userId: string, reason?: string, actorUserId?: string) {
+  return client.rpc("delete_account_data", {
+    p_user_id: userId,
+    ...(reason ? { p_reason: reason } : {}),
+    ...(actorUserId ? { p_actor_user_id: actorUserId } : {}),
+  });
+}
+
 /** The user's Twitch id, or null when they have no Twitch link. Throws on a failed read. */
 export async function getTwitchUserIdByUserId(client: DBClient, userId: string): Promise<string | null> {
   const { data, error } = await client

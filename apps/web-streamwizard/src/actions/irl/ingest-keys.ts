@@ -9,6 +9,7 @@ import { env } from "@/lib/env";
 import {
   createIngestKeyWithOutputKey,
   deleteIngestKey as deleteIngestKeyRow,
+  ingestKeyHasOpenSession,
   type IngestStreamKey,
   rotateIngestKeySecret,
   selectIngestKeyForUser,
@@ -173,6 +174,12 @@ export async function deleteIngestKey(id: string): Promise<{ error: string | nul
   if (!parsedId.success) return { error: "Key not found" };
 
   const adminClient = createAdminClient();
+  // Deleting the key would cascade away the stream that is using it. Not atomic:
+  // a stream that starts in the gap before the delete still loses its session.
+  const live = await ingestKeyHasOpenSession(adminClient, parsedId.data, user.id);
+  if (live.error) return { error: toActionError(live.error, "actions/ingest-keys", "Couldn't delete your ingest key. Try again?") };
+  if (live.open) return { error: "This key is streaming right now. End the stream first, then delete it." };
+
   const { error } = await deleteIngestKeyRow(adminClient, parsedId.data, user.id);
 
   revalidatePath(INGEST_SETTINGS_PATH);
