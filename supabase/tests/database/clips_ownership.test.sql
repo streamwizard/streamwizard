@@ -1,9 +1,11 @@
 -- Clip folders, folder entries, clips and the clip sync state belong to their
--- user; the sync row is read-only for users (20261030150000).
+-- user; the sync row is read-only for users (20261030150000). Clips are
+-- written only by the server sync, and the public showcase lists only clips
+-- synced for the channel's own account (20261208113500).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(22);
+SELECT plan(29);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000005a1', 'sw509-clips-a@test.local', '{"provider":"email"}', '{}'),
@@ -30,6 +32,13 @@ SELECT throws_ok($$DELETE FROM public.twitch_clip_syncs$$,
 SELECT throws_ok(
   $$INSERT INTO public.twitch_clip_syncs (user_id, last_sync, clip_count, sync_status) VALUES ('50900000-0000-4000-8000-0000000005a1', now(), 0, 'syncing')$$,
   '42501', NULL, 'the owner cannot write a sync row');
+SELECT throws_ok(
+  $$INSERT INTO public.clips (twitch_clip_id, title, creator_name, url, broadcaster_name, created_at_twitch, user_id, broadcaster_id, creator_id, view_count)
+    VALUES ('sw533-own-insert', 'mine', 'a', 'https://www.twitch.tv/a/clip/x', 'a', now(), '50900000-0000-4000-8000-0000000005a1', '9509000501', '9509000501', 1)$$,
+  '42501', NULL, 'the owner cannot insert a clip, even for their own channel');
+SELECT throws_ok(
+  $$UPDATE public.clips SET view_count = 99999999, url = 'https://phish.test/' WHERE twitch_clip_id = 'sw509-clip-a'$$,
+  '42501', NULL, 'the owner cannot change view_count or url of their clip');
 SELECT results_eq('SELECT name FROM public.clip_folders', ARRAY['A folder'], 'the owner reads only their own folders');
 SELECT results_eq('SELECT clip_id FROM public.clip_folder_junction', ARRAY['sw509-clip-a'], 'the owner reads their folder entries');
 
@@ -59,17 +68,19 @@ SELECT is_empty(
   $$WITH d AS (DELETE FROM public.clip_folder_junction WHERE user_id = '50900000-0000-4000-8000-0000000005a1' RETURNING 1) SELECT * FROM d$$,
   'another user cannot remove A''s folder entries');
 SELECT results_eq($$SELECT title FROM public.clips WHERE twitch_clip_id = 'sw509-clip-a'$$,
-  ARRAY['A clip'], 'clips are readable by everyone');
-SELECT is_empty(
-  $$WITH u AS (UPDATE public.clips SET title = 'defaced' WHERE twitch_clip_id = 'sw509-clip-a' RETURNING 1) SELECT * FROM u$$,
-  'another user cannot edit the clip');
-SELECT is_empty(
-  $$WITH d AS (DELETE FROM public.clips WHERE twitch_clip_id = 'sw509-clip-a' RETURNING 1) SELECT * FROM d$$,
-  'another user cannot delete the clip');
+  ARRAY['A clip'], 'clips are readable by signed-in users');
+SELECT throws_ok(
+  $$UPDATE public.clips SET title = 'defaced' WHERE twitch_clip_id = 'sw509-clip-a'$$,
+  '42501', NULL, 'another user cannot edit the clip');
+SELECT throws_ok(
+  $$DELETE FROM public.clips WHERE twitch_clip_id = 'sw509-clip-a'$$,
+  '42501', NULL, 'another user cannot delete the clip');
 SELECT throws_ok(
   $$INSERT INTO public.clips (twitch_clip_id, title, creator_name, url, broadcaster_name, created_at_twitch, user_id, broadcaster_id, creator_id)
     VALUES ('sw509-clip-planted', 'x', 'x', 'https://clips.test/x', 'x', now(), '50900000-0000-4000-8000-0000000005a1', '1', '1')$$,
   '42501', NULL, 'another user cannot insert clips in A''s name');
+SELECT throws_ok($$SELECT * FROM public.get_showcase_clips(24, 5)$$,
+  '42501', NULL, 'a signed-in user cannot call the showcase function');
 RESET ROLE;
 
 -- Visitors ---------------------------------------------------------------------
@@ -79,6 +90,29 @@ SELECT is_empty('SELECT 1 FROM public.twitch_clip_syncs', 'anon reads no sync st
 SELECT is_empty('SELECT 1 FROM public.clip_folders', 'anon reads no folders');
 SELECT throws_ok($$UPDATE public.twitch_clip_syncs SET clip_count = 0$$,
   '42501', NULL, 'anon cannot write sync state');
+SELECT throws_ok('SELECT 1 FROM public.clips', '42501', NULL, 'anon cannot read the clips table');
+SELECT throws_ok($$SELECT * FROM public.get_showcase_clips(24, 5)$$,
+  '42501', NULL, 'anon cannot call the showcase function');
+RESET ROLE;
+
+-- Showcase (service role, as web-streamwizard's server calls it) -------------
+-- A owns channel 9509000501. B plants a clip for that channel with a huge
+-- view count and a link off Twitch, written the way only the old user policies
+-- allowed; it must never be listed. A's synced clip is.
+INSERT INTO public.integrations (user_id) VALUES ('50900000-0000-4000-8000-0000000005a1') ON CONFLICT (user_id) DO NOTHING;
+INSERT INTO public.integrations_twitch (user_id, twitch_username, twitch_user_id) VALUES
+  ('50900000-0000-4000-8000-0000000005a1', 'sw533_a', '9509000501');
+SET LOCAL ROLE service_role;
+SELECT lives_ok(
+  $$INSERT INTO public.clips (twitch_clip_id, title, creator_name, url, embed_url, thumbnail_url, broadcaster_name, created_at_twitch, user_id, broadcaster_id, creator_id, view_count) VALUES
+    ('sw533-synced', 'A synced clip', 'a', 'https://www.twitch.tv/a/clip/synced', 'https://clips.twitch.tv/embed?clip=synced', 'https://static-cdn.jtvnw.net/a.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005a1', '9509000501', '9509000501', 10),
+    ('sw533-planted', 'Free subs here', 'b', 'https://phish.test/login', 'https://phish.test/embed?', 'https://static-cdn.jtvnw.net/b.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005b1', '9509000501', '9509000501', 2000000000),
+    ('sw533-offsite', 'A clip off Twitch', 'a', 'https://twitch.tv.phish.test/clip', NULL, 'https://static-cdn.jtvnw.net/c.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005a1', '9509000501', '9509000501', 2000000000)
+    ON CONFLICT (twitch_clip_id) DO UPDATE SET view_count = excluded.view_count$$,
+  'the service role upserts clips');
+SELECT results_eq(
+  $$SELECT twitch_clip_id FROM public.get_showcase_clips(24, 5) WHERE twitch_clip_id LIKE 'sw533-%'$$,
+  ARRAY['sw533-synced'], 'the showcase lists the synced clip, not planted or off-Twitch ones');
 RESET ROLE;
 
 SELECT * FROM finish();

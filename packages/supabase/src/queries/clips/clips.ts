@@ -334,7 +334,7 @@ export interface ShowcaseClipRow {
 
 /**
  * Top clips by views for the public showcase, capped per broadcaster so one
- * channel cannot fill the row. Anon-readable by design.
+ * channel cannot fill the row. Service role only: only synced Twitch clips.
  */
 export async function getShowcaseClips(client: DBClient, limit: number, perBroadcaster: number): Promise<ShowcaseClipRow[]> {
   // Cast until gen-types picks the function up from the deployed schema.
