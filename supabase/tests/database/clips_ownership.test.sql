@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(29);
+SELECT plan(30);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000005a1', 'sw509-clips-a@test.local', '{"provider":"email"}', '{}'),
@@ -93,6 +93,8 @@ SELECT throws_ok($$UPDATE public.twitch_clip_syncs SET clip_count = 0$$,
 SELECT throws_ok('SELECT 1 FROM public.clips', '42501', NULL, 'anon cannot read the clips table');
 SELECT throws_ok($$SELECT * FROM public.get_showcase_clips(24, 5)$$,
   '42501', NULL, 'anon cannot call the showcase function');
+SELECT throws_ok($$SELECT * FROM public.get_all_clips_with_folders()$$,
+  '42501', NULL, 'anon cannot call the clip folder functions');
 RESET ROLE;
 
 -- Showcase (service role, as web-streamwizard's server calls it) -------------
@@ -105,14 +107,17 @@ INSERT INTO public.integrations_twitch (user_id, twitch_username, twitch_user_id
 SET LOCAL ROLE service_role;
 SELECT lives_ok(
   $$INSERT INTO public.clips (twitch_clip_id, title, creator_name, url, embed_url, thumbnail_url, broadcaster_name, created_at_twitch, user_id, broadcaster_id, creator_id, view_count) VALUES
-    ('sw533-synced', 'A synced clip', 'a', 'https://www.twitch.tv/a/clip/synced', 'https://clips.twitch.tv/embed?clip=synced', 'https://static-cdn.jtvnw.net/a.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005a1', '9509000501', '9509000501', 10),
+    ('sw533-synced', 'A synced clip', 'a', 'https://www.twitch.tv/a/clip/synced', 'https://clips.twitch.tv/embed?clip=synced', 'https://static-cdn.jtvnw.net/a.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005a1', '9509000501', '9509000501', 1999999999),
+    ('sw533-wrong-owner', 'Twitch links, wrong account', 'b', 'https://www.twitch.tv/a/clip/wrong', 'https://clips.twitch.tv/embed?clip=wrong', 'https://static-cdn.jtvnw.net/w.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005b1', '9509000501', '9509000501', 2000000000),
+    ('sw533-bad-embed', 'Embed off Twitch', 'a', 'https://www.twitch.tv/a/clip/embed', 'https://phish.test/embed?clip=x', 'https://static-cdn.jtvnw.net/e.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005a1', '9509000501', '9509000501', 2000000000),
+    ('sw533-bad-thumb', 'Thumbnail off Twitch', 'a', 'https://www.twitch.tv/a/clip/thumb', 'https://clips.twitch.tv/embed?clip=thumb', 'https://phish.test/t.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005a1', '9509000501', '9509000501', 2000000000),
     ('sw533-planted', 'Free subs here', 'b', 'https://phish.test/login', 'https://phish.test/embed?', 'https://static-cdn.jtvnw.net/b.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005b1', '9509000501', '9509000501', 2000000000),
     ('sw533-offsite', 'A clip off Twitch', 'a', 'https://twitch.tv.phish.test/clip', NULL, 'https://static-cdn.jtvnw.net/c.jpg', 'a', now(), '50900000-0000-4000-8000-0000000005a1', '9509000501', '9509000501', 2000000000)
     ON CONFLICT (twitch_clip_id) DO UPDATE SET view_count = excluded.view_count$$,
   'the service role upserts clips');
 SELECT results_eq(
   $$SELECT twitch_clip_id FROM public.get_showcase_clips(24, 5) WHERE twitch_clip_id LIKE 'sw533-%'$$,
-  ARRAY['sw533-synced'], 'the showcase lists the synced clip, not planted or off-Twitch ones');
+  ARRAY['sw533-synced'], 'the showcase lists the synced clip, not ones under another account or with links off Twitch');
 RESET ROLE;
 
 SELECT * FROM finish();

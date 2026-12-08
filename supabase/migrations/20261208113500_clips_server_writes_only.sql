@@ -60,3 +60,8 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.get_showcase_clips(integer, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_showcase_clips(integer, integer) TO service_role;
+
+-- The older clip RPCs read the clips table as the caller; anon has no use for them.
+REVOKE EXECUTE ON FUNCTION public.get_stream_data(text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.get_all_clips_with_folders() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.get_clips_by_folder(text) FROM PUBLIC, anon;

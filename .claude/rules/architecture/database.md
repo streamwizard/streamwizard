@@ -22,6 +22,7 @@ Environment variables are in [env.md](env.md).
 | Next.js server code with no user session (overlay playback, admin ops) | `supabaseAdmin` (service role) | `@repo/supabase/next/admin` |
 | A fresh, non-singleton service-role client in Next server code | `createAdminClient()` | `@repo/supabase/next/admin` |
 | Server code outside a request (Next `unstable_cache` callbacks) that should see only anon RLS | `createAnonClient()` | `@repo/supabase/anon` |
+| Public pages that show data anon may not read (the landing-page clips showcase calls `get_showcase_clips`, which only `service_role` may execute) | `createAdminClient()`, in a `server-only` module, returning only the fields the page renders | `@repo/supabase/next/admin` |
 | `proxy.ts` session refresh | `updateSession` / `refreshSession` | `@repo/supabase/next/proxy` |
 | Bun/Hono routes acting as the signed-in user (cookie or bearer session, RLS applies) | `createRequestClient({ cookieHeader, authorizationHeader, setCookie })` | `@repo/supabase/request-client` |
 | Bun services (rest-api, bots, workers, ws-server) | `supabase` (service role) | `@repo/supabase` |
