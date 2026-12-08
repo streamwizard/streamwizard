@@ -31,8 +31,8 @@ export const NODE_TOKEN_SIGNER_POLICY = {
   "web-admin": { roles: ["admin"], scopes: ADMIN_NODE_SCOPES },
   // Every streamer scope except obs:command, which only rest-api signs (SWIRL-419).
   "web-streamwizard": { roles: ["user"], scopes: USER_NODE_SCOPES.filter((scope) => scope !== "obs:command") },
-  // The phone's Cloud OBS start (live-sessions/cloud-obs.ts) and its scene
-  // commands (live-sessions/cloud-obs-commands.ts).
+  // The phone's Cloud OBS start (live-sessions/cloud-obs.ts) and its direct
+  // obs-websocket ticket (live-sessions/cloud-obs-session.ts).
   "rest-api": { roles: ["user"], scopes: ["instances:control", "obs:command"] },
 } as const satisfies Record<string, { roles: readonly NodeTokenRole[]; scopes: readonly NodeTokenScope[] }>;
 
