@@ -5521,6 +5521,7 @@ export type Database = {
       }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       purge_backup_events: { Args: never; Returns: undefined }
+      purge_ingest_session_stats: { Args: { p_batch?: number }; Returns: number }
       purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
       purge_old_plugin_sessions: { Args: never; Returns: number }
       purge_platform_event_message_text: { Args: never; Returns: number }
