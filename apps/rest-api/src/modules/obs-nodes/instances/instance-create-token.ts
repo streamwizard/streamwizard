@@ -1,6 +1,7 @@
 import { NODE_TOKEN_TTL_SECONDS, verifyNodeToken } from "@repo/node-token";
 import { TtlCache } from "@repo/ttl-cache";
 import type { NodeTokenJwks } from "@/lib/node-token-jwks";
+import { claimOnce } from "@/lib/redis";
 
 // POST /api/obs-nodes/instances takes user_id from the node. The node API key
 // alone can't prove that user asked for an instance there, and a row on a
@@ -10,8 +11,13 @@ import type { NodeTokenJwks } from "@/lib/node-token-jwks";
 // no instance: without it a node could name any user and then read their
 // Twitch stream key (stream-key.ts).
 
-/** Remembered until well past exp, so a token can create one row, once. */
-const usedJtis = new TtlCache<true>({ ttlMs: (NODE_TOKEN_TTL_SECONDS + 30) * 1000, maxEntries: 10_000 });
+/**
+ * Remembered until well past exp, so a token can create one row, once. In
+ * shared Redis (`jti:<jti>`) across replicas; this cache when Redis is off or
+ * failing.
+ */
+const USED_JTI_TTL_MS = (NODE_TOKEN_TTL_SECONDS + 30) * 1000;
+const usedJtis = new TtlCache<true>({ ttlMs: USED_JTI_TTL_MS, maxEntries: 10_000 });
 
 export type CreateTokenCheck = { ok: true } | { ok: false; status: 401 | 403 | 503; error: string };
 
@@ -36,7 +42,8 @@ export async function checkInstanceCreateToken(input: {
     return { ok: false, status: 403, error: "Node token does not allow creating instances" };
   }
   if (claims.userId !== userId) return { ok: false, status: 403, error: "Node token is for another user" };
-  if (usedJtis.get(claims.jti)) return { ok: false, status: 401, error: "Node token already used" };
+  const claimed = await claimOnce(`jti:${claims.jti}`, USED_JTI_TTL_MS);
+  if (claimed === false || usedJtis.get(claims.jti)) return { ok: false, status: 401, error: "Node token already used" };
   usedJtis.set(claims.jti, true);
   return { ok: true };
 }

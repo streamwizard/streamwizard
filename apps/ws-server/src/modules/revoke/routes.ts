@@ -4,6 +4,7 @@ import { trackWsAuthFailure } from "@repo/metrics";
 import { badRequest, parseJsonBody } from "@/lib/parse-body";
 import { authorizeService, serviceAuthConfigured } from "@/middleware/service-auth";
 import { getBotSockets } from "@/modules/monitor/broadcast";
+import { publishToClusterWithRetry } from "@/modules/cluster/relay";
 import { REVOKED_CLOSE_CODE, revokeUser } from "./revoke";
 
 // Server-to-server credential revocation. The apps call it right after a
@@ -26,8 +27,16 @@ export async function handleInternalRevoke(req: Request): Promise<Response> {
   const body = await parseJsonBody(req, revokeRequestSchema);
   if (!body) return badRequest();
 
-  const closed = await revokeUser(body.userId, body.scope);
+  // `closed` counts this replica's sockets only; the others close theirs from
+  // the cluster event. The publish is retried here for ~2.5 s (callers don't
+  // retry); after that 503 says the other replicas may still hold sockets,
+  // which their resync after the outage re-checks.
+  const [published, closed] = await Promise.all([
+    publishToClusterWithRetry({ kind: "revoke", ...body }),
+    revokeUser(body.userId, body.scope),
+  ]);
   if (closed > 0) console.log(`[revoke] user=${body.userId} scope=${body.scope} closed=${closed}`);
+  if (!published) return Response.json({ ok: false, closed, error: "cluster unavailable" }, { status: 503 });
   return Response.json({ ok: true, closed });
 }
 
@@ -47,15 +56,24 @@ export async function handleRevokeIngestNode(req: Request, nodeId: string): Prom
   const id = z.uuid().safeParse(nodeId);
   if (!id.success) return badRequest();
 
+  // Local count only; publish retried, then 503, like /internal/revoke.
+  const published = publishToClusterWithRetry({ kind: "revoke-node", nodeId: id.data });
+  const closed = closeIngestNode(id.data);
+  if (closed > 0) console.log(`[revoke] ingest node=${id.data} closed=${closed}`);
+  if (!(await published)) return Response.json({ ok: false, closed, error: "cluster unavailable" }, { status: 503 });
+  return Response.json({ ok: true, closed });
+}
+
+/** Closes this replica's sockets of one ingest node. Also the cluster handler. */
+export function closeIngestNode(nodeId: string): number {
   let closed = 0;
   for (const ws of getBotSockets().values()) {
-    if (ws.data.role === "ingest-node" && ws.data.ingestNodeId === id.data) {
+    if (ws.data.role === "ingest-node" && ws.data.ingestNodeId === nodeId) {
       ws.close(REVOKED_CLOSE_CODE, "node revoked");
       closed++;
     }
   }
-  if (closed > 0) console.log(`[revoke] ingest node=${id.data} closed=${closed}`);
-  return Response.json({ ok: true, closed });
+  return closed;
 }
 
 /** The revoke module's HTTP routes, or null when the path isn't one of them. */

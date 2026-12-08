@@ -21,6 +21,7 @@ import { pluginSessionLatencyMs } from "@/modules/obs-plugin/latency";
  * with bursts of 100. A session the node may serve is always served.
  */
 const limits = new NodeLookupLimits({
+  name: "plugin-session-misses",
   reportMessage: "ingest node over its plugin session miss limit",
   reportTag: "plugin-sessions.miss-limit",
 });
@@ -92,8 +93,8 @@ export async function lookupPluginSession(
   if (busyWait !== null) return { ok: false, reason: "too_many_requests", retryAfterSeconds: busyWait };
 
   const row = wireId ? await findServableSession(wireId, now) : null;
-  // Counted right after the read, with no await in between.
-  if (!row) return limits.countMiss(nodeId);
+  // Counted right after the read; the count itself is atomic (lookup-limits.ts).
+  if (!row) return await limits.countMiss(nodeId);
 
   const outputs = await getActiveOutputKeysForUser(supabase, row.user_id);
   if (outputs.error) return { ok: false, reason: "failed" };

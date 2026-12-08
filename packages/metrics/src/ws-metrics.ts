@@ -62,7 +62,9 @@ export function trackWsMessageDrop(
     | "malformed_ingest_stats"
     | "unknown_session"
     | "foreign_session"
-    | "ended_session",
+    | "ended_session"
+    // a cross-replica bus message that failed its schema (ws-server modules/cluster)
+    | "malformed_cluster_event",
 ): void {
   pushPoint(
     new Point("ws_message_drop")

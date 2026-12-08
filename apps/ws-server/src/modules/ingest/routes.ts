@@ -3,6 +3,7 @@ import { ingestSessionRegistrationSchema } from "@repo/schemas/ws-server";
 import { trackWsAuthFailure } from "@repo/metrics";
 import { badRequest, parseJsonBody } from "@/lib/parse-body";
 import { authorizeService, serviceAuthConfigured } from "@/middleware/service-auth";
+import { publishToCluster } from "@/modules/cluster/relay";
 import { ingestSessions } from "./sessions";
 
 const SESSION_END = /^\/internal\/ingest-sessions\/([^/]+)\/end$/;
@@ -42,6 +43,8 @@ export async function handleEndIngestSession(req: Request, sessionId: string): P
   const id = z.uuid().safeParse(sessionId);
   if (!id.success) return badRequest();
   ingestSessions.end(id.data);
+  // Every replica tombstones it, so late samples drop wherever the node is connected.
+  void publishToCluster({ kind: "ingest-session-end", sessionId: id.data });
   return Response.json({ ok: true });
 }
 

@@ -32,7 +32,7 @@ async function waitForStream(TwitchAPI: TwitchApi, event: StreamOnlineEvent, sin
   for (let attempt = 0; ; attempt++) {
     const stream = await TwitchAPI.streams.getStream({ type: "live" });
     if (stream?.id === event.id) return stream;
-    if (attempt >= delays.length || wentOfflineSince(event.broadcaster_user_id, since)) return undefined;
+    if (attempt >= delays.length || (await wentOfflineSince(event.broadcaster_user_id, since))) return undefined;
     await sleep(delays[attempt]!);
   }
 }
@@ -55,7 +55,7 @@ export const handleStreamOnline = async (
   // away (a quick restart): expected, so no Sentry. Checked even when Helix
   // did return the stream, so a late answer can't mark the channel live again
   // after offline already cleared it.
-  if (wentOfflineSince(event.broadcaster_user_id, startedAt)) {
+  if (await wentOfflineSince(event.broadcaster_user_id, startedAt)) {
     await logStreamOnlineFailed(event.broadcaster_user_id, "ended_before_tracked", event.id, waitedSeconds);
     return;
   }
