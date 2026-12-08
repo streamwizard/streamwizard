@@ -2696,6 +2696,8 @@ export type Database = {
           maintenance: boolean
           max_concurrent_sessions: number | null
           name: string
+          plugin_host: string | null
+          plugin_port: number | null
           public_hostname: string | null
           public_ip: string | null
           ram_total_mb: number | null
@@ -2720,6 +2722,8 @@ export type Database = {
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name: string
+          plugin_host?: string | null
+          plugin_port?: number | null
           public_hostname?: string | null
           public_ip?: string | null
           ram_total_mb?: number | null
@@ -2744,6 +2748,8 @@ export type Database = {
           maintenance?: boolean
           max_concurrent_sessions?: number | null
           name?: string
+          plugin_host?: string | null
+          plugin_port?: number | null
           public_hostname?: string | null
           public_ip?: string | null
           ram_total_mb?: number | null
@@ -3202,6 +3208,7 @@ export type Database = {
           id: string
           key_id: string
           latency_ms: number | null
+          node_id: string | null
           protocol_version: number
           revoked_at: string | null
           secret_ciphertext: string
@@ -3218,6 +3225,7 @@ export type Database = {
           id?: string
           key_id: string
           latency_ms?: number | null
+          node_id?: string | null
           protocol_version: number
           revoked_at?: string | null
           secret_ciphertext: string
@@ -3234,6 +3242,7 @@ export type Database = {
           id?: string
           key_id?: string
           latency_ms?: number | null
+          node_id?: string | null
           protocol_version?: number
           revoked_at?: string | null
           secret_ciphertext?: string
@@ -3248,6 +3257,13 @@ export type Database = {
             columns: ["key_id"]
             isOneToOne: false
             referencedRelation: "ingest_stream_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "live_sessions_node_id_fkey"
+            columns: ["node_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_nodes"
             referencedColumns: ["id"]
           },
         ]
@@ -4173,6 +4189,7 @@ export type Database = {
           expires_at: string
           id: string
           instance_id: string
+          node_id: string | null
           protocol_version: number
           revoked_at: string | null
           secret_ciphertext: string
@@ -4188,6 +4205,7 @@ export type Database = {
           expires_at?: string
           id?: string
           instance_id: string
+          node_id?: string | null
           protocol_version: number
           revoked_at?: string | null
           secret_ciphertext: string
@@ -4203,6 +4221,7 @@ export type Database = {
           expires_at?: string
           id?: string
           instance_id?: string
+          node_id?: string | null
           protocol_version?: number
           revoked_at?: string | null
           secret_ciphertext?: string
@@ -4217,6 +4236,13 @@ export type Database = {
             columns: ["instance_id"]
             isOneToOne: false
             referencedRelation: "obs_plugin_instances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plugin_sessions_node_id_fkey"
+            columns: ["node_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_nodes"
             referencedColumns: ["id"]
           },
         ]
@@ -5128,6 +5154,7 @@ export type Database = {
           p_key_id: string
           p_latency_ms?: number
           p_lifetime_s?: number
+          p_node_id?: string
           p_protocol_version: number
           p_secret_ciphertext: string
           p_secret_iv: string
@@ -5156,6 +5183,7 @@ export type Database = {
           p_created_ip?: unknown
           p_instance_id: string
           p_lifetime_s?: number
+          p_node_id?: string
           p_protocol_version: number
           p_secret_ciphertext: string
           p_secret_iv: string
