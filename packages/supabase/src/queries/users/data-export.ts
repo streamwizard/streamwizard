@@ -32,7 +32,7 @@ const EXPORT_TABLES: ExportSpec[] = [
     table: "integrations_twitch",
     ownedBy: "user_id",
     columns:
-      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, email, created_at, updated_at",
+      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, created_at, updated_at",
   },
   { key: "overlay_scenes", table: "overlay_scenes", ownedBy: "user_id" },
   { key: "widgets", table: "overlay_widgets", ownedBy: "user_id" },
@@ -45,9 +45,7 @@ const EXPORT_TABLES: ExportSpec[] = [
   { key: "vods", table: "vods", ownedBy: "broadcaster_id" },
   { key: "stream_events", table: "stream_events", ownedBy: "broadcaster_id" },
   { key: "stream_viewer_counts", table: "stream_viewer_counts", ownedBy: "broadcaster_id" },
-  { key: "irl_geo_track", table: "irl_geo_track", ownedBy: "user_id" },
   { key: "feedback", table: "feedback", ownedBy: "user_id" },
-  { key: "testimonials", table: "testimonials", ownedBy: "user_id" },
 ];
 
 /**

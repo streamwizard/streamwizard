@@ -57,14 +57,9 @@ export default async function DatabaseDashboard() {
       {/* Section 2: Content */}
       <section className="space-y-3">
         <SectionHeading>Content</SectionHeading>
-        <StatGrid cols={3}>
+        <StatGrid cols={2}>
           <StatCard title="Clip folders" value={stats.clipFolders} description="Folders created across all users" />
           <StatCard title="Enabled commands" value={stats.enabledCommands} description="Active channel commands" />
-          <StatCard
-            title="Custom commands"
-            value={stats.customCommands}
-            description="User-authored custom commands"
-          />
         </StatGrid>
       </section>
 
