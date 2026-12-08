@@ -33,7 +33,7 @@ accountRoutes.delete("/", supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
-  const result = await deleteOwnAccount(user);
+  const result = await deleteOwnAccount(user, c.req.raw);
   if (!result.ok) return c.json({ error: result.error }, 500);
   return c.body(null, 204);
 });
