@@ -51,7 +51,7 @@ export type CreateInstanceResult =
   | { ok: false; reason: "subscription_inactive" | "failed" }
   | { ok: false; reason: "at_capacity"; limit: CapacityLimit };
 
-/** The enforce_obs_instance_capacity trigger's hints (20261208170000). */
+/** The enforce_obs_instance_capacity trigger's hints (20261208235000). */
 const CAPACITY_HINTS = ["obs_node_full", "obs_instance_limit"] as const;
 export type CapacityLimit = (typeof CAPACITY_HINTS)[number];
 

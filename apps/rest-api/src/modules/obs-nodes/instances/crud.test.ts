@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
 
 /**
  * createInstance when the database refuses the insert: the capacity trigger
- * (20261208170000) catches launches that raced past the node pick, and the
+ * (20261208235000) catches launches that raced past the node pick, and the
  * route must tell that apart from a real failure.
  */
 

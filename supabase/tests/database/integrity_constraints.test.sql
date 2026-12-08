@@ -1,4 +1,4 @@
--- SW-535 (20261208170000): rules that used to be a read before a write.
+-- SW-535 (20261208235000): rules that used to be a read before a write.
 -- One session can't race itself, so each test makes the second write that a
 -- race would make and checks the database refuses it.
 -- Run: supabase test db --local
