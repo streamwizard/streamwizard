@@ -5110,6 +5110,10 @@ export type Database = {
           wire_id: string
         }[]
       }
+      delete_account_data: {
+        Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
+        Returns: string
+      }
       delete_user_data: {
         Args: {
           p_actor_user_id?: string

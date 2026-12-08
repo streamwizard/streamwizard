@@ -3,7 +3,7 @@
 import { reportError } from "@repo/sentry";
 
 import { tryAuthContext } from "@/lib/auth";
-import { getDiscordIntegrationByUserId, deleteUserData } from "@repo/supabase/queries/users/user";
+import { getDiscordIntegrationByUserId, deleteAccountData } from "@repo/supabase/queries/users/user";
 import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
 import { createAdminClient, supabaseAdmin } from "@repo/supabase/next/admin";
 import { TwitchApi } from "@repo/twitch-api";
@@ -72,7 +72,7 @@ export async function deleteAccount() {
     }
   }
 
-  const { error: rpcError } = await deleteUserData(supabase, broadcasterId);
+  const { error: rpcError } = await deleteAccountData(supabase, user.id);
   if (rpcError) {
     reportError(rpcError, "actions/delete-account");
     return { success: false, error: "Couldn't delete your account. Try again, or contact us if it keeps failing." };
