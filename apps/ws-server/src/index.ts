@@ -8,6 +8,11 @@ import { fetch, websocket } from "@/app";
 import { startKeepalive } from "@/modules/connections/keepalive";
 import { startMonitorSnapshots } from "@/modules/monitor/jobs";
 import { startRevokeSweep } from "@/modules/revoke/jobs";
+import { startCluster } from "@/modules/cluster/relay";
+import { redisBus } from "@/modules/cluster/redis-bus";
+import { deliverBotBroadcast } from "@/modules/broadcast/route-broadcast";
+import { revokeUser } from "@/modules/revoke/revoke";
+import { closeIngestNode } from "@/modules/revoke/routes";
 import type { ConnectionData } from "@/types/connections";
 
 initMetrics(BUCKETS.wsServer);
@@ -17,6 +22,11 @@ const server = Bun.serve<ConnectionData>({ port: env.PORT, fetch, websocket });
 startKeepalive();
 startMonitorSnapshots();
 startRevokeSweep();
+// Several replicas share bot messages and revokes over Redis; unset = one process.
+if (env.REDIS_URL) {
+  startCluster(redisBus(env.REDIS_URL), { broadcast: deliverBotBroadcast, revoke: revokeUser, revokeNode: closeIngestNode });
+  console.log("[cluster] replicas linked over redis");
+}
 
 // Without a signal handler the container is killed outright on deploy and any
 // queued Sentry event dies with it.

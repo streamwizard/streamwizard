@@ -4,6 +4,7 @@ import { trackWsAuthFailure } from "@repo/metrics";
 import { badRequest, parseJsonBody } from "@/lib/parse-body";
 import { authorizeService, serviceAuthConfigured } from "@/middleware/service-auth";
 import { getBotSockets } from "@/modules/monitor/broadcast";
+import { publishToCluster } from "@/modules/cluster/relay";
 import { REVOKED_CLOSE_CODE, revokeUser } from "./revoke";
 
 // Server-to-server credential revocation. The apps call it right after a
@@ -26,6 +27,8 @@ export async function handleInternalRevoke(req: Request): Promise<Response> {
   const body = await parseJsonBody(req, revokeRequestSchema);
   if (!body) return badRequest();
 
+  publishToCluster({ kind: "revoke", ...body });
+  // `closed` counts this replica's sockets only; the others close theirs from the cluster event.
   const closed = await revokeUser(body.userId, body.scope);
   if (closed > 0) console.log(`[revoke] user=${body.userId} scope=${body.scope} closed=${closed}`);
   return Response.json({ ok: true, closed });
@@ -47,15 +50,23 @@ export async function handleRevokeIngestNode(req: Request, nodeId: string): Prom
   const id = z.uuid().safeParse(nodeId);
   if (!id.success) return badRequest();
 
+  publishToCluster({ kind: "revoke-node", nodeId: id.data });
+  // Local count only, like /internal/revoke.
+  const closed = closeIngestNode(id.data);
+  if (closed > 0) console.log(`[revoke] ingest node=${id.data} closed=${closed}`);
+  return Response.json({ ok: true, closed });
+}
+
+/** Closes this replica's sockets of one ingest node. Also the cluster handler. */
+export function closeIngestNode(nodeId: string): number {
   let closed = 0;
   for (const ws of getBotSockets().values()) {
-    if (ws.data.role === "ingest-node" && ws.data.ingestNodeId === id.data) {
+    if (ws.data.role === "ingest-node" && ws.data.ingestNodeId === nodeId) {
       ws.close(REVOKED_CLOSE_CODE, "node revoked");
       closed++;
     }
   }
-  if (closed > 0) console.log(`[revoke] ingest node=${id.data} closed=${closed}`);
-  return Response.json({ ok: true, closed });
+  return closed;
 }
 
 /** The revoke module's HTTP routes, or null when the path isn't one of them. */
