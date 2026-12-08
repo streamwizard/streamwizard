@@ -78,6 +78,7 @@ test("refuses a public key in place of the private one", async () => {
 
 test("user and admin scopes don't overlap", () => {
   expect(isUserNodeScope("files")).toBe(true);
+  expect(isUserNodeScope("obs:command")).toBe(true);
   expect(isUserNodeScope("admin:instances")).toBe(false);
   expect(isAdminNodeScope("admin:instances")).toBe(true);
   expect(isAdminNodeScope("files")).toBe(false);

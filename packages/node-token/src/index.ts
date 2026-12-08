@@ -23,6 +23,7 @@ export const USER_NODE_SCOPES = [
   "instances:delete",
   "files",
   "ws-ticket",
+  "obs:command",
 ] as const;
 
 /** Scopes only web-admin mints, always with role "admin". */
