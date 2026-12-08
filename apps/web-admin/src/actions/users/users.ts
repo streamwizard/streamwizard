@@ -101,7 +101,7 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
   }
 
   if (admin && !existing) {
-    let inserted: string;
+    let inserted: { id: string; created: boolean };
     try {
       inserted = await grantAdminRole(client, userId);
     } catch (e) {
@@ -112,7 +112,8 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
     // first becomes a full admin. Only a sign-in made after the grant may.
     const ended = await endAllSessions(userId, "users.set-admin-sessions");
     if (!ended) {
-      await deleteUserRole(client, inserted).catch((e) => reportError(e, "users.set-admin-rollback"));
+      // Only our own row: a concurrent grant that made it keeps it.
+      if (inserted.created) await deleteUserRole(client, inserted.id).catch((e) => reportError(e, "users.set-admin-rollback"));
       return { error: "Couldn't end their sessions, so the admin role was not granted. Try again." };
     }
   }

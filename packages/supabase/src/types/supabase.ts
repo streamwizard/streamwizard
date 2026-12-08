@@ -315,25 +315,32 @@ export type Database = {
         Row: {
           clip_id: string
           created_at: string | null
-          folder_id: string | null
+          folder_id: string
           id: string
-          user_id: string | null
+          user_id: string
         }
         Insert: {
           clip_id: string
           created_at?: string | null
-          folder_id?: string | null
+          folder_id: string
           id?: string
-          user_id?: string | null
+          user_id: string
         }
         Update: {
           clip_id?: string
           created_at?: string | null
-          folder_id?: string | null
+          folder_id?: string
           id?: string
-          user_id?: string | null
+          user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "clip_folder_junction_clip_id_fkey"
+            columns: ["clip_id"]
+            isOneToOne: false
+            referencedRelation: "clips"
+            referencedColumns: ["twitch_clip_id"]
+          },
           {
             foreignKeyName: "clip_folder_junction_folder_id_fkey"
             columns: ["folder_id"]
@@ -1603,7 +1610,7 @@ export type Database = {
           ended_at: string | null
           game_name: string | null
           id: string
-          message_id: string
+          message_id: string | null
           posted_at: string
           started_at: string
           stream_id: string | null
@@ -1619,7 +1626,7 @@ export type Database = {
           ended_at?: string | null
           game_name?: string | null
           id?: string
-          message_id: string
+          message_id?: string | null
           posted_at?: string
           started_at: string
           stream_id?: string | null
@@ -1635,7 +1642,7 @@ export type Database = {
           ended_at?: string | null
           game_name?: string | null
           id?: string
-          message_id?: string
+          message_id?: string | null
           posted_at?: string
           started_at?: string
           stream_id?: string | null
@@ -5334,6 +5341,41 @@ export type Database = {
           expires_at: string
           wire_id: string
         }[]
+      }
+      create_ingest_key: {
+        Args: {
+          p_label: string
+          p_output_key: string
+          p_stream_key: string
+          p_user_id: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          is_active: boolean
+          label: string
+          last_used_at: string | null
+          outage_back_ms: number | null
+          outage_degraded_ms: number | null
+          outage_down_ms: number | null
+          stream_key: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ingest_stream_keys"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rename_clip_folder: {
+        Args: {
+          p_folder_id: string
+          p_name: string
+          p_segment: string
+          p_user_id: string
+        }
+        Returns: undefined
       }
       reserve_user_asset: {
         Args: {

@@ -48,7 +48,17 @@ export async function getInstance(nodeId: string, id: string, userId?: string) {
 export type CreateInstanceResult =
   | { ok: true; instance: Awaited<ReturnType<typeof insertObsInstance>> }
   | { ok: false; reason: "create_token"; tokenCheck: Extract<CreateTokenCheck, { ok: false }> }
-  | { ok: false; reason: "subscription_inactive" | "failed" };
+  | { ok: false; reason: "subscription_inactive" | "failed" }
+  | { ok: false; reason: "at_capacity"; limit: CapacityLimit };
+
+/** The enforce_obs_instance_capacity trigger's hints (20261208235000). */
+const CAPACITY_HINTS = ["obs_node_full", "obs_instance_limit"] as const;
+export type CapacityLimit = (typeof CAPACITY_HINTS)[number];
+
+function capacityLimitOf(err: unknown): CapacityLimit | null {
+  const hint = (err as { hint?: unknown } | null)?.hint;
+  return CAPACITY_HINTS.find((h) => h === hint) ?? null;
+}
 
 export async function createInstance(input: {
   nodeId: string;
@@ -100,6 +110,10 @@ export async function createInstance(input: {
     });
     return { ok: true, instance };
   } catch (err) {
+    // The database refused a launch past the node's or the plan's cap: two
+    // launches raced past the pick. Expected, so not reported.
+    const limit = capacityLimitOf(err);
+    if (limit) return { ok: false, reason: "at_capacity", limit };
     // Never the raw DB error: a constraint name or detail would tell the node
     // whether an id exists on another node.
     reportError(err, "obs-nodes.instances.create", { nodeId });

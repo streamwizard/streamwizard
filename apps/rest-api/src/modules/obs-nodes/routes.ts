@@ -89,6 +89,16 @@ instanceRoutes.post("/", async (c) => {
       return c.json({ error: result.tokenCheck.error }, result.tokenCheck.status);
     case "subscription_inactive":
       return c.json({ error: "Subscription not found or inactive" }, 403);
+    case "at_capacity":
+      return c.json(
+        {
+          error:
+            result.limit === "obs_node_full"
+              ? "No Cloud OBS capacity is available right now. Please try again later."
+              : "Your plan's Cloud OBS instance limit is reached.",
+        },
+        409,
+      );
     case "failed":
       return c.json({ error: "Could not create the instance" }, 500);
   }
