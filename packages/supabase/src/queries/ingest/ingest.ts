@@ -309,7 +309,8 @@ export const rotateIngestKeySecret = withMetrics(
 );
 
 // A node that crashes never sets ended_at, so an open row alone isn't proof of
-// a stream: it must have started or sent stats within this window.
+// a stream: it must have started or sent stats within this window. Nodes post
+// stats about every 30 s; if posting stalls longer, a live key becomes deletable.
 const OPEN_SESSION_QUIET_MS = 5 * 60 * 1000;
 
 /** True while a stream is using the key: an unended session that is new or still sending stats. */

@@ -182,7 +182,8 @@ BEGIN
     UPDATE public.discord_voice_rename_blocks
     SET blocked_by_discord_user_id = 'deleted', blocked_by_username = 'Deleted user'
     WHERE blocked_by_discord_user_id = v_discord_user_id;
-    UPDATE public.discord_voice_channels SET owner_discord_user_id = 'deleted'
+    -- Unique per channel: (guild_id, owner_discord_user_id) is a unique key.
+    UPDATE public.discord_voice_channels SET owner_discord_user_id = 'deleted:' || channel_id
     WHERE owner_discord_user_id = v_discord_user_id;
   END IF;
 

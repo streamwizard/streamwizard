@@ -8,7 +8,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(37);
+SELECT plan(38);
 
 -- D is Discord only and gets deleted; E is another Discord user who stays;
 -- T has Twitch and loses the Twitch link.
@@ -55,6 +55,7 @@ INSERT INTO public.discord_voice_owner_prefs (hub_id, guild_id, discord_user_id,
   ('53800000-0000-4000-8000-0000000000a1', 'sw538-guild', '95380000000000002', '{95380000000000001,95380000000000003}');
 INSERT INTO public.discord_voice_channels (channel_id, guild_id, owner_discord_user_id, banned_user_ids) VALUES
   ('sw538-vc-d', 'sw538-guild', '95380000000000001', '{}'),
+  ('sw538-vc-old', 'sw538-guild', 'deleted:sw538-vc-old', '{}'),
   ('sw538-vc-e', 'sw538-guild', '95380000000000002', '{95380000000000001}');
 INSERT INTO public.discord_voice_rename_blocks (guild_id, discord_user_id, username, blocked_by_discord_user_id, blocked_by_username) VALUES
   ('sw538-guild', '95380000000000001', 'sw538_d', '95380000000000002', 'sw538_e'),
@@ -82,8 +83,8 @@ SELECT is_empty($$SELECT 1 FROM public.discord_daily_activity WHERE user_id = '9
 SELECT is_empty($$SELECT 1 FROM public.discord_guild_members WHERE user_id = '95380000000000001'$$, 'guild membership is gone');
 SELECT is_empty($$SELECT 1 FROM public.discord_voice_sessions WHERE user_id = '95380000000000001'$$, 'voice sessions are gone');
 SELECT is_empty($$SELECT 1 FROM public.discord_voice_owner_prefs WHERE discord_user_id = '95380000000000001'$$, 'voice prefs are gone');
-SELECT is((SELECT owner_discord_user_id FROM public.discord_voice_channels WHERE channel_id = 'sw538-vc-d'), 'deleted',
-  'a temp channel they own stays tracked, owner anonymised');
+SELECT is((SELECT owner_discord_user_id FROM public.discord_voice_channels WHERE channel_id = 'sw538-vc-d'), 'deleted:sw538-vc-d',
+  'a temp channel they own stays tracked, owner anonymised next to an earlier deleted owner');
 SELECT isnt_empty($$SELECT 1 FROM public.discord_live_roles WHERE discord_user_id = '95380000000000001'$$,
   'the live-role ledger stays so the sweeper can take the role back');
 SELECT isnt_empty($$SELECT 1 FROM public.discord_voice_rename_blocks WHERE discord_user_id = '95380000000000001'$$,
@@ -110,14 +111,23 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
 INSERT INTO public.clip_folders (id, user_id, name, href, parent_folder_id) VALUES
   ('53800000-0000-4000-8000-0000000000a7', '53800000-0000-4000-8000-0000000000a9', 'top', 'g-top', NULL);
 INSERT INTO public.clip_folders (id, user_id, name, href, parent_folder_id) VALUES
-  ('53800000-0000-4000-8000-0000000000a8', '53800000-0000-4000-8000-0000000000a9', 'child', 'g-child', '53800000-0000-4000-8000-0000000000a7');
+  ('53800000-0000-4000-8000-0000000000a8', '53800000-0000-4000-8000-0000000000a9', 'child', 'g-child', '53800000-0000-4000-8000-0000000000a7'),
+  ('53800000-0000-4000-8000-0000000000a5', '53800000-0000-4000-8000-0000000000a9', 'kept', 'g-kept', NULL);
 INSERT INTO public.overlay_widgets (id, user_id, name) VALUES
   ('53800000-0000-4000-8000-0000000000a6', '53800000-0000-4000-8000-0000000000a9', 'w');
 INSERT INTO public.overlay_widget_library_entries (widget_id, user_id, title) VALUES
   ('53800000-0000-4000-8000-0000000000a6', '53800000-0000-4000-8000-0000000000a9', 'w');
 SELECT lives_ok($$DELETE FROM public.clip_folders WHERE id = '53800000-0000-4000-8000-0000000000a7'$$, 'a parent folder can be deleted');
 SELECT is_empty($$SELECT 1 FROM public.clip_folders WHERE id = '53800000-0000-4000-8000-0000000000a8'$$, 'its subfolder goes with it');
-SELECT lives_ok($$DELETE FROM auth.users WHERE id = '53800000-0000-4000-8000-0000000000a9'$$, 'an auth user with widgets can be deleted directly');
+INSERT INTO public.overlay_scenes (id, user_id, name, slug) VALUES
+  ('53800000-0000-4000-8000-0000000000a4', '53800000-0000-4000-8000-0000000000a9', 'g', 'sw538-g-gggggggggggggggg');
+INSERT INTO public.overlay_items (id, scene_id) VALUES
+  ('53800000-0000-4000-8000-0000000000a3', '53800000-0000-4000-8000-0000000000a4');
+INSERT INTO public.overlay_widget_instances (overlay_item_id, widget_id, user_id) VALUES
+  ('53800000-0000-4000-8000-0000000000a3', '53800000-0000-4000-8000-0000000000a6', '53800000-0000-4000-8000-0000000000a9');
+SELECT lives_ok($$DELETE FROM auth.users WHERE id = '53800000-0000-4000-8000-0000000000a9'$$, 'an auth user with folders and widgets can be deleted directly');
+SELECT is_empty($$SELECT 1 FROM public.clip_folders WHERE user_id = '53800000-0000-4000-8000-0000000000a9'
+  UNION ALL SELECT 1 FROM public.overlay_widget_instances WHERE user_id = '53800000-0000-4000-8000-0000000000a9'$$, 'their folders and widget instances go with it');
 SELECT is_empty($$SELECT 1 FROM public.overlay_widgets WHERE user_id = '53800000-0000-4000-8000-0000000000a9'
   UNION ALL SELECT 1 FROM public.overlay_widget_library_entries WHERE user_id = '53800000-0000-4000-8000-0000000000a9'$$, 'their widgets go with it');
 
