@@ -1,16 +1,46 @@
 import { beforeAll, beforeEach, expect, test } from "bun:test";
-import { calculateJwkThumbprint, createLocalJWKSet, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify, type JSONWebKeySet } from "jose";
-import { isAdminNodeScope, isUserNodeScope, NODE_TOKEN_ISSUER, resetSigningKey, signNodeToken, verifyNodeToken } from "./index";
+import { calculateJwkThumbprint, createLocalJWKSet, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify, type JSONWebKeySet, type JWK } from "jose";
+import { isAdminNodeScope, isUserNodeScope, NODE_TOKEN_ISSUER, resetSigningKey, signerMay, signNodeToken, verifyNodeToken, type NodeTokenInput } from "./index";
 
 let jwks: JSONWebKeySet;
 let kid: string;
+/** Signing JWKs (no svc: the signer-side check stays off) whose public halves in
+ *  `jwks` name the signer, so verifyNodeToken applies the signer policy. */
+const signing: Record<string, string> = {};
 
-beforeAll(async () => {
+async function makeKey(svc?: string) {
   const { privateKey, publicKey } = await generateKeyPair("EdDSA", { crv: "Ed25519", extractable: true });
   const publicJwk = await exportJWK(publicKey);
-  kid = await calculateJwkThumbprint(publicJwk);
-  process.env.NODE_TOKEN_SIGNING_JWK = JSON.stringify({ ...(await exportJWK(privateKey)), kid });
-  jwks = { keys: [{ ...publicJwk, kid, alg: "EdDSA" }] };
+  const keyKid = await calculateJwkThumbprint(publicJwk);
+  return {
+    signingJwk: JSON.stringify({ ...(await exportJWK(privateKey)), kid: keyKid }),
+    publicJwk: { ...publicJwk, kid: keyKid, alg: "EdDSA", ...(svc ? { svc } : {}) },
+  };
+}
+
+/** Signs with the given signer's key, then puts the default key back. */
+async function signAs(signer: string, input: NodeTokenInput): Promise<string> {
+  const saved = process.env.NODE_TOKEN_SIGNING_JWK;
+  process.env.NODE_TOKEN_SIGNING_JWK = signing[signer];
+  resetSigningKey();
+  try {
+    return await signNodeToken(input);
+  } finally {
+    process.env.NODE_TOKEN_SIGNING_JWK = saved;
+    resetSigningKey();
+  }
+}
+
+beforeAll(async () => {
+  const keys = [];
+  for (const svc of ["web-streamwizard", "web-admin", "rest-api", "none"]) {
+    const key = await makeKey(svc === "none" ? undefined : svc);
+    signing[svc] = key.signingJwk;
+    keys.push(key.publicJwk);
+  }
+  process.env.NODE_TOKEN_SIGNING_JWK = signing["web-streamwizard"];
+  kid = keys[0]!.kid;
+  jwks = { keys };
 });
 
 beforeEach(() => resetSigningKey());
@@ -105,5 +135,73 @@ test("verifyNodeToken refuses a token signed with another key", async () => {
   const other = await generateKeyPair("EdDSA", { crv: "Ed25519", extractable: true });
   const otherJwk = await exportJWK(other.publicKey);
   const token = await signNodeToken({ nodeId: "node-a", userId: "user-1", scope: "instances:create", role: "user" });
-  await expect(verifyNodeToken(token, { keys: [{ ...otherJwk, kid, alg: "EdDSA" }] }, "node-a")).rejects.toThrow();
+  await expect(verifyNodeToken(token, { keys: [{ ...otherJwk, kid, alg: "EdDSA", svc: "web-streamwizard" } as JWK] }, "node-a")).rejects.toThrow();
+});
+
+test("verifyNodeToken refuses an admin token from the web-streamwizard key", async () => {
+  const token = await signAs("web-streamwizard", { nodeId: "node-a", userId: "u", scope: "admin:instances", role: "admin" });
+  await expect(verifyNodeToken(token, jwks, "node-a")).rejects.toThrow("may not sign");
+});
+
+test("verifyNodeToken accepts an admin token from the web-admin key", async () => {
+  const token = await signAs("web-admin", { nodeId: "node-a", userId: "admin-1", scope: "admin:ws-ticket", role: "admin" });
+  expect((await verifyNodeToken(token, jwks, "node-a")).role).toBe("admin");
+});
+
+test("verifyNodeToken refuses a user token from the web-admin key", async () => {
+  const token = await signAs("web-admin", { nodeId: "node-a", userId: "u", scope: "files", role: "user" });
+  await expect(verifyNodeToken(token, jwks, "node-a")).rejects.toThrow("may not sign");
+});
+
+test("verifyNodeToken holds rest-api to instances:control", async () => {
+  const ok = await signAs("rest-api", { nodeId: "node-a", userId: "u", scope: "instances:control", instanceId: "i-1", role: "user" });
+  expect((await verifyNodeToken(ok, jwks, "node-a")).scope).toBe("instances:control");
+  const bad = await signAs("rest-api", { nodeId: "node-a", userId: "u", scope: "instances:delete", instanceId: "i-1", role: "user" });
+  await expect(verifyNodeToken(bad, jwks, "node-a")).rejects.toThrow("may not sign");
+});
+
+test("verifyNodeToken refuses a key that names no signer", async () => {
+  const token = await signAs("none", { nodeId: "node-a", userId: "u", scope: "files", role: "user" });
+  await expect(verifyNodeToken(token, jwks, "node-a")).rejects.toThrow("no known signer");
+});
+
+test("verifyNodeToken refuses a kid that names two keys", async () => {
+  const token = await signAs("web-admin", { nodeId: "node-a", userId: "admin-1", scope: "admin:ws-ticket", role: "admin" });
+  const adminKey = jwks.keys[1]!;
+  // jose would still pick a key by signature; the policy lookup must not guess.
+  await expect(verifyNodeToken(token, { keys: [adminKey, { ...adminKey }] }, "node-a")).rejects.toThrow();
+});
+
+test("verifyNodeToken refuses a token without a kid", async () => {
+  const { SignJWT, importJWK } = await import("jose");
+  const { kid: _kid, ...priv } = JSON.parse(signing["web-admin"]!);
+  const token = await new SignJWT({ scope: "admin:ws-ticket", role: "admin" })
+    .setProtectedHeader({ alg: "EdDSA" })
+    .setIssuer(NODE_TOKEN_ISSUER).setAudience("node-a").setSubject("a").setIssuedAt().setExpirationTime("60s").setJti("j")
+    .sign(await importJWK(priv, "EdDSA"));
+  const { kid: _k, ...kidless } = jwks.keys[1]!;
+  await expect(verifyNodeToken(token, { keys: [kidless] }, "node-a")).rejects.toThrow("exactly one key");
+});
+
+test("signNodeToken refuses what its key's svc may not sign", async () => {
+  const saved = process.env.NODE_TOKEN_SIGNING_JWK;
+  process.env.NODE_TOKEN_SIGNING_JWK = JSON.stringify({ ...JSON.parse(signing["web-streamwizard"]!), svc: "web-streamwizard" });
+  try {
+    await expect(signNodeToken({ nodeId: "n", userId: "u", scope: "admin:instances", role: "admin" })).rejects.toThrow("may not sign");
+    await expect(signNodeToken({ nodeId: "n", userId: "u", scope: "files", role: "user" })).resolves.toBeString();
+    resetSigningKey();
+    process.env.NODE_TOKEN_SIGNING_JWK = JSON.stringify({ ...JSON.parse(signing["web-streamwizard"]!), svc: "nope" });
+    await expect(signNodeToken({ nodeId: "n", userId: "u", scope: "files", role: "user" })).rejects.toThrow("unknown svc");
+  } finally {
+    process.env.NODE_TOKEN_SIGNING_JWK = saved;
+  }
+});
+
+test("signerMay matches the policy table", () => {
+  expect(signerMay("web-admin", "admin", "admin:instances")).toBe(true);
+  expect(signerMay("web-admin", "admin", "files")).toBe(false);
+  expect(signerMay("web-streamwizard", "user", "instances:create")).toBe(true);
+  expect(signerMay("web-streamwizard", "admin", "instances:create")).toBe(false);
+  expect(signerMay("rest-api", "user", "instances:control")).toBe(true);
+  expect(signerMay("rest-api", "user", "instances:create")).toBe(false);
 });
