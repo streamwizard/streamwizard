@@ -1,5 +1,5 @@
 -- purge_ingest_session_stats deletes stats rows older than 30 days, keeps the
--- rest, and is service role only (SW-545, 20261208233000).
+-- rest, and is service role only (SW-545, 20261209001100).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;

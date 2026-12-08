@@ -5,7 +5,10 @@ import { Inbox } from "lucide-react";
 import type { ActivityEvent } from "@/types/stream-analytics";
 import { EVENT_CONFIG, type FilterGroup } from "@/lib/stream-events/event-config";
 import { ActivityFeedItem } from "@/components/shared/stats/activity-feed-item";
-import { ActivityFeedRealtimeListener } from "./activity-feed-realtime-listener";
+import { ActivityFeedLiveListener } from "./activity-feed-live-listener";
+
+/** Same cap as the first load (getActivityFeedEvents). */
+const MAX_EVENTS = 100;
 
 const FILTERS: { label: string; value: FilterGroup | "all" }[] = [
   { label: "All", value: "all" },
@@ -19,16 +22,16 @@ const FILTERS: { label: string; value: FilterGroup | "all" }[] = [
 
 interface ActivityFeedClientProps {
   initialEvents: ActivityEvent[];
-  streamId: string;
+  streamStartedAt: string | null;
   isLive: boolean;
 }
 
-export function ActivityFeedClient({ initialEvents, streamId, isLive }: ActivityFeedClientProps) {
+export function ActivityFeedClient({ initialEvents, streamStartedAt, isLive }: ActivityFeedClientProps) {
   const [events, setEvents] = useState<ActivityEvent[]>(initialEvents);
   const [activeFilter, setActiveFilter] = useState<FilterGroup | "all">("all");
 
   const handleNewEvent = useCallback((event: ActivityEvent) => {
-    setEvents((prev) => [event, ...prev]);
+    setEvents((prev) => [event, ...prev].slice(0, MAX_EVENTS));
   }, []);
 
   const filteredEvents =
@@ -74,7 +77,7 @@ export function ActivityFeedClient({ initialEvents, streamId, isLive }: Activity
       </div>
 
       {isLive && (
-        <ActivityFeedRealtimeListener streamId={streamId} onNewEvent={handleNewEvent} />
+        <ActivityFeedLiveListener streamStartedAt={streamStartedAt} onNewEvent={handleNewEvent} />
       )}
     </div>
   );

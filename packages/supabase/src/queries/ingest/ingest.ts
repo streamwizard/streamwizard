@@ -5,7 +5,7 @@ import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
 
-/** A row of `ingest_stream_keys`, as `selectIngestKeys` and `insertIngestKey` return it. */
+/** A row of `ingest_stream_keys`, as `selectIngestKeys` and `createIngestKeyWithOutputKey` return it. */
 export type IngestStreamKey = Database["public"]["Tables"]["ingest_stream_keys"]["Row"];
 /**
  * A row of `ingest_output_keys` with its ingest key's label, as `selectOutputKeys`
@@ -274,13 +274,6 @@ export const selectIngestKeyForUser = withMetrics(
     client.from("ingest_stream_keys").select("label, stream_key, is_active").eq("id", id).eq("user_id", userId).maybeSingle(),
 );
 
-export const selectIngestKeyIds = withMetrics(
-  "ingest_stream_keys",
-  "select",
-  async (client: DBClient, userId: string) =>
-    client.from("ingest_stream_keys").select("id").eq("user_id", userId).limit(1),
-);
-
 export const selectIngestKeys = withMetrics(
   "ingest_stream_keys",
   "select",
@@ -288,11 +281,24 @@ export const selectIngestKeys = withMetrics(
     client.from("ingest_stream_keys").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
 );
 
-export const insertIngestKey = withMetrics(
+/** create_ingest_key's error when the user already holds as many keys as their plan allows. */
+export const STREAM_KEY_LIMIT_ERROR = "stream_key_limit";
+
+/**
+ * Creates a stream key and the output key OBS pulls it with, in one
+ * transaction, if the user's plan allows another key (`max_stream_keys`,
+ * default 1). Over the limit the error's message is STREAM_KEY_LIMIT_ERROR.
+ */
+export const createIngestKeyWithOutputKey = withMetrics(
   "ingest_stream_keys",
   "insert",
-  async (client: DBClient, values: { user_id: string; stream_key: string; label: string }) =>
-    client.from("ingest_stream_keys").insert(values).select("*").single(),
+  async (client: DBClient, values: { user_id: string; label: string; stream_key: string; output_key: string }) =>
+    client.rpc("create_ingest_key", {
+      p_user_id: values.user_id,
+      p_label: values.label,
+      p_stream_key: values.stream_key,
+      p_output_key: values.output_key,
+    }),
 );
 
 export const rotateIngestKeySecret = withMetrics(
@@ -306,6 +312,48 @@ export const rotateIngestKeySecret = withMetrics(
       .eq("user_id", userId)
       .select("*")
       .single(),
+);
+
+// A node that crashes never sets ended_at, so an open row alone isn't proof of
+// a stream: it must have started or sent stats within this window. Nodes post
+// stats about every 30 s; if posting stalls longer, a live key becomes deletable.
+const OPEN_SESSION_QUIET_MS = 5 * 60 * 1000;
+
+/** True while a stream is using the key: an unended session that is new or still sending stats. */
+export const ingestKeyHasOpenSession = withMetrics(
+  "ingest_sessions",
+  "select",
+  async (client: DBClient, keyId: string, userId: string, now: number = Date.now()) => {
+    const since = new Date(now - OPEN_SESSION_QUIET_MS).toISOString();
+    // A Live app session the phone just opened, before media (and an
+    // ingest_sessions row) arrives. Later the ingest session covers it.
+    const { count: fresh, error: liveError } = await client
+      .from("live_sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("key_id", keyId)
+      .eq("user_id", userId)
+      .is("ended_at", null)
+      .is("revoked_at", null)
+      .gt("expires_at", new Date(now).toISOString())
+      .gt("created_at", since);
+    if (liveError) return { open: false, error: liveError };
+    if ((fresh ?? 0) > 0) return { open: true, error: null };
+
+    const { data: sessions, error } = await client
+      .from("ingest_sessions")
+      .select("id, started_at")
+      .eq("key_id", keyId)
+      .eq("user_id", userId)
+      .is("ended_at", null);
+    if (error || !sessions?.length) return { open: false, error };
+    if (sessions.some((s) => Date.parse(s.started_at) > now - OPEN_SESSION_QUIET_MS)) return { open: true, error: null };
+    const { count, error: statsError } = await client
+      .from("ingest_session_stats")
+      .select("id", { count: "exact", head: true })
+      .in("session_id", sessions.map((s) => s.id))
+      .gt("recorded_at", since);
+    return { open: (count ?? 0) > 0, error: statsError };
+  },
 );
 
 export const deleteIngestKey = withMetrics(

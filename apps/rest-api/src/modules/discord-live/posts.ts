@@ -7,12 +7,14 @@ import {
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import {
+  claimLivePost,
+  deleteLivePost,
   getLatestLivePost,
-  insertLivePost,
   markLivePostEnded,
   reviveLivePost,
+  setLivePostMessage,
   updateLivePostDetails,
-  type DiscordLivePost,
+  type PostedLivePost,
 } from "@repo/supabase/queries/discord/live";
 import { getUserIdentity } from "@repo/supabase/queries/users/identity";
 import type { Stream } from "@repo/types/helix";
@@ -130,7 +132,7 @@ const fromStream = (stream: Stream): LiveEmbedInput => ({
   thumbnailUrl: thumbnailUrl(stream.thumbnail_url, stream.started_at),
 });
 
-const fromPost = (post: DiscordLivePost): LiveEmbedInput => ({
+const fromPost = (post: PostedLivePost): LiveEmbedInput => ({
   userLogin: post.user_login,
   userName: post.user_name,
   title: post.title,
@@ -179,19 +181,32 @@ export async function postGoLive(
       }
     }
 
-    const { id } = await sendDiscordChannelMessage(settings.live_channel_id, payload);
-    await insertLivePost(supabase, {
+    // Claim first: two stream.online deliveries for one stream (a retry with a
+    // new message id, a second rest-api instance) race here, and only the
+    // claim's winner posts.
+    const claim = await claimLivePost(supabase, {
       broadcaster_id: stream.user_id,
       user_id: userId,
       stream_id: stream.id,
       channel_id: settings.live_channel_id,
-      message_id: id,
       title: stream.title || null,
       game_name: stream.game_name || null,
       user_login: stream.user_login,
       user_name: stream.user_name,
       started_at: stream.started_at,
     });
+    if (!claim) return "skipped";
+
+    let messageId: string;
+    try {
+      ({ id: messageId } = await sendDiscordChannelMessage(settings.live_channel_id, payload));
+    } catch (error) {
+      await deleteLivePost(supabase, claim.id).catch((cleanupError) =>
+        reportError(cleanupError, "eventsub.stream-online.discord-live.release-claim", { streamId: stream.id }),
+      );
+      throw error;
+    }
+    await setLivePostMessage(supabase, claim.id, messageId);
     return "posted";
   } catch (error) {
     reportError(error, "eventsub.stream-online.discord-live", { broadcasterUserId: stream.user_id, streamId: stream.id });

@@ -6,7 +6,7 @@
 -- 15 minutes: 20,000 rows per run keeps up with about 200 sessions streaming
 -- at once, and a backlog of old 1 s rows drains at about 2 million a day.
 --
--- recorded_at is indexed in 20261208232900. Both older indexes stay:
+-- recorded_at is indexed in 20261209001000. Both older indexes stay:
 -- session_id serves the ingest_sessions cascade and
 -- close_stale_ingest_sessions(), user_id the auth.users cascade.
 

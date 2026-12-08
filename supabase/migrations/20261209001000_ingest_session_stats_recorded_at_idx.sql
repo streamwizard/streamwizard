@@ -1,5 +1,5 @@
 -- SW-545. Backs the 30-day purge of ingest_session_stats
--- (20261208233000_ingest_session_stats_retention). CONCURRENTLY can't run in
+-- (20261209001100_ingest_session_stats_retention). CONCURRENTLY can't run in
 -- a transaction or a multi-statement migration (the CLI pipelines a file),
 -- so the index is its own file. Btree, not BRIN: the purge frees the oldest
 -- pages and new rows reuse them, so BRIN ranges would match every run.

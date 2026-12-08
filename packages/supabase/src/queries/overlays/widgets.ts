@@ -42,17 +42,15 @@ export const OVERLAY_WIDGET_RUNTIME_COLUMNS = "html, js, extra_css, fields" as c
 export const WIDGET_INSTANCE_EDITOR_COLUMNS =
   "id, overlay_item_id, widget_id, user_id, field_values, created_at, updated_at" as const;
 
-/** A library card: the entry plus the widget source its live preview renders. */
-export const LIBRARY_ENTRY_CARD_COLUMNS =
-  "id, title, description, tags, installs, overlay_widgets(html, js, extra_css, fields)" as const;
+/** A library card: the entry plus the source snapshot its live preview renders. */
+export const LIBRARY_ENTRY_CARD_COLUMNS = "id, title, description, tags, installs, source" as const;
 
 /** A pending submission in web-admin: the card plus when it was submitted. */
-export const LIBRARY_ENTRY_REVIEW_COLUMNS =
-  "id, title, description, tags, created_at, overlay_widgets(html, js, extra_css, fields)" as const;
+export const LIBRARY_ENTRY_REVIEW_COLUMNS = "id, title, description, tags, created_at, source" as const;
 
-/** Installing from the library copies the widget's source (see OverlayWidgetSource). */
-export const LIBRARY_ENTRY_INSTALL_COLUMNS =
-  "id, overlay_widgets(name, description, html, js, extra_css, fields, tags)" as const;
+/** Installing from the library copies the source snapshot taken at approval
+ *  (an OverlayWidgetSource), never the author's live widget. */
+export const LIBRARY_ENTRY_INSTALL_COLUMNS = "id, source" as const;
 
 export async function selectOverlayWidgets(client: DBClient, userId: string) {
   return client

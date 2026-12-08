@@ -29,7 +29,7 @@ export interface UserListFilters {
 interface AdminUserBase {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   avatarUrl: string | null;
   createdAt: string;
   roles: string[];
@@ -129,7 +129,7 @@ export async function listUsers(
   const rows = data as unknown as {
     id: string;
     name: string;
-    email: string;
+    email: string | null;
     avatar_url: string | null;
     created_at: string;
     user_roles: { role: string }[];
@@ -416,7 +416,7 @@ export async function listUserTickets(client: DBClient, userId: string, discordU
   return data;
 }
 
-export type UserActivitySource = "platform" | "system" | "stream";
+export type UserActivitySource = "platform" | "stream";
 
 export interface UserActivityRow {
   id: string;
@@ -442,7 +442,7 @@ async function activityPage<T>(
 
 /**
  * One page of the user's activity from one source: platform_events by subject
- * or actor, system_events and stream_events by their Twitch id.
+ * or actor, stream_events by their Twitch id.
  */
 export async function listUserActivity(
   client: DBClient,
@@ -480,18 +480,6 @@ export async function listUserActivity(
 
   if (!ids.twitchUserId) return { rows: [], total: 0 };
 
-  if (source === "system") {
-    return activityPage(
-      client
-        .from("system_events")
-        .select("id, event_type, status, created_at, error_message, event_data", { count: "estimated" })
-        .eq("broadcaster_id", ids.twitchUserId)
-        .order("created_at", { ascending: false })
-        .range(start, end),
-      (row) => ({ id: row.id, ...common(row), error: row.error_message, detail: row.event_data }),
-    );
-  }
-
   return activityPage(
     client
       .from("stream_events")
@@ -524,6 +512,7 @@ export async function getUserDiscordState(
       .from("discord_live_posts")
       .select("id, channel_id, message_id, title, game_name, started_at, ended_at")
       .eq("user_id", userId)
+      .not("message_id", "is", null)
       .order("started_at", { ascending: false })
       .limit(10),
   ]);

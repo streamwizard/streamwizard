@@ -30,8 +30,8 @@ SELECT results_eq($$SELECT payload->>'existing_user_id' FROM public.platform_eve
   ARRAY['50900000-0000-4000-8000-0000000002a1'], 'the conflict is logged with the account that holds the id');
 
 -- Column grants on integrations_twitch -------------------------------------------
-SELECT ok(has_column_privilege('authenticated', 'public.integrations_twitch', 'access_token_ciphertext', 'UPDATE'),
-  'authenticated may update the token columns');
+SELECT ok(NOT has_column_privilege('authenticated', 'public.integrations_twitch', 'access_token_ciphertext', 'UPDATE'),
+  'authenticated may not update the token columns (the OAuth callback writes them as the service role)');
 SELECT ok(NOT has_column_privilege('authenticated', 'public.integrations_twitch', 'twitch_user_id', 'UPDATE'),
   'authenticated may not update twitch_user_id');
 SELECT ok(NOT has_column_privilege('authenticated', 'public.integrations_twitch', 'user_id', 'UPDATE'),
@@ -44,14 +44,12 @@ SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000002b1"
 
 SELECT results_eq('SELECT twitch_user_id FROM public.integrations_twitch',
   ARRAY['9509000202'], 'a user reads only their own Twitch integration');
-SELECT results_eq(
-  $$WITH u AS (UPDATE public.integrations_twitch SET twitch_scopes = ARRAY['clips:edit'] RETURNING twitch_user_id) SELECT twitch_user_id FROM u$$,
-  ARRAY['9509000202'], 'the owner can store new scopes');
+SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_scopes = ARRAY['clips:edit']$$,
+  '42501', NULL, 'the owner cannot rewrite their scopes (the server stores them)');
 SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_user_id = '9509000299'$$,
   '42501', NULL, 'the owner cannot point their account at another channel');
-SELECT is_empty(
-  $$WITH u AS (UPDATE public.integrations_twitch SET twitch_scopes = '{}' WHERE user_id = '50900000-0000-4000-8000-0000000002a1' RETURNING 1) SELECT * FROM u$$,
-  'a user cannot touch another user''s Twitch integration');
+SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_scopes = '{}' WHERE user_id = '50900000-0000-4000-8000-0000000002a1'$$,
+  '42501', NULL, 'a user cannot touch another user''s Twitch integration');
 
 -- link_discord_integration ---------------------------------------------------------
 SELECT throws_ok($$SELECT public.link_discord_integration('950900000000000201', 'not_mine', NULL, NULL)$$,

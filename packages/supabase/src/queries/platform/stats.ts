@@ -32,7 +32,6 @@ export interface PlatformStats {
   pendingClips: number;
   clipFolders: number;
   enabledCommands: number;
-  customCommands: number;
   overlayScenes: number;
   activeOverlayScenes: number;
   overlayItems: number;
@@ -51,7 +50,6 @@ export async function getPlatformStats(client: DBClient): Promise<PlatformStats>
     pendingClips,
     clipFolders,
     enabledCommands,
-    customCommands,
     overlayScenes,
     activeOverlayScenes,
     overlayItems,
@@ -67,7 +65,6 @@ export async function getPlatformStats(client: DBClient): Promise<PlatformStats>
     countRows(client, "pending_clips"),
     countRows(client, "clip_folders"),
     countRows(client, "commands", { column: "enabled", value: true }),
-    countRows(client, "custom_commands"),
     countRows(client, "overlay_scenes"),
     countRows(client, "overlay_scenes", { column: "is_active", value: true }),
     countRows(client, "overlay_items"),
@@ -85,7 +82,6 @@ export async function getPlatformStats(client: DBClient): Promise<PlatformStats>
     pendingClips,
     clipFolders,
     enabledCommands,
-    customCommands,
     overlayScenes,
     activeOverlayScenes,
     overlayItems,
