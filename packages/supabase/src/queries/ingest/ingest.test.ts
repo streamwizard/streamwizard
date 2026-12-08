@@ -207,8 +207,13 @@ describe("ingestKeyHasOpenSession", () => {
   const session = (overrides: Row = {}): Row => ({
     id: "s1", key_id: "key-1", user_id: "u1", started_at: minutesAgo(600), ended_at: null, ...overrides,
   });
-  const open = async (sessions: Row[], stats: Row[] = []) =>
-    (await ingestKeyHasOpenSession(fakeClient({ ingest_sessions: sessions, ingest_session_stats: stats }), "key-1", "u1", NOW)).open;
+  const open = async (sessions: Row[], stats: Row[] = [], live: Row[] = []) =>
+    (await ingestKeyHasOpenSession(
+      fakeClient({ ingest_sessions: sessions, ingest_session_stats: stats, live_sessions: live }), "key-1", "u1", NOW,
+    )).open;
+  const liveSession = (overrides: Row = {}): Row => ({
+    key_id: "key-1", user_id: "u1", created_at: minutesAgo(1), expires_at: minutesAgo(-60), ended_at: null, revoked_at: null, ...overrides,
+  });
 
   test("a long stream that still sends stats is open", async () => {
     expect(await open([session()], [{ session_id: "s1", recorded_at: minutesAgo(1) }])).toBe(true);
@@ -220,6 +225,16 @@ describe("ingestKeyHasOpenSession", () => {
 
   test("an unended session that went quiet (crashed node) is not", async () => {
     expect(await open([session()], [{ session_id: "s1", recorded_at: minutesAgo(30) }])).toBe(false);
+  });
+
+  test("a Live session the phone just opened is open before media arrives", async () => {
+    expect(await open([], [], [liveSession()])).toBe(true);
+  });
+
+  test("an old, ended or revoked Live session alone is not", async () => {
+    expect(await open([], [], [liveSession({ created_at: minutesAgo(30) })])).toBe(false);
+    expect(await open([], [], [liveSession({ ended_at: minutesAgo(1) })])).toBe(false);
+    expect(await open([], [], [liveSession({ revoked_at: minutesAgo(1) })])).toBe(false);
   });
 
   test("ended sessions and other users' sessions don't count", async () => {

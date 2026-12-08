@@ -318,6 +318,20 @@ export const ingestKeyHasOpenSession = withMetrics(
   "select",
   async (client: DBClient, keyId: string, userId: string, now: number = Date.now()) => {
     const since = new Date(now - OPEN_SESSION_QUIET_MS).toISOString();
+    // A Live app session the phone just opened, before media (and an
+    // ingest_sessions row) arrives. Later the ingest session covers it.
+    const { count: fresh, error: liveError } = await client
+      .from("live_sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("key_id", keyId)
+      .eq("user_id", userId)
+      .is("ended_at", null)
+      .is("revoked_at", null)
+      .gt("expires_at", new Date(now).toISOString())
+      .gt("created_at", since);
+    if (liveError) return { open: false, error: liveError };
+    if ((fresh ?? 0) > 0) return { open: true, error: null };
+
     const { data: sessions, error } = await client
       .from("ingest_sessions")
       .select("id, started_at")
