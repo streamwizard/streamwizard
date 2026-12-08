@@ -1,6 +1,7 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { encryptToken } from "@repo/supabase/crypto";
+import { listOpenLiveSessionNodeIds } from "@repo/supabase/queries/ingest/live-sessions";
 import {
   createPluginSession as insertPluginSession,
   endPluginSessionForInstance,
@@ -14,6 +15,7 @@ import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { ipAddress } from "@/lib/node-schemas";
 import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
+import { boundNode, loadLiveNodes, pickIngestNode } from "@/modules/live-sessions/regions";
 import { LIVE_PROTOCOL_VERSION, sessionExpiry, type LiveSessionExpiry } from "@/modules/live-sessions/sessions";
 import { pluginSessionLatencyMs } from "@/modules/obs-plugin/latency";
 import { hashPluginToken, readPluginToken } from "@/modules/obs-plugin/token";
@@ -26,6 +28,12 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
 // gives a new session and revokes the instance's open ones. The secret is
 // returned by create only, once; no call gives an existing session's secret
 // to a token holder.
+//
+// The node (SWIRL-418): the plugin gets the plugin address of the node the
+// account's open phone session is on, so phone feed and plugin meet on one
+// node; else a live node with a plugin address in the default region; with
+// no such node, LIVE_PLUGIN_INGEST_ENDPOINTS (dev rigs). The session stores
+// its node; the node lookup refuses it on another node.
 //
 // A session lasts LIVE_PLUGIN_SESSION_LIFETIME_S (at most 24 h). The plugin
 // renews it before it runs out; a renewal moves expires_at in place and the
@@ -164,6 +172,28 @@ export interface PluginRequest {
   ip: string;
 }
 
+/**
+ * Where a new plugin session dials (see the top of this file), or null when
+ * the database fails (reported). `nodeId` null on the env fallback.
+ */
+async function pickPluginTarget(userId: string): Promise<{ ingest: LiveIngestEndpoint[]; nodeId: string | null } | null> {
+  const nodes = (await loadLiveNodes())?.filter((n) => n.plugin);
+  if (!nodes) return null;
+  let phoneNodeIds: string[] = [];
+  if (nodes.length > 0) {
+    try {
+      phoneNodeIds = await listOpenLiveSessionNodeIds(supabase, userId);
+    } catch {
+      // Only a generic message, as for the node list.
+      reportError(new Error("list live session nodes failed"), "plugin-sessions.create", { user_id: userId });
+      return null;
+    }
+  }
+  const node = boundNode(nodes, phoneNodeIds) ?? pickIngestNode(nodes, undefined);
+  if (!node?.plugin) return { ingest: env.LIVE_PLUGIN_INGEST_ENDPOINTS, nodeId: null };
+  return { ingest: [node.plugin], nodeId: node.id };
+}
+
 /** POST /api/obs-plugin/sessions */
 export async function createPluginSession({ authorization, ip }: PluginRequest): Promise<CreatePluginSessionResult> {
   const ipWait = creates.take([{ key: `ip:${ip}`, limit: CREATES_PER_IP }]);
@@ -172,7 +202,9 @@ export async function createPluginSession({ authorization, ip }: PluginRequest):
   const instance = await authenticatePlugin(authorization);
   if (!instance) return { ok: false, reason: "invalid_token" };
 
-  const ingest = env.LIVE_PLUGIN_INGEST_ENDPOINTS;
+  const target = await pickPluginTarget(instance.userId);
+  if (!target) return { ok: false, reason: "failed" };
+  const { ingest, nodeId } = target;
   if (ingest.length === 0) return { ok: false, reason: "unavailable" };
 
   const instanceWait = creates.take([{ key: `instance:${instance.id}`, limit: CREATES_PER_INSTANCE }]);
@@ -197,6 +229,7 @@ export async function createPluginSession({ authorization, ip }: PluginRequest):
       protocol_version: LIVE_PROTOCOL_VERSION,
       created_ip: createdIp,
       lifetime_s: env.LIVE_PLUGIN_SESSION_LIFETIME_S,
+      node_id: nodeId,
     });
     if (error?.code === UNIQUE_VIOLATION) continue;
     if (error) {
