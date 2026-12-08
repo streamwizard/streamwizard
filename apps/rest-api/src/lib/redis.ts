@@ -17,7 +17,8 @@ const TIMEOUT_MS = 500;
 const BACKOFF_MS = 5_000;
 
 let client: RedisClient | null = null;
-let connecting: Promise<void> | null = null;
+// Per client: a reconfigure must not wait on the old client's connect.
+const connecting = new WeakMap<RedisClient, Promise<void>>();
 let failing = false;
 let skipUntil = 0;
 
@@ -25,6 +26,8 @@ export function configureSharedRedis(url: string | undefined): void {
   // No offline queue: during an outage a command fails at once (and the caller
   // falls back) instead of piling up.
   skipUntil = 0;
+  failing = false;
+  client?.close();
   client = url ? new RedisClient(url, { enableOfflineQueue: false, connectionTimeout: TIMEOUT_MS }) : null;
 }
 
@@ -34,10 +37,12 @@ export function sharedRedisEnabled(): boolean {
 
 async function run<T>(c: RedisClient, command: () => Promise<T>): Promise<T> {
   if (!c.connected) {
-    connecting ??= c.connect().finally(() => {
-      connecting = null;
-    });
-    await connecting;
+    let pending = connecting.get(c);
+    if (!pending) {
+      pending = c.connect().finally(() => connecting.delete(c));
+      connecting.set(c, pending);
+    }
+    await pending;
   }
   return command();
 }
