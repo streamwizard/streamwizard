@@ -26,7 +26,8 @@
 -- the node crashed or restarted (it ends a session only when the sender
 -- disconnects) or the node was deleted (node_id is NULL, and the node-scoped
 -- end call can never match the row again). Live sessions send stats every
--- few seconds, so 15 minutes without stats means the session is gone.
+-- few seconds, so an hour without stats means the session is gone. The
+-- hour (not less) rides out a rest-api or database outage while a stream runs.
 
 -- Indexes the purges use (the others already exist).
 CREATE INDEX IF NOT EXISTS "discord_voice_sessions_left_at_idx"
@@ -136,11 +137,11 @@ BEGIN
         SELECT max(st.recorded_at) FROM public.ingest_session_stats st
         WHERE st.session_id = s.id))
   WHERE s.ended_at IS NULL
-    AND s.started_at < now() - interval '15 minutes'
+    AND s.started_at < now() - interval '1 hour'
     AND (s.node_id IS NULL OR NOT EXISTS (
           SELECT 1 FROM public.ingest_session_stats st
           WHERE st.session_id = s.id
-            AND st.recorded_at >= now() - interval '15 minutes'));
+            AND st.recorded_at >= now() - interval '1 hour'));
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
 END;
