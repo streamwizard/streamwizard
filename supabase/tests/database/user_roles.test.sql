@@ -1,10 +1,10 @@
 -- Role rows are written by the service role only (20261028130200); users read
 -- their own (20260630000001); check_user_role reads the caller's own rows.
--- The smp_admin read policy is covered with the template policies, not here.
+-- admin is the only role name (20261208160000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(14);
+SELECT plan(16);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000001a1', 'sw509-roles-admin@test.local', '{"provider":"email"}', '{}'),
@@ -13,6 +13,10 @@ INSERT INTO public.user_roles (user_id, role) VALUES ('50900000-0000-4000-8000-0
 
 SELECT throws_ok($$INSERT INTO public.user_roles (user_id, role) VALUES ('50900000-0000-4000-8000-0000000001b1', 'superuser')$$,
   '23514', NULL, 'only known role names are stored');
+SELECT throws_ok($$INSERT INTO public.user_roles (user_id, role) VALUES ('50900000-0000-4000-8000-0000000001b1', 'smp_admin')$$,
+  '23514', NULL, 'smp_admin is no longer a role');
+SELECT throws_ok($$INSERT INTO public.user_roles (user_id) VALUES ('50900000-0000-4000-8000-0000000001b1')$$,
+  '23502', NULL, 'a role row names its role; there is no default');
 
 -- Signed-in user without a role ------------------------------------------------
 SET LOCAL ROLE authenticated;
@@ -33,7 +37,7 @@ SELECT results_eq($$SELECT role FROM public.user_roles WHERE user_id = '50900000
   ARRAY['admin'], 'an admin reads their own role row');
 SELECT throws_ok($$INSERT INTO public.user_roles (user_id, role) VALUES ('50900000-0000-4000-8000-0000000001b1', 'admin')$$,
   '42501', NULL, 'even a strong admin cannot grant roles through the API');
-SELECT throws_ok($$UPDATE public.user_roles SET role = 'smp_admin' WHERE user_id = '50900000-0000-4000-8000-0000000001a1'$$,
+SELECT throws_ok($$UPDATE public.user_roles SET role = 'admin' WHERE user_id = '50900000-0000-4000-8000-0000000001a1'$$,
   '42501', NULL, 'even a strong admin cannot change roles through the API');
 SELECT throws_ok($$DELETE FROM public.user_roles WHERE user_id = '50900000-0000-4000-8000-0000000001a1'$$,
   '42501', NULL, 'even a strong admin cannot remove roles through the API');
@@ -52,7 +56,7 @@ RESET ROLE;
 
 -- The service role still can.
 SET LOCAL ROLE service_role;
-SELECT lives_ok($$INSERT INTO public.user_roles (user_id, role) VALUES ('50900000-0000-4000-8000-0000000001b1', 'smp_admin')$$,
+SELECT lives_ok($$INSERT INTO public.user_roles (user_id, role) VALUES ('50900000-0000-4000-8000-0000000001b1', 'admin')$$,
   'the service role grants roles');
 RESET ROLE;
 

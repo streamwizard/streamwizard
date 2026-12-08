@@ -13,7 +13,7 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
    '{"provider_id":"9509001001","nickname":"sw509_del_a"}'),
   ('50900000-0000-4000-8000-000000000bb1', 'sw509-del-b@test.local', '{"provider":"twitch"}',
    '{"provider_id":"9509001002","nickname":"sw509_del_b"}');
-INSERT INTO public.user_roles (user_id, role) VALUES ('50900000-0000-4000-8000-000000000aa1', 'smp_admin');
+INSERT INTO public.user_roles (user_id, role) VALUES ('50900000-0000-4000-8000-000000000aa1', 'admin');
 INSERT INTO public.clip_folders (id, user_id, name, href) VALUES
   ('50900000-0000-4000-8000-000000000aa2', '50900000-0000-4000-8000-000000000aa1', 'A folder', 'a'),
   ('50900000-0000-4000-8000-000000000bb2', '50900000-0000-4000-8000-000000000bb1', 'B folder', 'b');

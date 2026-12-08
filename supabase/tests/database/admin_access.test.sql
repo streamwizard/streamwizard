@@ -5,7 +5,7 @@
 -- Everything happens inside one transaction that is rolled back.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(26);
+SELECT plan(25);
 
 -- Fixtures (as postgres). handle_new_user creates the public.users rows.
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
@@ -80,12 +80,10 @@ SELECT is_empty(
 
 RESET ROLE;
 
--- users.role is not an admin flag (20261028130100) ----------------------------
-UPDATE public.users SET role = 'admin' WHERE id = '50900000-0000-4000-8000-0000000000b1';
+-- Users cannot write their own users row (20261028130100) --------------------
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal2"}';
-SELECT ok(NOT public.is_strong_admin(), 'users.role = admin does not make a strong admin');
-SELECT throws_ok($$UPDATE public.users SET role = 'admin' WHERE id = '50900000-0000-4000-8000-0000000000b1'$$,
+SELECT throws_ok($$UPDATE public.users SET name = 'admin' WHERE id = '50900000-0000-4000-8000-0000000000b1'$$,
   '42501', NULL, 'a user cannot write their own users row');
 RESET ROLE;
 

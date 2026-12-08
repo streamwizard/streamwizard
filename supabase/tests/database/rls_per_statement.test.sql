@@ -11,7 +11,6 @@ SELECT is_empty($$
   SELECT tablename || '.' || policyname FROM pg_policies
   WHERE schemaname = 'public'
     AND tablename NOT LIKE 'smp\_%' AND tablename NOT LIKE 'minecraft\_%'
-    AND tablename NOT IN ('system_events')
     AND (coalesce(qual, '') || coalesce(with_check, '')) ~ 'user_owns_channel\('
 $$, 'no policy calls user_owns_channel() per row');
 SELECT is_empty($$
