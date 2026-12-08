@@ -89,7 +89,7 @@ describe("runCloudObsCommand", () => {
     expect(await runCloudObsCommand(USER, { command: "list_scenes" }, deps([row("a", "running")]))).toEqual({ ok: false, reason: "not_running" });
   });
 
-  it("node 502, a network error and a failed command are obs_unreachable", async () => {
+  it("node 502, a network error and a failed scene list are obs_unreachable", async () => {
     const d = deps([row("a", "running")]);
     nodeResponse = async () => new Response("{}", { status: 502 });
     expect(await runCloudObsCommand(USER, { command: "list_scenes" }, d)).toEqual({ ok: false, reason: "obs_unreachable" });
@@ -97,8 +97,13 @@ describe("runCloudObsCommand", () => {
       throw new TypeError("fetch failed");
     };
     expect(await runCloudObsCommand(USER, { command: "list_scenes" }, d)).toEqual({ ok: false, reason: "obs_unreachable" });
+    nodeResponse = results({ ok: false, error: "obs-websocket closed" });
+    expect(await runCloudObsCommand(USER, { command: "list_scenes" }, d)).toEqual({ ok: false, reason: "obs_unreachable" });
+  });
+
+  it("a switch OBS refuses (scene deleted or renamed) is unknown_scene", async () => {
     nodeResponse = results({ ok: false, error: "No source was found" });
-    expect(await runCloudObsCommand(USER, { command: "switch_scene", sceneUuid: "x" }, d)).toEqual({ ok: false, reason: "obs_unreachable" });
+    expect(await runCloudObsCommand(USER, { command: "switch_scene", sceneUuid: "x" }, deps([row("a", "running")]))).toEqual({ ok: false, reason: "unknown_scene" });
   });
 
   it("rate limits at a burst of 10 per user", async () => {

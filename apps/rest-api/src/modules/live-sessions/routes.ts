@@ -114,6 +114,8 @@ liveSessionRoutes.post("/cloud-obs/commands", supabaseAuth(), async (c) => {
       return c.json({ error: "no_instance" }, 404);
     case "not_running":
       return c.json({ error: "not_running" }, 409);
+    case "unknown_scene":
+      return c.json({ error: "unknown_scene" }, 422);
     case "obs_unreachable":
       return c.json({ error: "obs_unreachable" }, 502);
     case "failed":

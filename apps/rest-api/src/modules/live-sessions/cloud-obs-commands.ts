@@ -21,7 +21,7 @@ export function resetCloudObsCommandLimits(): void {
 export type CloudObsCommandResult =
   | { ok: true; body: ListScenesBody | { ok: true; sceneUuid: string } }
   | { ok: false; reason: "rate_limited"; retryAfterSeconds: number }
-  | { ok: false; reason: "no_instance" | "not_running" | "obs_unreachable" | "failed" };
+  | { ok: false; reason: "no_instance" | "not_running" | "unknown_scene" | "obs_unreachable" | "failed" };
 
 interface ListScenesBody {
   currentSceneUuid: string | null;
@@ -123,6 +123,8 @@ async function run(userId: string, command: CloudObsCommand, deps: CloudObsComma
   }
 
   const first = answer.results[0];
+  // OBS answered but refused the switch: the scene was deleted or renamed since the phone listed it.
+  if (first && !first.ok && command.command === "switch_scene") return { out: { ok: false, reason: "unknown_scene" }, instanceId };
   if (!first?.ok) return { out: { ok: false, reason: "obs_unreachable" }, instanceId };
   if (command.command === "switch_scene") return { out: { ok: true, body: { ok: true, sceneUuid: command.sceneUuid } }, instanceId };
   const list = toSceneList(first.response);
