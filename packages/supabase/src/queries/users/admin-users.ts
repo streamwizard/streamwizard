@@ -524,6 +524,7 @@ export async function getUserDiscordState(
       .from("discord_live_posts")
       .select("id, channel_id, message_id, title, game_name, started_at, ended_at")
       .eq("user_id", userId)
+      .not("message_id", "is", null)
       .order("started_at", { ascending: false })
       .limit(10),
   ]);

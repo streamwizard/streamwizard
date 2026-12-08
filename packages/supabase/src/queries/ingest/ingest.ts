@@ -274,13 +274,6 @@ export const selectIngestKeyForUser = withMetrics(
     client.from("ingest_stream_keys").select("label, stream_key, is_active").eq("id", id).eq("user_id", userId).maybeSingle(),
 );
 
-export const selectIngestKeyIds = withMetrics(
-  "ingest_stream_keys",
-  "select",
-  async (client: DBClient, userId: string) =>
-    client.from("ingest_stream_keys").select("id").eq("user_id", userId).limit(1),
-);
-
 export const selectIngestKeys = withMetrics(
   "ingest_stream_keys",
   "select",
@@ -288,11 +281,24 @@ export const selectIngestKeys = withMetrics(
     client.from("ingest_stream_keys").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
 );
 
-export const insertIngestKey = withMetrics(
+/** create_ingest_key's error when the user already holds as many keys as their plan allows. */
+export const STREAM_KEY_LIMIT_ERROR = "stream_key_limit";
+
+/**
+ * Creates a stream key and the output key OBS pulls it with, in one
+ * transaction, if the user's plan allows another key (`max_stream_keys`,
+ * default 1). Over the limit the error's message is STREAM_KEY_LIMIT_ERROR.
+ */
+export const createIngestKeyWithOutputKey = withMetrics(
   "ingest_stream_keys",
   "insert",
-  async (client: DBClient, values: { user_id: string; stream_key: string; label: string }) =>
-    client.from("ingest_stream_keys").insert(values).select("*").single(),
+  async (client: DBClient, values: { user_id: string; label: string; stream_key: string; output_key: string }) =>
+    client.rpc("create_ingest_key", {
+      p_user_id: values.user_id,
+      p_label: values.label,
+      p_stream_key: values.stream_key,
+      p_output_key: values.output_key,
+    }),
 );
 
 export const rotateIngestKeySecret = withMetrics(

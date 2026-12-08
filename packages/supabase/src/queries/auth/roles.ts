@@ -29,11 +29,11 @@ export async function getAdminRoleId(client: DBClient, userId: string): Promise<
   return data?.id ?? null;
 }
 
-/** Gives the user the admin role and returns the new row's id. */
+/** Gives the user the admin role and returns its row's id; granting it twice returns the same row. */
 export async function grantAdminRole(client: DBClient, userId: string): Promise<string> {
   const { data, error } = await client
     .from("user_roles")
-    .insert({ user_id: userId, role: ADMIN_ROLE })
+    .upsert({ user_id: userId, role: ADMIN_ROLE }, { onConflict: "user_id,role" })
     .select("id")
     .single();
   if (error) throw error;

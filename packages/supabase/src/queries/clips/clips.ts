@@ -29,6 +29,7 @@ export async function addClipToFolder(client: DBClient, { clipId, userId, folder
     if (!data[0]) throw new Error("Insert returned no rows");
     folderId = data[0].id;
   }
+  if (!folderId) throw new ClipFolderError("Pick a folder or name a new one.");
 
   const { error } = await client.from("clip_folder_junction").insert({
     clip_id: clipId,
@@ -110,7 +111,7 @@ export async function createClipFolder(client: DBClient, folderName: string, use
 export async function editClipFolder(client: DBClient, folderId: string, folderName: string, userId: string) {
   const { data: folder, error: folderError } = await client
     .from("clip_folders")
-    .select("href, parent_folder_id")
+    .select("parent_folder_id")
     .eq("id", folderId)
     .eq("user_id", userId)
     .single();
@@ -134,43 +135,14 @@ export async function editClipFolder(client: DBClient, folderId: string, folderN
     parentHref = parent.href;
   }
 
-  const oldHref = folder.href;
-  const newHref = buildFolderHref(folderName, parentHref);
-
-  const { error } = await client
-    .from("clip_folders")
-    .update({ name: folderName, href: newHref })
-    .eq("id", folderId)
-    .eq("user_id", userId);
-
+  // One transaction renames the folder and moves its descendants' hrefs.
+  const { error } = await client.rpc("rename_clip_folder", {
+    p_folder_id: folderId,
+    p_user_id: userId,
+    p_name: folderName,
+    p_href: buildFolderHref(folderName, parentHref),
+  });
   if (error) throw error;
-
-  if (oldHref !== newHref) {
-    // Reparent descendant hrefs. We filter in JS rather than with `.like()`:
-    // hrefs are encodeURIComponent'd, so names with spaces contain "%20" and
-    // the "%"/"_" characters would act as LIKE wildcards and match unrelated
-    // folders. A strict prefix match on `${oldHref}/` is exact and safe.
-    const { data: allFolders, error: descendantsError } = await client
-      .from("clip_folders")
-      .select("id, href")
-      .eq("user_id", userId);
-
-    if (descendantsError) throw descendantsError;
-
-    const prefix = `${oldHref}/`;
-    const descendants = (allFolders ?? []).filter((item) => item.href.startsWith(prefix));
-
-    for (const descendant of descendants) {
-      const updatedHref = `${newHref}${descendant.href.slice(oldHref.length)}`;
-      const { error: updateError } = await client
-        .from("clip_folders")
-        .update({ href: updatedHref })
-        .eq("id", descendant.id)
-        .eq("user_id", userId);
-
-      if (updateError) throw updateError;
-    }
-  }
 }
 
 export async function deleteClipFolder(client: DBClient, folderId: string) {

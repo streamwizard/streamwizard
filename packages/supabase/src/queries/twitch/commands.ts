@@ -40,19 +40,10 @@ export async function getEnabledCommandsByChannel(client: DBClient, channelId: s
   return data ?? [];
 }
 
+/** One row per (channel, default command), enforced by a unique index, so the toggle is one upsert. */
 export async function toggleDefaultCommand(client: DBClient, channelId: string, defaultCommandId: string, enabled: boolean) {
-  const { data: existing } = await client
+  const { error } = await client
     .from("commands")
-    .select("id")
-    .eq("channel_id", channelId)
-    .eq("default_command_id", defaultCommandId)
-    .single();
-
-  if (existing) {
-    const { error } = await client.from("commands").update({ enabled }).eq("id", existing.id);
-    if (error) throw error;
-  } else {
-    const { error } = await client.from("commands").insert({ channel_id: channelId, default_command_id: defaultCommandId, enabled });
-    if (error) throw error;
-  }
+    .upsert({ channel_id: channelId, default_command_id: defaultCommandId, enabled }, { onConflict: "channel_id,default_command_id" });
+  if (error) throw error;
 }

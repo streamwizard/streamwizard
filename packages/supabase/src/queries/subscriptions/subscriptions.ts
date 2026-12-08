@@ -1,20 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../../types/supabase";
+import { cloudObsPlanLimitsSchema, type CloudObsPlanLimits } from "@repo/schemas/plan-limits";
+import type { Database, Json } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
 
-export interface CloudObsPlanLimits {
-  resolution: string;
-  fps: number;
-  max_instances: number;
-  memory_mb: number;
-  cpu_quota: number;
-  shm_size: string;
-  vram_mb: number;
-  // Names the plan-owned OBS template folder under obs-templates/ whose profile
-  // (resolution/fps/encoder) each instance is seeded from. Optional: plans seeded
-  // before this key exists fall back to the manager's DEFAULT_TEMPLATE.
-  config_template?: string;
+export type { CloudObsPlanLimits };
+
+/** Throws when a plan's limits don't have the cloud_obs shape: a broken plan row must not launch anything. */
+function parseCloudObsLimits(limits: Json): CloudObsPlanLimits {
+  const parsed = cloudObsPlanLimitsSchema.safeParse(limits);
+  if (!parsed.success) {
+    throw new Error(`plans.limits has an invalid cloud_obs shape: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`);
+  }
+  return parsed.data;
 }
 
 /**
@@ -73,7 +71,7 @@ export async function getPlanLimits(
 ): Promise<CloudObsPlanLimits | null> {
   const { data } = await supabase.from("plans").select("limits").eq("id", planId).maybeSingle();
   if (!data) return null;
-  return data.limits as unknown as CloudObsPlanLimits;
+  return parseCloudObsLimits(data.limits);
 }
 
 /** Limits of a subscription that may launch things, only when its plan belongs to `productId`. */
@@ -93,7 +91,7 @@ export async function getSubscriptionLimits(
   if (!data) return null;
   const plan = Array.isArray(data.plans) ? data.plans[0] : data.plans;
   if (!plan) return null;
-  return plan.limits as unknown as CloudObsPlanLimits;
+  return parseCloudObsLimits(plan.limits);
 }
 
 /** True when the subscription is the user's own, belongs to `productId` and may launch things. */

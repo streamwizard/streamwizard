@@ -13,7 +13,7 @@ const userRoles = {
   select: () => userRoles,
   eq: () => userRoles,
   maybeSingle: async () => ({ data: roleRow, error: null }),
-  insert: () => {
+  upsert: () => {
     calls.push("insert-role");
     return { select: () => ({ single: async () => ({ data: { id: "role-1" }, error: null }) }) };
   },

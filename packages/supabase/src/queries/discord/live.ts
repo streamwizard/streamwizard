@@ -2,34 +2,64 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { getTwitchUsernames } from "../users/user";
 
-// Go-live posts in the StreamWizard Discord (SW-336). rest-api writes one
-// row per message it posts; the newest row per broadcaster is what the
+// Go-live posts in the StreamWizard Discord (SW-336). rest-api claims one
+// row per stream before it posts (unique on broadcaster_id + stream_id, so a
+// second stream.online for the same stream finds the claim and stops), then
+// fills in message_id. The newest posted row per broadcaster is what the
 // cooldown and the stream.offline edit key on. web-admin reads for the
 // dashboard. Service-role only.
 
 type DBClient = SupabaseClient<Database>;
 export type DiscordLivePost = Database["public"]["Tables"]["discord_live_posts"]["Row"];
 export type DiscordLivePostInsert = Database["public"]["Tables"]["discord_live_posts"]["Insert"];
+/** A row whose message is in Discord (claims still waiting on Discord have no message_id). */
+export type PostedLivePost = DiscordLivePost & { message_id: string };
 
-/** Newest post for a broadcaster, ended or not. */
-export async function getLatestLivePost(client: DBClient, broadcasterId: string): Promise<DiscordLivePost | null> {
+/** Newest posted message for a broadcaster, ended or not. */
+export async function getLatestLivePost(client: DBClient, broadcasterId: string): Promise<PostedLivePost | null> {
   const { data, error } = await client
     .from("discord_live_posts")
     .select("*")
     .eq("broadcaster_id", broadcasterId)
+    .not("message_id", "is", null)
     .order("posted_at", { ascending: false })
     .limit(1)
+    .maybeSingle();
+
+  if (error) throw error;
+  // The filter above guarantees message_id.
+  return data as PostedLivePost | null;
+}
+
+/**
+ * Claims the post for a stream before anything goes to Discord. Null when
+ * another delivery already claimed this stream: that one posts, this one stops.
+ */
+export async function claimLivePost(
+  client: DBClient,
+  row: Omit<DiscordLivePostInsert, "message_id"> & { stream_id: string },
+): Promise<{ id: string } | null> {
+  const { data, error } = await client
+    .from("discord_live_posts")
+    .upsert(row, { onConflict: "broadcaster_id,stream_id", ignoreDuplicates: true })
+    .select("id")
     .maybeSingle();
 
   if (error) throw error;
   return data;
 }
 
-export async function insertLivePost(client: DBClient, row: DiscordLivePostInsert): Promise<DiscordLivePost> {
-  const { data, error } = await client.from("discord_live_posts").insert(row).select("*").single();
+export async function setLivePostMessage(client: DBClient, id: string, messageId: string): Promise<void> {
+  const { error } = await client.from("discord_live_posts").update({ message_id: messageId }).eq("id", id);
 
   if (error) throw error;
-  return data;
+}
+
+/** Drops a claim whose Discord post failed, so a retry can claim the stream again. */
+export async function deleteLivePost(client: DBClient, id: string): Promise<void> {
+  const { error } = await client.from("discord_live_posts").delete().eq("id", id);
+
+  if (error) throw error;
 }
 
 export async function markLivePostEnded(client: DBClient, id: string, endedAt: string): Promise<void> {

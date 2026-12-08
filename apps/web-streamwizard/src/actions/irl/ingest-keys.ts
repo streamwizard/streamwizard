@@ -7,14 +7,13 @@ import { toActionError } from "@/lib/action-error";
 import { randomHexKey } from "@/lib/random-key";
 import { env } from "@/lib/env";
 import {
+  createIngestKeyWithOutputKey,
   deleteIngestKey as deleteIngestKeyRow,
   type IngestStreamKey,
-  insertIngestKey,
-  insertOutputKey,
   rotateIngestKeySecret,
   selectIngestKeyForUser,
-  selectIngestKeyIds,
   selectIngestKeys,
+  STREAM_KEY_LIMIT_ERROR,
 } from "@repo/supabase/queries/ingest/ingest";
 import { tryAuthContext } from "@/lib/auth";
 import { ingestKeyLabelSchema } from "@/schemas/ingest";
@@ -105,35 +104,22 @@ export async function createIngestKey(label: string): Promise<{ data: IngestStre
 
   const adminClient = createAdminClient();
 
-  // One key per user. If they've got one already, they rotate it, not stack a
-  // second one. Guards against a double-click or a stale UI as much as intent.
-  const { data: existing } = await selectIngestKeyIds(adminClient, user.id);
-  if (existing && existing.length > 0) {
-    return { data: null, error: "You already have a stream key. Rotate it instead." };
-  }
-
-  const { data, error } = await insertIngestKey(adminClient, {
+  // The database counts the user's keys against their plan (one by default,
+  // so a double-click or a stale UI can't stack a second) and creates the
+  // OBS output key in the same transaction: a key is never left unpullable.
+  const { data, error } = await createIngestKeyWithOutputKey(adminClient, {
     user_id: user.id,
-    stream_key: randomHexKey(),
     label: parsedLabel.data || "My stream key",
-  });
-
-  if (error) {
-    return {
-      data: null,
-      error: toActionError(error, "actions/ingest-keys", "Couldn't create your stream key. Try again?"),
-    };
-  }
-
-  // Every incoming key needs an OBS output key to be pullable. The user never
-  // manages this directly, so it's created here rather than surfaced as a step.
-  const { error: outputError } = await insertOutputKey(adminClient, {
-    user_id: user.id,
-    key_id: data.id,
+    stream_key: randomHexKey(),
     output_key: randomHexKey(),
   });
-  // Without it the key can't be pulled into OBS; report rather than lose it silently.
-  if (outputError) reportError(outputError, "ingest-keys.output-key", { key_id: data.id });
+
+  if (error?.message === STREAM_KEY_LIMIT_ERROR) {
+    return { data: null, error: "You've used all the stream keys your plan includes. Rotate one instead." };
+  }
+  if (error || !data) {
+    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't create your stream key. Try again?") };
+  }
 
   await notifyDiscord(user.id, data.label, data.stream_key);
 
