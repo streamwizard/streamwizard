@@ -35,6 +35,7 @@ type Session = {
   ended_at: string | null;
   revoked_at: string | null;
   latency_ms: number | null;
+  node_id: string | null;
 };
 let keys: Map<string, Key>;
 let sessions: Map<string, Session>;
@@ -54,6 +55,10 @@ let afterOwnerLookup: (() => void) | null;
 let nodeRows: LiveIngestNodeRow[];
 let nodeListError: string | null;
 let nodeListCalls: number;
+/** The account's open plugin sessions' nodes, newest first (listOpenPluginSessionNodeIds). */
+let pluginNodeIds: Map<string, string[]>;
+let pluginNodeReadFails: boolean;
+let pluginNodeReads: number;
 
 const KEY_A1 = "4e440000-0000-4000-8000-0000000000a1";
 const KEY_A2 = "4e440000-0000-4000-8000-0000000000a2";
@@ -101,6 +106,15 @@ mock.module("@repo/supabase/queries/ingest/regions", () => ({
     nodeListCalls++;
     if (nodeListError) return { data: null, error: nodeListError };
     return { data: realRegions.liveNodesFromRows(nodeRows), error: null };
+  },
+}));
+const realPlugin = await import("@repo/supabase/queries/obs-plugin/plugin-sessions");
+mock.module("@repo/supabase/queries/obs-plugin/plugin-sessions", () => ({
+  ...realPlugin,
+  listOpenPluginSessionNodeIds: async (_c: unknown, user: string) => {
+    pluginNodeReads++;
+    if (pluginNodeReadFails) throw { code: "08006" };
+    return pluginNodeIds.get(user) ?? [];
   },
 }));
 const realLive = await import("@repo/supabase/queries/ingest/live-sessions");
@@ -225,6 +239,9 @@ beforeEach(async () => {
   nodeRows = [];
   nodeListError = null;
   nodeListCalls = 0;
+  pluginNodeIds = new Map();
+  pluginNodeReadFails = false;
+  pluginNodeReads = 0;
   logged = [];
   resetLiveSessionLimits();
   resetLiveRegionLimits();
@@ -486,13 +503,18 @@ describe("POST /api/live/sessions", () => {
 const EU = { id: "eu-west", label: "EU West", sort: 10, active: true };
 const US = { id: "us-east", label: "US East", sort: 20, active: true };
 /** A live ingest_nodes row in `region`; `extra` breaks one of the rules. */
+/** A stable uuid per node name, so a session's node_id can name a test node. */
+const nodeId = (name: string) => `aaaa0000-0000-4000-8000-${Buffer.from(name).toString("hex").padStart(12, "0").slice(-12)}`;
 const nodeRow = (name: string, region: LiveIngestNodeRow["region"], extra: Partial<LiveIngestNodeRow> = {}): LiveIngestNodeRow => ({
+  id: nodeId(name),
   name,
   status: "linked",
   maintenance: false,
   public_hostname: `${name}.ingest.example.test`,
   public_ip: null,
   live_port: 7000,
+  plugin_host: null,
+  plugin_port: null,
   region,
   ...extra,
 });
@@ -687,7 +709,11 @@ describe("pickIngestTarget", () => {
     const host = (random: () => number) => pickIngestTarget(nodes, "eu-west", random).ingest[0]?.host;
     expect(host(() => 0)).toBe("eu-1.ingest.example.test");
     expect(host(() => 0.999)).toBe("eu-3.ingest.example.test");
-    expect(pickIngestTarget(nodes, "us-east", () => 0.999)).toEqual({ region: "us-east", ingest: [{ host: "us-1.ingest.example.test", port: 7000 }] });
+    expect(pickIngestTarget(nodes, "us-east", () => 0.999)).toEqual({
+      region: "us-east",
+      ingest: [{ host: "us-1.ingest.example.test", port: 7000 }],
+      node_id: nodeId("us-1"),
+    });
   });
 });
 
@@ -761,6 +787,56 @@ describe("POST /api/live/sessions with ingest regions", () => {
     const res = await create({ stream_key_id: KEY_A1 });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Could not start the session" });
+    expect(ownerLookups).toBe(0);
+  });
+});
+
+describe("POST /api/live/sessions follows the OBS plugin's node (SWIRL-418)", () => {
+  beforeEach(() => {
+    nodeRows = [nodeRow("eu-1", EU), nodeRow("eu-2", EU), nodeRow("us-1", US)];
+  });
+  const createIn = async (region: string) => {
+    const res = await create({ stream_key_id: KEY_A1, region });
+    expect(res.status).toBe(201);
+    return (await res.json()) as Created;
+  };
+
+  it("the plugin's live node wins over the asked region; the session stores it", async () => {
+    pluginNodeIds.set(USER_A, [nodeId("us-1")]);
+    const body = await createIn("eu-west");
+    expect(body.region).toBe("us-east");
+    expect(body.ingest).toEqual([{ host: "us-1.ingest.example.test", port: 7000 }]);
+    expect(sessions.get(body.session_id)!.node_id).toBe(nodeId("us-1"));
+  });
+
+  it("skips plugin nodes that are no longer live, takes the next one", async () => {
+    nodeRows = [nodeRow("eu-1", EU), nodeRow("eu-maint", EU, { maintenance: true }), nodeRow("us-1", US)];
+    pluginNodeIds.set(USER_A, [nodeId("gone"), nodeId("eu-maint"), nodeId("eu-1")]);
+    const body = await createIn("us-east");
+    expect(body.region).toBe("eu-west");
+    expect(sessions.get(body.session_id)!.node_id).toBe(nodeId("eu-1"));
+  });
+
+  it("no plugin on a live node: the asked region, as before; the session stores the picked node", async () => {
+    pluginNodeIds.set(USER_A, [nodeId("gone")]);
+    pluginNodeIds.set(USER_B, [nodeId("eu-1")]);
+    const body = await createIn("us-east");
+    expect(body.region).toBe("us-east");
+    expect(sessions.get(body.session_id)!.node_id).toBe(nodeId("us-1"));
+  });
+
+  it("LIVE_INGEST_ENDPOINTS fallback: node_id null, plugin sessions not read", async () => {
+    nodeRows = [];
+    const body = await createIn("eu-west");
+    expect(body.ingest).toEqual(ENDPOINTS);
+    expect(sessions.get(body.session_id)!.node_id).toBeNull();
+    expect(pluginNodeReads).toBe(0);
+  });
+
+  it("500 when the plugin sessions can't be read, before the key lookup", async () => {
+    pluginNodeReadFails = true;
+    const res = await create({ stream_key_id: KEY_A1 });
+    expect(res.status).toBe(500);
     expect(ownerLookups).toBe(0);
   });
 });

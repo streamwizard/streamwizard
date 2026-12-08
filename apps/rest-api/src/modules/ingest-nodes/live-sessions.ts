@@ -10,7 +10,8 @@ import { sessionLatencyMs } from "@/modules/live-sessions/latency";
 // An ingest node looks up a StreamWizard Live session by the wire id in the
 // phone's first packet and gets the session secret, the owner and the OBS
 // output keys back. A session the node may not serve (unknown, expired,
-// ended, revoked, key turned off, owner without a Cloud OBS plan) is a miss:
+// ended, revoked, key turned off, owner without a Cloud OBS plan, bound to
+// another node) is a miss:
 // all misses get the same answer (404, or 429 over the miss limit), so a node
 // can't tell one from another.
 
@@ -57,11 +58,13 @@ export type LookupLiveSessionResult =
   | { ok: false; reason: "too_many_misses" | "too_many_requests"; retryAfterSeconds: number };
 
 /** The row when the node may serve it now, else null. */
-async function findServableSession(wireId: string, now: () => number): Promise<LiveSessionLookup | null> {
+async function findServableSession(nodeId: string, wireId: string, now: () => number): Promise<LiveSessionLookup | null> {
   const row = await getLiveSessionByWireId(supabase, wireId);
   if (!row || row.ended_at || row.revoked_at || !row.key_is_active || Date.parse(row.expires_at) <= now()) {
     return null;
   }
+  // Bound to another node (SWIRL-418): a miss here. Unbound (env fallback) is served anywhere.
+  if (row.node_id && row.node_id !== nodeId) return null;
   // The plan is checked again here: losing it turns the keys off, but that
   // sweep runs later than the plan ends.
   if (!(await accountHasLiveAccess(row.user_id))) return null;
@@ -80,7 +83,7 @@ export async function lookupLiveSession(
   const busyWait = limits.takeRequest(nodeId);
   if (busyWait !== null) return { ok: false, reason: "too_many_requests", retryAfterSeconds: busyWait };
 
-  const row = wireId ? await findServableSession(wireId, now) : null;
+  const row = wireId ? await findServableSession(nodeId, wireId, now) : null;
   // Counted right after the read; the count itself is atomic (lookup-limits.ts).
   if (!row) return await limits.countMiss(nodeId);
 

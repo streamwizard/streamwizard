@@ -7,6 +7,7 @@ import {
   endLiveSessionForUser,
   renewLiveSessionForUser,
 } from "@repo/supabase/queries/ingest/live-sessions";
+import { listOpenPluginSessionNodeIds } from "@repo/supabase/queries/obs-plugin/plugin-sessions";
 import { getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { env } from "@/env";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
@@ -15,7 +16,7 @@ import { ipAddress } from "@/lib/node-schemas";
 import { accountHasLiveAccess, LIVE_ACCESS_PRODUCT } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
 import { chooseLatencyMs, sessionLatencyMs } from "@/modules/live-sessions/latency";
-import { loadLiveNodes, pickIngestTarget } from "@/modules/live-sessions/regions";
+import { boundNode, loadLiveNodes, phoneTarget, pickIngestTarget } from "@/modules/live-sessions/regions";
 import type { LiveIngestEndpoint } from "@/schemas/env";
 
 // The phone app opens a live session with one of the signed-in user's ingest
@@ -26,6 +27,11 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
 // OBS plan; every refusal is the same "invalid_key", so a caller can't tell
 // an unknown key id from someone else's. A new session revokes the key's
 // open ones.
+//
+// The node (SWIRL-418): when the account's OBS plugin has an open session on
+// a live node, the phone gets that node whatever region it asked for, so the
+// node can hand the phone feed to the plugin. Else the asked region's node.
+// The session stores its node; the node lookup refuses it on another node.
 //
 // A session lasts LIVE_SESSION_LIFETIME_S (at most 24 h). The phone renews it
 // before it runs out; a renewal moves expires_at to now plus the lifetime,
@@ -153,7 +159,18 @@ export async function createLiveSession({
   // After the create limit, so a loop can't hammer the node list.
   const nodes = await loadLiveNodes();
   if (!nodes) return { ok: false, reason: "failed" };
-  const target = pickIngestTarget(nodes, region);
+  let pluginNodeIds: string[] = [];
+  if (nodes.length > 0) {
+    try {
+      pluginNodeIds = await listOpenPluginSessionNodeIds(supabase, userId);
+    } catch {
+      // Only a generic message, as for the node list.
+      reportError(new Error("list plugin session nodes failed"), "live-sessions.create", { user_id: userId });
+      return { ok: false, reason: "failed" };
+    }
+  }
+  const pluginNode = boundNode(nodes, pluginNodeIds);
+  const target = pluginNode ? phoneTarget(pluginNode) : pickIngestTarget(nodes, region);
   if (target.ingest.length === 0) return { ok: false, reason: "unavailable" };
 
   const invalidWait = await invalidKeys.take([
@@ -202,6 +219,7 @@ export async function createLiveSession({
       created_ip: createdIp,
       lifetime_s: env.LIVE_SESSION_LIFETIME_S,
       latency_ms: chooseLatencyMs(latencyMs),
+      node_id: target.node_id,
     });
     if (error?.code === UNIQUE_VIOLATION) continue;
     if (error) {
