@@ -10,6 +10,7 @@ import {
 import { getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { env } from "@/env";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
+import { SharedAttemptLimiter } from "@/lib/shared-attempt-limiter";
 import { ipAddress } from "@/lib/node-schemas";
 import { accountHasLiveAccess, LIVE_ACCESS_PRODUCT } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
@@ -38,7 +39,8 @@ export const LIVE_PROTOCOL_VERSION = 1;
 
 /**
  * Rate limits, per rest-api replica (TtlCache counters, like the ingest
- * node's keyFailures). A real phone opens a session per stream, so these
+ * node's keyFailures), except the invalid-key lockout: that one is shared
+ * through Redis when REDIS_URL is set. A real phone opens a session per stream, so these
  * only bite on a loop or someone probing keys.
  *
  * Creates: 10 a minute per user, 5 a minute per stream key, 30 a minute per
@@ -66,7 +68,8 @@ const KEY_LIST_WINDOW_MS = 60 * 1000;
 const KEY_LISTS_PER_USER = 30;
 
 const creates = new AttemptLimiter({ windowMs: CREATE_WINDOW_MS });
-const invalidKeys = new AttemptLimiter({ windowMs: INVALID_KEY_WINDOW_MS });
+// Shared across replicas (Redis when set): the key-guessing lockout.
+const invalidKeys = new SharedAttemptLimiter("live-invalid-keys", { windowMs: INVALID_KEY_WINDOW_MS });
 const renewals = new AttemptLimiter({ windowMs: RENEW_WINDOW_MS });
 const keyLists = new AttemptLimiter({ windowMs: KEY_LIST_WINDOW_MS });
 
@@ -153,7 +156,7 @@ export async function createLiveSession({
   const target = pickIngestTarget(nodes, region);
   if (target.ingest.length === 0) return { ok: false, reason: "unavailable" };
 
-  const invalidWait = invalidKeys.take([
+  const invalidWait = await invalidKeys.take([
     { key: userKey, limit: INVALID_KEYS_PER_USER },
     { key: ipKey, limit: INVALID_KEYS_PER_IP },
   ]);
@@ -171,12 +174,12 @@ export async function createLiveSession({
   }
   // Not a guess at someone's key: the account just has none or several.
   if (streamKeyId === undefined && found.length !== 1) {
-    invalidKeys.refund([userKey, ipKey]);
+    await invalidKeys.refund([userKey, ipKey]);
     return { ok: false, reason: found.length === 0 ? "no_key" : "key_required" };
   }
   const key = found[0];
   if (!key) return { ok: false, reason: "invalid_key" };
-  invalidKeys.refund([userKey, ipKey]);
+  await invalidKeys.refund([userKey, ipKey]);
 
   const keyWait = creates.take([{ key: `key:${key.id}`, limit: CREATES_PER_KEY }]);
   if (keyWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: keyWait };

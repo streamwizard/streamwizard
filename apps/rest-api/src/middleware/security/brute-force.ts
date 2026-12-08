@@ -3,6 +3,7 @@ import type { Context, Next } from "hono";
 import { TtlCache } from "@repo/ttl-cache";
 import { clientIp } from "@/middleware/security/client-ip";
 import { logSecurityEvent } from "@/middleware/security/utils";
+import { redisEval, redisSend, sharedRedisEnabled } from "@/lib/redis";
 
 /**
  * Brute force protection: counts 401s per client IP and blocks the IP once it
@@ -17,8 +18,21 @@ import { logSecurityEvent } from "@/middleware/security/utils";
  * `supabaseAuth()`) clears the counter. Other 2xx responses, such as a public
  * route, leave it alone.
  *
- * Per process, like every TtlCache: N replicas allow N times the limit.
+ * With shared Redis (REDIS_URL) the counter and the block live there
+ * (`bf:fail:<ip>`, `bf:block:<ip>`), so all replicas share one limit. Without
+ * it, or when a Redis call fails, the TtlCaches below count per process:
+ * N replicas allow N times the limit, never more.
  */
+
+/** Count one 401; at the limit, block for the block duration and drop the counter. Returns the count. */
+const FAIL = `
+local c = redis.call('INCR', KEYS[1])
+if c == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+if c >= tonumber(ARGV[2]) then
+  redis.call('SET', KEYS[2], ARGV[3], 'PX', ARGV[4])
+  redis.call('DEL', KEYS[1])
+end
+return c`;
 
 interface BruteForceOptions {
   maxAttempts: number;
@@ -71,8 +85,8 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
 
     const ip = clientIp(c);
 
-    const blockedUntil = blocks.get(ip);
-    if (blockedUntil !== undefined && blockedUntil !== null) {
+    const blockedUntil = await readBlock(ip);
+    if (blockedUntil !== null) {
       const waitSeconds = Math.max(1, Math.ceil((blockedUntil - config.now()) / 1000));
 
       c.header("Retry-After", waitSeconds.toString());
@@ -90,15 +104,10 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
 
     if (c.res.status === 401) {
       // Read after next(), so concurrent requests from one IP all count.
-      const entry = failures.get(ip);
-      const count = entry ? ++entry.count : 1;
-      if (!entry) failures.set(ip, { count });
+      const until = config.now() + config.blockDurationMs;
+      const count = await countFailure(ip, until);
 
       if (count >= config.maxAttempts) {
-        const until = config.now() + config.blockDurationMs;
-        blocks.set(ip, until, { expiresAt: until });
-        failures.delete(ip);
-
         logSecurityEvent("ip_blocked_brute_force", {
           ip,
           attempts: count,
@@ -106,7 +115,41 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
         });
       }
     } else if (c.res.ok && c.get("user")) {
-      failures.delete(ip);
+      await clearFailures(ip);
     }
   };
+
+  async function readBlock(ip: string): Promise<number | null> {
+    if (sharedRedisEnabled()) {
+      try {
+        const raw = await redisSend("GET", [`bf:block:${ip}`]);
+        if (raw !== null && raw !== undefined) return Number(raw);
+      } catch {}
+    }
+    // Also honours a block set in-process while Redis was down.
+    return blocks.get(ip) ?? null;
+  }
+
+  async function countFailure(ip: string, until: number): Promise<number> {
+    if (sharedRedisEnabled()) {
+      try {
+        return Number(
+          await redisEval(FAIL, [`bf:fail:${ip}`, `bf:block:${ip}`], [config.windowMs, config.maxAttempts, until, config.blockDurationMs]),
+        );
+      } catch {}
+    }
+    const entry = failures.get(ip);
+    const count = entry ? ++entry.count : 1;
+    if (!entry) failures.set(ip, { count });
+    if (count >= config.maxAttempts) {
+      blocks.set(ip, until, { expiresAt: until });
+      failures.delete(ip);
+    }
+    return count;
+  }
+
+  async function clearFailures(ip: string): Promise<void> {
+    failures.delete(ip);
+    if (sharedRedisEnabled()) await redisSend("DEL", [`bf:fail:${ip}`]).catch(() => {});
+  }
 }

@@ -12,8 +12,11 @@ import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
+import { configureSharedRedis } from "@/lib/redis";
 
 initMetrics(BUCKETS.restApi);
+// Security lockouts shared across replicas; unset = per process.
+configureSharedRedis(env.REDIS_URL);
 
 const app = createApp();
 
