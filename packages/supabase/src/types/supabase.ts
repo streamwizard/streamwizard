@@ -4595,7 +4595,7 @@ export type Database = {
         Row: {
           avatar_url: string | null
           created_at: string
-          email: string
+          email: string | null
           id: string
           name: string
           role: string
@@ -4613,7 +4613,7 @@ export type Database = {
         Update: {
           avatar_url?: string | null
           created_at?: string
-          email?: string
+          email?: string | null
           id?: string
           name?: string
           role?: string
@@ -5013,14 +5013,10 @@ export type Database = {
         Args: { entry_id: string }
         Returns: undefined
       }
-      insert_discord_integration: {
-        Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
-      }
       insert_integration: { Args: { p_user_id: string }; Returns: undefined }
       insert_twitch_integration: {
         Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
+        Returns: boolean
       }
       jwt_broadcaster_id: { Args: never; Returns: string }
       link_discord_integration: {
@@ -5056,6 +5052,7 @@ export type Database = {
           returned_channel_id: string
         }[]
       }
+      upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
     }
     Enums: {

@@ -32,7 +32,7 @@ const EXPORT_TABLES: ExportSpec[] = [
     table: "integrations_twitch",
     ownedBy: "user_id",
     columns:
-      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, email, created_at, updated_at",
+      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, created_at, updated_at",
   },
   { key: "overlay_scenes", table: "overlay_scenes", ownedBy: "user_id" },
   { key: "widgets", table: "overlay_widgets", ownedBy: "user_id" },
