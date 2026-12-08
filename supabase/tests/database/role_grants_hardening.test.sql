@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(27);
+SELECT plan(26);
 
 -- Grants and policies ---------------------------------------------------------------
 
@@ -15,15 +15,11 @@ SELECT is_empty($$SELECT tablename || '.' || policyname FROM pg_policies
 
 SELECT is_empty($$SELECT c.relname FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
-      AND c.relname <> 'clips' AND c.relname NOT LIKE 'cms\_%' AND c.relname <> 'testimonials'
+      AND c.relname <> 'clips' AND c.relname NOT LIKE 'cms\_%'
       AND (has_table_privilege('anon', c.oid, 'SELECT') OR has_table_privilege('anon', c.oid, 'INSERT')
         OR has_table_privilege('anon', c.oid, 'UPDATE') OR has_table_privilege('anon', c.oid, 'DELETE')
         OR has_any_column_privilege('anon', c.oid, 'SELECT'))$$,
-  'anon holds no privilege beyond clips, cms_* and testimonials');
-
-SELECT ok(has_table_privilege('anon', 'public.testimonials', 'SELECT')
-    AND NOT has_table_privilege('anon', 'public.testimonials', 'INSERT'),
-  'anon reads testimonials and nothing more');
+  'anon holds no privilege beyond clips and cms_*');
 
 SELECT is_empty($$SELECT c.relname FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relname <> 'clips'

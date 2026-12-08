@@ -17,7 +17,6 @@ const SOURCES: Record<UserActivitySource, { label: string; description: string }
     label: "Platform",
     description: "Signups, plan changes, Discord links, clip syncs, tickets and admin actions, from the platform log.",
   },
-  system: { label: "System", description: "Backend events for their channel: EventSub setup, token refreshes, sync jobs." },
   stream: { label: "Stream", description: "What happened on stream: follows, subs, raids, cheers and the rest." },
 };
 

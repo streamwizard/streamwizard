@@ -1,9 +1,8 @@
 -- SW-542: least-privilege pass over role grants and a few policies.
 --
--- 1. Policies written for the implicit role `public` now name `authenticated`
---    (testimonials, read by the public site, names anon too). `anon` keeps
---    grants only on what the signed-out site reads: the cms_* tables (already
---    select-only) and testimonials. clips is left to its own migration.
+-- 1. Policies written for the implicit role `public` now name `authenticated`.
+--    `anon` keeps grants only on what the signed-out site reads: the cms_*
+--    tables (already select-only). clips is left to its own migration.
 --    TRUNCATE (not covered by RLS) is revoked from authenticated, and new
 --    tables and sequences no longer get anon grants by default.
 -- 2. obs_instances rows are removed only by the node that hosts the container.
@@ -25,13 +24,11 @@ BEGIN
   FOR p IN
     SELECT tablename, policyname FROM pg_policies
     WHERE schemaname = 'public' AND roles = '{public}'
-      AND tablename NOT IN ('clips', 'testimonials')
+      AND tablename <> 'clips'
   LOOP
     EXECUTE format('ALTER POLICY %I ON public.%I TO authenticated', p.policyname, p.tablename);
   END LOOP;
 END $$;
-
-ALTER POLICY "Enable read access for all users" ON public.testimonials TO anon, authenticated;
 
 DO $$
 DECLARE
@@ -47,7 +44,6 @@ BEGIN
   END LOOP;
 END $$;
 
-GRANT SELECT ON TABLE public.testimonials TO anon;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon;
