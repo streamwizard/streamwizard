@@ -112,6 +112,8 @@ liveSessionRoutes.post("/cloud-obs/session", supabaseAuth(), async (c) => {
       return c.json({ error: "no_instance" }, 404);
     case "not_running":
       return c.json({ error: "not_running" }, 409);
+    case "plan_required":
+      return c.json({ error: "Your Cloud OBS plan isn't active.", code: "plan_required" }, 403);
     case "obs_unreachable":
       return c.json({ error: "obs_unreachable" }, 502);
     case "failed":

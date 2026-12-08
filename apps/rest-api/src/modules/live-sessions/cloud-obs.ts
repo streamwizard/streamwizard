@@ -84,6 +84,11 @@ export interface CloudObsStartDeps {
   refusalWindowMs?: number;
 }
 
+/** Same rule as the node's cloud-obs-access check ("can interact"); throws when the lookup fails. */
+export function hasCloudObsPlan(userId: string): Promise<boolean> {
+  return userHasActiveSubscription(supabase, userId, "cloud_obs");
+}
+
 /** The user's own instances with their node's API URL; throws when the lookup fails. */
 export async function listUserInstances(userId: string): Promise<StartInstanceRow[]> {
   const { data, error } = await supabase
@@ -96,7 +101,7 @@ export async function listUserInstances(userId: string): Promise<StartInstanceRo
 
 const defaultStartDeps: CloudObsStartDeps = {
   listInstances: listUserInstances,
-  hasPlan: (userId) => userHasActiveSubscription(supabase, userId, "cloud_obs"),
+  hasPlan: hasCloudObsPlan,
   signingConfigured: () => Boolean(env.NODE_TOKEN_SIGNING_JWK),
   sign: signNodeToken,
   fetch: (url, init) => fetch(url, init),
@@ -105,11 +110,14 @@ const defaultStartDeps: CloudObsStartDeps = {
 let reportedNotConfigured = false;
 
 /** A missing or malformed signing key is a config problem: one report per process, not one per tap. */
+export function reportSigningKeyOnce(err: unknown, tag: string): void {
+  if (reportedNotConfigured) return;
+  reportedNotConfigured = true;
+  reportError(err, tag);
+}
+
 function notConfigured(err: unknown): CloudObsStartResult {
-  if (!reportedNotConfigured) {
-    reportedNotConfigured = true;
-    reportError(err, "live-sessions.cloud-obs-start: signing key");
-  }
+  reportSigningKeyOnce(err, "live-sessions.cloud-obs-start: signing key");
   return { ok: false, reason: "not_configured" };
 }
 
