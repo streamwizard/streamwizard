@@ -65,7 +65,7 @@ export type CloudObsStartResult =
   | { ok: false; reason: "rate_limited"; retryAfterSeconds: number }
   | { ok: false; reason: "no_instance" | "plan_required" | "stream_key_not_granted" | "not_configured" | "failed" };
 
-interface StartInstanceRow {
+export interface StartInstanceRow {
   id: string;
   status: string;
   node_id: string;
@@ -84,15 +84,18 @@ export interface CloudObsStartDeps {
   refusalWindowMs?: number;
 }
 
+/** The user's own instances with their node's API URL; throws when the lookup fails. */
+export async function listUserInstances(userId: string): Promise<StartInstanceRow[]> {
+  const { data, error } = await supabase
+    .from("obs_instances")
+    .select("id, status, node_id, updated_at, obs_nodes(api_url)")
+    .eq("user_id", userId);
+  if (error) throw new Error(`cloud obs instance lookup failed (${error.code})`);
+  return data;
+}
+
 const defaultStartDeps: CloudObsStartDeps = {
-  listInstances: async (userId) => {
-    const { data, error } = await supabase
-      .from("obs_instances")
-      .select("id, status, node_id, updated_at, obs_nodes(api_url)")
-      .eq("user_id", userId);
-    if (error) throw new Error(`cloud obs instance lookup failed (${error.code})`);
-    return data;
-  },
+  listInstances: listUserInstances,
   hasPlan: (userId) => userHasActiveSubscription(supabase, userId, "cloud_obs"),
   signingConfigured: () => Boolean(env.NODE_TOKEN_SIGNING_JWK),
   sign: signNodeToken,

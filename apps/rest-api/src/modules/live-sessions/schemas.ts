@@ -35,3 +35,11 @@ export const createLiveSessionSchema = z.object({
     .max(LIVE_SESSION_LATENCY_MS_MAX, { message: LATENCY_MS_ERROR })
     .optional(),
 });
+
+/** POST /api/live/cloud-obs/commands */
+export const cloudObsCommandSchema = z.discriminatedUnion("command", [
+  z.object({ command: z.literal("list_scenes") }),
+  z.object({ command: z.literal("switch_scene"), sceneUuid: z.string().min(1).max(64) }),
+]);
+
+export type CloudObsCommand = z.infer<typeof cloudObsCommandSchema>;
