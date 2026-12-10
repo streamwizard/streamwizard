@@ -10,7 +10,8 @@ process.env.TOKEN_ENCRYPTION_KEY ??= "test-key";
 // let through, keeping the module's other exports (mocks are process-wide).
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 // A session the registry doesn't know is looked up in the DB: none exist here.
-mock.module("@repo/supabase/queries/ingest/ingest", () => ({ getIngestSessionRoute: async () => null }));
+const realIngestQueries = await import("@repo/supabase/queries/ingest/ingest");
+mock.module("@repo/supabase/queries/ingest/ingest", () => ({ ...realIngestQueries, getIngestSessionRoute: async () => null }));
 const realAuth = await import("@/middleware/service-auth");
 mock.module("@/middleware/service-auth", () => ({
   ...realAuth,

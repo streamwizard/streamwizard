@@ -59,7 +59,9 @@ export async function handleResetIngestLatency(req: Request, sessionId: string):
   if (denied) return denied;
   const id = z.uuid().safeParse(sessionId);
   if (!id.success) return badRequest();
-  const session = await ingestSessions.resolve(id.data, "rest-api");
+  // Own lookup budget per session: a shared "rest-api" budget would turn a
+  // burst of resets after a ws-server restart into false 404s.
+  const session = await ingestSessions.resolve(id.data, `reset:${id.data}`);
   if (!session || session.endedAt !== undefined || !session.nodeId) return new Response("Not Found", { status: 404 });
   const sent = sendToIngestNode(session.nodeId, JSON.stringify({ kind: "reset_latency", session_id: id.data }));
   if (sent === 0) return new Response("Node not connected", { status: 503 });

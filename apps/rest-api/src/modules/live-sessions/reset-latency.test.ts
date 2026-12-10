@@ -74,7 +74,7 @@ const reset = (user?: number) =>
   });
 
 describe("POST /api/live/ingest-sessions/reset-latency", () => {
-  it("resets only the caller's open sessions", async () => {
+  it("asks for the caller's open sessions by the caller's id and resets those", async () => {
     rows = [
       { id: sessionId(1), user_id: userId(1), ended_at: null },
       { id: sessionId(2), user_id: userId(1), ended_at: "2026-12-10T10:00:00Z" },
