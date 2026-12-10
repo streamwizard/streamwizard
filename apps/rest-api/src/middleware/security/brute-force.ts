@@ -11,9 +11,13 @@ import { logSecurityEvent } from "@/middleware/security/utils";
  *
  * Distinct, not every 401 (SWIRL-409): phones behind carrier NAT share one IP,
  * so one broken client resending the same bad token must not lock out every
- * user on it. A credential is the Authorization header, else the Cookie header,
- * else none; only a short SHA-256 fingerprint is kept. An expired bearer JWT
- * is not counted at all: it can never authenticate, whatever its signature.
+ * user on it. A credential is the Authorization header plus the Supabase auth
+ * cookies, which supabase-js checks instead of the header when both are sent;
+ * other cookies (Cloudflare, analytics) stay out. Only a short SHA-256
+ * fingerprint is kept. An expired bearer JWT without auth cookies is not
+ * counted at all: it can never authenticate, whatever its signature.
+ * Every non-exempt route authenticates through supabaseAuth(); a route with
+ * its own credential header would need that header in the fingerprint.
  *
  * Two caches, each with its own TTL:
  * - `failures`: a fixed-window set of fingerprints, `windowMs` from the first 401.
@@ -48,6 +52,19 @@ const MAX_TRACKED_IPS = 50_000;
 // every OBS on it. The plugin routes have their own limits
 // (modules/obs-plugin/sessions.ts).
 const EXEMPT_PREFIXES = ["/webhooks/", "/internal/", "/api/obs-nodes", "/api/ingest-nodes", "/api/obs-plugin/"];
+
+// @supabase/ssr's session cookie, chunked as `.0`, `.1`, ... when large.
+const SUPABASE_AUTH_COOKIE = /^sb-.+-auth-token(\.\d+)?$/;
+
+/** The Supabase auth cookies from a Cookie header, sorted, so their order doesn't matter. */
+function supabaseAuthCookies(cookieHeader: string | undefined): string {
+  return (cookieHeader ?? "")
+    .split(";")
+    .map((pair) => pair.trim())
+    .filter((pair) => SUPABASE_AUTH_COOKIE.test(pair.split("=", 1)[0]!))
+    .sort()
+    .join("; ");
+}
 
 function fingerprint(credential: string): string {
   return createHash("sha256").update(credential).digest("hex").slice(0, 16);
@@ -114,11 +131,12 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
     await next();
 
     const authorization = c.req.header("authorization");
-    if (c.res.status === 401 && !isExpiredBearer(authorization, config.now())) {
+    const authCookies = supabaseAuthCookies(c.req.header("cookie"));
+    if (c.res.status === 401 && (authCookies || !isExpiredBearer(authorization, config.now()))) {
       // Read after next(), so concurrent requests from one IP all count.
       let seen = failures.get(ip);
       if (!seen) failures.set(ip, (seen = new Set()));
-      seen.add(fingerprint(authorization ?? c.req.header("cookie") ?? ""));
+      seen.add(fingerprint(`${authorization ?? ""}\n${authCookies}`));
       const count = seen.size;
 
       if (count >= config.maxAttempts) {

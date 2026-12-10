@@ -201,11 +201,38 @@ describe("bruteForceProtection counts distinct credentials (SWIRL-409)", () => {
     expect(await hit("/api/public", ip)).toBe(429);
   });
 
-  it("counts distinct cookies when there is no Authorization header", async () => {
-    for (let i = 0; i < 5; i++) expect(await hit("/api/private", { ...ip, cookie: "sb=same" })).toBe(401);
+  const sb = (v: string, extra = "") => `${extra}sb-ref-auth-token=${v}`;
+
+  it("counts distinct Supabase auth cookies behind a fixed bearer", async () => {
+    for (let i = 0; i < 3; i++) {
+      expect(await hit("/api/private", { ...ip, authorization: "Bearer fixed", cookie: sb(`guess-${i}`) })).toBe(401);
+    }
+    expect(await hit("/api/public", ip)).toBe(429);
+  });
+
+  it("counts distinct Supabase auth cookies behind an expired bearer", async () => {
+    const expired = jwt(nowSec() - 60, "old");
+    for (let i = 0; i < 3; i++) {
+      expect(await hit("/api/private", { ...ip, authorization: expired, cookie: sb(`guess-${i}`) })).toBe(401);
+    }
+    expect(await hit("/api/public", ip)).toBe(429);
+  });
+
+  it("counts chunked auth cookies as one credential whatever their order", async () => {
+    const chunks = ["sb-ref-auth-token.0=a", "sb-ref-auth-token.1=b"];
+    expect(await hit("/api/private", { ...ip, cookie: chunks.join("; ") })).toBe(401);
+    expect(await hit("/api/private", { ...ip, cookie: chunks.reverse().join("; ") })).toBe(401);
+    await fail(ip, 1);
     expect(await hit("/api/public", ip)).toBe(200);
-    expect(await hit("/api/private", { ...ip, cookie: "sb=other" })).toBe(401);
-    expect(await hit("/api/private", { ...ip, cookie: "sb=third" })).toBe(401);
+  });
+
+  it("ignores unrelated cookies: the same auth cookie with a changing _ga counts once", async () => {
+    for (let i = 0; i < 5; i++) {
+      expect(await hit("/api/private", { ...ip, cookie: sb("same", `_ga=GA1.${i}; __cf_bm=x${i}; `) })).toBe(401);
+    }
+    await fail(ip, 1);
+    expect(await hit("/api/public", ip)).toBe(200);
+    await fail(ip, 1);
     expect(await hit("/api/public", ip)).toBe(429);
   });
 });
