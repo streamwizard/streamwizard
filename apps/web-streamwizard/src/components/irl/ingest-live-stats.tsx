@@ -106,10 +106,25 @@ export function IngestLiveStats() {
               />
             </>
           )}
+          {/* Auto-grow sessions only (SWIRL-393): the delay in use, and where it started. */}
+          {stats.latency_start_ms != null && stats.latency_ms != null && (
+            <Stat
+              label="Delay"
+              value={
+                stats.latency_ms === stats.latency_start_ms
+                  ? seconds(stats.latency_ms)
+                  : `${seconds(stats.latency_ms)} (start ${seconds(stats.latency_start_ms)})`
+              }
+            />
+          )}
         </CardContent>
       )}
     </Card>
   );
+}
+
+function seconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {

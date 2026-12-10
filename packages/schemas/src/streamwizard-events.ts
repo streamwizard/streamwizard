@@ -110,6 +110,8 @@ export const IngestStatsPayloadSchema = z
     // switcher scales its presets by it) and, for "swl", the feed's outage
     // state, absent before the first video. An unknown state reads as absent.
     latency_ms: z.number().optional(),
+    // Auto-grow sessions only (SWIRL-393): the budget the session started with; latency_ms is the one in use.
+    latency_start_ms: z.number().optional(),
     feed_state: z.enum(["live", "degraded", "down", "recovering"]).optional().catch(undefined),
   })
   .loose();
