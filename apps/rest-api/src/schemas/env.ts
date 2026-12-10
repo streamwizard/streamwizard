@@ -255,8 +255,10 @@ export const envSchema = z.object({
   LIVE_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_LATENCY_MS_MAX, LIVE_LATENCY_MS_DEFAULT, "milliseconds"),
   // StreamWizard Live: the highest latency budget a new session gets, in ms.
   // A phone asking for more is capped to it (the answer's latency_ms says
-  // so). Ingest builds before SWIRL-374 refuse over 5000, so: 5000 until
-  // every ingest node runs the new build, then 10000. Unset or empty: 5000.
+  // so). It caps an auto-grow session's latency_max_ms the same way
+  // (SWIRL-393, latency.ts). Ingest builds before SWIRL-374 refuse over
+  // 5000, so: 5000 until every ingest node runs the new build, then 10000.
+  // Unset or empty: 5000.
   // Must be a whole number in 800..10000, else boot stops.
   LIVE_MAX_LATENCY_MS: wholeNumberInRange(LIVE_LATENCY_MS_MIN, LIVE_SESSION_LATENCY_MS_MAX, LIVE_MAX_LATENCY_MS_DEFAULT, "milliseconds"),
 

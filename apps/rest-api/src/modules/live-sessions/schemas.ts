@@ -15,6 +15,8 @@ export const wireIdSchema = z
 
 export const LATENCY_MS_ERROR = `latency_ms must be a whole number of milliseconds, ${LIVE_LATENCY_MS_MIN}-${LIVE_SESSION_LATENCY_MS_MAX}`;
 
+export const LATENCY_MAX_MS_ERROR = `latency_max_ms must be a whole number of milliseconds, ${LIVE_LATENCY_MS_MIN}-${LIVE_SESSION_LATENCY_MS_MAX}, and not below latency_ms`;
+
 /** POST /api/live/sessions */
 export const createLiveSessionSchema = z.object({
   /** One of the user's ingest_stream_keys ids; absent picks the account's only active key. */
@@ -34,4 +36,17 @@ export const createLiveSessionSchema = z.object({
     .min(LIVE_LATENCY_MS_MIN, { message: LATENCY_MS_ERROR })
     .max(LIVE_SESSION_LATENCY_MS_MAX, { message: LATENCY_MS_ERROR })
     .optional(),
-});
+  /**
+   * Auto-grow delay (SWIRL-393): the ceiling the ingest may grow the delay
+   * to, in ms. Absent: auto-grow off. Capped like latency_ms (latency.ts).
+   */
+  latency_max_ms: z
+    .number({ message: LATENCY_MAX_MS_ERROR })
+    .int({ message: LATENCY_MAX_MS_ERROR })
+    .min(LIVE_LATENCY_MS_MIN, { message: LATENCY_MAX_MS_ERROR })
+    .max(LIVE_SESSION_LATENCY_MS_MAX, { message: LATENCY_MAX_MS_ERROR })
+    .optional(),
+}).refine(
+  (body) => body.latency_max_ms === undefined || body.latency_ms === undefined || body.latency_max_ms >= body.latency_ms,
+  { message: LATENCY_MAX_MS_ERROR, path: ["latency_max_ms"] },
+);

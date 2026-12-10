@@ -53,6 +53,20 @@ describe("createLiveSessionSchema", () => {
       expect(createLiveSessionSchema.safeParse({ latency_ms }).success).toBe(false);
     }
   });
+
+  it("takes an optional whole latency_max_ms from 800 to 10000, not below latency_ms (SWIRL-393)", () => {
+    expect(createLiveSessionSchema.parse({})).not.toHaveProperty("latency_max_ms");
+    for (const ms of [800, 5000, 10000]) {
+      expect(createLiveSessionSchema.parse({ latency_max_ms: ms }).latency_max_ms).toBe(ms);
+    }
+    expect(createLiveSessionSchema.parse({ latency_ms: 2000, latency_max_ms: 2000 })).toEqual({ latency_ms: 2000, latency_max_ms: 2000 });
+    for (const latency_max_ms of [799, 10001, 5000.5, "5000", null, Number.NaN, Infinity]) {
+      expect(createLiveSessionSchema.safeParse({ latency_max_ms }).success).toBe(false);
+    }
+    const below = createLiveSessionSchema.safeParse({ latency_ms: 3000, latency_max_ms: 2999 });
+    expect(below.success).toBe(false);
+    expect(below.error?.issues.map((issue) => issue.path[0])).toEqual(["latency_max_ms"]);
+  });
 });
 
 const base = {

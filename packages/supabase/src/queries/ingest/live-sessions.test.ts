@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { createLiveSession } from "./live-sessions";
 
-// What createLiveSession sends to create_live_session (SWIRL-418: the node id).
+// What createLiveSession sends to create_live_session (SWIRL-418: the node
+// id; SWIRL-393: the auto-grow ceiling).
 
 function rpcClient() {
   const calls: { rpc: string; args: Record<string, unknown> }[] = [];
@@ -28,6 +29,7 @@ const row = {
   created_ip: null,
   lifetime_s: 600,
   latency_ms: 2000,
+  latency_max_ms: null,
 };
 
 describe("createLiveSession", () => {
@@ -41,5 +43,15 @@ describe("createLiveSession", () => {
     const unbound = rpcClient();
     await createLiveSession(unbound.client, { ...row, node_id: null });
     expect(unbound.calls[0]!.args.p_node_id).toBeUndefined();
+  });
+
+  test("passes the auto-grow ceiling as p_latency_max_ms; none leaves it out (auto-grow off)", async () => {
+    const grown = rpcClient();
+    await createLiveSession(grown.client, { ...row, node_id: null, latency_max_ms: 8000 });
+    expect(grown.calls[0]!.args.p_latency_max_ms).toBe(8000);
+
+    const plain = rpcClient();
+    await createLiveSession(plain.client, { ...row, node_id: null });
+    expect(plain.calls[0]!.args.p_latency_max_ms).toBeUndefined();
   });
 });

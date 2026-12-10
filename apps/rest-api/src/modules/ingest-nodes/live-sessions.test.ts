@@ -36,6 +36,7 @@ type Row = {
   ended_at: string | null;
   revoked_at: string | null;
   latency_ms: number | null;
+  latency_max_ms?: number | null;
   node_id?: string | null;
 };
 let rows: Map<string, Row>;
@@ -190,6 +191,20 @@ describe("GET /live-sessions/:session_id", () => {
     const res = await lookup(WIRE_ID);
     expect(res.status).toBe(200);
     expect(((await res.json()) as { latency_ms: number }).latency_ms).toBe(4000);
+  });
+
+  it("states the auto-grow ceiling stored with the session (SWIRL-393)", async () => {
+    rows.get(WIRE_ID)!.latency_max_ms = 10000;
+    const res = await lookup(WIRE_ID);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ latency_ms: 2000, latency_max_ms: 10000 });
+  });
+
+  it("leaves latency_max_ms out for a session without auto-grow", async () => {
+    rows.get(WIRE_ID)!.latency_max_ms = null;
+    const res = await lookup(WIRE_ID);
+    expect(res.status).toBe(200);
+    expect(await res.json()).not.toHaveProperty("latency_max_ms");
   });
 
   it("states the stream key's outage thresholds, leaving out the ones it has none of", async () => {
