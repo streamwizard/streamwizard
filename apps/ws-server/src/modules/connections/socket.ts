@@ -6,6 +6,7 @@ import { addConsumer, removeConsumer } from "@/modules/consumers/consumers";
 import { trackCredentialSocket, untrackCredentialSocket } from "@/modules/revoke/revoke";
 import { handleBotMessage } from "@/modules/broadcast/socket";
 import { handleIngestNodeMessage } from "@/modules/ingest/socket";
+import { addIngestNodeSocket, removeIngestNodeSocket } from "@/modules/ingest/node-sockets";
 import type { ServerWebSocket } from "bun";
 import type { ConnectionData } from "@/types/connections";
 
@@ -39,6 +40,7 @@ export const websocketHandlers = {
 
     if (role === "bot" || role === "ingest-node") {
       addBotSocket(ws);
+      if (role === "ingest-node") addIngestNodeSocket(ws);
       console.log(`[bot] connected source=${ws.data.source ?? "unknown"}`);
       broadcastToMonitors({ ts: Date.now(), kind: "connect", direction: "system", role: "bot", roomId: "_bot", source: ws.data.source });
     } else if (role === "consumer") {
@@ -91,6 +93,7 @@ export const websocketHandlers = {
 
     if (role === "bot" || role === "ingest-node") {
       removeBotSocket(ws);
+      if (role === "ingest-node") removeIngestNodeSocket(ws);
       console.log(`[bot] disconnected source=${ws.data.source ?? "unknown"}`);
       broadcastToMonitors({ ts: Date.now(), kind: "disconnect", direction: "system", role: "bot", roomId: "_bot", source: ws.data.source, meta: { durationMs } });
       return;

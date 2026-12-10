@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { IngestStatsPayload } from "@repo/types/overlay-ws";
 import { supabase } from "@repo/supabase/next/client";
-import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
+import { toast } from "sonner";
+import { resetIngestDelay } from "@/actions/irl/reset-delay";
 import { env } from "@/lib/env";
 import { useSession } from "@/providers/session-provider";
 
@@ -25,6 +27,7 @@ function qualityBadge(stats: IngestStatsPayload): { label: string; variant: "def
 export function IngestLiveStats() {
   const [status, setStatus] = useState<ConnStatus>("connecting");
   const [stats, setStats] = useState<IngestStatsPayload | null>(null);
+  const [resetting, setResetting] = useState(false);
   const staleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const session = useSession();
 
@@ -76,6 +79,18 @@ export function IngestLiveStats() {
 
   const badge = stats ? qualityBadge(stats) : null;
 
+  async function resetDelay() {
+    setResetting(true);
+    try {
+      const result = await resetIngestDelay();
+      if (!result.ok) toast.error(result.error ?? "Could not reset the delay.");
+    } catch {
+      toast.error("Could not reset the delay.");
+    } finally {
+      setResetting(false);
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -108,14 +123,26 @@ export function IngestLiveStats() {
           )}
           {/* Auto-grow sessions only (SWIRL-393): the delay in use, and where it started. */}
           {stats.latency_start_ms != null && stats.latency_ms != null && (
-            <Stat
-              label="Delay"
-              value={
-                stats.latency_ms === stats.latency_start_ms
-                  ? seconds(stats.latency_ms)
-                  : `${seconds(stats.latency_ms)} (start ${seconds(stats.latency_start_ms)})`
-              }
-            />
+            <div className="flex items-end gap-2">
+              <Stat
+                label="Delay"
+                value={
+                  stats.latency_ms === stats.latency_start_ms
+                    ? seconds(stats.latency_ms)
+                    : `${seconds(stats.latency_ms)} (start ${seconds(stats.latency_start_ms)})`
+                }
+              />
+              {/* SWIRL-426: back to the start delay; the next stats sample shows it. */}
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={`Reset delay to ${seconds(stats.latency_start_ms)}`}
+                disabled={resetting || stats.latency_ms === stats.latency_start_ms}
+                onClick={resetDelay}
+              >
+                Reset delay
+              </Button>
+            </div>
           )}
         </CardContent>
       )}
