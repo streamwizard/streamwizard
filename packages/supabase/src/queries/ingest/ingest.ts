@@ -129,6 +129,22 @@ export const endOpenIngestSessionsForLiveSession = withMetrics(
       .select("id, user_id, node_id"),
 );
 
+/**
+ * Ends every open row of this node: it calls this once at start-up, so a
+ * crash or restart leaves no row open. Returns the rows it ended.
+ */
+export const endOpenIngestSessionsForNode = withMetrics(
+  "ingest_sessions",
+  "update",
+  async (client: DBClient, nodeId: string) =>
+    client
+      .from("ingest_sessions")
+      .update({ ended_at: new Date().toISOString() })
+      .eq("node_id", nodeId)
+      .is("ended_at", null)
+      .select("id, user_id, node_id"),
+);
+
 /** OBS output keys an authorized ingest key pushes to (active ones only). */
 export const getOutputKeysForKey = withMetrics(
   "ingest_output_keys",
