@@ -35,6 +35,7 @@ type Session = {
   ended_at: string | null;
   revoked_at: string | null;
   latency_ms: number | null;
+  latency_max_ms: number | null;
   node_id: string | null;
 };
 let keys: Map<string, Key>;
@@ -143,7 +144,7 @@ mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
     const created_at = new Date().toISOString().replace("Z", "+00:00");
     const expires_at = new Date(Date.now() + lifetime_s * 1000).toISOString().replace("Z", "+00:00");
     sessions.set(row.wire_id, { ...rest, stream_key_at_create: stream_key, created_at, expires_at, ended_at: null, revoked_at: null });
-    return { data: { wire_id: row.wire_id, expires_at, latency_ms: row.latency_ms }, error: null };
+    return { data: { wire_id: row.wire_id, expires_at, latency_ms: row.latency_ms, latency_max_ms: row.latency_max_ms }, error: null };
   },
   // What renew_live_session does: the user's own open, unexpired session
   // with an active key gets now + lifetime.
@@ -297,6 +298,7 @@ type Created = {
   expires_at: string;
   expires_in: number;
   latency_ms: number;
+  latency_max_ms?: number;
 };
 const createOk = async (keyId = KEY_A1, user = 1) => {
   const res = await create({ stream_key_id: keyId }, { user });
@@ -409,6 +411,81 @@ describe("POST /api/live/sessions", () => {
       expect(await res.json()).toEqual({ error: "latency_ms must be a whole number of milliseconds, 800-10000" });
     }
     expect(sessions.size).toBe(0);
+  });
+
+  describe("auto-grow ceiling latency_max_ms (SWIRL-393)", () => {
+    const createdWith = async (body: Record<string, unknown>) => {
+      const res = await create({ stream_key_id: KEY_A1, ...body });
+      expect(res.status).toBe(201);
+      const created = (await res.json()) as Created;
+      const looked = (await (await lookup(created.session_id)).json()) as Record<string, unknown>;
+      return { created, looked, row: sessions.get(created.session_id)! };
+    };
+
+    it("absent: no latency_max_ms in the answer, the row or the lookup", async () => {
+      const { created, looked, row } = await createdWith({ latency_ms: 2000 });
+      expect(created).not.toHaveProperty("latency_max_ms");
+      expect(row.latency_max_ms).toBeNull();
+      expect(looked).not.toHaveProperty("latency_max_ms");
+    });
+
+    it("10000 with LIVE_MAX_LATENCY_MS 10000: both ends get 10000", async () => {
+      const { env } = await import("@/env");
+      (env as Record<string, unknown>).LIVE_MAX_LATENCY_MS = 10000;
+      const { created, looked, row } = await createdWith({ latency_ms: 2000, latency_max_ms: 10000 });
+      expect(created.latency_ms).toBe(2000);
+      expect(created.latency_max_ms).toBe(10000);
+      expect(row.latency_max_ms).toBe(10000);
+      expect(looked).toMatchObject({ latency_ms: 2000, latency_max_ms: 10000 });
+    });
+
+    it("is capped to LIVE_MAX_LATENCY_MS", async () => {
+      const { created, looked } = await createdWith({ latency_ms: 2000, latency_max_ms: 10000 });
+      expect(created.latency_max_ms).toBe(5000);
+      expect(looked.latency_max_ms).toBe(5000);
+    });
+
+    it("works without latency_ms (the LIVE_LATENCY_MS default is the start)", async () => {
+      const { created } = await createdWith({ latency_max_ms: 4000 });
+      expect(created).toMatchObject({ latency_ms: 2000, latency_max_ms: 4000 });
+    });
+
+    it("no grant when the cap leaves nothing above latency_ms", async () => {
+      for (const body of [
+        { latency_ms: 8000, latency_max_ms: 10000 }, // both capped to 5000
+        { latency_ms: 5000, latency_max_ms: 9000 },
+        { latency_ms: 3000, latency_max_ms: 3000 },
+      ]) {
+        const { created, looked, row } = await createdWith(body);
+        expect(created).not.toHaveProperty("latency_max_ms");
+        expect(row.latency_max_ms).toBeNull();
+        expect(looked).not.toHaveProperty("latency_max_ms");
+      }
+    });
+
+    it("400 naming latency_max_ms when it is below latency_ms or outside 800..10000", async () => {
+      for (const body of [
+        { latency_ms: 3000, latency_max_ms: 2999 },
+        { latency_max_ms: 799 },
+        { latency_max_ms: 10001 },
+        { latency_max_ms: 5000.5 },
+        { latency_max_ms: "5000" },
+        { latency_max_ms: null },
+      ]) {
+        const res = await create({ stream_key_id: KEY_A1, ...body });
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "latency_max_ms must be a whole number of milliseconds, 800-10000, and not below latency_ms",
+        });
+      }
+      expect(sessions.size).toBe(0);
+    });
+
+    it("a bad latency_ms still gets the latency_ms message", async () => {
+      const res = await create({ stream_key_id: KEY_A1, latency_ms: 10001, latency_max_ms: 799 });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "latency_ms must be a whole number of milliseconds, 800-10000" });
+    });
   });
 
   it("a row from before the latency column gets LIVE_LATENCY_MS in the lookup", async () => {

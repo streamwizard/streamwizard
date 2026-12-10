@@ -6,7 +6,7 @@ import { ANDROID_APP_PRODUCT, APP_UPDATE_MESSAGE, refuseOldClient } from "@/modu
 import { getCloudObsState, startCloudObs } from "@/modules/live-sessions/cloud-obs";
 import { openCloudObsSession } from "@/modules/live-sessions/cloud-obs-session";
 import { parseWireId } from "@/modules/live-sessions/credentials";
-import { createLiveSessionSchema, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
+import { createLiveSessionSchema, LATENCY_MAX_MS_ERROR, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
 import { listLiveRegions } from "@/modules/live-sessions/regions";
 import { createLiveSession, endLiveSession, listLiveKeys, renewLiveSession } from "@/modules/live-sessions/sessions";
 
@@ -129,8 +129,9 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
   if (tooOld) return tooOld;
   const parsed = createLiveSessionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    const latency = parsed.error.issues.some((issue) => issue.path[0] === "latency_ms");
-    return c.json({ error: latency ? LATENCY_MS_ERROR : "Invalid body" }, 400);
+    const field = (name: string) => parsed.error.issues.some((issue) => issue.path[0] === name);
+    const error = field("latency_ms") ? LATENCY_MS_ERROR : field("latency_max_ms") ? LATENCY_MAX_MS_ERROR : "Invalid body";
+    return c.json({ error }, 400);
   }
 
   const result = await createLiveSession({
@@ -139,6 +140,7 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
     ip: clientIp(c),
     region: parsed.data.region,
     latencyMs: parsed.data.latency_ms,
+    latencyMaxMs: parsed.data.latency_max_ms,
   });
   if (result.ok) return c.json(result.session, 201);
   switch (result.reason) {

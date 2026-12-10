@@ -14,7 +14,7 @@ import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { ipAddress } from "@/lib/node-schemas";
 import { accountHasLiveAccess, LIVE_ACCESS_PRODUCT } from "@/modules/live-sessions/access";
 import { newSessionSecret, newWireId } from "@/modules/live-sessions/credentials";
-import { chooseLatencyMs, sessionLatencyMs } from "@/modules/live-sessions/latency";
+import { chooseLatencyMaxMs, chooseLatencyMs, sessionLatencyMs } from "@/modules/live-sessions/latency";
 import { boundNode, loadLiveNodes, phoneTarget, pickIngestTarget } from "@/modules/live-sessions/regions";
 import type { LiveIngestEndpoint } from "@/schemas/env";
 
@@ -102,6 +102,8 @@ export interface CreatedLiveSession {
   expires_in: number;
   /** The session's latency budget in ms; the node lookup states the same (latency.ts). */
   latency_ms: number;
+  /** The auto-grow delay ceiling in ms (SWIRL-393), only when granted; latency_ms <= it <= 10000. */
+  latency_max_ms?: number;
 }
 
 /** A session's expiry as the create and renew answers state it. */
@@ -135,6 +137,8 @@ export interface CreateLiveSessionInput {
   region?: string;
   /** The latency budget the phone asked for (800..10000 ms); absent gets LIVE_LATENCY_MS. */
   latencyMs?: number;
+  /** The auto-grow ceiling the phone asked for (800..10000 ms); absent: auto-grow off. */
+  latencyMaxMs?: number;
 }
 
 /** POST /api/live/sessions */
@@ -144,6 +148,7 @@ export async function createLiveSession({
   ip,
   region,
   latencyMs,
+  latencyMaxMs,
 }: CreateLiveSessionInput): Promise<CreateLiveSessionResult> {
   const userKey = `user:${userId}`;
   const ipKey = `ip:${ip}`;
@@ -198,6 +203,8 @@ export async function createLiveSession({
   const keyWait = creates.take([{ key: `key:${key.id}`, limit: CREATES_PER_KEY }]);
   if (keyWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: keyWait };
 
+  const latency = chooseLatencyMs(latencyMs);
+  const latencyMax = chooseLatencyMaxMs(latencyMaxMs, latency);
   const secret = newSessionSecret();
   const encrypted = encryptToken(secret);
   const createdIp = ipAddress.safeParse(ip).success ? ip : null;
@@ -215,7 +222,8 @@ export async function createLiveSession({
       protocol_version: LIVE_PROTOCOL_VERSION,
       created_ip: createdIp,
       lifetime_s: env.LIVE_SESSION_LIFETIME_S,
-      latency_ms: chooseLatencyMs(latencyMs),
+      latency_ms: latency,
+      latency_max_ms: latencyMax,
       node_id: target.node_id,
     });
     if (error?.code === UNIQUE_VIOLATION) continue;
@@ -237,6 +245,7 @@ export async function createLiveSession({
         region: target.region,
         ...sessionExpiry(data.expires_at, Date.now()),
         latency_ms: sessionLatencyMs(data.latency_ms),
+        ...(data.latency_max_ms != null ? { latency_max_ms: data.latency_max_ms } : {}),
       },
     };
   }

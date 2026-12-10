@@ -25,6 +25,8 @@ export interface LiveSessionInsert {
   lifetime_s: number;
   /** The session's latency budget, 800..10000 ms (the function refuses others). */
   latency_ms: number;
+  /** The auto-grow delay ceiling (SWIRL-393), latency_ms..10000 ms; null: auto-grow off. */
+  latency_max_ms: number | null;
   /** The ingest node the session is bound to; null on the env endpoints fallback. */
   node_id: string | null;
 }
@@ -43,6 +45,7 @@ const callCreateLiveSession = withMetrics("live_sessions", "insert", async (clie
     p_lifetime_s: row.lifetime_s,
     p_latency_ms: row.latency_ms,
     p_node_id: row.node_id ?? undefined,
+    p_latency_max_ms: row.latency_max_ms ?? undefined,
   }),
 );
 
@@ -56,7 +59,7 @@ export async function createLiveSession(
   client: DBClient,
   row: LiveSessionInsert,
 ): Promise<{
-  data: { wire_id: string; expires_at: string; latency_ms: number | null } | null;
+  data: { wire_id: string; expires_at: string; latency_ms: number | null; latency_max_ms: number | null } | null;
   error: { code: string } | null;
 }> {
   const { data, error } = await callCreateLiveSession(client, row);
@@ -152,6 +155,7 @@ export type LiveSessionLookup = Pick<
   | "ended_at"
   | "revoked_at"
   | "latency_ms"
+  | "latency_max_ms"
   | "node_id"
 > & { key_is_active: boolean; key_label: string | null } & StreamKeyOutage;
 
@@ -159,7 +163,7 @@ const selectLiveSessionByWireId = withMetrics("live_sessions", "select", async (
   client
     .from("live_sessions")
     .select(
-      "id, wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, latency_ms, node_id, ingest_stream_keys!inner(is_active, label, outage_degraded_ms, outage_down_ms, outage_back_ms)",
+      "id, wire_id, user_id, key_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, latency_ms, latency_max_ms, node_id, ingest_stream_keys!inner(is_active, label, outage_degraded_ms, outage_down_ms, outage_back_ms)",
     )
     .eq("wire_id", wireId)
     .maybeSingle(),

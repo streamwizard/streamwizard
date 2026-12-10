@@ -50,6 +50,12 @@ export interface LiveSessionForNode {
    */
   latency_ms: number;
   /**
+   * The auto-grow delay ceiling in ms (SWIRL-393, §4.5): the node may grow
+   * this session's delay up to it. Left out when the session has none
+   * (auto-grow off); else latency_ms <= latency_max_ms <= 10000.
+   */
+  latency_max_ms?: number;
+  /**
    * The stream key's outage thresholds for the node's feed state machine, in
    * ms (SWIRL-286). Each is left out when the key has none: the node then
    * takes its default.
@@ -129,6 +135,7 @@ export async function lookupLiveSession(
       created_at: new Date(row.created_at).toISOString(),
       expires_at: new Date(row.expires_at).toISOString(),
       latency_ms: sessionLatencyMs(row.latency_ms),
+      ...(row.latency_max_ms != null ? { latency_max_ms: row.latency_max_ms } : {}),
       ...(row.outage_degraded_ms != null ? { outage_degraded_ms: row.outage_degraded_ms } : {}),
       ...(row.outage_down_ms != null ? { outage_down_ms: row.outage_down_ms } : {}),
       ...(row.outage_back_ms != null ? { outage_back_ms: row.outage_back_ms } : {}),

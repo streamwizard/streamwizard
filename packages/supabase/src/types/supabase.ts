@@ -3166,6 +3166,7 @@ export type Database = {
           expires_at: string
           id: string
           key_id: string
+          latency_max_ms: number | null
           latency_ms: number | null
           node_id: string | null
           protocol_version: number
@@ -3183,6 +3184,7 @@ export type Database = {
           expires_at?: string
           id?: string
           key_id: string
+          latency_max_ms?: number | null
           latency_ms?: number | null
           node_id?: string | null
           protocol_version: number
@@ -3200,6 +3202,7 @@ export type Database = {
           expires_at?: string
           id?: string
           key_id?: string
+          latency_max_ms?: number | null
           latency_ms?: number | null
           node_id?: string | null
           protocol_version?: number
@@ -5137,6 +5140,7 @@ export type Database = {
         Args: {
           p_created_ip?: unknown
           p_key_id: string
+          p_latency_max_ms?: number
           p_latency_ms?: number
           p_lifetime_s?: number
           p_node_id?: string
@@ -5150,6 +5154,7 @@ export type Database = {
         }
         Returns: {
           expires_at: string
+          latency_max_ms: number
           latency_ms: number
           wire_id: string
         }[]
