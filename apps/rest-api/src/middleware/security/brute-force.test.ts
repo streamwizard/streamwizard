@@ -39,8 +39,18 @@ async function hit(path: string, headers: Record<string, string>, method = "GET"
   return res.status;
 }
 
+// A new bad credential each call: only distinct credentials count (SWIRL-409).
+let tokenSeq = 0;
+const badToken = () => `Bearer bad-${++tokenSeq}`;
+
 async function fail(headers: Record<string, string>, times: number) {
-  for (let i = 0; i < times; i++) expect(await hit("/api/private", headers)).toBe(401);
+  for (let i = 0; i < times; i++) expect(await hit("/api/private", { authorization: badToken(), ...headers })).toBe(401);
+}
+
+/** An unsigned JWT; the guard only reads `exp`. */
+function jwt(exp: number | undefined, sub: string) {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  return `Bearer ${b64({ alg: "HS256" })}.${b64({ sub, exp })}.sig`;
 }
 
 describe("bruteForceProtection (SW-482)", () => {
@@ -73,7 +83,9 @@ describe("bruteForceProtection and the OBS plugin routes (SWIRL-219)", () => {
     for (let i = 0; i < 10; i++) expect(await hit("/api/obs-plugin/sessions", home, "POST")).toBe(401);
     expect(await hit("/api/public", home)).toBe(200);
     // The phone routes on that IP still count their own 401s.
-    for (let i = 0; i < 3; i++) expect(await hit("/api/live/sessions", home, "POST")).toBe(401);
+    for (let i = 0; i < 3; i++) {
+      expect(await hit("/api/live/sessions", { ...home, authorization: badToken() }, "POST")).toBe(401);
+    }
     expect(await hit("/api/public", home)).toBe(429);
     // An IP locked out by the phone routes still reaches the plugin routes.
     expect(await hit("/api/obs-plugin/sessions", home, "POST")).toBe(401);
@@ -129,7 +141,7 @@ describe("bruteForceProtection block and window (SW-503)", () => {
   });
 
   it("counts a bad credential on the authenticated route", async () => {
-    for (let i = 0; i < 3; i++) expect(await hit("/api/session", { ...ip, authorization: "Bearer wrong" })).toBe(401);
+    for (let i = 0; i < 3; i++) expect(await hit("/api/session", { ...ip, authorization: badToken() })).toBe(401);
     expect(await hit("/api/session", { ...ip, authorization: "Bearer valid" })).toBe(429);
   });
 
@@ -144,6 +156,56 @@ describe("bruteForceProtection block and window (SW-503)", () => {
     await fail(ip, 1);
     clock += WINDOW_MS - 1;
     await fail(ip, 2);
+    expect(await hit("/api/public", ip)).toBe(429);
+  });
+});
+
+describe("bruteForceProtection counts distinct credentials (SWIRL-409)", () => {
+  const ip = { "cf-connecting-ip": "198.51.100.30" };
+  const nowSec = () => Math.floor(clock / 1000);
+
+  it("one client resending the same bad token never blocks the shared IP", async () => {
+    for (let i = 0; i < 50; i++) expect(await hit("/api/session", { ...ip, authorization: "Bearer stale" })).toBe(401);
+    expect(await hit("/api/session", { ...ip, authorization: "Bearer valid" })).toBe(200);
+  });
+
+  it("still blocks a burst of distinct bad tokens, for every user on the IP", async () => {
+    await fail(ip, 3);
+    const res = await app.request("/api/session", { headers: { ...ip, authorization: "Bearer valid" } });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe(String(BLOCK_MS / 1000));
+  });
+
+  it("does not count expired JWTs, but counts unexpired ones", async () => {
+    for (let i = 0; i < 20; i++) {
+      expect(await hit("/api/private", { ...ip, authorization: jwt(nowSec() - 1 - i, `u${i}`) })).toBe(401);
+    }
+    expect(await hit("/api/public", ip)).toBe(200);
+    expect(await hit("/api/private", { ...ip, authorization: jwt(nowSec() + 60, "future") })).toBe(401);
+    await fail(ip, 2);
+    expect(await hit("/api/public", ip)).toBe(429);
+  });
+
+  it("counts malformed tokens and JWTs without exp", async () => {
+    expect(await hit("/api/private", { ...ip, authorization: jwt(undefined, "no-exp") })).toBe(401);
+    expect(await hit("/api/private", { ...ip, authorization: "Bearer a.%%%.c" })).toBe(401);
+    expect(await hit("/api/private", { ...ip, authorization: "Bearer not-a-jwt" })).toBe(401);
+    expect(await hit("/api/public", ip)).toBe(429);
+  });
+
+  it("counts all requests without a credential as one", async () => {
+    for (let i = 0; i < 10; i++) expect(await hit("/api/private", ip)).toBe(401);
+    await fail(ip, 1);
+    expect(await hit("/api/public", ip)).toBe(200);
+    await fail(ip, 1);
+    expect(await hit("/api/public", ip)).toBe(429);
+  });
+
+  it("counts distinct cookies when there is no Authorization header", async () => {
+    for (let i = 0; i < 5; i++) expect(await hit("/api/private", { ...ip, cookie: "sb=same" })).toBe(401);
+    expect(await hit("/api/public", ip)).toBe(200);
+    expect(await hit("/api/private", { ...ip, cookie: "sb=other" })).toBe(401);
+    expect(await hit("/api/private", { ...ip, cookie: "sb=third" })).toBe(401);
     expect(await hit("/api/public", ip)).toBe(429);
   });
 });

@@ -1,15 +1,22 @@
 // middleware/security/brute-force.ts
+import { createHash } from "node:crypto";
 import type { Context, Next } from "hono";
 import { TtlCache } from "@repo/ttl-cache";
 import { clientIp } from "@/middleware/security/client-ip";
 import { logSecurityEvent } from "@/middleware/security/utils";
 
 /**
- * Brute force protection: counts 401s per client IP and blocks the IP once it
- * reaches `maxAttempts` inside one window.
+ * Brute force protection: per client IP, counts the distinct credentials that
+ * got a 401 and blocks the IP once it reaches `maxAttempts` inside one window.
+ *
+ * Distinct, not every 401 (SWIRL-409): phones behind carrier NAT share one IP,
+ * so one broken client resending the same bad token must not lock out every
+ * user on it. A credential is the Authorization header, else the Cookie header,
+ * else none; only a short SHA-256 fingerprint is kept. An expired bearer JWT
+ * is not counted at all: it can never authenticate, whatever its signature.
  *
  * Two caches, each with its own TTL:
- * - `failures`: a fixed-window counter, `windowMs` from the first 401.
+ * - `failures`: a fixed-window set of fingerprints, `windowMs` from the first 401.
  * - `blocks`: one entry per blocked IP that lives for the full
  *   `blockDurationMs`, however long ago the window opened.
  *
@@ -42,6 +49,23 @@ const MAX_TRACKED_IPS = 50_000;
 // (modules/obs-plugin/sessions.ts).
 const EXEMPT_PREFIXES = ["/webhooks/", "/internal/", "/api/obs-nodes", "/api/ingest-nodes", "/api/obs-plugin/"];
 
+function fingerprint(credential: string): string {
+  return createHash("sha256").update(credential).digest("hex").slice(0, 16);
+}
+
+/** True for `Bearer <jwt>` whose payload `exp` (seconds) has passed. No signature check. */
+function isExpiredBearer(authorization: string | undefined, nowMs: number): boolean {
+  const token = /^Bearer\s+(\S+)$/i.exec(authorization ?? "")?.[1];
+  const parts = token?.split(".");
+  if (!parts || parts.length !== 3) return false;
+  try {
+    const exp = JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf8"))?.exp;
+    return typeof exp === "number" && exp * 1000 <= nowMs;
+  } catch {
+    return false;
+  }
+}
+
 export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
   const config: BruteForceOptions = {
     maxAttempts: 10,
@@ -51,7 +75,8 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
     ...options,
   };
 
-  const failures = new TtlCache<{ count: number }>({
+  // At most maxAttempts fingerprints per IP: reaching it blocks and deletes the entry.
+  const failures = new TtlCache<Set<string>>({
     ttlMs: config.windowMs,
     maxEntries: MAX_TRACKED_IPS,
     now: config.now,
@@ -88,11 +113,13 @@ export function bruteForceProtection(options: Partial<BruteForceOptions> = {}) {
 
     await next();
 
-    if (c.res.status === 401) {
+    const authorization = c.req.header("authorization");
+    if (c.res.status === 401 && !isExpiredBearer(authorization, config.now())) {
       // Read after next(), so concurrent requests from one IP all count.
-      const entry = failures.get(ip);
-      const count = entry ? ++entry.count : 1;
-      if (!entry) failures.set(ip, { count });
+      let seen = failures.get(ip);
+      if (!seen) failures.set(ip, (seen = new Set()));
+      seen.add(fingerprint(authorization ?? c.req.header("cookie") ?? ""));
+      const count = seen.size;
 
       if (count >= config.maxAttempts) {
         const until = config.now() + config.blockDurationMs;
