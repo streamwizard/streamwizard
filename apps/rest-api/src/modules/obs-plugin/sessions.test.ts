@@ -803,7 +803,7 @@ describe("LIVE_PLUGIN_MIN_VERSION (SWIRL-149)", () => {
   });
 
   it("no, other or garbage User-Agent stores null; the node lookup returns null", async () => {
-    for (const ua of ["", "curl/8.0", "streamwizard-obs-plugin/abc", "streamwizard-obs-plugin/1.2", "streamwizard-live-android/1.2.3"]) {
+    for (const ua of ["", "curl/8.0", "streamwizard-obs-plugin/abc", "streamwizard-obs-plugin/1.2", "streamwizard-obs-plugin/70000.0.0", "streamwizard-live-android/1.2.3"]) {
       const { session_id } = (await (await createAs(ua)).json()) as Created;
       expect(sessions.get(session_id)!.client_build).toBeNull();
       expect(((await (await lookup(session_id)).json()) as { client_build: string | null }).client_build).toBeNull();
