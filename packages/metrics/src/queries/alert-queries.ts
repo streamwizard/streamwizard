@@ -65,6 +65,7 @@ const HOST_SYSTEM_ALERT_FIELDS = [
   "rx_bytes_per_sec",
   "tx_bytes_per_sec",
   "disk_used_pct",
+  "ws_broadcast_connected",
 ] as const;
 
 export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSystemLatest[]> {
