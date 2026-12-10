@@ -7,14 +7,14 @@ import { toActionError } from "@/lib/action-error";
 import { randomHexKey } from "@/lib/random-key";
 import { env } from "@/lib/env";
 import {
+  createIngestKeyWithOutputKey,
   deleteIngestKey as deleteIngestKeyRow,
+  ingestKeyHasOpenSession,
   type IngestStreamKey,
-  insertIngestKey,
-  insertOutputKey,
   rotateIngestKeySecret,
   selectIngestKeyForUser,
-  selectIngestKeyIds,
   selectIngestKeys,
+  STREAM_KEY_LIMIT_ERROR,
 } from "@repo/supabase/queries/ingest/ingest";
 import { tryAuthContext } from "@/lib/auth";
 import { ingestKeyLabelSchema } from "@/schemas/ingest";
@@ -22,56 +22,19 @@ import { canCreateIngestKeys, INGEST_PLAN_REQUIRED } from "@/lib/obs/ingest-acce
 import { track } from "@/lib/tracking/track";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getDiscordUserIdForUser } from "@repo/supabase/queries/discord/discord";
-import { getActiveIngestNodeHosts } from "@repo/supabase/queries/ingest/nodes";
-import { sendDiscordDirectMessage, type DiscordMessagePayload } from "@repo/discord-api";
+import { getPublicIngestHost } from "@repo/supabase/queries/ingest/nodes";
+import { sendDiscordDirectMessage } from "@repo/discord-api";
+import { ingestKeyDmEmbed } from "./ingest-key-dm";
 import { revalidatePath } from "next/cache";
 
 const INGEST_SETTINGS_PATH = "/dashboard/irl/ingest";
 
-const STREAMWIZARD_BLURPLE = 0x7c5cff;
+const INGEST_SETTINGS_URL = `${env.NEXT_PUBLIC_BASE_URL}${INGEST_SETTINGS_PATH}`;
 
-/** Public host encoders push to — the linked ingest node's public domain when
- * ops has set one, else its public IP, falling back to env/placeholder only
- * when no node is linked. Mirrors CloudObsPage. */
-async function resolveIngestHost(adminClient: ReturnType<typeof createAdminClient>): Promise<string> {
-  const hosts = await getActiveIngestNodeHosts(adminClient);
-  return (
-    hosts?.public_hostname ?? hosts?.public_ip ?? env.NEXT_PUBLIC_INGEST_HOST ?? "your-stream-server"
-  );
-}
-
-function ingestKeyDmEmbed(label: string, streamKey: string, host: string): DiscordMessagePayload {
-  return {
-    embeds: [
-      {
-        title: "🔑 Ingest Key",
-        description: `**Don't share this. Don't show it on stream.** Anyone who gets this key can stream to your channel.\n\nConnection info for **${label}** is below. Your stream ID is blurred. Tap it to reveal, tap the code block to copy. Most encoders have separate fields for the URL and the stream ID.`,
-        color: STREAMWIZARD_BLURPLE,
-        fields: [
-          { name: "SRT URL", value: `\`\`\`srt://${host}:8888\`\`\`` },
-          { name: "SRTLA URL", value: `\`\`\`srtla://${host}:5000\`\`\`` },
-          { name: "Stream ID", value: `||\`\`\`${streamKey}\`\`\`||` },
-          {
-            name: "Key leaked?",
-            value: "Rotate it right away from Manage keys below. Streaming won't stop until you do.",
-          },
-        ],
-      },
-    ],
-    components: [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 5,
-            label: "Manage keys",
-            url: `${env.NEXT_PUBLIC_BASE_URL}${INGEST_SETTINGS_PATH}`,
-          },
-        ],
-      },
-    ],
-  };
+/** Public host encoders push to: newest linked node with a public host, then
+ * env. null = no server set up. Mirrors the ingest page. */
+async function resolveIngestHost(adminClient: ReturnType<typeof createAdminClient>): Promise<string | null> {
+  return (await getPublicIngestHost(adminClient)) ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
 }
 
 /**
@@ -88,7 +51,7 @@ async function notifyDiscord(userId: string, label: string, streamKey: string) {
     if (!discordUserId) return;
 
     const host = await resolveIngestHost(adminClient);
-    await sendDiscordDirectMessage(discordUserId, ingestKeyDmEmbed(label, streamKey, host));
+    await sendDiscordDirectMessage(discordUserId, ingestKeyDmEmbed(label, streamKey, host, INGEST_SETTINGS_URL));
   } catch (err) {
     reportError(err, "ingest-keys.notifyDiscord");
   }
@@ -106,6 +69,7 @@ export async function sendIngestKeyDiscordDM(id: string): Promise<{ error: strin
   const { data: key, error: keyError } = await selectIngestKeyForUser(adminClient, parsedId.data, user.id);
   if (keyError) return { error: toActionError(keyError, "actions/ingest-keys", "Couldn't send that DM. Try again?") };
   if (!key) return { error: "Key not found" };
+  if (!key.is_active) return { error: "This key is turned off. It can't be sent." };
 
   const discordUserId = await getDiscordUserIdForUser(adminClient, user.id).catch((error: unknown) => {
     reportError(error, "ingest-keys.discord-lookup");
@@ -117,7 +81,10 @@ export async function sendIngestKeyDiscordDM(id: string): Promise<{ error: strin
 
   try {
     const host = await resolveIngestHost(adminClient);
-    await sendDiscordDirectMessage(discordUserId, ingestKeyDmEmbed(key.label, key.stream_key, host));
+    await sendDiscordDirectMessage(
+      discordUserId,
+      ingestKeyDmEmbed(key.label, key.stream_key, host, INGEST_SETTINGS_URL),
+    );
   } catch (err) {
     // Usually the user has DMs from server members turned off: theirs to fix,
     // not a bug, so it's logged rather than reported.
@@ -138,31 +105,22 @@ export async function createIngestKey(label: string): Promise<{ data: IngestStre
 
   const adminClient = createAdminClient();
 
-  // One key per user. If they've got one already, they rotate it, not stack a
-  // second one. Guards against a double-click or a stale UI as much as intent.
-  const { data: existing } = await selectIngestKeyIds(adminClient, user.id);
-  if (existing && existing.length > 0) {
-    return { data: null, error: "You've already got an ingest key. Rotate it instead." };
-  }
-
-  const { data, error } = await insertIngestKey(adminClient, {
+  // The database counts the user's keys against their plan (one by default,
+  // so a double-click or a stale UI can't stack a second) and creates the
+  // OBS output key in the same transaction: a key is never left unpullable.
+  const { data, error } = await createIngestKeyWithOutputKey(adminClient, {
     user_id: user.id,
+    label: parsedLabel.data || "My stream key",
     stream_key: randomHexKey(),
-    label: parsedLabel.data || "My Ingest Key",
-  });
-
-  if (error) {
-    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't create your ingest key. Try again?") };
-  }
-
-  // Every incoming key needs an OBS output key to be pullable. The user never
-  // manages this directly, so it's created here rather than surfaced as a step.
-  await insertOutputKey(adminClient, {
-    user_id: user.id,
-    key_id: data.id,
     output_key: randomHexKey(),
-    label: "OBS output",
   });
+
+  if (error?.message === STREAM_KEY_LIMIT_ERROR) {
+    return { data: null, error: "You've used all the stream keys your plan includes. Rotate one instead." };
+  }
+  if (error || !data) {
+    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't create your stream key. Try again?") };
+  }
 
   await notifyDiscord(user.id, data.label, data.stream_key);
 
@@ -179,7 +137,10 @@ export async function listIngestKeys(): Promise<{ data: IngestStreamKey[] | null
   const adminClient = createAdminClient();
   const { data, error } = await selectIngestKeys(adminClient, user.id);
 
-  return { data, error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your ingest keys. Try again?") : null };
+  return {
+    data,
+    error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your stream keys. Try again?") : null,
+  };
 }
 
 export async function rotateIngestKey(id: string): Promise<{ data: IngestStreamKey | null; error: string | null }> {
@@ -194,7 +155,10 @@ export async function rotateIngestKey(id: string): Promise<{ data: IngestStreamK
   const { data, error } = await rotateIngestKeySecret(adminClient, parsedId.data, user.id, randomHexKey());
 
   if (error) {
-    return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your ingest key. Try again?") };
+    return {
+      data: null,
+      error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your stream key. Try again?"),
+    };
   }
 
   revalidatePath(INGEST_SETTINGS_PATH);
@@ -210,10 +174,17 @@ export async function deleteIngestKey(id: string): Promise<{ error: string | nul
   if (!parsedId.success) return { error: "Key not found" };
 
   const adminClient = createAdminClient();
+  // Deleting the key would cascade away the stream that is using it. Not atomic:
+  // a stream that starts in the gap before the delete still loses its session.
+  const live = await ingestKeyHasOpenSession(adminClient, parsedId.data, user.id);
+  if (live.error) return { error: toActionError(live.error, "actions/ingest-keys", "Couldn't delete your ingest key. Try again?") };
+  if (live.open) return { error: "This key is streaming right now. End the stream first, then delete it." };
+
   const { error } = await deleteIngestKeyRow(adminClient, parsedId.data, user.id);
 
   revalidatePath(INGEST_SETTINGS_PATH);
-  if (error) return { error: toActionError(error, "actions/ingest-keys", "Couldn't delete your ingest key. Try again?") };
+  if (error)
+    return { error: toActionError(error, "actions/ingest-keys", "Couldn't delete your stream key. Try again?") };
   await track("ingest_key_deleted", { kind: "ingest" }, user);
   return { error: null };
 }

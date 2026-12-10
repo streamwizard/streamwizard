@@ -20,7 +20,7 @@ export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn>;
  * instead of "*", so a new secret column stays out until it's added here.
  */
 export const INGEST_NODE_COLUMNS =
-  "id, name, status, maintenance, hostname, public_hostname, public_ip, lan_ip, tailscale_ip, cpu_cores, ram_total_mb, storage_total_mb, max_concurrent_sessions, claim_token_expires_at, created_at, updated_at" as const;
+  "id, name, status, maintenance, hostname, public_hostname, public_ip, lan_ip, tailscale_ip, cpu_cores, ram_total_mb, storage_total_mb, max_concurrent_sessions, region_id, live_port, plugin_host, plugin_port, claim_token_expires_at, created_at, updated_at" as const;
 
 /** What the fleet overview needs: identity, status and the tailnet address it probes. */
 export const INGEST_NODE_REGISTRY_COLUMNS = "id, name, status, maintenance, created_at, tailscale_ip" as const;
@@ -85,6 +85,21 @@ export async function getActiveIngestNodeHosts(client: DBClient): Promise<Ingest
     .limit(1)
     .maybeSingle();
   return data;
+}
+
+/** The public host encoders push SRT/SRTLA to: the newest linked node that
+ * has a public hostname or IP. A newer linked node without one (a test node,
+ * a node ops has not finished) must not hide the URLs. null = none set up. */
+export async function getPublicIngestHost(client: DBClient): Promise<string | null> {
+  const { data } = await client
+    .from("ingest_nodes")
+    .select("public_hostname, public_ip")
+    .eq("status", "linked")
+    .or("public_hostname.not.is.null,public_ip.not.is.null")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data?.public_hostname ?? data?.public_ip ?? null;
 }
 
 // Postgres unique_violation. ingest_nodes.name has a UNIQUE constraint

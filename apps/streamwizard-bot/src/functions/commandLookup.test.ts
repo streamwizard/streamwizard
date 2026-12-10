@@ -5,10 +5,7 @@ type Rows = Parameters<typeof indexCommands>[0];
 
 const cmd = (id: string, command: string, message = `reply ${id}`) => ({ id, command, message, action: null });
 
-const ROWS: Rows = [
-  { custom_commands: cmd("c1", "!discord"), default_chat_commands: null },
-  { custom_commands: null, default_chat_commands: cmd("d1", "!uptime") },
-];
+const ROWS: Rows = [{ default_chat_commands: cmd("d0", "!discord") }, { default_chat_commands: cmd("d1", "!uptime") }];
 
 function setup(rows: Rows = ROWS) {
   let now = 0;
@@ -24,21 +21,21 @@ function setup(rows: Rows = ROWS) {
 }
 
 describe("indexCommands", () => {
-  it("keeps the first row for a trigger, and the custom command within a row", () => {
+  it("keeps the first row for a trigger and skips rows without a command", () => {
     const index = indexCommands([
-      { custom_commands: null, default_chat_commands: cmd("d1", "!x") },
-      { custom_commands: cmd("c1", "!x"), default_chat_commands: null },
-      { custom_commands: cmd("c2", "!y"), default_chat_commands: cmd("d2", "!y") },
+      { default_chat_commands: cmd("d1", "!x") },
+      { default_chat_commands: null },
+      { default_chat_commands: cmd("d2", "!x") },
     ]);
     expect(index.get("!x")).toEqual({ source: "default", data: cmd("d1", "!x") });
-    expect(index.get("!y")).toEqual({ source: "custom", data: cmd("c2", "!y") });
+    expect(index.size).toBe(1);
   });
 });
 
 describe("createCommandLookup", () => {
-  it("finds custom and default commands", async () => {
+  it("finds enabled commands", async () => {
     const { lookup } = setup();
-    expect(await lookup.find("chan-1", "!discord")).toEqual({ source: "custom", data: cmd("c1", "!discord") });
+    expect(await lookup.find("chan-1", "!discord")).toEqual({ source: "default", data: cmd("d0", "!discord") });
     expect(await lookup.find("chan-1", "!uptime")).toEqual({ source: "default", data: cmd("d1", "!uptime") });
   });
 

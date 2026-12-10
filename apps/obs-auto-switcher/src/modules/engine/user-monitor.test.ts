@@ -462,3 +462,29 @@ test("a stream the switcher stopped itself owes chat nothing when it returns", a
   await flush();
   expect(chatSent.map((c) => c.kind)).toEqual(["offline"]);
 });
+
+// A StreamWizard Live session states its latency budget. Balanced was tuned
+// for SRT's 4 s buffer: with 2 s its trigger halves (4 → 2 polls) and its RTT
+// ceiling goes from 1500 to 750 ms.
+test("a preset scales to the session's latency budget", () => {
+  const monitor = new UserMonitor(USER, makeConfig(), makeDeps());
+  const swlGood = { ...GOOD, protocol: "swl" as const, latency_ms: 2000 };
+  for (let i = 0; i < THR.bitrate_startup_polls; i++) sample(monitor, swlGood);
+  expect(published.at(-1)!.state).toBe("live");
+  expect(published.at(-1)!.thresholds).toMatchObject({ rtt_max_ms: 750, rtt_trigger_polls: 2, bitrate_recover_polls: 8 });
+
+  sample(monitor, { ...swlGood, rtt_ms: 800 });
+  expect(published.at(-1)!.state).toBe("live");
+  sample(monitor, { ...swlGood, rtt_ms: 800 });
+  expect(published.at(-1)!.state).toBe("degraded");
+});
+
+test("advanced thresholds are used as set, whatever the session's budget", () => {
+  const custom = { ...THR, rtt_max_ms: 1500, rtt_trigger_polls: 4 };
+  const monitor = new UserMonitor(USER, { ...makeConfig({ mode: "advanced", advanced_thresholds: custom }), thresholds: custom }, makeDeps());
+  const swlGood = { ...GOOD, protocol: "swl" as const, latency_ms: 2000 };
+  for (let i = 0; i < THR.bitrate_startup_polls; i++) sample(monitor, swlGood);
+  for (let i = 0; i < 3; i++) sample(monitor, { ...swlGood, rtt_ms: 800 });
+  expect(published.at(-1)!.state).toBe("live");
+  expect(published.at(-1)!.thresholds.rtt_max_ms).toBe(1500);
+});

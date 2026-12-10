@@ -29,15 +29,23 @@ export async function getAdminRoleId(client: DBClient, userId: string): Promise<
   return data?.id ?? null;
 }
 
-/** Gives the user the admin role and returns the new row's id. */
-export async function grantAdminRole(client: DBClient, userId: string): Promise<string> {
+/**
+ * Gives the user the admin role. `created` is false when they already held it
+ * (unique on user_id + role), so a caller that rolls back deletes only a row
+ * it made itself.
+ */
+export async function grantAdminRole(client: DBClient, userId: string): Promise<{ id: string; created: boolean }> {
   const { data, error } = await client
     .from("user_roles")
     .insert({ user_id: userId, role: ADMIN_ROLE })
     .select("id")
     .single();
+  if (error?.code === "23505") {
+    const id = await getAdminRoleId(client, userId);
+    if (id) return { id, created: false };
+  }
   if (error) throw error;
-  return data.id;
+  return { id: data.id, created: true };
 }
 
 export async function deleteUserRole(client: DBClient, roleId: string): Promise<void> {

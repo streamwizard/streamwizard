@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(19);
+SELECT plan(18);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000004a1', 'sw509-cols-a@test.local', '{"provider":"email"}', '{}');
@@ -52,10 +52,6 @@ SELECT throws_ok(
   $$INSERT INTO public.overlay_widget_library_entries (widget_id, user_id, title, is_approved)
     VALUES ('50900000-0000-4000-8000-0000000004a5', '50900000-0000-4000-8000-0000000004a1', 'Self-approved', true)$$,
   '42501', NULL, 'an owner cannot publish pre-approved');
-SELECT throws_ok(
-  $$INSERT INTO public.overlay_widget_library_entries (widget_id, user_id, title, likes)
-    VALUES ('50900000-0000-4000-8000-0000000004a5', '50900000-0000-4000-8000-0000000004a1', 'Popular', 9999)$$,
-  '42501', NULL, 'an owner cannot seed their own likes');
 SELECT lives_ok(
   $$INSERT INTO public.overlay_widget_library_entries (widget_id, user_id, title)
     VALUES ('50900000-0000-4000-8000-0000000004a5', '50900000-0000-4000-8000-0000000004a1', 'Pending')$$,

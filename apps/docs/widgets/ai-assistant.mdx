@@ -160,7 +160,7 @@ Variables are lost whenever the overlay reloads.
 | `channel.subscription.gift` | `user_name`, `total`, `tier`, `is_anonymous` |
 | `channel.cheer` | `user_name`, `bits`, `message`, `is_anonymous` |
 | `channel.raid` | `from_broadcaster_user_name`, `viewers` |
-| `channel.chat.message` | `chatter_user_name`, `message.text`, `message.fragments` |
+| `channel.chat.message` | `chatter_user_name`, `message.text`, `message.fragments`, `third_party_emotes?` (7TV/BTTV/FFZ emotes in the message, by name) |
 | `channel.channel_points_custom_reward_redemption.add` | `user_name`, `user_input`, `reward.title`, `reward.cost` |
 | `stream.online` / `stream.offline` | The stream started or ended. |
 | `streamwizard.geo` | `{ status: "connected", payload: { latitude, longitude, altitude, speed, heading, accuracy, timestamp } }` or `{ status: "offline" }`. Speed is in metres per second. |

@@ -1,8 +1,9 @@
-import type {
-  AutoSwitcherStatus,
-  AutoSwitcherSwitchEntry,
-  AutoSwitcherSwitchReason,
-  AutoSwitcherThresholds,
+import {
+  resolveAutoSwitcherThresholds,
+  type AutoSwitcherStatus,
+  type AutoSwitcherSwitchEntry,
+  type AutoSwitcherSwitchReason,
+  type AutoSwitcherThresholds,
 } from "@repo/schemas/auto-switcher/auto-switcher";
 import type { IngestStatsPayload } from "@repo/types/overlay-ws";
 import { trackAutoSwitcherEvent } from "@repo/metrics";
@@ -187,7 +188,7 @@ export class UserMonitor {
       this.autoStopDone = false;
     }
 
-    this.streaks.update(payload, this.cfg.thresholds);
+    this.streaks.update(payload, this.thresholds);
     this.evaluate(now);
     // evaluate() only publishes on a phase change, so without this the whole
     // pre-switch build-up ("bitrate bad 1/3, 2/3…") is invisible until the 5s
@@ -229,7 +230,7 @@ export class UserMonitor {
     if (this.selectedSessionId && this.phase !== "offline" && this.phase !== "idle" && !this.overrideEngagedUuid) {
       const selected = this.tracker.select(this.cfg.row.pinned_stream_key_label, this.offlineTimeoutMs(), now);
       if (!selected) {
-        this.enterOffline(now, `no stats for ${this.cfg.thresholds.offline_timeout_seconds}s`);
+        this.enterOffline(now, `no stats for ${this.thresholds.offline_timeout_seconds}s`);
       } else if (selected.sessionId !== this.selectedSessionId) {
         this.startWatching(selected, now);
       }
@@ -292,13 +293,13 @@ export class UserMonitor {
     if (!scenes) return; // not fully configured — nothing to switch to
 
     if (this.phase === "startup") {
-      const bad = this.streaks.badMetrics("startup", this.cfg.thresholds);
+      const bad = this.streaks.badMetrics("startup", this.thresholds);
       if (bad.length > 0) {
         // Bad from the start: go straight to the fallback scene (xpudu
         // startup gate) and require a full recovery to come back.
         this.phase = "degraded";
         this.requestSwitch(scenes.degraded, "auto_fallback", this.fallbackDetail(bad), now);
-      } else if (this.streaks.allRecovered("startup", this.cfg.thresholds)) {
+      } else if (this.streaks.allRecovered("startup", this.thresholds)) {
         this.phase = "live";
         this.requestSwitch(scenes.live, "auto_recover", "startup complete — link stable", now);
       }
@@ -306,7 +307,7 @@ export class UserMonitor {
     }
 
     if (this.phase === "live") {
-      const bad = this.streaks.badMetrics("trigger", this.cfg.thresholds);
+      const bad = this.streaks.badMetrics("trigger", this.thresholds);
       if (bad.length > 0) {
         this.phase = "degraded";
         this.setWarningSource(false, scenes.live);
@@ -318,7 +319,7 @@ export class UserMonitor {
     }
 
     if (this.phase === "degraded") {
-      if (this.streaks.allRecovered("recover", this.cfg.thresholds)) {
+      if (this.streaks.allRecovered("recover", this.thresholds)) {
         this.phase = "live";
         this.setWarningSource(false, scenes.live);
         this.requestSwitch(scenes.live, "auto_recover", this.recoverDetail(), now);
@@ -545,7 +546,7 @@ export class UserMonitor {
   // ── detail strings (xpudu buildFallbackDetail/buildRecoverDetail) ──────
 
   private fallbackDetail(bad: MetricKey[]): string {
-    const thr = this.cfg.thresholds;
+    const thr = this.thresholds;
     const s = this.latestStats;
     const parts = bad.map((key) => {
       if (key === "bitrate") return `bitrate ${s?.kbps !== undefined ? Math.round(s.kbps) : "?"} kbps < ${thr.bitrate_min_kbps} kbps`;
@@ -567,8 +568,18 @@ export class UserMonitor {
 
   // ── status ─────────────────────────────────────────────────────────────
 
+  /**
+   * The thresholds in force: the config's, with a preset scaled to the
+   * watched session's latency budget when its samples state one (the Rust
+   * ingest's latency_ms). Without it, the config's thresholds as resolved.
+   */
+  private get thresholds(): AutoSwitcherThresholds {
+    const latencyMs = this.latestStats?.latency_ms;
+    return latencyMs === undefined ? this.cfg.thresholds : resolveAutoSwitcherThresholds(this.cfg.row, latencyMs);
+  }
+
   private offlineTimeoutMs(): number {
-    return this.cfg.thresholds.offline_timeout_seconds * 1_000;
+    return this.thresholds.offline_timeout_seconds * 1_000;
   }
 
   /**
@@ -620,7 +631,7 @@ export class UserMonitor {
           }
         : null,
       streaks: this.streaks.snapshot(),
-      thresholds: this.cfg.thresholds,
+      thresholds: this.thresholds,
       last_switch: log.length > 0 ? log[log.length - 1]! : null,
       last_error: this.lastError,
       offline_since: this.offlineSince,
@@ -639,7 +650,7 @@ export class UserMonitor {
   // heartbeat, while every step of a bad streak — and every step of recovery
   // progress, which is what the recovery bar draws — publishes at 1 Hz.
   private statusKey(now: number): string {
-    const recoverPolls = pollLimits("recover", this.cfg.thresholds);
+    const recoverPolls = pollLimits("recover", this.thresholds);
     const parts: (string | number)[] = [
       this.activeOverrideUuid(now) ?? "",
       this.phase,

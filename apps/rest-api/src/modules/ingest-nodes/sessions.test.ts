@@ -16,8 +16,21 @@ const nodeByKeyHash = new Map([
 const USER = "0e0e0000-0000-4000-8000-000000000001";
 const KEY_ID = "4e440000-0000-4000-8000-000000000001";
 
-type SessionRow = { id: string; user_id: string; node_id: string; key_id: string; ended_at: string | null; last_bitrate_kbps: number | null };
+type SessionRow = {
+  id: string;
+  user_id: string;
+  node_id: string;
+  key_id: string;
+  protocol: string;
+  live_session_id?: string | null;
+  ended_at: string | null;
+  last_bitrate_kbps: number | null;
+};
 let sessions: Map<string, SessionRow>;
+// StreamWizard Live sessions by wire id, as the node lookup reads them.
+const WIRE_ID = "9f3c2a71e04b5d18";
+const LIVE_ID = "11110000-0000-4000-8000-000000000001";
+let liveRows: Map<string, Record<string, unknown>>;
 let statsInserted: Record<string, unknown>[];
 let registered: unknown[];
 let unregistered: string[];
@@ -25,6 +38,10 @@ let broadcasts: { userId: string; type: string; payload: unknown }[];
 let registerFails: boolean;
 let nextId: number;
 let deletedNodes: Set<string>;
+/** While set, every live session read throws, as a failed database read does. */
+let liveReadFails: boolean;
+/** Inserts the unique index refused. */
+let conflicts: number;
 let reports: { context: string; message: string; extra?: Record<string, unknown> }[];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
@@ -56,9 +73,20 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   touchStreamKey: async () => {},
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null }),
   insertIngestSession: async (_c: unknown, row: Omit<SessionRow, "id" | "ended_at" | "last_bitrate_kbps">) => {
+    // The partial unique index: one open row per live session and node.
+    const open = (s: SessionRow) => s.live_session_id === row.live_session_id && s.node_id === row.node_id && !s.ended_at;
+    if (row.live_session_id && [...sessions.values()].some(open)) {
+      conflicts++;
+      return { data: null, error: { code: "23505" } };
+    }
     const id = `5e550000-0000-4000-8000-${String(++nextId).padStart(12, "0")}`;
     sessions.set(id, { ...row, id, ended_at: null, last_bitrate_kbps: null });
     return { data: { id }, error: null };
+  },
+  endOpenIngestSessionsForLiveSession: async (_c: unknown, liveSessionId: string, nodeId: string) => {
+    const open = [...sessions.values()].filter((s) => s.live_session_id === liveSessionId && s.node_id === nodeId && !s.ended_at);
+    for (const s of open) s.ended_at = "now";
+    return { data: open.map((s) => ({ id: s.id, user_id: s.user_id, node_id: s.node_id })), error: null };
   },
   endIngestSession: async (_c: unknown, id: string, nodeId: string, bitrate: number | null) => {
     const row = sessions.get(id);
@@ -73,6 +101,19 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
     statsInserted.push(...rows);
     return { error: null };
   },
+}));
+const realLive = await import("@repo/supabase/queries/ingest/live-sessions");
+mock.module("@repo/supabase/queries/ingest/live-sessions", () => ({
+  ...realLive,
+  getLiveSessionByWireId: async (_c: unknown, wireId: string) => {
+    if (liveReadFails) throw new Error("connection reset");
+    return liveRows.get(wireId) ?? null;
+  },
+}));
+const realSubscriptions = await import("@repo/supabase/queries/subscriptions/subscriptions");
+mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
+  ...realSubscriptions,
+  userHasActiveSubscription: async (_c: unknown, user: string) => user === USER,
 }));
 const realWsClient = await import("@repo/ws-client");
 mock.module("@repo/ws-client", () => ({
@@ -112,6 +153,22 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   sessions = new Map();
+  liveRows = new Map([
+    [
+      WIRE_ID,
+      {
+        id: LIVE_ID,
+        wire_id: WIRE_ID,
+        user_id: USER,
+        key_id: KEY_ID,
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+        ended_at: null,
+        revoked_at: null,
+        key_is_active: true,
+        key_label: "Phone",
+      },
+    ],
+  ]);
   statsInserted = [];
   registered = [];
   unregistered = [];
@@ -119,6 +176,8 @@ beforeEach(async () => {
   registerFails = false;
   nextId = 0;
   deletedNodes = new Set();
+  liveReadFails = false;
+  conflicts = 0;
   reports = [];
   resetKeyFailures();
   service.resetSigningKey();
@@ -283,7 +342,11 @@ describe("POST /sessions: stream key miss limit", () => {
       expect((await post("/sessions", { protocol: "srt", stream_key: "db-down" })).status).toBe(500);
     }
     expect(reports).toHaveLength(40);
-    expect(reports[0]).toMatchObject({ context: "ingest-sessions.key-lookup", message: "connection refused" });
+    expect(reports[0]).toEqual({
+      context: "ingest-nodes.open-session",
+      message: "connection refused",
+      extra: { node_id: NODE_A },
+    });
     await lockOut();
     // ... and is not a miss over the limit either: still 500, not 429.
     expect((await post("/sessions", { protocol: "srt", stream_key: "db-down" })).status).toBe(500);
@@ -304,6 +367,124 @@ describe("POST /sessions: stream key miss limit", () => {
     at(T0 + 10 * MIN);
     await lockOut(2);
     expect(reports.map((r) => r.extra)).toEqual([{ node_id: NODE_A }, { node_id: NODE_B }, { node_id: NODE_A }]);
+  });
+});
+
+describe("POST /sessions for a StreamWizard Live session", () => {
+  const openLive = (key = NODE_A_KEY, wireId = WIRE_ID) =>
+    post("/sessions", { protocol: "swl", live_session_id: wireId, remote_ip: "10.0.0.2" }, key);
+
+  it("opens an swl row with the live session's owner, key and label", async () => {
+    const res = await openLive();
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as Record<string, unknown> & { session_id: string };
+    expect(body).toEqual({
+      session_id: body.session_id,
+      user_id: USER,
+      stream_key_id: KEY_ID,
+      label: "Phone",
+      output_keys: ["out-1", "out-2"],
+    });
+    expect(sessions.get(body.session_id)).toMatchObject({ protocol: "swl", live_session_id: LIVE_ID, node_id: NODE_A });
+    expect(registered).toEqual([{ session_id: body.session_id, user_id: USER, node_id: NODE_A, stream_key_id: KEY_ID, label: "Phone" }]);
+  });
+
+  it("a retried authorize ends the node's open row first, so no orphan is left", async () => {
+    const first = ((await (await openLive()).json()) as { session_id: string }).session_id;
+    const res = await openLive();
+    expect(res.status).toBe(201);
+    const second = ((await res.json()) as { session_id: string }).session_id;
+    await settle();
+    expect(sessions.get(first)!.ended_at).not.toBeNull();
+    expect(sessions.get(second)!.ended_at).toBeNull();
+    expect(unregistered).toEqual([first]);
+    expect(broadcasts).toEqual([
+      { userId: USER, type: "streamwizard.ingest_session_ended", payload: { session_id: first, node_id: NODE_A } },
+    ]);
+  });
+
+  it("another node's open row of the live session is left alone", async () => {
+    const theirs = ((await (await openLive(NODE_B_KEY)).json()) as { session_id: string }).session_id;
+    const res = await openLive();
+    expect(res.status).toBe(201);
+    const mine = ((await res.json()) as { session_id: string }).session_id;
+    await settle();
+    expect(sessions.get(theirs)!.ended_at).toBeNull();
+    expect(sessions.get(mine)).toMatchObject({ node_id: NODE_A, ended_at: null });
+    expect(unregistered).toEqual([]);
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("two authorizes at once both answer normally and leave one open row", async () => {
+    const [a, b] = await Promise.all([openLive(), openLive()]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    // The race happened: the index refused one insert, which ended the other
+    // row and inserted again.
+    expect(conflicts).toBe(1);
+    const open = [...sessions.values()].filter((s) => s.live_session_id === LIVE_ID && !s.ended_at);
+    expect(open).toHaveLength(1);
+    expect(sessions.size).toBe(2);
+  });
+
+  it("a failed read never counts toward the limit: the node keeps being served", async () => {
+    liveReadFails = true;
+    for (let i = 0; i < 40; i++) expect((await openLive()).status).toBe(500);
+    expect(reports).toHaveLength(40);
+    expect(new Set(reports.map((r) => r.context))).toEqual(new Set(["ingest-nodes.open-session"]));
+    liveReadFails = false;
+    expect((await openLive()).status).toBe(201);
+    // And it left no miss behind: 30 unknown ids still fit under the limit.
+    for (let i = 0; i < 30; i++) expect((await openLive(NODE_A_KEY, `00000000000002${String(i).padStart(2, "0")}`)).status).toBe(403);
+    expect((await openLive(NODE_A_KEY, "00000000000003ff")).status).toBe(429);
+  });
+
+  it("an unknown, ended, revoked or expired live session gets 403 and opens nothing", async () => {
+    await expect(openLive(NODE_A_KEY, "00000000000000ff")).resolves.toHaveProperty("status", 403);
+    const row = liveRows.get(WIRE_ID)!;
+    for (const change of [
+      { ended_at: "2026-12-01T00:00:00Z" },
+      { revoked_at: "2026-12-01T00:00:00Z" },
+      { expires_at: new Date(Date.now() - 1000).toISOString() },
+      { key_is_active: false },
+      { user_id: "0e0e0000-0000-4000-8000-0000000000ff" }, // no plan
+      { node_id: NODE_B }, // bound to another node (SWIRL-418)
+    ]) {
+      liveRows.set(WIRE_ID, { ...row, ...change });
+      expect((await openLive()).status).toBe(403);
+    }
+    expect(sessions.size).toBe(0);
+  });
+
+  it("a live session bound to the calling node is served", async () => {
+    liveRows.set(WIRE_ID, { ...liveRows.get(WIRE_ID)!, node_id: NODE_A });
+    expect((await openLive()).status).toBe(201);
+  });
+
+  it("unknown live sessions count against the node like bad keys, a valid one is still served", async () => {
+    for (let i = 0; i < 30; i++) await openLive(NODE_A_KEY, `00000000000001${String(i).padStart(2, "0")}`);
+    expect((await openLive(NODE_A_KEY, "00000000000001ff")).status).toBe(429);
+    expect((await post("/sessions", { protocol: "srt", stream_key: "junk" })).status).toBe(429);
+    expect((await openLive()).status).toBe(201);
+    expect((await openLive(NODE_B_KEY, "00000000000001fe")).status).toBe(403);
+  });
+
+  it("each protocol takes only its own credential", async () => {
+    for (const body of [
+      { protocol: "swl", stream_key: "good-key" },
+      { protocol: "swl", live_session_id: "9F3C2A71E04B5D18" },
+      { protocol: "swl", live_session_id: "0000000000000000" },
+      { protocol: "srt", live_session_id: WIRE_ID },
+    ]) {
+      expect((await post("/sessions", body)).status).toBe(400);
+    }
+  });
+
+  it("an swl session ends and takes swl stats rows", async () => {
+    const { session_id } = (await (await openLive()).json()) as { session_id: string };
+    const res = await post("/session-stats", { rows: [{ session_id, protocol: "swl", recorded_at: "2026-12-02T10:00:00.000Z", kbps: 630 }] });
+    expect(await res.json()).toEqual({ ok: true, inserted: 1 });
+    expect((await post(`/sessions/${session_id}/end`, { last_bitrate_kbps: 630 })).status).toBe(200);
+    expect(sessions.get(session_id)!.ended_at).not.toBeNull();
   });
 });
 
@@ -341,9 +522,14 @@ describe("POST /session-stats", () => {
   it("keeps rows for the node's own sessions, fills user_id, drops the rest", async () => {
     const { session_id: mine } = (await (await open()).json()) as { session_id: string };
     const { session_id: theirs } = (await (await open(NODE_B_KEY)).json()) as { session_id: string };
-    const row = (session_id: string) => ({ session_id, protocol: "srt", recorded_at: "2026-11-02T10:00:00.000Z", kbps: 4000 });
+    const row = (session_id: string, at: string) => ({ session_id, protocol: "srt", recorded_at: at, kbps: 4000 });
     const res = await post("/session-stats", {
-      rows: [row(mine), row(theirs), row("5e550000-0000-4000-8000-0000000000ff"), row(mine)],
+      rows: [
+        row(mine, "2026-11-02T10:00:00.000Z"),
+        row(theirs, "2026-11-02T10:00:00.000Z"),
+        row("5e550000-0000-4000-8000-0000000000ff", "2026-11-02T10:00:00.000Z"),
+        row(mine, "2026-11-02T10:00:10.000Z"),
+      ],
     });
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ ok: true, inserted: 2 });
@@ -351,6 +537,58 @@ describe("POST /session-stats", () => {
       [mine, USER],
       [mine, USER],
     ]);
+  });
+
+  it("stores a 30 s batch of 1 s samples as one row per 10 s", async () => {
+    const { session_id } = (await (await open()).json()) as { session_id: string };
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      session_id,
+      protocol: "srt",
+      recorded_at: new Date(Date.UTC(2026, 10, 2, 10, 0, 29 - i)).toISOString(), // newest first: order must not matter
+      kbps: 29 - i < 10 ? 1000 : 3000,
+      rtt_ms: 29 - i === 4 ? 250 : 40,
+      pkt_recv_loss: 1,
+      pkt_recv_loss_total: 29 - i + 1,
+      byte_recv_total: (29 - i + 1) * 100,
+      mbps_bandwidth: null,
+    }));
+    const res = await post("/session-stats", { rows });
+    expect(await res.json()).toEqual({ ok: true, inserted: 3 });
+    expect(statsInserted.map((r) => r.recorded_at)).toEqual([
+      "2026-11-02T10:00:09.000Z",
+      "2026-11-02T10:00:19.000Z",
+      "2026-11-02T10:00:29.000Z",
+    ]);
+    expect(statsInserted[0]).toMatchObject({
+      user_id: USER,
+      kbps: 1000,
+      rtt_ms: 250,
+      pkt_recv_loss: 10,
+      pkt_recv_loss_total: 10,
+      byte_recv_total: 1000,
+      mbps_bandwidth: null,
+      mbps_recv_rate: null,
+    });
+    expect(statsInserted[2]).toMatchObject({ kbps: 3000, rtt_ms: 40, pkt_recv_loss_total: 30 });
+  });
+
+  it("a batch off the 10 s grid still gives 3 rows; missing fields don't count", async () => {
+    const { session_id } = (await (await open()).json()) as { session_id: string };
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      session_id,
+      protocol: "srt",
+      recorded_at: new Date(Date.UTC(2026, 10, 2, 10, 0, 5 + i)).toISOString(),
+      kbps: 2000,
+      ...(i % 2 === 0 ? { pkt_recv_drop: 2, byte_recv_total: i * 10 } : { pkt_recv_drop: null }),
+    }));
+    expect(await (await post("/session-stats", { rows })).json()).toEqual({ ok: true, inserted: 3 });
+    expect(statsInserted.map((r) => r.recorded_at)).toEqual([
+      "2026-11-02T10:00:14.000Z",
+      "2026-11-02T10:00:24.000Z",
+      "2026-11-02T10:00:34.000Z",
+    ]);
+    // Samples 0..9: drop on the even ones (5 × 2), the last byte total from sample 8.
+    expect(statsInserted[0]).toMatchObject({ kbps: 2000, pkt_recv_drop: 10, byte_recv_total: 80, pkt_recv_loss: null });
   });
 
   it("accepts rows for a session that already ended", async () => {

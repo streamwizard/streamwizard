@@ -35,7 +35,10 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+// Spread the real exports: bun fixes a mocked module's export names at first load.
+const realDiscordQueries = await import("@repo/supabase/queries/discord/discord");
 mock.module("@repo/supabase/queries/discord/discord", () => ({
+  ...realDiscordQueries,
   getGuildSettings: async () => settings,
 }));
 mock.module("@repo/supabase/queries/users/identity", () => ({

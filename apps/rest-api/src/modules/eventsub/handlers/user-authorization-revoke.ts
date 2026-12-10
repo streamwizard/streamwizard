@@ -1,54 +1,35 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { getDiscordUserIdForUser } from "@repo/supabase/queries/discord/discord";
-import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
 import { getTwitchIntegrationByBroadcasterId, deleteUserData } from "@repo/supabase/queries/users/user";
 import type { UserAuthorizationRevokeEvent } from "@repo/schemas/eventsub/user";
-import { r2 } from "@/lib/r2";
-import { revokeAllUserSockets } from "@/lib/ws-server";
+import {
+  collectTicketAttachmentKeys,
+  deleteAuthUser,
+  purgeUserFiles,
+  revokeVerifiedRole,
+} from "@/modules/account/delete";
 
 // The user disconnected StreamWizard on Twitch. Same clean-up as the
-// delete-account action, minus the Twitch-side steps the user already did.
+// delete-account route, minus the Twitch-side steps the user already did.
 
-/**
- * delete_user_data can't reach R2, so the user's files go first: Discord
- * ticket screenshots (it only anonymises the messages) and media library
- * uploads (their rows cascade away with the account). Best-effort: a failure
- * here must not stop the deletion. The hourly asset reconciler removes media
- * left behind.
- */
-async function purgeR2Files(twitchUserId: string): Promise<void> {
-  let userId: string;
+/** Our user id for the Twitch user, or null when unknown or the read failed (reported). */
+async function findUserId(twitchUserId: string): Promise<string | null> {
   try {
     const { data: integration } = await getTwitchIntegrationByBroadcasterId(supabase, twitchUserId);
-    if (!integration) return;
-    userId = integration.user_id;
+    return integration?.user_id ?? null;
   } catch (error) {
-    reportError(error, "eventsub.revoke: r2 files", { twitchUserId });
-    return;
-  }
-  const storage = r2;
-  if (!storage) {
-    reportError(new Error("R2 not configured; user files kept"), "eventsub.revoke: r2 files", { twitchUserId });
-    return;
-  }
-
-  try {
-    const discordUserId = await getDiscordUserIdForUser(supabase, userId);
-    if (discordUserId) await deleteTicketAttachments(supabase, discordUserId, (key) => storage.deleteObject(key));
-  } catch (error) {
-    reportError(error, "eventsub.revoke: attachments", { twitchUserId });
-  }
-
-  try {
-    await storage.deletePrefix(`assets/${userId}/`);
-  } catch (error) {
-    reportError(error, "eventsub.revoke: media", { twitchUserId });
+    reportError(error, "eventsub.revoke: user lookup", { twitchUserId });
+    return null;
   }
 }
 
 export const handleUserAuthorizationRevoke = async (event: UserAuthorizationRevokeEvent) => {
-  await purgeR2Files(event.user_id);
+  const knownUserId = await findUserId(event.user_id);
+  let attachmentKeys: string[] = [];
+  if (knownUserId) {
+    await revokeVerifiedRole(knownUserId, "eventsub.revoke");
+    attachmentKeys = await collectTicketAttachmentKeys(knownUserId, "eventsub.revoke");
+  }
 
   const { data: userId, error } = await deleteUserData(supabase, event.user_id, "twitch_revoked");
 
@@ -57,10 +38,9 @@ export const handleUserAuthorizationRevoke = async (event: UserAuthorizationRevo
   // User not found — already deleted or never registered
   if (!userId) return;
 
-  // deleteUser removes the account and invalidates all active sessions
-  const { error: authError } = await supabase.auth.admin.deleteUser(userId);
+  // Not awaited, like the route; it reports its own failures. The hourly
+  // asset reconciler removes media left behind.
+  void purgeUserFiles(userId, attachmentKeys, "eventsub.revoke");
 
-  if (authError) throw authError;
-
-  await revokeAllUserSockets(userId);
+  await deleteAuthUser(userId);
 };

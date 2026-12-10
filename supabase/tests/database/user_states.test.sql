@@ -58,7 +58,7 @@ RESET ROLE;
 -- Visitors ---------------------------------------------------------------------
 SET LOCAL ROLE anon;
 SET LOCAL "request.jwt.claims" TO '{"role":"anon"}';
-SELECT is_empty('SELECT 1 FROM public.user_states', 'anon reads no state');
+SELECT throws_ok('SELECT 1 FROM public.user_states', '42501', NULL, 'anon reads no state');
 SELECT throws_ok($$INSERT INTO public.user_states (user_id, key, value) VALUES ('50900000-0000-4000-8000-0000000007a1', 'deaths', '0')$$,
   '42501', NULL, 'anon cannot write state');
 RESET ROLE;

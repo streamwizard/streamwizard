@@ -264,7 +264,7 @@ describe("POST /instances", () => {
     process.env.NODE_TOKEN_SIGNING_JWK = JSON.stringify({ ...(await exportJWK(privateKey)), kid });
     resetSigningKey();
     const { env } = await import("@/env");
-    (env as Record<string, unknown>).NODE_TOKEN_PUBLIC_JWKS = { keys: [{ kty: "OKP", crv: "Ed25519", x: pub.x!, kid, alg: "EdDSA" }] };
+    (env as Record<string, unknown>).NODE_TOKEN_PUBLIC_JWKS = { keys: [{ kty: "OKP", crv: "Ed25519", x: pub.x!, kid, alg: "EdDSA", svc: "web-streamwizard" }] };
   });
   const createToken = (userId: string) =>
     signNodeToken({ nodeId: "node-a", userId, scope: "instances:create", role: "user" });

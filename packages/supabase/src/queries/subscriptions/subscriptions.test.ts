@@ -50,7 +50,23 @@ describe("periodNotOverFilter", () => {
   });
 });
 
+const LIMITS = {
+  resolution: "1280x720",
+  fps: 30,
+  max_instances: 1,
+  memory_mb: 2048,
+  cpu_quota: 1,
+  shm_size: "1g",
+  vram_mb: 1024,
+  config_template: "720p30",
+};
+
 describe("launch entitlement lookups", () => {
+  test("getSubscriptionLimits: a plan whose limits lack the cloud_obs shape throws instead of launching", async () => {
+    const { client } = recordingClient({ data: { plans: { limits: { max_instances: 1 } } } });
+    await expect(getSubscriptionLimits(client, "sub-1", "cloud_obs")).rejects.toThrow("invalid cloud_obs shape");
+  });
+
   test("getUserActiveSubscriptionId: active or trialing only, period not over", async () => {
     const { client, calls } = recordingClient({ data: { id: "sub-1" } });
     expect(await getUserActiveSubscriptionId(client, "u1", "cloud_obs")).toBe("sub-1");
@@ -60,8 +76,8 @@ describe("launch entitlement lookups", () => {
   });
 
   test("getSubscriptionLimits: same predicate for the node-facing lookup", async () => {
-    const { client, calls } = recordingClient({ data: { plans: { limits: { max_instances: 1 } } } });
-    expect(await getSubscriptionLimits(client, "sub-1", "cloud_obs")).toEqual({ max_instances: 1 } as never);
+    const { client, calls } = recordingClient({ data: { plans: { limits: LIMITS } } });
+    expect(await getSubscriptionLimits(client, "sub-1", "cloud_obs")).toEqual(LIMITS);
     const { statuses, period, product } = filtersOf(calls);
     expect(statuses).toEqual(["active", "trialing"]);
     expect(statuses).not.toContain("past_due");

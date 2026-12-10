@@ -16,6 +16,7 @@ import {
   insertOverlayWidget,
   insertOverlayWidgetInstance,
   overlayWidgetColumns,
+  type OverlayWidgetSource,
   selectApprovedLibraryEntries,
   selectApprovedLibraryEntry,
   selectOverlayWidget,
@@ -189,6 +190,10 @@ export async function publishWidgetToLibrary(
   if (!parsed.success) return { error: zodErrorMessage(parsed.error, "Couldn't publish that widget") };
   const listing = parsed.data;
 
+  // RLS refuses someone else's widget too; this gives the clear answer.
+  const { data: owned } = await selectOverlayWidget(ctx.supabase, listing.widgetId, ctx.user.id);
+  if (!owned) return { error: "Widget not found" };
+
   const { error } = await insertLibraryEntry(ctx.supabase, {
     widget_id: listing.widgetId,
     user_id: ctx.user.id,
@@ -263,13 +268,13 @@ export async function installWidgetFromLibrary(rawEntryId: string) {
 
   const { data: entry, error: entryError } = await selectApprovedLibraryEntry(ctx.supabase, entryId);
 
-  if (entryError || !entry) {
+  if (entryError || !entry?.source) {
     // PGRST116 is .single() finding no row: an unknown or unapproved entry.
     if (entryError && entryError.code !== "PGRST116") reportError(entryError, ERROR_SCOPE);
     return { data: null, error: "Entry not found" };
   }
 
-  const source = entry.overlay_widgets;
+  const source = entry.source as unknown as OverlayWidgetSource;
 
   const { data: forked, error: forkError } = await insertOverlayWidget(
     ctx.supabase,

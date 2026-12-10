@@ -49,6 +49,12 @@ function bundle(
 // - bitrate_min_kbps: adaptive encoders (BELABOX/Moblin/IRLPro) ride down to
 //   500-1000 kbps in bad spots and stay watchable, so the floor is a
 //   last-resort signal rather than the primary one. NOALBS defaults to 450.
+//   The StreamWizard Live app holds a working stream at its floor, 500 kbps
+//   video + 128 audio ≈ 630 kbps, so no preset's floor sits above ~600.
+//
+// The RTT and trigger values are the 4 s buffer times a factor: for a session
+// that reports its own budget (latency_ms) the engine scales them by
+// latency_ms / 4000 (scaleThresholdsToLatency in ./auto-switcher).
 // - offline_timeout_seconds: OBS still has ~4 s of buffered good video when
 //   stats stop, so cutting to the offline scene sooner than that cuts away
 //   from a picture that is still fine.
@@ -65,7 +71,7 @@ function bundle(
 export const AUTO_SWITCHER_PRESET_THRESHOLDS: Record<AutoSwitcherSensitivityPreset, AutoSwitcherThresholds> = {
   relaxed: bundle(300, 2000, 2, 6, 15, 8, 10),
   balanced: bundle(500, 1500, 1, 4, 8, 6, 7),
-  fast: bundle(800, 1000, 0.5, 2, 5, 4, 5),
+  fast: bundle(600, 1000, 0.5, 2, 5, 4, 5),
 };
 
 export const PRESET_COPY: Record<AutoSwitcherSensitivityPreset, { title: string; blurb: string }> = {
