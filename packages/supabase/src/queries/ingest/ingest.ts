@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
-import { usersWithActiveSubscription } from "../subscriptions/subscriptions";
+import { userHasActiveSubscription } from "../subscriptions/subscriptions";
 import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
@@ -50,8 +50,8 @@ export async function getStreamKeyOwner(
 
   if (error) throw error;
   if (!data) return null;
-  // usersWithActiveSubscription throws on error; getUserActiveSubscriptionId would answer "no plan".
-  if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
+  // Not getUserActiveSubscriptionId: it reads a failed query as "no plan".
+  if (!(await userHasActiveSubscription(client, data.user_id, productId))) return null;
   return { user_id: data.user_id, key_id: data.id, label: data.label };
 }
 
