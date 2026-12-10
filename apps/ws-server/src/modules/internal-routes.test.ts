@@ -9,6 +9,8 @@ process.env.TOKEN_ENCRYPTION_KEY ??= "test-key";
 // itself is covered in middleware/service-auth.test.ts; here every caller is
 // let through, keeping the module's other exports (mocks are process-wide).
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+// A session the registry doesn't know is looked up in the DB: none exist here.
+mock.module("@repo/supabase/queries/ingest/ingest", () => ({ getIngestSessionRoute: async () => null }));
 const realAuth = await import("@/middleware/service-auth");
 mock.module("@/middleware/service-auth", () => ({
   ...realAuth,
@@ -21,6 +23,7 @@ const { revokeRoutes } = await import("./revoke/routes");
 const { ingestRoutes } = await import("./ingest/routes");
 const { ingestSessions } = await import("./ingest/sessions");
 const { rooms } = await import("./rooms/rooms");
+const { addIngestNodeSocket, removeIngestNodeSocket } = await import("./ingest/node-sockets");
 
 const ID = "5e550000-0000-4000-8000-000000000001";
 const NODE = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -97,5 +100,44 @@ describe("POST /internal/ingest-sessions", () => {
     expect((await register("[]")).status).toBe(400);
     const end = "/internal/ingest-sessions/not-a-uuid/end";
     expect((await ingestRoutes(post(end, {}), end)!).status).toBe(400);
+  });
+});
+
+describe("POST /internal/ingest-sessions/:id/reset-latency", () => {
+  const SESSION = "5e550000-0000-4000-8000-000000000002";
+  const reset = (id: string) => {
+    const path = `/internal/ingest-sessions/${id}/reset-latency`;
+    return ingestRoutes(post(path, {}), path)!;
+  };
+  const register = (sessionId: string) =>
+    ingestSessions.register({ sessionId, userId: ID, nodeId: NODE, streamKeyId: ID, label: null });
+
+  test("sends reset_latency to the session's node socket", async () => {
+    register(SESSION);
+    const got: string[] = [];
+    const ws = { data: { ingestNodeId: NODE }, send: (m: string) => got.push(m) } as never;
+    addIngestNodeSocket(ws);
+    try {
+      const res = await reset(SESSION);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+    } finally {
+      removeIngestNodeSocket(ws);
+    }
+    expect(got.map((m) => JSON.parse(m))).toEqual([{ kind: "reset_latency", session_id: SESSION }]);
+  });
+
+  test("a node without a socket here is a 503", async () => {
+    register(SESSION);
+    expect((await reset(SESSION)).status).toBe(503);
+  });
+
+  test("unknown or ended sessions are a 404, non-UUID ids a 400", async () => {
+    expect((await reset("5e550000-0000-4000-8000-0000000000ff")).status).toBe(404);
+    const ended = "5e550000-0000-4000-8000-000000000003";
+    register(ended);
+    ingestSessions.end(ended);
+    expect((await reset(ended)).status).toBe(404);
+    expect((await reset("not-a-uuid")).status).toBe(400);
   });
 });
