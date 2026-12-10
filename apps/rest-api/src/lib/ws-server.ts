@@ -3,6 +3,7 @@ import {
   broadcastToUser,
   endIngestSessionOnWs,
   registerIngestSession,
+  resetIngestLatencyOnWs,
   revokeUserSockets,
   type BroadcastConfig,
   type BroadcastResult,
@@ -58,4 +59,17 @@ export async function registerIngestSessionOnWs(session: IngestSessionRegistrati
 /** Marks an ingest session ended in ws-server's registry. Best effort, never throws. */
 export async function endIngestSessionOnWsServer(sessionId: string): Promise<void> {
   logFailure("ingest-session end", `session=${sessionId}`, await endIngestSessionOnWs(sessionId, wsConfig));
+}
+
+/**
+ * Asks ws-server to send reset_latency to the session's node. True when the
+ * node's socket got it. 404 (session ended) and 503 (node not connected to
+ * ws-server) are expected misses, not reported.
+ */
+export async function resetIngestLatencyOnWsServer(sessionId: string): Promise<boolean> {
+  const result = await resetIngestLatencyOnWs(sessionId, wsConfig);
+  if (!result.ok && !(result.reason === "status" && (result.status === 404 || result.status === 503))) {
+    logFailure("ingest-session reset-latency", `session=${sessionId}`, result);
+  }
+  return result.ok;
 }

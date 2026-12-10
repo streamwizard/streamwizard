@@ -8,6 +8,7 @@ import { openCloudObsSession } from "@/modules/live-sessions/cloud-obs-session";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 import { createLiveSessionSchema, LATENCY_MAX_MS_ERROR, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
 import { listLiveRegions } from "@/modules/live-sessions/regions";
+import { resetLiveLatency } from "@/modules/live-sessions/reset-latency";
 import { createLiveSession, endLiveSession, listLiveKeys, renewLiveSession } from "@/modules/live-sessions/sessions";
 
 // /api/live: the StreamWizard Live phone app, signed in with a Supabase
@@ -188,5 +189,27 @@ liveSessionRoutes.post("/sessions/:session_id/renew", supabaseAuth(), async (c) 
       return c.json(SESSION_NOT_FOUND, 404);
     case "failed":
       return c.json({ error: "Could not renew the session" }, 500);
+  }
+});
+
+// Dashboard "Reset delay" (SWIRL-426): resets the auto-grown delay of the
+// caller's own running streams. { reset: n } with the number of sessions
+// whose node got it.
+liveSessionRoutes.post("/ingest-sessions/reset-latency", supabaseAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const user = c.var.user;
+  if (!user) return c.json(UNAUTHORIZED, 401);
+  const result = await resetLiveLatency(user.id);
+  if (result.ok) return c.json({ reset: result.reset });
+  switch (result.reason) {
+    case "rate_limited":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many attempts. Try again later." }, 429);
+    case "no_session":
+      return c.json({ error: "No running stream", code: "no_session" }, 404);
+    case "unreachable":
+      return c.json({ error: "Could not reach the stream's server", code: "unreachable" }, 503);
+    case "failed":
+      return c.json({ error: "Could not reset the delay", code: "failed" }, 500);
   }
 });

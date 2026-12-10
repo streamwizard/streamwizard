@@ -238,6 +238,14 @@ export async function getIngestSessionOwnersForNode(
   return new Map((data ?? []).map((r) => [r.id, r.user_id]));
 }
 
+/** Ids of the user's open ingest sessions (ended_at null). */
+export const listOpenIngestSessionIdsForUser = withMetrics(
+  "ingest_sessions",
+  "select",
+  async (client: DBClient, userId: string) =>
+    client.from("ingest_sessions").select("id").eq("user_id", userId).is("ended_at", null),
+);
+
 export interface IngestSessionRoute {
   user_id: string;
   node_id: string | null;

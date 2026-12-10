@@ -129,3 +129,13 @@ export function endIngestSessionOnWs(sessionId: string, config: BroadcastConfig)
 export function revokeIngestNodeSockets(nodeId: string, config: BroadcastConfig): Promise<BroadcastResult> {
   return postScoped(`/internal/ingest-nodes/${encodeURIComponent(nodeId)}/revoke`, "revoke", {}, config);
 }
+
+/** Asks the node running an ingest session to reset its auto-grown playout delay. */
+export function resetIngestLatencyOnWs(sessionId: string, config: BroadcastConfig): Promise<BroadcastResult> {
+  return postScoped(
+    `/internal/ingest-sessions/${encodeURIComponent(sessionId)}/reset-latency`,
+    "ingest-sessions",
+    {},
+    config,
+  );
+}
