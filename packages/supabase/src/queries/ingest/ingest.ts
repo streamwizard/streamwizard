@@ -129,6 +129,30 @@ export const endOpenIngestSessionsForLiveSession = withMetrics(
       .select("id, user_id, node_id"),
 );
 
+/**
+ * Ends every open row of this node: it calls this once at start-up, so a
+ * crash or restart leaves no row open. Returns the rows it ended.
+ *
+ * Only rows started before this call: an attempt the node gave up on (timed
+ * out) can still run after the node starts serving, and must not end a
+ * session of the new run. Assumes one ingest process per node key: a second
+ * process with the same key would end the first one's live sessions.
+ */
+export const endOpenIngestSessionsForNode = withMetrics(
+  "ingest_sessions",
+  "update",
+  async (client: DBClient, nodeId: string) => {
+    const now = new Date().toISOString();
+    return client
+      .from("ingest_sessions")
+      .update({ ended_at: now })
+      .eq("node_id", nodeId)
+      .is("ended_at", null)
+      .lt("started_at", now)
+      .select("id, user_id, node_id");
+  },
+);
+
 /** OBS output keys an authorized ingest key pushes to (active ones only). */
 export const getOutputKeysForKey = withMetrics(
   "ingest_output_keys",

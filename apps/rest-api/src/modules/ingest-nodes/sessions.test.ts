@@ -42,6 +42,8 @@ let deletedNodes: Set<string>;
 let liveReadFails: boolean;
 /** Inserts the unique index refused. */
 let conflicts: number;
+/** While set, ending a node's open rows fails as a database error does. */
+let endOpenFails: boolean;
 let reports: { context: string; message: string; extra?: Record<string, unknown> }[];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
@@ -85,6 +87,12 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   },
   endOpenIngestSessionsForLiveSession: async (_c: unknown, liveSessionId: string, nodeId: string) => {
     const open = [...sessions.values()].filter((s) => s.live_session_id === liveSessionId && s.node_id === nodeId && !s.ended_at);
+    for (const s of open) s.ended_at = "now";
+    return { data: open.map((s) => ({ id: s.id, user_id: s.user_id, node_id: s.node_id })), error: null };
+  },
+  endOpenIngestSessionsForNode: async (_c: unknown, nodeId: string) => {
+    if (endOpenFails) return { data: null, error: { message: "connection refused" } };
+    const open = [...sessions.values()].filter((s) => s.node_id === nodeId && !s.ended_at);
     for (const s of open) s.ended_at = "now";
     return { data: open.map((s) => ({ id: s.id, user_id: s.user_id, node_id: s.node_id })), error: null };
   },
@@ -178,6 +186,7 @@ beforeEach(async () => {
   deletedNodes = new Set();
   liveReadFails = false;
   conflicts = 0;
+  endOpenFails = false;
   reports = [];
   resetKeyFailures();
   service.resetSigningKey();
@@ -515,6 +524,62 @@ describe("POST /sessions/:id/end", () => {
     expect((await post("/sessions/5e550000-0000-4000-8000-0000000000ff/end", { last_bitrate_kbps: null })).status).toBe(404);
     expect((await post("/sessions/not-a-uuid/end", { last_bitrate_kbps: null })).status).toBe(404);
     expect(sessions.get(session_id)!.ended_at).toBeNull();
+  });
+});
+
+describe("POST /me/sessions/end-open", () => {
+  it("ends only the calling node's open rows, announces each and returns the count", async () => {
+    const a1 = ((await (await open()).json()) as { session_id: string }).session_id;
+    const a2 = ((await (await open()).json()) as { session_id: string }).session_id;
+    const done = ((await (await open()).json()) as { session_id: string }).session_id;
+    const b = ((await (await open(NODE_B_KEY)).json()) as { session_id: string }).session_id;
+    await post(`/sessions/${done}/end`, { last_bitrate_kbps: 100 });
+    await settle();
+    unregistered = [];
+    broadcasts = [];
+
+    const res = await post("/me/sessions/end-open", {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ended: 2 });
+    await settle();
+    expect(sessions.get(a1)!.ended_at).not.toBeNull();
+    expect(sessions.get(a2)!.ended_at).not.toBeNull();
+    expect(sessions.get(a1)!.last_bitrate_kbps).toBeNull();
+    expect(sessions.get(done)!.last_bitrate_kbps).toBe(100);
+    expect(sessions.get(b)!.ended_at).toBeNull();
+    expect(unregistered.sort()).toEqual([a1, a2].sort());
+    expect(broadcasts).toHaveLength(2);
+    for (const id of [a1, a2]) {
+      expect(broadcasts).toContainEqual({
+        userId: USER,
+        type: "streamwizard.ingest_session_ended",
+        payload: { session_id: id, node_id: NODE_A },
+      });
+    }
+  });
+
+  it("no open rows answers { ended: 0 }, with or without a body", async () => {
+    const res = await app.request("/api/ingest-nodes/me/sessions/end-open", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${NODE_A_KEY}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ended: 0 });
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("a database error answers 500 and is reported", async () => {
+    endOpenFails = true;
+    const res = await post("/me/sessions/end-open", {});
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Could not end the open sessions" });
+    expect(reports.map((r) => r.context)).toEqual(["ingest-nodes.end-open-sessions"]);
+  });
+
+  it("needs a node API key", async () => {
+    await open();
+    expect((await post("/me/sessions/end-open", {}, null)).status).toBe(401);
+    expect([...sessions.values()].every((s) => s.ended_at === null)).toBe(true);
   });
 });
 

@@ -13,7 +13,7 @@ import {
   patchIngestNodeMeSchema,
 } from "@/modules/ingest-nodes/schemas";
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
-import { endSession, openSession } from "@/modules/ingest-nodes/sessions";
+import { endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
 import { issueWsToken } from "@/modules/ingest-nodes/ws-token";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 
@@ -63,6 +63,13 @@ ingestNodeRoutes.post("/me/ws-token", ingestNodeAuth(), async (c) => {
   if (result.ok) return c.json({ token: result.token, ws_server_url: result.ws_server_url });
   if (result.reason === "unavailable") return c.json({ error: "No ws-server in this environment" }, 404);
   return c.json({ error: "Node not found" }, 404);
+});
+
+// Ends the rows this node left open (crash or restart); called once at start-up.
+ingestNodeRoutes.post("/me/sessions/end-open", ingestNodeAuth(), async (c) => {
+  const result = await endOpenSessions(c.var.ingestNodeId);
+  if (!result.ok) return c.json({ error: "Could not end the open sessions" }, 500);
+  return c.json({ ended: result.ended });
 });
 
 // Sessions the calling node opens, ends and reports stats for. The node never
