@@ -41,6 +41,13 @@ export function clientBuild(userAgent: string | undefined, product: string): Ver
   return (token && parseVersion(token.slice(product.length + 1))) || [0, 0, 0];
 }
 
+/** The build `product` states in `userAgent` as "x.y.z", or null. */
+export function clientBuildString(userAgent: string | undefined, product: string): string | null {
+  const token = userAgent?.split(/\s+/).find((t) => t.startsWith(`${product}/`));
+  const v = token && parseVersion(token.slice(product.length + 1));
+  return v ? v.join(".") : null;
+}
+
 function below(a: Version, b: Version): boolean {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! < b[i]!;
   return false;

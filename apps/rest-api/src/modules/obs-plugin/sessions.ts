@@ -173,6 +173,11 @@ export interface PluginRequest {
   ip: string;
 }
 
+export interface CreatePluginRequest extends PluginRequest {
+  /** The plugin build "x.y.z" from its User-Agent, or null. */
+  clientBuild: string | null;
+}
+
 /**
  * Where a new plugin session dials (see the top of this file), or null when
  * the database fails (reported). `nodeId` null on the env fallback.
@@ -196,7 +201,7 @@ async function pickPluginTarget(userId: string): Promise<{ ingest: LiveIngestEnd
 }
 
 /** POST /api/obs-plugin/sessions */
-export async function createPluginSession({ authorization, ip }: PluginRequest): Promise<CreatePluginSessionResult> {
+export async function createPluginSession({ authorization, ip, clientBuild }: CreatePluginRequest): Promise<CreatePluginSessionResult> {
   const ipWait = creates.take([{ key: `ip:${ip}`, limit: CREATES_PER_IP }]);
   if (ipWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
 
@@ -232,6 +237,7 @@ export async function createPluginSession({ authorization, ip }: PluginRequest):
       created_ip: createdIp,
       lifetime_s: env.LIVE_PLUGIN_SESSION_LIFETIME_S,
       node_id: nodeId,
+      client_build: clientBuild,
     });
     if (error?.code === UNIQUE_VIOLATION) continue;
     if (error) {

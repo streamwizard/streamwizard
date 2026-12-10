@@ -61,6 +61,8 @@ export interface PluginSessionForNode {
    * since. The node uses it for this connection.
    */
   latency_ms: number;
+  /** The plugin build "x.y.z" the session was created with, or null. */
+  client_build: string | null;
 }
 
 export type LookupPluginSessionResult =
@@ -127,6 +129,7 @@ export async function lookupPluginSession(
       created_at: new Date(row.created_at).toISOString(),
       expires_at: new Date(row.expires_at).toISOString(),
       latency_ms: pluginSessionLatencyMs(),
+      client_build: row.client_build,
     },
   };
 }

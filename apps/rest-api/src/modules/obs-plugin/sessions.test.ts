@@ -58,6 +58,7 @@ type Session = {
   ended_at: string | null;
   revoked_at: string | null;
   node_id: string | null;
+  client_build: string | null;
 };
 type OutputKey = { id: string; label: string; user_id: string; output_key: string; is_active: boolean };
 
@@ -170,7 +171,7 @@ mock.module("@repo/supabase/queries/obs-plugin/plugin-sessions", () => ({
   // token, revoke the instance's open sessions, note the use, insert.
   createPluginSession: async (
     _c: unknown,
-    row: Pick<Session, "wire_id" | "instance_id" | "secret_ciphertext" | "secret_iv" | "secret_tag" | "protocol_version" | "created_ip" | "node_id"> & {
+    row: Pick<Session, "wire_id" | "instance_id" | "secret_ciphertext" | "secret_iv" | "secret_tag" | "protocol_version" | "created_ip" | "node_id" | "client_build"> & {
       token_hash: string;
       lifetime_s: number;
     },
@@ -791,6 +792,23 @@ describe("LIVE_PLUGIN_MIN_VERSION (SWIRL-149)", () => {
     expect((await renew(session_id)).status).toBe(200);
     expect((await createAs("streamwizard-obs-plugin/0.2.0")).status).toBe(201);
   });
+
+  it("stores the plugin build from the User-Agent as x.y.z; the node lookup returns it (SWIRL-327)", async () => {
+    const res = await createAs("streamwizard-obs-plugin/0.3.1-rc2 libcurl/8.5");
+    expect(res.status).toBe(201);
+    const { session_id } = (await res.json()) as Created;
+    expect(sessions.get(session_id)!.client_build).toBe("0.3.1");
+    const body = (await (await lookup(session_id)).json()) as { client_build: string | null };
+    expect(body.client_build).toBe("0.3.1");
+  });
+
+  it("no, other or garbage User-Agent stores null; the node lookup returns null", async () => {
+    for (const ua of ["", "curl/8.0", "streamwizard-obs-plugin/abc", "streamwizard-obs-plugin/1.2", "streamwizard-live-android/1.2.3"]) {
+      const { session_id } = (await (await createAs(ua)).json()) as Created;
+      expect(sessions.get(session_id)!.client_build).toBeNull();
+      expect(((await (await lookup(session_id)).json()) as { client_build: string | null }).client_build).toBeNull();
+    }
+  });
 });
 
 describe("POST /api/obs-plugin/sessions/:session_id/renew", () => {
@@ -918,6 +936,7 @@ describe("GET /api/ingest-nodes/plugin-sessions/:session_id", () => {
       protocol_version: 1,
       user_id: USER_A,
       instance_id: INSTANCE_A,
+      client_build: null,
       output_keys: ["out-a-1", "out-a-2"],
       feeds: [
         { id: FEED_A1, output_key: "out-a-1" },

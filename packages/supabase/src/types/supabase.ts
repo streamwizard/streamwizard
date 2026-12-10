@@ -4216,6 +4216,7 @@ export type Database = {
       }
       plugin_sessions: {
         Row: {
+          client_build: string | null
           created_at: string
           created_ip: unknown
           ended_at: string | null
@@ -4232,6 +4233,7 @@ export type Database = {
           wire_id: string
         }
         Insert: {
+          client_build?: string | null
           created_at?: string
           created_ip?: unknown
           ended_at?: string | null
@@ -4248,6 +4250,7 @@ export type Database = {
           wire_id: string
         }
         Update: {
+          client_build?: string | null
           created_at?: string
           created_ip?: unknown
           ended_at?: string | null
@@ -5156,6 +5159,7 @@ export type Database = {
       }
       create_plugin_session: {
         Args: {
+          p_client_build?: string
           p_created_ip?: unknown
           p_instance_id: string
           p_lifetime_s?: number
