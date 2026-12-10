@@ -3,6 +3,7 @@ import { supabase } from "@repo/supabase";
 import {
   endIngestSession,
   endOpenIngestSessionsForLiveSession,
+  endOpenIngestSessionsForNode,
   getOutputKeysForKey,
   getStreamKeyOwner,
   insertIngestSession,
@@ -190,6 +191,22 @@ export async function endSession(nodeId: string, id: string, bitrate: number | n
   if (ended.endedNow) announceSessionEnded(id, ended.user_id, nodeId);
   else void endIngestSessionOnWsServer(id);
   return true;
+}
+
+/**
+ * POST /api/ingest-nodes/me/sessions/end-open
+ * Ends every row this node left open (a crash or restart); the node calls it
+ * at start-up, before it accepts a stream. → the number of rows it ended.
+ */
+export async function endOpenSessions(nodeId: string): Promise<{ ok: true; ended: number } | { ok: false }> {
+  const ended = await endOpenIngestSessionsForNode(supabase, nodeId);
+  if (ended.error) {
+    reportError(ended.error, "ingest-nodes.end-open-sessions", { node_id: nodeId });
+    return { ok: false };
+  }
+  const rows = ended.data ?? [];
+  for (const r of rows) announceSessionEnded(r.id, r.user_id, r.node_id);
+  return { ok: true, ended: rows.length };
 }
 
 /**
