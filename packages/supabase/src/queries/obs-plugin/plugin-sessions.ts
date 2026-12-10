@@ -52,6 +52,8 @@ export interface PluginSessionInsert {
   lifetime_s: number;
   /** The ingest node the session is bound to; null on the env endpoints fallback. */
   node_id: string | null;
+  /** The plugin build "x.y.z" from its User-Agent; null when not stated. */
+  client_build: string | null;
 }
 
 const callCreatePluginSession = withMetrics("plugin_sessions", "insert", async (client: DBClient, row: PluginSessionInsert) =>
@@ -66,6 +68,7 @@ const callCreatePluginSession = withMetrics("plugin_sessions", "insert", async (
     p_created_ip: row.created_ip,
     p_lifetime_s: row.lifetime_s,
     p_node_id: row.node_id ?? undefined,
+    p_client_build: row.client_build ?? undefined,
   }),
 );
 
@@ -165,13 +168,14 @@ export type PluginSessionLookup = Pick<
   | "ended_at"
   | "revoked_at"
   | "node_id"
+  | "client_build"
 > & { instance_revoked: boolean };
 
 const selectPluginSessionByWireId = withMetrics("plugin_sessions", "select", async (client: DBClient, wireId: string) =>
   client
     .from("plugin_sessions")
     .select(
-      "wire_id, instance_id, user_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, node_id, obs_plugin_instances!inner(revoked_at)",
+      "wire_id, instance_id, user_id, secret_ciphertext, secret_iv, secret_tag, protocol_version, created_at, expires_at, ended_at, revoked_at, node_id, client_build, obs_plugin_instances!inner(revoked_at)",
     )
     .eq("wire_id", wireId)
     .maybeSingle(),

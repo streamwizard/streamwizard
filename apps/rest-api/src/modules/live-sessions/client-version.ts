@@ -35,10 +35,21 @@ export function parseVersion(text: string): Version | null {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
+/** The version after `product/` in `userAgent`, or null. */
+function readBuild(userAgent: string | undefined, product: string): Version | null {
+  const token = userAgent?.split(/\s+/).find((t) => t.startsWith(`${product}/`));
+  return token ? parseVersion(token.slice(product.length + 1)) : null;
+}
+
 /** The build `product` states in `userAgent`, or 0.0.0. */
 export function clientBuild(userAgent: string | undefined, product: string): Version {
-  const token = userAgent?.split(/\s+/).find((t) => t.startsWith(`${product}/`));
-  return (token && parseVersion(token.slice(product.length + 1))) || [0, 0, 0];
+  return readBuild(userAgent, product) ?? [0, 0, 0];
+}
+
+/** The build as "x.y.z", or null when missing, unreadable or a part is over 65535 (the ingest reads u16). */
+export function clientBuildString(userAgent: string | undefined, product: string): string | null {
+  const v = readBuild(userAgent, product);
+  return v && v.every((n) => n <= 65535) ? v.join(".") : null;
 }
 
 function below(a: Version, b: Version): boolean {

@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { env } from "@/env";
 import { clientIp } from "@/middleware/security/client-ip";
-import { OBS_PLUGIN_PRODUCT, PLUGIN_UPDATE_MESSAGE, refuseOldClient } from "@/modules/live-sessions/client-version";
+import { clientBuildString, OBS_PLUGIN_PRODUCT, PLUGIN_UPDATE_MESSAGE, refuseOldClient } from "@/modules/live-sessions/client-version";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 import { listPluginFeeds } from "@/modules/obs-plugin/feeds";
 import { createPluginSession, endPluginSession, renewPluginSession } from "@/modules/obs-plugin/sessions";
@@ -55,7 +55,11 @@ obsPluginRoutes.get("/feeds", async (c) => {
 obsPluginRoutes.post("/sessions", async (c) => {
   const tooOld = refuseOldClient(c, OBS_PLUGIN_PRODUCT, env.LIVE_PLUGIN_MIN_VERSION, PLUGIN_UPDATE_MESSAGE);
   if (tooOld) return tooOld;
-  const result = await createPluginSession({ authorization: c.req.header("Authorization"), ip: clientIp(c) });
+  const result = await createPluginSession({
+    authorization: c.req.header("Authorization"),
+    ip: clientIp(c),
+    clientBuild: clientBuildString(c.req.header("User-Agent"), OBS_PLUGIN_PRODUCT),
+  });
   if (result.ok) return c.json(result.session, 201);
   switch (result.reason) {
     case "rate_limited":
