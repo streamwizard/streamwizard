@@ -6,7 +6,7 @@ import { type IngestNodeSelfReport, updateIngestNodeSelfReport } from "@repo/sup
 // IP -- in the deferred-join case that's only true after /claim already
 // returned (the auth key needed to join comes back IN that response), so it
 // can't be included in the original claim body and needs its own round trip --
-// and by ingest-control whenever the node's Rust ingest version changes.
+// and by the Rust ingest at start-up with its build version (SWIRL-425).
 export async function updateIngestNodeMe(nodeId: string, fields: IngestNodeSelfReport) {
   const { data, error } = await updateIngestNodeSelfReport(supabase, nodeId, fields);
   if (error) {

@@ -21,8 +21,8 @@ export type ClaimIngestNodeInput = z.infer<typeof claimIngestNodeSchema>;
 
 /**
  * PATCH /me: the node reports its Tailscale IP once it has joined (`tailscale
- * ip -4`, install.sh) and the Rust ingest's build version whenever it changes
- * (ingest-control, SWIRL-150). At least one of the two.
+ * ip -4`, install.sh) and the Rust ingest's build version
+ * (the Rust ingest at start-up, SWIRL-425). At least one of the two.
  */
 export const patchIngestNodeMeSchema = z
   .object({
