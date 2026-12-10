@@ -19,7 +19,10 @@ import type { IngestNode } from "@/lib/nodes/ingest-nodes";
 
 /** The registry columns the fleet list shows. Read once with the page; they
  *  only change when someone edits the node. */
-export type IngestNodeFacts = Pick<IngestNodeRow, "id" | "name" | "status" | "maintenance" | "tailscale_ip" | "public_hostname" | "public_ip">;
+export type IngestNodeFacts = Pick<
+  IngestNodeRow,
+  "id" | "name" | "status" | "maintenance" | "tailscale_ip" | "public_hostname" | "public_ip" | "ingest_version"
+>;
 
 /** One ingest box. `fleet` is null when the polled fleet did not include it,
  *  so the row shows from the registry alone, with blanks for the rest. */
@@ -146,6 +149,17 @@ export function IngestNodeTable({ rows }: { rows: IngestNodeListRow[] }) {
       className: "hidden font-mono text-xs text-muted-foreground @6xl:table-cell",
       headClassName: "hidden @6xl:table-cell",
       cell: (row) => row.facts?.public_hostname ?? row.facts?.public_ip ?? "—",
+    },
+    {
+      // The Rust ingest's image tag as the node reports it; blank on a node
+      // that never ran it, the last Rust version on one switched back to
+      // ingest-media. Two values in one fleet = version drift.
+      key: "version",
+      header: "Ingest version",
+      mobile: "hidden",
+      className: "hidden font-mono text-xs text-muted-foreground @5xl:table-cell",
+      headClassName: "hidden @5xl:table-cell",
+      cell: (row) => row.facts?.ingest_version ?? "—",
     },
     {
       key: "last",

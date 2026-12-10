@@ -74,6 +74,7 @@ export async function IngestFleetTab() {
     tailscale_ip: n.tailscale_ip,
     public_hostname: n.public_hostname,
     public_ip: n.public_ip,
+    ingest_version: n.ingest_version,
   }));
 
   return (

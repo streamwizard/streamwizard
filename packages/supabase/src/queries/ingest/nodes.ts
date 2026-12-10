@@ -20,7 +20,7 @@ export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn>;
  * instead of "*", so a new secret column stays out until it's added here.
  */
 export const INGEST_NODE_COLUMNS =
-  "id, name, status, maintenance, hostname, public_hostname, public_ip, lan_ip, tailscale_ip, cpu_cores, ram_total_mb, storage_total_mb, max_concurrent_sessions, region_id, live_port, plugin_host, plugin_port, claim_token_expires_at, created_at, updated_at" as const;
+  "id, name, status, maintenance, hostname, public_hostname, public_ip, lan_ip, tailscale_ip, cpu_cores, ram_total_mb, storage_total_mb, max_concurrent_sessions, region_id, live_port, plugin_host, plugin_port, ingest_version, claim_token_expires_at, created_at, updated_at" as const;
 
 /** What the fleet overview needs: identity, status and the tailnet address it probes. */
 export const INGEST_NODE_REGISTRY_COLUMNS = "id, name, status, maintenance, created_at, tailscale_ip" as const;
@@ -229,18 +229,24 @@ export async function lookupIngestNodeByApiKeyHash(
   return data?.node_id ?? null;
 }
 
-/** Self-reported by the node itself once it actually has a Tailscale IP --
- *  at /claim time (deferred-join case) the node hasn't joined the tailnet
- *  yet, since the auth key it needs to join comes back IN the claim
- *  response, so tailscale_ip is unknown until after that response lands. */
-export async function updateIngestNodeTailscaleIp(
+/** What a linked node reports about itself after the claim (PATCH /me). */
+export interface IngestNodeSelfReport {
+  /** Once it actually has one: at /claim time (deferred-join case) the node
+   *  hasn't joined the tailnet yet, since the auth key it needs to join comes
+   *  back IN the claim response. */
+  tailscale_ip?: string;
+  /** The Rust ingest's build version (its image tag), whenever it changes. */
+  ingest_version?: string;
+}
+
+export async function updateIngestNodeSelfReport(
   client: DBClient,
   id: string,
-  tailscaleIp: string,
+  fields: IngestNodeSelfReport,
 ): Promise<{ data: IngestNode | null; error: string | null }> {
   const { data, error } = await client
     .from("ingest_nodes")
-    .update({ tailscale_ip: tailscaleIp })
+    .update(fields)
     .eq("id", id)
     .select(INGEST_NODE_COLUMNS)
     .single();

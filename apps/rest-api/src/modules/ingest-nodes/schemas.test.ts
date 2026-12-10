@@ -4,7 +4,15 @@ import { parseUuid } from "@/lib/node-schemas";
 
 describe("ingest node bodies", () => {
   // What ingest-server's install.sh sends.
-  const claim = { token: "t", cpu_cores: 4, ram_total_mb: 8000, storage_total_mb: 100000, public_ip: "203.0.113.4", lan_ip: "10.0.0.5", tailscale_ip: null };
+  const claim = {
+    token: "t",
+    cpu_cores: 4,
+    ram_total_mb: 8000,
+    storage_total_mb: 100000,
+    public_ip: "203.0.113.4",
+    lan_ip: "10.0.0.5",
+    tailscale_ip: null,
+  };
 
   test("claim passes with IPv4, IPv6 or null addresses; unknown keys are stripped", () => {
     expect(claimIngestNodeSchema.parse({ ...claim, node_id: "x" })).toEqual(claim);
@@ -13,7 +21,10 @@ describe("ingest node bodies", () => {
   });
 
   test("a junk address becomes null instead of failing the claim", () => {
-    expect(claimIngestNodeSchema.parse({ ...claim, public_ip: "<html>", lan_ip: 7 })).toMatchObject({ public_ip: null, lan_ip: null });
+    expect(claimIngestNodeSchema.parse({ ...claim, public_ip: "<html>", lan_ip: 7 })).toMatchObject({
+      public_ip: null,
+      lan_ip: null,
+    });
   });
 
   test("claim refuses a missing token and non-integer counts", () => {
@@ -22,10 +33,20 @@ describe("ingest node bodies", () => {
     expect(claimIngestNodeSchema.safeParse({ ...claim, ram_total_mb: -1 }).success).toBe(false);
   });
 
-  test("PATCH /me needs an IPv4 address", () => {
+  test("PATCH /me needs an IPv4 address or an ingest version", () => {
     expect(patchIngestNodeMeSchema.safeParse({ tailscale_ip: "100.64.0.9" }).success).toBe(true);
     expect(patchIngestNodeMeSchema.safeParse({ tailscale_ip: "" }).success).toBe(false);
     expect(patchIngestNodeMeSchema.safeParse({}).success).toBe(false);
+    for (const v of ["sha-abc1234", "v1.2.0", "0.1.0-dev"]) {
+      expect(patchIngestNodeMeSchema.safeParse({ ingest_version: v }).success).toBe(true);
+    }
+    for (const v of ["", "-x", "a b", "<script>", "x".repeat(65), 5]) {
+      expect(patchIngestNodeMeSchema.safeParse({ ingest_version: v }).success).toBe(false);
+    }
+    // Unlisted keys are stripped: a node can never write another column.
+    expect(patchIngestNodeMeSchema.parse({ ingest_version: "sha-abc1234", status: "pending" })).toEqual({
+      ingest_version: "sha-abc1234",
+    });
   });
 });
 

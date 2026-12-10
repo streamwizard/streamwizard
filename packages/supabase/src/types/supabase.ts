@@ -2682,6 +2682,7 @@ export type Database = {
           created_at: string
           hostname: string | null
           id: string
+          ingest_version: string | null
           lan_ip: string | null
           live_port: number | null
           maintenance: boolean
@@ -2708,6 +2709,7 @@ export type Database = {
           created_at?: string
           hostname?: string | null
           id?: string
+          ingest_version?: string | null
           lan_ip?: string | null
           live_port?: number | null
           maintenance?: boolean
@@ -2734,6 +2736,7 @@ export type Database = {
           created_at?: string
           hostname?: string | null
           id?: string
+          ingest_version?: string | null
           lan_ip?: string | null
           live_port?: number | null
           maintenance?: boolean
