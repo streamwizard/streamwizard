@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime } from "bun:test";
 import { createHash, randomBytes } from "crypto";
 import { Hono } from "hono";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair } from "jose";
@@ -42,15 +42,15 @@ let deletedNodes: Set<string>;
 let liveReadFails: boolean;
 /** Inserts the unique index refused. */
 let conflicts: number;
-let reports: string[];
+let reports: { context: string; message: string; extra?: Record<string, unknown> }[];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 // Spread the real exports: bun shares module mocks across test files.
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({
   ...realSentry,
-  reportError: (_error: unknown, context: string) => {
-    reports.push(context);
+  reportError: (error: unknown, context: string, extra?: Record<string, unknown>) => {
+    reports.push({ context, message: error instanceof Error ? error.message : String(error), extra });
   },
 }));
 mock.module("@/env", () => ({
@@ -66,8 +66,10 @@ mock.module("@repo/supabase/queries/ingest/nodes", () => ({
 const realIngest = await import("@repo/supabase/queries/ingest/ingest");
 mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   ...realIngest,
-  getStreamKeyOwner: async (_c: unknown, key: string) =>
-    key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1" } : null,
+  getStreamKeyOwner: async (_c: unknown, key: string) => {
+    if (key === "db-down") throw new Error("connection refused");
+    return key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1" } : null;
+  },
   touchStreamKey: async () => {},
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null }),
   insertIngestSession: async (_c: unknown, row: Omit<SessionRow, "id" | "ended_at" | "last_bitrate_kbps">) => {
@@ -219,27 +221,152 @@ describe("POST /sessions", () => {
     expect((await open()).status).toBe(201);
   });
 
-  it("a node that keeps guessing keys is blocked, other nodes are not", async () => {
-    for (let i = 0; i < 30; i++) await post("/sessions", { protocol: "srt", stream_key: `guess-${i}` });
-    expect((await open()).status).toBe(429);
-    expect((await open(NODE_B_KEY)).status).toBe(201);
-  });
-
-  it("parallel guesses can't slip past the limit", async () => {
-    const results = await Promise.all(
-      Array.from({ length: 40 }, (_, i) => post("/sessions", { protocol: "srt", stream_key: `guess-${i}` })),
-    );
-    expect(results.filter((r) => r.status === 403)).toHaveLength(30);
-    expect(results.filter((r) => r.status === 429)).toHaveLength(10);
-  });
-
-  it("valid keys don't use up the limit", async () => {
-    for (let i = 0; i < 40; i++) expect((await open()).status).toBe(201);
+  it("a database error answers 500 and opens nothing", async () => {
+    expect((await post("/sessions", { protocol: "srt", stream_key: "db-down" })).status).toBe(500);
+    expect(sessions.size).toBe(0);
   });
 
   it("needs a node API key and a valid body", async () => {
     expect((await post("/sessions", { protocol: "srt", stream_key: "good-key" }, null)).status).toBe(401);
     expect((await post("/sessions", { protocol: "webrtc", stream_key: "good-key" })).status).toBe(400);
+  });
+});
+
+// SWIRL-324 (found in SWIRL-181): the miss limit must never refuse a valid
+// key. These are the SWIRL-181 repro cases, flipped to the fixed behaviour.
+describe("POST /sessions: stream key miss limit", () => {
+  const MIN = 60_000;
+  const T0 = new Date("2026-12-02T00:00:00Z").getTime();
+  const at = (ms: number) => setSystemTime(new Date(ms));
+  const junk = (i: number | string, key = NODE_A_KEY) =>
+    post("/sessions", { protocol: "srt", stream_key: `junk-${i}` }, key);
+  /** 30 misses fill the window, the 31st is refused. */
+  const lockOut = async (tag: string | number = "") => {
+    for (let i = 0; i < 30; i++) expect((await junk(`${tag}-${i}`)).status).toBe(403);
+    expect((await junk(`${tag}-over`)).status).toBe(429);
+  };
+
+  beforeEach(() => at(T0));
+  afterEach(() => setSystemTime());
+
+  it("after 30 misses a miss gets 429, a valid key still 201, other nodes are not affected", async () => {
+    await lockOut();
+    const refused = await junk("body");
+    expect(refused.status).toBe(429);
+    // ingest-control maps only this code to a refused key; any other 429 stays an error.
+    expect(await refused.json()).toEqual({ error: "Too many invalid stream keys", code: "key_miss_limit" });
+    expect((await open()).status).toBe(201);
+    expect((await junk("more")).status).toBe(429);
+    expect((await junk("b", NODE_B_KEY)).status).toBe(403);
+  });
+
+  it("valid keys are never counted: 40 opens then 30 misses still fit the limit", async () => {
+    for (let i = 0; i < 40; i++) expect((await open()).status).toBe(201);
+    await lockOut();
+  });
+
+  it("over the limit a miss is not counted and does not extend the window", async () => {
+    await lockOut();
+    at(T0 + 10 * MIN - 1);
+    expect((await junk("late")).status).toBe(429);
+    at(T0 + 10 * MIN); // 10 min after the FIRST miss, refusals included
+    expect((await junk("next-window")).status).toBe(403);
+  });
+
+  it("spread-out typos on a busy node (one an hour for 2 days, a valid key every 5 min) refuse nothing", async () => {
+    let typos = 0;
+    for (let t = 0; t <= 48 * 60 * MIN; t += 5 * MIN) {
+      at(T0 + t);
+      if (t % (60 * MIN) === 0) expect((await junk(typos++)).status).toBe(403);
+      else expect((await open()).status).toBe(201);
+    }
+    expect(typos).toBe(49);
+    expect(reports).toHaveLength(0);
+  });
+
+  for (const retrySec of [2, 10, 60, 599, 601]) {
+    it(`a valid key retrying every ${retrySec}s for 24 h is served, the node kept over its limit`, async () => {
+      let windowEnd = 0;
+      let served = 0;
+      for (let t = retrySec * 1000; t <= 24 * 60 * MIN; t += retrySec * 1000) {
+        at(T0 + t);
+        // An attacker refills the miss window as soon as the last one ends.
+        if (t >= windowEnd) {
+          windowEnd = t + 10 * MIN;
+          await lockOut(t);
+        }
+        const status = (await open()).status;
+        if (status !== 201) throw new Error(`refused (${status}) at t=${t / 1000}s`);
+        served++;
+      }
+      expect(served).toBe(Math.floor((24 * 3600) / retrySec));
+    });
+  }
+
+  it("attacker upkeep: one junk key every 9 min 59 s no longer keeps the node locked", async () => {
+    await lockOut();
+    at(T0 + 10 * MIN - 1000);
+    expect((await junk("upkeep-1")).status).toBe(429); // same window: refused, not counted
+    for (let n = 2; n <= 6 * 24; n++) {
+      at(T0 + n * (10 * MIN - 1000));
+      expect((await junk(`upkeep-${n}`)).status).toBe(403); // each one starts or fills a new window
+    }
+    expect((await open()).status).toBe(201);
+  });
+
+  it("one streamer whose plan lapsed, retrying every 2 s, refuses only himself", async () => {
+    const lapsed = () => post("/sessions", { protocol: "srt", stream_key: "lapsed-plan-key" });
+    const statuses: number[] = [];
+    for (let t = 0; t < 10 * MIN; t += 2000) {
+      at(T0 + t);
+      statuses.push((await lapsed()).status);
+      expect((await open()).status).toBe(201);
+    }
+    expect(statuses.slice(0, 30).every((s) => s === 403)).toBe(true);
+    expect(statuses.slice(30).every((s) => s === 429)).toBe(true);
+    at(T0 + 10 * MIN);
+    expect((await lapsed()).status).toBe(403); // a new window
+  });
+
+  it("parallel misses can't slip past the limit, parallel valid keys are all served", async () => {
+    const results = await Promise.all([
+      ...Array.from({ length: 40 }, (_, i) => junk(i)),
+      ...Array.from({ length: 10 }, () => open()),
+    ]);
+    const count = (status: number) => results.filter((r) => r.status === status).length;
+    expect([count(201), count(403), count(429)]).toEqual([10, 30, 10]);
+  });
+
+  it("a database error answers 500, is reported and is not counted", async () => {
+    for (let i = 0; i < 40; i++) {
+      expect((await post("/sessions", { protocol: "srt", stream_key: "db-down" })).status).toBe(500);
+    }
+    expect(reports).toHaveLength(40);
+    expect(reports[0]).toEqual({
+      context: "ingest-nodes.open-session",
+      message: "connection refused",
+      extra: { node_id: NODE_A },
+    });
+    await lockOut();
+    // ... and is not a miss over the limit either: still 500, not 429.
+    expect((await post("/sessions", { protocol: "srt", stream_key: "db-down" })).status).toBe(500);
+  });
+
+  it("reports once per node and window, with the node id only", async () => {
+    await lockOut(1);
+    for (let i = 0; i < 5; i++) await junk(`again-${i}`);
+    expect(reports).toEqual([
+      {
+        context: "ingest-sessions.key-miss-limit",
+        message: "ingest node over its stream key miss limit",
+        extra: { node_id: NODE_A },
+      },
+    ]);
+    for (let i = 0; i < 31; i++) await junk(`b-${i}`, NODE_B_KEY);
+    expect(reports.map((r) => r.extra)).toEqual([{ node_id: NODE_A }, { node_id: NODE_B }]);
+    at(T0 + 10 * MIN);
+    await lockOut(2);
+    expect(reports.map((r) => r.extra)).toEqual([{ node_id: NODE_A }, { node_id: NODE_B }, { node_id: NODE_A }]);
   });
 });
 
@@ -303,12 +430,12 @@ describe("POST /sessions for a StreamWizard Live session", () => {
     liveReadFails = true;
     for (let i = 0; i < 40; i++) expect((await openLive()).status).toBe(500);
     expect(reports).toHaveLength(40);
-    expect(new Set(reports)).toEqual(new Set(["ingest-nodes.open-session"]));
+    expect(new Set(reports.map((r) => r.context))).toEqual(new Set(["ingest-nodes.open-session"]));
     liveReadFails = false;
     expect((await openLive()).status).toBe(201);
-    // And it left no attempt behind: 30 unknown ids still fit under the limit.
-    for (let i = 0; i < 29; i++) expect((await openLive(NODE_A_KEY, `00000000000002${String(i).padStart(2, "0")}`)).status).toBe(403);
-    expect((await openLive()).status).toBe(201);
+    // And it left no miss behind: 30 unknown ids still fit under the limit.
+    for (let i = 0; i < 30; i++) expect((await openLive(NODE_A_KEY, `00000000000002${String(i).padStart(2, "0")}`)).status).toBe(403);
+    expect((await openLive(NODE_A_KEY, "00000000000003ff")).status).toBe(429);
   });
 
   it("an unknown, ended, revoked or expired live session gets 403 and opens nothing", async () => {
@@ -333,10 +460,12 @@ describe("POST /sessions for a StreamWizard Live session", () => {
     expect((await openLive()).status).toBe(201);
   });
 
-  it("unknown live sessions count against the node like bad keys", async () => {
+  it("unknown live sessions count against the node like bad keys, a valid one is still served", async () => {
     for (let i = 0; i < 30; i++) await openLive(NODE_A_KEY, `00000000000001${String(i).padStart(2, "0")}`);
-    expect((await openLive()).status).toBe(429);
-    expect((await openLive(NODE_B_KEY)).status).toBe(201);
+    expect((await openLive(NODE_A_KEY, "00000000000001ff")).status).toBe(429);
+    expect((await post("/sessions", { protocol: "srt", stream_key: "junk" })).status).toBe(429);
+    expect((await openLive()).status).toBe(201);
+    expect((await openLive(NODE_B_KEY, "00000000000001fe")).status).toBe(403);
   });
 
   it("each protocol takes only its own credential", async () => {
