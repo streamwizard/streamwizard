@@ -113,6 +113,8 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         measurement: "host_system",
         tag: "node_id",
         silentAfterMs: NODE_SILENT_AFTER_MS,
+        // Dev too: the local full stack's ws-server writes host_system (SWIRL-424).
+        envs: ["prod", "staging", "dev"],
         expected: (ctx) =>
           ctx.registry.ingestNodes
             .filter((n) => n.status === "linked" && !n.maintenance)

@@ -12,7 +12,7 @@ import {
 import { alertConfig } from "./config";
 import { homeEnv } from "./home-env";
 import { queryLatestObsNodeFields, queryLatestHostSystemFields } from "@repo/metrics";
-import { buildRules } from "./rules";
+import { rulesForEnv } from "./rules";
 import { appEntityLabel } from "./rules/apps";
 import { proxmoxGuestName } from "./rules/proxmox";
 import { runProbes } from "./probes";
@@ -386,7 +386,7 @@ async function evaluateEnv(
   const started = performance.now();
   // Disabled rules skip evaluation but stay in the state machine (zero
   // breaches), so a firing alert resolves cleanly when its rule is turned off.
-  const rules = buildRules(overrides).filter((r) => !r.envs || r.envs.includes(alertEnv));
+  const rules = rulesForEnv(alertEnv, overrides);
   const activeRules = rules.filter((r) => r.enabled !== false);
 
   const probeResults = await runProbes(alertEnv, registry);

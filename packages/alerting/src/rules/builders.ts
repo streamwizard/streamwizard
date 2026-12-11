@@ -99,11 +99,13 @@ export function absenceRule(
      * state key (node uuid); label is what humans see in alert messages. */
     expected: (ctx: EnvContext) => { entityId: string; label?: string }[];
     silentAfterMs: number;
+    /** Default: prod and staging (absence detection is off in dev). */
+    envs?: Env[];
   },
   overrides: RuleOverrides,
 ): AlertRule {
   const o = overrides[opts.id] ?? {};
-  const defaultEnvs: Env[] = ["prod", "staging"]; // absence detection is disabled for dev
+  const defaultEnvs: Env[] = opts.envs ?? ["prod", "staging"];
   // The tunable knob is exposed in minutes (crit column), stored default is ms.
   const silentAfterMs = o.crit != null ? o.crit * 60_000 : opts.silentAfterMs;
   return {
