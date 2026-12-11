@@ -40,8 +40,9 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
 // renews it before it runs out; a renewal moves expires_at in place and the
 // ingest node picks that up at its next lookup.
 //
-// The token is looked up by its SHA-256 on every call, with no cache of
-// valid tokens: a revoked instance is refused at its next call. A token that
+// The token is looked up by its SHA-256 on every call, also when it is in
+// the cache of known tokens (below): a revoked instance is refused at its
+// next call. A token that
 // is unknown, malformed or revoked gets one answer ("invalid_token", 401):
 // the plugin then deletes it and stops asking.
 //
@@ -51,22 +52,26 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
 /**
  * Limits, per rest-api replica (in-memory, like the phone's).
  *
- * Creates: 120 a minute per IP (a cloud node's OBS instances share one IP)
- * and 6 a minute per instance. Renewals: 10 a minute per instance. Renew and
- * end together: 120 a minute per IP, apart from the creates' count, so a
- * node that stops and starts its instances in one minute doesn't use up its
- * creates with its ends. A real plugin opens a session per OBS start and
- * renews about once a day, so these only bite on a loop.
+ * Per instance: 6 creates, 10 renewals and 10 ends a minute (feeds.ts: 30
+ * lists). Per IP: 120 creates, and 120 renews and ends together, apart from
+ * the creates' count. A real plugin opens a session per OBS start and renews
+ * about once a day, so these only bite on a loop.
  *
- * The per-IP limits are counted before the token is read: these routes are
- * not behind the 401 IP lockout, and without them a caller with made-up
- * tokens could make the database read on every request.
+ * The per-IP limits count misses only (SWIRL-455): a cloud node's OBS
+ * instances share one IP, so one tenant looping on made-up tokens must not
+ * lock out the others. A token in `knownTokenHashes` skips the IP limit and
+ * takes its instance's limit before the database read; any other well-formed
+ * token takes the IP limit before the read (these routes are not behind the
+ * 401 IP lockout, so this bounds the reads made-up tokens cause), and gets
+ * the attempt back when it turns out valid. Malformed and dead-cached tokens
+ * cost no read and no IP attempt.
  */
 const WINDOW_MS = 60 * 1000;
 const CREATES_PER_IP = 120;
 const CREATES_PER_INSTANCE = 6;
 const RENEWALS_PER_INSTANCE = 10;
 const RENEWS_AND_ENDS_PER_IP = 120;
+const ENDS_PER_INSTANCE = 10;
 
 const creates = new AttemptLimiter({ windowMs: WINDOW_MS });
 const renewals = new AttemptLimiter({ windowMs: WINDOW_MS });
@@ -81,6 +86,15 @@ const renewsAndEnds = new AttemptLimiter({ windowMs: WINDOW_MS });
  */
 const DEAD_TOKEN_TTL_MS = 5 * 1000;
 const deadTokenHashes = new TtlCache<true>({ ttlMs: DEAD_TOKEN_TTL_MS, maxEntries: 10_000 });
+
+/**
+ * Token hashes last found valid, to their instance id, for an hour after the
+ * last success. Only decides which limit a call takes: the token is still
+ * read on every call, so revoking takes effect at once.
+ */
+// shortcut: after a rest-api restart the positive cache is empty, so a never-seen valid token from an IP whose miss bucket is full gets 429 until the misses stop; upgrade if that shows up in practice.
+const KNOWN_TOKEN_TTL_MS = 60 * 60 * 1000;
+const knownTokenHashes = new TtlCache<string>({ ttlMs: KNOWN_TOKEN_TTL_MS, maxEntries: 10_000 });
 
 /**
  * More than 10 new sessions in an hour for one instance is reported, once
@@ -99,6 +113,7 @@ export function resetPluginSessionLimits(): void {
   renewals.clear();
   renewsAndEnds.clear();
   deadTokenHashes.clear();
+  knownTokenHashes.clear();
   hourlyCreates.clear();
   reportedHours.clear();
 }
@@ -134,6 +149,56 @@ export async function authenticatePlugin(authorization: string | undefined): Pro
     return null;
   }
   return { id: row.id, userId: row.user_id, name: row.name, tokenHash };
+}
+
+export interface PluginBudget {
+  limiter: AttemptLimiter;
+  limit: number;
+}
+
+export type AuthorizePluginResult =
+  | { ok: true; instance: PluginInstance }
+  | { ok: false; reason: "invalid_token" }
+  | { ok: false; reason: "rate_limited"; retryAfterSeconds: number };
+
+/**
+ * authenticatePlugin with the route's limits, per the limits note above:
+ * known tokens pay `perInstance` before the read, other tokens pay `perIp`
+ * before it and `perInstance` after it, with the IP attempt refunded.
+ */
+export async function authorizePlugin(
+  { authorization, ip }: PluginRequest,
+  perIp: PluginBudget,
+  perInstance: PluginBudget,
+): Promise<AuthorizePluginResult> {
+  const token = readPluginToken(authorization);
+  if (token === null) return { ok: false, reason: "invalid_token" };
+  const tokenHash = hashPluginToken(token);
+  if (deadTokenHashes.get(tokenHash)) return { ok: false, reason: "invalid_token" };
+
+  const takeInstance = (id: string) => perInstance.limiter.take([{ key: `instance:${id}`, limit: perInstance.limit }]);
+  const knownId = knownTokenHashes.get(tokenHash);
+  const ipKey = `ip:${ip}`;
+  if (knownId) {
+    const wait = takeInstance(knownId);
+    if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
+  } else {
+    const wait = perIp.limiter.take([{ key: ipKey, limit: perIp.limit }]);
+    if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
+  }
+
+  const instance = await authenticatePlugin(authorization);
+  if (!instance) {
+    knownTokenHashes.delete(tokenHash);
+    return { ok: false, reason: "invalid_token" };
+  }
+  knownTokenHashes.set(tokenHash, instance.id);
+  if (!knownId) {
+    perIp.limiter.refund([ipKey]);
+    const wait = takeInstance(instance.id);
+    if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
+  }
+  return { ok: true, instance };
 }
 
 function noteNewSession(instanceId: string): void {
@@ -202,14 +267,13 @@ async function pickPluginTarget(userId: string): Promise<{ ingest: LiveIngestEnd
 
 /** POST /api/obs-plugin/sessions */
 export async function createPluginSession({ authorization, ip, clientBuild }: CreatePluginRequest): Promise<CreatePluginSessionResult> {
-  const ipWait = creates.take([{ key: `ip:${ip}`, limit: CREATES_PER_IP }]);
-  if (ipWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
-
-  const instance = await authenticatePlugin(authorization);
-  if (!instance) return { ok: false, reason: "invalid_token" };
-
-  const instanceWait = creates.take([{ key: `instance:${instance.id}`, limit: CREATES_PER_INSTANCE }]);
-  if (instanceWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: instanceWait };
+  const auth = await authorizePlugin(
+    { authorization, ip },
+    { limiter: creates, limit: CREATES_PER_IP },
+    { limiter: creates, limit: CREATES_PER_INSTANCE },
+  );
+  if (!auth.ok) return auth;
+  const { instance } = auth;
 
   if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "no_access" };
 
@@ -292,14 +356,13 @@ export async function renewPluginSession({
   ip,
   wireId,
 }: PluginRequest & { wireId: string | null }): Promise<RenewPluginSessionResult> {
-  const ipWait = renewsAndEnds.take([{ key: `ip:${ip}`, limit: RENEWS_AND_ENDS_PER_IP }]);
-  if (ipWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
-
-  const instance = await authenticatePlugin(authorization);
-  if (!instance) return { ok: false, reason: "invalid_token" };
-
-  const wait = renewals.take([{ key: `instance:${instance.id}`, limit: RENEWALS_PER_INSTANCE }]);
-  if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
+  const auth = await authorizePlugin(
+    { authorization, ip },
+    { limiter: renewsAndEnds, limit: RENEWS_AND_ENDS_PER_IP },
+    { limiter: renewals, limit: RENEWALS_PER_INSTANCE },
+  );
+  if (!auth.ok) return auth;
+  const { instance } = auth;
   if (!wireId) return { ok: false, reason: "not_found" };
 
   if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "not_found" };
@@ -363,11 +426,14 @@ export async function endPluginSession({
   ip,
   wireId,
 }: PluginRequest & { wireId: string | null }): Promise<EndPluginSessionResult> {
-  const ipWait = renewsAndEnds.take([{ key: `ip:${ip}`, limit: RENEWS_AND_ENDS_PER_IP }]);
-  if (ipWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
-
-  const instance = await authenticatePlugin(authorization);
-  if (!instance) return { ok: false, reason: "invalid_token" };
+  // The instance key in renewsAndEnds is used by ends only; renewals have their own limiter.
+  const auth = await authorizePlugin(
+    { authorization, ip },
+    { limiter: renewsAndEnds, limit: RENEWS_AND_ENDS_PER_IP },
+    { limiter: renewsAndEnds, limit: ENDS_PER_INSTANCE },
+  );
+  if (!auth.ok) return auth;
+  const { instance } = auth;
   if (!wireId) return { ok: false, reason: "not_found" };
   if ((await endPluginSessionForInstance(supabase, wireId, instance.id)) === null) return { ok: false, reason: "not_found" };
   return { ok: true };
