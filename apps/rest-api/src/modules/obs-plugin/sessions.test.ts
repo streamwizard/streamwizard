@@ -73,6 +73,7 @@ let instanceLookups: number;
 /** Calls of the bulk token list (listActivePluginTokenHashes). */
 let bulkLookups: number;
 let bulkLookupFails: boolean;
+let bulkLookupHangs: boolean;
 let instanceLookupFails: boolean;
 /** While true the plan read fails, as when the database can't be reached. */
 let planReadFails: boolean;
@@ -172,6 +173,7 @@ mock.module("@repo/supabase/queries/obs-plugin/plugin-sessions", () => ({
   },
   listActivePluginTokenHashes: async () => {
     bulkLookups++;
+    if (bulkLookupHangs) return new Promise(() => {});
     if (bulkLookupFails) throw new Error("connection refused");
     return [...instances.values()].filter((i) => !i.revoked_at).map((i) => ({ id: i.id, token_hash: i.token_hash }));
   },
@@ -292,6 +294,7 @@ beforeEach(async () => {
   instanceLookups = 0;
   bulkLookups = 0;
   bulkLookupFails = false;
+  bulkLookupHangs = false;
   instanceLookupFails = false;
   planReadFails = false;
   createError = null;
@@ -1301,5 +1304,19 @@ describe("per-IP limits count misses only (SWIRL-455)", () => {
     bulkLookupFails = true;
     expect((await create(INSTANCE_NEW, NODE_IP)).status).toBe(429);
     expect(reports.map((r) => r.context)).toEqual(["plugin-sessions.known-tokens"]);
+  });
+
+  it("a hung bulk reload gives 429 within 2 s and doesn't block the next reload", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    bulkLookupHangs = true;
+    const started = performance.now();
+    expect(await fill("/sessions")).toBe(120);
+    expect(performance.now() - started).toBeLessThan(2500);
+    expect(bulkLookups).toBe(1);
+    expect(reports.map((r) => r.context)).toEqual(["plugin-sessions.known-tokens"]);
+    bulkLookupHangs = false;
+    setSystemTime(new Date("2026-11-26T11:00:10.100Z"));
+    expect((await create(INSTANCE_B, NODE_IP)).status).toBe(201);
+    expect(bulkLookups).toBe(2);
   });
 });
