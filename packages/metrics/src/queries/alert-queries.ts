@@ -66,6 +66,9 @@ const HOST_SYSTEM_ALERT_FIELDS = [
   "tx_bytes_per_sec",
   "disk_used_pct",
   "ws_broadcast_connected",
+  // The Rust ingest's playout clocks (SWIRL-151; written by ws-server from node_health, SWIRL-424).
+  "ingest_clock_drift_ppm_max",
+  "ingest_clock_error_ms_max",
 ] as const;
 
 export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSystemLatest[]> {
@@ -85,6 +88,41 @@ export async function queryLatestHostSystemFields(range = "10m"): Promise<HostSy
       HOST_SYSTEM_ALERT_FIELDS.filter((f) => row[f] !== undefined && row[f] !== null).map((f) => [f, Number(row[f])]),
     ),
   }));
+}
+
+/** Sum per node of host_system fields that ws-server writes as the
+ * increase since the node's previous node_health frame (SWIRL-151: the Rust ingest's
+ * `ingest_sessions_refused_full`, `ingest_lookup_failures`). */
+export interface HostSystemSums {
+  nodeId: string;
+  sums: Record<string, number>;
+}
+
+export async function queryHostSystemFieldSums(fields: readonly string[], range = "5m"): Promise<HostSystemSums[]> {
+  assertValidFluxDuration(range, "range");
+  if (fields.length === 0 || fields.some((f) => !/^[a-z0-9_]+$/.test(f))) {
+    throw new Error(`invalid host_system field list: ${fields.join(",")}`);
+  }
+  const query = `
+    ${fluxFrom("host_system", `-${range}`)}
+      |> filter(fn: (r) => r._measurement == "host_system")
+      |> filter(fn: (r) => ${fields.map((f) => `r._field == "${f}"`).join(" or ")})
+      |> group(columns: ["node_id", "_field"])
+      |> sum()
+      |> yield(name: "host_system_sums")
+  `;
+  const rows = await runFluxQuery(query, (row) => ({
+    nodeId: row.node_id ?? "unknown",
+    field: row._field ?? "",
+    value: Number(row._value ?? 0),
+  }));
+  const byNode = new Map<string, Record<string, number>>();
+  for (const r of rows) {
+    const sums = byNode.get(r.nodeId) ?? {};
+    sums[r.field] = r.value;
+    byNode.set(r.nodeId, sums);
+  }
+  return [...byNode].map(([nodeId, sums]) => ({ nodeId, sums }));
 }
 
 /** Latest reading of every Proxmox guest (qemu VM or lxc container), one row
