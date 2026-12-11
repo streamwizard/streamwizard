@@ -3,7 +3,7 @@ import { supabase } from "@repo/supabase";
 import { getActiveOutputKeysForUser } from "@repo/supabase/queries/ingest/ingest";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { accountHasLiveAccess } from "@/modules/live-sessions/access";
-import { authenticatePlugin, type PluginRequest } from "@/modules/obs-plugin/sessions";
+import { authorizePlugin, type PluginRequest } from "@/modules/obs-plugin/sessions";
 
 // The feed picker (SWIRL-227): the plugin lists the account's feeds, one per
 // active OBS output key, oldest first (the order of the node lookup's
@@ -11,8 +11,8 @@ import { authenticatePlugin, type PluginRequest } from "@/modules/obs-plugin/ses
 // output key is a secret and never goes to the plugin.
 
 /**
- * 120 a minute per IP, counted before the token is read (as in sessions.ts),
- * and 30 a minute per instance: the plugin lists feeds when its picker opens.
+ * 120 misses a minute per IP and 30 lists a minute per instance, counted as
+ * in sessions.ts (authorizePlugin): the plugin lists feeds when its picker opens.
  */
 const WINDOW_MS = 60 * 1000;
 const LISTS_PER_IP = 120;
@@ -37,14 +37,13 @@ export type ListPluginFeedsResult =
 
 /** GET /api/obs-plugin/feeds */
 export async function listPluginFeeds({ authorization, ip }: PluginRequest): Promise<ListPluginFeedsResult> {
-  const ipWait = lists.take([{ key: `ip:${ip}`, limit: LISTS_PER_IP }]);
-  if (ipWait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
-
-  const instance = await authenticatePlugin(authorization);
-  if (!instance) return { ok: false, reason: "invalid_token" };
-
-  const wait = lists.take([{ key: `instance:${instance.id}`, limit: LISTS_PER_INSTANCE }]);
-  if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
+  const auth = await authorizePlugin(
+    { authorization, ip },
+    { limiter: lists, limit: LISTS_PER_IP },
+    { limiter: lists, limit: LISTS_PER_INSTANCE },
+  );
+  if (!auth.ok) return auth;
+  const { instance } = auth;
 
   if (!(await accountHasLiveAccess(instance.userId))) return { ok: false, reason: "no_access" };
 
