@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRules, getRuleCatalog } from "./rules";
+import { buildRules, getRuleCatalog, rulesForEnv } from "./rules";
 
 describe("rule overrides", () => {
   test("code defaults apply when no override exists", () => {
@@ -67,5 +67,15 @@ describe("rule overrides", () => {
     expect(entry?.defaultEnvs).toEqual(["prod", "staging"]);
     expect(entry?.crit).toEqual({ default: 2, unit: "min", direction: "above" });
     expect(entry?.warn).toBeUndefined();
+  });
+});
+
+describe("rules per env (SWIRL-424)", () => {
+  test("dev runs the Rust ingest's node_silent and stream_stall, not obs.node_silent", () => {
+    const dev = rulesForEnv("dev").map((r) => r.id);
+    expect(dev).toContain("ingest.node_silent");
+    expect(dev).toContain("ingest.stream_stall");
+    expect(dev).not.toContain("obs.node_silent");
+    expect(rulesForEnv("prod").map((r) => r.id)).toContain("obs.node_silent");
   });
 });

@@ -1,10 +1,10 @@
 import { runFluxQuery, assertValidFluxDuration } from "../query-client";
 import { fluxFrom } from "../buckets";
 
-// Ingest node host metrics (host_system, written by ingest-control) and
-// per-signal ("camera") ingest stream stats (ingest_stream, written by
-// ingest-control per session) — see packages/metrics/src/system-metrics.ts
-// and ingest-metrics.ts in the ingest-server repo for the write side.
+// Ingest node host metrics (host_system) and per-signal ("camera") ingest
+// stream stats (ingest_stream). ingest-control writes both on older nodes
+// (ingest-server packages/metrics); for a Rust ingest ws-server writes them
+// from the node's socket frames (../ingest-metrics.ts, SWIRL-424).
 
 export interface HostSystemPoint {
   time: string;

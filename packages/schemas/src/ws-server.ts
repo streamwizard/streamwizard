@@ -113,10 +113,29 @@ export const ingestNodeMetricsMessageSchema = z.object({
   payload: nodeBandwidthSampleSchema,
 });
 
+/** A cumulative counter since the ingest process started. */
+const counterTotal = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
+/** The Rust ingest's health, every 10 s while it is healthy (SWIRL-424).
+ *  ws-server writes it as the node's host_system point; a node that stops
+ *  sending it trips ingest.node_silent. Clock keys are absent (or null)
+ *  while no session has a playout clock. */
+export const ingestNodeHealthMessageSchema = z.object({
+  kind: z.literal("node_health"),
+  /** ISO time the node took the sample. Not used by ws-server. */
+  at: z.string().max(64).optional(),
+  clock_drift_ppm_max: z.number().min(-1e6).max(1e6).nullish(),
+  clock_error_ms_max: z.number().min(-1e7).max(1e7).nullish(),
+  sessions_refused_full: counterTotal,
+  lookup_failures: counterTotal,
+});
+export type IngestNodeHealth = z.infer<typeof ingestNodeHealthMessageSchema>;
+
 export const ingestNodeMessageSchema = z.discriminatedUnion("kind", [
   botPingMessageSchema,
   ingestNodeMetricsMessageSchema,
   ingestNodeStatsMessageSchema,
+  ingestNodeHealthMessageSchema,
 ]);
 export type IngestNodeMessage = z.infer<typeof ingestNodeMessageSchema>;
 

@@ -26,6 +26,11 @@ export {
   type VmAlertRuleId,
 } from "./rules/proxmox";
 
+/** The rules that run in `env`, as the engine picks them each tick. */
+export function rulesForEnv(env: Env, overrides: RuleOverrides = {}): AlertRule[] {
+  return buildRules(overrides).filter((r) => !r.envs || r.envs.includes(env));
+}
+
 export function buildRules(overrides: RuleOverrides = {}): AlertRule[] {
   return [
     ...obsNodeRules(overrides),

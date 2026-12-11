@@ -1,4 +1,5 @@
 import type { CONNECTION_ROLES } from "@/modules/connections/schemas";
+import type { IngestHealthTotals } from "@/modules/ingest/node-health";
 
 export interface ConnectionData {
   role: (typeof CONNECTION_ROLES)[number];
@@ -23,6 +24,9 @@ export interface ConnectionData {
    * of the token rest-api signed. Never from anything the node sends.
    */
   ingestNodeId?: string;
+  /** Ingest-node only: the counter totals of the node's last node_health
+   *  frame, to write increases. Gone with the socket. */
+  ingestHealthTotals?: IngestHealthTotals;
   /**
    * Subscriber only: the credential the upgrade was authorised with,
    * so it can be re-checked later (see revoke.ts). "scene" is an overlay's

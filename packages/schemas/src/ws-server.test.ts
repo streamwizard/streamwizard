@@ -97,6 +97,36 @@ describe("ingest-node frames", () => {
       expect(ingestNodeMessageSchema.safeParse(bad).success).toBe(false);
     }
   });
+
+  const health = { kind: "node_health", at: "2026-12-11T10:00:00Z", sessions_refused_full: 5, lookup_failures: 2 };
+
+  test("node_health parses with and without the clock keys", () => {
+    expect(ingestNodeMessageSchema.parse({ ...health, clock_drift_ppm_max: 12, clock_error_ms_max: 0.4 })).toEqual({
+      ...health,
+      kind: "node_health",
+      clock_drift_ppm_max: 12,
+      clock_error_ms_max: 0.4,
+    });
+    expect(ingestNodeMessageSchema.parse(health)).toEqual({ ...health, kind: "node_health" });
+    expect(ingestNodeMessageSchema.safeParse({ ...health, clock_drift_ppm_max: null }).success).toBe(true);
+  });
+
+  test("node_health with a bad value is refused", () => {
+    for (const bad of [
+      { ...health, sessions_refused_full: -1 },
+      { ...health, lookup_failures: 1.5 },
+      { ...health, lookup_failures: "2" },
+      { ...health, lookup_failures: undefined },
+      { ...health, sessions_refused_full: 2 ** 60 },
+      { ...health, clock_drift_ppm_max: Infinity },
+      { ...health, clock_drift_ppm_max: NaN },
+      { ...health, clock_error_ms_max: 1e9 },
+      { ...health, clock_error_ms_max: "0.4" },
+      { ...health, at: "x".repeat(65) },
+    ]) {
+      expect(ingestNodeMessageSchema.safeParse(bad).success).toBe(false);
+    }
+  });
 });
 
 describe("/internal bodies", () => {
