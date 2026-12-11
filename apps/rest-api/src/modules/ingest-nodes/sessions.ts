@@ -4,6 +4,7 @@ import {
   endIngestSession,
   endOpenIngestSessionsForLiveSession,
   endOpenIngestSessionsForNode,
+  getIngestSessionStateForNode,
   getOutputKeysForKey,
   getStreamKeyOwner,
   insertIngestSession,
@@ -12,8 +13,10 @@ import {
 } from "@repo/supabase/queries/ingest/ingest";
 import { TtlCache } from "@repo/ttl-cache";
 import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
+import { TokenBucketLimiter } from "@/lib/token-bucket";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
 import { findServableSession } from "@/modules/ingest-nodes/live-sessions";
+import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 
 // An ingest node opens a session when a streamer connects and ends it when
@@ -48,6 +51,7 @@ const reportedNodes = new TtlCache<true>({ ttlMs: KEY_MISS_WINDOW_MS, maxEntries
 /** Tests only. */
 export function resetKeyFailures(): void {
   keyMisses.clear();
+  checkRequests.clear();
   reportedNodes.clear();
 }
 
@@ -207,6 +211,46 @@ export async function endOpenSessions(nodeId: string): Promise<{ ok: true; ended
   const rows = ended.data ?? [];
   for (const r of rows) announceSessionEnded(r.id, r.user_id, r.node_id);
   return { ok: true, ended: rows.length };
+}
+
+/**
+ * Load limit on the node's session re-checks, per node, before the database
+ * read: the same 30 a second, bursts of 100, as the wire id lookups
+ * (lookup-limits.ts). A 404 here is a normal answer (the key was revoked),
+ * so misses are not counted.
+ */
+const checkRequests = new TokenBucketLimiter({ ratePerSecond: 30, burst: 100 });
+
+/**
+ * GET /api/ingest-nodes/sessions/:id: the node re-checks an open SRT/SRTLA
+ * session while it relays (SWIRL-457). Served only while this node's session
+ * is open, its stream key is active and its owner still holds the plan; the
+ * output keys are those the open answered, read again now. `id` is null when
+ * the path held no uuid. The output keys are secrets: never logged.
+ */
+export async function checkSession(
+  nodeId: string,
+  id: string | null,
+): Promise<
+  | { ok: true; output_keys: string[] }
+  | { ok: false; reason: "not_found" | "failed" }
+  | { ok: false; reason: "too_many_requests"; retryAfterSeconds: number }
+> {
+  const wait = checkRequests.take(`node:${nodeId}`);
+  if (wait !== null) return { ok: false, reason: "too_many_requests", retryAfterSeconds: wait };
+  if (!id) return { ok: false, reason: "not_found" };
+  try {
+    const row = await getIngestSessionStateForNode(supabase, id, nodeId);
+    if (!row || row.ended_at || !row.key_is_active) return { ok: false, reason: "not_found" };
+    // The plan is checked here too: losing it turns the keys off only on an admin change.
+    if (!(await accountHasLiveAccess(row.user_id))) return { ok: false, reason: "not_found" };
+    const outputs = await getOutputKeysForKey(supabase, row.key_id);
+    if (outputs.error) throw outputs.error;
+    return { ok: true, output_keys: (outputs.data ?? []).map((o) => o.output_key) };
+  } catch (err) {
+    reportError(err, "ingest-nodes.check-session", { node_id: nodeId });
+    return { ok: false, reason: "failed" };
+  }
 }
 
 /**
