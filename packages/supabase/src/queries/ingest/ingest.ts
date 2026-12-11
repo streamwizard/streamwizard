@@ -221,6 +221,35 @@ export async function endIngestSession(
   return existing.data ? { user_id: existing.data.user_id, endedNow: false } : null;
 }
 
+export interface NodeIngestSessionState {
+  user_id: string;
+  key_id: string;
+  ended_at: string | null;
+  key_is_active: boolean;
+}
+
+/**
+ * One of the node's sessions with its stream key's state, for the node's
+ * periodic re-check (SWIRL-457). null when no session with this id was opened
+ * by this node. Throws on error.
+ */
+export async function getIngestSessionStateForNode(
+  client: DBClient,
+  sessionId: string,
+  nodeId: string,
+): Promise<NodeIngestSessionState | null> {
+  const { data, error } = await client
+    .from("ingest_sessions")
+    .select("user_id, key_id, ended_at, ingest_stream_keys!inner(is_active)")
+    .eq("id", sessionId)
+    .eq("node_id", nodeId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const key = Array.isArray(data.ingest_stream_keys) ? data.ingest_stream_keys[0] : data.ingest_stream_keys;
+  return { user_id: data.user_id, key_id: data.key_id, ended_at: data.ended_at, key_is_active: key?.is_active === true };
+}
+
 /** Owners of the node's own sessions among `sessionIds`. Ids that are unknown
  *  or belong to another node are simply absent from the map. */
 export async function getIngestSessionOwnersForNode(

@@ -44,6 +44,9 @@ let liveReadFails: boolean;
 let conflicts: number;
 /** While set, ending a node's open rows fails as a database error does. */
 let endOpenFails: boolean;
+/** Stream key ids turned off or rotated away. */
+let inactiveKeys: Set<string>;
+let stateReadFails: boolean;
 let reports: { context: string; message: string; extra?: Record<string, unknown> }[];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
@@ -102,6 +105,12 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
     if (row.ended_at) return { user_id: row.user_id, endedNow: false };
     Object.assign(row, { ended_at: "now", last_bitrate_kbps: bitrate });
     return { user_id: row.user_id, endedNow: true };
+  },
+  getIngestSessionStateForNode: async (_c: unknown, id: string, nodeId: string) => {
+    if (stateReadFails) throw new Error("connection refused");
+    const row = sessions.get(id);
+    if (!row || row.node_id !== nodeId) return null;
+    return { user_id: row.user_id, key_id: row.key_id, ended_at: row.ended_at, key_is_active: !inactiveKeys.has(row.key_id) };
   },
   getIngestSessionOwnersForNode: async (_c: unknown, ids: string[], nodeId: string) =>
     new Map(ids.flatMap((id) => (sessions.get(id)?.node_id === nodeId ? [[id, sessions.get(id)!.user_id]] : []))),
@@ -187,6 +196,8 @@ beforeEach(async () => {
   liveReadFails = false;
   conflicts = 0;
   endOpenFails = false;
+  inactiveKeys = new Set();
+  stateReadFails = false;
   reports = [];
   resetKeyFailures();
   service.resetSigningKey();
@@ -524,6 +535,65 @@ describe("POST /sessions/:id/end", () => {
     expect((await post("/sessions/5e550000-0000-4000-8000-0000000000ff/end", { last_bitrate_kbps: null })).status).toBe(404);
     expect((await post("/sessions/not-a-uuid/end", { last_bitrate_kbps: null })).status).toBe(404);
     expect(sessions.get(session_id)!.ended_at).toBeNull();
+  });
+});
+
+describe("GET /sessions/:id (SWIRL-457 re-check)", () => {
+  const check = (id: string, key: string | null = NODE_A_KEY) =>
+    app.request(`/api/ingest-nodes/sessions/${id}`, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
+  const openId = async () => ((await (await open()).json()) as { session_id: string }).session_id;
+
+  it("an open session on an active key answers 200 with the output keys, never cached", async () => {
+    const res = await check(await openId());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).toEqual({ output_keys: ["out-1", "out-2"] });
+  });
+
+  it("404 once the session ended, its key is off, or the plan is gone", async () => {
+    const ended = await openId();
+    sessions.get(ended)!.ended_at = "now";
+    const endedRes = await check(ended);
+    expect(endedRes.status).toBe(404);
+    expect(await endedRes.json()).toEqual({ error: "Session not found", revoked: true });
+
+    const keyOff = await openId();
+    inactiveKeys.add(KEY_ID);
+    expect((await check(keyOff)).status).toBe(404);
+    inactiveKeys.clear();
+
+    const lapsed = await openId();
+    sessions.get(lapsed)!.user_id = "0e0e0000-0000-4000-8000-00000000dead";
+    const res = await check(lapsed);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Session not found", revoked: true });
+  });
+
+  it("404 for an unknown id, a malformed id and another node's session", async () => {
+    for (const res of [
+      await check("5e550000-0000-4000-8000-0000000000ff"),
+      await check("not-a-uuid"),
+      await check(await openId(), NODE_B_KEY),
+    ]) {
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Session not found", revoked: true });
+    }
+  });
+
+  it("a database error answers 500 and is reported without keys", async () => {
+    const id = await openId();
+    stateReadFails = true;
+    expect((await check(id)).status).toBe(500);
+    expect(reports.map((r) => r.context)).toContain("ingest-nodes.check-session");
+  });
+
+  it("needs a node API key; over the node's request rate it answers 429 with Retry-After", async () => {
+    expect((await check(await openId(), null)).status).toBe(401);
+    const id = await openId();
+    const answers = await Promise.all(Array.from({ length: 101 }, () => check(id)));
+    const limited = answers.filter((r) => r.status === 429);
+    expect(limited.length).toBeGreaterThan(0);
+    expect(Number(limited[0]!.headers.get("Retry-After"))).toBeGreaterThan(0);
   });
 });
 

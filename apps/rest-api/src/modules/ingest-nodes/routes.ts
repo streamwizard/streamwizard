@@ -13,7 +13,7 @@ import {
   patchIngestNodeMeSchema,
 } from "@/modules/ingest-nodes/schemas";
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
-import { endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
+import { checkSession, endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
 import { issueWsToken } from "@/modules/ingest-nodes/ws-token";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 
@@ -99,6 +99,25 @@ ingestNodeRoutes.post("/sessions/:id/end", ingestNodeAuth(), async (c) => {
     return c.json({ error: "Session not found" }, 404);
   }
   return c.json({ ok: true });
+});
+
+// The node re-checks an open SRT/SRTLA session while it relays (SWIRL-457):
+// 404 once it ended, its key was rotated or turned off or the plan is gone,
+// and the node drops the stream. Carries output keys: never cached, never logged.
+ingestNodeRoutes.get("/sessions/:id", ingestNodeAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const result = await checkSession(c.var.ingestNodeId, parseUuid(c.req.param("id")));
+  if (result.ok) return c.json({ output_keys: result.output_keys });
+  switch (result.reason) {
+    case "too_many_requests":
+      c.header("Retry-After", String(result.retryAfterSeconds));
+      return c.json({ error: "Too many requests" }, 429);
+    case "not_found":
+      // "revoked" tells a real revoke from any other 404 (older rest-api, proxy).
+      return c.json({ error: "Session not found", revoked: true }, 404);
+    case "failed":
+      return c.json({ error: "Could not look up the session" }, 500);
+  }
 });
 
 ingestNodeRoutes.post("/session-stats", ingestNodeAuth(), async (c) => {
