@@ -43,27 +43,32 @@ const PLUGIN_TOKEN_PAGE = 1000;
 const selectActivePluginTokenHashes = withMetrics(
   "obs_plugin_instances",
   "select",
-  async (client: DBClient, from: number) =>
-    client
-      .from("obs_plugin_instances")
-      .select("id, token_hash")
-      .is("revoked_at", null)
-      .order("id")
-      .range(from, from + PLUGIN_TOKEN_PAGE - 1),
+  async (client: DBClient, afterId: string | null, signal: AbortSignal | undefined) => {
+    let query = client.from("obs_plugin_instances").select("id, token_hash").is("revoked_at", null);
+    if (afterId !== null) query = query.gt("id", afterId);
+    query = query.order("id").limit(PLUGIN_TOKEN_PAGE);
+    return signal ? query.abortSignal(signal) : query;
+  },
 );
 
 /**
  * Every instance that is not revoked, as its id and token hash only, in pages
- * of 1000 (PostgREST's row cap). For the rest-api's cache of known tokens.
- * Throws on error.
+ * of 1000 by id (keyset, so a revoke during the read can't shift a row past
+ * a page). For the rest-api's reload of known tokens. Throws on error and on
+ * `signal` abort.
  */
-export async function listActivePluginTokenHashes(client: DBClient): Promise<Pick<PluginInstanceRow, "id" | "token_hash">[]> {
+export async function listActivePluginTokenHashes(
+  client: DBClient,
+  signal?: AbortSignal,
+): Promise<Pick<PluginInstanceRow, "id" | "token_hash">[]> {
   const rows: Pick<PluginInstanceRow, "id" | "token_hash">[] = [];
-  for (let from = 0; ; from += PLUGIN_TOKEN_PAGE) {
-    const { data, error } = await selectActivePluginTokenHashes(client, from);
+  let afterId: string | null = null;
+  for (;;) {
+    const { data, error } = await selectActivePluginTokenHashes(client, afterId, signal);
     if (error) throw error;
     rows.push(...(data ?? []));
     if (!data || data.length < PLUGIN_TOKEN_PAGE) return rows;
+    afterId = data[data.length - 1]!.id;
   }
 }
 

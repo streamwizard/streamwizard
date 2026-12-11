@@ -66,8 +66,8 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
  * 401 IP lockout, so this bounds the reads made-up tokens cause), and gets
  * the attempt back when it turns out valid. Malformed and dead-cached tokens
  * cost no read and no IP attempt. When a token is unknown and its IP is
- * full, the known tokens are reloaded in bulk (at most once per 10 s) and
- * the token checked again, so a new instance or one unseen since a restart
+ * full, the live tokens are reloaded in bulk (`bulkTokens`, at most once
+ * per 10 s, 2 s timeout) and the token checked again, so a new instance or one unseen since a restart
  * is not locked out by a neighbour's misses: it waits at most ~10 s.
  */
 const WINDOW_MS = 60 * 1000;
@@ -92,35 +92,57 @@ const DEAD_TOKEN_TTL_MS = 5 * 1000;
 const deadTokenHashes = new TtlCache<true>({ ttlMs: DEAD_TOKEN_TTL_MS, maxEntries: 10_000 });
 
 /**
- * Token hashes of live instances, to their instance id, for 48 h after the
- * last success or bulk load: longer than a session's lifetime, so a renewal
+ * Token hashes last found valid, to their instance id, for 48 h after the
+ * last success: longer than a session's lifetime, so a renewal
  * still finds its token. Only decides which limit a call takes: the token is
  * still read on every call, so revoking takes effect at once.
  */
 const KNOWN_TOKEN_TTL_MS = 48 * 60 * 60 * 1000;
 const knownTokenHashes = new TtlCache<string>({ ttlMs: KNOWN_TOKEN_TTL_MS, maxEntries: 10_000 });
 
-/** The bulk reload of knownTokenHashes: at most once per 10 s, one at a time. */
+/**
+ * Every live instance's token hash to its id, from the last bulk reload,
+ * replaced whole on each reload (apart from knownTokenHashes, so a big
+ * reload can't push the hot tokens out). Checked only when an IP is full.
+ * At most once per 10 s, one at a time; a reload that takes over 2 s is
+ * aborted and its callers get 429.
+ */
 const BULK_REFRESH_MS = 10 * 1000;
+const BULK_REFRESH_TIMEOUT_MS = 2 * 1000;
+let bulkTokens = new Map<string, string>();
 let lastBulkRefreshAt = -Infinity;
 let bulkRefresh: Promise<void> | null = null;
+let bulkGeneration = 0;
 
-/** Loads every live instance's token hash. A failed read is reported and changes nothing. */
-function refreshKnownTokens(): Promise<void> {
+/** Starts or joins the bulk reload. Settles within the timeout; a failed or late read is reported and changes nothing. */
+function refreshBulkTokens(): Promise<void> {
   if (bulkRefresh) return bulkRefresh;
   if (Date.now() - lastBulkRefreshAt < BULK_REFRESH_MS) return Promise.resolve();
   lastBulkRefreshAt = Date.now();
-  bulkRefresh = (async () => {
-    try {
-      for (const row of await listActivePluginTokenHashes(supabase)) knownTokenHashes.set(row.token_hash, row.id);
-    } catch {
-      // Only a generic message: the error could echo rows.
-      reportError(new Error("list plugin token hashes failed"), "plugin-sessions.known-tokens");
-    } finally {
-      bulkRefresh = null;
-    }
-  })();
-  return bulkRefresh;
+  const generation = ++bulkGeneration;
+  const refresh = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      reportError(new Error("list plugin token hashes timed out"), "plugin-sessions.known-tokens");
+      resolve();
+    }, BULK_REFRESH_TIMEOUT_MS);
+    listActivePluginTokenHashes(supabase, AbortSignal.timeout(BULK_REFRESH_TIMEOUT_MS))
+      .then((rows) => {
+        // A late answer from an older reload must not replace a newer one.
+        if (generation === bulkGeneration) bulkTokens = new Map(rows.map((r) => [r.token_hash, r.id]));
+      })
+      .catch(() => {
+        // Only a generic message: the error could echo rows.
+        reportError(new Error("list plugin token hashes failed"), "plugin-sessions.known-tokens");
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+  }).finally(() => {
+    if (bulkRefresh === refresh) bulkRefresh = null;
+  });
+  bulkRefresh = refresh;
+  return refresh;
 }
 
 /**
@@ -141,7 +163,9 @@ export function resetPluginSessionLimits(): void {
   renewsAndEnds.clear();
   deadTokenHashes.clear();
   knownTokenHashes.clear();
+  bulkTokens = new Map();
   lastBulkRefreshAt = -Infinity;
+  bulkRefresh = null;
   hourlyCreates.clear();
   reportedHours.clear();
 }
@@ -213,8 +237,11 @@ export async function authorizePlugin(
     if (ipWait === null) ipTaken = true;
     else {
       // The IP is full of misses: a valid token may just be new to this replica.
-      await refreshKnownTokens();
-      knownId = knownTokenHashes.get(tokenHash);
+      knownId = bulkTokens.get(tokenHash);
+      if (!knownId) {
+        await refreshBulkTokens();
+        knownId = bulkTokens.get(tokenHash);
+      }
       if (!knownId) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
     }
   }
@@ -226,6 +253,7 @@ export async function authorizePlugin(
   const instance = await authenticatePlugin(authorization);
   if (!instance) {
     knownTokenHashes.delete(tokenHash);
+    bulkTokens.delete(tokenHash);
     return { ok: false, reason: "invalid_token" };
   }
   knownTokenHashes.set(tokenHash, instance.id);
