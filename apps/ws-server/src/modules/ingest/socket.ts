@@ -59,6 +59,8 @@ export function handleIngestNodeMessage(ws: ServerWebSocket<ConnectionData>, raw
         trackWsMessageDrop("bot", result.reason);
         return;
       }
+      routeBotBroadcast({ userId: result.userId, type: "streamwizard.ingest_stats", payload: result.payload }, ws.data.source);
+      // After the broadcast: a metrics throw must never cost the user their stats.
       trackIngestStreamSample({
         sessionId: msg.session_id,
         userId: result.userId,
@@ -68,7 +70,6 @@ export function handleIngestNodeMessage(ws: ServerWebSocket<ConnectionData>, raw
         feedState: msg.feed_state,
         stats: msg.stats,
       });
-      routeBotBroadcast({ userId: result.userId, type: "streamwizard.ingest_stats", payload: result.payload }, ws.data.source);
     })
     .catch((err) => reportError(err, "ws.ingest_stats", { source: ws.data.source }));
 }
