@@ -14,7 +14,7 @@ import type { IngestSessionRegistry } from "./sessions";
 
 export type ParsedIngestNodeMessage =
   | { ok: true; msg: IngestNodeMessage }
-  | { ok: false; reason: "malformed_json" | "malformed_node_metrics" | "malformed_ingest_stats" };
+  | { ok: false; reason: "malformed_json" | "malformed_node_metrics" | "malformed_ingest_stats" | "malformed_node_health" };
 
 /** One frame, parsed against the shared contract. The reason names the kind
  *  that was malformed, for the drop metric. */
@@ -30,6 +30,7 @@ export function parseIngestNodeMessage(raw: string): ParsedIngestNodeMessage {
   const kind = typeof json === "object" && json !== null ? (json as { kind?: unknown }).kind : undefined;
   if (kind === "node_metrics") return { ok: false, reason: "malformed_node_metrics" };
   if (kind === "ingest_stats") return { ok: false, reason: "malformed_ingest_stats" };
+  if (kind === "node_health") return { ok: false, reason: "malformed_node_health" };
   return { ok: false, reason: "malformed_json" };
 }
 
