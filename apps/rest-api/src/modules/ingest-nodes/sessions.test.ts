@@ -553,7 +553,9 @@ describe("GET /sessions/:id (SWIRL-457 re-check)", () => {
   it("404 once the session ended, its key is off, or the plan is gone", async () => {
     const ended = await openId();
     sessions.get(ended)!.ended_at = "now";
-    expect((await check(ended)).status).toBe(404);
+    const endedRes = await check(ended);
+    expect(endedRes.status).toBe(404);
+    expect(await endedRes.json()).toEqual({ error: "Session not found", revoked: true });
 
     const keyOff = await openId();
     inactiveKeys.add(KEY_ID);
@@ -564,13 +566,18 @@ describe("GET /sessions/:id (SWIRL-457 re-check)", () => {
     sessions.get(lapsed)!.user_id = "0e0e0000-0000-4000-8000-00000000dead";
     const res = await check(lapsed);
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "Session not found" });
+    expect(await res.json()).toEqual({ error: "Session not found", revoked: true });
   });
 
   it("404 for an unknown id, a malformed id and another node's session", async () => {
-    expect((await check("5e550000-0000-4000-8000-0000000000ff")).status).toBe(404);
-    expect((await check("not-a-uuid")).status).toBe(404);
-    expect((await check(await openId(), NODE_B_KEY)).status).toBe(404);
+    for (const res of [
+      await check("5e550000-0000-4000-8000-0000000000ff"),
+      await check("not-a-uuid"),
+      await check(await openId(), NODE_B_KEY),
+    ]) {
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Session not found", revoked: true });
+    }
   });
 
   it("a database error answers 500 and is reported without keys", async () => {

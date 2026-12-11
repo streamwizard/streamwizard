@@ -113,7 +113,8 @@ ingestNodeRoutes.get("/sessions/:id", ingestNodeAuth(), async (c) => {
       c.header("Retry-After", String(result.retryAfterSeconds));
       return c.json({ error: "Too many requests" }, 429);
     case "not_found":
-      return c.json({ error: "Session not found" }, 404);
+      // "revoked" tells a real revoke from any other 404 (older rest-api, proxy).
+      return c.json({ error: "Session not found", revoked: true }, 404);
     case "failed":
       return c.json({ error: "Could not look up the session" }, 500);
   }
