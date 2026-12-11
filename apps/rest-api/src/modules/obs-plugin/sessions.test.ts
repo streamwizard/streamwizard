@@ -70,6 +70,10 @@ let names: Map<string, string>;
 /** The plugin tokens of this test run, by instance id. Never printed. */
 let tokens: Map<string, string>;
 let instanceLookups: number;
+/** Calls of the bulk token list (listActivePluginTokenHashes). */
+let bulkLookups: number;
+let bulkLookupFails: boolean;
+let bulkLookupHangs: boolean;
 let instanceLookupFails: boolean;
 /** While true the plan read fails, as when the database can't be reached. */
 let planReadFails: boolean;
@@ -166,6 +170,12 @@ mock.module("@repo/supabase/queries/obs-plugin/plugin-sessions", () => ({
     if (instanceLookupFails) throw new Error("connection refused");
     const i = [...instances.values()].find((row) => row.token_hash === tokenHash);
     return i ? { id: i.id, user_id: i.user_id, kind: i.kind, name: i.name, revoked_at: i.revoked_at } : null;
+  },
+  listActivePluginTokenHashes: async () => {
+    bulkLookups++;
+    if (bulkLookupHangs) return new Promise(() => {});
+    if (bulkLookupFails) throw new Error("connection refused");
+    return [...instances.values()].filter((i) => !i.revoked_at).map((i) => ({ id: i.id, token_hash: i.token_hash }));
   },
   // What create_plugin_session does: refuse a revoked instance or another
   // token, revoke the instance's open sessions, note the use, insert.
@@ -282,6 +292,9 @@ beforeEach(async () => {
     { id: FEED_B1, label: "B cam", user_id: USER_B, output_key: "out-b-1", is_active: true },
   ];
   instanceLookups = 0;
+  bulkLookups = 0;
+  bulkLookupFails = false;
+  bulkLookupHangs = false;
   instanceLookupFails = false;
   planReadFails = false;
   createError = null;
@@ -442,7 +455,7 @@ describe("POST /api/obs-plugin/sessions", () => {
     await createOk(INSTANCE_A2);
   });
 
-  it("revoking takes effect at the very next call: valid tokens are not cached", async () => {
+  it("revoking takes effect at the very next call: known tokens are still read", async () => {
     await createOk();
     await createOk();
     expect(instanceLookups).toBe(2);
@@ -706,12 +719,12 @@ describe("limits", () => {
     await createOk();
   });
 
-  it("120 creates a minute per IP, counted before the token is read", async () => {
+  it("120 unknown-token creates a minute per IP, counted before the token is read", async () => {
     setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
     const ip = "203.0.113.50";
     for (let i = 0; i < 120; i++) expect((await post("/sessions", `Bearer ${newPluginToken()}`, ip)).status).toBe(401);
     expect(instanceLookups).toBe(120);
-    const res = await create(INSTANCE_A, ip);
+    const res = await post("/sessions", `Bearer ${newPluginToken()}`, ip);
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("60");
     expect(instanceLookups).toBe(120);
@@ -719,7 +732,7 @@ describe("limits", () => {
     await createOk();
   });
 
-  it("120 renews and ends a minute per IP, counted before the token is read, apart from the creates", async () => {
+  it("120 unknown-token renews and ends a minute per IP, counted before the token is read, apart from the creates", async () => {
     setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
     const ip = "203.0.113.60";
     const created = await createOk();
@@ -728,18 +741,17 @@ describe("limits", () => {
       expect((await post(`/sessions/${created.session_id}/end`, `Bearer ${newPluginToken()}`, ip)).status).toBe(401);
     }
     const reads = instanceLookups;
-    for (const res of [await renew(created.session_id, INSTANCE_A, ip), await end(created.session_id, INSTANCE_A, ip)]) {
+    const unknown = `Bearer ${newPluginToken()}`;
+    for (const res of [await post(`/sessions/${created.session_id}/renew`, unknown, ip), await post(`/sessions/${created.session_id}/end`, unknown, ip)]) {
       expect(res.status).toBe(429);
       expect(res.headers.get("retry-after")).toBe("60");
       expect(await res.json()).toEqual({ error: "Too many attempts. Try again later." });
     }
     expect(instanceLookups).toBe(reads);
-    expect(sessions.get(created.session_id)!.ended_at).toBeNull();
-    // Creates from that IP have their own count, and other IPs go on.
+    // Creates from that IP have their own count.
     expect((await create(INSTANCE_A2, ip)).status).toBe(201);
-    expect((await renew(created.session_id)).status).toBe(200);
     setSystemTime(new Date("2026-11-26T11:01:00.100Z"));
-    expect((await end(created.session_id, INSTANCE_A, ip)).status).toBe(204);
+    expect((await post(`/sessions/${created.session_id}/end`, unknown, ip)).status).toBe(401);
   });
 
   it("parallel creates can't slip past the instance limit", async () => {
@@ -1113,9 +1125,9 @@ describe("GET /api/obs-plugin/feeds", () => {
     const res = await feeds(`Bearer ${tokenOf(INSTANCE_A)}`);
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
-    for (let i = 0; i < 120; i++) await feeds(null, "203.0.113.9");
+    for (let i = 0; i < 120; i++) await feeds(`Bearer ${newPluginToken()}`, "203.0.113.9");
     const before = instanceLookups;
-    const ipRes = await feeds(`Bearer ${tokenOf(INSTANCE_B)}`, "203.0.113.9");
+    const ipRes = await feeds(`Bearer ${newPluginToken()}`, "203.0.113.9");
     expect(ipRes.status).toBe(429);
     expect(instanceLookups).toBe(before);
   });
@@ -1157,5 +1169,154 @@ describe("secrets stay out of logs, reports and errors", () => {
     }
     expect(output).not.toContain("swlp_");
     expect(output).not.toContain("Bearer");
+  });
+});
+
+// SWIRL-455: a cloud node's OBS instances share one IP. Made-up tokens from
+// that IP fill its miss bucket, but must not refuse a known valid instance.
+describe("per-IP limits count misses only (SWIRL-455)", () => {
+  const NODE_IP = "203.0.113.80";
+  const feedList = (auth: string, ip: string) =>
+    app.request("/api/obs-plugin/feeds", { headers: { "cf-connecting-ip": ip, Authorization: auth } });
+  const fill = async (path: string) => {
+    for (let i = 0; ; i++) {
+      const res = path === "/feeds" ? await feedList(`Bearer ${newPluginToken()}`, NODE_IP) : await post(path, `Bearer ${newPluginToken()}`, NODE_IP);
+      if (res.status === 429) return i;
+      expect(res.status).toBe(401);
+    }
+  };
+
+  it("a known instance's create, renew, end and feed list go on from an IP full of misses", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    const created = await createOk(); // known from now on
+    expect(await fill("/sessions")).toBe(120);
+    expect(await fill(`/sessions/${created.session_id}/renew`)).toBe(120);
+    expect(await fill("/feeds")).toBe(120);
+
+    // Unknown tokens from the full IP still get 429, without a read.
+    const reads = instanceLookups;
+    expect((await post("/sessions", `Bearer ${newPluginToken()}`, NODE_IP)).status).toBe(429);
+    expect((await post(`/sessions/${created.session_id}/end`, `Bearer ${newPluginToken()}`, NODE_IP)).status).toBe(429);
+    expect((await feedList(`Bearer ${newPluginToken()}`, NODE_IP)).status).toBe(429);
+    expect(instanceLookups).toBe(reads);
+
+    const again = await create(INSTANCE_A, NODE_IP);
+    expect(again.status).toBe(201);
+    const { session_id } = (await again.json()) as Created;
+    expect((await renew(session_id, INSTANCE_A, NODE_IP)).status).toBe(200);
+    expect((await feedList(`Bearer ${tokenOf(INSTANCE_A)}`, NODE_IP)).status).toBe(200);
+    expect((await end(session_id, INSTANCE_A, NODE_IP)).status).toBe(204);
+  });
+
+  it("a valid token's read gives its IP attempt back", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    for (let i = 0; i < 119; i++) expect((await post("/sessions", `Bearer ${newPluginToken()}`, NODE_IP)).status).toBe(401);
+    // The 120th attempt is a never-seen valid token: counted, then refunded.
+    expect((await create(INSTANCE_B, NODE_IP)).status).toBe(201);
+    expect((await post("/sessions", `Bearer ${newPluginToken()}`, NODE_IP)).status).toBe(401);
+    expect((await post("/sessions", `Bearer ${newPluginToken()}`, NODE_IP)).status).toBe(429);
+  });
+
+  it("a known token still hits its per-instance limits, before the read", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    const created = await createOk();
+    for (let i = 0; i < 5; i++) await createOk();
+    let reads = instanceLookups;
+    expect((await create(INSTANCE_A, NODE_IP)).status).toBe(429);
+    expect(instanceLookups).toBe(reads);
+
+    for (let i = 0; i < 10; i++) expect((await end(created.session_id, INSTANCE_A, NODE_IP)).status).toBe(204);
+    reads = instanceLookups;
+    const res = await end(created.session_id, INSTANCE_A, NODE_IP);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("60");
+    expect(instanceLookups).toBe(reads);
+  });
+
+  it("a revoked token stops at once, also when it was known", async () => {
+    const created = await createOk();
+    expect((await feedList(`Bearer ${tokenOf(INSTANCE_A)}`, NODE_IP)).status).toBe(200);
+    revokeInstance(INSTANCE_A);
+    expect((await create(INSTANCE_A, NODE_IP)).status).toBe(401);
+    expect((await renew(created.session_id, INSTANCE_A, NODE_IP)).status).toBe(401);
+    expect((await end(created.session_id, INSTANCE_A, NODE_IP)).status).toBe(401);
+    expect((await feedList(`Bearer ${tokenOf(INSTANCE_A)}`, NODE_IP)).status).toBe(401);
+  });
+
+  it("a known token's renew and end still pass from a full IP a day later (cache outlives the session)", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    const created = await createOk();
+    for (const at of ["2026-11-26T12:00:01.000Z", "2026-11-27T10:00:00.000Z"]) {
+      setSystemTime(new Date(at));
+      expect(await fill(`/sessions/${created.session_id}/renew`)).toBe(120);
+      expect((await renew(created.session_id, INSTANCE_A, NODE_IP)).status).toBe(200);
+      expect((await feedList(`Bearer ${tokenOf(INSTANCE_A)}`, NODE_IP)).status).toBe(200);
+    }
+    expect((await end(created.session_id, INSTANCE_A, NODE_IP)).status).toBe(204);
+  });
+
+  /** An instance the web app makes while the node is flooded: never seen by this replica. */
+  const addInstance = (id: string) => {
+    tokens.set(id, newPluginToken());
+    instances.set(id, { id, user_id: USER_B, kind: "home", name: "New PC", token_hash: hash(tokenOf(id)), revoked_at: null, last_used_at: null, last_ip: null });
+  };
+  const INSTANCE_NEW = "1a570000-0000-4000-8000-0000000000c1";
+
+  it("a never-seen valid token passes a full IP through the bulk reload, within ~10 s", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    expect(await fill("/sessions")).toBe(120);
+    expect(bulkLookups).toBe(1); // the 121st miss reloaded once
+    // Already loaded by that reload, though never called with.
+    expect((await create(INSTANCE_B, NODE_IP)).status).toBe(201);
+    addInstance(INSTANCE_NEW);
+    expect((await create(INSTANCE_NEW, NODE_IP)).status).toBe(429);
+    setSystemTime(new Date("2026-11-26T11:00:10.100Z"));
+    const created = await create(INSTANCE_NEW, NODE_IP);
+    expect(created.status).toBe(201);
+    expect(bulkLookups).toBe(2);
+    const { session_id } = (await created.json()) as Created;
+    expect((await end(session_id, INSTANCE_NEW, NODE_IP)).status).toBe(204);
+  });
+
+  it("the bulk reload runs at most once per 10 s under a flood, one at a time", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    await fill("/sessions");
+    expect(bulkLookups).toBe(1);
+    const flood = () => Promise.all(Array.from({ length: 50 }, () => post("/sessions", `Bearer ${newPluginToken()}`, NODE_IP)));
+    for (const res of await flood()) expect(res.status).toBe(429);
+    setSystemTime(new Date("2026-11-26T11:00:09.900Z"));
+    for (const res of await flood()) expect(res.status).toBe(429);
+    expect(bulkLookups).toBe(1);
+    setSystemTime(new Date("2026-11-26T11:00:10.100Z"));
+    for (const res of await flood()) expect(res.status).toBe(429);
+    expect(bulkLookups).toBe(2);
+  });
+
+  it("the bulk reload skips revoked instances; a failed reload is a 429, not a 401", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    revokeInstance(INSTANCE_B);
+    await fill("/sessions");
+    const reads = instanceLookups;
+    expect((await create(INSTANCE_B, NODE_IP)).status).toBe(429);
+    expect(instanceLookups).toBe(reads);
+    addInstance(INSTANCE_NEW);
+    setSystemTime(new Date("2026-11-26T11:00:10.100Z"));
+    bulkLookupFails = true;
+    expect((await create(INSTANCE_NEW, NODE_IP)).status).toBe(429);
+    expect(reports.map((r) => r.context)).toEqual(["plugin-sessions.known-tokens"]);
+  });
+
+  it("a hung bulk reload gives 429 within 2 s and doesn't block the next reload", async () => {
+    setSystemTime(new Date("2026-11-26T11:00:00.000Z"));
+    bulkLookupHangs = true;
+    const started = performance.now();
+    expect(await fill("/sessions")).toBe(120);
+    expect(performance.now() - started).toBeLessThan(2500);
+    expect(bulkLookups).toBe(1);
+    expect(reports.map((r) => r.context)).toEqual(["plugin-sessions.known-tokens"]);
+    bulkLookupHangs = false;
+    setSystemTime(new Date("2026-11-26T11:00:10.100Z"));
+    expect((await create(INSTANCE_B, NODE_IP)).status).toBe(201);
+    expect(bulkLookups).toBe(2);
   });
 });
