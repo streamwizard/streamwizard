@@ -38,6 +38,35 @@ export async function getPluginInstanceByTokenHash(client: DBClient, tokenHash: 
   return data;
 }
 
+const PLUGIN_TOKEN_PAGE = 1000;
+
+const selectActivePluginTokenHashes = withMetrics(
+  "obs_plugin_instances",
+  "select",
+  async (client: DBClient, from: number) =>
+    client
+      .from("obs_plugin_instances")
+      .select("id, token_hash")
+      .is("revoked_at", null)
+      .order("id")
+      .range(from, from + PLUGIN_TOKEN_PAGE - 1),
+);
+
+/**
+ * Every instance that is not revoked, as its id and token hash only, in pages
+ * of 1000 (PostgREST's row cap). For the rest-api's cache of known tokens.
+ * Throws on error.
+ */
+export async function listActivePluginTokenHashes(client: DBClient): Promise<Pick<PluginInstanceRow, "id" | "token_hash">[]> {
+  const rows: Pick<PluginInstanceRow, "id" | "token_hash">[] = [];
+  for (let from = 0; ; from += PLUGIN_TOKEN_PAGE) {
+    const { data, error } = await selectActivePluginTokenHashes(client, from);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < PLUGIN_TOKEN_PAGE) return rows;
+  }
+}
+
 export interface PluginSessionInsert {
   instance_id: string;
   /** The hash the caller matched; the insert is refused when the instance has another token by now. */

@@ -7,6 +7,7 @@ import {
   endPluginSessionForInstance,
   getPluginInstanceByTokenHash,
   getPluginSessionByWireId,
+  listActivePluginTokenHashes,
   renewPluginSessionForInstance,
 } from "@repo/supabase/queries/obs-plugin/plugin-sessions";
 import { getUserNames } from "@repo/supabase/queries/users/user";
@@ -64,7 +65,10 @@ import type { LiveIngestEndpoint } from "@/schemas/env";
  * token takes the IP limit before the read (these routes are not behind the
  * 401 IP lockout, so this bounds the reads made-up tokens cause), and gets
  * the attempt back when it turns out valid. Malformed and dead-cached tokens
- * cost no read and no IP attempt.
+ * cost no read and no IP attempt. When a token is unknown and its IP is
+ * full, the known tokens are reloaded in bulk (at most once per 10 s) and
+ * the token checked again, so a new instance or one unseen since a restart
+ * is not locked out by a neighbour's misses: it waits at most ~10 s.
  */
 const WINDOW_MS = 60 * 1000;
 const CREATES_PER_IP = 120;
@@ -88,13 +92,36 @@ const DEAD_TOKEN_TTL_MS = 5 * 1000;
 const deadTokenHashes = new TtlCache<true>({ ttlMs: DEAD_TOKEN_TTL_MS, maxEntries: 10_000 });
 
 /**
- * Token hashes last found valid, to their instance id, for an hour after the
- * last success. Only decides which limit a call takes: the token is still
- * read on every call, so revoking takes effect at once.
+ * Token hashes of live instances, to their instance id, for 48 h after the
+ * last success or bulk load: longer than a session's lifetime, so a renewal
+ * still finds its token. Only decides which limit a call takes: the token is
+ * still read on every call, so revoking takes effect at once.
  */
-// shortcut: after a rest-api restart the positive cache is empty, so a never-seen valid token from an IP whose miss bucket is full gets 429 until the misses stop; upgrade if that shows up in practice.
-const KNOWN_TOKEN_TTL_MS = 60 * 60 * 1000;
+const KNOWN_TOKEN_TTL_MS = 48 * 60 * 60 * 1000;
 const knownTokenHashes = new TtlCache<string>({ ttlMs: KNOWN_TOKEN_TTL_MS, maxEntries: 10_000 });
+
+/** The bulk reload of knownTokenHashes: at most once per 10 s, one at a time. */
+const BULK_REFRESH_MS = 10 * 1000;
+let lastBulkRefreshAt = -Infinity;
+let bulkRefresh: Promise<void> | null = null;
+
+/** Loads every live instance's token hash. A failed read is reported and changes nothing. */
+function refreshKnownTokens(): Promise<void> {
+  if (bulkRefresh) return bulkRefresh;
+  if (Date.now() - lastBulkRefreshAt < BULK_REFRESH_MS) return Promise.resolve();
+  lastBulkRefreshAt = Date.now();
+  bulkRefresh = (async () => {
+    try {
+      for (const row of await listActivePluginTokenHashes(supabase)) knownTokenHashes.set(row.token_hash, row.id);
+    } catch {
+      // Only a generic message: the error could echo rows.
+      reportError(new Error("list plugin token hashes failed"), "plugin-sessions.known-tokens");
+    } finally {
+      bulkRefresh = null;
+    }
+  })();
+  return bulkRefresh;
+}
 
 /**
  * More than 10 new sessions in an hour for one instance is reported, once
@@ -114,6 +141,7 @@ export function resetPluginSessionLimits(): void {
   renewsAndEnds.clear();
   deadTokenHashes.clear();
   knownTokenHashes.clear();
+  lastBulkRefreshAt = -Infinity;
   hourlyCreates.clear();
   reportedHours.clear();
 }
@@ -177,13 +205,21 @@ export async function authorizePlugin(
   if (deadTokenHashes.get(tokenHash)) return { ok: false, reason: "invalid_token" };
 
   const takeInstance = (id: string) => perInstance.limiter.take([{ key: `instance:${id}`, limit: perInstance.limit }]);
-  const knownId = knownTokenHashes.get(tokenHash);
+  let knownId = knownTokenHashes.get(tokenHash);
   const ipKey = `ip:${ip}`;
+  let ipTaken = false;
+  if (!knownId) {
+    const ipWait = perIp.limiter.take([{ key: ipKey, limit: perIp.limit }]);
+    if (ipWait === null) ipTaken = true;
+    else {
+      // The IP is full of misses: a valid token may just be new to this replica.
+      await refreshKnownTokens();
+      knownId = knownTokenHashes.get(tokenHash);
+      if (!knownId) return { ok: false, reason: "rate_limited", retryAfterSeconds: ipWait };
+    }
+  }
   if (knownId) {
     const wait = takeInstance(knownId);
-    if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
-  } else {
-    const wait = perIp.limiter.take([{ key: ipKey, limit: perIp.limit }]);
     if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
   }
 
@@ -193,7 +229,7 @@ export async function authorizePlugin(
     return { ok: false, reason: "invalid_token" };
   }
   knownTokenHashes.set(tokenHash, instance.id);
-  if (!knownId) {
+  if (ipTaken) {
     perIp.limiter.refund([ipKey]);
     const wait = takeInstance(instance.id);
     if (wait !== null) return { ok: false, reason: "rate_limited", retryAfterSeconds: wait };
