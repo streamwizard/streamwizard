@@ -145,8 +145,14 @@ function NormalContent() {
           browser&apos;s user-agent string (so PostHog can tell them apart from
           automated traffic) but never your IP address or location, and never
           create an analytics profile on their own; one only exists if you
-          accepted analytics. You can object to them at any time (see Your
-          Rights below). On the same basis, we copy a few facts about your
+          accepted analytics. When you create an account, that sign-up event
+          also notes how you found us: the domain of the site that linked you
+          here (for example google.com, never the full address), any campaign
+          tags in the link (utm_source and the like), the first page you
+          opened, and which sign-in button you pressed. Your browser keeps
+          this in memory only, not in a cookie or storage, and sends it when
+          you press a Twitch sign-in button. You can object to them at any
+          time (see Your Rights below). On the same basis, we copy a few facts about your
           account from our database into PostHog, so we can read them next to
           those events: when the account was made, your plan, whether you
           finished onboarding, whether you are a Twitch affiliate or partner,
@@ -707,7 +713,11 @@ function GenZContent() {
           stuff, syncing clips, starting Cloud OBS, an overlay of urs loading
           in OBS) so we know what actually gets used. that happens whether u
           said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
-          or location, and it doesn&apos;t build a profile on its own. no yes to
+          or location, and it doesn&apos;t build a profile on its own. when u
+          make an account we also note how u found us: the site that sent u
+          (just the domain, like google.com), campaign tags in the link
+          (utm_source etc), the first page u opened and which login button u
+          hit. ur browser only keeps that in memory, no cookie. no yes to
           cookies = no profile, period. we also copy a few account facts from
           our database into PostHog: when u signed up, ur plan, if u finished
           onboarding, affiliate/partner or not, and how much stuff u made
