@@ -38,12 +38,33 @@ export interface ContentProps {
   difficulty: "beginner" | "intermediate" | "advanced" | null;
 }
 
+// How a new account found us, sorted from the referring site and UTM tags.
+export type SignupChannel = "paid" | "email" | "ai" | "search" | "social" | "referral" | "campaign" | "direct";
+
+// First touch for a sign-up: the first page the visitor opened in the tab they
+// signed up from, and where that page was reached from. Only on
+// `login_completed` with `is_new_user`. Host names and paths only, never a
+// full referring URL or a query string.
+export interface SignupSourceProps {
+  signup_channel: SignupChannel;
+  /** Host of the referring site, null when there was none (typed URL, bookmark, app). */
+  signup_referrer: string | null;
+  signup_landing_path: string;
+  /** The `source` of the Twitch button they pressed (`landing_hero`, `header`, ...). */
+  signup_cta?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+}
+
 export interface EventMap {
   // Anonymous and cookieless. `gpc`: the browser's Global Privacy Control
   // answered before the banner could ask.
   consent_declined: { via: "button" | "gpc" };
   login_clicked: { source?: string };
-  login_completed: { destination: "onboarding" | "dashboard"; is_new_user: boolean };
+  login_completed: { destination: "onboarding" | "dashboard"; is_new_user: boolean } & Partial<SignupSourceProps>;
   // Not a login: a signed-in user granting extra Twitch rights for a feature.
   twitch_scope_granted: { feature: string };
   onboarding_started: NoProps;
