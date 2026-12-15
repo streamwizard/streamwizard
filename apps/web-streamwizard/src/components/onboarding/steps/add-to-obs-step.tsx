@@ -38,6 +38,10 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
         <p className="text-sm text-muted-foreground">Open OBS next to this window. Takes a few seconds.</p>
       </div>
 
+      {/* ph-no-capture: the link holds the overlay's private URL and its name.
+          Replays mask text and inputs but record attributes as they are, and
+          autocapture would send the href with a click. This keeps the whole
+          element out of both. */}
       <a
         href={dragUrl}
         draggable
@@ -46,7 +50,7 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
           e.dataTransfer.setData("text/uri-list", dragUrl);
           e.dataTransfer.setData("text/plain", dragUrl);
         }}
-        className="flex cursor-grab items-center gap-3 rounded-xl border border-dashed border-primary/50 bg-primary/10 px-4 py-3 active:cursor-grabbing"
+        className="ph-no-capture flex cursor-grab items-center gap-3 rounded-xl border border-dashed border-primary/50 bg-primary/10 px-4 py-3 active:cursor-grabbing"
       >
         <GripVertical className="h-5 w-5 shrink-0 text-primary" />
         <span className="flex flex-col">
