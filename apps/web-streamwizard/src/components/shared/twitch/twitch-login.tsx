@@ -5,6 +5,7 @@ import SocialIcon from "@/components/shared/social-icon";
 import { Button } from "@repo/ui";
 import { cn } from "@/lib/utils";
 import { captureEvent } from "@repo/posthog";
+import { currentSignupSource } from "@/lib/tracking/signup-source";
 
 interface TwitchLoginProps {
   redirect: string | null;
@@ -20,7 +21,7 @@ export default function TwitchLogin({ redirect, text, disabled, size, variant, c
   const handleClick = () => {
     // Fire before the server action: login() ends in a redirect to Twitch.
     captureEvent("login_clicked", { source });
-    login(redirect);
+    login(redirect, currentSignupSource(source));
   };
 
   return (
