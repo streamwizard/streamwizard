@@ -119,6 +119,15 @@ export const envSchema = z.object({
   // those routes answer 404.
   REST_API_INTERNAL_SECRET: z.string().min(32).optional(),
 
+  // Stripe billing (modules/billing). STRIPE_SECRET_KEY + WEB_APP_URL turn on
+  // POST /api/billing/checkout and /api/billing/portal (Stripe-hosted pages
+  // that return to WEB_APP_URL). STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET turn
+  // on POST /webhooks/stripe. Unset = those routes answer 404. Use the test
+  // mode keys everywhere but production.
+  STRIPE_SECRET_KEY: z.string().startsWith("sk_").optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().startsWith("whsec_").optional(),
+  WEB_APP_URL: z.string().url().optional(),
+
   // Blog and guides (jobs/cms-scheduler.ts). CMS_SITE_URL is
   // web-streamwizard's origin; the scheduler POSTs {url}/api/revalidate with
   // the secret it shares with web-streamwizard and web-admin. Optional and

@@ -35,3 +35,9 @@ Access to features is driven by products and plans (`products`, plans and subscr
 - **Limits come from the plan** (instance counts, storage quota, durations), read on the server at the moment of use, never cached in the browser.
 - **New product or plan:** add it in the database and the admin grants UI, not as a hard-coded user list or flag in code.
 - **Staff and admin access** to a feature goes through the same check with an admin grant, not a bypass in code.
+
+## Stripe billing
+
+- **Stripe is the source of truth for paid subscriptions; `user_subscriptions` mirrors it.** rest-api's `POST /webhooks/stripe` (`modules/billing/`) re-reads the subscription from Stripe on every event and stores it with `sync_stripe_subscription()`. Never write a Stripe-backed row anywhere else. Admin grants (`granted_by` set) are separate rows Stripe never touches.
+- **Buying and managing go through Stripe-hosted pages.** web-streamwizard's `startCheckout()` / `openBillingPortal()` actions ask rest-api (`/api/billing/checkout`, `/api/billing/portal`) for a Checkout or customer portal url and redirect. No card form in our apps.
+- **Prices live in `plan_prices`**, one row per Stripe price, found by `lookup_key`. Each environment has its own Stripe ids (`seed.sql` holds the sandbox ones for local).

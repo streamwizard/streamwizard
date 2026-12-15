@@ -281,6 +281,63 @@ export type Database = {
         }
         Relationships: []
       }
+      billing_customers: {
+        Row: {
+          created_at: string
+          stripe_customer_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          stripe_customer_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          stripe_customer_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      billing_usage_reports: {
+        Row: {
+          created_at: string
+          event_name: string
+          id: number
+          identifier: string
+          reported_at: string | null
+          user_id: string
+          value: number
+          window_end: string
+          window_start: string
+        }
+        Insert: {
+          created_at?: string
+          event_name: string
+          id?: never
+          identifier: string
+          reported_at?: string | null
+          user_id: string
+          value: number
+          window_end: string
+          window_start: string
+        }
+        Update: {
+          created_at?: string
+          event_name?: string
+          id?: never
+          identifier?: string
+          reported_at?: string | null
+          user_id?: string
+          value?: number
+          window_end?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
       broadcaster_live_status: {
         Row: {
           broadcaster_id: string
@@ -4035,6 +4092,53 @@ export type Database = {
           },
         ]
       }
+      plan_prices: {
+        Row: {
+          billing_interval: string
+          created_at: string
+          currency: string
+          id: string
+          is_active: boolean
+          lookup_key: string
+          plan_id: string
+          stripe_price_id: string
+          unit_amount: number
+          updated_at: string
+        }
+        Insert: {
+          billing_interval: string
+          created_at?: string
+          currency?: string
+          id?: string
+          is_active?: boolean
+          lookup_key: string
+          plan_id: string
+          stripe_price_id: string
+          unit_amount: number
+          updated_at?: string
+        }
+        Update: {
+          billing_interval?: string
+          created_at?: string
+          currency?: string
+          id?: string
+          is_active?: boolean
+          lookup_key?: string
+          plan_id?: string
+          stripe_price_id?: string
+          unit_amount?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_prices_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plans: {
         Row: {
           created_at: string
@@ -4044,7 +4148,7 @@ export type Database = {
           name: string
           product_id: string
           sort_order: number
-          stripe_price_id: string | null
+          stripe_product_id: string | null
         }
         Insert: {
           created_at?: string
@@ -4054,7 +4158,7 @@ export type Database = {
           name: string
           product_id: string
           sort_order?: number
-          stripe_price_id?: string | null
+          stripe_product_id?: string | null
         }
         Update: {
           created_at?: string
@@ -4064,7 +4168,7 @@ export type Database = {
           name?: string
           product_id?: string
           sort_order?: number
-          stripe_price_id?: string | null
+          stripe_product_id?: string | null
         }
         Relationships: [
           {
@@ -4279,6 +4383,33 @@ export type Database = {
             referencedColumns: ["stream_id"]
           },
         ]
+      }
+      stripe_webhook_events: {
+        Row: {
+          error: string | null
+          id: string
+          livemode: boolean
+          processed_at: string | null
+          received_at: string
+          type: string
+        }
+        Insert: {
+          error?: string | null
+          id: string
+          livemode: boolean
+          processed_at?: string | null
+          received_at?: string
+          type: string
+        }
+        Update: {
+          error?: string | null
+          id?: string
+          livemode?: boolean
+          processed_at?: string | null
+          received_at?: string
+          type?: string
+        }
+        Relationships: []
       }
       system_events: {
         Row: {
@@ -4566,41 +4697,50 @@ export type Database = {
       }
       user_subscriptions: {
         Row: {
+          cancel_at_period_end: boolean
+          canceled_at: string | null
           created_at: string
           current_period_end: string | null
           grant_note: string | null
           granted_by: string | null
           id: string
           plan_id: string
+          plan_price_id: string | null
           status: string
-          stripe_customer_id: string | null
           stripe_subscription_id: string | null
+          trial_end: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
+          cancel_at_period_end?: boolean
+          canceled_at?: string | null
           created_at?: string
           current_period_end?: string | null
           grant_note?: string | null
           granted_by?: string | null
           id?: string
           plan_id: string
+          plan_price_id?: string | null
           status?: string
-          stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
+          trial_end?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
+          cancel_at_period_end?: boolean
+          canceled_at?: string | null
           created_at?: string
           current_period_end?: string | null
           grant_note?: string | null
           granted_by?: string | null
           id?: string
           plan_id?: string
+          plan_price_id?: string | null
           status?: string
-          stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
+          trial_end?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -4610,6 +4750,13 @@ export type Database = {
             columns: ["plan_id"]
             isOneToOne: false
             referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_subscriptions_plan_price_id_fkey"
+            columns: ["plan_price_id"]
+            isOneToOne: false
+            referencedRelation: "plan_prices"
             referencedColumns: ["id"]
           },
         ]
@@ -4857,6 +5004,19 @@ export type Database = {
           p_reservation_cutoff: string
         }
         Returns: boolean
+      }
+      sync_stripe_subscription: {
+        Args: {
+          p_cancel_at_period_end: boolean
+          p_canceled_at: string | null
+          p_current_period_end: string | null
+          p_status: string
+          p_stripe_price_id: string
+          p_stripe_subscription_id: string
+          p_trial_end: string | null
+          p_user_id: string
+        }
+        Returns: string
       }
       ticket_stats_summary: {
         Args: { p_guild_id: string; p_from: string; p_to: string }

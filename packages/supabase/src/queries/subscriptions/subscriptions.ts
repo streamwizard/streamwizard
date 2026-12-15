@@ -3,6 +3,9 @@ import type { Database } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
 
+/** The Cloud OBS product (products.id). */
+export const CLOUD_OBS_PRODUCT_ID = "cloud_obs";
+
 export interface CloudObsPlanLimits {
   resolution: string;
   fps: number;
