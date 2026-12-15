@@ -95,7 +95,7 @@ ingestNodeRoutes.post("/sessions/:id/end", ingestNodeAuth(), async (c) => {
   if (!id) return c.json({ error: "Session not found" }, 404);
   const parsed = endIngestSessionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json(INVALID_BODY, 400);
-  if (!(await endSession(c.var.ingestNodeId, id, parsed.data.last_bitrate_kbps))) {
+  if (!(await endSession(c.var.ingestNodeId, id, parsed.data.last_bitrate_kbps, parsed.data.reason))) {
     return c.json({ error: "Session not found" }, 404);
   }
   return c.json({ ok: true });

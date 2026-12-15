@@ -29,7 +29,7 @@ export function parseIngestNodeMessage(raw: string): ParsedIngestNodeMessage {
   if (parsed.success) return { ok: true, msg: parsed.data };
   const kind = typeof json === "object" && json !== null ? (json as { kind?: unknown }).kind : undefined;
   if (kind === "node_metrics") return { ok: false, reason: "malformed_node_metrics" };
-  if (kind === "ingest_stats") return { ok: false, reason: "malformed_ingest_stats" };
+  if (kind === "ingest_stats" || kind === "ingest_stats_now") return { ok: false, reason: "malformed_ingest_stats" };
   if (kind === "node_health") return { ok: false, reason: "malformed_node_health" };
   return { ok: false, reason: "malformed_json" };
 }
@@ -45,6 +45,15 @@ export function nodeBandwidthFrom(nodeId: string, sample: NodeBandwidthSample): 
     // Last, so nothing in the sample can name another node.
     node_id: nodeId,
   };
+}
+
+/**
+ * The event a sample goes out as. A sample the node sends at once on a feed_state change
+ * (SWIRL-485) gets its own type: consumers that count every streamwizard.ingest_stats as one
+ * 1 s poll (the old auto switcher) never see it; the new switcher subscribes to both.
+ */
+export function ingestStatsEventType(msg: Pick<IngestNodeStats, "kind">): string {
+  return msg.kind === "ingest_stats_now" ? "streamwizard.ingest_stats_now" : "streamwizard.ingest_stats";
 }
 
 export type IngestStatsOutcome =

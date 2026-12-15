@@ -17,6 +17,7 @@ import { TokenBucketLimiter } from "@/lib/token-bucket";
 import { endIngestSessionOnWsServer, postInternalBroadcast, registerIngestSessionOnWs } from "@/lib/ws-server";
 import { findServableSession } from "@/modules/ingest-nodes/live-sessions";
 import { accountHasLiveAccess } from "@/modules/live-sessions/access";
+import type { IngestSessionEndReason } from "@repo/schemas/ws-server";
 import type { OpenIngestSessionInput } from "@/modules/ingest-nodes/schemas";
 
 // An ingest node opens a session when a streamer connects and ends it when
@@ -188,11 +189,16 @@ async function insertSessionRow(row: IngestSessionInsert): Promise<string | null
  * → true, also when it had already ended
  * → false when no session with this id was opened by this node
  */
-export async function endSession(nodeId: string, id: string, bitrate: number | null): Promise<boolean> {
+export async function endSession(
+  nodeId: string,
+  id: string,
+  bitrate: number | null,
+  reason?: IngestSessionEndReason,
+): Promise<boolean> {
   const ended = await endIngestSession(supabase, id, nodeId, bitrate === null ? null : Math.round(bitrate));
   if (!ended) return false;
 
-  if (ended.endedNow) announceSessionEnded(id, ended.user_id, nodeId);
+  if (ended.endedNow) announceSessionEnded(id, ended.user_id, nodeId, reason);
   else void endIngestSessionOnWsServer(id);
   return true;
 }
@@ -258,10 +264,11 @@ export async function checkSession(
  * itself. The auto-switcher drops the session at once instead of waiting for
  * its stats to time out.
  */
-function announceSessionEnded(id: string, userId: string, nodeId: string | null): void {
+function announceSessionEnded(id: string, userId: string, nodeId: string | null, reason?: IngestSessionEndReason): void {
   void endIngestSessionOnWsServer(id);
   void postInternalBroadcast(userId, "streamwizard.ingest_session_ended", {
     session_id: id,
     ...(nodeId ? { node_id: nodeId } : {}),
+    ...(reason ? { reason } : {}),
   });
 }

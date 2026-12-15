@@ -104,7 +104,15 @@ export const ingestNodeStatsMessageSchema = z.object({
   /** ISO time the node received the sample. Not used by ws-server. */
   at: z.string().max(64).optional(),
 });
-export type IngestNodeStats = z.infer<typeof ingestNodeStatsMessageSchema>;
+
+/** An extra sample the node sends at once when feed_state changes (SWIRL-485), next to the 1 s
+ *  ones; its window overlaps the next one's. Broadcast as streamwizard.ingest_stats_now. Its own
+ *  kind, not a flag: a ws-server that doesn't know it drops it (a flag would be stripped and the
+ *  sample counted as a 1 s one). */
+export const ingestNodeStatsNowMessageSchema = ingestNodeStatsMessageSchema.extend({
+  kind: z.literal("ingest_stats_now"),
+});
+export type IngestNodeStats = z.infer<typeof ingestNodeStatsMessageSchema> | z.infer<typeof ingestNodeStatsNowMessageSchema>;
 
 /** The node's NIC throughput. A node_id in the payload is dropped: the node
  *  comes from the socket's token. */
@@ -135,6 +143,7 @@ export const ingestNodeMessageSchema = z.discriminatedUnion("kind", [
   botPingMessageSchema,
   ingestNodeMetricsMessageSchema,
   ingestNodeStatsMessageSchema,
+  ingestNodeStatsNowMessageSchema,
   ingestNodeHealthMessageSchema,
 ]);
 export type IngestNodeMessage = z.infer<typeof ingestNodeMessageSchema>;
@@ -168,9 +177,21 @@ export const consumerMessageSchema = z.object({
   ts: z.number().optional(),
 });
 
+/**
+ * Why a node ended a session (SWIRL-485): the phone stopped it, it went silent, it expired, or
+ * a newer session took its output keys. Absent when no reason fits (revoked, a node restart, an
+ * SRT sender gone) or from an older node. An unknown value reads as absent.
+ */
+export const ingestSessionEndReasonSchema = z
+  .enum(["stopped", "idle", "expired", "replaced"])
+  .optional()
+  .catch(undefined);
+export type IngestSessionEndReason = z.infer<typeof ingestSessionEndReasonSchema>;
+
 /** streamwizard.ingest_session_ended, sent by rest-api when a node ends a session. */
 export const ingestSessionEndedPayloadSchema = z.object({
   session_id: z.uuid(),
   node_id: z.uuid().optional(),
+  reason: ingestSessionEndReasonSchema,
 });
 export type IngestSessionEndedPayload = z.infer<typeof ingestSessionEndedPayloadSchema>;

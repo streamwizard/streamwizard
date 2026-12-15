@@ -9,7 +9,7 @@ process.env.TOKEN_ENCRYPTION_KEY ??= "test-key";
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 
 const { createIngestSessionRegistry } = await import("./sessions");
-const { resolveIngestStats, nodeBandwidthFrom, parseIngestNodeMessage } = await import("./messages");
+const { resolveIngestStats, nodeBandwidthFrom, parseIngestNodeMessage, ingestStatsEventType } = await import("./messages");
 const { ingestStatValuesSchema } = await import("@repo/schemas/ws-server");
 const { routeBotBroadcast } = await import("@/modules/broadcast/route-broadcast");
 const { consumers } = await import("@/modules/consumers/consumers");
@@ -230,5 +230,33 @@ describe("delivery", () => {
     expect(roomGot).toHaveLength(1);
     expect(consumerGot).toHaveLength(1);
     expect(JSON.parse(consumerGot[0]!)).toMatchObject({ userId: USER, type: "streamwizard.ingest_stats", payload: { session_id: SESSION } });
+  });
+});
+
+describe("samples at once (SWIRL-485)", () => {
+  test("go out as streamwizard.ingest_stats_now: a consumer of the 1 s samples never sees them", () => {
+    const frame = { session_id: SESSION, protocol: "swl", stats: { kbps: 120, fps: 4 }, feed_state: "degraded" };
+    const now = parseIngestNodeMessage(JSON.stringify({ kind: "ingest_stats_now", ...frame }));
+    const regular = parseIngestNodeMessage(JSON.stringify({ kind: "ingest_stats", ...frame }));
+    if (!now.ok || now.msg.kind !== "ingest_stats_now" || !regular.ok || regular.msg.kind !== "ingest_stats") {
+      throw new Error("expected ingest_stats frames");
+    }
+    // A malformed one counts as a malformed sample.
+    expect(parseIngestNodeMessage(JSON.stringify({ kind: "ingest_stats_now", session_id: "x" }))).toEqual({
+      ok: false,
+      reason: "malformed_ingest_stats",
+    });
+    expect(ingestStatsEventType(now.msg)).toBe("streamwizard.ingest_stats_now");
+    expect(ingestStatsEventType(regular.msg)).toBe("streamwizard.ingest_stats");
+
+    const oldSwitcher: string[] = [];
+    const consumer = { data: { role: "consumer", consumerTypes: new Set(["streamwizard.ingest_stats"]) }, send: (m: string) => oldSwitcher.push(m) };
+    consumers.add(consumer as never);
+    try {
+      routeBotBroadcast({ userId: USER, type: ingestStatsEventType(now.msg), payload: { session_id: SESSION } }, "ingest-node:test");
+    } finally {
+      consumers.delete(consumer as never);
+    }
+    expect(oldSwitcher).toHaveLength(0);
   });
 });

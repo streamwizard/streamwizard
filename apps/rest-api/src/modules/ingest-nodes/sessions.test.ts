@@ -520,6 +520,26 @@ describe("POST /sessions/:id/end", () => {
     ]);
   });
 
+  it("forwards the node's end reason; an unknown one is dropped, not refused (SWIRL-485)", async () => {
+    for (const reason of ["stopped", "idle", "expired", "replaced"]) {
+      broadcasts = [];
+      const { session_id } = (await (await open()).json()) as { session_id: string };
+      expect((await post(`/sessions/${session_id}/end`, { last_bitrate_kbps: 100, reason })).status).toBe(200);
+      await settle();
+      expect(broadcasts).toEqual([
+        { userId: USER, type: "streamwizard.ingest_session_ended", payload: { session_id, node_id: NODE_A, reason } },
+      ]);
+    }
+    broadcasts = [];
+    const { session_id } = (await (await open()).json()) as { session_id: string };
+    expect((await post(`/sessions/${session_id}/end`, { last_bitrate_kbps: 100, reason: "exploded" })).status).toBe(200);
+    await settle();
+    expect(sessions.get(session_id)!.ended_at).not.toBeNull();
+    expect(broadcasts).toEqual([
+      { userId: USER, type: "streamwizard.ingest_session_ended", payload: { session_id, node_id: NODE_A } },
+    ]);
+  });
+
   it("is idempotent: a second end changes nothing and doesn't broadcast again", async () => {
     const { session_id } = (await (await open()).json()) as { session_id: string };
     await post(`/sessions/${session_id}/end`, { last_bitrate_kbps: 100 });

@@ -7,7 +7,7 @@ import type { ServerWebSocket } from "bun";
 import type { ConnectionData } from "@/types/connections";
 import { updateNodeBandwidth } from "./bandwidth";
 import { ingestSessions } from "./sessions";
-import { nodeBandwidthFrom, parseIngestNodeMessage, resolveIngestStats } from "./messages";
+import { ingestStatsEventType, nodeBandwidthFrom, parseIngestNodeMessage, resolveIngestStats } from "./messages";
 import { nodeHealthFields } from "./node-health";
 
 // role=ingest-node: pings, the node's NIC throughput, its health and live
@@ -59,7 +59,9 @@ export function handleIngestNodeMessage(ws: ServerWebSocket<ConnectionData>, raw
         trackWsMessageDrop("bot", result.reason);
         return;
       }
-      routeBotBroadcast({ userId: result.userId, type: "streamwizard.ingest_stats", payload: result.payload }, ws.data.source);
+      routeBotBroadcast({ userId: result.userId, type: ingestStatsEventType(msg), payload: result.payload }, ws.data.source);
+      // A sample at once overlaps the next 1 s one: one Influx point per window.
+      if (msg.kind === "ingest_stats_now") return;
       // After the broadcast: a metrics throw must never cost the user their stats.
       trackIngestStreamSample({
         sessionId: msg.session_id,
