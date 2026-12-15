@@ -5,12 +5,12 @@ import { z } from "zod";
 
 export type ObsCheckState = "waiting" | "loaded" | "gave-up";
 
-// Every 5 s while the OBS step is on screen: the streamer is pasting the link
+// Every 2 s while the OBS step is on screen: the streamer is pasting the link
 // into OBS right now and the tick should land within seconds of it working.
 // It is one primary-key read for one user, it stops the moment the overlay
 // loads, and it gives up after 15 minutes (or 3 failed checks in a row) until
 // the streamer asks to check again.
-const INTERVAL_MS = 5_000;
+const INTERVAL_MS = 2_000;
 const MAX_WAIT_MS = 15 * 60_000;
 const MAX_FAILURES = 3;
 

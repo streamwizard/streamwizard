@@ -1,23 +1,27 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, GripVertical } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Input, LoadingSpinner } from "@repo/ui";
 import { trackAction } from "@/lib/tracking/track-action";
-import { overlayUrl } from "@/lib/overlays/overlay-url";
+import { obsDragUrl, overlayUrl } from "@/lib/overlays/overlay-url";
 import type { ObsCheckState } from "@/hooks/onboarding/use-overlay-obs-check";
 
 type AddToObsStepProps = {
-  overlay: { id: string; slug: string; width: number; height: number };
+  overlay: { id: string; slug: string; name: string; width: number; height: number };
   obsState: ObsCheckState;
   onRetry: () => void;
 };
 
 // Step three: the overlay goes into OBS, and the step watches for it. The
-// tick comes from the overlay page itself reporting that it loaded inside
+// fast way is dragging the link straight onto OBS, which makes the Browser
+// source with the right name and size; copy and paste is there for anyone
+// whose OBS runs on another PC or as admin (drag and drop doesn't work then).
+// The tick comes from the overlay page itself reporting that it loaded inside
 // OBS, so "it works" here means it really is running there.
 export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) {
   const url = overlayUrl(overlay.slug);
+  const dragUrl = obsDragUrl(overlay);
 
   function copy() {
     void navigator.clipboard.writeText(url);
@@ -29,24 +33,49 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <h2 className="text-xl font-semibold">Now put it in OBS.</h2>
-        <p className="text-sm text-muted-foreground">On the PC you stream from. Takes about a minute.</p>
+        <p className="text-sm text-muted-foreground">Open OBS next to this window. Takes a few seconds.</p>
       </div>
 
-      <div className="flex gap-2">
-        <Input readOnly value={url} aria-label="Overlay link" className="text-sm" onFocus={(e) => e.target.select()} />
-        <Button variant="outline" className="shrink-0" onClick={copy} autoFocus>
-          <Copy className="mr-2 h-4 w-4" />
-          Copy
-        </Button>
-      </div>
+      <a
+        href={dragUrl}
+        draggable
+        onClick={(e) => e.preventDefault()}
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/uri-list", dragUrl);
+          e.dataTransfer.setData("text/plain", dragUrl);
+        }}
+        className="flex cursor-grab items-center gap-3 rounded-xl border border-dashed border-primary/50 bg-primary/10 px-4 py-3 active:cursor-grabbing"
+      >
+        <GripVertical className="h-5 w-5 shrink-0 text-primary" />
+        <span className="flex flex-col">
+          <span className="text-sm font-medium">Drag this into OBS</span>
+          <span className="text-xs text-muted-foreground">
+            Drop it on the OBS preview. It lands as a Browser source at the right size.
+          </span>
+        </span>
+      </a>
 
-      <ol className="list-decimal list-inside space-y-1.5 text-sm text-muted-foreground">
-        <li>In OBS, under Sources, click + and pick Browser.</li>
-        <li>Paste the link into URL.</li>
-        <li>
-          Set width to {overlay.width} and height to {overlay.height}, then click OK.
-        </li>
-      </ol>
+      <details className="group text-sm text-muted-foreground">
+        <summary className="cursor-pointer select-none hover:text-foreground">
+          OBS on another PC? Copy the link instead.
+        </summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="flex gap-2">
+            <Input readOnly value={url} aria-label="Overlay link" className="text-sm" onFocus={(e) => e.target.select()} />
+            <Button variant="outline" className="shrink-0" onClick={copy}>
+              <Copy className="mr-2 h-4 w-4" />
+              Copy
+            </Button>
+          </div>
+          <ol className="list-inside list-decimal space-y-1.5">
+            <li>In OBS, under Sources, click + and pick Browser.</li>
+            <li>Paste the link into URL.</li>
+            <li>
+              Set width to {overlay.width} and height to {overlay.height}, then click OK.
+            </li>
+          </ol>
+        </div>
+      </details>
 
       <ObsStatus state={obsState} onRetry={onRetry} />
     </div>
