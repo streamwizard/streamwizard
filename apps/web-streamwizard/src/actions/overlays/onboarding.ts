@@ -1,9 +1,7 @@
 "use server";
 
-import { guidSchema } from "@repo/schemas/ids";
 import { getOverlayTemplates as getTemplateRows } from "@repo/supabase/queries/overlays/templates";
-import { getLatestOverlaySceneLink } from "@repo/supabase/queries/overlays/overlays";
-import { hasOverlayLoadedInObs } from "@repo/supabase/queries/overlays/obs-loads";
+import { getLatestObsOverlaySceneLink } from "@repo/supabase/queries/overlays/overlays";
 import { tryAuthContext } from "@/lib/auth";
 import { toActionError } from "@/lib/action-error";
 import { OVERLAYS_ERROR_SCOPE } from "@/lib/overlays/overlay-items";
@@ -19,7 +17,7 @@ export async function getOnboardingOverlayOptions() {
 
   const [templates, existing] = await Promise.all([
     getTemplateRows(ctx.supabase),
-    getLatestOverlaySceneLink(ctx.supabase, ctx.user.id),
+    getLatestObsOverlaySceneLink(ctx.supabase, ctx.user.id),
   ]);
   const error = templates.error ?? existing.error;
   if (error) {
@@ -39,22 +37,4 @@ export async function getOnboardingOverlayOptions() {
     },
     error: null,
   };
-}
-
-/**
- * Has this overlay loaded in OBS yet? Asked by the wizard's OBS step while the
- * streamer is setting up the Browser source. One primary-key read; RLS keeps
- * it to the caller's own overlays.
- */
-export async function checkOverlayInObs(sceneId: string) {
-  const ctx = await tryAuthContext();
-  if (!ctx) return { loaded: false, error: "Unauthorized" };
-  const parsed = guidSchema.safeParse(sceneId);
-  if (!parsed.success) return { loaded: false, error: "Not found" };
-
-  const { loaded, error } = await hasOverlayLoadedInObs(ctx.supabase, parsed.data);
-  if (error) {
-    return { loaded: false, error: toActionError(error, OVERLAYS_ERROR_SCOPE, "Couldn't check OBS. We'll keep trying.") };
-  }
-  return { loaded, error: null };
 }

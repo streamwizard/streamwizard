@@ -111,17 +111,20 @@ export async function POST(req: NextRequest) {
     // The web app's onboarding and dashboard checklist wait for this to say
     // "it's in OBS". Its own window, not recentLoads: a streamer who first
     // opens the link in a browser tab and then pastes it into OBS should get
-    // the tick right away, not ten minutes later. A failed write costs a
-    // tick, never the beacon.
+    // the tick right away, not ten minutes later. A failed write never
+    // costs the beacon.
     if (beacon.properties.client === "obs" && !recentObsLoads.get(token)) {
-      recentObsLoads.set(token, true);
+      // Remembered only once the write worked, so the next beacon retries a failed one.
       const first = await firstObsLoad.isFirst(scene.userId);
       const { error } = await recordOverlayObsLoad(supabaseAdmin, scene.id);
       if (error) reportError(error, "telemetry.record-obs-load", { sceneId: scene.id });
-      else if (first) {
-        firstObsLoad.markLive(scene.userId);
-        // An account milestone, so it builds the person profile.
-        trackServer(scene.userId, "overlay_went_live", { overlay_id: scene.id }, { request: req, person: {} });
+      else {
+        recentObsLoads.set(token, true);
+        if (first) {
+          firstObsLoad.markLive(scene.userId);
+          // An account milestone, so it builds the person profile.
+          trackServer(scene.userId, "overlay_went_live", { overlay_id: scene.id }, { request: req, person: {} });
+        }
       }
     }
   } else {

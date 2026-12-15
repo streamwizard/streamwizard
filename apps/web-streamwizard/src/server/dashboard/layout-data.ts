@@ -1,10 +1,11 @@
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "@repo/supabase";
+import { getDiscordStatus, type DiscordStatus, type DiscordStatusDeps } from "@/server/discord/discord-status";
 
 type ClipFolder = Database["public"]["Tables"]["clip_folders"]["Row"];
 
 /** What the dashboard layout reads. Passed in, so the loader runs without a DB in tests. */
-interface DashboardLayoutDeps {
+interface DashboardLayoutDeps extends DiscordStatusDeps {
   getUser: () => Promise<User>;
   getPreferences: () => Promise<{ onboarding_completed: boolean | null } | null>;
   hasCloudObsAccess: () => Promise<boolean>;
@@ -19,13 +20,15 @@ export interface DashboardLayoutData {
   folderClipCounts: Record<string, number>;
   clipCount: number;
   onboardingCompleted: boolean;
+  discordStatus: DiscordStatus;
   hasCloudObsAccess: boolean;
 }
 
 /**
  * Everything the dashboard shell needs, in as few round trips as the data
  * allows: the reads that need no user id go out with the auth check, the
- * per-user ones together after it.
+ * per-user ones together after it. Only the Discord check waits on the
+ * preferences, and only while onboarding is still in progress.
  */
 export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promise<DashboardLayoutData> {
   const [user, prefs, hasCloudObsAccess] = await Promise.all([
@@ -43,12 +46,18 @@ export async function loadDashboardLayoutData(deps: DashboardLayoutDeps): Promis
     deps.countClips(user.id),
   ]);
 
+  const onboardingCompleted = !!prefs?.onboarding_completed;
+  // Only checked while onboarding is still in progress — avoids an extra
+  // Discord REST call on every dashboard page load for everyone past it.
+  const discordStatus = onboardingCompleted ? "not_linked" : await getDiscordStatus(deps, user.id);
+
   return {
     user,
     folders: folders ?? [],
     folderClipCounts,
     clipCount,
-    onboardingCompleted: !!prefs?.onboarding_completed,
+    onboardingCompleted,
+    discordStatus,
     hasCloudObsAccess,
   };
 }

@@ -7,11 +7,13 @@ import {
   getStreamVideoId,
 } from "@repo/supabase/queries/stream/analytics";
 import { getUserPreferences } from "@repo/supabase/queries/users/user";
-import { countClipsByUserId } from "@repo/supabase/queries/clips/clips";
+import { getClipSync } from "@repo/supabase/queries/clips/sync";
 import { countOverlayScenes } from "@repo/supabase/queries/overlays/overlays";
 import { hasAnyOverlayLoadedInObs } from "@repo/supabase/queries/overlays/obs-loads";
 import { reportError } from "@repo/sentry";
 import { SetupChecklist } from "@/components/onboarding/setup-checklist";
+import { getDiscordStatus } from "@/server/discord/discord-status";
+import { discordStatusDeps } from "@/server/discord/discord-status-deps";
 import { ClipDialogProvider } from "@/providers/clip-dialog-provider";
 import { resolveBroadcasterId } from "@/lib/auth";
 import { BroadcasterProfileStrip } from "@/components/stream/broadcaster-profile-strip";
@@ -57,14 +59,24 @@ export default async function DashboardPage() {
     const progress = await loadSetupProgress(supabase, data.user.id);
     return (
       <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center">
-        <SetupChecklist {...progress} hasStreamed={false} />
+        <SetupChecklist progress={{ ...progress, hasStreamed: false }} />
       </div>
     );
   }
 
-  const [profile, videoId] = await Promise.all([
+  // A new account that has streamed keeps a small checklist above its stats
+  // until an overlay of theirs has loaded in OBS. Only new accounts: streamers
+  // from before the OBS tick existed have no load on record, and the card is
+  // for getting started, not a nag. The OBS read alone comes first, so anyone
+  // past that step pays for one cheap query, not the whole checklist.
+  const [profile, videoId, setup] = await Promise.all([
     getBroadcasterProfile(supabase),
     getStreamVideoId(supabase, stream.stream_id),
+    isNewAccount(data.user.created_at)
+      ? hasAnyOverlayLoadedInObs(supabase).then((obs) =>
+          obs.loaded ? null : loadSetupProgress(supabase, data.user.id, obs),
+        )
+      : null,
   ]);
 
   const broadcasterProfile: BroadcasterProfile | null = profile
@@ -81,6 +93,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {setup && <SetupChecklist progress={{ ...setup, hasStreamed: true }} compact />}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Stream Analytics</h1>
@@ -175,19 +188,34 @@ export default async function DashboardPage() {
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * Where a new account stands on the "Get set up" checklist. A failed count
- * shows that step as not done rather than breaking the page.
+ * Where an account stands on the "Get set up" checklist. A failed read shows
+ * that step as not done rather than breaking the page.
  */
-async function loadSetupProgress(supabase: ServerClient, userId: string) {
-  const [clipCount, overlays, obs] = await Promise.all([
-    countClipsByUserId(supabase, userId).catch((error: unknown) => {
-      reportError(error, "dashboard.setup-clip-count", { userId });
-      return 0;
-    }),
+async function loadSetupProgress(
+  supabase: ServerClient,
+  userId: string,
+  knownObs?: Awaited<ReturnType<typeof hasAnyOverlayLoadedInObs>>,
+) {
+  const [clipSync, overlays, obs, discordStatus] = await Promise.all([
+    getClipSync(supabase, userId),
     countOverlayScenes(supabase, userId),
-    hasAnyOverlayLoadedInObs(supabase),
+    knownObs ?? hasAnyOverlayLoadedInObs(supabase),
+    getDiscordStatus(discordStatusDeps(supabase), userId),
   ]);
   if (overlays.error) reportError(overlays.error, "dashboard.setup-overlay-count", { userId });
   if (obs.error) reportError(obs.error, "dashboard.setup-obs-load", { userId });
-  return { clipCount, overlayCount: overlays.count, overlayInObs: obs.loaded };
+  return {
+    // Ticks on the first sync, even one that found no clips.
+    clipsSynced: !!clipSync?.last_sync || (clipSync?.clip_count ?? 0) > 0,
+    overlayCount: overlays.count,
+    overlayInObs: obs.loaded,
+    discordLinked: discordStatus !== "not_linked",
+    discordJoined: discordStatus === "verified",
+  };
+}
+
+const NEW_ACCOUNT_MS = 30 * 24 * 60 * 60_000;
+
+function isNewAccount(createdAt: string): boolean {
+  return Date.now() - Date.parse(createdAt) < NEW_ACCOUNT_MS;
 }
