@@ -20,6 +20,26 @@ import { obsCommandResultSchema, type ObsCommand, type ObsCommandResult } from "
  */
 export const nodeCall = { deadlineMs: 7_000 };
 
+/** Taken off the time left for the hop to the node and its answer back. */
+export const BUDGET_MARGIN_MS = 250;
+/** The most the node takes as `budget_ms`. */
+const BUDGET_MAX_MS = 5_000;
+
+/**
+ * What the node may still spend (`budget_ms`, SWIRL-488): the time left of
+ * our deadline less the hop, 1 to 5000 ms. The node runs nothing once it is
+ * spent, so a switch never lands after we gave up. An old node ignores it.
+ */
+export function nodeBudgetMs(deadlineAt: number, now = Date.now()): number {
+  return Math.min(BUDGET_MAX_MS, Math.max(1, Math.floor(deadlineAt - now - BUDGET_MARGIN_MS)));
+}
+
+/** A deadline: its abort signal and when it fires (epoch ms). */
+interface Deadline {
+  signal: AbortSignal;
+  at: number;
+}
+
 interface Target {
   instanceId: string;
   apiUrl: string;
@@ -81,14 +101,14 @@ const nodeAnswerSchema = z.object({ results: z.array(obsCommandResultSchema) });
 /** `resendable`: the node certainly did not run the batch, so another instance may. */
 type Sent = { outcome: ObsCommandOutcome; resendable: boolean };
 
-async function post(userId: string, target: Target, commands: ObsCommand[], deadline: AbortSignal): Promise<Sent> {
+async function post(userId: string, target: Target, commands: ObsCommand[], { signal: deadline, at }: Deadline): Promise<Sent> {
   const fail = (error: Refusal["error"], resendable: boolean): Sent => ({ outcome: { ok: false, error }, resendable });
   let res: Response;
   try {
     res = await fetch(`${target.apiUrl}/obs/instances/${target.instanceId}/command`, {
       method: "POST",
       headers: { authorization: `Bearer ${target.commandKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ commands }),
+      body: JSON.stringify({ commands, budget_ms: nodeBudgetMs(at) }),
       signal: deadline,
     });
   } catch (err) {
@@ -131,7 +151,7 @@ export async function runObsCommands(userId: string, commands: ObsCommand[]): Pr
   const target = await resolveTarget(userId);
   if (!("commandKey" in target)) return target;
 
-  const deadline = AbortSignal.timeout(nodeCall.deadlineMs);
+  const deadline: Deadline = { signal: AbortSignal.timeout(nodeCall.deadlineMs), at: Date.now() + nodeCall.deadlineMs };
   const first = await post(userId, target, commands, deadline);
   if (first.outcome.ok) return first.outcome;
 

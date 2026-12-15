@@ -9,10 +9,10 @@ const sceneUuid = z.string().min(1).max(200);
 
 /**
  * The node's scene guard (SWIRL-488): switch only while OBS shows one of
- * these scenes (canonical UUIDs, 1 to 25). A node without the guard drops
+ * these scenes (canonical lower-case UUIDs, 1 to 25). A node without the guard drops
  * the field, so an old node switches unguarded.
  */
-const onlyIfSceneIn = z.array(z.uuid()).min(1).max(25);
+const onlyIfSceneIn = z.array(z.uuid().regex(/^[0-9a-f-]+$/, "lower case")).min(1).max(25);
 
 /**
  * The commands the switcher may run (design §17.2): read the scene, set the

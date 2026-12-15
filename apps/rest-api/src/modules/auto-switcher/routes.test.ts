@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 
@@ -52,7 +52,7 @@ mock.module("@repo/supabase/queries/obs-nodes/node-api-keys", () => ({
 }));
 
 const { createAutoSwitcherRoutes } = await import("./routes");
-const { nodeCall, resetObsTargets } = await import("./obs-command");
+const { BUDGET_MARGIN_MS, nodeBudgetMs, nodeCall, resetObsTargets } = await import("./obs-command");
 const { resetTransitions } = await import("./transitions");
 const { resetSigningKey, signServiceToken, SERVICE_TOKEN_ISSUER } = await import("@repo/service-token");
 const PRESET_SETTINGS_MOVE = (await import("@repo/schemas/auto-switcher/constants")).AUTO_SWITCHER_PRESET_SETTINGS.move;
@@ -273,7 +273,9 @@ describe("obs-command", () => {
     const res = await cmd(setScene);
     expect(res.status).toBe(200);
     expect(JSON.parse(res.text)).toEqual({ results: [{ ok: true, response: { sceneUuid: "live-1" } }] });
-    expect(nodeCalls).toEqual([{ instanceId: "inst-a", auth: `Bearer ${COMMAND_KEY}`, body: setScene }]);
+    expect(nodeCalls).toEqual([
+      { instanceId: "inst-a", auth: `Bearer ${COMMAND_KEY}`, body: { ...setScene, budget_ms: expect.any(Number) } },
+    ]);
   });
 
   test("the instance comes from the user, never from the body", async () => {
@@ -301,9 +303,10 @@ describe("obs-command", () => {
     const uuid = "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
     const guarded = { commands: [{ ...setScene.commands[0], only_if_scene_in: [uuid] }] };
     expect((await cmd(guarded)).status).toBe(200);
-    expect(nodeCalls.map((c) => c.body)).toEqual([guarded]);
+    expect(nodeCalls.map((c) => c.body)).toEqual([{ ...guarded, budget_ms: expect.any(Number) }]);
     for (const commands of [
       [{ ...setScene.commands[0], only_if_scene_in: ["live-1"] }],
+      [{ ...setScene.commands[0], only_if_scene_in: [uuid.toUpperCase()] }],
       [{ ...setScene.commands[0], only_if_scene_in: [] }],
       [{ ...setScene.commands[0], only_if_scene_in: Array.from({ length: 26 }, () => uuid) }],
       [{ request: "GetCurrentProgramScene", only_if_scene_in: [uuid] }],
@@ -400,6 +403,23 @@ describe("obs-command", () => {
       expect((await cmd(setScene)).status).toBe(502);
       expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a"]);
     }
+  });
+
+  test("the node gets what is left of the deadline as budget_ms, the resend less", async () => {
+    setSystemTime(); // the real clock: another test file may leave a frozen one
+    nodeCall.deadlineMs = 2_000;
+    await cachedThenMoved(() => slow(300, () => Response.json({ error: "gone" }, { status: 409 })));
+    expect((await cmd(setScene)).status).toBe(200);
+    const budgets = nodeCalls.map((c) => (c.body as { budget_ms: number }).budget_ms);
+    expect(budgets[0]).toBeLessThanOrEqual(2_000 - BUDGET_MARGIN_MS);
+    expect(budgets[0]).toBeGreaterThan(1_500);
+    expect(budgets[1]).toBeLessThanOrEqual(budgets[0]! - 250);
+  });
+
+  test("budget_ms is 1 to 5000", () => {
+    expect(nodeBudgetMs(100_000, 0)).toBe(5_000);
+    expect(nodeBudgetMs(1_000, 0)).toBe(1_000 - BUDGET_MARGIN_MS);
+    expect(nodeBudgetMs(100, 200)).toBe(1);
   });
 
   test("a node 504 (queue wait ran out, nothing ran) is resent to the user's new instance", async () => {
