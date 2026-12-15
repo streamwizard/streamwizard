@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "15 December 2026";
+const LAST_UPDATED = "16 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -170,13 +170,25 @@ function NormalContent() {
           we treat that as declining analytics and do not show the cookie
           banner. If you accept analytics, PostHog also records session
           replays: how the page looked and where you clicked, so we can see
-          where people get stuck. Every piece of text and everything you type
-          is masked in your browser before anything is sent, and images and
-          video are left out. If you decline, or have not answered yet,
-          nothing is recorded. When an automated crawler (a search engine or an AI
+          where people get stuck. Everything you type, and all text about you
+          or your content (such as your Twitch name, clip and overlay titles,
+          and chat), is masked in your browser before anything is sent. Only
+          text we wrote ourselves, such as step titles and button labels,
+          stays readable. Images and video are left out. If you decline, or
+          have not answered yet, nothing is recorded. When an automated crawler (a search engine or an AI
           assistant) reads one of our public pages, we record which page and
           the crawler&apos;s user-agent string, never an IP address. PostHog
           stores data on EU infrastructure.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Now and then the dashboard asks you a short question, for example
+          what kept you from getting an overlay on stream. Answering is up to
+          you. If you answer, we store your answer with your account, and
+          PostHog counts which option you picked like the account events
+          above, on the same basis and whatever you answered on the cookie
+          banner. An objection stops that too. Anything you type in the
+          optional text box stays in our own database: it never goes to
+          PostHog, and it is deleted with your account.
         </p>
 
         <h3 className="text-lg font-medium mb-2">
@@ -372,6 +384,10 @@ function NormalContent() {
             to you may be kept for up to 7 years.
           </li>
           <li>Session replays (PostHog): deleted after 30 days.</li>
+          <li>
+            Answers to questions in the dashboard: kept with your account and
+            deleted with it.
+          </li>
           <li>
             IRL GPS readings: deleted 30 days after they are saved, or right
             away if you delete your account.
@@ -739,10 +755,21 @@ function GenZContent() {
           there at the next daily sync. don&apos;t want it? u can object, see ur
           rights below. said yes to cookies? PostHog also records session
           replays: what the page looked like + where u clicked, so we can see
-          where people get stuck. all text and everything u type is masked
-          before it leaves ur browser, images + video left out. said no (or
-          didn&apos;t answer yet)? nothing gets recorded. bots too: when a crawler (Google, ChatGPT and friends)
+          where people get stuck. everything u type and all text about u or ur
+          stuff (Twitch name, clip + overlay titles, chat) is masked before it
+          leaves ur browser. only our own words (step titles, button labels)
+          stay readable. images + video left out. said no (or didn&apos;t
+          answer yet)? nothing gets recorded. bots too: when a crawler (Google, ChatGPT and friends)
           reads a public page we note which page + which bot. no IP.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          sometimes the dashboard asks u a quick question, like what kept u
+          from getting an overlay on stream. answering is optional. if u do,
+          we keep the answer with ur account and PostHog counts which option u
+          picked, same deal as the account stuff above (cookie answer or not,
+          and objecting stops it). anything u type in the optional box stays
+          in our own database, never goes to PostHog, and goes when ur account
+          does.
         </p>
 
         <h3 className="text-lg font-medium mb-2">when things go wrong 💀</h3>
@@ -924,6 +951,7 @@ function GenZContent() {
             can&apos;t trace back to u can stick around up to 7 years.
           </li>
           <li>session replays (PostHog): gone after 30 days.</li>
+          <li>answers to dashboard questions: kept with ur account, gone when it goes.</li>
           <li>
             GPS readings: gone 30 days after we save them, or straight away if
             u delete ur account.
