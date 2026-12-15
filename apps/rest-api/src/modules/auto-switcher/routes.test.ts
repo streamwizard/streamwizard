@@ -304,6 +304,10 @@ describe("obs-command", () => {
     const guarded = { commands: [{ ...setScene.commands[0], only_if_scene_in: [uuid] }] };
     expect((await cmd(guarded)).status).toBe(200);
     expect(nodeCalls.map((c) => c.body)).toEqual([{ ...guarded, budget_ms: expect.any(Number) }]);
+    // The node's rule, not z.uuid(): no version or variant check.
+    const anyHex = { commands: [{ ...setScene.commands[0], only_if_scene_in: ["abcdef01-2345-0789-0bcd-ef0123456789"] }] };
+    expect((await cmd(anyHex)).status).toBe(200);
+    nodeCalls = nodeCalls.slice(0, 1);
     for (const commands of [
       [{ ...setScene.commands[0], only_if_scene_in: ["live-1"] }],
       [{ ...setScene.commands[0], only_if_scene_in: [uuid.toUpperCase()] }],

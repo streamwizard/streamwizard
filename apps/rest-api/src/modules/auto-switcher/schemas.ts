@@ -12,7 +12,11 @@ const sceneUuid = z.string().min(1).max(200);
  * these scenes (canonical lower-case UUIDs, 1 to 25). A node without the guard drops
  * the field, so an old node switches unguarded.
  */
-const onlyIfSceneIn = z.array(z.uuid().regex(/^[0-9a-f-]+$/, "lower case")).min(1).max(25);
+// The node's own rule (obs-instance-manager UUID_RE): any lower-case
+// 8-4-4-4-12 hex id, no version or variant check. z.uuid() is stricter and
+// would make a scene with another valid-looking id impossible to leave.
+const SCENE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const onlyIfSceneIn = z.array(z.string().regex(SCENE_UUID_RE)).min(1).max(25);
 
 /**
  * The commands the switcher may run (design §17.2): read the scene, set the
