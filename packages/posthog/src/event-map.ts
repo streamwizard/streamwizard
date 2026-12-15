@@ -169,6 +169,9 @@ export interface EventMap {
     client: OverlayClient;
     obs_version?: string;
   };
+  // The first time any of the account's overlays loads in OBS: the moment
+  // StreamWizard is on their stream. Once per account, never again.
+  overlay_went_live: { overlay_id: string };
   overlay_heartbeat: {
     overlay_id: string;
     uptime_s: number;

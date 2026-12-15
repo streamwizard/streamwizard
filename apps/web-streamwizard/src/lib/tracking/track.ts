@@ -1,5 +1,12 @@
 import { headers } from "next/headers";
-import { configureTracking, isInternalEmail, trackServer, type AppEvent, type EventMap } from "@repo/posthog/server";
+import {
+  configureTracking,
+  isInternalEmail,
+  trackServer,
+  type AppEvent,
+  type EventMap,
+  type PersonUpdate,
+} from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { createClient } from "@repo/supabase/next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
@@ -27,6 +34,23 @@ async function currentUser(): Promise<TrackedUser | null> {
   return { id: claims.sub, email: typeof claims.email === "string" ? claims.email : null };
 }
 
+interface TrackActionOptions {
+  relayed?: boolean;
+  // An account milestone: "update" builds or refreshes the account's PostHog
+  // person with its email, "forget" takes the email off it (account deleted).
+  // Only for the milestones listed in the analytics rule, so the profile
+  // stays a short list of moments PostHog Workflows can key on.
+  profile?: "update" | "forget";
+}
+
+// The person update for a milestone. The email comes from the session, never
+// from the browser.
+function personUpdate(profile: TrackActionOptions["profile"], email: string | null | undefined): PersonUpdate | undefined {
+  if (profile === "forget") return { email: null };
+  if (profile === "update") return email ? { email } : {};
+  return undefined;
+}
+
 // Records an account action from a server action or route handler. Pass `user`
 // when the caller already has it; otherwise it is read from the session.
 // Never throws: tracking must not fail the action it describes.
@@ -34,7 +58,7 @@ export async function track<E extends AppEvent>(
   event: E,
   properties: EventMap[E],
   user?: TrackedUser,
-  options?: { relayed?: boolean },
+  options?: TrackActionOptions,
 ): Promise<void> {
   try {
     const account = user ?? (await currentUser());
@@ -43,6 +67,7 @@ export async function track<E extends AppEvent>(
       request: { headers: await headers() },
       internal: isInternalEmail(account.email),
       relayed: options?.relayed,
+      person: personUpdate(options?.profile, account.email),
     });
   } catch (error) {
     reportError(error, "posthog: track");

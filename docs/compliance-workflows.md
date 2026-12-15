@@ -100,7 +100,7 @@ Project: **EU region** (`eu.i.posthog.com`).
 
 1. Open **PostHog → Persons**.
 2. Search by **distinct_id** = Supabase `user.id`.
-   - If the user never accepted analytics cookies, a linked person may not exist.
+   - Every account that signed in, synced clips, linked Discord or had an overlay load in OBS since server-side profiles shipped has a person, holding its email. Deleting the account in the app removes the email from it; this step removes the person and its events.
 3. Open the person profile → **Delete person** (removes events and session recordings tied to that person per PostHog retention settings).
 
 **API (automation):**
