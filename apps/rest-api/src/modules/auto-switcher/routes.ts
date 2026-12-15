@@ -35,6 +35,10 @@ export function createAutoSwitcherRoutes(jwks: { keys: ServiceJwk[] } | undefine
     return config ? c.json(config) : c.json({ error: "not_found" }, 404);
   });
 
+  // Upper bound: the Supabase lookup of the user's instance (well under 1 s,
+  // none when cached) plus one 7 s deadline shared by every send to the node.
+  // The switcher's own client timeout must be above that (10 s), or it may
+  // retry a batch the node is still running.
   routes.post("/users/:userId/obs-command", async (c) => {
     const userId = parseUuid(c.req.param("userId"));
     if (!userId) return c.json(INVALID_USER, 400);

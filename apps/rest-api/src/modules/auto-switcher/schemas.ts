@@ -40,7 +40,9 @@ const nullableNumber = z.number().nullable();
 
 /** One confirmed switch. `transition_id` makes a retry (or a duplicate in flight) a no-op. */
 export const transitionSchema = z.strictObject({
-  transition_id: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/),
+  // A UUID, not a counter: the engine's own counters restart at 1 after a
+  // restart, and a reused id would be dropped as a duplicate.
+  transition_id: z.uuid(),
   /** Epoch ms of the switch. */
   at: z.number().int().positive(),
   from_scene: z.string().max(200).nullable(),

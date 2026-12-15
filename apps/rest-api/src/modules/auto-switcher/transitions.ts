@@ -21,9 +21,15 @@ export const TRANSITION_MEMORY_MS = 15 * 60_000;
 // retry does the work.
 const seen = new TtlCache<Promise<void>>({ ttlMs: TRANSITION_MEMORY_MS, maxEntries: 50_000 });
 
+// The newest switch time per user. A chat notice from an older transition
+// (a retry that lost the race to a newer switch) would tell chat something
+// that is no longer true, so it is skipped; the event is still logged.
+const newestAt = new TtlCache<number>({ ttlMs: TRANSITION_MEMORY_MS, maxEntries: 50_000 });
+
 /** Test-only. */
 export function resetTransitions(): void {
   seen.deleteWhere(() => true);
+  newestAt.deleteWhere(() => true);
 }
 
 export interface TransitionDeps {
@@ -37,8 +43,13 @@ const LIVE_DEPS: TransitionDeps = { readConfigRow, logSwitchEvent, sendChatNotic
 async function apply(userId: string, t: Transition, deps: TransitionDeps): Promise<void> {
   // Throws when the config can't be read: the switcher retries.
   const row = await deps.readConfigRow(userId);
-  trackAutoSwitcherEvent("switch", t.reason);
   if (!row) return;
+  trackAutoSwitcherEvent("switch", t.reason);
+
+  // Equal counts as newest, so a retry of the newest transition still sends.
+  const newest = newestAt.get(userId) ?? null;
+  const stale = newest !== null && t.at < newest;
+  if (!stale) newestAt.set(userId, t.at);
 
   const entry = {
     at: t.at,
@@ -51,7 +62,7 @@ async function apply(userId: string, t: Transition, deps: TransitionDeps): Promi
   };
   const work: Promise<void>[] = [];
   if (row.log_events_enabled) work.push(deps.logSwitchEvent(userId, entry, t.metrics));
-  if (row.chat_notices_enabled && t.chat_notice) {
+  if (row.chat_notices_enabled && t.chat_notice && !stale) {
     const template = {
       degraded: row.chat_template_degraded,
       offline: row.chat_template_offline,

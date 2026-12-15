@@ -50,7 +50,7 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 
-const { renderChatTemplate, sendChatNotice, clearChatCaches } = await import("./chat");
+const { renderChatTemplate, sendChatNotice, resetChatCaches } = await import("./chat");
 
 const T0 = new Date("2026-08-17T12:00:00.000Z").getTime();
 
@@ -66,7 +66,7 @@ beforeEach(() => {
   throwOnSend = false;
   reported = [];
   setSystemTime(new Date(T0));
-  clearChatCaches(USER);
+  resetChatCaches();
 });
 
 // ── rendering ────────────────────────────────────────────────────────────────

@@ -122,7 +122,7 @@ describe("recordTransition", () => {
     expect([logged.length, chats.length]).toEqual([0, 0]);
 
     config = row();
-    await recordTransition(USER, transition({ transition_id: "t-2", chat_notice: null }), deps);
+    await recordTransition(USER, transition({ transition_id: "6b0f0e7e-1f53-4c8f-a2f4-5d4e2b9c0a12", chat_notice: null }), deps);
     expect([logged.length, chats.length]).toEqual([1, 0]);
   });
 
@@ -133,7 +133,31 @@ describe("recordTransition", () => {
   });
 
   test("missing metrics render as unknown, not as zero", async () => {
-    await recordTransition(USER, transition({ transition_id: "t-3", chat_notice: "offline", metrics: null }), deps);
+    await recordTransition(USER, transition({ transition_id: "6b0f0e7e-1f53-4c8f-a2f4-5d4e2b9c0a13", chat_notice: "offline", metrics: null }), deps);
     expect(chats[0]).toEqual([USER, "offline", "gone", { bitrate: undefined, rtt: undefined, loss: undefined, scene: "Low" }]);
+  });
+
+  test("a late retry of an older switch is logged, but its chat notice is skipped", async () => {
+    const degraded = transition({ transition_id: "6b0f0e7e-1f53-4c8f-a2f4-5d4e2b9c0a21", chat_notice: "degraded", at: 1_000 });
+    const recovered = transition({ transition_id: "6b0f0e7e-1f53-4c8f-a2f4-5d4e2b9c0a22", chat_notice: "recovered", at: 2_000 });
+    failRead = true;
+    await expect(recordTransition(USER, degraded, deps)).rejects.toThrow();
+    failRead = false;
+    await recordTransition(USER, recovered, deps);
+    await recordTransition(USER, degraded, deps);
+    expect(chats.map((c) => c[1])).toEqual(["recovered"]);
+    expect(logged.map((l) => (l[1] as { to_scene: string; at: number }).at)).toEqual([2_000, 1_000]);
+  });
+
+  test("a retry of the newest switch still sends its notice", async () => {
+    await recordTransition(USER, transition({ transition_id: "6b0f0e7e-1f53-4c8f-a2f4-5d4e2b9c0a31", at: 1_000 }), deps);
+    const newest = transition({ transition_id: "6b0f0e7e-1f53-4c8f-a2f4-5d4e2b9c0a32", chat_notice: "offline", at: 3_000 });
+    failRead = true;
+    await expect(recordTransition(USER, newest, deps)).rejects.toThrow();
+    failRead = false;
+    await recordTransition(USER, newest, deps);
+    // Same time as the newest counts as newest.
+    await recordTransition(USER, transition({ transition_id: "6b0f0e7e-1f53-4c8f-a2f4-5d4e2b9c0a33", chat_notice: "recovered", at: 3_000 }), deps);
+    expect(chats.map((c) => c[1])).toEqual(["degraded", "offline", "recovered"]);
   });
 });

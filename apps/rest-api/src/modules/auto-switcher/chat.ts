@@ -17,8 +17,6 @@ import { TwitchApi } from "@repo/twitch-api";
 /** Which notice this is. Also the rate-limit bucket — see RATE_LIMIT_MS. */
 export type ChatNoticeKind = "degraded" | "offline" | "recovered";
 
-const NOTICE_KINDS: ChatNoticeKind[] = ["degraded", "offline", "recovered"];
-
 // Per user *and* per kind. Keyed on the user alone, a recovery landing inside
 // 30s of the fallback that caused it was silently dropped, leaving "connection
 // unstable" as chat's last word on a stream that had already come back.
@@ -74,10 +72,10 @@ function getBroadcasterId(userId: string): Promise<string | null> {
   return broadcasterIdCache.fetch(userId, () => getTwitchUserIdByUserIdMaybe(supabase, userId));
 }
 
-/** Drops a user's cached broadcaster id and rate-limit windows. */
-export function clearChatCaches(userId: string): void {
-  broadcasterIdCache.delete(userId);
-  for (const kind of NOTICE_KINDS) cooldowns.delete(`${userId}:${kind}`);
+/** Test-only: forget every cached broadcaster id and rate-limit window. */
+export function resetChatCaches(): void {
+  broadcasterIdCache.deleteWhere(() => true);
+  cooldowns.deleteWhere(() => true);
 }
 
 /** Sends a chat notice; silently no-ops without a Twitch link or inside the per-kind rate limit. */

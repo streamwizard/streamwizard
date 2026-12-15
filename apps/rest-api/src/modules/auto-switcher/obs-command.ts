@@ -2,6 +2,7 @@ import { supabase } from "@repo/supabase";
 import { decryptToken } from "@repo/supabase/crypto";
 import { getRunningInstanceWithNodeUrl } from "@repo/supabase/queries/obs-nodes/instances";
 import { getNodeCommandKeyEncrypted } from "@repo/supabase/queries/obs-nodes/node-api-keys";
+import { TtlCache } from "@repo/ttl-cache";
 import { z } from "zod";
 import { readConfigRow } from "./configs";
 import { obsCommandResultSchema, type ObsCommand, type ObsCommandResult } from "./schemas";
@@ -12,38 +13,41 @@ import { obsCommandResultSchema, type ObsCommand, type ObsCommandResult } from "
 // caller. The key lives only in memory here: it is never returned, thrown or
 // logged.
 
-/** The node must answer well inside the switcher's retry step (1 s, 2 s, ...).
- *  An object so tests can shorten it. */
-export const nodeCall = { timeoutMs: 5_000 };
-/** Instance and key per user, so a switch costs no Supabase reads. */
-const TARGET_TTL_MS = 30_000;
+/**
+ * One deadline for the whole call, both sends included. Above the node's own
+ * 5 s OBS connect timeout, so the node has answered (or given up) before we
+ * do. An object so tests can shorten it.
+ */
+export const nodeCall = { deadlineMs: 7_000 };
 
 interface Target {
   instanceId: string;
   apiUrl: string;
   commandKey: string;
-  expiresAt: number;
 }
 
 export type ObsCommandOutcome =
   | { ok: true; results: ObsCommandResult[] }
   /** not_enabled: the switcher is off for this user. obs_not_running: no
    *  running instance (or the node says so). obs_unreachable: the node can't
-   *  reach OBS. node_timeout / node_error: the node itself failed. */
+   *  reach OBS. node_timeout / node_error: the node itself failed, and may
+   *  still have run the batch. */
   | { ok: false; error: "not_enabled" | "obs_not_running" | "obs_unreachable" | "node_timeout" | "node_error" };
 
 type Refusal = Extract<ObsCommandOutcome, { ok: false }>;
 
-// Only found targets are kept: a user who just enabled the switcher or
-// started OBS must be reachable on the next call, not 30 s later.
-const targets = new Map<string, Target>();
+// Instance and decrypted key per user, so a switch costs no Supabase reads.
+// Bounded, and only found targets are kept: a user who just enabled the
+// switcher or started OBS is reachable on the next call.
+// A switched-off switcher can still send for up to 30 s (the cached target).
+const targets = new TtlCache<Target>({ ttlMs: 30_000, maxEntries: 1_000 });
 
 /** Test-only. */
 export function resetObsTargets(): void {
-  targets.clear();
+  targets.deleteWhere(() => true);
 }
 
-async function loadTarget(userId: string, now: number): Promise<Target | Refusal> {
+async function loadTarget(userId: string): Promise<Target | Refusal> {
   const config = await readConfigRow(userId);
   if (!config?.enabled) return { ok: false, error: "not_enabled" };
 
@@ -57,66 +61,78 @@ async function loadTarget(userId: string, now: number): Promise<Target | Refusal
     instanceId: data.id,
     apiUrl: data.apiUrl.replace(/\/$/, ""),
     commandKey: decryptToken(enc.key_ciphertext, enc.key_iv, enc.key_tag),
-    expiresAt: now + TARGET_TTL_MS,
   };
 }
 
-async function resolveTarget(userId: string, now: number): Promise<Target | Refusal> {
+async function resolveTarget(userId: string): Promise<Target | Refusal> {
   const cached = targets.get(userId);
-  if (cached && cached.expiresAt > now) return cached;
-  targets.delete(userId);
-  const loaded = await loadTarget(userId, now);
+  if (cached) return cached;
+  const loaded = await loadTarget(userId);
   if ("commandKey" in loaded) targets.set(userId, loaded);
   return loaded;
 }
 
 const nodeAnswerSchema = z.object({ results: z.array(obsCommandResultSchema) });
 
-async function post(userId: string, target: Target, commands: ObsCommand[]): Promise<ObsCommandOutcome> {
+/** `resendable`: the node certainly did not run the batch, so another instance may. */
+type Sent = { outcome: ObsCommandOutcome; resendable: boolean };
+
+async function post(userId: string, target: Target, commands: ObsCommand[], deadline: AbortSignal): Promise<Sent> {
+  const fail = (error: Refusal["error"], resendable: boolean): Sent => ({ outcome: { ok: false, error }, resendable });
   let res: Response;
   try {
     res = await fetch(`${target.apiUrl}/obs/instances/${target.instanceId}/command`, {
       method: "POST",
       headers: { authorization: `Bearer ${target.commandKey}`, "content-type": "application/json" },
       body: JSON.stringify({ commands }),
-      signal: AbortSignal.timeout(nodeCall.timeoutMs),
+      signal: deadline,
     });
   } catch (err) {
-    const timedOut = (err as Error).name === "TimeoutError";
+    const { name, code } = err as { name?: string; code?: string };
+    const timedOut = name === "TimeoutError" || deadline.aborted;
     console.warn(`[auto-switcher] obs command ${timedOut ? "timed out" : "failed"} user=${userId} instance=${target.instanceId}`);
-    return { ok: false, error: timedOut ? "node_timeout" : "node_error" };
+    if (timedOut) return fail("node_timeout", false);
+    // Refused: nothing reached the node. Anything else (a connection lost
+    // after the request went out) may have run the batch.
+    return fail("node_error", code === "ConnectionRefused" || code === "ECONNREFUSED");
   }
 
   if (res.ok) {
     const answer = nodeAnswerSchema.safeParse(await res.json().catch(() => null));
-    if (answer.success && answer.data.results.length === commands.length) return { ok: true, results: answer.data.results };
+    if (answer.success && answer.data.results.length === commands.length) {
+      return { outcome: { ok: true, results: answer.data.results }, resendable: false };
+    }
     console.warn(`[auto-switcher] obs command: unreadable node answer user=${userId} instance=${target.instanceId}`);
-    return { ok: false, error: "node_error" };
+    return fail("node_error", false);
   }
 
   // The node's error text is not passed on; the status says enough.
   console.warn(`[auto-switcher] obs command HTTP ${res.status} user=${userId} instance=${target.instanceId}`);
-  if (res.status === 409 || res.status === 404) return { ok: false, error: "obs_not_running" };
-  if (res.status === 502) return { ok: false, error: "obs_unreachable" };
-  return { ok: false, error: "node_error" };
+  if (res.status === 409 || res.status === 404) return fail("obs_not_running", true);
+  if (res.status === 502) return fail("obs_unreachable", true);
+  return fail("node_error", false);
 }
 
 /**
  * Runs `commands` on the user's running OBS. Per-command OBS failures come
  * back inside `results` (ok:false with OBS's `code`); a failed call comes back
- * as one error. A failed call drops the cached instance, and when the user's
- * instance has moved since, the batch is sent once more to the new one.
+ * as one error. A failed call drops the cached instance. Only when the node
+ * certainly did not run the batch (404, 409, 502, connection refused) and the
+ * user's instance has moved is it sent once more, inside the same deadline:
+ * a timed-out or half-done batch is never sent twice.
  */
-export async function runObsCommands(userId: string, commands: ObsCommand[], now = Date.now()): Promise<ObsCommandOutcome> {
-  const target = await resolveTarget(userId, now);
+export async function runObsCommands(userId: string, commands: ObsCommand[]): Promise<ObsCommandOutcome> {
+  const target = await resolveTarget(userId);
   if (!("commandKey" in target)) return target;
 
-  const outcome = await post(userId, target, commands);
-  if (outcome.ok) return outcome;
+  const deadline = AbortSignal.timeout(nodeCall.deadlineMs);
+  const first = await post(userId, target, commands, deadline);
+  if (first.outcome.ok) return first.outcome;
 
   targets.delete(userId);
-  const fresh = await resolveTarget(userId, now);
+  if (!first.resendable) return first.outcome;
+  const fresh = await resolveTarget(userId);
   if (!("commandKey" in fresh)) return fresh;
-  if (fresh.instanceId === target.instanceId && fresh.apiUrl === target.apiUrl) return outcome;
-  return post(userId, fresh, commands);
+  if (fresh.instanceId === target.instanceId && fresh.apiUrl === target.apiUrl) return first.outcome;
+  return (await post(userId, fresh, commands, deadline)).outcome;
 }

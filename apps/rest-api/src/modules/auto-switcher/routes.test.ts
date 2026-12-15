@@ -161,7 +161,7 @@ beforeEach(() => {
   nodeHandler = () => Response.json({ results: [{ ok: true, response: { sceneUuid: "live-1" } }] });
   clearCalls = [];
   clearResult = [];
-  nodeCall.timeoutMs = 5_000;
+  nodeCall.deadlineMs = 7_000;
   resetObsTargets();
   resetTransitions();
   warnings = [];
@@ -326,22 +326,63 @@ describe("obs-command", () => {
     expect((await cmd(setScene)).status).toBe(502);
   });
 
-  test("a node that doesn't answer in time is 504", async () => {
-    nodeCall.timeoutMs = 50;
-    nodeHandler = () => new Promise((r) => setTimeout(() => r(Response.json({ results: [] })), 500));
+  const slow = (ms: number, res: () => Response) => new Promise<Response>((r) => setTimeout(() => r(res()), ms));
+  const ok = () => Response.json({ results: [{ ok: true }] });
+  /** Caches inst-a (a good call), then moves the user to inst-new; inst-a answers with `first`. */
+  async function cachedThenMoved(first: () => Response | Promise<Response>) {
+    nodeHandler = ok;
+    await cmd(setScene);
+    instances.set(USER, { id: "inst-new", node_id: "node-1", apiUrl: `http://127.0.0.1:${node.port}` });
+    nodeHandler = (_req, id) => (id === "inst-a" ? first() : ok());
+    nodeCalls = [];
+  }
+
+  test("a node that doesn't answer in time is 504, and the batch is never sent again", async () => {
+    nodeCall.deadlineMs = 50;
+    await cachedThenMoved(() => slow(300, ok));
     const res = await cmd(setScene);
     expect([res.status, JSON.parse(res.text).error]).toEqual([504, "node_timeout"]);
+    expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a"]);
   });
 
-  test("a failed call retries once on the user's new instance", async () => {
-    nodeHandler = (_req, id) =>
-      id === "inst-a" ? Response.json({ error: "gone" }, { status: 404 }) : Response.json({ results: [{ ok: true }] });
-    await cmd(setScene); // caches inst-a
-    instances.set(USER, { id: "inst-new", node_id: "node-1", apiUrl: `http://127.0.0.1:${node.port}` });
-    nodeCalls = [];
+  test("after a 409 the batch goes once to the user's new instance", async () => {
+    await cachedThenMoved(() => Response.json({ error: "gone" }, { status: 409 }));
     const res = await cmd(setScene);
     expect(res.status).toBe(200);
     expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a", "inst-new"]);
+  });
+
+  test("the resend runs inside the first send's deadline", async () => {
+    await cachedThenMoved(() => slow(100, () => Response.json({ error: "gone" }, { status: 409 })));
+    nodeHandler = (_req, id) =>
+      id === "inst-a" ? slow(100, () => Response.json({ error: "gone" }, { status: 409 })) : slow(100, ok);
+    nodeCall.deadlineMs = 150;
+    const res = await cmd(setScene);
+    expect([res.status, JSON.parse(res.text).error]).toEqual([504, "node_timeout"]);
+    expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a", "inst-new"]);
+  });
+
+  test("no resend when the node may have run the batch", async () => {
+    for (const first of [() => Response.json({ error: "boom" }, { status: 500 }), () => new Response("not json")]) {
+      resetObsTargets();
+      instances.set(USER, { id: "inst-a", node_id: "node-1", apiUrl: `http://127.0.0.1:${node.port}` });
+      await cachedThenMoved(first);
+      expect((await cmd(setScene)).status).toBe(502);
+      expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a"]);
+    }
+  });
+
+  test("a refused connection is resent to the new instance", async () => {
+    instances.set(USER, { id: "inst-a", node_id: "node-1", apiUrl: "http://127.0.0.1:1" });
+    nodeHandler = ok;
+    // First call: refused, and the user's instance is still inst-a: no resend.
+    expect([(await cmd(setScene)).status, nodeCalls.length]).toEqual([502, 0]);
+    // Cached again; the instance moves before the next call.
+    await cmd(setScene);
+    instances.set(USER, { id: "inst-new", node_id: "node-1", apiUrl: `http://127.0.0.1:${node.port}` });
+    const res = await cmd(setScene);
+    expect(res.status).toBe(200);
+    expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-new"]);
   });
 
   test("the node key never shows up in an answer or a log line", async () => {
@@ -350,7 +391,7 @@ describe("obs-command", () => {
       nodeHandler = () => (status === 200 ? Response.json({ results: [{ ok: true }] }) : Response.json({ error: COMMAND_KEY }, { status }));
       texts.push((await cmd(setScene)).text);
     }
-    nodeCall.timeoutMs = 20;
+    nodeCall.deadlineMs = 20;
     nodeHandler = () => new Promise((r) => setTimeout(() => r(new Response("")), 200));
     texts.push((await cmd(setScene)).text);
     expect(warnings.length).toBeGreaterThan(0);
@@ -395,7 +436,7 @@ describe("transitions", () => {
   });
 
   test("a malformed transition is 400", async () => {
-    for (const body of [transition({ transition_id: "" }), transition({ reason: "because" }), transition({ extra: 1 }), {}]) {
+    for (const body of [transition({ transition_id: "" }), transition({ transition_id: "42" }), transition({ reason: "because" }), transition({ extra: 1 }), {}]) {
       expect((await call(`/users/${USER}/transitions`, { body })).status).toBe(400);
     }
     expect((await call(`/users/nope/transitions`, { body: transition() })).status).toBe(400);
