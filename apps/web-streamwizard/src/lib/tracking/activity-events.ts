@@ -57,6 +57,7 @@ export const RELAYED_EVENTS = {
   clip_played: () => ({}),
   clip_link_copied: () => ({}),
   onboarding_started: () => ({}),
+  setup_blocker_shown: () => ({}),
   onboarding_step_completed: (input) => {
     const step_id = text(input.step_id, NAME);
     const step_index = wholeNumber(input.step_index, 50);

@@ -15,5 +15,5 @@ export {
   type ConsentStatus,
 } from "./consent";
 export { captureEvent, captureEventOnLeave, type AppEvent, type EventMap } from "./events";
-export type { ContentProps } from "./event-map";
+export type { ContentProps, SetupBlockerAnswer } from "./event-map";
 export { isInternalEmail } from "./internal";

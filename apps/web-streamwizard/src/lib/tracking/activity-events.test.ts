@@ -25,7 +25,7 @@ describe("RELAYED_EVENTS sanitisers", () => {
   });
 
   it("accept every place an overlay link can be copied from", () => {
-    for (const location of ["create_dialog", "card", "editor", "url_reset_dialog", "onboarding"]) {
+    for (const location of ["create_dialog", "card", "editor", "url_reset_dialog", "onboarding"] as const) {
       expect(RELAYED_EVENTS.overlay_url_copied({ overlay_id: "abc", location })).toEqual({ overlay_id: "abc", location });
     }
   });

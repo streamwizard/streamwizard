@@ -10,8 +10,13 @@ import { getUserPreferences } from "@repo/supabase/queries/users/user";
 import { getClipSync } from "@repo/supabase/queries/clips/sync";
 import { countOverlayScenes } from "@repo/supabase/queries/overlays/overlays";
 import { hasAnyOverlayLoadedInObs } from "@repo/supabase/queries/overlays/obs-loads";
+import { getSetupBlockerResponse } from "@repo/supabase/queries/users/setup-blocker";
+import { isInternalEmail } from "@repo/posthog/server";
+import type { User } from "@supabase/supabase-js";
 import { reportError } from "@repo/sentry";
 import { SetupChecklist } from "@/components/onboarding/setup-checklist";
+import { SetupBlockerCard } from "@/components/onboarding/setup-blocker-card";
+import { mayAskSetupBlocker, shouldAskSetupBlocker } from "@/lib/onboarding/setup-blocker";
 import { getDiscordStatus } from "@/server/discord/discord-status";
 import { discordStatusDeps } from "@/server/discord/discord-status-deps";
 import { ClipDialogProvider } from "@/providers/clip-dialog-provider";
@@ -57,9 +62,11 @@ export default async function DashboardPage() {
 
   if (!stream?.stream_id) {
     const progress = await loadSetupProgress(supabase, data.user.id);
+    const askBlocker = await shouldShowSetupBlocker(supabase, data.user, progress.overlayInObs);
     return (
-      <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center">
+      <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center gap-4">
         <SetupChecklist progress={{ ...progress, hasStreamed: false }} />
+        {askBlocker && <SetupBlockerCard />}
       </div>
     );
   }
@@ -79,6 +86,8 @@ export default async function DashboardPage() {
       : null,
   ]);
 
+  const askBlocker = setup ? await shouldShowSetupBlocker(supabase, data.user, setup.overlayInObs) : false;
+
   const broadcasterProfile: BroadcasterProfile | null = profile
     ? {
         username: profile.twitch_username,
@@ -94,6 +103,7 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       {setup && <SetupChecklist progress={{ ...setup, hasStreamed: true }} compact />}
+      {askBlocker && <SetupBlockerCard />}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Stream Analytics</h1>
@@ -212,6 +222,23 @@ async function loadSetupProgress(
     discordLinked: discordStatus !== "not_linked",
     discordJoined: discordStatus === "verified",
   };
+}
+
+/**
+ * Whether to ask "what's kept you from getting an overlay on stream?". The
+ * account rules are checked first, so only accounts that could get the card
+ * pay for the read of their earlier answer. A failed read skips the card.
+ */
+async function shouldShowSetupBlocker(supabase: ServerClient, user: User, overlayInObs: boolean): Promise<boolean> {
+  const account = { accountCreatedAt: user.created_at, overlayInObs, internal: isInternalEmail(user.email) };
+  if (!mayAskSetupBlocker(account)) return false;
+  try {
+    const response = await getSetupBlockerResponse(supabase, user.id);
+    return shouldAskSetupBlocker({ ...account, response });
+  } catch (error) {
+    reportError(error, "dashboard.setup-blocker", { userId: user.id });
+    return false;
+  }
 }
 
 const NEW_ACCOUNT_MS = 30 * 24 * 60 * 60_000;

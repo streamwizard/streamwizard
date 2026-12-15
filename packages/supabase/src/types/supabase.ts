@@ -4196,6 +4196,48 @@ export type Database = {
         }
         Relationships: []
       }
+      // Hand-added with 20261216090000_setup_blocker_responses.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
+      setup_blocker_responses: {
+        Row: {
+          answer: string | null
+          answered_at: string | null
+          created_at: string
+          details: string | null
+          dismiss_count: number
+          last_dismissed_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          answer?: string | null
+          answered_at?: string | null
+          created_at?: string
+          details?: string | null
+          dismiss_count?: number
+          last_dismissed_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          answer?: string | null
+          answered_at?: string | null
+          created_at?: string
+          details?: string | null
+          dismiss_count?: number
+          last_dismissed_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "setup_blocker_responses_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       // Hand-added with 20261215120000_social_stats.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
       social_channel_days: {
         Row: {
