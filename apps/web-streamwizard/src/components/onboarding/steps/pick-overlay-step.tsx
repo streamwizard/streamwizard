@@ -1,15 +1,20 @@
 "use client";
 
-import { AlertCircle, Check } from "lucide-react";
+import { useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { AlertCircle, Check, RefreshCcw } from "lucide-react";
 import { Button, LoadingSpinner } from "@repo/ui";
 import { CLIPS_TEMPLATE_SLUG, isStarterLocked, type StarterTemplate } from "@/lib/onboarding/setup-steps";
 import { EXISTING_OVERLAY_CHOICE } from "@/hooks/onboarding/use-onboarding-overlay";
 import { TemplatePreview } from "./template-preview";
+import type { SyncState } from "./sync-now-step";
 
 type PickOverlayStepProps = {
   templates: StarterTemplate[] | null;
   existingName: string | null;
   clipCount: number;
+  syncState: SyncState;
+  onSyncClips: () => void;
   selected: string | null;
   onSelect: (choice: string) => void;
   loadError: string | null;
@@ -24,6 +29,8 @@ export function PickOverlayStep({
   templates,
   existingName,
   clipCount,
+  syncState,
+  onSyncClips,
   selected,
   onSelect,
   loadError,
@@ -80,7 +87,7 @@ export function PickOverlayStep({
                 name={template.name}
                 description={
                   locked
-                    ? "Needs your clips first. Once they're synced, add it from the Overlays page."
+                    ? "Plays your own clips on a loop, once there are clips to play."
                     : isClips
                       ? "Plays your own clips on a loop. Ready the second it loads."
                       : (template.description ?? "")
@@ -96,11 +103,47 @@ export function PickOverlayStep({
         </div>
       )}
 
+      {templates?.some((t) => isStarterLocked(t.slug, clipCount)) && (
+        <ClipsSyncNote state={syncState} onSync={onSyncClips} />
+      )}
+
       {createError && (
         <div className="flex items-center gap-2 text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {createError}
         </div>
+      )}
+    </div>
+  );
+}
+
+// Under a locked clip player: a way to get the clips in without leaving the
+// step. A sync that already ran won't run again within the hour, so after one
+// the button only re-checks whether the clips have arrived.
+function ClipsSyncNote({ state, onSync }: { state: SyncState; onSync: () => void }) {
+  const router = useRouter();
+  const [checking, startChecking] = useTransition();
+  const synced = state === "done" || state === "skipped";
+
+  let text: string;
+  if (state === "syncing") text = "Pulling in your clips...";
+  else if (synced) text = "No clips in yet. A big clip history takes a few minutes, or your channel has none so far.";
+  else text = "Want the clip player? Your clips need to be in StreamWizard first.";
+
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-xs text-muted-foreground sm:flex-row sm:items-center">
+      <p className="flex-1">{text}</p>
+      {state !== "syncing" && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="shrink-0"
+          disabled={checking}
+          onClick={() => (synced ? startChecking(() => router.refresh()) : onSync())}
+        >
+          <RefreshCcw className={`mr-1.5 h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`} />
+          {synced ? "Check again" : "Sync my clips"}
+        </Button>
       )}
     </div>
   );
