@@ -116,6 +116,19 @@ curl -X DELETE "https://eu.posthog.com/api/projects/${POSTHOG_PROJECT_ID}/person
 
 Document the request ticket ID and deletion timestamp in your support log.
 
+### 3.1 PostHog data warehouse (Supabase source)
+
+PostHog also holds a copy of some database rows: the views in the `analytics` schema (`supabase/migrations/20261009120000_analytics_views.sql`, `20261111120000_analytics_account_views.sql`, `20261215120000_social_stats.sql`). Only ids, states, sizes and dates, never email, names, Twitch logins, tokens or anything a user typed. Basis: legitimate interest, the same as the server-side events. The `social_*` views hold StreamWizard's own channel stats (YouTube today), not user data.
+
+- **Connection:** the PostHog source logs in as `posthog_reader`, a member of `analytics_reader`, created by hand per environment (`create role posthog_reader login password '...' in role analytics_reader;`). It can read the `analytics` views and nothing else. Host: the Supabase Session pooler, user `posthog_reader.<project-ref>`.
+- **Sync method: full refresh on every table**, daily. Never incremental or CDC: a full refresh replaces PostHog's copy with what the views return now, so rows of a deleted or objecting account disappear at the next sync. An incremental sync would keep them.
+- **Erasure:** nothing extra. Deleting the account (section 1 or 2) removes it from the views; the next sync removes it from PostHog. Before telling the user it is done, check the source's last sync time in PostHog → Data pipeline → Sources, or run a manual sync.
+- **Objection (GDPR Art. 21):** add the account to the opt-out list with the service role:
+  ```sql
+  insert into public.analytics_opt_outs (user_id) values ('<supabase uuid>') on conflict do nothing;
+  ```
+  The views skip it from then on and the next sync drops its rows from PostHog. Server-side tracking reads the same table, so its events stop within 5 minutes in every app. Delete the PostHog person (section 3) for events already sent. (`POSTHOG_OPT_OUT_USER_IDS` is the older list and still works; move its ids into the table.)
+
 ---
 
 ## 4. Sentry — scrub user-linked issues
@@ -138,6 +151,7 @@ Twitch ID may appear in breadcrumbs; search `twitch_user_id` if needed.
 | Record request date + 30-day deadline | Support | ☐ |
 | Supabase: `delete_user_data` + `auth.admin.deleteUser` | Engineering | ☐ |
 | PostHog: delete person by `distinct_id` | Engineering | ☐ |
+| PostHog warehouse: confirm a sync ran after the deletion (3.1) | Engineering | ☐ |
 | Sentry: delete/scrub issues for `user.id` | Engineering | ☐ |
 | Confirm no active Twitch EventSub subscriptions (re-auth would fail; optional cleanup via Twitch API) | Engineering | ☐ |
 | Email user confirmation (erasure completed) | Support | ☐ |

@@ -4,6 +4,8 @@ process.on("unhandledRejection", (reason) => { Sentry.captureException(reason); 
 import { env } from "@/env";
 import { configureTracking, flushTracking } from "@repo/posthog/server";
 import { flushSentry, reportError, reportFatal } from "@repo/sentry";
+import { supabase } from "@repo/supabase";
+import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { createApp } from "@/app";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
@@ -12,6 +14,7 @@ import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
+import { socialStatsSync } from "@/modules/social-stats/jobs";
 
 initMetrics(BUCKETS.restApi);
 
@@ -25,11 +28,16 @@ const server = Bun.serve({
 
 // Without a signal handler the container is killed outright on deploy and any
 // queued Sentry event dies with it.
-configureTracking({ app: "rest-api", onError: (error) => reportError(error, "rest-api: posthog") });
+configureTracking({
+  app: "rest-api",
+  onError: (error) => reportError(error, "rest-api: posthog"),
+  isOptedOut: (userId) => isAnalyticsOptedOut(supabase, userId),
+});
 
 const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
+  await socialStatsSync?.stop();
   await flushTracking();
   await flushSentry();
   process.exit(0);
@@ -60,5 +68,11 @@ cmsScheduler.start();
 if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
+}
+// StreamWizard's own social channel stats, every 6 h. Null (off) unless a
+// platform's credentials are set (YOUTUBE_* for now).
+if (socialStatsSync) {
+  socialStatsSync.start();
+  console.log("[social-stats] active");
 }
 console.log(`[metrics] ${isMetricsEnabled() ? "active — sending to " + env.INFLUXDB_URL : "disabled — set INFLUXDB_* env vars to enable"}`);

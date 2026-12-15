@@ -152,7 +152,13 @@ function NormalContent() {
           opened, and which sign-in button you pressed. Your browser keeps
           this in memory only, not in a cookie or storage, and sends it when
           you press a Twitch sign-in button. You can object to them at any
-          time (see Your Rights below). If your browser sends the Global Privacy Control signal,
+          time (see Your Rights below). On the same basis, we copy a few facts about your
+          account from our database into PostHog, so we can read them next to
+          those events: when the account was made, your plan, whether you
+          finished onboarding, whether you are a Twitch affiliate or partner,
+          and the size and settings of what you made (overlays, clips, Cloud
+          OBS, media files). Never your email, name, Twitch login, file names
+          or anything you typed. An objection covers this copy too. If your browser sends the Global Privacy Control signal,
           we treat that as declining analytics and do not show the cookie
           banner. If you accept analytics, PostHog also records session
           replays: how the page looked and where you clicked, so we can see
@@ -351,8 +357,10 @@ function NormalContent() {
           </li>
           <li>
             Analytics data (PostHog): data linked to your account is deleted 12
-            months after your last activity. Anonymous, aggregated statistics
-            that cannot be tied to you may be kept for up to 7 years.
+            months after your last activity. The account facts we copy from our
+            database leave PostHog at the next daily sync after you delete
+            your account. Anonymous, aggregated statistics that cannot be tied
+            to you may be kept for up to 7 years.
           </li>
           <li>Session replays (PostHog): deleted after 30 days.</li>
           <li>
@@ -393,6 +401,14 @@ function NormalContent() {
           >
             {CONTACT_EMAIL}
           </a>
+          . Step-by-step instructions and the full list of what gets deleted
+          are on our{" "}
+          <Link
+            href="/data-deletion"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            data deletion page
+          </Link>
           .
         </p>
       </section>
@@ -702,7 +718,12 @@ function GenZContent() {
           (just the domain, like google.com), campaign tags in the link
           (utm_source etc), the first page u opened and which login button u
           hit. ur browser only keeps that in memory, no cookie. no yes to
-          cookies = no profile, period. don&apos;t want it? u can object, see ur
+          cookies = no profile, period. we also copy a few account facts from
+          our database into PostHog: when u signed up, ur plan, if u finished
+          onboarding, affiliate/partner or not, and how much stuff u made
+          (overlays, clips, Cloud OBS, files). never ur email, name, Twitch
+          login or anything u typed. delete ur account and it&apos;s gone from
+          there at the next daily sync. don&apos;t want it? u can object, see ur
           rights below. said yes to cookies? PostHog also records session
           replays: what the page looked like + where u clicked, so we can see
           where people get stuck. all text and everything u type is masked
@@ -925,7 +946,15 @@ function GenZContent() {
           >
             {CONTACT_EMAIL}
           </a>
-          . we&apos;ll sort it. no cap.
+          . we&apos;ll sort it. no cap. the full how-to + what gets deleted
+          lives on the{" "}
+          <Link
+            href="/data-deletion"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            data deletion page
+          </Link>
+          .
         </p>
       </section>
 

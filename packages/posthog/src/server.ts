@@ -1,4 +1,5 @@
 import { PostHog } from "posthog-node";
+import { TtlCache } from "@repo/ttl-cache";
 import type { AppEvent, EventMap } from "./event-map";
 
 export { isInternalEmail } from "./internal";
@@ -11,6 +12,11 @@ interface TrackingConfig {
   // Transport failures surface here, long after trackServer returned, so the
   // caller's own try/catch never sees them.
   onError?: (error: unknown) => void;
+  // Whether the account objected to analytics (the analytics_opt_outs table).
+  // Answers are cached for a few minutes per account. An app that sends
+  // events passes this; while it is missing, or when it fails, the event is
+  // not sent.
+  isOptedOut?: (userId: string) => Promise<boolean>;
 }
 
 export interface TrackOptions {
@@ -33,6 +39,10 @@ export interface TrackOptions {
 
 let config: TrackingConfig | undefined;
 let client: PostHog | null | undefined;
+// Opt-out answers per account. A new objection reaches every app within ttlMs.
+const optOuts = new TtlCache<boolean>({ ttlMs: 5 * 60_000, maxEntries: 5000 });
+// Events still waiting on their opt-out answer, so flushTracking can wait too.
+const pending = new Set<Promise<void>>();
 
 // Call once per app, before the first event.
 export function configureTracking(next: TrackingConfig): void {
@@ -76,8 +86,9 @@ function getClient(): PostHog | null {
 }
 
 // The privacy policy lets anyone object to these events (they rest on
-// legitimate interest, so GDPR Art. 21 applies). An account on this list is
-// never sent to PostHog at all, from any app.
+// legitimate interest, so GDPR Art. 21 applies). The list is the
+// analytics_opt_outs table, read through config.isOptedOut; this env list is
+// the older one and still counts until its ids are in the table.
 const hasOptedOut = idList("POSTHOG_OPT_OUT_USER_IDS");
 
 // A comma-separated env var as a membership test. Re-parsed only when the
@@ -110,7 +121,7 @@ function idList(envKey: string): (userId: string) => boolean {
 // any other event.
 //
 // Never throws and never waits: tracking must not be able to fail or slow the
-// action it describes.
+// action it describes. The opt-out check runs after this returns.
 export function trackServer<E extends AppEvent>(
   userId: string,
   event: E,
@@ -121,31 +132,54 @@ export function trackServer<E extends AppEvent>(
     const env = environment();
     if (!env || !SENDING_ENVIRONMENTS.has(env)) return;
     if (hasOptedOut(userId)) return;
+    const lookup = config?.isOptedOut;
+    if (!lookup) {
+      report(new Error("trackServer: no opt-out check configured, event not sent"));
+      return;
+    }
     const userAgent = options?.request?.headers.get("user-agent");
-    getClient()?.capture({
-      distinctId: userId,
-      event,
-      // Ours go last so a caller's properties can't switch the profile back on
-      // or relabel the environment.
-      properties: {
-        ...properties,
-        ...(userAgent ? { $raw_user_agent: userAgent } : {}),
-        ...(config?.app ? { app: config.app } : {}),
-        ...(options?.internal ? { internal_user: true } : {}),
-        ...(options?.relayed ? { relayed: true } : {}),
-        environment: env,
-        $process_person_profile: false,
-      },
-    });
+    const app = config?.app;
+    const send = (optedOut: boolean | null) => {
+      if (optedOut !== false) return;
+      getClient()?.capture({
+        distinctId: userId,
+        event,
+        // Ours go last so a caller's properties can't switch the profile back
+        // on or relabel the environment.
+        properties: {
+          ...properties,
+          ...(userAgent ? { $raw_user_agent: userAgent } : {}),
+          ...(app ? { app } : {}),
+          ...(options?.internal ? { internal_user: true } : {}),
+          ...(options?.relayed ? { relayed: true } : {}),
+          environment: env,
+          $process_person_profile: false,
+        },
+      });
+    };
+    // A failed lookup is reported and the event dropped: better a missing
+    // event than one from someone who objected.
+    const done: Promise<void> = optOuts
+      .fetch(userId, () => lookup(userId))
+      .then(send)
+      .catch(report)
+      .finally(() => pending.delete(done));
+    pending.add(done);
   } catch (error) {
     report(error);
   }
+}
+
+// For tests: forget every cached opt-out answer.
+export function resetOptOutCache(): void {
+  optOuts.clear();
 }
 
 // Await before a deliberate exit (SIGTERM on deploy), or the events still in
 // flight go down with the process.
 export async function flushTracking(): Promise<void> {
   try {
+    await Promise.allSettled([...pending]);
     await client?.shutdown();
   } catch (error) {
     report(error);
