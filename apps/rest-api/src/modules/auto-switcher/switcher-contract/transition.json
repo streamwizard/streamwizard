@@ -3,7 +3,7 @@
   "chat_notice": "offline",
   "detail": "auto_offline: 0 kbps, rtt - ms, drop 0.0%",
   "from_scene": "Live",
-  "label": null,
+  "label": "Camera 1",
   "metrics": {
     "drop_pct": 0.0,
     "kbps": 0.0,
@@ -12,7 +12,7 @@
     "rtt_ms": null
   },
   "reason": "auto_offline",
-  "session_id": null,
+  "session_id": "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
   "to_scene": "BRB",
   "transition_id": "4a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 }
