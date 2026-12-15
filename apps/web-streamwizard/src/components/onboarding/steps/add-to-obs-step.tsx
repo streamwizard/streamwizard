@@ -10,12 +10,13 @@ import type { ObsCheckState } from "@/hooks/onboarding/use-overlay-obs-check";
 type AddToObsStepProps = {
   overlay: { id: string; slug: string; width: number; height: number };
   obsState: ObsCheckState;
+  onRetry: () => void;
 };
 
 // Step three: the overlay goes into OBS, and the step watches for it. The
 // tick comes from the overlay page itself reporting that it loaded inside
 // OBS, so "it works" here means it really is running there.
-export function AddToObsStep({ overlay, obsState }: AddToObsStepProps) {
+export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) {
   const url = overlayUrl(overlay.slug);
 
   function copy() {
@@ -27,13 +28,13 @@ export function AddToObsStep({ overlay, obsState }: AddToObsStepProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">Last one: put it in OBS.</h2>
+        <h2 className="text-xl font-semibold">Now put it in OBS.</h2>
         <p className="text-sm text-muted-foreground">On the PC you stream from. Takes about a minute.</p>
       </div>
 
       <div className="flex gap-2">
         <Input readOnly value={url} aria-label="Overlay link" className="text-sm" onFocus={(e) => e.target.select()} />
-        <Button variant="outline" className="shrink-0" onClick={copy}>
+        <Button variant="outline" className="shrink-0" onClick={copy} autoFocus>
           <Copy className="mr-2 h-4 w-4" />
           Copy
         </Button>
@@ -47,12 +48,12 @@ export function AddToObsStep({ overlay, obsState }: AddToObsStepProps) {
         </li>
       </ol>
 
-      <ObsStatus state={obsState} />
+      <ObsStatus state={obsState} onRetry={onRetry} />
     </div>
   );
 }
 
-function ObsStatus({ state }: { state: ObsCheckState }) {
+function ObsStatus({ state, onRetry }: { state: ObsCheckState; onRetry: () => void }) {
   if (state === "loaded") {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-green-500/30 bg-green-500/10 px-3 py-2 text-sm text-green-400">
@@ -63,10 +64,15 @@ function ObsStatus({ state }: { state: ObsCheckState }) {
   }
   if (state === "gave-up") {
     return (
-      <p className="rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-sm text-muted-foreground">
-        Not seeing it yet. Check the link in the Browser source, or skip it for now: the dashboard keeps
-        the link and ticks it off when OBS loads it.
-      </p>
+      <div className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-sm text-muted-foreground sm:flex-row sm:items-center">
+        <p className="flex-1">
+          Not seeing it yet. Check the link in the Browser source, or skip it for now: the dashboard keeps the
+          link and ticks it off when OBS loads it.
+        </p>
+        <Button size="sm" variant="outline" className="shrink-0" onClick={onRetry}>
+          Check again
+        </Button>
+      </div>
     );
   }
   return (

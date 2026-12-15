@@ -1,19 +1,19 @@
 "use client";
 
 import { AlertCircle, Check } from "lucide-react";
-import { LoadingSpinner } from "@repo/ui";
+import { Button, LoadingSpinner } from "@repo/ui";
 import { CLIPS_TEMPLATE_SLUG, type StarterTemplate } from "@/lib/onboarding/setup-steps";
-
-/** The id of the "use the overlay you already have" choice. */
-export const EXISTING_OVERLAY_CHOICE = "existing";
+import { EXISTING_OVERLAY_CHOICE } from "@/hooks/onboarding/use-onboarding-overlay";
+import { TemplatePreview } from "./template-preview";
 
 type PickOverlayStepProps = {
   templates: StarterTemplate[] | null;
   existingName: string | null;
-  hasClips: boolean;
   selected: string | null;
   onSelect: (choice: string) => void;
-  errorMessage: string | null;
+  loadError: string | null;
+  createError: string | null;
+  onRetry: () => void;
 };
 
 // Step two: the thing that ends up on stream. A template, not a blank canvas,
@@ -22,10 +22,11 @@ type PickOverlayStepProps = {
 export function PickOverlayStep({
   templates,
   existingName,
-  hasClips,
   selected,
   onSelect,
-  errorMessage,
+  loadError,
+  createError,
+  onRetry,
 }: PickOverlayStepProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -36,7 +37,7 @@ export function PickOverlayStep({
         </p>
       </div>
 
-      {templates === null && !errorMessage && (
+      {templates === null && !loadError && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <span className="h-4 w-4 shrink-0">
             <LoadingSpinner />
@@ -45,10 +46,13 @@ export function PickOverlayStep({
         </div>
       )}
 
-      {errorMessage && (
-        <div className="flex items-center gap-2 text-sm text-destructive">
+      {loadError && (
+        <div className="flex items-center gap-3 text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0" />
-          {errorMessage}
+          <span className="flex-1">{loadError}</span>
+          <Button size="sm" variant="outline" onClick={onRetry}>
+            Try again
+          </Button>
         </div>
       )}
 
@@ -59,6 +63,7 @@ export function PickOverlayStep({
               id={EXISTING_OVERLAY_CHOICE}
               name={`Use ${existingName}`}
               description="The overlay you already made. Straight to OBS with it."
+              preview="existing"
               selected={selected}
               onSelect={onSelect}
             />
@@ -69,15 +74,23 @@ export function PickOverlayStep({
               id={template.slug}
               name={template.name}
               description={
-                template.slug === CLIPS_TEMPLATE_SLUG && hasClips
+                template.slug === CLIPS_TEMPLATE_SLUG
                   ? "Plays your own clips on a loop. Ready the second it loads."
                   : (template.description ?? "")
               }
-              badge={template.slug === CLIPS_TEMPLATE_SLUG && hasClips ? "Your clips" : undefined}
+              badge={template.slug === CLIPS_TEMPLATE_SLUG ? "Your clips" : undefined}
+              preview={template.slug}
               selected={selected}
               onSelect={onSelect}
             />
           ))}
+        </div>
+      )}
+
+      {createError && (
+        <div className="flex items-center gap-2 text-sm text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {createError}
         </div>
       )}
     </div>
@@ -89,6 +102,7 @@ function Choice({
   name,
   description,
   badge,
+  preview,
   selected,
   onSelect,
 }: {
@@ -96,6 +110,7 @@ function Choice({
   name: string;
   description: string;
   badge?: string;
+  preview: string;
   selected: string | null;
   onSelect: (choice: string) => void;
 }) {
@@ -106,18 +121,19 @@ function Choice({
       role="radio"
       aria-checked={active}
       onClick={() => onSelect(id)}
-      className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
+      className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
         active ? "border-primary bg-primary/10" : "border-white/[0.08] bg-white/[0.02] hover:border-white/20"
       }`}
     >
       <span
-        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
           active ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
         }`}
       >
         {active && <Check className="h-3 w-3" />}
       </span>
-      <span className="flex flex-col gap-0.5">
+      <TemplatePreview slug={preview} />
+      <span className="flex min-w-0 flex-col gap-0.5">
         <span className="flex items-center gap-2 text-sm font-medium">
           {name}
           {badge && (

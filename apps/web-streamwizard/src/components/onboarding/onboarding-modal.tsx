@@ -1,19 +1,20 @@
 "use client";
 
 import { trackAction } from "@/lib/tracking/track-action";
-import { useState, useEffect, useCallback, useMemo, useTransition } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useSessionStore } from "@/stores/session-store";
+import { useSession } from "@/providers/session-provider";
 import { linkDiscord } from "@/actions/auth/link-discord";
 import { completeOnboarding, saveOnboardingProgress } from "@/actions/user/settings";
 import { SyncBroadcasterClips } from "@/actions/clips/sync";
-import { getOnboardingOverlayOptions } from "@/actions/overlays/onboarding";
-import { createOverlayFromTemplate } from "@/actions/overlays/templates";
-import { ONBOARDING_STEP_IDS, orderStarterTemplates } from "@/lib/onboarding/setup-steps";
+import { completedOnboardingSteps, ONBOARDING_STEP_IDS } from "@/lib/onboarding/setup-steps";
+import { clearOnboardingResume, readOnboardingResume, writeOnboardingResume } from "@/lib/onboarding/resume";
 import { useOverlayObsCheck } from "@/hooks/onboarding/use-overlay-obs-check";
+import { useOnboardingOverlay } from "@/hooks/onboarding/use-onboarding-overlay";
 import { SyncNowStep, type SyncState } from "./steps/sync-now-step";
-import { EXISTING_OVERLAY_CHOICE, PickOverlayStep } from "./steps/pick-overlay-step";
+import { PickOverlayStep } from "./steps/pick-overlay-step";
 import { AddToObsStep } from "./steps/add-to-obs-step";
 import { DiscordStep } from "./steps/discord-step";
 import { OnboardingFooter } from "./onboarding-footer";
@@ -25,14 +26,12 @@ interface OnboardingValues {
   show_stream_stats: boolean;
 }
 
-type StarterTemplateOption = { slug: string; name: string; description: string | null; render_mode: string };
-type OnboardingOverlay = { id: string; slug: string; width: number; height: number; name: string };
-
 // The first visit ends with something running on stream (clips, an overlay,
-// OBS), then brings the streamer into the Discord: link the account and
-// join the server, both on one step.
+// OBS), then brings the streamer into the Discord: join the server and link
+// the account, both on one step.
 const STEP_IDS = ONBOARDING_STEP_IDS;
 const DISCORD_STEP_INDEX = STEP_IDS.indexOf("discord");
+const OAUTH_RESUME_MARKER = "discord-step";
 
 // Rendered only while the modal is actually shown, so mounting IS the event.
 function OnboardingStartedTracker() {
@@ -51,9 +50,8 @@ interface OnboardingProps {
   initialOnboardingCompleted: boolean;
 }
 
-// Decides whether the wizard exists at all. Everything the wizard does,
-// including its window-wide Enter key listener, lives in OnboardingWizard, so
-// it only runs while the wizard is on screen.
+// Decides whether the wizard exists at all. Everything the wizard does lives
+// in OnboardingWizard, so it only runs while the wizard is on screen.
 export function OnboardingModal(props: OnboardingProps) {
   const { preferences } = useSessionStore();
 
@@ -65,22 +63,23 @@ export function OnboardingModal(props: OnboardingProps) {
 function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "initialOnboardingCompleted">) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const user = useSession();
   const { preferences, setPreferences } = useSessionStore();
-  // Linking Discord leaves for Discord's consent screen and comes back here
-  // with a marker, so the wizard picks up at the Discord step.
+
+  // Where this browser left off: a reload, a closed tab or the Discord
+  // sign-in round trip picks up at the same step with the same overlay.
+  const [resume] = useState(() => readOnboardingResume(user.id));
+  const [fromOAuth] = useState(() => searchParams.get("onboarding") === OAUTH_RESUME_MARKER);
   const [step, setStep] = useState(() => {
-    const marker = searchParams.get("onboarding");
-    if (marker === "discord-step") return DISCORD_STEP_INDEX;
-    return 0;
+    if (fromOAuth) return DISCORD_STEP_INDEX;
+    return Math.min(resume?.step ?? 0, STEP_IDS.length - 1);
   });
-  // Captured before the effect below strips the marker, so the OAuth resume
-  // doesn't count as a fresh onboarding start.
-  const [resumedMidFlow] = useState(() => !!searchParams.get("onboarding"));
   useEffect(() => {
-    if (resumedMidFlow) router.replace("/dashboard");
+    if (searchParams.get("onboarding")) router.replace("/dashboard");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const [saving, setSaving] = useState(false);
+  const stepId = STEP_IDS[step]!;
+
   // Saved as they stand when onboarding finishes. Nothing in the wizard
   // changes them; they keep their defaults and live in Settings.
   const values = useMemo<OnboardingValues>(
@@ -91,117 +90,107 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
     }),
     [preferences.memes_enabled, preferences.sync_clips_on_end, preferences.show_stream_stats],
   );
-  const stepId = STEP_IDS[step]!;
 
-  const handleNext = useCallback(() => {
-    trackAction("onboarding_step_completed", { step_id: stepId, step_index: step, total_steps: STEP_IDS.length });
-    setStep((s) => s + 1);
-  }, [step, stepId]);
-
-  // Step 1: the clips. Grabbing moves on only once the sync started, so an
-  // error stays on screen with a way to retry or skip.
-  const [syncState, setSyncState] = useState<SyncState>("idle");
+  // Step 1: the clips. The sync starts by itself as the wizard opens; it runs
+  // in the background, so the streamer can move on as soon as it started.
+  const autoSync = !resume?.synced && step === 0;
+  const [syncState, setSyncState] = useState<SyncState>(() =>
+    resume?.synced ? "done" : autoSync ? "syncing" : "idle",
+  );
   const [syncError, setSyncError] = useState<string | null>(null);
-  const isSyncing = syncState === "syncing";
   const hasSynced = syncState === "done" || syncState === "skipped";
-  const hasClips = clipCount > 0 || hasSynced;
 
-  const handleSync = useCallback(async () => {
-    setSyncState("syncing");
-    setSyncError(null);
-    const response = await SyncBroadcasterClips();
-    // "Skipped" is the API saying a sync ran less than an hour ago: the clips
-    // are already in, which is what was asked for.
-    if (response.success || response.skipped) {
-      setSyncState(response.success ? "done" : "skipped");
-      handleNext();
-      return;
+  const runSync = useCallback(async () => {
+    try {
+      const response = await SyncBroadcasterClips();
+      // "Skipped" is the API saying a sync ran less than an hour ago: the clips
+      // are already in, which is what was asked for.
+      if (response.success || response.skipped) {
+        setSyncState(response.success ? "done" : "skipped");
+        // The layout's clip count decides whether the clip player is offered.
+        router.refresh();
+        return;
+      }
+      setSyncError(response.message || "Something broke. Try again?");
+    } catch {
+      setSyncError("Something broke. Try again?");
     }
-    setSyncError(response.message || "Something broke. Try again?");
     setSyncState("error");
-  }, [handleNext]);
+  }, [router]);
 
-  // Step 2: the overlay. Templates load once, in the background of step 1.
-  const [existing, setExisting] = useState<OnboardingOverlay | null>(null);
-  const [optionsError, setOptionsError] = useState<string | null>(null);
-  const [choice, setChoice] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [overlay, setOverlay] = useState<OnboardingOverlay | null>(null);
-  // Which choice `overlay` came from, so Back then Next doesn't build a second copy.
-  const [overlayChoice, setOverlayChoice] = useState<string | null>(null);
-  const [rawTemplates, setRawTemplates] = useState<StarterTemplateOption[] | null>(null);
-
+  const startedSync = useRef(false);
   useEffect(() => {
-    void getOnboardingOverlayOptions().then(({ data, error }) => {
-      if (!data) return setOptionsError(error ?? "Couldn't load the templates. Try again?");
-      setRawTemplates(data.templates);
-      setExisting(data.existing);
-    });
+    if (!autoSync || startedSync.current) return;
+    startedSync.current = true;
+    void runSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Ordered by the clips answer: the clip player leads when there are clips
-  // for it to play.
-  const templates = useMemo(
-    () => (rawTemplates ? orderStarterTemplates(rawTemplates, hasClips) : null),
-    [rawTemplates, hasClips],
-  );
-  const defaultChoice = existing ? EXISTING_OVERLAY_CHOICE : (templates?.[0]?.slug ?? null);
-  const selected = choice ?? defaultChoice;
+  const retrySync = useCallback(() => {
+    setSyncState("syncing");
+    setSyncError(null);
+    void runSync();
+  }, [runSync]);
 
-  const handlePick = useCallback(async () => {
-    if (!selected) return;
-    if (overlay && overlayChoice === selected) return handleNext();
-    if (selected === EXISTING_OVERLAY_CHOICE && existing) {
-      setOverlay(existing);
-      setOverlayChoice(selected);
-      return handleNext();
-    }
-    const template = templates?.find((t) => t.slug === selected);
-    if (!template) return;
-    setCreating(true);
-    setOptionsError(null);
-    const { data, error } = await createOverlayFromTemplate({
-      name: template.name,
-      templateId: template.slug,
-      render_mode: "obs",
-    });
-    setCreating(false);
-    if (!data) return setOptionsError(error ?? "Couldn't make that overlay. Try again?");
-    setOverlay({ id: data.id, slug: data.slug, width: data.width, height: data.height, name: data.name });
-    setOverlayChoice(selected);
-    handleNext();
-  }, [selected, overlay, overlayChoice, existing, templates, handleNext]);
+  // Step 3's tick, kept by overlay id so it survives leaving the step and a reload.
+  const [obsLoadedFor, setObsLoadedFor] = useState<string | null>(resume?.obsLoadedFor ?? null);
+
+  const goTo = useCallback(
+    (next: number, completed: boolean) => {
+      if (completed) {
+        trackAction("onboarding_step_completed", { step_id: stepId, step_index: step, total_steps: STEP_IDS.length });
+      }
+      setStep(next);
+    },
+    [step, stepId],
+  );
+  const handleNext = useCallback(() => goTo(step + 1, true), [goTo, step]);
+
+  // Step 2: the overlay.
+  const overlayStep = useOnboardingOverlay({
+    clipCount,
+    initialOverlay: resume?.overlay ?? null,
+    initialOverlayChoice: resume?.overlayChoice ?? null,
+    onPicked: handleNext,
+  });
+  const { overlay } = overlayStep;
+
+  // Step 3: OBS. Watched only while that step is on screen and not ticked yet.
+  const obsTicked = !!overlay && obsLoadedFor === overlay.id;
+  const obsCheck = useOverlayObsCheck(stepId === "add-to-obs" && overlay && !obsTicked ? overlay.id : null);
+  const obsLoaded = obsTicked || (stepId === "add-to-obs" && obsCheck.state === "loaded");
+
+  const leaveObsStep = useCallback(
+    (next: number, completed: boolean) => {
+      if (obsLoaded && overlay) setObsLoadedFor(overlay.id);
+      goTo(next, completed);
+    },
+    [obsLoaded, overlay, goTo],
+  );
 
   // Skipping the overlay skips OBS too (there is nothing to add) and goes on
   // to Discord. The dashboard checklist picks the overlay up later.
-  const handleSkipOverlay = useCallback(() => {
-    trackAction("onboarding_step_completed", { step_id: stepId, step_index: step, total_steps: STEP_IDS.length });
-    setStep(DISCORD_STEP_INDEX);
-  }, [step, stepId]);
+  const handleSkipOverlay = useCallback(() => goTo(DISCORD_STEP_INDEX, false), [goTo]);
 
-  // Back past the OBS step when there is no overlay to show there: after a
-  // skip, or after the Discord round trip wiped it from memory.
+  // Back past the OBS step when there is no overlay to show there.
   const handleBack = useCallback(() => {
-    setStep((s) => (STEP_IDS[s - 1] === "add-to-obs" && !overlay ? s - 2 : s - 1));
-  }, [overlay]);
+    const target = STEP_IDS[step - 1] === "add-to-obs" && !overlay ? step - 2 : step - 1;
+    if (stepId === "add-to-obs") leaveObsStep(target, false);
+    else setStep(target);
+  }, [step, stepId, overlay, leaveObsStep]);
 
-  // Step 3: OBS. Watched only while that step is on screen.
-  const obsState = useOverlayObsCheck(stepId === "add-to-obs" && overlay ? overlay.id : null);
+  useEffect(() => {
+    writeOnboardingResume(user.id, {
+      step,
+      synced: hasSynced,
+      obsLoadedFor: obsLoaded && overlay ? overlay.id : obsLoadedFor,
+      overlay,
+      overlayChoice: overlayStep.overlayChoice,
+    });
+  }, [user.id, step, hasSynced, obsLoaded, obsLoadedFor, overlay, overlayStep.overlayChoice]);
 
-  const handleFinish = useCallback(
-    async (destination: string) => {
-      setSaving(true);
-      const ok = await completeOnboarding(values);
-      setSaving(false);
-      if (!ok) return;
-      setPreferences({ ...preferences, ...values, onboarding_completed: true });
-      router.push(destination);
-    },
-    [values, preferences, setPreferences, router],
-  );
-
-  // Step 4: Discord. Linking reloads the page through Discord's
-  // consent screen; joining opens the invite in a new tab.
+  // Step 4: Discord. Linking reloads the page through Discord's consent
+  // screen; joining opens the invite in a new tab.
   const linked = discordStatus !== "not_linked";
   const joined = discordStatus === "verified";
   const [linking, startLinking] = useTransition();
@@ -209,35 +198,32 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
 
   const handleLink = useCallback(() => {
     startLinking(async () => {
-      // What the wizard knows lives in client state and would be gone.
       await saveOnboardingProgress(values);
-      await linkDiscord("/dashboard?onboarding=discord-step");
+      await linkDiscord(`/dashboard?onboarding=${OAUTH_RESUME_MARKER}`);
     });
   }, [values]);
 
-  const busy = isSyncing || creating || saving || linking;
+  const [saving, setSaving] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const handleFinish = useCallback(async () => {
+    setSaving(true);
+    setFinishError(null);
+    const ok = await completeOnboarding(values).catch(() => false);
+    setSaving(false);
+    if (!ok) return setFinishError("Couldn't save that. Try again?");
+    clearOnboardingResume(user.id);
+    setPreferences({ ...preferences, ...values, onboarding_completed: true });
+    router.push("/dashboard");
+  }, [values, preferences, setPreferences, router, user.id]);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key !== "Enter" || busy) return;
-      // Enter is the step's main button, with two exceptions. On the OBS step
-      // it only moves on once OBS has the overlay, so a stray Enter doesn't
-      // skip the step that matters. And it never sends anyone to another site
-      // (Discord's consent screen, the server invite).
-      if (stepId === "sync-now") {
-        if (hasSynced) handleNext();
-        else void handleSync();
-      } else if (stepId === "pick-overlay") {
-        void handlePick();
-      } else if (stepId === "add-to-obs") {
-        if (obsState === "loaded") handleNext();
-      } else if (joined || inviteOpened) {
-        void handleFinish("/dashboard");
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [stepId, busy, hasSynced, handleNext, handleSync, handlePick, obsState, joined, inviteOpened, handleFinish]);
+  const busy = syncState === "syncing" || overlayStep.creating || saving || linking;
+
+  const done = completedOnboardingSteps({
+    clipsSynced: hasSynced,
+    hasOverlay: !!overlay,
+    overlayInObs: obsLoaded,
+    discordJoined: joined,
+  });
 
   function renderStep() {
     switch (stepId) {
@@ -246,18 +232,19 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
       case "pick-overlay":
         return (
           <PickOverlayStep
-            templates={templates}
-            existingName={existing?.name ?? null}
-            hasClips={hasClips}
-            selected={selected}
-            onSelect={setChoice}
-            errorMessage={optionsError}
+            templates={overlayStep.templates}
+            existingName={overlayStep.existingName}
+            selected={overlayStep.selected}
+            onSelect={overlayStep.select}
+            loadError={overlayStep.loadError}
+            createError={overlayStep.createError}
+            onRetry={overlayStep.reload}
           />
         );
       case "add-to-obs":
-        // Back from the Discord resume there is no overlay in memory; the
-        // dashboard checklist has the link.
-        return overlay ? <AddToObsStep overlay={overlay} obsState={obsState} /> : null;
+        return overlay ? (
+          <AddToObsStep overlay={overlay} obsState={obsLoaded ? "loaded" : obsCheck.state} onRetry={obsCheck.retry} />
+        ) : null;
       case "discord":
         return (
           <DiscordStep
@@ -274,14 +261,20 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
   }
 
   return (
-    <Dialog open>
-      {!resumedMidFlow && <OnboardingStartedTracker />}
-      <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+    // Closing (the X or Escape) ends onboarding like Skip does; the dashboard
+    // checklist has whatever is left.
+    <Dialog open onOpenChange={(open) => !open && !busy && void handleFinish()}>
+      {!resume && !fromOAuth && <OnboardingStartedTracker />}
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+        // Each step's main button takes focus itself (autoFocus).
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="sr-only">Get set up</DialogTitle>
         </DialogHeader>
 
-        <div className="min-h-[180px] py-2 overflow-hidden">
+        <div className="min-h-[180px] overflow-hidden py-2">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={step}
@@ -296,9 +289,8 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
         </div>
 
         {/* The first part is always filled: signing in with Twitch was the
-            first thing on the list, and they did it to get here. A bar that
-            opens at "1 of 4 done" gets finished more often than one that
-            opens at "0 of 3", for the same three steps left. */}
+            first thing on the list, and they did it to get here. A skipped
+            step stays empty, so the bar shows what is really done. */}
         <div className="flex flex-col gap-1.5 py-1">
           <div className="flex gap-1.5">
             <div className="h-1 flex-1 rounded-full bg-primary" />
@@ -306,18 +298,14 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
               <div
                 key={id}
                 className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
-                  i < step || (i === step && id === "add-to-obs" && obsState === "loaded")
-                    ? "bg-primary"
-                    : i === step
-                      ? "bg-primary/40"
-                      : "bg-muted"
+                  done.has(id) ? "bg-primary" : i === step ? "bg-primary/40" : "bg-muted"
                 }`}
               />
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
             {step === 0 ? "Twitch connected. " : ""}
-            {step + 1 + (stepId === "add-to-obs" && obsState === "loaded" ? 1 : 0)} of {STEP_IDS.length + 1} done.
+            {done.size + 1} of {STEP_IDS.length + 1} done.
           </p>
         </div>
 
@@ -326,11 +314,16 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
           busy={busy}
           canGoBack={step > 0}
           onBack={handleBack}
-          sync={{ state: syncState, hasClips: clipCount > 0, onSync: handleSync, onSkip: handleNext, onNext: handleNext }}
-          pick={{ canPick: !!selected, creating, onPick: handlePick, onSkip: handleSkipOverlay }}
-          obs={{ loaded: obsState === "loaded", saving, onNext: handleNext }}
+          sync={{ state: syncState, onRetry: retrySync, onNext: handleNext }}
+          pick={{
+            canPick: !!overlayStep.selected,
+            creating: overlayStep.creating,
+            onPick: () => void overlayStep.pick(),
+            onSkip: handleSkipOverlay,
+          }}
+          obs={{ loaded: obsLoaded, onNext: () => leaveObsStep(step + 1, true) }}
           discord={{ done: joined || inviteOpened }}
-          onFinish={handleFinish}
+          finish={{ saving, error: finishError, onFinish: () => void handleFinish() }}
         />
       </DialogContent>
     </Dialog>

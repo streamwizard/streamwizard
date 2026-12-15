@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Check } from "lucide-react";
 import { FaDiscord } from "react-icons/fa";
 import { Button } from "@repo/ui";
 import { discordDocsLink, discordInviteLink } from "@/lib/constant";
+import { RefreshOnFocus } from "../refresh-on-focus";
 
 type DiscordStepProps = {
   linked: boolean;
@@ -17,43 +18,35 @@ type DiscordStepProps = {
   onInviteOpened: () => void;
 };
 
-// The last step: get into the StreamWizard Discord. Linking and joining are
-// two buttons on one screen, in order, each ticking off when it's done.
-// Linking leaves for Discord's consent screen and comes back to this step.
+// The last step: get into the StreamWizard Discord. Join first, since that is
+// the point; linking after it gives the Verified Member role and turns on the
+// go-live posts. Linking leaves for Discord's consent screen and comes back
+// to this step. Coming back to this tab re-checks, so joining in another tab
+// ticks off on its own.
 export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLink, onInviteOpened }: DiscordStepProps) {
   const router = useRouter();
-  const [checking, setChecking] = useState(false);
+  const [checking, startChecking] = useTransition();
 
   return (
     <div className="flex flex-col gap-5">
+      {!joined && <RefreshOnFocus />}
       <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">{joined ? "You're in." : "Come hang out in the Discord."}</h2>
+        <h2 className="text-xl font-semibold">
+          {joined ? "You're in." : "Get your stream posted in the Discord."}
+        </h2>
         <p className="text-sm text-muted-foreground">
           {joined
             ? "Your Verified Member role is live in the StreamWizard Discord."
-            : "Quick help, streamers to collab with, and your stream posted in the server when you go live."}
+            : "Go live and your title, game and link land in the StreamWizard server, with the Live role while you stream."}
         </p>
       </div>
 
       <div className="flex flex-col gap-2">
         <Row
           number={1}
-          done={linked}
-          title={linked ? "Discord linked" : "Link your Discord"}
-          description="Ten seconds. We only ask for your Discord ID."
-        >
-          <Button size="sm" onClick={onLink} disabled={busy} className={DISCORD_BUTTON}>
-            <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
-            {linking ? "Connecting…" : "Link"}
-          </Button>
-        </Row>
-        <Row
-          number={2}
           done={joined}
           title={joined ? "Joined the server" : "Join the server"}
-          description={
-            linked ? "Your Verified Member role is waiting inside." : "Link first and you get the Verified Member role."
-          }
+          description="Quick help, streamers to collab with, and new features first."
         >
           <Button
             size="sm"
@@ -61,28 +54,24 @@ export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLin
             variant={inviteOpened ? "outline" : "default"}
             className={inviteOpened ? "" : DISCORD_BUTTON}
           >
-            <a href={discordInviteLink} target="_blank" rel="noopener noreferrer" onClick={onInviteOpened}>
+            <a href={discordInviteLink} target="_blank" rel="noopener noreferrer" onClick={onInviteOpened} autoFocus>
               <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
               {inviteOpened ? "Open again" : "Join"}
             </a>
           </Button>
         </Row>
+        <Row
+          number={2}
+          done={linked}
+          title={linked ? "Discord linked" : "Link your Discord"}
+          description="Turns on your go-live posts and the Verified Member role. We only get your Discord name and picture."
+        >
+          <Button size="sm" onClick={onLink} disabled={busy} className={DISCORD_BUTTON}>
+            <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
+            {linking ? "Connecting…" : "Link"}
+          </Button>
+        </Row>
       </div>
-
-      <ul className="flex flex-col gap-1.5 text-sm text-muted-foreground">
-        <li className="flex items-start gap-2">
-          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5865F2]" />
-          Go live and your title, game and link land in the server, plus the Live role while you stream
-        </li>
-        <li className="flex items-start gap-2">
-          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5865F2]" />
-          Open a ticket and we already know which account is yours
-        </li>
-        <li className="flex items-start gap-2">
-          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5865F2]" />
-          First to know when new features ship
-        </li>
-      </ul>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <a
@@ -97,10 +86,7 @@ export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLin
         {linked && !joined && (
           <button
             type="button"
-            onClick={() => {
-              setChecking(true);
-              router.refresh();
-            }}
+            onClick={() => startChecking(() => router.refresh())}
             disabled={checking}
             className="text-xs text-muted-foreground underline underline-offset-4 disabled:opacity-50"
           >

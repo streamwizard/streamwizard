@@ -24,12 +24,13 @@ export async function getOverlayScenesForObsSource(client: DBClient, userId: str
 /** What onboarding needs to show an overlay's OBS link. Never the subscriber token. */
 export const OVERLAY_SCENE_LINK_COLUMNS = "id, name, slug, width, height, is_active" as const;
 
-/** The user's most recently changed overlay, for picking up where onboarding left off. */
-export async function getLatestOverlaySceneLink(client: DBClient, userId: string) {
+/** The user's most recently changed OBS overlay (not a GPS one), for picking up where onboarding left off. */
+export async function getLatestObsOverlaySceneLink(client: DBClient, userId: string) {
   return client
     .from("overlay_scenes")
     .select(OVERLAY_SCENE_LINK_COLUMNS)
     .eq("user_id", userId)
+    .eq("render_mode", "obs")
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();

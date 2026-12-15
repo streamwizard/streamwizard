@@ -1,36 +1,52 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { checkOverlayInObs } from "@/actions/overlays/onboarding";
+import { useCallback, useEffect, useState } from "react";
+import { z } from "zod";
 
 export type ObsCheckState = "waiting" | "loaded" | "gave-up";
 
 // Every 5 s while the OBS step is on screen: the streamer is pasting the link
 // into OBS right now and the tick should land within seconds of it working.
 // It is one primary-key read for one user, it stops the moment the overlay
-// loads, and it gives up after 15 minutes (or 3 failed checks in a row).
+// loads, and it gives up after 15 minutes (or 3 failed checks in a row) until
+// the streamer asks to check again.
 const INTERVAL_MS = 5_000;
 const MAX_WAIT_MS = 15 * 60_000;
 const MAX_FAILURES = 3;
 
+const responseSchema = z.object({ loaded: z.boolean() });
+
+async function fetchLoaded(sceneId: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(`/api/onboarding/obs-load?scene=${encodeURIComponent(sceneId)}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const parsed = responseSchema.safeParse(await res.json());
+    return parsed.success ? parsed.data.loaded : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Waits for the overlay to load in OBS. Pass null to not check at all. */
-export function useOverlayObsCheck(sceneId: string | null): ObsCheckState {
-  // Keyed by scene, so a different overlay starts out waiting again.
-  const [result, setResult] = useState<{ sceneId: string; state: ObsCheckState } | null>(null);
+export function useOverlayObsCheck(sceneId: string | null): { state: ObsCheckState; retry: () => void } {
+  // Keyed by scene and attempt, so a different overlay or a retry starts out waiting again.
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ key: string; state: ObsCheckState } | null>(null);
+  const key = `${sceneId}:${attempt}`;
 
   useEffect(() => {
     if (!sceneId) return;
-    const setState = (state: ObsCheckState) => setResult({ sceneId, state });
+    const setState = (state: ObsCheckState) => setResult({ key: `${sceneId}:${attempt}`, state });
     const startedAt = Date.now();
     let failures = 0;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function check() {
-      const { loaded, error } = await checkOverlayInObs(sceneId as string);
+      const loaded = await fetchLoaded(sceneId as string);
       if (stopped) return;
       if (loaded) return setState("loaded");
-      failures = error ? failures + 1 : 0;
+      failures = loaded === null ? failures + 1 : 0;
       if (failures >= MAX_FAILURES || Date.now() - startedAt > MAX_WAIT_MS) return setState("gave-up");
       timer = setTimeout(check, INTERVAL_MS);
     }
@@ -40,7 +56,8 @@ export function useOverlayObsCheck(sceneId: string | null): ObsCheckState {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [sceneId]);
+  }, [sceneId, attempt]);
 
-  return result && result.sceneId === sceneId ? result.state : "waiting";
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
+  return { state: result && result.key === key ? result.state : "waiting", retry };
 }

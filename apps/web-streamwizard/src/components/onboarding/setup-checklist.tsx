@@ -1,20 +1,48 @@
 import Link from "next/link";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
 import { FaDiscord } from "react-icons/fa";
 import { Button } from "@repo/ui/components/ui/button";
 import { discordInviteLink } from "@/lib/constant";
-import { buildSetupSteps, nextSetupStep, type SetupProgress } from "@/lib/onboarding/setup-steps";
+import { buildSetupSteps, nextSetupStep, type SetupProgress, type SetupStep } from "@/lib/onboarding/setup-steps";
+import { RefreshOnFocus } from "./refresh-on-focus";
 
-// What an empty dashboard shows instead of "nothing here yet": the four
-// things that turn a new account into one that's used on stream, each one
-// ticked from real data and the next one undone as the one big button.
-export function SetupChecklist(progress: SetupProgress) {
-  const steps = buildSetupSteps(progress);
+type SetupChecklistProps = {
+  progress: SetupProgress;
+  /** A small card above the stream stats, for someone who has streamed but has no overlay in OBS yet. */
+  compact?: boolean;
+};
+
+// What a new account sees on the dashboard: the things that turn it into one
+// that's used on stream, each ticked from real data, with the next one undone
+// as the one big button. It re-checks when the streamer comes back to the tab,
+// so a step done in OBS or Discord ticks off without a reload.
+export function SetupChecklist({ progress, compact = false }: SetupChecklistProps) {
+  const steps = buildSetupSteps(progress, discordInviteLink);
   const next = nextSetupStep(steps);
   const doneCount = steps.filter((s) => s.done).length;
 
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-3 rounded-2xl border border-purple-500/30 bg-purple-500/[0.06] p-4 sm:flex-row sm:items-center">
+        <RefreshOnFocus />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p className="text-sm font-medium">
+            Finish setting up: {doneCount} of {steps.length} done
+          </p>
+          {next && (
+            <p className="text-xs text-muted-foreground">
+              Next: {next.label.toLowerCase()}. {next.description}
+            </p>
+          )}
+        </div>
+        {next && <StepButton step={next} isNext />}
+      </div>
+    );
+  }
+
   return (
     <div className="flex w-full max-w-2xl flex-col gap-5">
+      <RefreshOnFocus />
       <div className="flex flex-col gap-2">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Get set up</h1>
         <p className="text-sm text-muted-foreground">
@@ -51,28 +79,35 @@ export function SetupChecklist(progress: SetupProgress) {
                 </p>
                 {!step.done && <p className="text-xs leading-relaxed text-muted-foreground">{step.description}</p>}
               </div>
-              {!step.done && step.href && step.cta && (
-                <Button asChild size="sm" variant={isNext ? "default" : "outline"} className="shrink-0">
-                  <Link href={step.href}>
-                    {step.cta}
-                    {isNext && <ArrowRight className="ml-1.5 h-3.5 w-3.5" />}
-                  </Link>
-                </Button>
-              )}
+              {!step.done && <StepButton step={step} isNext={isNext} />}
             </li>
           );
         })}
       </ol>
-
-      <a
-        href={discordInviteLink}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex items-center gap-2 self-start text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <FaDiscord className="h-4 w-4" />
-        Stuck, or got an idea? Ask in the StreamWizard Discord.
-      </a>
     </div>
+  );
+}
+
+function StepButton({ step, isNext }: { step: SetupStep; isNext: boolean }) {
+  if (!step.href || !step.cta) return null;
+  const variant = isNext ? "default" : "outline";
+  if (step.external) {
+    return (
+      <Button asChild size="sm" variant={variant} className="shrink-0">
+        <a href={step.href} target="_blank" rel="noopener noreferrer">
+          <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
+          {step.cta}
+          <ArrowUpRight className="ml-1.5 h-3.5 w-3.5" />
+        </a>
+      </Button>
+    );
+  }
+  return (
+    <Button asChild size="sm" variant={variant} className="shrink-0">
+      <Link href={step.href}>
+        {step.cta}
+        {isNext && <ArrowRight className="ml-1.5 h-3.5 w-3.5" />}
+      </Link>
+    </Button>
   );
 }
