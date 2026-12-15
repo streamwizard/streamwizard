@@ -4,6 +4,8 @@ process.on("unhandledRejection", (reason) => { Sentry.captureException(reason); 
 import { env } from "@/env";
 import { configureTracking, flushTracking } from "@repo/posthog/server";
 import { flushSentry, reportError, reportFatal } from "@repo/sentry";
+import { supabase } from "@repo/supabase";
+import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { createApp } from "@/app";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
@@ -25,7 +27,11 @@ const server = Bun.serve({
 
 // Without a signal handler the container is killed outright on deploy and any
 // queued Sentry event dies with it.
-configureTracking({ app: "rest-api", onError: (error) => reportError(error, "rest-api: posthog") });
+configureTracking({
+  app: "rest-api",
+  onError: (error) => reportError(error, "rest-api: posthog"),
+  isOptedOut: (userId) => isAnalyticsOptedOut(supabase, userId),
+});
 
 const shutdown = async () => {
   console.log("[rest-api] shutting down");
