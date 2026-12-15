@@ -3624,6 +3624,33 @@ export type Database = {
           },
         ]
       }
+      // Hand-added with migration 20261215130000_overlay_scene_obs_loads (no local DB to run gen-types against); matches what gen-types emits.
+      overlay_scene_obs_loads: {
+        Row: {
+          first_loaded_at: string
+          last_loaded_at: string
+          scene_id: string
+        }
+        Insert: {
+          first_loaded_at?: string
+          last_loaded_at?: string
+          scene_id: string
+        }
+        Update: {
+          first_loaded_at?: string
+          last_loaded_at?: string
+          scene_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "overlay_scene_obs_loads_scene_id_fkey"
+            columns: ["scene_id"]
+            isOneToOne: true
+            referencedRelation: "overlay_scenes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       overlay_scenes: {
         Row: {
           created_at: string

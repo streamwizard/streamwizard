@@ -3,6 +3,7 @@ import { configureTracking, trackServer } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getOverlaySceneBySubscriberToken } from "@repo/supabase/queries/overlays/overlays";
+import { recordOverlayObsLoad } from "@repo/supabase/queries/overlays/obs-loads";
 import { TtlCache } from "@repo/ttl-cache";
 import { HEARTBEAT_SECONDS, parseBeacon } from "@/lib/telemetry";
 import { bearerToken } from "@/lib/widget-api";
@@ -25,7 +26,7 @@ configureTracking({
   onError: (error) => reportError(error, "api/telemetry: posthog"),
 });
 
-// Everything this route remembers lives in these three caches. All are bounded
+// Everything this route remembers lives in these four caches. All are bounded
 // and expire lazily, with no timer: this process once grew to 11 GB, and a
 // route hit by every open overlay every few minutes must not be how it happens
 // again.
@@ -37,6 +38,8 @@ const scenes = new TtlCache<{ id: string; userId: string }>({
 // OBS can reload a source every time its scene becomes active. That is one
 // overlay being used, not twenty loads.
 const recentLoads = new TtlCache<true>({ ttlMs: 10 * 60_000, maxEntries: 2000 });
+// One OBS-load write per overlay per window, for the same reason.
+const recentObsLoads = new TtlCache<true>({ ttlMs: 10 * 60_000, maxEntries: 2000 });
 // Its own bucket, far tighter than the widget API's: a beacon is due every few
 // minutes, and sharing a budget would let one starve the other.
 const requestCounts = new TtlCache<{ count: number }>({ ttlMs: 60_000, maxEntries: 5000 });
@@ -92,6 +95,16 @@ export async function POST(req: NextRequest) {
     if (!recentLoads.get(token)) {
       recentLoads.set(token, true);
       trackServer(scene.userId, "overlay_loaded", { overlay_id: scene.id, ...beacon.properties }, { request: req });
+    }
+    // The web app's onboarding and dashboard checklist wait for this to say
+    // "it's in OBS". Its own window, not recentLoads: a streamer who first
+    // opens the link in a browser tab and then pastes it into OBS should get
+    // the tick right away, not ten minutes later. A failed write costs a
+    // tick, never the beacon.
+    if (beacon.properties.client === "obs" && !recentObsLoads.get(token)) {
+      recentObsLoads.set(token, true);
+      const { error } = await recordOverlayObsLoad(supabaseAdmin, scene.id);
+      if (error) reportError(error, "telemetry.record-obs-load", { sceneId: scene.id });
     }
   } else {
     trackServer(scene.userId, "overlay_heartbeat", { overlay_id: scene.id, ...beacon.properties }, { request: req });
