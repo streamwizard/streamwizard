@@ -11,5 +11,6 @@ describe("obsDragUrl", () => {
     expect(url.searchParams.get("layer-name")).toBe("Just chatting");
     expect(url.searchParams.get("layer-width")).toBe("1920");
     expect(url.searchParams.get("layer-height")).toBe("1080");
+    expect(url.search).toContain("layer-name=Just%20chatting");
   });
 });

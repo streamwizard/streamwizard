@@ -12,10 +12,12 @@ export function overlayUrl(slug: string): string {
  * overlay page ignores them.
  */
 export function obsDragUrl(overlay: { slug: string; name: string; width: number; height: number }): string {
-  const params = new URLSearchParams({
-    "layer-name": overlay.name,
-    "layer-width": String(overlay.width),
-    "layer-height": String(overlay.height),
-  });
-  return `${overlayUrl(overlay.slug)}?${params.toString()}`;
+  // encodeURIComponent, not URLSearchParams: OBS doesn't turn "+" back into a
+  // space, so the source would be named "Starting+soon".
+  const params = [
+    `layer-name=${encodeURIComponent(overlay.name)}`,
+    `layer-width=${overlay.width}`,
+    `layer-height=${overlay.height}`,
+  ];
+  return `${overlayUrl(overlay.slug)}?${params.join("&")}`;
 }

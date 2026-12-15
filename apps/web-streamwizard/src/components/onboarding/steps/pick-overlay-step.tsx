@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Check, RefreshCcw } from "lucide-react";
 import { Button, LoadingSpinner } from "@repo/ui";
@@ -94,7 +94,15 @@ export function PickOverlayStep({
                       ? "Plays your own clips on a loop. Ready the second it loads."
                       : (template.description ?? "")
                 }
-                badge={locked ? "Sync clips first" : isClips ? "Your clips" : undefined}
+                badge={
+                  locked
+                    ? syncState === "done" || syncState === "skipped"
+                      ? "Clips on the way"
+                      : "Sync clips first"
+                    : isClips
+                      ? "Your clips"
+                      : undefined
+                }
                 preview={template.slug}
                 disabled={locked}
                 selected={selected}
@@ -121,12 +129,27 @@ export function PickOverlayStep({
 
 // Under a locked clip player: a way to get the clips in without leaving the
 // step. A sync that already ran won't run again within the hour, so after one
-// the button only re-checks whether the clips have arrived.
+// this re-checks by itself every 5 s for a minute (the clips of a fresh sync
+// land a few seconds after it starts), then leaves it to "Check again".
+const AUTO_CHECK_MS = 5_000;
+const AUTO_CHECKS = 12;
+
 function ClipsSyncNote({ state, error, onSync }: { state: SyncState; error: string | null; onSync: () => void }) {
   const router = useRouter();
   const [checking, startChecking] = useTransition();
   const [checks, setChecks] = useState(0);
   const synced = state === "done" || state === "skipped";
+
+  useEffect(() => {
+    if (!synced) return;
+    let runs = 0;
+    const timer = setInterval(() => {
+      runs += 1;
+      if (runs > AUTO_CHECKS) return clearInterval(timer);
+      router.refresh();
+    }, AUTO_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [synced, router]);
 
   let text: string;
   if (state === "syncing") text = "Pulling in your clips...";

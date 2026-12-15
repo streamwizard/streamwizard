@@ -18,6 +18,7 @@ import { PickOverlayStep } from "./steps/pick-overlay-step";
 import { AddToObsStep } from "./steps/add-to-obs-step";
 import { DiscordStep } from "./steps/discord-step";
 import { OnboardingFooter } from "./onboarding-footer";
+import type { DiscordStatus } from "@/server/discord/discord-status";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@repo/ui";
 
 interface OnboardingValues {
@@ -43,7 +44,7 @@ function OnboardingStartedTracker() {
 
 interface OnboardingProps {
   clipCount: number;
-  discordStatus: "verified" | "not_member" | "not_linked";
+  discordStatus: DiscordStatus;
   // Server-fetched truth. The client store's onboarding_completed defaults to
   // false and only hydrates in a later effect, so on its own it would mount
   // the wizard, for a moment, for every user already past onboarding.
@@ -273,6 +274,9 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
         className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
         // Each step's main button takes focus itself (autoFocus).
         onOpenAutoFocus={(e) => e.preventDefault()}
+        // A stray click on the page behind (coming back from OBS or Discord)
+        // must not end onboarding; only the X and Escape close it.
+        onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
           <DialogTitle className="sr-only">Get set up</DialogTitle>
@@ -318,14 +322,14 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
           busy={busy}
           canGoBack={step > 0}
           onBack={handleBack}
-          sync={{ state: syncState, onRetry: retrySync, onNext: handleNext }}
+          sync={{ state: syncState, onSync: retrySync, onNext: handleNext, onSkip: () => goTo(step + 1, false) }}
           pick={{
             canPick: !!overlayStep.selected,
             creating: overlayStep.creating,
             onPick: () => void overlayStep.pick(),
             onSkip: handleSkipOverlay,
           }}
-          obs={{ loaded: obsLoaded, onNext: () => leaveObsStep(step + 1, true) }}
+          obs={{ loaded: obsLoaded, onNext: () => leaveObsStep(step + 1, obsLoaded) }}
           discord={{ done: joined || inviteOpened }}
           finish={{ saving, error: finishError, onFinish: () => void handleFinish() }}
         />

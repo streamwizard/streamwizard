@@ -13,7 +13,14 @@ const CATALOG = [
 ];
 
 const INVITE = "https://discord.gg/example";
-const NOTHING = { clipsSynced: false, overlayCount: 0, overlayInObs: false, discordJoined: false, hasStreamed: false };
+const NOTHING = {
+  clipsSynced: false,
+  overlayCount: 0,
+  overlayInObs: false,
+  discordLinked: false,
+  discordJoined: false,
+  hasStreamed: false,
+};
 
 describe("pickStarterTemplates", () => {
   it("leads with the clip player when the streamer has clips", () => {
@@ -75,8 +82,19 @@ describe("buildSetupSteps", () => {
     expect(nextSetupStep(steps)?.id).toBe("add-to-obs");
   });
 
-  it("asks for the Discord after OBS, as an outside link", () => {
+  it("asks an unlinked account to link Discord first, since joining can only be seen through the link", () => {
     const steps = buildSetupSteps({ ...NOTHING, clipsSynced: true, overlayCount: 1, overlayInObs: true }, INVITE);
+    const next = nextSetupStep(steps);
+    expect(next?.id).toBe("join-discord");
+    expect(next?.href).toBe("/dashboard/settings/integrations");
+    expect(next?.external).toBeUndefined();
+  });
+
+  it("asks a linked account for the Discord after OBS, as an outside link", () => {
+    const steps = buildSetupSteps(
+      { ...NOTHING, clipsSynced: true, overlayCount: 1, overlayInObs: true, discordLinked: true },
+      INVITE,
+    );
     const next = nextSetupStep(steps);
     expect(next?.id).toBe("join-discord");
     expect(next?.href).toBe(INVITE);
@@ -85,7 +103,14 @@ describe("buildSetupSteps", () => {
 
   it("is finished when every step is", () => {
     const steps = buildSetupSteps(
-      { clipsSynced: true, overlayCount: 2, overlayInObs: true, discordJoined: true, hasStreamed: true },
+      {
+        clipsSynced: true,
+        overlayCount: 2,
+        overlayInObs: true,
+        discordLinked: true,
+        discordJoined: true,
+        hasStreamed: true,
+      },
       INVITE,
     );
     expect(nextSetupStep(steps)).toBeNull();

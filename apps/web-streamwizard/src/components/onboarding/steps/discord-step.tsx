@@ -54,7 +54,7 @@ export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLin
             variant={inviteOpened ? "outline" : "default"}
             className={inviteOpened ? "" : DISCORD_BUTTON}
           >
-            <a href={discordInviteLink} target="_blank" rel="noopener noreferrer" onClick={onInviteOpened} autoFocus>
+            <a href={discordInviteLink} target="_blank" rel="noopener noreferrer" onClick={onInviteOpened}>
               <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
               {inviteOpened ? "Open again" : "Join"}
             </a>
@@ -64,11 +64,11 @@ export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLin
           number={2}
           done={linked}
           title={linked ? "Discord linked" : "Link your Discord"}
-          description="Turns on your go-live posts and the Verified Member role. We only get your Discord name and picture."
+          description="Turns on your go-live posts and the Verified Member role. We get your Discord name, picture and email."
         >
           <Button size="sm" onClick={onLink} disabled={busy} className={DISCORD_BUTTON}>
             <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
-            {linking ? "Connecting…" : "Link"}
+            {linking ? "Connecting..." : "Link"}
           </Button>
         </Row>
       </div>
@@ -90,7 +90,7 @@ export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLin
             disabled={checking}
             className="text-xs text-muted-foreground underline underline-offset-4 disabled:opacity-50"
           >
-            {checking ? "Checking…" : "Already joined? Check again"}
+            {checking ? "Checking..." : "Already joined? Check again"}
           </button>
         )}
       </div>

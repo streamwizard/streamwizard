@@ -5,12 +5,14 @@ import { z } from "zod";
 
 export type ObsCheckState = "waiting" | "loaded" | "gave-up";
 
-// Every 2 s while the OBS step is on screen: the streamer is pasting the link
-// into OBS right now and the tick should land within seconds of it working.
-// It is one primary-key read for one user, it stops the moment the overlay
-// loads, and it gives up after 15 minutes (or 3 failed checks in a row) until
-// the streamer asks to check again.
-const INTERVAL_MS = 2_000;
+// While the OBS step is on screen: every 2 s for the first minute, when the
+// streamer is dropping the link into OBS and the tick should land right away,
+// then every 10 s. It is one primary-key read for one user, it stops the
+// moment the overlay loads, and it gives up after 15 minutes (or 3 failed
+// checks in a row) until the streamer asks to check again.
+const FAST_INTERVAL_MS = 2_000;
+const FAST_FOR_MS = 60_000;
+const SLOW_INTERVAL_MS = 10_000;
 const MAX_WAIT_MS = 15 * 60_000;
 const MAX_FAILURES = 3;
 
@@ -48,7 +50,7 @@ export function useOverlayObsCheck(sceneId: string | null): { state: ObsCheckSta
       if (loaded) return setState("loaded");
       failures = loaded === null ? failures + 1 : 0;
       if (failures >= MAX_FAILURES || Date.now() - startedAt > MAX_WAIT_MS) return setState("gave-up");
-      timer = setTimeout(check, INTERVAL_MS);
+      timer = setTimeout(check, Date.now() - startedAt < FAST_FOR_MS ? FAST_INTERVAL_MS : SLOW_INTERVAL_MS);
     }
 
     void check();

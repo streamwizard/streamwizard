@@ -14,8 +14,9 @@ type SetupChecklistProps = {
 
 // What a new account sees on the dashboard: the things that turn it into one
 // that's used on stream, each ticked from real data, with the next one undone
-// as the one big button. It re-checks when the streamer comes back to the tab,
-// so a step done in OBS or Discord ticks off without a reload.
+// as the one big button. The full list re-checks when the streamer comes back
+// to the tab, so a step done in OBS or Discord ticks off without a reload; the
+// compact card sits on the stats page and doesn't, to keep that page cheap.
 export function SetupChecklist({ progress, compact = false }: SetupChecklistProps) {
   const steps = buildSetupSteps(progress, discordInviteLink);
   const next = nextSetupStep(steps);
@@ -24,14 +25,13 @@ export function SetupChecklist({ progress, compact = false }: SetupChecklistProp
   if (compact) {
     return (
       <div className="flex flex-col gap-3 rounded-2xl border border-purple-500/30 bg-purple-500/[0.06] p-4 sm:flex-row sm:items-center">
-        <RefreshOnFocus />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="text-sm font-medium">
             Finish setting up: {doneCount} of {steps.length} done
           </p>
           {next && (
             <p className="text-xs text-muted-foreground">
-              Next: {next.label.toLowerCase()}. {next.description}
+              <span className="text-foreground">Next: {next.label}.</span> {next.description}
             </p>
           )}
         </div>

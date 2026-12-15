@@ -10,7 +10,7 @@ type OnboardingFooterProps = {
   busy: boolean;
   canGoBack: boolean;
   onBack: () => void;
-  sync: { state: SyncState; onRetry: () => void; onNext: () => void };
+  sync: { state: SyncState; onSync: () => void; onNext: () => void; onSkip: () => void };
   pick: { canPick: boolean; creating: boolean; onPick: () => void; onSkip: () => void };
   obs: { loaded: boolean; onNext: () => void };
   discord: { done: boolean };
@@ -39,7 +39,8 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
         )}
         {/* Keyed by step, so each step's buttons mount fresh and autoFocus applies. */}
         <div key={stepId} className="flex flex-col-reverse gap-2 sm:flex-row">
-          {stepId === "sync-now" && <SyncButtons busy={busy} {...sync} />}
+          {/* Keyed by state, so Next mounts fresh (and takes focus) when the sync lands. */}
+          {stepId === "sync-now" && <SyncButtons key={sync.state} busy={busy} {...sync} />}
 
           {stepId === "pick-overlay" && (
             <>
@@ -54,22 +55,22 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
 
           {stepId === "add-to-obs" &&
             (obs.loaded ? (
-              <Button onClick={obs.onNext} autoFocus>
+              <Button key="next" onClick={obs.onNext} autoFocus>
                 Next
               </Button>
             ) : (
-              <Button variant="ghost" onClick={obs.onNext} disabled={busy}>
+              <Button key="skip" variant="ghost" onClick={obs.onNext} disabled={busy}>
                 Skip for now
               </Button>
             ))}
 
           {stepId === "discord" &&
             (discord.done ? (
-              <Button onClick={finish.onFinish} disabled={busy} autoFocus>
+              <Button key="done" onClick={finish.onFinish} disabled={busy} autoFocus>
                 {finish.saving ? <Busy label="Saving..." /> : "Take me to my dashboard"}
               </Button>
             ) : (
-              <Button variant="ghost" onClick={finish.onFinish} disabled={busy}>
+              <Button key="skip" variant="ghost" onClick={finish.onFinish} disabled={busy}>
                 {finish.saving ? <Busy label="Saving..." /> : "Skip for now"}
               </Button>
             ))}
@@ -80,8 +81,9 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
 }
 
 // The sync starts by itself, so this is a spinner while it starts, then Next.
-// Only a failed sync offers a choice: try again, or skip it.
-function SyncButtons({ busy, state, onRetry, onNext }: OnboardingFooterProps["sync"] & { busy: boolean }) {
+// A failed sync, or one that never started (back on this step after a reload),
+// offers a choice: sync, or skip it.
+function SyncButtons({ busy, state, onSync, onNext, onSkip }: OnboardingFooterProps["sync"] & { busy: boolean }) {
   if (state === "done" || state === "skipped") {
     return (
       <Button onClick={onNext} autoFocus>
@@ -89,15 +91,15 @@ function SyncButtons({ busy, state, onRetry, onNext }: OnboardingFooterProps["sy
       </Button>
     );
   }
-  if (state === "error") {
+  if (state === "error" || state === "idle") {
     return (
       <>
-        <Button variant="ghost" onClick={onNext} disabled={busy}>
+        <Button variant="ghost" onClick={onSkip} disabled={busy}>
           Skip for now
         </Button>
-        <Button onClick={onRetry} disabled={busy} autoFocus>
+        <Button onClick={onSync} disabled={busy} autoFocus>
           <RefreshCcw className="mr-2 h-4 w-4" />
-          Try again
+          {state === "error" ? "Try again" : "Grab my clips"}
         </Button>
       </>
     );

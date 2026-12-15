@@ -34,6 +34,9 @@ export function SyncNowStep({ clipCount, state, errorMessage }: SyncNowStepProps
   } else if (state === "error") {
     heading = "Your clips didn't come through.";
     description = "Try again, or skip it for now. New clips come in on their own after every stream.";
+  } else if (state === "idle") {
+    heading = "Grab your Twitch clips.";
+    description = "It runs in the background, or skip it for now. New clips come in on their own after every stream.";
   } else {
     heading = "Pulling in your Twitch clips.";
     description = "This runs in the background, so you can carry on in a second.";

@@ -91,7 +91,11 @@ export function useOnboardingOverlay({ clipCount, initialOverlay, initialOverlay
     });
     setCreating(false);
     if (!data) return setCreateError(error ?? "Couldn't make that overlay. Try again?");
-    if (orphan) void deleteOverlayScene(orphan.id);
+    if (orphan) {
+      void deleteOverlayScene(orphan.id);
+      // After a reload the deleted overlay can also be the "existing" one; don't offer it again.
+      if (existing?.id === orphan.id) setExisting(null);
+    }
     setOverlay({ id: data.id, slug: data.slug, width: data.width, height: data.height, name: data.name });
     setOverlayChoice(selected);
     onPicked();

@@ -77,6 +77,8 @@ export interface SetupProgress {
   clipsSynced: boolean;
   overlayCount: number;
   overlayInObs: boolean;
+  /** Joining only shows once the account is linked: membership is read through the linked Discord id. */
+  discordLinked: boolean;
   discordJoined: boolean;
   hasStreamed: boolean;
 }
@@ -107,15 +109,24 @@ export function buildSetupSteps(progress: SetupProgress, discordInvite: string):
       href: "/dashboard/overlays",
       cta: "Get the link",
     },
-    {
-      id: "join-discord",
-      label: "Join the Discord",
-      description: "Get help from people who stream, see what's coming and tell us what to build next.",
-      done: progress.discordJoined,
-      href: discordInvite,
-      external: true,
-      cta: "Join",
-    },
+    progress.discordLinked
+      ? {
+          id: "join-discord",
+          label: "Join the Discord",
+          description: "Get help from people who stream, see what's coming and tell us what to build next.",
+          done: progress.discordJoined,
+          href: discordInvite,
+          external: true,
+          cta: "Join",
+        }
+      : {
+          id: "join-discord",
+          label: "Join the Discord",
+          description: "Link your Discord to join, get the Verified Member role and have your go-live posted there.",
+          done: false,
+          href: "/dashboard/settings/integrations",
+          cta: "Link Discord",
+        },
     {
       id: "go-live",
       label: "Go live once",
