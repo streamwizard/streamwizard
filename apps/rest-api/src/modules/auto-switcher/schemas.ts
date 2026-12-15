@@ -1,0 +1,66 @@
+import { z } from "zod";
+import { autoSwitcherSwitchReasonSchema } from "@repo/schemas/auto-switcher/auto-switcher";
+
+// Bodies of /internal/auto-switcher/*, sent by the switcher (Rust). Strict:
+// an unknown field is a bug on the caller's side, and the OBS command batch
+// must never carry an instance id or anything else the route didn't ask for.
+
+const sceneUuid = z.string().min(1).max(200);
+
+/**
+ * The commands the switcher may run (design §17.2): read the scene, set the
+ * scene, find and show or hide the warning source, read the stream status,
+ * stop the stream. Each with exactly the params it needs.
+ */
+export const obsCommandSchema = z.discriminatedUnion("request", [
+  z.strictObject({ request: z.literal("GetCurrentProgramScene") }),
+  z.strictObject({ request: z.literal("SetCurrentProgramScene"), params: z.strictObject({ sceneUuid }) }),
+  z.strictObject({ request: z.literal("GetSceneItemList"), params: z.strictObject({ sceneUuid }) }),
+  z.strictObject({
+    request: z.literal("SetSceneItemEnabled"),
+    params: z.strictObject({ sceneUuid, sceneItemId: z.number().int().min(0), sceneItemEnabled: z.boolean() }),
+  }),
+  z.strictObject({ request: z.literal("GetStreamStatus") }),
+  z.strictObject({ request: z.literal("StopStream") }),
+]);
+export type ObsCommand = z.infer<typeof obsCommandSchema>;
+
+export const obsCommandBodySchema = z.strictObject({ commands: z.array(obsCommandSchema).min(1).max(8) });
+
+/** The node's answer per command: `code` is the obs-websocket status when OBS refused (600 = not found). */
+export const obsCommandResultSchema = z.object({
+  ok: z.boolean(),
+  response: z.unknown().optional(),
+  error: z.string().optional(),
+  code: z.number().optional(),
+});
+export type ObsCommandResult = z.infer<typeof obsCommandResultSchema>;
+
+const nullableNumber = z.number().nullable();
+
+/** One confirmed switch. `transition_id` makes a retry (or a duplicate in flight) a no-op. */
+export const transitionSchema = z.strictObject({
+  transition_id: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/),
+  /** Epoch ms of the switch. */
+  at: z.number().int().positive(),
+  from_scene: z.string().max(200).nullable(),
+  to_scene: z.string().min(1).max(200),
+  reason: autoSwitcherSwitchReasonSchema,
+  detail: z.string().max(500),
+  session_id: z.string().max(200).nullable(),
+  label: z.string().max(200).nullable(),
+  /** Which chat notice this switch owes, decided by the switcher (all-clear
+   *  logic lives there); rest-api still checks the user's chat setting,
+   *  template and rate limit. */
+  chat_notice: z.enum(["degraded", "offline", "recovered"]).nullable(),
+  metrics: z
+    .strictObject({
+      kbps: nullableNumber,
+      rtt_ms: nullableNumber,
+      loss_pct: nullableNumber,
+      drop_pct: nullableNumber,
+      protocol: z.string().max(20).nullable(),
+    })
+    .nullable(),
+});
+export type Transition = z.infer<typeof transitionSchema>;

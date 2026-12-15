@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk";
+import { serviceJwksJsonSchema } from "@repo/service-token/jwks";
 import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
 
 /** One ingest address the phone app sends its bonded stream to (LIVE_INGEST_ENDPOINTS). */
@@ -196,6 +197,11 @@ export const envSchema = z.object({
     .min(1)
     .refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR)
     .optional(),
+  // Public keys of our services (the same JSON as ws-server's WS_SERVICE_JWKS).
+  // rest-api checks only obs-auto-switcher's tokens with it, on
+  // /internal/auto-switcher/*. Not secret. Optional: without it those routes
+  // answer 404.
+  WS_SERVICE_JWKS: serviceJwksJsonSchema.optional(),
   // The ws-server address ingest nodes dial (POST /api/ingest-nodes/me/ws-token).
   // Only needed when it differs from WS_SERVER_URL, e.g. rest-api reaches
   // ws-server on an internal address the nodes can't, or a local Docker node
