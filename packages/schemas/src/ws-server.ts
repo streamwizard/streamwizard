@@ -103,11 +103,16 @@ export const ingestNodeStatsMessageSchema = z.object({
   feed_state: IngestStatsPayloadSchema.shape.feed_state,
   /** ISO time the node received the sample. Not used by ws-server. */
   at: z.string().max(64).optional(),
-  /** An extra sample the node sends at once when feed_state changes (SWIRL-485), next to the
-   *  1 s ones; its window overlaps the next one's. Broadcast as streamwizard.ingest_stats_now. */
-  at_once: z.boolean().optional().catch(undefined),
 });
-export type IngestNodeStats = z.infer<typeof ingestNodeStatsMessageSchema>;
+
+/** An extra sample the node sends at once when feed_state changes (SWIRL-485), next to the 1 s
+ *  ones; its window overlaps the next one's. Broadcast as streamwizard.ingest_stats_now. Its own
+ *  kind, not a flag: a ws-server that doesn't know it drops it (a flag would be stripped and the
+ *  sample counted as a 1 s one). */
+export const ingestNodeStatsNowMessageSchema = ingestNodeStatsMessageSchema.extend({
+  kind: z.literal("ingest_stats_now"),
+});
+export type IngestNodeStats = z.infer<typeof ingestNodeStatsMessageSchema> | z.infer<typeof ingestNodeStatsNowMessageSchema>;
 
 /** The node's NIC throughput. A node_id in the payload is dropped: the node
  *  comes from the socket's token. */
@@ -138,6 +143,7 @@ export const ingestNodeMessageSchema = z.discriminatedUnion("kind", [
   botPingMessageSchema,
   ingestNodeMetricsMessageSchema,
   ingestNodeStatsMessageSchema,
+  ingestNodeStatsNowMessageSchema,
   ingestNodeHealthMessageSchema,
 ]);
 export type IngestNodeMessage = z.infer<typeof ingestNodeMessageSchema>;

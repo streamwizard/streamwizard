@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   botBroadcastMessageSchema,
+  botPingMessageSchema,
   botNodeScopedMessageSchema,
   consumerMessageSchema,
+  ingestNodeHealthMessageSchema,
   ingestNodeMessageSchema,
+  ingestNodeMetricsMessageSchema,
+  ingestNodeStatsMessageSchema,
   ingestSessionEndedPayloadSchema,
   ingestSessionRegistrationSchema,
   revokeRequestSchema,
@@ -79,16 +84,28 @@ describe("ingest-node frames", () => {
     expect(IngestStatsPayloadSchema.parse({ ...base, feed_state: "exploded" }).feed_state).toBeUndefined();
   });
 
-  test("SWIRL-485: picture, controller and link numbers pass; at_once is a flag next to them", () => {
+  test("SWIRL-485: picture, controller and link numbers pass; a sample at once is its own kind", () => {
     const stats = { kbps: 630, fps: 29.5, frames_lost: 2, freeze_ms: 800, target_kbps: 1800, floor_kbps: 500, links: 2, links_alive: 1 };
     const frame = { kind: "ingest_stats", session_id: ID, protocol: "swl", stats, feed_state: "degraded" };
-    expect(ingestNodeMessageSchema.parse({ ...frame, at_once: true })).toEqual({ ...frame, at_once: true });
     expect(ingestNodeMessageSchema.parse(frame)).toEqual(frame);
-    // A bad flag reads as absent: the sample is kept.
-    const odd = ingestNodeMessageSchema.parse({ ...frame, at_once: "yes" });
-    expect((odd as { at_once?: unknown }).at_once).toBeUndefined();
+    const now = { ...frame, kind: "ingest_stats_now" };
+    expect(ingestNodeMessageSchema.parse(now)).toEqual(now);
     const payload = IngestStatsPayloadSchema.parse({ session_id: ID, protocol: "swl", ...stats });
     expect(payload).toEqual({ session_id: ID, protocol: "swl", ...stats });
+  });
+
+  test("SWIRL-485: a ws-server from before the kind (its union, d2e580e6) refuses a sample at once", () => {
+    // The old contract: these four kinds only. Its parser then drops the frame as malformed_json
+    // (counted, one warning per reason) and keeps the socket; nothing is broadcast or written.
+    const oldUnion = z.discriminatedUnion("kind", [
+      botPingMessageSchema,
+      ingestNodeMetricsMessageSchema,
+      ingestNodeStatsMessageSchema,
+      ingestNodeHealthMessageSchema,
+    ]);
+    const frame = { kind: "ingest_stats_now", session_id: ID, protocol: "swl", stats: { kbps: 90 }, feed_state: "degraded" };
+    expect(oldUnion.safeParse(frame).success).toBe(false);
+    expect(oldUnion.safeParse({ ...frame, kind: "ingest_stats" }).success).toBe(true);
   });
 
   test("node_metrics drops a node id the node put in the payload", () => {
