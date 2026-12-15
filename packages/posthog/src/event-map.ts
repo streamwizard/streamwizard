@@ -137,7 +137,7 @@ export interface EventMap {
 
   // Dashboard actions no server action sees. The browser reports them through
   // POST /api/activity and they arrive with `relayed: true`.
-  overlay_url_copied: { overlay_id: string; location: "create_dialog" | "card" | "editor" | "url_reset_dialog" };
+  overlay_url_copied: { overlay_id: string; location: "create_dialog" | "card" | "editor" | "url_reset_dialog" | "onboarding" };
   cloud_obs_started: { location: "dashboard" | "deck" };
   cloud_obs_stopped: { location: "dashboard" | "deck" };
   clip_played: NoProps;
