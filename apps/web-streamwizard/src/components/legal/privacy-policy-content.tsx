@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "26 October 2026";
+const LAST_UPDATED = "15 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -146,7 +146,13 @@ function NormalContent() {
           automated traffic) but never your IP address or location, and never
           create an analytics profile on their own; one only exists if you
           accepted analytics. You can object to them at any time (see Your
-          Rights below). If your browser sends the Global Privacy Control signal,
+          Rights below). On the same basis, we copy a few facts about your
+          account from our database into PostHog, so we can read them next to
+          those events: when the account was made, your plan, whether you
+          finished onboarding, whether you are a Twitch affiliate or partner,
+          and the size and settings of what you made (overlays, clips, Cloud
+          OBS, media files). Never your email, name, Twitch login, file names
+          or anything you typed. An objection covers this copy too. If your browser sends the Global Privacy Control signal,
           we treat that as declining analytics and do not show the cookie
           banner. If you accept analytics, PostHog also records session
           replays: how the page looked and where you clicked, so we can see
@@ -345,8 +351,10 @@ function NormalContent() {
           </li>
           <li>
             Analytics data (PostHog): data linked to your account is deleted 12
-            months after your last activity. Anonymous, aggregated statistics
-            that cannot be tied to you may be kept for up to 7 years.
+            months after your last activity. The account facts we copy from our
+            database leave PostHog at the next daily sync after you delete
+            your account. Anonymous, aggregated statistics that cannot be tied
+            to you may be kept for up to 7 years.
           </li>
           <li>Session replays (PostHog): deleted after 30 days.</li>
           <li>
@@ -692,7 +700,12 @@ function GenZContent() {
           in OBS) so we know what actually gets used. that happens whether u
           said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
           or location, and it doesn&apos;t build a profile on its own. no yes to
-          cookies = no profile, period. don&apos;t want it? u can object, see ur
+          cookies = no profile, period. we also copy a few account facts from
+          our database into PostHog: when u signed up, ur plan, if u finished
+          onboarding, affiliate/partner or not, and how much stuff u made
+          (overlays, clips, Cloud OBS, files). never ur email, name, Twitch
+          login or anything u typed. delete ur account and it&apos;s gone from
+          there at the next daily sync. don&apos;t want it? u can object, see ur
           rights below. said yes to cookies? PostHog also records session
           replays: what the page looked like + where u clicked, so we can see
           where people get stuck. all text and everything u type is masked

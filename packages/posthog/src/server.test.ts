@@ -22,7 +22,15 @@ mock.module("posthog-node", () => ({
 }));
 
 process.env.POSTHOG_KEY = "phc_test";
-const { configureTracking, trackServer } = await import("./server");
+const { configureTracking, flushTracking, resetOptOutCache, trackServer } = await import("./server");
+
+// The ids the test opt-out table holds, and how many times it was asked.
+let optedOut = new Set<string>();
+let lookups = 0;
+const isOptedOut = async (userId: string) => {
+  lookups += 1;
+  return optedOut.has(userId);
+};
 
 const ENV_KEYS = ["APP_ENV", "NODE_ENV", "POSTHOG_OPT_OUT_USER_IDS"] as const;
 const saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
@@ -33,7 +41,10 @@ beforeEach(() => {
   delete process.env.APP_ENV;
   delete process.env.POSTHOG_OPT_OUT_USER_IDS;
   process.env.NODE_ENV = "staging";
-  configureTracking({ app: "test-app" });
+  optedOut = new Set();
+  lookups = 0;
+  resetOptOutCache();
+  configureTracking({ app: "test-app", isOptedOut });
 });
 
 afterEach(() => {
@@ -44,8 +55,9 @@ afterEach(() => {
 });
 
 describe("trackServer", () => {
-  it("sends the event under the account id, without a person profile", () => {
+  it("sends the event under the account id, without a person profile", async () => {
     trackServer("user-1", "discord_guild_joined", { linked: true });
+    await flushTracking();
     expect(captured).toEqual([
       {
         distinctId: "user-1",
@@ -55,61 +67,110 @@ describe("trackServer", () => {
     ]);
   });
 
-  it("forwards the user agent and nothing else from the request", () => {
+  it("forwards the user agent and nothing else from the request", async () => {
     const headers = new Headers({ "user-agent": "Mozilla/5.0 Test", "x-forwarded-for": "203.0.113.7" });
     trackServer("user-1", "discord_guild_joined", { linked: false }, { request: { headers } });
+    await flushTracking();
     expect(captured[0]?.properties.$raw_user_agent).toBe("Mozilla/5.0 Test");
     expect(JSON.stringify(captured[0])).not.toContain("203.0.113.7");
   });
 
-  it("does not let a caller switch the person profile back on", () => {
+  it("does not let a caller switch the person profile back on", async () => {
     const sneaky = { linked: true, $process_person_profile: true, environment: "production" };
     trackServer("user-1", "discord_guild_joined", sneaky);
+    await flushTracking();
     expect(captured[0]?.properties.$process_person_profile).toBe(false);
     expect(captured[0]?.properties.environment).toBe("staging");
   });
 
-  it("flags an account the caller marks as internal, and no other", () => {
+  it("flags an account the caller marks as internal, and no other", async () => {
     trackServer("user-2", "discord_guild_joined", { linked: true }, { internal: true });
     trackServer("user-3", "discord_guild_joined", { linked: true });
+    await flushTracking();
     expect(captured[1]?.properties).not.toHaveProperty("internal_user");
     expect(captured[0]?.properties.internal_user).toBe(true);
   });
 
-  it("marks an event the browser reported", () => {
+  it("marks an event the browser reported", async () => {
     trackServer("user-1", "discord_guild_joined", { linked: true }, { relayed: true });
     trackServer("user-1", "discord_guild_joined", { linked: true });
+    await flushTracking();
     expect(captured[0]?.properties.relayed).toBe(true);
     expect(captured[1]?.properties).not.toHaveProperty("relayed");
   });
 
-  it("sends nothing for an account that objected", () => {
+  it("sends nothing for an account on the env opt-out list", async () => {
     process.env.POSTHOG_OPT_OUT_USER_IDS = "user-1";
     trackServer("user-1", "discord_guild_joined", { linked: true });
     trackServer("user-2", "discord_guild_joined", { linked: true });
+    await flushTracking();
     expect(captured.map((event) => event.distinctId)).toEqual(["user-2"]);
   });
 
-  it("sends nothing in development or when the environment is unknown", () => {
+  it("sends nothing in development or when the environment is unknown", async () => {
     process.env.NODE_ENV = "development";
     trackServer("user-1", "discord_guild_joined", { linked: true });
     delete process.env.NODE_ENV;
     trackServer("user-1", "discord_guild_joined", { linked: true });
+    await flushTracking();
     expect(captured).toHaveLength(0);
   });
 
-  it("reads the environment from APP_ENV first, as the Next apps set it", () => {
+  it("reads the environment from APP_ENV first, as the Next apps set it", async () => {
     process.env.NODE_ENV = "production";
     process.env.APP_ENV = "development";
     trackServer("user-1", "discord_guild_joined", { linked: true });
+    await flushTracking();
     expect(captured).toHaveLength(0);
   });
 
-  it("reports a failed capture instead of throwing", () => {
+  it("reports a failed capture instead of throwing", async () => {
     const errors: unknown[] = [];
-    configureTracking({ app: "test-app", onError: (error) => errors.push(error) });
+    configureTracking({ app: "test-app", onError: (error) => errors.push(error), isOptedOut });
     failCapture = true;
     expect(() => trackServer("user-1", "discord_guild_joined", { linked: true })).not.toThrow();
+    await flushTracking();
+    expect(errors).toHaveLength(1);
+  });
+
+  it("sends nothing for an account in the opt-out table", async () => {
+    optedOut.add("user-1");
+    trackServer("user-1", "discord_guild_joined", { linked: true });
+    trackServer("user-2", "discord_guild_joined", { linked: true });
+    await flushTracking();
+    expect(captured.map((event) => event.distinctId)).toEqual(["user-2"]);
+  });
+
+  it("asks the opt-out table once per account while the answer is cached", async () => {
+    trackServer("user-1", "discord_guild_joined", { linked: true });
+    await flushTracking();
+    trackServer("user-1", "discord_guild_joined", { linked: false });
+    await flushTracking();
+    expect(captured).toHaveLength(2);
+    expect(lookups).toBe(1);
+  });
+
+  it("drops the event and reports when the opt-out check fails", async () => {
+    const errors: unknown[] = [];
+    configureTracking({
+      app: "test-app",
+      onError: (error) => errors.push(error),
+      isOptedOut: async () => {
+        throw new Error("db down");
+      },
+    });
+    trackServer("user-1", "discord_guild_joined", { linked: true });
+    await flushTracking();
+    expect(captured).toHaveLength(0);
+    expect(errors).toHaveLength(1);
+  });
+
+  it("drops the event and reports when no opt-out check is configured", async () => {
+    const errors: unknown[] = [];
+    configureTracking({ app: "test-app", onError: (error) => errors.push(error) });
+    trackServer("user-1", "discord_guild_joined", { linked: true });
+    await flushTracking();
+    expect(captured).toHaveLength(0);
     expect(errors).toHaveLength(1);
   });
 });
