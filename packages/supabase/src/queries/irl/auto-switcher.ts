@@ -71,3 +71,43 @@ export const clearSceneOverride = withMetrics(
       .update({ override_scene_uuid: null, override_scene_name: null, override_expires_at: null })
       .eq("user_id", userId),
 );
+
+/**
+ * Clears a hold only when it has expired (`expires_at` at or before `now`), in
+ * one statement: a hold the user set after the switcher saw the old one expire
+ * has a later expiry (at least a minute ahead) and is left alone. Returns
+ * whether a row was cleared. `now` comes from the caller's clock.
+ */
+export const clearExpiredSceneOverride = withMetrics(
+  TABLE,
+  "update",
+  async (client: DBClient, userId: string, now: Date) =>
+    client
+      .from(TABLE)
+      .update({ override_scene_uuid: null, override_scene_name: null, override_expires_at: null })
+      .eq("user_id", userId)
+      .not("override_expires_at", "is", null)
+      .lte("override_expires_at", now.toISOString())
+      .select("user_id"),
+);
+
+/**
+ * The id of the user's one active stream key with this label, or null when no
+ * key or more than one has it. Turns the old label pin into a key id, like the
+ * backfill in 20261215121611_auto_switcher_settings.sql.
+ */
+export const selectStreamKeyIdByLabel = withMetrics(
+  "ingest_stream_keys",
+  "select",
+  async (client: DBClient, userId: string, label: string): Promise<{ data: string | null; error: { message: string } | null }> => {
+    const { data, error } = await client
+      .from("ingest_stream_keys")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .eq("label", label)
+      .limit(2);
+    if (error) return { data: null, error };
+    return { data: data.length === 1 ? data[0]!.id : null, error: null };
+  },
+);

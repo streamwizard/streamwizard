@@ -13,16 +13,18 @@ import { decodeProtectedHeader, errors, importJWK, jwtVerify, SignJWT, type JWK 
 // secret at all.
 
 export const SERVICE_TOKEN_ISSUER = "streamwizard-service-token";
+/** The audience of every scope but those in policy.ts's SCOPE_AUDIENCE. */
 export const SERVICE_TOKEN_AUDIENCE = "ws-server";
 export const SERVICE_TOKEN_TTL_SECONDS = 60;
 
-import { isServiceName, serviceMay, type ServiceName, type ServiceScope } from "./policy";
+import { audienceFor, isServiceName, serviceMay, type ServiceName, type ServiceScope } from "./policy";
 import { parseServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR, type ServiceJwk } from "./signing-jwk";
 
 export {
   SERVICE_SCOPES,
   SERVICE_POLICY,
   SERVICE_NAMES,
+  audienceFor,
   isServiceName,
   serviceMay,
   type ServiceScope,
@@ -87,7 +89,7 @@ export async function signServiceToken(scope: ServiceScope, claims: ServiceToken
   return new SignJWT({ ...claims, scope })
     .setProtectedHeader({ alg: "EdDSA", kid, typ: "JWT" })
     .setIssuer(SERVICE_TOKEN_ISSUER)
-    .setAudience(SERVICE_TOKEN_AUDIENCE)
+    .setAudience(audienceFor(scope))
     .setSubject(service)
     .setIssuedAt()
     .setExpirationTime(`${SERVICE_TOKEN_TTL_SECONDS}s`)
@@ -96,7 +98,8 @@ export async function signServiceToken(scope: ServiceScope, claims: ServiceToken
 }
 
 /**
- * The Authorization header for one ws-server call: a fresh service token when
+ * The Authorization header for one call (ws-server, or rest-api for the
+ * auto-switcher scope): a fresh service token when
  * this service has WS_SERVICE_SIGNING_JWK, else null (ws-server calls are off
  * here).
  */
@@ -145,7 +148,8 @@ export function createServiceTokenVerifier(jwks: { keys: ServiceJwk[] }): Servic
 
     const { payload } = await jwtVerify(token, await entry.key, {
       issuer: SERVICE_TOKEN_ISSUER,
-      audience: SERVICE_TOKEN_AUDIENCE,
+      // From the scope, so a token for rest-api never passes at ws-server.
+      audience: audienceFor(scope),
       algorithms: ["EdDSA"],
       maxTokenAge: `${SERVICE_TOKEN_TTL_SECONDS}s`,
       clockTolerance: CLOCK_TOLERANCE_SECONDS,

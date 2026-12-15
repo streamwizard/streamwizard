@@ -17,6 +17,12 @@ function stateBadge(state: AutoSwitcherStatus["state"]): { label: string; varian
       return { label: "Signal lost", variant: "destructive" };
     case "override":
       return { label: "Held by you", variant: "outline" };
+    case "paused":
+      return { label: "Paused", variant: "outline" };
+    case "blind":
+      return { label: "No stats", variant: "secondary" };
+    case "privacy":
+      return { label: "Privacy", variant: "outline" };
     default:
       return { label: "Waiting for stream", variant: "secondary" };
   }
