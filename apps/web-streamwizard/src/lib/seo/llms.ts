@@ -160,6 +160,7 @@ export const LLMS_SECTIONS: LlmsSection[] = [
     heading: "Optional",
     entries: [
       { title: "Privacy Policy", href: "/privacy-policy", description: "How StreamWizard handles data." },
+      { title: "Delete your data", href: "/data-deletion", description: "How to delete your account and what gets removed." },
       { title: "Terms of Service", href: "/terms-of-service", description: "Terms for using StreamWizard." },
     ],
   },

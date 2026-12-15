@@ -127,6 +127,15 @@ export const envSchema = z.object({
   CMS_SITE_URL: z.string().url().optional(),
   CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
 
+  // StreamWizard's own YouTube channel stats (modules/social-stats). An
+  // OAuth client from the company Google Cloud project, plus a refresh token
+  // the channel owner created once with the scopes youtube.readonly and
+  // yt-analytics.readonly. Optional and paired: without all three the
+  // social stats sync stays off. All three are secrets.
+  YOUTUBE_CLIENT_ID: z.string().min(1).optional(),
+  YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
+  YOUTUBE_REFRESH_TOKEN: z.string().min(1).optional(),
+
   // Public half of the node-token key pair (@repo/node-token) as a JWKS,
   // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify
   // the 60-second tokens web-admin and web-streamwizard sign for them. Not a

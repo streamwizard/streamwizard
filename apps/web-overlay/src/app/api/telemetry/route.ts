@@ -4,6 +4,7 @@ import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getOverlaySceneBySubscriberToken } from "@repo/supabase/queries/overlays/overlays";
 import { recordOverlayObsLoad } from "@repo/supabase/queries/overlays/obs-loads";
+import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { TtlCache } from "@repo/ttl-cache";
 import { HEARTBEAT_SECONDS, parseBeacon } from "@/lib/telemetry";
 import { bearerToken } from "@/lib/widget-api";
@@ -24,6 +25,7 @@ import { bearerToken } from "@/lib/widget-api";
 configureTracking({
   app: "web-overlay",
   onError: (error) => reportError(error, "api/telemetry: posthog"),
+  isOptedOut: (userId) => isAnalyticsOptedOut(supabaseAdmin, userId),
 });
 
 // Everything this route remembers lives in these four caches. All are bounded
