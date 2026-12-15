@@ -241,7 +241,7 @@ INSERT INTO public.overlay_template_items (template_id, type, x, y, w, h, z_inde
    $sw${"fontSize":28,"color":"#e4dcff","align":"right","fontWeight":600,"fontFamily":"Outfit","timeZone":"","showDate":false,"showTime":true,"dateStyle":"medium","timeStyle":"short","hour12":false,"showSeconds":false,"layout":"inline"}$sw$::jsonb,
    NULL, 7);
 
-UPDATE public.overlay_templates SET description = $sw$A glowing frame for your camera, live chat, your latest follower and a clock. Put your camera in the frame and start talking.$sw$ WHERE slug = 'just-chatting';
+UPDATE public.overlay_templates SET description = $sw$A glowing frame for your camera, live chat, your latest follower, sub, cheer and raid, and a clock. Put your camera in the frame and start talking.$sw$ WHERE slug = 'just-chatting';
 
 DELETE FROM public.overlay_template_items
  WHERE template_id = (SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting');
@@ -259,21 +259,48 @@ INSERT INTO public.overlay_template_items (template_id, type, x, y, w, h, z_inde
   ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'chat_widget', 1388, 254, 440, 576, 2, 'Chat',
    $sw${"preset":"bubbles","fontFamily":"Inter","fontSize":22,"fontWeight":500,"textColor":"#ffffff","nameColorMode":"user","backgroundColor":"#1b1736","backgroundOpacity":0.9,"radius":14,"gap":8,"padding":10,"textShadow":false,"layout":"vertical","direction":"bottom_up","animationIn":"slide_up","maxMessages":20,"fadeAfterSeconds":0,"showBadges":true,"hideCommands":true}$sw$::jsonb,
    NULL, 3),
-  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 154, 912, 330, 76, 1, 'Title background',
-   $sw${"shape":"rectangle","fillType":"gradient","fillColor":"#9e7aff","gradientColor":"#fe8bbb","gradientAngle":90,"fillOpacity":1,"strokeWidth":0,"rounding":100}$sw$::jsonb,
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 154, 900, 403, 92, 1, 'Latest follower card',
+   $sw${"shape":"rectangle","fillType":"solid","fillColor":"#0c0a1d","fillOpacity":0.62,"strokeWidth":0,"rounding":30}$sw$::jsonb,
    NULL, 4),
-  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'text_widget', 154, 912, 330, 76, 2, 'Title',
-   $sw${"text":"Just chatting","fontSize":36,"color":"#ffffff","align":"center","fontWeight":700,"fontFamily":"Outfit","textShadow":false}$sw$::jsonb,
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 170, 922, 6, 48, 2, 'Latest follower accent',
+   $sw${"shape":"rectangle","fillType":"gradient","fillColor":"#9e7aff","gradientColor":"#fe8bbb","gradientAngle":180,"fillOpacity":1,"strokeWidth":0,"rounding":100}$sw$::jsonb,
    NULL, 5),
-  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'label_widget', 512, 912, 820, 76, 2, 'Latest follower',
-   $sw${"labelId":"latest_follower","prefix":"Latest follower","layout":"inline","emptyText":"","animation":"pop","fontFamily":"Outfit","fontSize":30,"fontWeight":600,"color":"#ffffff","prefixColor":"#c4b5fd","align":"left","textShadow":true}$sw$::jsonb,
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'label_widget', 188, 908, 357, 76, 2, 'Latest follower',
+   $sw${"labelId":"latest_follower","template":"","prefix":"Latest follower","layout":"stacked","emptyText":"None yet","animation":"pop","fontFamily":"Outfit","fontSize":30,"fontWeight":600,"color":"#ffffff","prefixColor":"#c4b5fd","align":"left","textShadow":false}$sw$::jsonb,
    NULL, 6),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 581, 900, 403, 92, 1, 'Latest sub card',
+   $sw${"shape":"rectangle","fillType":"solid","fillColor":"#0c0a1d","fillOpacity":0.62,"strokeWidth":0,"rounding":30}$sw$::jsonb,
+   NULL, 7),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 597, 922, 6, 48, 2, 'Latest sub accent',
+   $sw${"shape":"rectangle","fillType":"gradient","fillColor":"#9e7aff","gradientColor":"#fe8bbb","gradientAngle":180,"fillOpacity":1,"strokeWidth":0,"rounding":100}$sw$::jsonb,
+   NULL, 8),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'label_widget', 615, 908, 357, 76, 2, 'Latest sub',
+   $sw${"labelId":"latest_subscriber","template":"","prefix":"Latest sub","layout":"stacked","emptyText":"None yet","animation":"pop","fontFamily":"Outfit","fontSize":30,"fontWeight":600,"color":"#ffffff","prefixColor":"#c4b5fd","align":"left","textShadow":false}$sw$::jsonb,
+   NULL, 9),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 1008, 900, 403, 92, 1, 'Latest cheer card',
+   $sw${"shape":"rectangle","fillType":"solid","fillColor":"#0c0a1d","fillOpacity":0.62,"strokeWidth":0,"rounding":30}$sw$::jsonb,
+   NULL, 10),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 1024, 922, 6, 48, 2, 'Latest cheer accent',
+   $sw${"shape":"rectangle","fillType":"gradient","fillColor":"#9e7aff","gradientColor":"#fe8bbb","gradientAngle":180,"fillOpacity":1,"strokeWidth":0,"rounding":100}$sw$::jsonb,
+   NULL, 11),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'label_widget', 1042, 908, 357, 76, 2, 'Latest cheer',
+   $sw${"labelId":"latest_cheer","template":"{name} \u00b7 {amount} bits","prefix":"Latest cheer","layout":"stacked","emptyText":"None yet","animation":"pop","fontFamily":"Outfit","fontSize":30,"fontWeight":600,"color":"#ffffff","prefixColor":"#c4b5fd","align":"left","textShadow":false}$sw$::jsonb,
+   NULL, 12),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 1435, 900, 403, 92, 1, 'Latest raid card',
+   $sw${"shape":"rectangle","fillType":"solid","fillColor":"#0c0a1d","fillOpacity":0.62,"strokeWidth":0,"rounding":30}$sw$::jsonb,
+   NULL, 13),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 1451, 922, 6, 48, 2, 'Latest raid accent',
+   $sw${"shape":"rectangle","fillType":"gradient","fillColor":"#9e7aff","gradientColor":"#fe8bbb","gradientAngle":180,"fillOpacity":1,"strokeWidth":0,"rounding":100}$sw$::jsonb,
+   NULL, 14),
+  ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'label_widget', 1469, 908, 357, 76, 2, 'Latest raid',
+   $sw${"labelId":"latest_raid","template":"{name} \u00b7 {amount} viewers","prefix":"Latest raid","layout":"stacked","emptyText":"None yet","animation":"pop","fontFamily":"Outfit","fontSize":30,"fontWeight":600,"color":"#ffffff","prefixColor":"#c4b5fd","align":"left","textShadow":false}$sw$::jsonb,
+   NULL, 15),
   ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'shape_widget', 1640, 64, 200, 64, 1, 'Clock background',
    $sw${"shape":"rectangle","fillType":"solid","fillColor":"#0c0a1d","fillOpacity":0.6,"strokeWidth":0,"rounding":100}$sw$::jsonb,
-   NULL, 7),
+   NULL, 16),
   ((SELECT id FROM public.overlay_templates WHERE slug = 'just-chatting'), 'clock_widget', 1640, 64, 200, 64, 2, 'Clock',
    $sw${"fontSize":28,"color":"#e4dcff","align":"center","fontWeight":600,"fontFamily":"Outfit","timeZone":"","showDate":false,"showTime":true,"dateStyle":"medium","timeStyle":"short","hour12":false,"showSeconds":false,"layout":"inline"}$sw$::jsonb,
-   NULL, 8);
+   NULL, 17);
 
 UPDATE public.overlay_templates SET description = $sw$Your clips play in a glowing frame on an animated backdrop, next to a Be right back title. Great for breaks and stream intros.$sw$ WHERE slug = 'clips-showcase';
 

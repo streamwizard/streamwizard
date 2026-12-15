@@ -28,7 +28,12 @@ export function TemplatePreview({ slug }: { slug: string }) {
             <span className="h-[8%] w-[60%] rounded-[1px] bg-white/25" />
             <span className="h-[8%] w-[90%] rounded-[1px] bg-white/25" />
           </span>
-          <Pill className="left-[8%] top-[84%] h-[7%] w-[17%]" />
+          <span className="absolute left-[8%] right-[4%] top-[83%] grid h-[9%] grid-cols-4 gap-[1.5%]">
+            <span className="rounded-[1px] border-l border-[#fe8bbb] bg-black/45" />
+            <span className="rounded-[1px] border-l border-[#fe8bbb] bg-black/45" />
+            <span className="rounded-[1px] border-l border-[#fe8bbb] bg-black/45" />
+            <span className="rounded-[1px] border-l border-[#fe8bbb] bg-black/45" />
+          </span>
           <Bar className="right-[4%] top-[6%] h-[6%] w-[10%] rounded-full bg-black/50" />
         </>
       )}
