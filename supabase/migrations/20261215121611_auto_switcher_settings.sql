@@ -125,7 +125,8 @@ BEGIN
     RETURN jsonb_build_object(
         'preset', v_preset,
         'custom_settings', v_custom,
-        'live_scenes', CASE WHEN p_scene_live_uuid IS NULL THEN '[]'::jsonb
+        -- Empty counts as missing, as in TypeScript.
+        'live_scenes', CASE WHEN coalesce(p_scene_live_uuid, '') = '' THEN '[]'::jsonb
             ELSE jsonb_build_array(jsonb_build_object('uuid', p_scene_live_uuid, 'name', p_scene_live_name)) END
     );
 END;
@@ -144,7 +145,7 @@ SET "preset" = conv->>'preset',
     "pinned_stream_key_id" = (
         SELECT CASE WHEN count(*) = 1 THEN (array_agg(k."id"))[1] END
         FROM "public"."ingest_stream_keys" k
-        WHERE k."user_id" = c."user_id" AND k."is_active" AND k."label" = c."pinned_stream_key_label"
+        WHERE k."user_id" = c."user_id" AND k."is_active" AND k."label" = nullif(c."pinned_stream_key_label", '')
     )
 FROM (
     SELECT "user_id", "public"."auto_switcher_legacy_config"(

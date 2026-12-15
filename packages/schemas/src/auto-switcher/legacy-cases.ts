@@ -166,6 +166,16 @@ export const LEGACY_CASES: LegacyCase[] = [
     expected: { preset: "move", custom_settings: null, live_scenes: [] },
   },
   {
+    name: "an empty live scene uuid counts as no live scene",
+    input: { ...simple("balanced"), scene_live_uuid: "" },
+    expected: { preset: "move", custom_settings: null, live_scenes: [] },
+  },
+  {
+    name: "an empty mode and preset give move",
+    input: { ...simple(""), mode: "" },
+    expected: { preset: "move", custom_settings: null, live_scenes: LIVE_SCENES },
+  },
+  {
     name: "a live scene without a name keeps a null name",
     input: { ...simple("balanced"), scene_live_name: null },
     expected: { preset: "move", custom_settings: null, live_scenes: [{ uuid: "live-uuid", name: null }] },

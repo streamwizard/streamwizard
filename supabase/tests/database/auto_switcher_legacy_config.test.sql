@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(17);
+SELECT plan(19);
 
 SELECT is(
   public.auto_switcher_legacy_config('simple', 'fast', NULL, 'live-uuid', 'Live'),
@@ -71,6 +71,14 @@ SELECT is(
   public.auto_switcher_legacy_config('simple', 'balanced', NULL, NULL, 'ignored'),
   '{"preset":"move","custom_settings":null,"live_scenes":[]}'::jsonb,
   'no live scene gives an empty list');
+SELECT is(
+  public.auto_switcher_legacy_config('simple', 'balanced', NULL, '', 'Live'),
+  '{"preset":"move","custom_settings":null,"live_scenes":[]}'::jsonb,
+  'an empty live scene uuid counts as no live scene');
+SELECT is(
+  public.auto_switcher_legacy_config('', '', NULL, 'live-uuid', 'Live'),
+  '{"preset":"move","custom_settings":null,"live_scenes":[{"uuid":"live-uuid","name":"Live"}]}'::jsonb,
+  'an empty mode and preset give move');
 SELECT is(
   public.auto_switcher_legacy_config('simple', 'balanced', NULL, 'live-uuid', NULL),
   '{"preset":"move","custom_settings":null,"live_scenes":[{"uuid":"live-uuid","name":null}]}'::jsonb,
