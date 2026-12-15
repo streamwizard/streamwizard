@@ -37,7 +37,7 @@ import {
   primeWidgetCache,
 } from "@/components/overlays/widgets/custom/widget-cache";
 import { DemoDeck } from "@/components/shared/demo/demo-deck";
-import { env } from "@/lib/env";
+import { overlayUrl } from "@/lib/overlays/overlay-url";
 import { isLegacySlug } from "@/lib/overlays/overlay-slug";
 import { asCustomWidgetConfig } from "@repo/ui/components/overlay/types/item";
 import type {
@@ -651,7 +651,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
             variant="outline"
             size="sm"
             onClick={() => {
-              const url = `${env.NEXT_PUBLIC_OVERLAY_URL}/${scene.slug}`;
+              const url = overlayUrl(scene.slug);
               navigator.clipboard.writeText(url);
               trackAction("overlay_url_copied", { overlay_id: scene.id, location: "editor" });
               toast.success(

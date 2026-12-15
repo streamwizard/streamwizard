@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Activity, Clapperboard, Radio, Users } from "lucide-react";
 import { createClient } from "@repo/supabase/next/server";
 import {
   getLatestStreamForBroadcaster,
@@ -8,6 +7,11 @@ import {
   getStreamVideoId,
 } from "@repo/supabase/queries/stream/analytics";
 import { getUserPreferences } from "@repo/supabase/queries/users/user";
+import { countClipsByUserId } from "@repo/supabase/queries/clips/clips";
+import { countOverlayScenes } from "@repo/supabase/queries/overlays/overlays";
+import { hasAnyOverlayLoadedInObs } from "@repo/supabase/queries/overlays/obs-loads";
+import { reportError } from "@repo/sentry";
+import { SetupChecklist } from "@/components/onboarding/setup-checklist";
 import { ClipDialogProvider } from "@/providers/clip-dialog-provider";
 import { resolveBroadcasterId } from "@/lib/auth";
 import { BroadcasterProfileStrip } from "@/components/stream/broadcaster-profile-strip";
@@ -50,52 +54,10 @@ export default async function DashboardPage() {
   ]);
 
   if (!stream?.stream_id) {
+    const progress = await loadSetupProgress(supabase, data.user.id);
     return (
-      <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center gap-8">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.02]">
-            <div className="absolute inset-x-0 top-0 h-px rounded-t-2xl bg-gradient-to-r from-transparent via-purple-500/30 to-transparent" />
-            <Radio className="h-7 w-7 text-purple-400" />
-          </div>
-          <div className="flex flex-col gap-2">
-            <h2 className="text-xl font-semibold tracking-tight">Nothing here yet.</h2>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              Go stream something. Viewers, clips, chat activity — we&apos;ll track it all while you&apos;re live.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
-          {[
-            {
-              icon: Users,
-              label: "Viewer stats",
-              description: "Peak and average viewers, plus a minute-by-minute chart. Find out exactly when your audience peaked — and when they left.",
-            },
-            {
-              icon: Clapperboard,
-              label: "Clips",
-              description: "Every clip from your stream, pulled in automatically. Sort them, tag them — no more hunting through Twitch.",
-            },
-            {
-              icon: Activity,
-              label: "Activity feed",
-              description: "Follows, subs, raids, channel points — everything that happened, in the order it happened. One feed, not five Twitch tabs.",
-            },
-          ].map(({ icon: Icon, label, description }) => (
-            <div
-              key={label}
-              className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 text-left"
-            >
-              <div className="absolute inset-x-0 top-0 h-px rounded-t-2xl bg-gradient-to-r from-transparent via-purple-500/20 to-transparent" />
-              <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg border border-purple-500/20 bg-purple-500/10">
-                <Icon className="h-4 w-4 text-purple-400" />
-              </div>
-              <p className="text-sm font-medium">{label}</p>
-              <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{description}</p>
-            </div>
-          ))}
-        </div>
+      <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center">
+        <SetupChecklist {...progress} hasStreamed={false} />
       </div>
     );
   }
@@ -208,4 +170,24 @@ export default async function DashboardPage() {
       </ClipDialogProvider>
     </div>
   );
+}
+
+type ServerClient = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Where a new account stands on the "Get set up" checklist. A failed count
+ * shows that step as not done rather than breaking the page.
+ */
+async function loadSetupProgress(supabase: ServerClient, userId: string) {
+  const [clipCount, overlays, obs] = await Promise.all([
+    countClipsByUserId(supabase, userId).catch((error: unknown) => {
+      reportError(error, "dashboard.setup-clip-count", { userId });
+      return 0;
+    }),
+    countOverlayScenes(supabase, userId),
+    hasAnyOverlayLoadedInObs(supabase),
+  ]);
+  if (overlays.error) reportError(overlays.error, "dashboard.setup-overlay-count", { userId });
+  if (obs.error) reportError(obs.error, "dashboard.setup-obs-load", { userId });
+  return { clipCount, overlayCount: overlays.count, overlayInObs: obs.loaded };
 }

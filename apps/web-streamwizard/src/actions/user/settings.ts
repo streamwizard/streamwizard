@@ -24,25 +24,6 @@ export async function updateUserPreferences(formData: UserPreferences) {
   }
 }
 
-// Persists in-progress onboarding values without marking onboarding as
-// complete — used before navigating away for the Discord OAuth round trip,
-// since the wizard's step/values otherwise only live in client state and
-// would be lost when the browser leaves the page.
-export async function saveOnboardingProgress(preferences: Partial<UserPreferences>) {
-  const ctx = await tryAuthContext();
-  if (!ctx) return false;
-  const parsed = userPreferencesSchema.safeParse(preferences);
-  if (!parsed.success) return false;
-
-  try {
-    await _updateUserPreferences(ctx.supabase, ctx.user.id, parsed.data);
-    return true;
-  } catch (error) {
-    reportError(error, "actions/user/settings");
-    return false;
-  }
-}
-
 export async function completeOnboarding(preferences: UserPreferences) {
   const ctx = await tryAuthContext();
   if (!ctx) return false;
