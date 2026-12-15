@@ -12,11 +12,25 @@
 -- warehouse source uses full-refresh syncs so it leaves PostHog's copy on the
 -- next sync too.
 
--- One row per account: when it was made and whether it is staff.
+-- One row per account: when it was made and whether it is staff. The role
+-- comes from user_roles (users.role is on its way out): the highest one an
+-- account holds, and 'user' for an account with none or only default_user.
 create or replace view analytics.users
 with (security_invoker = false) as
-select id, role, created_at
-from public.users;
+select
+  u.id,
+  coalesce(
+    (
+      select r.role
+      from public.user_roles r
+      where r.user_id = u.id and r.role <> 'default_user'
+      order by case r.role when 'admin' then 0 else 1 end
+      limit 1
+    ),
+    'user'
+  ) as role,
+  u.created_at
+from public.users u;
 
 -- Which plan each account is on. granted_by only says whether an admin gave
 -- it, not who; the note stays behind.
