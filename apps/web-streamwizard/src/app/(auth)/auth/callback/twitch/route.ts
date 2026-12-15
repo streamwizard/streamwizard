@@ -171,6 +171,11 @@ export async function GET(request: Request) {
             ...(source ? signupSourceProps(source) : {}),
           },
           data.session.user,
+          // Sign-up (and with it the Twitch connection, which is the sign-in)
+          // is an account milestone. Every login refreshes the email, so an
+          // address changed on Twitch reaches PostHog and accounts from before
+          // this change get a profile the next time they sign in.
+          { profile: "update" },
         );
       }
       return NextResponse.redirect(`${origin}${next}`);
