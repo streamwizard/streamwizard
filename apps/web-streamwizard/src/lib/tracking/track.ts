@@ -2,10 +2,13 @@ import { headers } from "next/headers";
 import { configureTracking, isInternalEmail, trackServer, type AppEvent, type EventMap } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { createClient } from "@repo/supabase/next/server";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
+import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 
 configureTracking({
   app: "web-streamwizard",
   onError: (error) => reportError(error, "posthog: server capture"),
+  isOptedOut: (userId) => isAnalyticsOptedOut(supabaseAdmin, userId),
 });
 
 interface TrackedUser {

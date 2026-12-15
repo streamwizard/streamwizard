@@ -118,7 +118,7 @@ Document the request ticket ID and deletion timestamp in your support log.
 
 ### 3.1 PostHog data warehouse (Supabase source)
 
-PostHog also holds a copy of some database rows: the views in the `analytics` schema (`supabase/migrations/20261009120000_analytics_views.sql`, `20261215143000_analytics_account_views.sql`). Only ids, states, sizes and dates, never email, names, Twitch logins, tokens or anything a user typed. Basis: legitimate interest, the same as the server-side events.
+PostHog also holds a copy of some database rows: the views in the `analytics` schema (`supabase/migrations/20261009120000_analytics_views.sql`, `20261111120000_analytics_account_views.sql`). Only ids, states, sizes and dates, never email, names, Twitch logins, tokens or anything a user typed. Basis: legitimate interest, the same as the server-side events.
 
 - **Connection:** the PostHog source logs in as `posthog_reader`, a member of `analytics_reader`, created by hand per environment (`create role posthog_reader login password '...' in role analytics_reader;`). It can read the `analytics` views and nothing else. Host: the Supabase Session pooler, user `posthog_reader.<project-ref>`.
 - **Sync method: full refresh on every table**, daily. Never incremental or CDC: a full refresh replaces PostHog's copy with what the views return now, so rows of a deleted or objecting account disappear at the next sync. An incremental sync would keep them.
@@ -127,7 +127,7 @@ PostHog also holds a copy of some database rows: the views in the `analytics` sc
   ```sql
   insert into public.analytics_opt_outs (user_id) values ('<supabase uuid>') on conflict do nothing;
   ```
-  The views skip it from then on, and the next sync drops its rows from PostHog. Also add the id to `POSTHOG_OPT_OUT_USER_IDS` in Doppler so its server-side events stop, and delete the PostHog person (section 3) for events already sent.
+  The views skip it from then on and the next sync drops its rows from PostHog. Server-side tracking reads the same table, so its events stop within 5 minutes in every app. Delete the PostHog person (section 3) for events already sent. (`POSTHOG_OPT_OUT_USER_IDS` is the older list and still works; move its ids into the table.)
 
 ---
 

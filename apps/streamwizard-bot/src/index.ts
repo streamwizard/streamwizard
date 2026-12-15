@@ -3,6 +3,8 @@ process.on("uncaughtException", (err) => { reportFatal(err, "streamwizard-bot");
 process.on("unhandledRejection", (reason) => { Sentry.captureException(reason); });
 import { configureTracking, flushTracking } from "@repo/posthog/server";
 import { flushSentry, reportError, reportFatal } from "@repo/sentry";
+import { supabase } from "@repo/supabase";
+import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { describeError, toSafeError } from "@repo/sentry/safe-error";
 import { flushChatCommands } from "./functions/trackChatCommand";
 import { handlers } from "./handlers/eventHandler";
@@ -72,7 +74,11 @@ async function main() {
       },
     });
 
-    configureTracking({ app: "streamwizard-bot", onError: (error) => reportError(error, "streamwizard-bot: posthog") });
+    configureTracking({
+      app: "streamwizard-bot",
+      onError: (error) => reportError(error, "streamwizard-bot: posthog"),
+      isOptedOut: (userId) => isAnalyticsOptedOut(supabase, userId),
+    });
 
     const shutdown = async () => {
       healthServer.stop();
