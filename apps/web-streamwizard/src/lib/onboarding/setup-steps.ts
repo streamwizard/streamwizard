@@ -1,40 +1,7 @@
 /**
- * What a new streamer does first, shared by the onboarding wizard and the
- * "Get set up" checklist on an empty dashboard. The goal of the first visit
- * is one overlay running in OBS, so both lead there.
+ * The "Get set up" checklist on an empty dashboard: what turns a new account
+ * into one that's used on stream, ending with an overlay running in OBS.
  */
-
-/** The onboarding wizard's steps, in order. Signing in with Twitch comes before them. */
-export const ONBOARDING_STEP_IDS = ["sync-now", "pick-overlay", "add-to-obs"] as const;
-export type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number];
-
-export interface StarterTemplate {
-  slug: string;
-  name: string;
-  description: string | null;
-}
-
-/** The clip player: the one starter that is filled with the streamer's own clips from the first second. */
-export const CLIPS_TEMPLATE_SLUG = "clips-showcase";
-
-// Never a starter: an empty canvas is not a first win.
-const NOT_A_STARTER = new Set(["blank"]);
-const MAX_STARTERS = 4;
-
-/**
- * The templates offered during onboarding, best first: the clip player when
- * there are clips to play, otherwise catalog order with the clip player last,
- * since an empty one shows nothing.
- */
-export function orderStarterTemplates<T extends StarterTemplate & { render_mode: string }>(
-  templates: T[],
-  hasClips: boolean,
-): T[] {
-  const starters = templates.filter((t) => t.render_mode === "obs" && !NOT_A_STARTER.has(t.slug));
-  const clips = starters.filter((t) => t.slug === CLIPS_TEMPLATE_SLUG);
-  const rest = starters.filter((t) => t.slug !== CLIPS_TEMPLATE_SLUG);
-  return (hasClips ? [...clips, ...rest] : [...rest, ...clips]).slice(0, MAX_STARTERS);
-}
 
 export type SetupStepId = "sync-clips" | "create-overlay" | "add-to-obs" | "go-live";
 
@@ -68,10 +35,10 @@ export function buildSetupSteps(progress: SetupProgress): SetupStep[] {
     {
       id: "create-overlay",
       label: "Make an overlay",
-      description: "Pick a template. The clip player fills itself with your clips.",
+      description: "Something for your stream: clips, alerts, a starting soon screen. You can change every bit of it.",
       done: progress.overlayCount > 0,
       href: "/dashboard/overlays",
-      cta: "Pick a template",
+      cta: "Make one",
     },
     {
       id: "add-to-obs",
