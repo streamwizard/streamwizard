@@ -33,6 +33,7 @@
     "@sentry/bun": "^10",
     "@sentry/hono": "^10",
     "hono": "^4.12.28",
+    "stripe": "^23.3.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

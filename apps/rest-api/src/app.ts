@@ -15,6 +15,7 @@ import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
 import { clipSyncRoutes } from "@/modules/streams/routes";
 import { internalBackups, proxmoxWebhook } from "@/routes/backups";
+import { billingRoutes, stripeWebhookRoutes } from "@/modules/billing/wiring";
 
 /**
  * Builds the Hono app: the middleware chain and every module's routes, in the
@@ -82,6 +83,10 @@ export function createApp(): Hono {
   // Twitch EventSub Webhook Handler
   app.route("/webhooks/twitch/eventsub", eventsubRoutes);
 
+  // Stripe billing webhooks. Signature check inside the route; 404 unless
+  // STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are set.
+  app.route("/webhooks/stripe", stripeWebhookRoutes);
+
   // Proxmox VE / PBS notification webhooks (backup monitoring). Token header
   // auth inside the route; 404 unless configured (prod only).
   app.route("/webhooks/proxmox", proxmoxWebhook);
@@ -119,6 +124,9 @@ export function createApp(): Hono {
 
   // Clip sync for the signed-in user, behind the CORS and Supabase middleware above.
   app.route("/api/clips", clipSyncRoutes);
+
+  // Stripe Checkout and customer portal sessions for the signed-in user.
+  app.route("/api/billing", billingRoutes);
 
   return app;
 }
