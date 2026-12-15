@@ -3243,13 +3243,17 @@ export type Database = {
           chat_template_offline: string
           chat_template_recovered: string
           created_at: string
+          custom_settings: Json | null
           enabled: boolean
+          live_scenes: Json
           log_events_enabled: boolean
           mode: string
           override_expires_at: string | null
           override_scene_name: string | null
           override_scene_uuid: string | null
+          pinned_stream_key_id: string | null
           pinned_stream_key_label: string | null
+          preset: string
           scene_degraded_name: string | null
           scene_degraded_uuid: string | null
           scene_live_name: string | null
@@ -3273,13 +3277,17 @@ export type Database = {
           chat_template_offline?: string
           chat_template_recovered?: string
           created_at?: string
+          custom_settings?: Json | null
           enabled?: boolean
+          live_scenes?: Json
           log_events_enabled?: boolean
           mode?: string
           override_expires_at?: string | null
           override_scene_name?: string | null
           override_scene_uuid?: string | null
+          pinned_stream_key_id?: string | null
           pinned_stream_key_label?: string | null
+          preset?: string
           scene_degraded_name?: string | null
           scene_degraded_uuid?: string | null
           scene_live_name?: string | null
@@ -3303,13 +3311,17 @@ export type Database = {
           chat_template_offline?: string
           chat_template_recovered?: string
           created_at?: string
+          custom_settings?: Json | null
           enabled?: boolean
+          live_scenes?: Json
           log_events_enabled?: boolean
           mode?: string
           override_expires_at?: string | null
           override_scene_name?: string | null
           override_scene_uuid?: string | null
+          pinned_stream_key_id?: string | null
           pinned_stream_key_label?: string | null
+          preset?: string
           scene_degraded_name?: string | null
           scene_degraded_uuid?: string | null
           scene_live_name?: string | null
@@ -3324,7 +3336,15 @@ export type Database = {
           warning_source_name?: string | null
           warning_source_uuid?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "obs_auto_switcher_configs_pinned_stream_key_fkey"
+            columns: ["pinned_stream_key_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_stream_keys"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
       }
       obs_instances: {
         Row: {
@@ -4916,6 +4936,16 @@ export type Database = {
           p_ticket_id: string
         }
         Returns: undefined
+      }
+      auto_switcher_legacy_config: {
+        Args: {
+          p_advanced_thresholds: Json
+          p_mode: string
+          p_scene_live_name: string
+          p_scene_live_uuid: string
+          p_sensitivity_preset: string
+        }
+        Returns: Json
       }
       check_product_access: { Args: { p_product_id: string }; Returns: boolean }
       check_user_role:
