@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 
@@ -52,7 +52,7 @@ mock.module("@repo/supabase/queries/obs-nodes/node-api-keys", () => ({
 }));
 
 const { createAutoSwitcherRoutes } = await import("./routes");
-const { nodeCall, resetObsTargets } = await import("./obs-command");
+const { BUDGET_MARGIN_MS, nodeBudgetMs, nodeCall, resetObsTargets } = await import("./obs-command");
 const { resetTransitions } = await import("./transitions");
 const { resetSigningKey, signServiceToken, SERVICE_TOKEN_ISSUER } = await import("@repo/service-token");
 const PRESET_SETTINGS_MOVE = (await import("@repo/schemas/auto-switcher/constants")).AUTO_SWITCHER_PRESET_SETTINGS.move;
@@ -273,7 +273,9 @@ describe("obs-command", () => {
     const res = await cmd(setScene);
     expect(res.status).toBe(200);
     expect(JSON.parse(res.text)).toEqual({ results: [{ ok: true, response: { sceneUuid: "live-1" } }] });
-    expect(nodeCalls).toEqual([{ instanceId: "inst-a", auth: `Bearer ${COMMAND_KEY}`, body: setScene }]);
+    expect(nodeCalls).toEqual([
+      { instanceId: "inst-a", auth: `Bearer ${COMMAND_KEY}`, body: { ...setScene, budget_ms: expect.any(Number) } },
+    ]);
   });
 
   test("the instance comes from the user, never from the body", async () => {
@@ -295,6 +297,40 @@ describe("obs-command", () => {
       expect((await cmd({ commands })).status).toBe(400);
     }
     expect(nodeCalls).toHaveLength(0);
+  });
+
+  test("a scene set may carry the node's guard; only canonical UUIDs, only on a scene set", async () => {
+    const uuid = "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const guarded = { commands: [{ ...setScene.commands[0], only_if_scene_in: [uuid] }] };
+    expect((await cmd(guarded)).status).toBe(200);
+    expect(nodeCalls.map((c) => c.body)).toEqual([{ ...guarded, budget_ms: expect.any(Number) }]);
+    // The node's rule, not z.uuid(): no version or variant check.
+    const anyHex = { commands: [{ ...setScene.commands[0], only_if_scene_in: ["abcdef01-2345-0789-0bcd-ef0123456789"] }] };
+    expect((await cmd(anyHex)).status).toBe(200);
+    nodeCalls = nodeCalls.slice(0, 1);
+    for (const commands of [
+      [{ ...setScene.commands[0], only_if_scene_in: ["live-1"] }],
+      [{ ...setScene.commands[0], only_if_scene_in: [uuid.toUpperCase()] }],
+      [{ ...setScene.commands[0], only_if_scene_in: [] }],
+      [{ ...setScene.commands[0], only_if_scene_in: Array.from({ length: 26 }, () => uuid) }],
+      [{ request: "GetCurrentProgramScene", only_if_scene_in: [uuid] }],
+    ]) {
+      expect((await cmd({ commands })).status).toBe(400);
+    }
+    expect(nodeCalls).toHaveLength(1);
+  });
+
+  test("passes on a guard refusal with the scene OBS shows, and the node's other results", async () => {
+    const results = [
+      { ok: false, error: "scene_guard", current_scene: { uuid: "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", name: "Chat" } },
+      { ok: false, error: "scene_guard", current_scene: { uuid: null, name: null } },
+      { ok: false, error: "timeout" },
+      { ok: false, error: "skipped" },
+    ];
+    nodeHandler = () => Response.json({ results });
+    const res = await cmd({ commands: Array.from({ length: 4 }, () => setScene.commands[0]) });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.text)).toEqual({ results });
   });
 
   test("passes on OBS's own error code per command", async () => {
@@ -320,6 +356,7 @@ describe("obs-command", () => {
     };
     expect(await statusFor(409)).toEqual([409, "obs_not_running"]);
     expect(await statusFor(502)).toEqual([502, "obs_unreachable"]);
+    expect(await statusFor(504)).toEqual([503, "node_busy"]);
     expect(await statusFor(401)).toEqual([502, "node_error"]);
     expect(await statusFor(500)).toEqual([502, "node_error"]);
     nodeHandler = () => new Response("not json");
@@ -370,6 +407,30 @@ describe("obs-command", () => {
       expect((await cmd(setScene)).status).toBe(502);
       expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a"]);
     }
+  });
+
+  test("the node gets what is left of the deadline as budget_ms, the resend less", async () => {
+    setSystemTime(); // the real clock: another test file may leave a frozen one
+    nodeCall.deadlineMs = 2_000;
+    await cachedThenMoved(() => slow(300, () => Response.json({ error: "gone" }, { status: 409 })));
+    expect((await cmd(setScene)).status).toBe(200);
+    const budgets = nodeCalls.map((c) => (c.body as { budget_ms: number }).budget_ms);
+    expect(budgets[0]).toBeLessThanOrEqual(2_000 - BUDGET_MARGIN_MS);
+    expect(budgets[0]).toBeGreaterThan(1_500);
+    expect(budgets[1]).toBeLessThanOrEqual(budgets[0]! - 250);
+  });
+
+  test("budget_ms is 1 to 5000", () => {
+    expect(nodeBudgetMs(100_000, 0)).toBe(5_000);
+    expect(nodeBudgetMs(1_000, 0)).toBe(1_000 - BUDGET_MARGIN_MS);
+    expect(nodeBudgetMs(100, 200)).toBe(1);
+  });
+
+  test("a node 504 (queue wait ran out, nothing ran) is resent to the user's new instance", async () => {
+    await cachedThenMoved(() => Response.json({ error: "queue wait" }, { status: 504 }));
+    const res = await cmd(setScene);
+    expect(res.status).toBe(200);
+    expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a", "inst-new"]);
   });
 
   test("a refused connection is resent to the new instance", async () => {
