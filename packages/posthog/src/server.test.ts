@@ -83,6 +83,41 @@ describe("trackServer", () => {
     expect(captured[0]?.properties.environment).toBe("staging");
   });
 
+  it("builds the person profile for a milestone and sets only the email on it", async () => {
+    trackServer("user-1", "discord_linked", { role_status: "granted", source: "settings" }, {
+      person: { email: "streamer@example.com" },
+    });
+    await flushTracking();
+    expect(captured[0]?.distinctId).toBe("user-1");
+    expect(captured[0]?.properties).not.toHaveProperty("$process_person_profile");
+    expect(captured[0]?.properties.$set).toEqual({ email: "streamer@example.com" });
+    expect(captured[0]?.properties).not.toHaveProperty("$set_once");
+  });
+
+  it("builds the profile without touching the email when the caller has none", async () => {
+    trackServer("user-1", "clips_synced", { trigger: "stream_end", skipped: false }, { person: {} });
+    await flushTracking();
+    expect(captured[0]?.properties).not.toHaveProperty("$process_person_profile");
+    expect(captured[0]?.properties).not.toHaveProperty("$set");
+    expect(captured[0]?.properties).not.toHaveProperty("$unset");
+  });
+
+  it("removes the email from the profile when asked to", async () => {
+    trackServer("user-1", "account_deleted", { account_age_days: 3 }, { person: { email: null } });
+    await flushTracking();
+    expect(captured[0]?.properties.$unset).toEqual(["email"]);
+    expect(captured[0]?.properties).not.toHaveProperty("$set");
+  });
+
+  it("sends no milestone, and so no email, for an account in the opt-out table", async () => {
+    optedOut.add("user-9");
+    trackServer("user-9", "login_completed", { destination: "dashboard", is_new_user: true }, {
+      person: { email: "objector@example.com" },
+    });
+    await flushTracking();
+    expect(captured).toEqual([]);
+  });
+
   it("flags an account the caller marks as internal, and no other", async () => {
     trackServer("user-2", "discord_guild_joined", { linked: true }, { internal: true });
     trackServer("user-3", "discord_guild_joined", { linked: true });
