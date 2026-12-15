@@ -6,6 +6,7 @@ export {
   CONSENT_GRANTED_EVENT,
   denyConsent,
   getConsentStatus,
+  getReplaySessionId,
   grantConsent,
   hasGlobalPrivacyControl,
   hasGrantedConsent,

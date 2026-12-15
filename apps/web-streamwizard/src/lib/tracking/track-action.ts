@@ -1,4 +1,4 @@
-import type { EventMap } from "@repo/posthog";
+import { getReplaySessionId, type EventMap } from "@repo/posthog";
 import type { RelayedEvent } from "@/lib/tracking/activity-events";
 
 // Reports something a signed-in user did in the dashboard that no server
@@ -12,7 +12,9 @@ export function trackAction<E extends RelayedEvent>(event: E, properties: EventM
     void fetch("/api/activity", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event, properties }),
+      // The replay session id ties the event to the visitor's recording. It
+      // is only there after a "yes" on the cookie banner.
+      body: JSON.stringify({ event, properties, session_id: getReplaySessionId() }),
       keepalive: true,
     }).catch(() => {});
   } catch {

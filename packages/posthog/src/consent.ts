@@ -20,6 +20,15 @@ export function hasGrantedConsent(): boolean {
   return getConsentStatus() === "granted";
 }
 
+// The id of this visit's replay, for an event that goes through our server
+// (where PostHog cannot see the browser's session) to land on the recording
+// and in replay filters. Only after a "yes": with no consent nothing is
+// recorded, so there is nothing to link to.
+export function getReplaySessionId(): string | undefined {
+  if (!hasGrantedConsent()) return undefined;
+  return posthog.get_session_id() || undefined;
+}
+
 export function grantConsent(): void {
   posthog.opt_in_capturing();
   startReplay();
