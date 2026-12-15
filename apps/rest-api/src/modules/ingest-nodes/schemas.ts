@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ingestSessionEndReasonSchema } from "@repo/schemas/ws-server";
 import { claimToken, ipv4, mbCount, selfReportedIp } from "@/lib/node-schemas";
 import { wireIdSchema } from "@/modules/live-sessions/schemas";
 
@@ -60,6 +61,8 @@ export type OpenIngestSessionInput = z.infer<typeof openIngestSessionSchema>;
 /** POST /sessions/:id/end */
 export const endIngestSessionSchema = z.object({
   last_bitrate_kbps: z.number().finite().nonnegative().nullable(),
+  /** Why the node ended it (SWIRL-485); an unknown value is dropped, never refused. */
+  reason: ingestSessionEndReasonSchema,
 });
 
 const stat = z.number().finite().nullable().optional();
