@@ -10,6 +10,7 @@ import { securityMiddleware } from "@/middleware/security";
 import { supabaseMiddleware } from "@/middleware/auth";
 import { obsNodeAuthCacheStats } from "@/middleware/obs-node-auth";
 import { ingestNodeAuthCacheStats } from "@/middleware/ingest-node-auth";
+import { createAutoSwitcherRoutes } from "@/modules/auto-switcher/routes";
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
 import { liveSessionRoutes } from "@/modules/live-sessions/routes";
@@ -92,6 +93,10 @@ export function createApp(): Hono {
   // Backup status for web-admin's server side (bearer secret). Before the
   // "/api/*" CORS + Supabase middleware: no browser and no user session here.
   app.route("/internal/backups", internalBackups);
+
+  // The auto scene switcher (service token of obs-auto-switcher). Same
+  // reason: server to server, before the "/api/*" middleware.
+  app.route("/internal/auto-switcher", createAutoSwitcherRoutes(env.WS_SERVICE_JWKS));
 
   // Node claim handshake -- called by obs-instance-manager's install script
   // from a fresh, untrusted VM with a one-time token, no Supabase session
