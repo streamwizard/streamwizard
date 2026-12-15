@@ -5,7 +5,7 @@
  */
 
 /** The onboarding wizard's steps, in order. Signing in with Twitch comes before them. */
-export const ONBOARDING_STEP_IDS = ["sync-now", "pick-overlay", "add-to-obs"] as const;
+export const ONBOARDING_STEP_IDS = ["sync-now", "pick-overlay", "add-to-obs", "discord-link", "discord-join"] as const;
 export type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number];
 
 export interface StarterTemplate {

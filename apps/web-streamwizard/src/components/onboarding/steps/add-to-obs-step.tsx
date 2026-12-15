@@ -64,8 +64,8 @@ function ObsStatus({ state }: { state: ObsCheckState }) {
   if (state === "gave-up") {
     return (
       <p className="rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-sm text-muted-foreground">
-        Not seeing it yet. Check the link in the Browser source, or finish now and do it later: the dashboard
-        keeps the link and ticks it off when OBS loads it.
+        Not seeing it yet. Check the link in the Browser source, or skip it for now: the dashboard keeps
+        the link and ticks it off when OBS loads it.
       </p>
     );
   }

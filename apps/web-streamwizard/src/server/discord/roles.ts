@@ -31,6 +31,10 @@ export function removeRole(discordUserId: string, roleId: string) {
   return discordApi.members.removeRole(discordUserId, roleId);
 }
 
+export function getGuildMemberRoleIds(discordUserId: string) {
+  return discordApi.members.getRoleIds(discordUserId);
+}
+
 /**
  * Best-effort: takes the Verified Member role off the user's linked Discord
  * account, before the link or the account goes away. Never throws: a failure

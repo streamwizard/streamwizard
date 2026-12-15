@@ -60,7 +60,7 @@ export function SyncNowStep({ clipCount, state, errorMessage }: SyncNowStepProps
         )}
         <div>
           <h2 className="text-xl font-semibold">Welcome, {name}.</h2>
-          <p className="text-sm text-muted-foreground">Let&apos;s get three things sorted. First up: your clips.</p>
+          <p className="text-sm text-muted-foreground">A few quick things. First up: your clips.</p>
         </div>
       </div>
 
