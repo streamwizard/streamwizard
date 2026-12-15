@@ -25,7 +25,7 @@ export type PublicRoute = {
 
 export const PUBLIC_ROUTES: PublicRoute[] = [
   { path: "/", lastModified: "2026-09-07" },
-  { path: "/cloud-obs", lastModified: "2026-09-07" },
+  { path: "/cloud-obs", lastModified: "2026-12-15" },
   { path: "/overlays", lastModified: "2026-09-07" },
   { path: "/clips", lastModified: "2026-09-07" },
   { path: "/vods", lastModified: "2026-09-07" },
