@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { calculateJwkThumbprint, decodeJwt, exportJWK, generateKeyPair, SignJWT } from "jose";
 import {
   createServiceTokenVerifier,
   looksLikeJwt,
@@ -150,5 +150,42 @@ describe("serviceAuthHeader", () => {
   test("is null without a key: there is no shared-secret fallback", async () => {
     useKey(null);
     expect(await serviceAuthHeader("broadcast")).toBeNull();
+  });
+});
+
+describe("auto-switcher tokens (rest-api's internal routes)", () => {
+  let switcher: Pair;
+  let verifySwitcher: ServiceTokenVerifier;
+  beforeAll(async () => {
+    switcher = await makePair("obs-auto-switcher");
+    verifySwitcher = createServiceTokenVerifier({ keys: [restApi.publicJwk, switcher.publicJwk] });
+  });
+
+  test("are for rest-api, not ws-server", async () => {
+    useKey(switcher);
+    const token = await signServiceToken("auto-switcher");
+    expect(decodeJwt(token).aud).toBe("rest-api");
+    expect(await verifySwitcher(token, "auto-switcher")).toEqual({ service: "obs-auto-switcher", claims: {} });
+    // ws-server's scopes keep their audience, so the two can't be swapped.
+    await expect(verifySwitcher(token, "consumer")).rejects.toThrow();
+    await expect(verifySwitcher(await signServiceToken("consumer"), "auto-switcher")).rejects.toThrow();
+  });
+
+  test("a token with the ws-server audience is refused", async () => {
+    const wrongAud = await new SignJWT({ scope: "auto-switcher" })
+      .setProtectedHeader({ alg: "EdDSA", kid: switcher.publicJwk.kid })
+      .setIssuer(SERVICE_TOKEN_ISSUER)
+      .setAudience(SERVICE_TOKEN_AUDIENCE)
+      .setSubject("obs-auto-switcher")
+      .setIssuedAt()
+      .setExpirationTime("60s")
+      .setJti("j")
+      .sign(switcher.privateKey);
+    await expect(verifySwitcher(wrongAud, "auto-switcher")).rejects.toThrow();
+  });
+
+  test("only obs-auto-switcher may use them", async () => {
+    useKey(restApi);
+    await expect(verifySwitcher(await signServiceToken("auto-switcher"), "auto-switcher")).rejects.toThrow("may not");
   });
 });

@@ -21,6 +21,9 @@ export const SERVICE_SCOPES = [
    *  server action after its admin check; the admin's browser holds the
    *  token, not a key. */
   "monitor",
+  /** rest-api /internal/auto-switcher/*: configs, OBS commands, transitions.
+   *  The one scope rest-api verifies; its tokens carry audience rest-api. */
+  "auto-switcher",
 ] as const;
 export type ServiceScope = (typeof SERVICE_SCOPES)[number];
 
@@ -30,11 +33,19 @@ export const SERVICE_POLICY = {
   "web-streamwizard": ["broadcast", "revoke"],
   "web-admin": ["broadcast", "revoke", "monitor"],
   "web-overlay": ["broadcast"],
-  "obs-auto-switcher": ["consumer", "bot"],
+  "obs-auto-switcher": ["consumer", "bot", "auto-switcher"],
   "streamwizard-bot": ["bot"],
 } as const satisfies Record<string, readonly ServiceScope[]>;
 export type ServiceName = keyof typeof SERVICE_POLICY;
 export const SERVICE_NAMES = Object.keys(SERVICE_POLICY) as ServiceName[];
+
+/** Scopes whose tokens are for another service than ws-server. */
+const SCOPE_AUDIENCE: Partial<Record<ServiceScope, string>> = { "auto-switcher": "rest-api" };
+
+/** Who a token for this scope is for: ws-server unless the scope says otherwise. */
+export function audienceFor(scope: ServiceScope): string {
+  return SCOPE_AUDIENCE[scope] ?? "ws-server";
+}
 
 export function isServiceName(value: unknown): value is ServiceName {
   return typeof value === "string" && Object.hasOwn(SERVICE_POLICY, value);
