@@ -90,3 +90,15 @@ describe("formatElapsedMs", () => {
     expect(formatElapsedMs(-500)).toBe("00:00:00");
   });
 });
+
+describe("formatCountdownMs", () => {
+  it("leaves the hours off under an hour", () => {
+    expect(formatCountdownMs(299_000)).toBe("04:59");
+    expect(formatCountdownMs(3_599_000)).toBe("59:59");
+  });
+
+  it("shows hours and days once there are any", () => {
+    expect(formatCountdownMs(3_600_000 + 5_000)).toBe("01:00:05");
+    expect(formatCountdownMs(86_400_000 + 60_000)).toBe("1d 00:01:00");
+  });
+});
