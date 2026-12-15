@@ -175,6 +175,19 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
     handleNext();
   }, [selected, overlay, overlayChoice, existing, templates, handleNext]);
 
+  // Skipping the overlay skips OBS too (there is nothing to add) and goes on
+  // to Discord. The dashboard checklist picks the overlay up later.
+  const handleSkipOverlay = useCallback(() => {
+    trackAction("onboarding_step_completed", { step_id: stepId, step_index: step, total_steps: STEP_IDS.length });
+    setStep(DISCORD_LINK_STEP_INDEX);
+  }, [step, stepId]);
+
+  // Back past the OBS step when there is no overlay to show there: after a
+  // skip, or after the Discord round trip wiped it from memory.
+  const handleBack = useCallback(() => {
+    setStep((s) => (STEP_IDS[s - 1] === "add-to-obs" && !overlay ? s - 2 : s - 1));
+  }, [overlay]);
+
   // Step 3: OBS. Watched only while that step is on screen.
   const obsState = useOverlayObsCheck(stepId === "add-to-obs" && overlay ? overlay.id : null);
 
@@ -308,12 +321,10 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
         <OnboardingFooter
           stepId={stepId}
           busy={busy}
-          // Not back into the OBS step after the Discord round trip: the overlay
-          // it showed is gone from memory.
-          canGoBack={step > 0 && (STEP_IDS[step - 1] !== "add-to-obs" || overlay !== null)}
-          onBack={() => setStep((s) => s - 1)}
+          canGoBack={step > 0}
+          onBack={handleBack}
           sync={{ state: syncState, hasClips: clipCount > 0, onSync: handleSync, onSkip: handleNext, onNext: handleNext }}
-          pick={{ canPick: !!selected, creating, onPick: handlePick }}
+          pick={{ canPick: !!selected, creating, onPick: handlePick, onSkip: handleSkipOverlay }}
           obs={{ loaded: obsState === "loaded", saving, onNext: handleNext }}
           discord={{ linked, joined, inviteOpened, linking, onLink: handleLink, onInviteOpened: () => setInviteOpened(true) }}
           onFinish={handleFinish}

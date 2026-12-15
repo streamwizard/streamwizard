@@ -13,7 +13,7 @@ type OnboardingFooterProps = {
   canGoBack: boolean;
   onBack: () => void;
   sync: { state: SyncState; hasClips: boolean; onSync: () => void; onSkip: () => void; onNext: () => void };
-  pick: { canPick: boolean; creating: boolean; onPick: () => void };
+  pick: { canPick: boolean; creating: boolean; onPick: () => void; onSkip: () => void };
   obs: { loaded: boolean; saving: boolean; onNext: () => void };
   discord: {
     linked: boolean;
@@ -46,8 +46,8 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
 
         {stepId === "pick-overlay" && (
           <>
-            <Button variant="ghost" onClick={() => onFinish("/dashboard")} disabled={busy}>
-              {obs.saving ? "Saving..." : "Skip for now"}
+            <Button variant="ghost" onClick={pick.onSkip} disabled={busy}>
+              Skip for now
             </Button>
             <Button onClick={pick.onPick} disabled={busy || !pick.canPick}>
               {pick.creating ? (
