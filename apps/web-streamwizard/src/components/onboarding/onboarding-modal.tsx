@@ -234,6 +234,7 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
           <PickOverlayStep
             templates={overlayStep.templates}
             existingName={overlayStep.existingName}
+            clipCount={clipCount}
             selected={overlayStep.selected}
             onSelect={overlayStep.select}
             loadError={overlayStep.loadError}

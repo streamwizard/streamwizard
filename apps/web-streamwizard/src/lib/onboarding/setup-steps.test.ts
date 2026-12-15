@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { buildSetupSteps, completedOnboardingSteps, nextSetupStep, pickStarterTemplates } from "./setup-steps";
+import { buildSetupSteps, completedOnboardingSteps, isStarterLocked, nextSetupStep, pickStarterTemplates } from "./setup-steps";
 
 const template = (slug: string, render_mode = "obs") => ({ slug, name: slug, description: null, render_mode });
 
@@ -24,8 +24,15 @@ describe("pickStarterTemplates", () => {
     ]);
   });
 
-  it("leaves the clip player out when there are no clips to play", () => {
-    expect(pickStarterTemplates(CATALOG, 0).map((t) => t.slug)).toEqual(["starting-soon", "just-chatting"]);
+  it("puts the clip player last, and locked, when there are no clips to play", () => {
+    expect(pickStarterTemplates(CATALOG, 0).map((t) => t.slug)).toEqual([
+      "starting-soon",
+      "just-chatting",
+      "clips-showcase",
+    ]);
+    expect(isStarterLocked("clips-showcase", 0)).toBe(true);
+    expect(isStarterLocked("clips-showcase", 3)).toBe(false);
+    expect(isStarterLocked("starting-soon", 0)).toBe(false);
   });
 
   it("never offers templates that load empty or belong to a paid product", () => {

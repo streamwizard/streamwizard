@@ -21,18 +21,24 @@ export const CLIPS_TEMPLATE_SLUG = "clips-showcase";
 const ALWAYS_STARTERS = ["starting-soon", "just-chatting"];
 
 /**
- * The templates offered during onboarding, in this order: the clip player
- * when the streamer has clips, then the fixed starters. Templates that load
- * empty (blank, an alert box with no alert yet) or need a paid product are
- * never offered here; the full catalog is one click away on the Overlays page.
+ * The templates offered during onboarding. With clips, the clip player leads.
+ * Without them it comes last, shown but locked (see isStarterLocked), so the
+ * streamer knows it exists. Templates that load empty (blank, an alert box
+ * with no alert yet) or need a paid product are never offered here; the full
+ * catalog is one click away on the Overlays page.
  */
 export function pickStarterTemplates<T extends StarterTemplate & { render_mode: string }>(
   templates: T[],
   clipCount: number,
 ): T[] {
-  const slugs = clipCount > 0 ? [CLIPS_TEMPLATE_SLUG, ...ALWAYS_STARTERS] : ALWAYS_STARTERS;
+  const slugs = clipCount > 0 ? [CLIPS_TEMPLATE_SLUG, ...ALWAYS_STARTERS] : [...ALWAYS_STARTERS, CLIPS_TEMPLATE_SLUG];
   const bySlug = new Map(templates.filter((t) => t.render_mode === "obs").map((t) => [t.slug, t]));
   return slugs.flatMap((slug) => bySlug.get(slug) ?? []);
+}
+
+/** A starter that can't be picked yet: the clip player before there are clips to play. */
+export function isStarterLocked(slug: string, clipCount: number): boolean {
+  return slug === CLIPS_TEMPLATE_SLUG && clipCount === 0;
 }
 
 interface OnboardingOutcome {

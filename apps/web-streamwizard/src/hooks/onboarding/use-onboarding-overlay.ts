@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getOnboardingOverlayOptions } from "@/actions/overlays/onboarding";
 import { createOverlayFromTemplate } from "@/actions/overlays/templates";
 import { deleteOverlayScene } from "@/actions/overlays/scenes";
-import { pickStarterTemplates } from "@/lib/onboarding/setup-steps";
+import { isStarterLocked, pickStarterTemplates } from "@/lib/onboarding/setup-steps";
 import type { OnboardingResume } from "@/lib/onboarding/resume";
 
 /** The id of the "use the overlay you already have" choice. */
@@ -62,11 +62,12 @@ export function useOnboardingOverlay({ clipCount, initialOverlay, initialOverlay
     [rawTemplates, clipCount],
   );
   // After Back, the choice already built stays selected, so Next doesn't build a copy.
-  const defaultChoice = overlayChoice ?? (existing ? EXISTING_OVERLAY_CHOICE : (templates?.[0]?.slug ?? null));
+  const firstOpen = templates?.find((t) => !isStarterLocked(t.slug, clipCount))?.slug ?? null;
+  const defaultChoice = overlayChoice ?? (existing ? EXISTING_OVERLAY_CHOICE : firstOpen);
   const selected = choice ?? defaultChoice;
 
   const pick = useCallback(async () => {
-    if (!selected) return;
+    if (!selected || isStarterLocked(selected, clipCount)) return;
     if (overlay && overlayChoice === selected) return onPicked();
 
     // Built by the wizard a moment ago and now swapped for something else.
@@ -94,7 +95,7 @@ export function useOnboardingOverlay({ clipCount, initialOverlay, initialOverlay
     setOverlay({ id: data.id, slug: data.slug, width: data.width, height: data.height, name: data.name });
     setOverlayChoice(selected);
     onPicked();
-  }, [selected, overlay, overlayChoice, existing, templates, onPicked]);
+  }, [selected, clipCount, overlay, overlayChoice, existing, templates, onPicked]);
 
   return {
     templates,

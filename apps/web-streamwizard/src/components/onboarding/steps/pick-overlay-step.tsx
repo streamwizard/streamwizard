@@ -2,13 +2,14 @@
 
 import { AlertCircle, Check } from "lucide-react";
 import { Button, LoadingSpinner } from "@repo/ui";
-import { CLIPS_TEMPLATE_SLUG, type StarterTemplate } from "@/lib/onboarding/setup-steps";
+import { CLIPS_TEMPLATE_SLUG, isStarterLocked, type StarterTemplate } from "@/lib/onboarding/setup-steps";
 import { EXISTING_OVERLAY_CHOICE } from "@/hooks/onboarding/use-onboarding-overlay";
 import { TemplatePreview } from "./template-preview";
 
 type PickOverlayStepProps = {
   templates: StarterTemplate[] | null;
   existingName: string | null;
+  clipCount: number;
   selected: string | null;
   onSelect: (choice: string) => void;
   loadError: string | null;
@@ -22,6 +23,7 @@ type PickOverlayStepProps = {
 export function PickOverlayStep({
   templates,
   existingName,
+  clipCount,
   selected,
   onSelect,
   loadError,
@@ -68,22 +70,29 @@ export function PickOverlayStep({
               onSelect={onSelect}
             />
           )}
-          {templates.map((template) => (
-            <Choice
-              key={template.slug}
-              id={template.slug}
-              name={template.name}
-              description={
-                template.slug === CLIPS_TEMPLATE_SLUG
-                  ? "Plays your own clips on a loop. Ready the second it loads."
-                  : (template.description ?? "")
-              }
-              badge={template.slug === CLIPS_TEMPLATE_SLUG ? "Your clips" : undefined}
-              preview={template.slug}
-              selected={selected}
-              onSelect={onSelect}
-            />
-          ))}
+          {templates.map((template) => {
+            const isClips = template.slug === CLIPS_TEMPLATE_SLUG;
+            const locked = isStarterLocked(template.slug, clipCount);
+            return (
+              <Choice
+                key={template.slug}
+                id={template.slug}
+                name={template.name}
+                description={
+                  locked
+                    ? "Needs your clips first. Once they're synced, add it from the Overlays page."
+                    : isClips
+                      ? "Plays your own clips on a loop. Ready the second it loads."
+                      : (template.description ?? "")
+                }
+                badge={locked ? "Sync clips first" : isClips ? "Your clips" : undefined}
+                preview={template.slug}
+                disabled={locked}
+                selected={selected}
+                onSelect={onSelect}
+              />
+            );
+          })}
         </div>
       )}
 
@@ -103,6 +112,7 @@ function Choice({
   description,
   badge,
   preview,
+  disabled = false,
   selected,
   onSelect,
 }: {
@@ -111,6 +121,7 @@ function Choice({
   description: string;
   badge?: string;
   preview: string;
+  disabled?: boolean;
   selected: string | null;
   onSelect: (choice: string) => void;
 }) {
@@ -120,9 +131,15 @@ function Choice({
       type="button"
       role="radio"
       aria-checked={active}
+      aria-disabled={disabled}
+      disabled={disabled}
       onClick={() => onSelect(id)}
       className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
-        active ? "border-primary bg-primary/10" : "border-white/[0.08] bg-white/[0.02] hover:border-white/20"
+        disabled
+          ? "cursor-not-allowed border-white/[0.06] bg-white/[0.01] opacity-50 grayscale"
+          : active
+            ? "border-primary bg-primary/10"
+            : "border-white/[0.08] bg-white/[0.02] hover:border-white/20"
       }`}
     >
       <span
@@ -137,7 +154,11 @@ function Choice({
         <span className="flex items-center gap-2 text-sm font-medium">
           {name}
           {badge && (
-            <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[10px] font-semibold text-purple-300">
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                disabled ? "bg-white/10 text-muted-foreground" : "bg-purple-500/15 text-purple-300"
+              }`}
+            >
               {badge}
             </span>
           )}
