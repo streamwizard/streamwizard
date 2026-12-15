@@ -18,9 +18,13 @@ export function TemplatePreview({ slug }: { slug: string }) {
       )}
       {slug === "just-chatting" && (
         <>
-          <span className="absolute inset-[18%_30%_22%_8%] rounded-sm border border-dashed border-white/20" />
-          <span className="absolute right-[4%] top-[18%] bottom-[22%] w-[22%] rounded-sm bg-white/[0.06]" />
-          <Bar className="bottom-[8%] left-[4%] h-[7%] w-[30%] bg-white/80" />
+          <span className="absolute inset-[18%_32%_22%_8%] border border-[#9e7aff]/80" />
+          <span className="absolute right-[4%] top-[18%] bottom-[22%] flex w-[23%] flex-col justify-end gap-[6%] p-[3%]">
+            <span className="h-[9%] w-[80%] rounded-[1px] bg-white/25" />
+            <span className="h-[9%] w-[60%] rounded-[1px] bg-white/25" />
+            <span className="h-[9%] w-[90%] rounded-[1px] bg-white/25" />
+          </span>
+          <Bar className="bottom-[8%] left-[4%] h-[7%] w-[16%] bg-white/80" />
           <Bar className="right-[4%] top-[5%] h-[5%] w-[14%] bg-white/40" />
         </>
       )}
@@ -28,7 +32,7 @@ export function TemplatePreview({ slug }: { slug: string }) {
         <>
           <span className="absolute inset-0 bg-gradient-to-br from-purple-500/40 via-fuchsia-500/20 to-sky-500/30" />
           <span className="absolute left-1/2 top-1/2 h-0 w-0 -translate-x-1/3 -translate-y-1/2 border-y-[6px] border-l-[10px] border-y-transparent border-l-white/80" />
-          <Bar className="left-[4%] top-[6%] h-[8%] w-[34%] bg-white/90" />
+          <Bar className="left-[3%] top-[6%] h-[7%] w-[17%] bg-white/90" />
         </>
       )}
     </span>
