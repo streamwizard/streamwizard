@@ -1,8 +1,6 @@
 "use client";
 
 import { RefreshCcw } from "lucide-react";
-import { FaDiscord } from "react-icons/fa";
-import { discordInviteLink } from "@/lib/constant";
 import { Button, DialogFooter, LoadingSpinner } from "@repo/ui";
 import type { OnboardingStepId } from "@/lib/onboarding/setup-steps";
 import type { SyncState } from "./steps/sync-now-step";
@@ -15,19 +13,9 @@ type OnboardingFooterProps = {
   sync: { state: SyncState; hasClips: boolean; onSync: () => void; onSkip: () => void; onNext: () => void };
   pick: { canPick: boolean; creating: boolean; onPick: () => void; onSkip: () => void };
   obs: { loaded: boolean; saving: boolean; onNext: () => void };
-  discord: {
-    linked: boolean;
-    joined: boolean;
-    inviteOpened: boolean;
-    linking: boolean;
-    onLink: () => void;
-    onInviteOpened: () => void;
-  };
+  discord: { done: boolean };
   onFinish: (destination: string) => void;
 };
-
-// Discord's own blurple.
-const DISCORD_BUTTON = "bg-[#5865F2] text-white hover:bg-[#4752C4]";
 
 // Same shape on every step: Back on the left, then a way out and the one
 // thing this step is for.
@@ -73,38 +61,15 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
             </Button>
           ))}
 
-        {stepId === "discord-link" &&
-          (discord.linked ? (
-            <Button onClick={obs.onNext}>Next</Button>
-          ) : (
-            <>
-              <Button variant="ghost" onClick={obs.onNext} disabled={busy}>
-                Skip
-              </Button>
-              <Button onClick={discord.onLink} disabled={busy} className={DISCORD_BUTTON}>
-                <FaDiscord className="mr-2 h-4 w-4" />
-                {discord.linking ? "Connecting…" : "Link Discord"}
-              </Button>
-            </>
-          ))}
-
-        {stepId === "discord-join" &&
-          (discord.joined || discord.inviteOpened ? (
+        {stepId === "discord" &&
+          (discord.done ? (
             <Button onClick={() => onFinish("/dashboard")} disabled={busy}>
               {obs.saving ? "Saving..." : "Take me to my dashboard"}
             </Button>
           ) : (
-            <>
-              <Button variant="ghost" onClick={() => onFinish("/dashboard")} disabled={busy}>
-                {obs.saving ? "Saving..." : "Skip"}
-              </Button>
-              <Button asChild className={DISCORD_BUTTON}>
-                <a href={discordInviteLink} target="_blank" rel="noopener noreferrer" onClick={discord.onInviteOpened}>
-                  <FaDiscord className="mr-2 h-4 w-4" />
-                  Join the server
-                </a>
-              </Button>
-            </>
+            <Button variant="ghost" onClick={() => onFinish("/dashboard")} disabled={busy}>
+              {obs.saving ? "Saving..." : "Skip"}
+            </Button>
           ))}
       </div>
     </DialogFooter>
