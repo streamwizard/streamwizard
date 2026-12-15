@@ -395,6 +395,14 @@ function NormalContent() {
           >
             {CONTACT_EMAIL}
           </a>
+          . Step-by-step instructions and the full list of what gets deleted
+          are on our{" "}
+          <Link
+            href="/data-deletion"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            data deletion page
+          </Link>
           .
         </p>
       </section>
@@ -928,7 +936,15 @@ function GenZContent() {
           >
             {CONTACT_EMAIL}
           </a>
-          . we&apos;ll sort it. no cap.
+          . we&apos;ll sort it. no cap. the full how-to + what gets deleted
+          lives on the{" "}
+          <Link
+            href="/data-deletion"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            data deletion page
+          </Link>
+          .
         </p>
       </section>
 
