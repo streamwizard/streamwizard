@@ -113,6 +113,17 @@ export const IngestStatsPayloadSchema = z
     // Auto-grow sessions only (SWIRL-393): the budget the session started with; latency_ms is the one in use.
     latency_start_ms: z.number().optional(),
     feed_state: z.enum(["live", "degraded", "down", "recovering"]).optional().catch(undefined),
+    // Rust ingest, "swl" (SWIRL-485): feed 0's video frames shown per second, video frames
+    // lost this window, and the longest time without a new picture (a running freeze keeps
+    // growing across samples); absent before the first picture. The bitrate controller's
+    // target and floor (kbps), and links known / alive ("srtla" behind the built-in front too).
+    fps: z.number().optional(),
+    frames_lost: z.number().optional(),
+    freeze_ms: z.number().optional(),
+    target_kbps: z.number().optional(),
+    floor_kbps: z.number().optional(),
+    links: z.number().optional(),
+    links_alive: z.number().optional(),
   })
   .loose();
 

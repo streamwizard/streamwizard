@@ -47,6 +47,15 @@ export function nodeBandwidthFrom(nodeId: string, sample: NodeBandwidthSample): 
   };
 }
 
+/**
+ * The event a sample goes out as. A sample the node sends at once on a feed_state change
+ * (SWIRL-485) gets its own type: consumers that count every streamwizard.ingest_stats as one
+ * 1 s poll (the old auto switcher) never see it; the new switcher subscribes to both.
+ */
+export function ingestStatsEventType(msg: Pick<IngestNodeStats, "at_once">): string {
+  return msg.at_once ? "streamwizard.ingest_stats_now" : "streamwizard.ingest_stats";
+}
+
 export type IngestStatsOutcome =
   | { ok: true; userId: string; payload: IngestStatsPayload }
   | { ok: false; reason: "unknown_session" | "foreign_session" | "ended_session" };
