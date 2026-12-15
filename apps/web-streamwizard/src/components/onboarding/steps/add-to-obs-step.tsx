@@ -16,7 +16,9 @@ type AddToObsStepProps = {
 // Step three: the overlay goes into OBS, and the step watches for it. The
 // fast way is dragging the link straight onto OBS, which makes the Browser
 // source with the right name and size; copy and paste is there for anyone
-// whose OBS runs on another PC or as admin (drag and drop doesn't work then).
+// whose OBS runs on another PC or as administrator (Windows blocks the drop
+// then, and many streamers run it that way for game capture), so it stays in
+// view rather than folded away.
 // The tick comes from the overlay page itself reporting that it loaded inside
 // OBS, so "it works" here means it really is running there.
 export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) {
@@ -50,16 +52,15 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
         <span className="flex flex-col">
           <span className="text-sm font-medium">Drag this into OBS</span>
           <span className="text-xs text-muted-foreground">
-            Drop it on the OBS preview. It lands as a Browser source at the right size.
+            Drop it on the OBS preview. Won&apos;t drop? OBS is probably running as administrator, so copy the
+            link below instead.
           </span>
         </span>
       </a>
 
-      <details className="group text-sm text-muted-foreground">
-        <summary className="cursor-pointer select-none hover:text-foreground">
-          OBS on another PC? Copy the link instead.
-        </summary>
-        <div className="mt-3 flex flex-col gap-3">
+      <div className="flex flex-col gap-3 text-sm text-muted-foreground">
+        <p className="font-medium text-foreground">Or copy the link</p>
+        <div className="flex flex-col gap-3">
           <div className="flex gap-2">
             <Input readOnly value={url} aria-label="Overlay link" className="text-sm" onFocus={(e) => e.target.select()} />
             <Button variant="outline" className="shrink-0" onClick={copy}>
@@ -75,7 +76,7 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
             </li>
           </ol>
         </div>
-      </details>
+      </div>
 
       <ObsStatus state={obsState} onRetry={onRetry} />
     </div>
