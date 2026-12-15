@@ -42,8 +42,8 @@ export function PickOverlayStep({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">Now, something for your stream.</h2>
-        <p className="text-sm text-muted-foreground">
+        <h2 data-record="true" className="text-xl font-semibold">Now, something for your stream.</h2>
+        <p data-record="true" className="text-sm text-muted-foreground">
           Pick an overlay. It goes into OBS in the next step, and you can change every bit of it later.
         </p>
       </div>
@@ -60,8 +60,8 @@ export function PickOverlayStep({
       {loadError && (
         <div className="flex items-center gap-3 text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0" />
-          <span className="flex-1">{loadError}</span>
-          <Button size="sm" variant="outline" onClick={onRetry}>
+          <span data-record="true" className="flex-1">{loadError}</span>
+          <Button data-record="true" size="sm" variant="outline" onClick={onRetry}>
             Try again
           </Button>
         </div>
@@ -166,7 +166,7 @@ function ClipsSyncNote({ state, error, onSync }: { state: SyncState; error: stri
       }`}
       aria-live="polite"
     >
-      <p className="flex-1">{text}</p>
+      <p data-record="true" className="flex-1">{text}</p>
       {state !== "syncing" && (
         <Button
           size="sm"
@@ -232,7 +232,7 @@ function Choice({
       </span>
       <TemplatePreview slug={preview} />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex items-center gap-2 text-sm font-medium">
+        <span data-record="true" className="flex items-center gap-2 text-sm font-medium">
           {name}
           {badge && (
             <span
@@ -244,7 +244,7 @@ function Choice({
             </span>
           )}
         </span>
-        <span className="text-xs text-muted-foreground">{description}</span>
+        <span data-record="true" className="text-xs text-muted-foreground">{description}</span>
       </span>
     </button>
   );

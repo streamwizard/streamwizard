@@ -58,13 +58,13 @@ export function SyncNowStep({ clipCount, state, errorMessage }: SyncNowStepProps
         )}
         <div>
           <h2 className="text-xl font-semibold">Welcome, {name}.</h2>
-          <p className="text-sm text-muted-foreground">Four quick things and you&apos;re set up.</p>
+          <p data-record="true" className="text-sm text-muted-foreground">Four quick things and you&apos;re set up.</p>
         </div>
       </div>
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-base font-medium">{heading}</h3>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        <h3 data-record="true" className="text-base font-medium">{heading}</h3>
+        <p data-record="true" className="text-sm text-muted-foreground">{description}</p>
       </div>
 
       {hasClips && (

@@ -311,7 +311,7 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
               />
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p data-record="true" className="text-xs text-muted-foreground">
             {step === 0 ? "Twitch connected. " : ""}
             {done.size + 1} of {STEP_IDS.length + 1} done.
           </p>

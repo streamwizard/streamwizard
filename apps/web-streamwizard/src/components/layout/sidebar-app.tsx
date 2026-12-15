@@ -62,12 +62,12 @@ export function AppSidebar({
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Overview</SidebarGroupLabel>
+          <SidebarGroupLabel data-record="true">Overview</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={pathname === "/dashboard"}>
-                  <Link href="/dashboard" onClick={closeMobile}>
+                  <Link data-record="true" href="/dashboard" onClick={closeMobile}>
                     <BarChart2 className="mr-2 h-4 w-4" />
                     Stream Analytics
                   </Link>
@@ -78,12 +78,12 @@ export function AppSidebar({
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>Clips</SidebarGroupLabel>
+          <SidebarGroupLabel data-record="true">Clips</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/vods")}>
-                  <Link href="/dashboard/vods" onClick={closeMobile}>
+                  <Link data-record="true" href="/dashboard/vods" onClick={closeMobile}>
                     <FileVideoCamera className="mr-2 h-4 w-4" />
                     Vods
                   </Link>
@@ -95,12 +95,12 @@ export function AppSidebar({
         </SidebarGroup>
         {hasCloudObsAccess && (
           <SidebarGroup>
-            <SidebarGroupLabel>IRL</SidebarGroupLabel>
+            <SidebarGroupLabel data-record="true">IRL</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/irl/obs")}>
-                    <Link href="/dashboard/irl/obs" onClick={closeMobile}>
+                    <Link data-record="true" href="/dashboard/irl/obs" onClick={closeMobile}>
                       <Cloud className="mr-2 h-4 w-4" />
                       Cloud OBS
                     </Link>
@@ -108,7 +108,7 @@ export function AppSidebar({
                 </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/irl/ingest")}>
-                    <Link href="/dashboard/irl/ingest" onClick={closeMobile}>
+                    <Link data-record="true" href="/dashboard/irl/ingest" onClick={closeMobile}>
                       <Radio className="mr-2 h-4 w-4" />
                       Ingest
                     </Link>
@@ -120,7 +120,7 @@ export function AppSidebar({
         )}
 
         <SidebarGroup>
-          <SidebarGroupLabel>Overlays</SidebarGroupLabel>
+          <SidebarGroupLabel data-record="true">Overlays</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
@@ -130,7 +130,7 @@ export function AppSidebar({
                     pathname.startsWith("/dashboard/overlays") || pathname.startsWith("/dashboard/widgets")
                   }
                 >
-                  <Link href="/dashboard/overlays" onClick={closeMobile}>
+                  <Link data-record="true" href="/dashboard/overlays" onClick={closeMobile}>
                     <Layers className="mr-2 h-4 w-4" />
                     Overlay Editor
                   </Link>
@@ -138,7 +138,7 @@ export function AppSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/media")}>
-                  <Link href="/dashboard/media" onClick={closeMobile}>
+                  <Link data-record="true" href="/dashboard/media" onClick={closeMobile}>
                     <FolderOpen className="mr-2 h-4 w-4" />
                     Media
                   </Link>
@@ -149,7 +149,7 @@ export function AppSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
-          <SidebarGroupLabel>Commands</SidebarGroupLabel>
+          <SidebarGroupLabel data-record="true">Commands</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarCommands />
           </SidebarGroupContent>

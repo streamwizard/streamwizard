@@ -1,4 +1,5 @@
 import posthog from "posthog-js";
+import { maskReplayText } from "./replay-mask";
 import { scrubEvent } from "./scrub";
 
 export interface PostHogConfig {
@@ -34,10 +35,14 @@ export function initPostHog({ key, host = "https://eu.i.posthog.com" }: PostHogC
     disable_session_recording: true,
     session_recording: {
       // Recordings show where someone clicked and how the page looked, never
-      // what it said: every piece of text and every input is masked in the
-      // browser before anything is sent, and images and video are left out.
+      // what the user wrote or what is about them: every input is masked, and
+      // every piece of text too, except copy we wrote ourselves and marked
+      // data-record="true" (see replay-mask.ts). All of it happens in the
+      // browser before anything is sent. Images and video are left out, and
+      // elements marked ph-no-capture are not recorded at all.
       maskAllInputs: true,
       maskTextSelector: "*",
+      maskTextFn: maskReplayText,
       blockSelector: "img, video",
       recordHeaders: false,
       recordBody: false,

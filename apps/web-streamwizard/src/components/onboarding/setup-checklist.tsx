@@ -26,12 +26,12 @@ export function SetupChecklist({ progress, compact = false }: SetupChecklistProp
     return (
       <div className="flex flex-col gap-3 rounded-2xl border border-purple-500/30 bg-purple-500/[0.06] p-4 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-sm font-medium">
+          <p data-record="true" className="text-sm font-medium">
             Finish setting up: {doneCount} of {steps.length} done
           </p>
           {next && (
-            <p className="text-xs text-muted-foreground">
-              <span className="text-foreground">Next: {next.label}.</span> {next.description}
+            <p data-record="true" className="text-xs text-muted-foreground">
+              <span data-record="true" className="text-foreground">Next: {next.label}.</span> {next.description}
             </p>
           )}
         </div>
@@ -44,8 +44,8 @@ export function SetupChecklist({ progress, compact = false }: SetupChecklistProp
     <div className="flex w-full max-w-2xl flex-col gap-5">
       <RefreshOnFocus />
       <div className="flex flex-col gap-2">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Get set up</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 data-record="true" className="text-xl font-semibold tracking-tight sm:text-2xl">Get set up</h1>
+        <p data-record="true" className="text-sm text-muted-foreground">
           {doneCount} of {steps.length} done. Once you&apos;ve streamed, this page turns into your stream stats.
         </p>
         <div className="flex gap-1.5" aria-hidden>
@@ -74,10 +74,10 @@ export function SetupChecklist({ progress, compact = false }: SetupChecklistProp
                 <span className="sr-only">{step.done ? "Done" : "Not done yet"}</span>
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <p className={`text-sm font-medium ${step.done ? "text-muted-foreground line-through" : ""}`}>
+                <p data-record="true" className={`text-sm font-medium ${step.done ? "text-muted-foreground line-through" : ""}`}>
                   {step.label}
                 </p>
-                {!step.done && <p className="text-xs leading-relaxed text-muted-foreground">{step.description}</p>}
+                {!step.done && <p data-record="true" className="text-xs leading-relaxed text-muted-foreground">{step.description}</p>}
               </div>
               {!step.done && <StepButton step={step} isNext={isNext} />}
             </li>
@@ -94,7 +94,7 @@ function StepButton({ step, isNext }: { step: SetupStep; isNext: boolean }) {
   if (step.external) {
     return (
       <Button asChild size="sm" variant={variant} className="shrink-0">
-        <a href={step.href} target="_blank" rel="noopener noreferrer">
+        <a data-record="true" href={step.href} target="_blank" rel="noopener noreferrer">
           <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
           {step.cta}
           <ArrowUpRight className="ml-1.5 h-3.5 w-3.5" />
@@ -104,7 +104,7 @@ function StepButton({ step, isNext }: { step: SetupStep; isNext: boolean }) {
   }
   return (
     <Button asChild size="sm" variant={variant} className="shrink-0">
-      <Link href={step.href}>
+      <Link data-record="true" href={step.href}>
         {step.cta}
         {isNext && <ArrowRight className="ml-1.5 h-3.5 w-3.5" />}
       </Link>

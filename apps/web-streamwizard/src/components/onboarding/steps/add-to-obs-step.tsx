@@ -34,8 +34,8 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">Now put it in OBS.</h2>
-        <p className="text-sm text-muted-foreground">Open OBS next to this window. Takes a few seconds.</p>
+        <h2 data-record="true" className="text-xl font-semibold">Now put it in OBS.</h2>
+        <p data-record="true" className="text-sm text-muted-foreground">Open OBS next to this window. Takes a few seconds.</p>
       </div>
 
       {/* ph-no-capture: the link holds the overlay's private URL and its name.
@@ -63,19 +63,19 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
       </a>
 
       <div className="flex flex-col gap-3 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Or copy the link</p>
+        <p data-record="true" className="font-medium text-foreground">Or copy the link</p>
         <div className="flex flex-col gap-3">
           <div className="flex gap-2">
             <Input readOnly value={url} aria-label="Overlay link" className="text-sm" onFocus={(e) => e.target.select()} />
-            <Button variant="outline" className="shrink-0" onClick={copy}>
+            <Button data-record="true" variant="outline" className="shrink-0" onClick={copy}>
               <Copy className="mr-2 h-4 w-4" />
               Copy
             </Button>
           </div>
           <ol className="list-inside list-decimal space-y-1.5">
-            <li>In OBS, under Sources, click + and pick Browser.</li>
-            <li>Paste the link into URL.</li>
-            <li>
+            <li data-record="true">In OBS, under Sources, click + and pick Browser.</li>
+            <li data-record="true">Paste the link into URL.</li>
+            <li data-record="true">
               Set width to {overlay.width} and height to {overlay.height}, then click OK.
             </li>
           </ol>
@@ -90,7 +90,7 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
 function ObsStatus({ state, onRetry }: { state: ObsCheckState; onRetry: () => void }) {
   if (state === "loaded") {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-green-500/30 bg-green-500/10 px-3 py-2 text-sm text-green-400">
+      <div data-record="true" className="flex items-center gap-2 rounded-xl border border-green-500/30 bg-green-500/10 px-3 py-2 text-sm text-green-400">
         <Check className="h-4 w-4 shrink-0" />
         It&apos;s live in OBS. That was the hard part.
       </div>
@@ -99,11 +99,11 @@ function ObsStatus({ state, onRetry }: { state: ObsCheckState; onRetry: () => vo
   if (state === "gave-up") {
     return (
       <div className="flex flex-col gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-sm text-muted-foreground sm:flex-row sm:items-center">
-        <p className="flex-1">
+        <p data-record="true" className="flex-1">
           Not seeing it yet. Check the link in the Browser source, or skip it for now: the dashboard keeps the
           link and ticks it off when OBS loads it.
         </p>
-        <Button size="sm" variant="outline" className="shrink-0" onClick={onRetry}>
+        <Button data-record="true" size="sm" variant="outline" className="shrink-0" onClick={onRetry}>
           Check again
         </Button>
       </div>
