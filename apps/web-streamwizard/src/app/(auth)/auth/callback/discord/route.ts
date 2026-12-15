@@ -101,6 +101,7 @@ export async function GET(request: Request) {
       source: next.includes("onboarding") ? "onboarding" : "settings",
     },
     data.session.user,
+    { profile: "update" },
   );
 
   const redirectUrl = new URL(`${origin}${next}`);

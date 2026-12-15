@@ -28,3 +28,16 @@ export async function hasAnyOverlayLoadedInObs(client: DBClient) {
   const { data, error } = await client.from("overlay_scene_obs_loads").select("scene_id").limit(1);
   return { loaded: (data?.length ?? 0) > 0, error };
 }
+
+/**
+ * Whether any of this account's overlays has loaded in OBS before. Service
+ * role only (web-overlay's telemetry route, to spot an account's first load).
+ */
+export async function hasAccountLoadedInObs(client: DBClient, userId: string) {
+  const { data, error } = await client
+    .from("overlay_scene_obs_loads")
+    .select("scene_id, overlay_scenes!inner(user_id)")
+    .eq("overlay_scenes.user_id", userId)
+    .limit(1);
+  return { loaded: (data?.length ?? 0) > 0, error };
+}

@@ -143,9 +143,17 @@ function NormalContent() {
           your account ID under legitimate interest, whether or not you
           accepted analytics. Those server-side events carry your
           browser&apos;s user-agent string (so PostHog can tell them apart from
-          automated traffic) but never your IP address or location, and never
-          create an analytics profile on their own; one only exists if you
-          accepted analytics. When you create an account, that sign-up event
+          automated traffic) but never your IP address or location. A few of
+          them are milestones for your account: signing up or signing in,
+          syncing clips, one of your overlays loading in OBS for the first
+          time, and linking Discord. Those keep a profile for your account in
+          PostHog, whatever you answered on the cookie banner. It holds your
+          account ID and your email address, and nothing else about you, so we
+          can see where new streamers get stuck in setup and reach the
+          accounts it concerns. It is never linked to the cookieless browsing
+          of a visitor who declined analytics: your browsing only joins it if
+          you accept analytics. When you delete your account, your email is
+          removed from it right away. When you create an account, that sign-up event
           also notes how you found us: the domain of the site that linked you
           here (for example google.com, never the full address), any campaign
           tags in the link (utm_source and the like), the first page you
@@ -359,7 +367,8 @@ function NormalContent() {
             Analytics data (PostHog): data linked to your account is deleted 12
             months after your last activity. The account facts we copy from our
             database leave PostHog at the next daily sync after you delete
-            your account. Anonymous, aggregated statistics that cannot be tied
+            your account. Your email address on your PostHog profile is
+            removed as soon as you delete your account. Anonymous, aggregated statistics that cannot be tied
             to you may be kept for up to 7 years.
           </li>
           <li>Session replays (PostHog): deleted after 30 days.</li>
@@ -713,12 +722,16 @@ function GenZContent() {
           stuff, syncing clips, starting Cloud OBS, an overlay of urs loading
           in OBS) so we know what actually gets used. that happens whether u
           said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
-          or location, and it doesn&apos;t build a profile on its own. when u
+          or location. for a few big moments (signing up, syncing clips, ur
+          first overlay going live in OBS, linking Discord) we keep a PostHog
+          profile with ur account ID + email, cookies or not. it&apos;s never
+          glued to ur cookieless browsing if u said no to cookies. delete ur
+          account and the email&apos;s gone from it. when u
           make an account we also note how u found us: the site that sent u
           (just the domain, like google.com), campaign tags in the link
           (utm_source etc), the first page u opened and which login button u
           hit. ur browser only keeps that in memory, no cookie. no yes to
-          cookies = no profile, period. we also copy a few account facts from
+          cookies = ur browsing never gets linked to u, period. we also copy a few account facts from
           our database into PostHog: when u signed up, ur plan, if u finished
           onboarding, affiliate/partner or not, and how much stuff u made
           (overlays, clips, Cloud OBS, files). never ur email, name, Twitch
@@ -906,7 +919,8 @@ function GenZContent() {
           </li>
           <li>
             analytics (PostHog): anything tied to ur account gets deleted 12
-            months after u last showed up. anonymous aggregate stats that
+            months after u last showed up. the email on ur PostHog profile goes
+            the moment u delete ur account. anonymous aggregate stats that
             can&apos;t trace back to u can stick around up to 7 years.
           </li>
           <li>session replays (PostHog): gone after 30 days.</li>

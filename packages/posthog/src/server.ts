@@ -35,6 +35,18 @@ export interface TrackOptions {
   // The browser reported this one (through an authenticated route) rather
   // than the server seeing it happen. Lands on the event as `relayed: true`.
   relayed?: boolean;
+  // Account milestones (sign-up, clips synced, Discord linked, an overlay's
+  // first OBS load) build a person profile under the account id, so PostHog
+  // can reach every account, not only the ones that accepted cookies. Only
+  // the email lands on it: a string sets it, null removes it (account
+  // deleted), leaving it out changes nothing. Never pass a browser
+  // distinct_id here or alias one to the account: the browser links itself
+  // with identifyUser, and only after cookie consent.
+  person?: PersonUpdate;
+}
+
+export interface PersonUpdate {
+  email?: string | null;
 }
 
 let config: TrackingConfig | undefined;
@@ -114,11 +126,11 @@ function idList(envKey: string): (userId: string) => boolean {
 // Records something an account did, keyed on the account id, whatever the
 // visitor answered on the cookie banner (legitimate interest).
 //
-// $process_person_profile: false — so it must not create a PostHog person
-// profile on its own; the privacy policy promises "no profile" to anyone who
-// declined. The event still carries the user id as distinct_id, and once a
-// consenting user is identified client-side it attaches to their profile like
-// any other event.
+// $process_person_profile: false unless `options.person` is given: an
+// ordinary event must not create a PostHog person profile on its own. The
+// event still carries the user id as distinct_id, so it attaches to the
+// account's profile once a milestone event or a consenting browser has made
+// one.
 //
 // Never throws and never waits: tracking must not be able to fail or slow the
 // action it describes. The opt-out check runs after this returns.
@@ -153,7 +165,7 @@ export function trackServer<E extends AppEvent>(
           ...(options?.internal ? { internal_user: true } : {}),
           ...(options?.relayed ? { relayed: true } : {}),
           environment: env,
-          $process_person_profile: false,
+          ...personProperties(options?.person),
         },
       });
     };
@@ -168,6 +180,15 @@ export function trackServer<E extends AppEvent>(
   } catch (error) {
     report(error);
   }
+}
+
+// The person side of an event. Without an update the event stays personless;
+// with one, PostHog creates or updates the profile and only the email moves.
+function personProperties(person: PersonUpdate | undefined): Record<string, unknown> {
+  if (!person) return { $process_person_profile: false };
+  if (person.email === null) return { $unset: ["email"] };
+  if (person.email) return { $set: { email: person.email } };
+  return {};
 }
 
 // For tests: forget every cached opt-out answer.
