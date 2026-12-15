@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "26 October 2026";
+const LAST_UPDATED = "15 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -145,8 +145,14 @@ function NormalContent() {
           browser&apos;s user-agent string (so PostHog can tell them apart from
           automated traffic) but never your IP address or location, and never
           create an analytics profile on their own; one only exists if you
-          accepted analytics. You can object to them at any time (see Your
-          Rights below). If your browser sends the Global Privacy Control signal,
+          accepted analytics. When you create an account, that sign-up event
+          also notes how you found us: the domain of the site that linked you
+          here (for example google.com, never the full address), any campaign
+          tags in the link (utm_source and the like), the first page you
+          opened, and which sign-in button you pressed. Your browser keeps
+          this in memory only, not in a cookie or storage, and sends it when
+          you press a Twitch sign-in button. You can object to them at any
+          time (see Your Rights below). If your browser sends the Global Privacy Control signal,
           we treat that as declining analytics and do not show the cookie
           banner. If you accept analytics, PostHog also records session
           replays: how the page looked and where you clicked, so we can see
@@ -691,7 +697,11 @@ function GenZContent() {
           stuff, syncing clips, starting Cloud OBS, an overlay of urs loading
           in OBS) so we know what actually gets used. that happens whether u
           said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
-          or location, and it doesn&apos;t build a profile on its own. no yes to
+          or location, and it doesn&apos;t build a profile on its own. when u
+          make an account we also note how u found us: the site that sent u
+          (just the domain, like google.com), campaign tags in the link
+          (utm_source etc), the first page u opened and which login button u
+          hit. ur browser only keeps that in memory, no cookie. no yes to
           cookies = no profile, period. don&apos;t want it? u can object, see ur
           rights below. said yes to cookies? PostHog also records session
           replays: what the page looked like + where u clicked, so we can see

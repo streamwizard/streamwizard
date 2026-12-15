@@ -1,4 +1,9 @@
 import { hasGrantedConsent, initPostHog } from "@repo/posthog";
+import { rememberLanding } from "@/lib/tracking/signup-source";
+
+// Before anything can navigate: the page this tab opened on, with its UTM
+// tags. Kept in memory only, for the sign-up source (signup-source.ts).
+rememberLanding();
 
 // Dev gets no analytics (same as Sentry below): the dev Doppler configs carry
 // the staging key, so localhost sessions would pollute the staging project —
