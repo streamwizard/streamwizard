@@ -14,6 +14,7 @@ import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
+import { socialStatsSync } from "@/modules/social-stats/jobs";
 
 initMetrics(BUCKETS.restApi);
 
@@ -36,6 +37,7 @@ configureTracking({
 const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
+  await socialStatsSync?.stop();
   await flushTracking();
   await flushSentry();
   process.exit(0);
@@ -66,5 +68,11 @@ cmsScheduler.start();
 if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
+}
+// StreamWizard's own social channel stats, every 6 h. Null (off) unless a
+// platform's credentials are set (YOUTUBE_* for now).
+if (socialStatsSync) {
+  socialStatsSync.start();
+  console.log("[social-stats] active");
 }
 console.log(`[metrics] ${isMetricsEnabled() ? "active — sending to " + env.INFLUXDB_URL : "disabled — set INFLUXDB_* env vars to enable"}`);
