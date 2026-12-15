@@ -297,6 +297,35 @@ describe("obs-command", () => {
     expect(nodeCalls).toHaveLength(0);
   });
 
+  test("a scene set may carry the node's guard; only canonical UUIDs, only on a scene set", async () => {
+    const uuid = "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const guarded = { commands: [{ ...setScene.commands[0], only_if_scene_in: [uuid] }] };
+    expect((await cmd(guarded)).status).toBe(200);
+    expect(nodeCalls.map((c) => c.body)).toEqual([guarded]);
+    for (const commands of [
+      [{ ...setScene.commands[0], only_if_scene_in: ["live-1"] }],
+      [{ ...setScene.commands[0], only_if_scene_in: [] }],
+      [{ ...setScene.commands[0], only_if_scene_in: Array.from({ length: 26 }, () => uuid) }],
+      [{ request: "GetCurrentProgramScene", only_if_scene_in: [uuid] }],
+    ]) {
+      expect((await cmd({ commands })).status).toBe(400);
+    }
+    expect(nodeCalls).toHaveLength(1);
+  });
+
+  test("passes on a guard refusal with the scene OBS shows, and the node's other results", async () => {
+    const results = [
+      { ok: false, error: "scene_guard", current_scene: { uuid: "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", name: "Chat" } },
+      { ok: false, error: "scene_guard", current_scene: { uuid: null, name: null } },
+      { ok: false, error: "timeout" },
+      { ok: false, error: "skipped" },
+    ];
+    nodeHandler = () => Response.json({ results });
+    const res = await cmd({ commands: Array.from({ length: 4 }, () => setScene.commands[0]) });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.text)).toEqual({ results });
+  });
+
   test("passes on OBS's own error code per command", async () => {
     nodeHandler = () => Response.json({ results: [{ ok: false, error: "No source was found", code: 600 }] });
     const res = await cmd(setScene);
@@ -320,6 +349,7 @@ describe("obs-command", () => {
     };
     expect(await statusFor(409)).toEqual([409, "obs_not_running"]);
     expect(await statusFor(502)).toEqual([502, "obs_unreachable"]);
+    expect(await statusFor(504)).toEqual([503, "node_busy"]);
     expect(await statusFor(401)).toEqual([502, "node_error"]);
     expect(await statusFor(500)).toEqual([502, "node_error"]);
     nodeHandler = () => new Response("not json");
@@ -370,6 +400,13 @@ describe("obs-command", () => {
       expect((await cmd(setScene)).status).toBe(502);
       expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a"]);
     }
+  });
+
+  test("a node 504 (queue wait ran out, nothing ran) is resent to the user's new instance", async () => {
+    await cachedThenMoved(() => Response.json({ error: "queue wait" }, { status: 504 }));
+    const res = await cmd(setScene);
+    expect(res.status).toBe(200);
+    expect(nodeCalls.map((c) => c.instanceId)).toEqual(["inst-a", "inst-new"]);
   });
 
   test("a refused connection is resent to the new instance", async () => {

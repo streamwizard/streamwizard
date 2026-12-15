@@ -30,9 +30,13 @@ export type ObsCommandOutcome =
   | { ok: true; results: ObsCommandResult[] }
   /** not_enabled: the switcher is off for this user. obs_not_running: no
    *  running instance (or the node says so). obs_unreachable: the node can't
-   *  reach OBS. node_timeout / node_error: the node itself failed, and may
-   *  still have run the batch. */
-  | { ok: false; error: "not_enabled" | "obs_not_running" | "obs_unreachable" | "node_timeout" | "node_error" };
+   *  reach OBS. node_busy: the batch waited too long in the node's queue and
+   *  nothing ran (the node's 504), safe to retry. node_timeout / node_error:
+   *  the node itself failed, and may still have run the batch. */
+  | {
+      ok: false;
+      error: "not_enabled" | "obs_not_running" | "obs_unreachable" | "node_busy" | "node_timeout" | "node_error";
+    };
 
 type Refusal = Extract<ObsCommandOutcome, { ok: false }>;
 
@@ -110,6 +114,8 @@ async function post(userId: string, target: Target, commands: ObsCommand[], dead
   console.warn(`[auto-switcher] obs command HTTP ${res.status} user=${userId} instance=${target.instanceId}`);
   if (res.status === 409 || res.status === 404) return fail("obs_not_running", true);
   if (res.status === 502) return fail("obs_unreachable", true);
+  // The node's queue wait ran out before anything ran (SWIRL-488).
+  if (res.status === 504) return fail("node_busy", true);
   return fail("node_error", false);
 }
 
@@ -117,7 +123,7 @@ async function post(userId: string, target: Target, commands: ObsCommand[], dead
  * Runs `commands` on the user's running OBS. Per-command OBS failures come
  * back inside `results` (ok:false with OBS's `code`); a failed call comes back
  * as one error. A failed call drops the cached instance. Only when the node
- * certainly did not run the batch (404, 409, 502, connection refused) and the
+ * certainly did not run the batch (404, 409, 502, 504, connection refused) and the
  * user's instance has moved is it sent once more, inside the same deadline:
  * a timed-out or half-done batch is never sent twice.
  */

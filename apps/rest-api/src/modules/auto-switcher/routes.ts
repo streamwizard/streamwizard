@@ -16,6 +16,7 @@ const COMMAND_FAILURE_STATUS = {
   not_enabled: 404,
   obs_not_running: 409,
   obs_unreachable: 502,
+  node_busy: 503,
   node_error: 502,
   node_timeout: 504,
 } as const satisfies Record<Extract<ObsCommandOutcome, { ok: false }>["error"], number>;
