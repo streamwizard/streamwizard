@@ -281,6 +281,33 @@ export type Database = {
         }
         Relationships: []
       }
+      banned_accounts: {
+        Row: {
+          banned_at: string
+          discord_user_id: string | null
+          id: string
+          reason: string
+          twitch_user_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          banned_at?: string
+          discord_user_id?: string | null
+          id?: string
+          reason: string
+          twitch_user_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          banned_at?: string
+          discord_user_id?: string | null
+          id?: string
+          reason?: string
+          twitch_user_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       broadcaster_live_status: {
         Row: {
           broadcaster_id: string

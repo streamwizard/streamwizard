@@ -116,8 +116,9 @@ export function BanUserDialog({
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Ban {name}?</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            They&apos;re signed out everywhere and can&apos;t sign in again until you lift it. Their data stays, so
-            unbanning puts everything back.
+            They&apos;re signed out everywhere and can&apos;t sign in again until you lift it. Their data stays for 90
+            days, so lifting it in that time puts everything back. After that their account is deleted and only their
+            Twitch and Discord ids, the reason and the date are kept, so they can&apos;t sign up again.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <div className="space-y-4 py-1">

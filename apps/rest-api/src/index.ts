@@ -15,6 +15,7 @@ import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
+import { bannedAccountPurge } from "@/modules/accounts/banned-account-purge";
 
 initMetrics(BUCKETS.restApi);
 
@@ -37,6 +38,7 @@ configureTracking({
 const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
+  bannedAccountPurge.stop();
   await socialStatsSync?.stop();
   await flushTracking();
   await flushSentry();
@@ -69,6 +71,9 @@ if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
 }
+// Permanently banned accounts: deleted 90 days after the ban, keeping only
+// the ban record (GDPR F29). Always on.
+bannedAccountPurge.start();
 // StreamWizard's own social channel stats, every 6 h. Null (off) unless a
 // platform's credentials are set (YOUTUBE_* for now).
 if (socialStatsSync) {
