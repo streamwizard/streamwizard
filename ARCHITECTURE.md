@@ -72,7 +72,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | `apps/alert-worker` | Evaluates alert rules and sends notifications. | Bun, `@repo/alerting` |
 | `apps/docs` | User and operator docs. | Mintlify |
 
-The auto scene switcher is the Rust service `switcher` in the streamwizard-live repo; it uses the service identity `obs-auto-switcher`.
+The auto scene switcher is the Rust service `switcher` in the streamwizard-live repo; it uses the service identity `obs-auto-switcher`. The Doppler config `dev_obs_auto_switcher` stays: the local full stack takes the switcher's signing key from it.
 
 Each app has a `README.md` with app-specific detail. `bun run dev:main` starts web-streamwizard, ws-server, web-admin, streamwizard-bot and web-overlay. App `dev` scripts run under Doppler (`doppler run --config dev_<app>`).
 
