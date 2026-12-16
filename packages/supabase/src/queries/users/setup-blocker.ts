@@ -39,7 +39,11 @@ async function writeRow(client: Client, userId: string, changes: Changes): Promi
   if (error) throw error;
   if (data.length > 0) return;
   const { error: insertError } = await client.from("setup_blocker_responses").insert({ user_id: userId, ...changes });
-  if (insertError) throw insertError;
+  if (!insertError) return;
+  // Another write (an answer and a "not now" at once) made the row first.
+  if (insertError.code !== "23505") throw insertError;
+  const { error: retryError } = await client.from("setup_blocker_responses").update(changes).eq("user_id", userId);
+  if (retryError) throw retryError;
 }
 
 export async function saveSetupBlockerAnswer(

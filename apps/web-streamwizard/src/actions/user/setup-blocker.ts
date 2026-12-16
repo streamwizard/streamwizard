@@ -14,10 +14,10 @@ import { setupBlockerAnswerSchema } from "@/schemas/setup-blocker";
  */
 
 export async function answerSetupBlocker(input: unknown): Promise<boolean> {
-  const parsed = setupBlockerAnswerSchema.safeParse(input);
-  if (!parsed.success) return false;
   const ctx = await tryAuthContext();
   if (!ctx) return false;
+  const parsed = setupBlockerAnswerSchema.safeParse(input);
+  if (!parsed.success) return false;
 
   try {
     await saveSetupBlockerAnswer(ctx.supabase, ctx.user.id, parsed.data.answer, parsed.data.details);

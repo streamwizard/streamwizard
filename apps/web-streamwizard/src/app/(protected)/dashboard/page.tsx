@@ -62,11 +62,11 @@ export default async function DashboardPage() {
 
   if (!stream?.stream_id) {
     const progress = await loadSetupProgress(supabase, data.user.id);
-    const askBlocker = await shouldShowSetupBlocker(supabase, data.user, progress.overlayInObs);
+    const blocker = await setupBlockerState(supabase, data.user, progress);
     return (
       <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center gap-4">
         <SetupChecklist progress={{ ...progress, hasStreamed: false }} />
-        {askBlocker && <SetupBlockerCard />}
+        {blocker.mayAsk && <SetupBlockerCard ask={blocker.ask} />}
       </div>
     );
   }
@@ -80,13 +80,13 @@ export default async function DashboardPage() {
     getBroadcasterProfile(supabase),
     getStreamVideoId(supabase, stream.stream_id),
     isNewAccount(data.user.created_at)
-      ? hasAnyOverlayLoadedInObs(supabase).then((obs) =>
-          obs.loaded ? null : loadSetupProgress(supabase, data.user.id, obs),
-        )
+      ? hasAnyOverlayLoadedInObs(supabase).then(async (obs) => {
+          if (obs.loaded) return null;
+          const progress = await loadSetupProgress(supabase, data.user.id, obs);
+          return { progress, blocker: await setupBlockerState(supabase, data.user, progress) };
+        })
       : null,
   ]);
-
-  const askBlocker = setup ? await shouldShowSetupBlocker(supabase, data.user, setup.overlayInObs) : false;
 
   const broadcasterProfile: BroadcasterProfile | null = profile
     ? {
@@ -102,8 +102,8 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {setup && <SetupChecklist progress={{ ...setup, hasStreamed: true }} compact />}
-      {askBlocker && <SetupBlockerCard />}
+      {setup && <SetupChecklist progress={{ ...setup.progress, hasStreamed: true }} compact />}
+      {setup?.blocker.mayAsk && <SetupBlockerCard ask={setup.blocker.ask} />}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Stream Analytics</h1>
@@ -219,25 +219,37 @@ async function loadSetupProgress(
     clipsSynced: !!clipSync?.last_sync || (clipSync?.clip_count ?? 0) > 0,
     overlayCount: overlays.count,
     overlayInObs: obs.loaded,
+    // A failed read says "not loaded", which is not the same as knowing it.
+    obsReadFailed: !!obs.error,
     discordLinked: discordStatus !== "not_linked",
     discordJoined: discordStatus === "verified",
   };
 }
 
 /**
- * Whether to ask "what's kept you from getting an overlay on stream?". The
- * account rules are checked first, so only accounts that could get the card
- * pay for the read of their earlier answer. A failed read skips the card.
+ * The "what's kept you from getting an overlay on stream?" card. `mayAsk`:
+ * the account could get it, so the card stays mounted (a refresh after
+ * answering keeps its help on screen). `ask`: show the question now. The
+ * account rules come first, so only accounts that could get the card pay for
+ * the read of their earlier answer. A failed read skips the card.
  */
-async function shouldShowSetupBlocker(supabase: ServerClient, user: User, overlayInObs: boolean): Promise<boolean> {
-  const account = { accountCreatedAt: user.created_at, overlayInObs, internal: isInternalEmail(user.email) };
-  if (!mayAskSetupBlocker(account)) return false;
+async function setupBlockerState(
+  supabase: ServerClient,
+  user: User,
+  progress: { overlayInObs: boolean; obsReadFailed: boolean },
+): Promise<{ mayAsk: boolean; ask: boolean }> {
+  const account = {
+    accountCreatedAt: user.created_at,
+    overlayInObs: progress.overlayInObs || progress.obsReadFailed,
+    internal: isInternalEmail(user.email),
+  };
+  if (!mayAskSetupBlocker(account)) return { mayAsk: false, ask: false };
   try {
     const response = await getSetupBlockerResponse(supabase, user.id);
-    return shouldAskSetupBlocker({ ...account, response });
+    return { mayAsk: true, ask: shouldAskSetupBlocker({ ...account, response }) };
   } catch (error) {
     reportError(error, "dashboard.setup-blocker", { userId: user.id });
-    return false;
+    return { mayAsk: false, ask: false };
   }
 }
 

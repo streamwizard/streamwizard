@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowUpRight, X } from "lucide-react";
 import type { SetupBlockerAnswer } from "@repo/posthog";
@@ -54,17 +54,26 @@ const HELP: Record<SetupBlockerAnswer, Help> = {
 
 type Stage = { step: "ask" } | { step: "details"; answer: SetupBlockerAnswer } | { step: "done"; answer: SetupBlockerAnswer };
 
-export function SetupBlockerCard() {
+type SetupBlockerCardProps = {
+  /** Show the question. False once answered or snoozed; the card stays mounted so its help survives a refresh. */
+  ask: boolean;
+};
+
+export function SetupBlockerCard({ ask }: SetupBlockerCardProps) {
   const [stage, setStage] = useState<Stage>({ step: "ask" });
   const [details, setDetails] = useState("");
   const [hidden, setHidden] = useState(false);
   const [busy, startTransition] = useTransition();
+  const reported = useRef(false);
 
   useEffect(() => {
+    if (!ask || reported.current) return;
+    reported.current = true;
     trackAction("setup_blocker_shown", {});
-  }, []);
+  }, [ask]);
 
-  if (hidden) return null;
+  // Before an answer, the server decides; after one, the help stays until closed.
+  if (hidden || (stage.step !== "done" && !ask)) return null;
 
   function send(answer: SetupBlockerAnswer, text?: string) {
     startTransition(async () => {
@@ -86,13 +95,14 @@ export function SetupBlockerCard() {
 
   return (
     <section
-      aria-labelledby="setup-blocker-title"
+      aria-label="A quick question"
       className="relative flex w-full max-w-2xl flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4"
     >
       {stage.step !== "done" && (
         <button
           type="button"
           onClick={notNow}
+          disabled={busy}
           className="absolute right-3 top-3 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
           aria-label="Not now"
         >
@@ -103,7 +113,7 @@ export function SetupBlockerCard() {
       {stage.step === "ask" && (
         <>
           <div className="flex flex-col gap-1 pr-8">
-            <p data-record="true" id="setup-blocker-title" className="text-sm font-medium">
+            <p data-record="true" className="text-sm font-medium">
               Quick one: what&apos;s kept you from getting an overlay on stream?
             </p>
             <p data-record="true" className="text-xs text-muted-foreground">
