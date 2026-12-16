@@ -5,7 +5,8 @@ import type { UserDeletedReason } from "@repo/types/platform-events";
 // outside systems are best-effort: a failure is reported and the deletion
 // goes on. The data and the sign-in account are not: a failure there throws.
 
-export type DeleteAccountReason = Extract<UserDeletedReason, "twitch_revoked" | "inactive">;
+// admin: a permanent ban came due (banned-account-purge.ts).
+export type DeleteAccountReason = Extract<UserDeletedReason, "twitch_revoked" | "inactive" | "admin">;
 
 export interface DeleteAccountOptions {
   reason: DeleteAccountReason;
