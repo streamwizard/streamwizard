@@ -66,9 +66,8 @@ async function pushToSwitcher(row: AutoSwitcherConfigRow): Promise<void> {
 
 type Limited = { userId: string } | Response;
 
-/** The signed-in user's id, or the answer for no user or a spent limit. */
+/** The signed-in user's id, or the answer for no user or a spent limit. Before the body is read. */
 function begin(c: Context, limiter: AttemptLimiter, limit: number): Limited {
-  c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
   const wait = limiter.take([{ key: `user:${user.id}`, limit }]);
@@ -87,21 +86,28 @@ async function rowForWrite(c: Context, userId: string, allowOff = false): Promis
   return row;
 }
 
-async function changePreset(c: Context, change: PresetChange): Promise<Response> {
-  const start = begin(c, writes, WRITES_PER_USER);
-  if (start instanceof Response) return start;
-  const row = await rowForWrite(c, start.userId);
-  if (row instanceof Response) return row;
-  const next = applyPresetChange(row, change);
-  if (!next) return c.json({ error: "no_own_values" }, 409);
-  const { data, error } = await updateAutoSwitcherPreset(supabase, start.userId, next);
-  if (error) {
-    reportError(error, "auto-switcher.user: preset", { userId: start.userId });
-    return c.json({ error: "failed" }, 500);
+/**
+ * The new values come from the row as read, so the write only lands on that
+ * row (its updated_at): a save from the website in between is not undone. On
+ * a change in between: read again and try once more, then 409 "changed".
+ */
+async function changePreset(c: Context, userId: string, change: PresetChange): Promise<Response> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const row = await rowForWrite(c, userId);
+    if (row instanceof Response) return row;
+    const next = applyPresetChange(row, change);
+    if (!next) return c.json({ error: "no_own_values" }, 409);
+    const { data, error } = await updateAutoSwitcherPreset(supabase, userId, next, row.updated_at);
+    if (error) {
+      reportError(error, "auto-switcher.user: preset", { userId });
+      return c.json({ error: "failed" }, 500);
+    }
+    if (data) {
+      await pushToSwitcher(data);
+      return c.json(userSwitcherView(data, Date.now()));
+    }
   }
-  if (!data) return c.json({ error: "no_setup" }, 404);
-  await pushToSwitcher(data);
-  return c.json(userSwitcherView(data, Date.now()));
+  return c.json({ error: "changed", message: "The settings changed meanwhile. Try again." }, 409);
 }
 
 async function setHold(c: Context, hold: { scene_uuid: string | null; scene_name: string | null; expires_at: string | null }, userId: string) {
@@ -125,6 +131,12 @@ async function jsonBody(c: Context): Promise<unknown> {
 
 export const userAutoSwitcherRoutes = new Hono();
 
+// Never cached, errors and the sign-in check's answers included.
+userAutoSwitcherRoutes.use("*", async (c, next) => {
+  c.header("Cache-Control", "no-store");
+  await next();
+});
+
 // What the app draws: setup, place, frozen time, the places, the saved scenes and a hold.
 // No row yet is a normal answer (setup "none"), not a 404: a 404 means a server without this route.
 userAutoSwitcherRoutes.get("/", supabaseAuth(), async (c) => {
@@ -140,24 +152,28 @@ userAutoSwitcherRoutes.get("/", supabaseAuth(), async (c) => {
 
 // A tap on a place card: { place: "fixed" | "city" | "move" | "remote" | "own" }.
 userAutoSwitcherRoutes.put("/place", supabaseAuth(), async (c) => {
+  const start = begin(c, writes, WRITES_PER_USER);
+  if (start instanceof Response) return start;
   const body = placeBodySchema.safeParse(await jsonBody(c));
   if (!body.success) return c.json({ error: "invalid_body" }, 400);
-  return changePreset(c, { place: body.data.place });
+  return changePreset(c, start.userId, { place: body.data.place });
 });
 
 // The frozen-time stepper: { frozen_s: 1..60 }.
 userAutoSwitcherRoutes.put("/frozen-time", supabaseAuth(), async (c) => {
+  const start = begin(c, writes, WRITES_PER_USER);
+  if (start instanceof Response) return start;
   const body = frozenBodySchema.safeParse(await jsonBody(c));
   if (!body.success) return c.json({ error: "invalid_body" }, 400);
-  return changePreset(c, { frozen_s: body.data.frozen_s });
+  return changePreset(c, start.userId, { frozen_s: body.data.frozen_s });
 });
 
 // A scene tap in the app while the switcher is on holds that scene, like the deck.
 userAutoSwitcherRoutes.put("/hold", supabaseAuth(), async (c) => {
-  const body = holdBodySchema.safeParse(await jsonBody(c));
-  if (!body.success) return c.json({ error: "invalid_body" }, 400);
   const start = begin(c, writes, WRITES_PER_USER);
   if (start instanceof Response) return start;
+  const body = holdBodySchema.safeParse(await jsonBody(c));
+  if (!body.success) return c.json({ error: "invalid_body" }, 400);
   const row = await rowForWrite(c, start.userId);
   if (row instanceof Response) return row;
   const minutes = body.data.duration_minutes ?? null;

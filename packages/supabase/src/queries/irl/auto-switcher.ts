@@ -38,7 +38,9 @@ export const upsertAutoSwitcherConfig = withMetrics(
 
 /**
  * Writes only the place and the custom values of the user's existing row (the
- * phone deck edits nothing else). `data` is null when the user has no row.
+ * phone deck edits nothing else). `data` is null when the user has no row, or,
+ * with `ifUpdatedAt`, when the row changed since it was read (the phone app's
+ * routes compute the new values from the row they read).
  */
 export const updateAutoSwitcherPreset = withMetrics(
   TABLE,
@@ -47,7 +49,11 @@ export const updateAutoSwitcherPreset = withMetrics(
     client: DBClient,
     userId: string,
     values: { preset: string; custom_settings: AutoSwitcherConfigInsert["custom_settings"] },
-  ) => client.from(TABLE).update(values).eq("user_id", userId).select().maybeSingle(),
+    ifUpdatedAt?: string,
+  ) => {
+    const query = client.from(TABLE).update(values).eq("user_id", userId);
+    return (ifUpdatedAt ? query.eq("updated_at", ifUpdatedAt) : query).select().maybeSingle();
+  },
 );
 
 export const updateSceneOverride = withMetrics(

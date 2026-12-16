@@ -13,17 +13,24 @@ let pushes: { userId: string; type: string }[];
 let pushFails: boolean;
 let updateError: { message: string } | null;
 let signedIn: { id: string } | null;
+/** Writes that find the row changed since it was read (another save in between). */
+let staleWrites: number;
 
 mock.module("@/env", () => ({ env: {} }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
 const realQueries = await import("@repo/supabase/queries/irl/auto-switcher");
-function update(_c: unknown, userId: string, values: Partial<AutoSwitcherConfigRow>) {
+let clock = 0;
+function update(_c: unknown, userId: string, values: Partial<AutoSwitcherConfigRow>, ifUpdatedAt?: string) {
   updates.push({ userId, values });
   const current = rows.get(userId);
   if (updateError) return Promise.resolve({ data: null, error: updateError });
-  if (!current) return Promise.resolve({ data: null, error: null });
-  const next = { ...current, ...values };
+  if (current && ifUpdatedAt && staleWrites > 0) {
+    staleWrites--;
+    current.updated_at = `t${++clock}`;
+  }
+  if (!current || (ifUpdatedAt && ifUpdatedAt !== current.updated_at)) return Promise.resolve({ data: null, error: null });
+  const next = { ...current, ...values, updated_at: `t${++clock}` };
   rows.set(userId, next);
   return Promise.resolve({ data: next, error: null });
 }
@@ -79,9 +86,11 @@ beforeEach(() => {
         override_scene_uuid: null,
         override_scene_name: null,
         override_expires_at: null,
+        updated_at: "t0",
       },
     ],
   ]);
+  staleWrites = 0;
   updates = [];
   pushes = [];
   pushFails = false;
@@ -112,9 +121,11 @@ describe("GET /api/auto-switcher", () => {
     expect((await res.json()).setup).toBe("none");
   });
 
-  it("401 without a user", async () => {
+  it("401 without a user, not cached either", async () => {
     signedIn = null;
-    expect((await call("GET", "")).status).toBe(401);
+    const res = await call("GET", "");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("rate limits reads per user", async () => {
@@ -168,6 +179,19 @@ describe("PUT /place and /frozen-time", () => {
     expect(updates).toHaveLength(0);
   });
 
+  it("writes only over the row it read: once more after a change in between, then 409", async () => {
+    staleWrites = 1;
+    const res = await call("PUT", "/frozen-time", { frozen_s: 9 });
+    expect(res.status).toBe(200);
+    expect(updates).toHaveLength(2);
+    staleWrites = 2;
+    const conflict = await call("PUT", "/place", { place: "remote" });
+    expect(conflict.status).toBe(409);
+    expect((await conflict.json()).error).toBe("changed");
+    expect(rows.get(USER)!.preset).toBe("custom");
+    expect(pushes).toHaveLength(1);
+  });
+
   it("a failed write is a 500", async () => {
     updateError = { message: "db down" };
     const res = await call("PUT", "/place", { place: "city" });
@@ -204,8 +228,11 @@ describe("hold", () => {
     expect((await call("PUT", "/hold", { scene_name: null })).status).toBe(400);
   });
 
-  it("rate limits writes per user", async () => {
+  it("rate limits writes per user, before the body is read", async () => {
     for (let i = 0; i < 30; i++) expect((await call("DELETE", "/hold")).status).toBe(200);
     expect((await call("PUT", "/hold", { scene_uuid: "s-cam", scene_name: null })).status).toBe(429);
+    const bad = await call("PUT", "/place", { nonsense: true });
+    expect(bad.status).toBe(429);
+    expect(bad.headers.get("Cache-Control")).toBe("no-store");
   });
 });
