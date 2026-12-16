@@ -62,8 +62,9 @@
     "@repo/schemas": "workspace:*",
     "@repo/sentry": "workspace:*",
     "@repo/types": "workspace:*",
+    "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.105.1",
-    "@supabase/ssr": "^0.12.0"
+    "zod": "^4.4.3"
   },
   "peerDependencies": {
     "next": ">=15.0.0"

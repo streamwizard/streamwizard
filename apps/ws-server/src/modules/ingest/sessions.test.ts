@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 process.env.NODE_ENV = "development";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:54321";
 process.env.SUPABASE_SECRET_KEY ??= "test-secret";
-process.env.TOKEN_ENCRYPTION_KEY ??= "test-key";
 
 // The default registry's DB lookup is never used here; each test builds its own.
 mock.module("@repo/supabase", () => ({ supabase: {} }));

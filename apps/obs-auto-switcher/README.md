@@ -62,7 +62,7 @@ scale, shard users across replicas — don't duplicate them.
 | `SUPABASE_URL` / `SUPABASE_SECRET_KEY` | config reads, obs_instances/obs_nodes lookups, stream_events inserts |
 | `WS_SERVER_URL` | ws-server base URL (ws(s)://) |
 | `WS_SERVICE_SIGNING_JWK` | this service's Ed25519 key; signs a 60-second token per ws-server connection (`role=consumer` stats feed, `role=bot` status pushes). See `packages/service-token` |
-| `TOKEN_ENCRYPTION_KEY` | decrypts each node's per-node `obs_command` key (from `obs_node_api_keys`) before calling the node's `/obs` route |
+| `TOKEN_ENCRYPTION_KEY` (+ optional `TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_KEY_ID` during a key rotation) | decrypts each node's per-node `obs_command` key (from `obs_node_api_keys`) before calling the node's `/obs` route |
 | `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` | chat notices via `@repo/twitch-api` |
 | `PORT` (default 8010) | `/health` liveness endpoint |
 | `SENTRY_DSN` / `SENTRY_RELEASE` | optional |
