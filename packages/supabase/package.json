@@ -50,6 +50,10 @@
     "./request-client": {
       "types": "./src/request-client.ts",
       "default": "./src/request-client.ts"
+    },
+    "./overlay-slug": {
+      "types": "./src/overlay-slug.ts",
+      "default": "./src/overlay-slug.ts"
     }
   },
   "scripts": {

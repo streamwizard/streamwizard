@@ -3,8 +3,9 @@
  * the secret: whoever has it can load the overlay. The readable name prefix
  * adds nothing to that; the random suffix carries all of it.
  *
- * Shared by the overlay server actions and the dashboard UI (the "Upgrade URL"
- * prompt), so it must stay free of server-only imports.
+ * Shared by the overlay server actions, the dashboard UI (the "Upgrade URL"
+ * prompt and banner) and both places that serve an overlay by slug, so it must
+ * stay free of server-only imports.
  */
 
 const SUFFIX_LENGTH = 16;
@@ -44,9 +45,20 @@ const STRONG_SLUG = new RegExp(`-[a-z0-9]{${SUFFIX_LENGTH}}$`);
 
 /**
  * True for slugs made before the suffix was lengthened (6 characters from
- * Math.random). Those URLs still work, but the dashboard asks the streamer to
- * replace them.
+ * Math.random). Those URLs work until LEGACY_SLUG_CUTOFF; until then the
+ * dashboard asks the streamer to replace them.
  */
 export function isLegacySlug(slug: string): boolean {
   return !STRONG_SLUG.test(slug);
+}
+
+/**
+ * Legacy overlay URLs stop loading at this moment, 90 days after the release
+ * that announced it on the dashboard.
+ */
+export const LEGACY_SLUG_CUTOFF = new Date("2027-03-17T00:00:00Z");
+
+/** True when a slug is legacy and the cutoff has passed, so the overlay must not load. */
+export function isRetiredSlug(slug: string, now: Date = new Date()): boolean {
+  return now >= LEGACY_SLUG_CUTOFF && isLegacySlug(slug);
 }
