@@ -22,7 +22,8 @@ mock.module("posthog-node", () => ({
 }));
 
 process.env.POSTHOG_KEY = "phc_test";
-const { configureTracking, flushTracking, resetOptOutCache, syncMarketingConsent, trackServer } = await import("./server");
+const { configureTracking, flushTracking, parseSessionId, resetOptOutCache, syncMarketingConsent, trackServer } =
+  await import("./server");
 
 // The ids the test opt-out table holds, and how many times it was asked.
 let optedOut = new Set<string>();
@@ -278,5 +279,32 @@ describe("syncMarketingConsent", () => {
     syncMarketingConsent("user-1", { optedIn: false, answeredAt, source: "settings" });
     await flushTracking();
     expect(captured).toEqual([]);
+  });
+});
+
+describe("replay session id", () => {
+  const SESSION = "019b2a4c-7f3e-7a10-9c4d-2e5f6a7b8c9d";
+
+  it("puts a valid session id on the event as $session_id", async () => {
+    trackServer("user-1", "clip_played", {}, { sessionId: SESSION });
+    await flushTracking();
+    expect(captured[0]?.properties.$session_id).toBe(SESSION);
+  });
+
+  it("leaves it off when none or a malformed one is given", async () => {
+    trackServer("user-1", "clip_played", {});
+    trackServer("user-1", "clip_played", {}, { sessionId: "not-a-session" });
+    await flushTracking();
+    expect(captured).toHaveLength(2);
+    for (const event of captured) expect("$session_id" in event.properties).toBe(false);
+  });
+
+  it("parses only UUID-shaped strings", () => {
+    expect(parseSessionId(SESSION)).toBe(SESSION);
+    expect(parseSessionId(SESSION.toUpperCase())).toBe(SESSION.toUpperCase());
+    expect(parseSessionId("abc")).toBeUndefined();
+    expect(parseSessionId(`${SESSION}x`)).toBeUndefined();
+    expect(parseSessionId(42)).toBeUndefined();
+    expect(parseSessionId(undefined)).toBeUndefined();
   });
 });

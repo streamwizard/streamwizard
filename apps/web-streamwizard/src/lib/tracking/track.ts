@@ -53,6 +53,9 @@ interface TrackActionOptions {
   profile?: "update" | "forget";
   // With "update": the setup step this action completes (setup emails).
   reached?: SetupStep;
+  // The browser's replay session (parsed by the caller), so the event shows
+  // up on that recording and in replay filters.
+  sessionId?: string;
 }
 
 // The person update for a milestone. The email and name come from the
@@ -85,6 +88,7 @@ export async function track<E extends AppEvent>(
       internal: isInternalEmail(account.email),
       relayed: options?.relayed,
       person: personUpdate(options, account),
+      sessionId: options?.sessionId,
     });
   } catch (error) {
     reportError(error, "posthog: track");

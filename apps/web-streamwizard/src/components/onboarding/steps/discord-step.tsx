@@ -31,10 +31,10 @@ export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLin
     <div className="flex flex-col gap-5">
       {!joined && <RefreshOnFocus />}
       <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">
+        <h2 data-record="true" className="text-xl font-semibold">
           {joined ? "You're in." : "Get your stream posted in the Discord."}
         </h2>
-        <p className="text-sm text-muted-foreground">
+        <p data-record="true" className="text-sm text-muted-foreground">
           {joined
             ? "Your Verified Member role is live in the StreamWizard Discord."
             : "Go live and your title, game and link land in the StreamWizard server, with the Live role while you stream."}
@@ -54,7 +54,7 @@ export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLin
             variant={inviteOpened ? "outline" : "default"}
             className={inviteOpened ? "" : DISCORD_BUTTON}
           >
-            <a href={discordInviteLink} target="_blank" rel="noopener noreferrer" onClick={onInviteOpened}>
+            <a data-record="true" href={discordInviteLink} target="_blank" rel="noopener noreferrer" onClick={onInviteOpened}>
               <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
               {inviteOpened ? "Open again" : "Join"}
             </a>
@@ -66,7 +66,7 @@ export function DiscordStep({ linked, joined, inviteOpened, linking, busy, onLin
           title={linked ? "Discord linked" : "Link your Discord"}
           description="Turns on your go-live posts and the Verified Member role. We get your Discord name, picture and email."
         >
-          <Button size="sm" onClick={onLink} disabled={busy} className={DISCORD_BUTTON}>
+          <Button data-record="true" size="sm" onClick={onLink} disabled={busy} className={DISCORD_BUTTON}>
             <FaDiscord className="mr-1.5 h-3.5 w-3.5" />
             {linking ? "Connecting..." : "Link"}
           </Button>
@@ -124,8 +124,8 @@ function Row({
         {done ? <Check className="h-3.5 w-3.5" /> : number}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{title}</p>
-        {!done && <p className="text-xs text-muted-foreground">{description}</p>}
+        <p data-record="true" className="text-sm font-medium">{title}</p>
+        {!done && <p data-record="true" className="text-xs text-muted-foreground">{description}</p>}
       </div>
       {!done && <div className="shrink-0">{children}</div>}
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { getReplaySessionId } from "@repo/posthog";
 import { trackAction } from "@/lib/tracking/track-action";
 import { useState, useEffect, useCallback, useMemo, useRef, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -209,7 +210,7 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
   const handleFinish = useCallback(async () => {
     setSaving(true);
     setFinishError(null);
-    const ok = await completeOnboarding(values).catch(() => false);
+    const ok = await completeOnboarding(values, getReplaySessionId()).catch(() => false);
     setSaving(false);
     if (!ok) return setFinishError("Couldn't save that. Try again?");
     clearOnboardingResume(user.id);
@@ -311,7 +312,7 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
               />
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p data-record="true" className="text-xs text-muted-foreground">
             {step === 0 ? "Twitch connected. " : ""}
             {done.size + 1} of {STEP_IDS.length + 1} done.
           </p>

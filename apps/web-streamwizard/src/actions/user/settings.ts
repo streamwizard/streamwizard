@@ -5,6 +5,7 @@ import { z } from "zod";
 import { reportError } from "@repo/sentry";
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
+import { parseSessionId } from "@repo/posthog/server";
 
 type UserPreferences = z.infer<typeof userPreferencesSchema>;
 
@@ -43,7 +44,9 @@ export async function saveOnboardingProgress(preferences: Partial<UserPreference
   }
 }
 
-export async function completeOnboarding(preferences: UserPreferences) {
+// `sessionId` is the browser's replay session (only sent after cookie
+// consent), so the event lands on the recording of the wizard.
+export async function completeOnboarding(preferences: UserPreferences, sessionId?: unknown) {
   const ctx = await tryAuthContext();
   if (!ctx) return false;
   const parsed = userPreferencesSchema.safeParse(preferences);
@@ -59,6 +62,7 @@ export async function completeOnboarding(preferences: UserPreferences) {
         show_stream_stats: parsed.data.show_stream_stats,
       },
       ctx.user,
+      { sessionId: parseSessionId(sessionId) },
     );
     return true;
   } catch (error) {

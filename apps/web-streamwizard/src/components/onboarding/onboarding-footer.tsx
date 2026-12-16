@@ -31,7 +31,7 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
       )}
       <DialogFooter className="flex justify-between sm:justify-between">
         {canGoBack ? (
-          <Button variant="ghost" onClick={onBack} disabled={busy}>
+          <Button data-record="true" variant="ghost" onClick={onBack} disabled={busy}>
             Back
           </Button>
         ) : (
@@ -44,10 +44,10 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
 
           {stepId === "pick-overlay" && (
             <>
-              <Button variant="ghost" onClick={pick.onSkip} disabled={busy}>
+              <Button data-record="true" variant="ghost" onClick={pick.onSkip} disabled={busy}>
                 Skip for now
               </Button>
-              <Button onClick={pick.onPick} disabled={busy || !pick.canPick} autoFocus>
+              <Button data-record="true" onClick={pick.onPick} disabled={busy || !pick.canPick} autoFocus>
                 {pick.creating ? <Busy label="Building it..." /> : "Use this one"}
               </Button>
             </>
@@ -55,22 +55,22 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
 
           {stepId === "add-to-obs" &&
             (obs.loaded ? (
-              <Button key="next" onClick={obs.onNext} autoFocus>
+              <Button data-record="true" key="next" onClick={obs.onNext} autoFocus>
                 Next
               </Button>
             ) : (
-              <Button key="skip" variant="ghost" onClick={obs.onNext} disabled={busy}>
+              <Button data-record="true" key="skip" variant="ghost" onClick={obs.onNext} disabled={busy}>
                 Skip for now
               </Button>
             ))}
 
           {stepId === "discord" &&
             (discord.done ? (
-              <Button key="done" onClick={finish.onFinish} disabled={busy} autoFocus>
+              <Button data-record="true" key="done" onClick={finish.onFinish} disabled={busy} autoFocus>
                 {finish.saving ? <Busy label="Saving..." /> : "Take me to my dashboard"}
               </Button>
             ) : (
-              <Button key="skip" variant="ghost" onClick={finish.onFinish} disabled={busy}>
+              <Button data-record="true" key="skip" variant="ghost" onClick={finish.onFinish} disabled={busy}>
                 {finish.saving ? <Busy label="Saving..." /> : "Skip for now"}
               </Button>
             ))}
@@ -86,7 +86,7 @@ export function OnboardingFooter({ stepId, busy, canGoBack, onBack, sync, pick, 
 function SyncButtons({ busy, state, onSync, onNext, onSkip }: OnboardingFooterProps["sync"] & { busy: boolean }) {
   if (state === "done" || state === "skipped") {
     return (
-      <Button onClick={onNext} autoFocus>
+      <Button data-record="true" onClick={onNext} autoFocus>
         Next
       </Button>
     );
@@ -94,10 +94,10 @@ function SyncButtons({ busy, state, onSync, onNext, onSkip }: OnboardingFooterPr
   if (state === "error" || state === "idle") {
     return (
       <>
-        <Button variant="ghost" onClick={onSkip} disabled={busy}>
+        <Button data-record="true" variant="ghost" onClick={onSkip} disabled={busy}>
           Skip for now
         </Button>
-        <Button onClick={onSync} disabled={busy} autoFocus>
+        <Button data-record="true" onClick={onSync} disabled={busy} autoFocus>
           <RefreshCcw className="mr-2 h-4 w-4" />
           {state === "error" ? "Try again" : "Grab my clips"}
         </Button>
@@ -105,7 +105,7 @@ function SyncButtons({ busy, state, onSync, onNext, onSkip }: OnboardingFooterPr
     );
   }
   return (
-    <Button disabled>
+    <Button data-record="true" disabled>
       <Busy label="Pulling in your clips..." />
     </Button>
   );

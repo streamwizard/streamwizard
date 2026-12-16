@@ -59,6 +59,15 @@ export interface SignupSourceProps {
   utm_term?: string;
 }
 
+export type SetupBlockerAnswer =
+  | "no_time"
+  | "stuck_in_obs"
+  | "not_obs"
+  | "no_overlay_liked"
+  | "not_streaming"
+  | "just_looking"
+  | "other";
+
 export interface EventMap {
   // Anonymous and cookieless. `gpc`: the browser's Global Privacy Control
   // answered before the banner could ask.
@@ -70,6 +79,12 @@ export interface EventMap {
   onboarding_started: NoProps;
   // The toggles as they stood when the wizard finished.
   onboarding_completed: Pick<Preferences, "memes_enabled" | "sync_clips_on_end" | "show_stream_stats">;
+  // The "what's kept you from getting an overlay on stream?" card on the
+  // setup checklist. `shown` is relayed by the browser; the answer itself
+  // stays a choice from the list, and any typed details stay in our database.
+  setup_blocker_shown: NoProps;
+  setup_blocker_dismissed: { dismiss_count: number };
+  setup_blocker_answered: { answer: SetupBlockerAnswer; has_details: boolean };
 
   // Overlay list.
   overlay_created: { overlay_id: string; template: string; render_mode: string };
@@ -206,6 +221,18 @@ export interface EventMap {
   // Demos add their own detail (which tab, which scene), hence the open tail.
   demo_interacted: { demo: string; action: string; first_touch: boolean; [detail: string]: unknown };
   faq_opened: { question: string };
+  // A visitor landing on the 404 page. `path` is the dead URL (path only, no
+  // query string). `source` says where the link was: on one of our own sites,
+  // somewhere else, or nowhere (typed, bookmarked, an app). `referrer_path`
+  // only for our own sites: other sites get their host and nothing more.
+  // `navigation`: a full page load, or a click inside the app.
+  page_not_found: {
+    path: string;
+    source: "internal" | "external" | "direct";
+    referrer_host: string | null;
+    referrer_path: string | null;
+    navigation: "load" | "client";
+  };
 
   // Blog posts and guides (the public detail pages).
   content_viewed: ContentProps;

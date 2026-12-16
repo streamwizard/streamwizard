@@ -1,6 +1,7 @@
 import { Button } from "@repo/ui/components/ui/button";
 import { TrackedLink } from "@/components/shared/tracked-link";
 import { docsLink } from "@/lib/constant";
+import { NotFoundTracker } from "./not-found-tracker";
 
 /**
  * The body of every 404. app/not-found.tsx wraps it in the header and footer
@@ -9,6 +10,7 @@ import { docsLink } from "@/lib/constant";
 export function NotFoundContent() {
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-4 py-16">
+      <NotFoundTracker />
       <div className="w-full max-w-lg space-y-8 text-center">
         <div className="space-y-3">
           <p className="text-sm font-medium text-muted-foreground">404</p>

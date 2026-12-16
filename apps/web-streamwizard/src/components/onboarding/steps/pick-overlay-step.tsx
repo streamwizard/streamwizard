@@ -42,8 +42,8 @@ export function PickOverlayStep({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <h2 className="text-xl font-semibold">Now, something for your stream.</h2>
-        <p className="text-sm text-muted-foreground">
+        <h2 data-record="true" className="text-xl font-semibold">Now, something for your stream.</h2>
+        <p data-record="true" className="text-sm text-muted-foreground">
           Pick an overlay. It goes into OBS in the next step, and you can change every bit of it later.
         </p>
       </div>
@@ -61,7 +61,7 @@ export function PickOverlayStep({
         <div className="flex items-center gap-3 text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span className="flex-1">{loadError}</span>
-          <Button size="sm" variant="outline" onClick={onRetry}>
+          <Button data-record="true" size="sm" variant="outline" onClick={onRetry}>
             Try again
           </Button>
         </div>
@@ -73,6 +73,8 @@ export function PickOverlayStep({
             <Choice
               id={EXISTING_OVERLAY_CHOICE}
               name={`Use ${existingName}`}
+              // The streamer's own overlay title: stays masked in replays.
+              nameIsOurs={false}
               description="The overlay you already made. Straight to OBS with it."
               preview="existing"
               selected={selected}
@@ -87,6 +89,7 @@ export function PickOverlayStep({
                 key={template.slug}
                 id={template.slug}
                 name={template.name}
+                nameIsOurs
                 description={
                   locked
                     ? "Plays your own clips on a loop, once there are clips to play."
@@ -166,7 +169,10 @@ function ClipsSyncNote({ state, error, onSync }: { state: SyncState; error: stri
       }`}
       aria-live="polite"
     >
-      <p className="flex-1">{text}</p>
+      {/* An error carries rest-api's message, so only our own lines are recorded. */}
+      <p data-record={state === "error" ? undefined : "true"} className="flex-1">
+        {text}
+      </p>
       {state !== "syncing" && (
         <Button
           size="sm"
@@ -194,11 +200,14 @@ function Choice({
   badge,
   preview,
   disabled = false,
+  nameIsOurs,
   selected,
   onSelect,
 }: {
   id: string;
   name: string;
+  /** A template name from our catalog, safe to show in replays. */
+  nameIsOurs: boolean;
   description: string;
   badge?: string;
   preview: string;
@@ -232,10 +241,11 @@ function Choice({
       </span>
       <TemplatePreview slug={preview} />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex items-center gap-2 text-sm font-medium">
+        <span data-record={nameIsOurs ? "true" : undefined} className="flex items-center gap-2 text-sm font-medium">
           {name}
           {badge && (
             <span
+              data-record="true"
               className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                 disabled ? "bg-white/10 text-muted-foreground" : "bg-purple-500/15 text-purple-300"
               }`}
@@ -244,7 +254,7 @@ function Choice({
             </span>
           )}
         </span>
-        <span className="text-xs text-muted-foreground">{description}</span>
+        <span data-record="true" className="text-xs text-muted-foreground">{description}</span>
       </span>
     </button>
   );
