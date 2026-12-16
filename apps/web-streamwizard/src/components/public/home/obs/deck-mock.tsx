@@ -339,7 +339,7 @@ export function DeckMock() {
                       ) : (
                         <Repeat className="mr-2 h-4 w-4" />
                       )}
-                      Resume auto switching
+                      Release
                     </Button>
                   )}
                 </CardContent>
