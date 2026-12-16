@@ -81,11 +81,15 @@ function holdLine(scene: string | null, expiresAt: string | null, now: number): 
   };
 }
 
+/** What statusText reads; the website's demo has no full frame. */
+export type StatusTextInput = Pick<AutoSwitcherStatus, "state"> &
+  Partial<Pick<AutoSwitcherStatus, "mode" | "override" | "pause_reason" | "actual_scene" | "progress">>;
+
 /**
  * The line for a status frame. `sceneName` is OBS's current name for the
  * scene on air, when known (a rename in OBS shows at once).
  */
-export function statusText(s: AutoSwitcherStatus, now: number, sceneName?: string | null): StatusText {
+export function statusText(s: StatusTextInput, now: number, sceneName?: string | null): StatusText {
   if (s.mode === "obs_unavailable") {
     return { kind: "obs_unavailable", title: "OBS is not running", detail: "The switcher waits until OBS is back." };
   }
@@ -184,6 +188,25 @@ export function progressText(
     text: p.toward === "recover" ? `Back to live in ${left} s.` : `OBS switches scene in ${left} s.`,
     percent: Math.round((done / p.needed_ms) * 100),
   };
+}
+
+/**
+ * The switcher's last error in plain words. Known texts come from the engine
+ * (switcher-core status.rs and results.rs); anything else gets a general line,
+ * with the raw text kept for the title attribute.
+ */
+export function errorText(raw: string, sceneName: (uuid: string) => string | null): { text: string; raw?: string } {
+  const missing = /^scene missing: (.+)$/.exec(raw);
+  if (missing) {
+    const name = sceneName(missing[1]!);
+    return { text: `${name ? `The scene ${name}` : "A scene"} is gone from OBS. Pick another scene and save.` };
+  }
+  if (raw === "warning source missing") {
+    return { text: "The warning source is gone from your live scene. Pick another one and save." };
+  }
+  if (raw === "obs not running") return { text: "OBS is not running." };
+  if (raw === "obs command failed, retrying") return { text: "OBS did not answer. Retrying." };
+  return { text: "Something is wrong on our side. Retrying.", raw };
 }
 
 const REASONS: Record<string, string> = {

@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import { AUTO_SWITCHER_PRESET_THRESHOLDS } from "@repo/schemas/auto-switcher/constants";
-import { progressText, statusText, statusWithoutFrame } from "./auto-switcher-status-text";
+import { errorText, progressText, statusText, statusWithoutFrame } from "./auto-switcher-status-text";
 
 // An old-style status: none of the new optional fields.
 const old: AutoSwitcherStatus = {
@@ -108,5 +108,21 @@ test("without a frame: socket down, a picked scene, or waiting", () => {
     kind: "hold",
     title: "Holding Lost",
     detail: "The switcher waits until you release it.",
+  });
+});
+
+describe("errorText", () => {
+  const names = (uuid: string) => (uuid === "u1" ? "IRL" : null);
+  it("says the known engine errors in plain words", () => {
+    expect(errorText("scene missing: u1", names).text).toBe("The scene IRL is gone from OBS. Pick another scene and save.");
+    expect(errorText("scene missing: u9", names).text).toBe("A scene is gone from OBS. Pick another scene and save.");
+    expect(errorText("obs not running", names).text).toBe("OBS is not running.");
+    expect(errorText("warning source missing", names).raw).toBeUndefined();
+  });
+  it("keeps anything else general, with the raw text apart", () => {
+    expect(errorText("rest-api unreachable, retrying", names)).toEqual({
+      text: "Something is wrong on our side. Retrying.",
+      raw: "rest-api unreachable, retrying",
+    });
   });
 });

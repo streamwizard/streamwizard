@@ -1,5 +1,5 @@
-// Plain auto switcher data with no zod at runtime: the sensitivity presets,
-// their wording and the default chat notices. Kept apart from ./auto-switcher
+// Plain auto switcher data with no zod at runtime: the places, their
+// numbers and wording, and the default chat notices. Kept apart from ./auto-switcher
 // and ./form so the marketing pages can show the real numbers and strings
 // without shipping zod. Import it as "@repo/schemas/auto-switcher/constants".
 
@@ -67,6 +67,8 @@ export const AUTO_SWITCHER_LEGACY_PRESET_MAP: Record<AutoSwitcherSensitivityPres
 };
 
 // ─── Old switcher (obs-auto-switcher, until phase 7) ────────────────────────
+// Still read by the old service, the config row's sensitivity_preset column,
+// the conversion above and the status's `thresholds` field. Remove with them.
 
 export const AUTO_SWITCHER_SENSITIVITY_PRESETS = ["relaxed", "balanced", "fast"] as const;
 export type AutoSwitcherSensitivityPreset = (typeof AUTO_SWITCHER_SENSITIVITY_PRESETS)[number];
@@ -135,12 +137,6 @@ export const AUTO_SWITCHER_PRESET_THRESHOLDS: Record<AutoSwitcherSensitivityPres
   relaxed: bundle(300, 2000, 2, 6, 15, 8, 10),
   balanced: bundle(500, 1500, 1, 4, 8, 6, 7),
   fast: bundle(600, 1000, 0.5, 2, 5, 4, 5),
-};
-
-export const PRESET_COPY: Record<AutoSwitcherSensitivityPreset, { title: string; blurb: string }> = {
-  relaxed: { title: "Relaxed", blurb: "Waits ~6s of bad signal before switching, ~15s stable before switching back. Rides out tunnels and dead spots." },
-  balanced: { title: "Balanced", blurb: "Switches after ~4s bad, back after ~8s stable. The right pick for most IRL setups." },
-  fast: { title: "Fast", blurb: "Switches after ~2s bad, back after ~5s stable. For when a single frozen frame is one too many." },
 };
 
 /**

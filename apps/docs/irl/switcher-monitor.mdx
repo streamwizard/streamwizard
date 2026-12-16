@@ -9,13 +9,14 @@ import IrlComingSoon from '/snippets/irl-coming-soon.mdx';
 <IrlComingSoon />
 
 While you're out filming you can't see your OBS. So you don't know which scene
-viewers are on, or that your bitrate has been sliding for three seconds and a
-fallback is about to happen.
+viewers are on, or that your picture has been frozen for three seconds and a
+switch is about to happen.
 
 The **Auto switcher monitor** overlay fixes that. You create it in StreamWizard,
 then add its URL to IRL Pro as a web overlay in **Preview** mode: it renders on
 your phone screen and never goes out on stream. It stays out of your way while
-things are fine, and appears the moment a metric starts counting bad polls.
+all is well, and shows up when something builds up toward a switch, or when
+the switcher is paused, holds a scene or has no stats.
 
 ## 1. Create the overlay
 
@@ -45,40 +46,54 @@ things are fine, and appears the moment a metric starts counting bad polls.
 
 ## 2. Check how it looks
 
-Open the editor. The widget shows "Waiting for switcher" until real data
-arrives, which is normal with nothing streaming.
+Open the editor. The template drops the widget top center on a 1920x1080
+canvas. It shows "Waiting for the switcher" until real data arrives, which is
+normal with nothing streaming.
 
-<Frame caption="The template drops the widget top center on a 1920x1080 canvas.">
+<Frame caption="The template drops the widget top center.">
   <img src="/images/irl/monitor-03-editor-canvas.png" alt="Overlay editor with the auto switcher status widget" />
 </Frame>
 
 To see it with data, open **Demo** in the toolbar and run **Auto switcher
-degrade + recover**. The widget fills in with the scene name, one bar per
-metric, and the poll countdown.
+degrade + recover**. The widget fills in with three lines:
 
-<Frame caption="Demo mid-scenario: Connection Lost, and every metric 2 polls into an 8 poll recovery.">
-  <img src="/images/irl/monitor-04-editor-demo-degraded.png" alt="Demo scenario showing degraded state with metric bars" />
+- **The status in words**, the same words as the status block on the
+  dashboard: **Live**, **Bad connection**, **Connection lost**, **Holding**
+  and a scene, **No stats coming in** and so on.
+- **On air** and the scene OBS shows.
+- **The countdown**: "OBS switches scene in 3 s." or "Back to live in 5 s.",
+  with a bar that fills up.
+
+<Frame caption="The demo, 3 seconds before the switch.">
+  <img src="/images/irl/monitor-04-editor-demo.png" alt="Demo running, the widget says Bad connection and OBS switches scene in 3 s" />
 </Frame>
+
+The demo also has single auto switcher statuses to fire, like paused or no stats.
 
 Click the widget to get its settings on the right:
 
-<Frame caption="Widget settings, right-hand panel.">
-  <img src="/images/irl/monitor-05-widget-fields.png" alt="Auto switcher status widget fields" style={{ maxWidth: "330px" }} />
-</Frame>
-
-- **When everything is fine**: `Small scene chip` keeps a tiny scene label on
-  screen so you always know where you are. `Hide the widget completely` gets
-  you a clean preview and only shows up when something is wrong.
+- **When all is well**: **Small chip with the scene on air** keeps a tiny
+  label on screen so you always know where you are. **Hide the widget** gets
+  you a clean preview that only shows up when something needs you.
 - **Text size**: the template ships at 22px, sized for a phone at arm's length.
   Go bigger if you film in sunlight.
-- **Show poll bars** and **Show switch countdowns**: leave both on. The
-  countdown is the useful part, it tells you how long you have before the
-  switch, or how long until you're back.
-- **Keep showing after recovery**: seconds the card stays up after things are
-  good again, so you can see that you made it back.
+- **Show the countdown to the next switch** and **Show the countdown bar**:
+  leave both on. The countdown is the useful part: it tells you how long you
+  have before the switch, or how long until you're back.
+- **Keep showing after it is good again (seconds)**: how long the card stays
+  up after things are good again, so you can see that you made it back.
+
+<Frame caption="The settings of the widget.">
+  <img src="/images/irl/monitor-05-widget-fields.png" alt="Widget settings panel" style={{ maxWidth: "320px" }} />
+</Frame>
 
 Colors and the card background are on the widget too, if the defaults clash
-with your setup.
+with your setup. The words say the same whatever the colors.
+
+<Note>
+Made your monitor before the switcher changed? Your overlay keeps working as
+it is. For the new look, make a new overlay from the template.
+</Note>
 
 ## 3. Add it to IRL Pro
 
@@ -129,7 +144,7 @@ with your setup.
 </Steps>
 
 Back on the camera screen you should see the widget within a few seconds.
-"Waiting for switcher" means it connected and there's nothing to report yet.
+"Waiting for the switcher" means it connected and there's nothing to report yet.
 
 <Frame caption="The end result. This is on your screen, not on stream.">
   <img src="/images/irl/irl-pro-web-overlay-preview.png" alt="IRL Pro preview showing the switcher status chip" />

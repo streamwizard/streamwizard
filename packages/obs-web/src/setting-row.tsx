@@ -76,24 +76,24 @@ export function SettingRow({
   error?: string | null;
   /** id of the error text, for the control's aria-describedby. */
   errorId?: string;
-  /** On narrow screens the control goes below the text, full width. */
+  /** In a narrow row the control goes below the text, full width. Follows the row's own width, not the screen's. */
   stacked?: boolean;
   children?: ReactNode;
   className?: string;
 }) {
   return (
-    <div className={cn("min-h-14 px-4 py-3", className)}>
+    <div className={cn("min-h-14 px-4 py-3", stacked && "@container", className)}>
       <div
         className={cn(
           "flex justify-between gap-4",
-          stacked ? "flex-col gap-3 sm:flex-row sm:items-center" : "items-center",
+          stacked ? "flex-col gap-3 @md:flex-row @md:items-center" : "items-center",
         )}
       >
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">{label}</p>
           {description ? <p className="mt-0.5 text-xs text-muted-foreground">{description}</p> : null}
         </div>
-        {children ? <div className={stacked ? "w-full sm:w-auto sm:shrink-0" : "shrink-0"}>{children}</div> : null}
+        {children ? <div className={stacked ? "w-full @md:w-auto @md:shrink-0" : "shrink-0"}>{children}</div> : null}
       </div>
       {error ? (
         <p id={errorId} className="mt-1.5 text-xs text-destructive">
@@ -208,7 +208,7 @@ export function StepperRow({
           aria-describedby={error ? errorId : undefined}
           className={cn(
             "h-11 rounded-xl border bg-background text-center tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
-            large ? "min-w-0 flex-1 text-lg font-medium sm:w-20 sm:flex-none" : "w-16 text-sm",
+            large ? "min-w-0 flex-1 text-lg font-medium @md:w-20 @md:flex-none" : "w-16 text-sm",
           )}
         />
         <Button
@@ -293,16 +293,26 @@ export function ChoiceCards<T extends string>({
               if (onKeyDown(index, event.key)) event.preventDefault();
             }}
             className={cn(
-              "relative flex w-full gap-3 rounded-xl border p-3 text-left transition-colors outline-none active:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
-              stacked ? "flex-col items-center gap-1.5 px-6 text-center" : "items-start pr-8",
+              "@container relative w-full rounded-xl border p-3 text-left transition-colors outline-none active:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
+              stacked ? "px-6" : "pr-8",
               isSelected && "border-foreground bg-muted",
             )}
           >
-            {Icon ? <Icon className={cn("shrink-0", stacked ? "h-6 w-6" : "mt-0.5 h-5 w-5")} aria-hidden /> : null}
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{option.title}</span>
-              <span className={cn("mt-0.5 block text-xs", isSelected ? "text-foreground" : "text-muted-foreground")}>
-                {option.blurb}
+            {/* A narrow card puts the icon above the text, so the text keeps its width. */}
+            <span
+              className={cn(
+                "flex flex-col gap-1.5",
+                stacked ? "items-center text-center" : "@[8rem]:flex-row @[8rem]:items-start @[8rem]:gap-3",
+              )}
+            >
+              {Icon ? (
+                <Icon className={cn("shrink-0", stacked ? "h-6 w-6" : "h-5 w-5 @[8rem]:mt-0.5")} aria-hidden />
+              ) : null}
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{option.title}</span>
+                <span className={cn("mt-0.5 block text-xs", isSelected ? "text-foreground" : "text-muted-foreground")}>
+                  {option.blurb}
+                </span>
               </span>
             </span>
             {isSelected ? <Check className="absolute top-2 right-2 h-4 w-4" aria-hidden /> : null}

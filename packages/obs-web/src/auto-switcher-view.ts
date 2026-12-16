@@ -1,6 +1,6 @@
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import type { AutoSwitcherSceneRef } from "@repo/schemas/auto-switcher/settings";
-import { statusText, statusWithoutFrame, type StatusText } from "./auto-switcher-status-text";
+import { statusText, statusWithoutFrame, type StatusText, type StatusTextInput } from "./auto-switcher-status-text";
 
 // What the switcher page shows, worked out from the saved config, the status
 // frame (when there is one) and what OBS itself reports. Pure, so the
@@ -92,7 +92,7 @@ function savedHold(
 }
 
 export function switcherView(input: {
-  status: AutoSwitcherStatus | null;
+  status: StatusTextInput | null;
   socketConnected: boolean;
   now: number;
   saved: SavedScenes;

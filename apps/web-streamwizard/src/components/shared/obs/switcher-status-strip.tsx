@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
-import { STATUS_ICONS, switcherView, type SavedScenes } from "@repo/obs-web";
+import { STATUS_ICONS, switcherView, type SavedScenes, type StatusTextInput } from "@repo/obs-web";
 import { Badge } from "@repo/ui";
 import { PowerOff } from "lucide-react";
 
 // One-line "what is the switcher doing right now", so a settings change on the
 // phone can be judged against live behaviour. Same words and icons as the
 // dashboard's status block (statusText).
+
+/** What the strip reads of a status frame; the website's mocks send only this. */
+export type StripStatus = StatusTextInput & Partial<Pick<AutoSwitcherStatus, "armed" | "last_switch">>;
 
 function agoLabel(at: number, now: number): string {
   const seconds = Math.max(0, Math.round((now - at) / 1000));
@@ -41,7 +44,7 @@ export function SwitcherStatusStrip({
   scenes = [],
   currentScene = null,
 }: {
-  status: AutoSwitcherStatus | null;
+  status: StripStatus | null;
   enabled: boolean;
   /** Without a frame these say what is known from OBS itself, as on the dashboard. */
   socketConnected?: boolean;
@@ -82,7 +85,7 @@ export function SwitcherStatusStrip({
           <p className="text-xs text-muted-foreground">{line.detail}</p>
         ) : null}
       </div>
-      {status && !status.armed ? (
+      {status && status.armed === false ? (
         <Badge variant="outline" className="shrink-0">
           Standby
         </Badge>

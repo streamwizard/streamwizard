@@ -4,79 +4,37 @@ import type { ComponentType, ReactNode } from "react";
 import { motion } from "motion/react";
 import { Footprints, Radio, Smartphone } from "lucide-react";
 import { FaTwitch } from "react-icons/fa";
-import type { AutoSwitcherThresholds } from "@repo/schemas/auto-switcher/auto-switcher";
+import { STATUS_ICONS, progressText, statusText } from "@repo/obs-web/auto-switcher-status-text";
 import { SCENE_NAMES } from "@/components/public/cloud-obs/switcher/switcher-engine";
 import { SignalSlider } from "@/components/public/cloud-obs/switcher/signal-slider";
-import type { MetricKey, MetricReading, Notice, Sample, SwitcherState } from "@/components/public/cloud-obs/switcher/switcher-demo-store";
+import type {
+  MetricKey,
+  MetricReading,
+  Notice,
+  Sample,
+} from "@/components/public/cloud-obs/switcher/switcher-demo-store";
+import type { StatusTextInput } from "@repo/obs-web/auto-switcher-status-text";
 import type { EdgeTone } from "@/components/public/cloud-obs/switcher/flow-edges";
 
 /*
  * The stations of the switcher flow diagram. Presentational: the store wiring
- * lives in switcher-flow. The phone shows what you send, the switcher shows
- * how it is judged, the scenes show where OBS is, Twitch shows what chat gets.
+ * lives in switcher-flow. The phone shows what you send, the switcher says
+ * what it is doing in the product's own words, the scenes show where OBS is,
+ * Twitch shows what chat gets.
  */
 
-/** The badge wording is the product's own, from auto-switcher-status-card. */
-export const STATE_BADGE: Record<SwitcherState, { label: string; className: string }> = {
-  startup: { label: "Checking signal", className: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
-  live: { label: "Live", className: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" },
-  degraded: { label: "Low quality", className: "border-amber-500/30 bg-amber-500/10 text-amber-200" },
-  offline: { label: "Signal lost", className: "border-red-500/30 bg-red-500/10 text-red-200" },
-};
-
-function formatValue(reading: MetricReading): string {
-  if (reading.value === null) return "no data";
-  if (reading.key === "loss") return `${reading.value.toFixed(1)} ${reading.unit}`;
-  return `${reading.value.toLocaleString("en-US")} ${reading.unit}`;
-}
-
-/** The slider's number, shown the instant it moves rather than on the tick. */
-function formatManual(key: MetricKey, value: number, unit: string): string {
-  // 0 kbps is not a stat, it is the absence of one.
-  if (key === "bitrate" && value <= 0) return "feed silent";
-  if (key === "loss") return `${value.toFixed(1)} ${unit}`;
+function formatValue(key: MetricKey, value: number | null, unit: string): string {
+  if (value === null || (key === "bitrate" && value <= 0)) return "no picture";
+  if (key === "drop") return `${value.toFixed(1)} ${unit}`;
   return `${value.toLocaleString("en-US")} ${unit}`;
 }
 
-/**
- * Bitrate is a floor, the other two are ceilings. Printed bare rather than
- * grouped, so it matches the preset table further down the page.
- */
-function formatThreshold(reading: MetricReading): string {
-  return `${reading.key === "bitrate" ? "min" : "max"} ${reading.threshold} ${reading.unit}`;
+/** The limit in words, so a bad signal never shows by colour alone. */
+function limitText(reading: MetricReading): string {
+  if (reading.key === "bitrate") return "not judged with a frame rate";
+  if (reading.limit === null) return "off";
+  return `${reading.bad ? "bad, " : ""}${reading.rule} ${reading.limit} ${reading.unit}`;
 }
-
-/** Instant judgement of the slider values, ahead of the once-a-second tick. */
-export function signalBreaches(signal: Sample, th: AutoSwitcherThresholds): Record<MetricKey, boolean> {
-  return {
-    bitrate: signal.kbps > 0 && signal.kbps < th.bitrate_min_kbps,
-    rtt: signal.rtt > th.rtt_max_ms,
-    loss: signal.drop > th.loss_max_pct,
-  };
-}
-
-/**
- * Which streak this metric is currently counting, and how far along it is.
- * Falling counts bad seconds toward a switch, returning counts good seconds
- * toward the live scene, and offline counts nothing: the streaks were thrown
- * away when the feed went quiet.
- */
-function streakFor(reading: MetricReading, state: SwitcherState) {
-  if (state === "offline") return null;
-  const gate = state === "startup" ? reading.startup : state === "live" ? reading.trigger : reading.recover;
-  if (reading.bad > 0) {
-    const limit = state === "startup" ? reading.startup : reading.trigger;
-    return { tone: "bad" as const, count: Math.min(reading.bad, limit), limit, label: "bad" };
-  }
-  if (state === "live") return { tone: "ok" as const, count: gate, limit: gate, label: "good" };
-  return { tone: "good" as const, count: Math.min(reading.good, gate), limit: gate, label: "good" };
-}
-
-const TONE_BAR = {
-  bad: "bg-red-400",
-  good: "bg-emerald-400",
-  ok: "bg-emerald-400/25",
-} as const;
 
 function NodeShell({
   icon: Icon,
@@ -101,17 +59,15 @@ function NodeShell({
 }
 
 const SIGNAL_VALUE: Record<MetricKey, (signal: Sample) => number> = {
+  fps: (signal) => signal.fps,
   bitrate: (signal) => signal.kbps,
-  rtt: (signal) => signal.rtt,
-  loss: (signal) => signal.drop,
+  drop: (signal) => signal.drop,
 };
-
 
 export function PhoneNode({
   mode,
   signal,
   metrics,
-  thresholds,
   onGrab,
   onChange,
   onWalk,
@@ -119,19 +75,16 @@ export function PhoneNode({
   mode: "walk" | "manual";
   signal: Sample;
   metrics: MetricReading[];
-  thresholds: AutoSwitcherThresholds;
   onGrab: () => void;
   onChange: (key: MetricKey, value: number) => void;
   onWalk: () => void;
 }) {
-  const breaches = signalBreaches(signal, thresholds);
-
   return (
     <NodeShell icon={Smartphone} title="Your phone or encoder" className="p-4">
       {/* Fixed-height slot so switching modes never moves the sliders. */}
       <div className="mt-1.5 flex h-7 items-center">
         {mode === "walk" ? (
-          <p className="text-[11px] text-muted-foreground">The signal you send</p>
+          <p className="text-[11px] text-muted-foreground">What you send</p>
         ) : (
           <button
             type="button"
@@ -146,33 +99,19 @@ export function PhoneNode({
       <div className="mt-3 space-y-3">
         {metrics.map((reading) => {
           const value = SIGNAL_VALUE[reading.key](signal);
-          const silentBitrate = reading.key === "bitrate" && value <= 0;
-          const tone =
-            mode === "manual"
-              ? silentBitrate
-                ? "text-muted-foreground"
-                : breaches[reading.key]
-                  ? "text-red-300"
-                  : "text-foreground"
-              : reading.value === null
-                ? "text-muted-foreground"
-                : reading.ok
-                  ? "text-foreground"
-                  : "text-red-300";
-
           return (
             <div key={reading.key}>
               <div className="flex items-baseline justify-between gap-3">
                 <p className="text-xs font-medium text-foreground">{reading.label}</p>
-                <p className={`font-mono text-xs tabular-nums ${tone}`}>
-                  {mode === "manual" ? formatManual(reading.key, value, reading.unit) : formatValue(reading)}
+                <p className="font-mono text-xs tabular-nums text-foreground">
+                  {formatValue(reading.key, signal.kbps <= 0 ? null : value, reading.unit)}
                 </p>
               </div>
               <div className="mt-1.5">
                 <SignalSlider
                   metricKey={reading.key}
                   value={value}
-                  threshold={reading.threshold}
+                  threshold={reading.limit}
                   mode={mode}
                   onGrab={onGrab}
                   onChange={(next) => onChange(reading.key, next)}
@@ -186,12 +125,12 @@ export function PhoneNode({
   );
 }
 
-export function IngestNode({ silent, offlineAfter }: { silent: number; offlineAfter: number }) {
+export function IngestNode({ absent, offlineAfter }: { absent: number; offlineAfter: number }) {
   return (
     <NodeShell icon={Radio} title="Ingest" className="p-3">
-      {silent > 0 ? (
+      {absent > 0 ? (
         <p className="mt-1 font-mono text-[10px] tabular-nums text-red-300">
-          Quiet {Math.min(silent, offlineAfter)}s of {offlineAfter}s
+          No picture {Math.min(absent, offlineAfter)} s of {offlineAfter} s
         </p>
       ) : (
         <p className="mt-1 text-[11px] text-muted-foreground">Stats once a second</p>
@@ -200,52 +139,50 @@ export function IngestNode({ silent, offlineAfter }: { silent: number; offlineAf
   );
 }
 
-/** Short row labels; the phone node already spells the metrics out in full. */
-const STREAK_LABELS: Record<MetricKey, string> = { bitrate: "Bitrate", rtt: "Ping", loss: "Loss" };
-
 export function SwitcherNode({
-  state,
+  status,
   warning,
   metrics,
 }: {
-  state: SwitcherState;
+  status: StatusTextInput;
   warning: boolean;
   metrics: MetricReading[];
 }) {
-  const badge = STATE_BADGE[state];
+  const line = statusText(status, 0);
+  const Icon = STATUS_ICONS[line.kind];
+  const progress = progressText(status);
 
   return (
     <NodeShell title="Auto switcher" className="p-4">
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}>
-          {badge.label}
-        </span>
-        {warning ? (
-          <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[10px] text-amber-200">
-            Warning source on
-          </span>
+      <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-foreground" aria-live="polite">
+        <Icon className="h-4 w-4 shrink-0" aria-hidden />
+        {line.title}
+      </p>
+      {warning ? <p className="mt-1 text-[10px] text-amber-200">Warning source on</p> : null}
+      {/* Fixed-height slot so the countdown coming and going never reflows the node. */}
+      <div className="mt-2 h-8">
+        {progress ? (
+          <>
+            <p className="font-mono text-[10px] tabular-nums text-muted-foreground">{progress.text}</p>
+            <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/[0.07]">
+              <div
+                className="h-full rounded-full bg-purple-300 transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                style={{ width: `${progress.percent}%` }}
+              />
+            </div>
+          </>
         ) : null}
       </div>
-      <div className="mt-3 space-y-2">
-        {metrics.map((reading) => {
-          const streak = streakFor(reading, state);
-          const ratio = streak ? streak.count / streak.limit : 0;
-          return (
-            <div key={reading.key} className="flex items-center gap-2">
-              <p className="w-11 shrink-0 text-[10px] text-muted-foreground">{STREAK_LABELS[reading.key]}</p>
-              <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-500 ease-out ${streak ? TONE_BAR[streak.tone] : "bg-white/10"}`}
-                  style={{ width: `${Math.round(ratio * 100)}%` }}
-                />
-              </div>
-              <p className="w-20 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted-foreground">
-                {streak && streak.tone !== "ok" ? `${streak.count}/${streak.limit}s ${streak.label}` : formatThreshold(reading)}
-              </p>
-            </div>
-          );
-        })}
-      </div>
+      <ul className="mt-1 space-y-1">
+        {metrics.map((reading) => (
+          <li key={reading.key} className="flex items-baseline justify-between gap-2 text-[10px]">
+            <span className="text-muted-foreground">{reading.label}</span>
+            <span className={`font-mono tabular-nums ${reading.bad ? "text-red-300" : "text-muted-foreground"}`}>
+              {limitText(reading)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </NodeShell>
   );
 }

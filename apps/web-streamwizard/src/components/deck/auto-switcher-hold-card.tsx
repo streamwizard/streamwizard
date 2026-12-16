@@ -85,7 +85,7 @@ export function AutoSwitcherHoldCard({
     const result = await clearSceneOverride();
     setBusy(false);
     if (result.ok) {
-      toast.success("Released. Auto switching is back on.");
+      toast.success("Released. The switcher takes over again.");
       onReleased();
     } else {
       toast.error(result.error ?? "Could not clear the override");
@@ -122,7 +122,7 @@ export function AutoSwitcherHoldCard({
         {held && (
           <Button variant="outline" className="h-12 w-full rounded-xl" onClick={release} disabled={!canInteract || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Repeat className="h-4 w-4 mr-2" />}
-            Resume auto switching
+            Release
           </Button>
         )}
         {!status && !connected && (

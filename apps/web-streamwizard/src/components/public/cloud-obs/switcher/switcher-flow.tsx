@@ -1,39 +1,37 @@
 "use client";
 
-import { useState } from "react";
 import { MotionConfig, motion } from "motion/react";
 import { Footprints, RotateCcw, SlidersHorizontal } from "lucide-react";
-import { PRESET_COPY, AUTO_SWITCHER_SENSITIVITY_PRESETS, type AutoSwitcherSensitivityPreset } from "@repo/schemas/auto-switcher/constants";
-import type { AutoSwitcherThresholds } from "@repo/schemas/auto-switcher/auto-switcher";
+import { FrozenTime, PlaceCards } from "@repo/obs-web/auto-switcher-place";
+import { progressText, statusText } from "@repo/obs-web/auto-switcher-status-text";
 import { EdgeLine, FanEdges, MergeEdges, TickDot, type EdgeTone } from "@/components/public/cloud-obs/switcher/flow-edges";
-import { IngestNode, PhoneNode, SceneNode, SwitcherNode, TwitchNode, signalBreaches } from "@/components/public/cloud-obs/switcher/flow-nodes";
+import { IngestNode, PhoneNode, SceneNode, SwitcherNode, TwitchNode } from "@/components/public/cloud-obs/switcher/flow-nodes";
+import { DEMO_DELAY_S } from "@/components/public/cloud-obs/switcher/switcher-engine";
 import {
   useSwitcherDemo,
   useSwitcherViewport,
-  type MetricReading,
   type Phase,
   type SwitcherState,
 } from "@/components/public/cloud-obs/switcher/switcher-demo-store";
 
 /*
  * The auto switcher as a flow diagram: your phone feeds the ingest, the
- * switcher judges the stats once a second and routes OBS to the live scene or
- * the holding scene, and Twitch shows the result. The wires carry the story: the signal
- * wire changes tone and speed with the sliders, and the active route lights up
- * as the engine switches. The walk it judges lives in switcher-demo-store;
- * grab a slider and the sample source is yours instead.
+ * switcher judges each second and routes OBS to the live scene or the
+ * connection-lost scene, and Twitch shows the result. The signal wire changes
+ * tone and speed with the sliders, the active route lights up as it switches.
+ * The walk lives in switcher-demo-store; grab a slider and the signal is yours.
  */
 
 const FLOW_LABEL =
-  "Live diagram of the auto switcher. Your phone feeds the ingest, the switcher judges the stats once a second and routes OBS to the IRL or Connection Lost scene, and Twitch shows the result.";
+  "Live diagram of the auto switcher. Your phone feeds the ingest, the switcher judges each second and routes OBS to the IRL or Connection Lost scene, and Twitch shows the result.";
 
-/** Where the scripted walk is, told as the walk the streamer is on. */
+/** Where the walk is, told as the walk the streamer is on. */
 const WALK_STORY: Record<Phase, string> = {
-  cruise: "Walking the open street. Signal is good.",
-  dip: "Under the trees. The bitrate sags.",
-  bridge: "Into the tunnel. The signal is going.",
-  blackout: "Deep in the tunnel. Nothing gets out.",
-  clearing: "Out the other side. The link rebuilds.",
+  cruise: "Walking the open street. The picture is good.",
+  blocky: "Under the trees. The picture gets blocky but keeps moving.",
+  choppy: "In a packed square. The picture freezes and stutters.",
+  blackout: "Into the tunnel. No picture gets out.",
+  clearing: "Out the other side. The connection is good again.",
 };
 
 /** The headline over the diagram: the walk's story, or who is driving. */
@@ -80,41 +78,7 @@ function dashDuration(kbps: number): string {
   return "[animation-duration:2s]";
 }
 
-/**
- * The seconds left on whichever streak is counting toward a switch, shown on
- * the wires where the switch will happen. Mirrors the engine's gates: bad
- * seconds toward the fallback, good seconds back toward live, quiet seconds
- * toward the cutoff.
- */
-function countdownFor(
-  state: SwitcherState,
-  metrics: MetricReading[],
-  silent: number,
-  offlineAfter: number,
-): { label: string; tone: EdgeTone } | null {
-  if (state === "offline") return null;
-  if (silent > 0) {
-    const remaining = Math.max(offlineAfter - silent, 0);
-    return remaining > 0 ? { label: `Switching in ${remaining}s`, tone: "red" } : null;
-  }
-  if (state === "degraded") {
-    // Recovery only counts while every metric is good; one bad second resets it.
-    if (metrics.some((reading) => reading.bad > 0)) return null;
-    const remaining = Math.max(...metrics.map((reading) => reading.recover - reading.good));
-    return remaining > 0 ? { label: `Back live in ${remaining}s`, tone: "emerald" } : null;
-  }
-  const gate = (reading: MetricReading) => (state === "startup" ? reading.startup : reading.trigger);
-  const falling = metrics.filter((reading) => reading.bad > 0);
-  if (falling.length > 0) {
-    const remaining = Math.min(...falling.map((reading) => gate(reading) - reading.bad));
-    return remaining > 0 ? { label: `Switching in ${remaining}s`, tone: "amber" } : null;
-  }
-  if (state === "startup") {
-    const remaining = Math.max(...metrics.map((reading) => reading.startup - reading.good));
-    return remaining > 0 ? { label: `Live in ${remaining}s`, tone: "amber" } : null;
-  }
-  return null;
-}
+const TOWARD_TONE: Record<string, EdgeTone> = { fallback: "amber", offline: "red", recover: "emerald" };
 
 const COUNTDOWN_PILL: Record<EdgeTone, string> = {
   emerald: "border-emerald-400/40 bg-emerald-400/15 text-emerald-100",
@@ -123,169 +87,7 @@ const COUNTDOWN_PILL: Record<EdgeTone, string> = {
   purple: "border-purple-400/40 bg-purple-400/15 text-purple-100",
 };
 
-/** One line on what the switcher is doing about all this. */
-function reasonFor(state: SwitcherState, warning: boolean, silent: number, offlineAfter: number, recover: number) {
-  if (state === "startup") return "Checking the feed before it is allowed on the live scene.";
-  if (state === "live") {
-    return warning
-      ? "Warning source showing in the live scene. No switch yet."
-      : "Every metric inside its threshold. Nothing to do.";
-  }
-  if (state === "degraded") return `On the fallback. All three metrics need ${recover}s good to come back.`;
-  return `Nothing arriving for ${silent}s, past the ${offlineAfter}s cutoff.`;
-}
-
-const CHIP_ACTIVE = "border-purple-400/50 bg-purple-400/15 text-purple-100";
-const CHIP_IDLE = "border-white/[0.1] bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground";
-
-function PresetChips({ onAdvancedClick }: { onAdvancedClick: () => void }) {
-  const { preset, setPreset, advanced } = useSwitcherDemo();
-
-  return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Auto switcher sensitivity">
-      {AUTO_SWITCHER_SENSITIVITY_PRESETS.map((option: AutoSwitcherSensitivityPreset) => {
-        const active = !advanced && option === preset;
-        return (
-          <button
-            key={option}
-            type="button"
-            onClick={() => setPreset(option)}
-            aria-pressed={active}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? CHIP_ACTIVE : CHIP_IDLE}`}
-          >
-            {PRESET_COPY[option].title}
-          </button>
-        );
-      })}
-      <button
-        type="button"
-        onClick={onAdvancedClick}
-        aria-pressed={advanced}
-        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${advanced ? CHIP_ACTIVE : CHIP_IDLE}`}
-      >
-        Advanced
-      </button>
-    </div>
-  );
-}
-
-const ADV_METRICS = [
-  { label: "Bitrate", thresholdKey: "bitrate_min_kbps", pollPrefix: "bitrate", unit: "kbps", step: 50 },
-  { label: "Ping (RTT)", thresholdKey: "rtt_max_ms", pollPrefix: "rtt", unit: "ms", step: 10 },
-  { label: "Dropped packets", thresholdKey: "loss_max_pct", pollPrefix: "loss", unit: "%", step: 0.1 },
-] as const;
-
-const ADV_GATES = [
-  { key: "trigger", label: "Switch after", hint: "1 to 120s" },
-  { key: "recover", label: "Back after", hint: "1 to 300s" },
-] as const;
-
-function ThresholdField({
-  label,
-  value,
-  step,
-  suffix,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  step: number;
-  suffix: string;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <label className="block">
-      <span className="sr-only">{label}</span>
-      <span className="flex items-center gap-1 rounded-md border border-white/[0.1] bg-black/30 px-2 py-1.5 transition-colors focus-within:border-purple-400/50">
-        <input
-          type="number"
-          value={value}
-          step={step}
-          onChange={(event) => onChange(event.target.valueAsNumber)}
-          className="w-full min-w-0 bg-transparent font-mono text-xs tabular-nums text-foreground outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        />
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{suffix}</span>
-      </span>
-    </label>
-  );
-}
-
-/**
- * Advanced mode, editable: the same matrix the presets fill in, but every cell
- * is yours and each metric can hold its own streak. Edits apply on the next
- * tick without restarting anything. Startup and offline gates stay on the
- * seeded preset values; the story here is the switch and the way back.
- */
-function AdvancedPanel() {
-  const { thresholds, setThreshold } = useSwitcherDemo();
-
-  return (
-    <div className="mt-4">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[24rem] border-collapse">
-          <caption className="sr-only">
-            Advanced thresholds: floor or ceiling per metric, plus its switch and recover streaks in seconds.
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" className="pb-2 text-left">
-                <span className="sr-only">Metric</span>
-              </th>
-              <th scope="col" className="px-2 pb-2 text-left">
-                <span className="block font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-                  Threshold
-                </span>
-                <span className="mt-0.5 block text-[10px] text-muted-foreground/70">floor or ceiling</span>
-              </th>
-              {ADV_GATES.map((gate) => (
-                <th key={gate.key} scope="col" className="px-2 pb-2 text-left">
-                  <span className="block font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-                    {gate.label}
-                  </span>
-                  <span className="mt-0.5 block text-[10px] text-muted-foreground/70">{gate.hint}</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {ADV_METRICS.map((metric) => (
-              <tr key={metric.thresholdKey}>
-                <th scope="row" className="py-1.5 pr-3 text-left text-xs font-normal whitespace-nowrap text-muted-foreground">
-                  {metric.label}
-                </th>
-                <td className="px-2 py-1.5">
-                  <ThresholdField
-                    label={`${metric.label} threshold`}
-                    value={thresholds[metric.thresholdKey]}
-                    step={metric.step}
-                    suffix={metric.unit}
-                    onChange={(value) => setThreshold(metric.thresholdKey, value)}
-                  />
-                </td>
-                {ADV_GATES.map((gate) => {
-                  const key = `${metric.pollPrefix}_${gate.key}_polls` as keyof AutoSwitcherThresholds;
-                  return (
-                    <td key={gate.key} className="px-2 py-1.5">
-                      <ThresholdField
-                        label={`${metric.label} ${gate.label.toLowerCase()}`}
-                        value={thresholds[key]}
-                        step={1}
-                        suffix="s"
-                        onChange={(value) => setThreshold(key, value)}
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-/** The phone-to-ingest wire, with the "feed silent" chip when it is cut. */
+/** The phone-to-ingest wire, with the "no picture" chip when it is cut. */
 function SignalEdge({ tone, cut, durationClass }: { tone: EdgeTone; cut: boolean; durationClass: string }) {
   return (
     <div aria-hidden="true" className="relative mx-auto h-8 w-full max-w-40 lg:mx-0 lg:h-10 lg:max-w-none">
@@ -297,23 +99,23 @@ function SignalEdge({ tone, cut, durationClass }: { tone: EdgeTone; cut: boolean
       </div>
       {cut ? (
         <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] tracking-wide whitespace-nowrap text-red-200">
-          feed silent
+          no picture
         </span>
       ) : null}
     </div>
   );
 }
 
-/** The ingest-to-switcher wire: one stats packet per second while any arrive. */
-function TickEdge({ silent, tick, hasSample }: { silent: boolean; tick: number; hasSample: boolean }) {
+/** The ingest-to-switcher wire: one stats packet per second, also without a picture. */
+function TickEdge({ tick, hasSample }: { tick: number; hasSample: boolean }) {
   return (
     <div aria-hidden="true" className="relative mx-auto h-8 w-full max-w-40 lg:mx-0 lg:h-10 lg:max-w-none">
       <div className="relative hidden h-full w-full lg:block">
-        <EdgeLine tone="purple" cut={silent} cutClass="stroke-white/10" />
+        <EdgeLine tone="purple" />
         {hasSample ? <TickDot key={tick} /> : null}
       </div>
       <div className="relative h-full w-full lg:hidden">
-        <EdgeLine vertical tone="purple" cut={silent} cutClass="stroke-white/10" />
+        <EdgeLine vertical tone="purple" />
         {hasSample ? <TickDot key={tick} vertical /> : null}
       </div>
     </div>
@@ -323,10 +125,11 @@ function TickEdge({ silent, tick, hasSample }: { silent: boolean; tick: number; 
 export function SwitcherFlow() {
   const {
     state,
+    status,
     metrics,
     warning,
-    silent,
-    thresholds,
+    absent,
+    offlineAfter,
     restart,
     elapsed,
     mode,
@@ -335,36 +138,20 @@ export function SwitcherFlow() {
     grabSignal,
     setSignal,
     notices,
-    advanced,
-    setAdvanced,
+    place,
+    setPlace,
   } = useSwitcherDemo();
   const ref = useSwitcherViewport<HTMLDivElement>();
 
-  // The editable matrix unfolds only from this chip. Turning advanced on from
-  // the deck mock further down keeps the card's height still, so the page does
-  // not jump under the control being touched.
-  const [panelOpen, setPanelOpen] = useState(false);
-  const onAdvancedClick = () => {
-    if (advanced) {
-      setPanelOpen((prev) => !prev);
-    } else {
-      setAdvanced(true);
-      setPanelOpen(true);
-    }
-  };
-
   const tone = STATE_TONE[state];
   const activeIndex = sceneIndexFor(state);
-
-  // Judge the sliders instantly for the signal wire; the engine follows within
-  // a tick. In walk mode `signal` moves at tick speed anyway.
-  const breaches = signalBreaches(signal, thresholds);
-  const breachCount = Number(breaches.bitrate) + Number(breaches.rtt) + Number(breaches.loss);
-  const signalTone: EdgeTone = breachCount === 0 ? "emerald" : breachCount === 1 ? "amber" : "red";
-  const feedCut = mode === "manual" ? signal.kbps <= 0 : silent > 0;
-  const hasSample = metrics.some((reading) => reading.value !== null);
+  const bad = metrics.filter((reading) => reading.bad).length;
+  const signalTone: EdgeTone = signal.kbps <= 0 ? "red" : bad === 0 ? "emerald" : "amber";
+  const feedCut = signal.kbps <= 0;
   const lastNotice = notices.length > 0 ? notices[notices.length - 1] : null;
-  const countdown = countdownFor(state, metrics, silent, thresholds.offline_timeout_seconds);
+  const progress = progressText(status);
+  const countdownTone = TOWARD_TONE[status.progress?.toward ?? ""] ?? "purple";
+  const line = statusText(status, 0);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -381,24 +168,24 @@ export function SwitcherFlow() {
             mode={mode}
             signal={signal}
             metrics={metrics}
-            thresholds={thresholds}
             onGrab={grabSignal}
             onChange={setSignal}
             onWalk={restart}
           />
           <SignalEdge tone={signalTone} cut={feedCut} durationClass={dashDuration(signal.kbps)} />
-          <IngestNode silent={silent} offlineAfter={thresholds.offline_timeout_seconds} />
-          <TickEdge silent={silent > 0} tick={elapsed} hasSample={hasSample} />
-          <SwitcherNode state={state} warning={warning} metrics={metrics} />
+          <IngestNode absent={absent} offlineAfter={offlineAfter} />
+          <TickEdge tick={elapsed} hasSample={elapsed > 0} />
+          <SwitcherNode status={status} warning={warning} metrics={metrics} />
           <div className="relative">
             <div aria-hidden="true">
               <FanEdges activeIndex={activeIndex} tone={tone} />
             </div>
-            {countdown ? (
+            {progress ? (
               <span
-                className={`absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-wide whitespace-nowrap tabular-nums shadow-[0_0_12px_rgba(0,0,0,0.6)] backdrop-blur-sm ${COUNTDOWN_PILL[countdown.tone]}`}
+                aria-hidden="true"
+                className={`absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-wide whitespace-nowrap tabular-nums shadow-[0_0_12px_rgba(0,0,0,0.6)] backdrop-blur-sm ${COUNTDOWN_PILL[countdownTone]}`}
               >
-                {countdown.label}
+                {progress.text.replace(/\.$/, "")}
               </span>
             ) : null}
           </div>
@@ -412,12 +199,18 @@ export function SwitcherFlow() {
           <TwitchNode notice={lastNotice} />
         </div>
 
-        <div className="mt-6 border-t border-white/[0.06] pt-5">
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <p className="mb-2 font-mono text-[10px] tracking-widest text-muted-foreground uppercase">Sensitivity</p>
-              <PresetChips onAdvancedClick={onAdvancedClick} />
-            </div>
+        <div className="mt-6 space-y-4 border-t border-white/[0.06] pt-5">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              {line.detail ?? "Your connection is good."}
+              {warning ? " The warning source is on in the live scene." : ""}
+              {mode === "walk" ? (
+                <>
+                  {" "}
+                  <span className="tabular-nums">{elapsed} s</span> into the walk.
+                </>
+              ) : null}
+            </p>
             <button
               type="button"
               onClick={restart}
@@ -427,15 +220,13 @@ export function SwitcherFlow() {
               Walk it again
             </button>
           </div>
-          {advanced && panelOpen ? <AdvancedPanel /> : null}
-          <p className="mt-3 text-[11px] text-muted-foreground">
-            {reasonFor(state, warning, silent, thresholds.offline_timeout_seconds, thresholds.bitrate_recover_polls)}
-            {mode === "walk" ? (
-              <>
-                {" "}
-                <span className="tabular-nums">{elapsed}s</span> into the walk.
-              </>
-            ) : null}
+          <PlaceCards value={place} onChange={setPlace} />
+          <div className="rounded-xl border border-white/[0.08]">
+            <FrozenTime value={place} onChange={setPlace} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            This demo has a stream delay of {DEMO_DELAY_S} s. The switcher waits for it, so the switch lands when
+            viewers see the problem.
           </p>
         </div>
       </div>

@@ -48,7 +48,7 @@ export function CloudObsShowcase({
                   <CheckItem>Your phone or encoder streams in over SRT or SRTLA.</CheckItem>
                   <CheckItem>
                     Signal drops mid stream? The auto switcher swaps to your connection-lost scene, tells chat, and
-                    swaps back when the bitrate recovers.
+                    swaps back when the connection is good again.
                   </CheckItem>
                   <CheckItem>
                     Need eyes on OBS itself? Open the live OBS window in a browser on your PC, with CPU, memory, FPS,

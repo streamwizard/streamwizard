@@ -14,6 +14,18 @@
     "./setting-row": {
       "types": "./src/setting-row.tsx",
       "default": "./src/setting-row.tsx"
+    },
+    "./auto-switcher-place": {
+      "types": "./src/auto-switcher-place.tsx",
+      "default": "./src/auto-switcher-place.tsx"
+    },
+    "./auto-switcher-status-text": {
+      "types": "./src/auto-switcher-status-text.ts",
+      "default": "./src/auto-switcher-status-text.ts"
+    },
+    "./auto-switcher-settings-list": {
+      "types": "./src/auto-switcher-settings-list.ts",
+      "default": "./src/auto-switcher-settings-list.ts"
     }
   },
   "scripts": {
