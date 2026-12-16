@@ -1,12 +1,13 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { getIngestSessionStateForNode } from "@repo/supabase/queries/ingest/ingest";
-import { runObsCommands } from "@/modules/auto-switcher/obs-command";
+import { z } from "zod";
+import { runObsCommands, type ObsCommandOutcome } from "@/modules/auto-switcher/obs-command";
 
 // The privacy button's backup path (SWIRL-441): the phone can't reach its
 // cloud OBS over obs-websocket, so it tells the ingest node over the stream,
 // and the node asks us to switch. The user comes from the node's own session
-// row, never from the node. One scene set, no scene guard: privacy wins from
+// row, never from the node. One scene set (none when OBS is on it already), no scene guard: privacy wins from
 // any scene. Works with the auto switcher off.
 
 /**
@@ -44,11 +45,25 @@ export async function switchToPrivacyScene(nodeId: string, id: string, sceneUuid
   return result;
 }
 
+const currentSceneSchema = z.object({ sceneUuid: z.string() });
+
+type CommandError = Extract<ObsCommandOutcome, { ok: false }>["error"];
+/** not_enabled comes back on switcher calls only. */
+const failure = (error: CommandError): PrivacySceneResult => (error === "not_enabled" ? "failed" : error);
+
 async function run(userId: string, sceneUuid: string): Promise<PrivacySceneResult> {
+  // The phone's own switch usually got there first. Setting the same scene again while OBS is still in the
+  // transition makes it skip its CurrentProgramSceneChanged event, so deck and website keep the old scene.
+  // shortcut: a phone switch that lands just after our set still hides the event; dedupe in the node if it shows.
+  const read = await runObsCommands(userId, [{ request: "GetCurrentProgramScene" }], { forSwitcher: false });
+  if (!read.ok) return failure(read.error);
+  const onAir = currentSceneSchema.safeParse(read.results[0]?.response);
+  if (onAir.success && onAir.data.sceneUuid === sceneUuid) return "ok";
+
   const outcome = await runObsCommands(userId, [{ request: "SetCurrentProgramScene", params: { sceneUuid } }], {
     forSwitcher: false,
   });
-  if (!outcome.ok) return outcome.error === "not_enabled" ? "failed" : outcome.error; // not_enabled: switcher calls only
+  if (!outcome.ok) return failure(outcome.error);
   const [r] = outcome.results;
   if (r?.ok) return "ok";
   if (r?.code === 600) return "unknown_scene";
