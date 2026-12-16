@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Metadata } from "next";
 import { BarChart3, Cloud, Scissors } from "lucide-react";
 
+import { SignInNotice } from "@/components/shared/twitch/sign-in-notice";
 import TwitchLogin from "@/components/shared/twitch/twitch-login";
 import { discordInviteLink } from "@/lib/constant";
 import { absoluteUrl } from "@/lib/seo/seo";
@@ -112,6 +113,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </p>
 
           <TwitchLogin redirect={next ?? null} text="Continue with Twitch" size="lg" source="login_form" className="mt-6 w-full" />
+          <SignInNotice className="mt-3" />
 
           <div className="mt-8 space-y-4 rounded-lg border border-border bg-card/50 p-4">
             {perks.map(({ icon: Icon, title, copy }) => (
@@ -126,17 +128,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
 
           <p className="mt-8 text-center text-sm text-muted-foreground">
-            By clicking continue, you agree to our{" "}
-            <Link href="/terms-of-service" className="underline underline-offset-4 hover:text-foreground">
-              Terms of Service
-            </Link>{" "}
-            and{" "}
-            <Link href="/privacy-policy" className="underline underline-offset-4 hover:text-foreground">
-              Privacy Policy
-            </Link>
-            .
-          </p>
-          <p className="mt-3 text-center text-sm text-muted-foreground">
             Button not working? Blame us in{" "}
             <a
               href={discordInviteLink}
