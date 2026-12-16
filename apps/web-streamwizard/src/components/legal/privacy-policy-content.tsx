@@ -145,12 +145,15 @@ function NormalContent() {
           browser&apos;s user-agent string (so PostHog can tell them apart from
           automated traffic) but never your IP address or location. A few of
           them are milestones for your account: signing up or signing in,
-          syncing clips, one of your overlays loading in OBS for the first
-          time, and linking Discord. Those keep a profile for your account in
-          PostHog, whatever you answered on the cookie banner. It holds your
-          account ID, your email address, your Twitch display name (so an
-          email can greet you by name) and your answer on marketing email
-          (see Emails We Send below), and nothing else about you, so we
+          creating an overlay, one of your overlays loading in OBS for the
+          first time, syncing clips, creating a clip folder, and linking
+          Discord. Those keep a profile for your account in PostHog, whatever
+          you answered on the cookie banner. It holds your account ID, your
+          email address, your Twitch display name (so an email can greet you
+          by name), when you first finished each of those setup steps (so a
+          setup email only mentions what you haven't done yet) and your
+          answer on marketing email (see Emails We Send below), and nothing
+          else about you, so we
           can see where new streamers get stuck in setup and reach the
           accounts it concerns. It is never linked to the cookieless browsing
           of a visitor who declined analytics: your browsing only joins it if
@@ -752,9 +755,11 @@ function GenZContent() {
           in OBS) so we know what actually gets used. that happens whether u
           said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
           or location. for a few big moments (signing up, syncing clips, ur
-          first overlay going live in OBS, linking Discord) we keep a PostHog
-          profile with ur account ID + email + Twitch display name (so emails
-          can say hey to u by name) (+ ur yes/no on marketing email),
+          first overlay going live in OBS, making an overlay or a clip
+          folder, linking Discord) we keep a PostHog profile with ur account
+          ID + email + Twitch display name (so emails can say hey to u by
+          name) + when u first did each setup step (so we only nag about
+          what's left) (+ ur yes/no on marketing email),
           cookies or not. it&apos;s never
           glued to ur cookieless browsing if u said no to cookies. delete ur
           account and the email + name are gone from it. when u

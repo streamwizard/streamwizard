@@ -7,6 +7,7 @@ import {
   type AppEvent,
   type EventMap,
   type PersonUpdate,
+  type SetupStep,
 } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { createClient } from "@repo/supabase/next/server";
@@ -50,17 +51,20 @@ interface TrackActionOptions {
   // Only for the milestones listed in the analytics rule, so the profile
   // stays a short list of moments PostHog Workflows can key on.
   profile?: "update" | "forget";
+  // With "update": the setup step this action completes (setup emails).
+  reached?: SetupStep;
 }
 
 // The person update for a milestone. The email and name come from the
 // session, never from the browser.
-function personUpdate(profile: TrackActionOptions["profile"], account: TrackedUser): PersonUpdate | undefined {
-  if (profile === "forget") return { email: null, name: null };
-  if (profile !== "update") return undefined;
+function personUpdate(options: TrackActionOptions | undefined, account: TrackedUser): PersonUpdate | undefined {
+  if (options?.profile === "forget") return { email: null, name: null };
+  if (options?.profile !== "update") return undefined;
   const name = account.user_metadata?.full_name;
   return {
     ...(account.email ? { email: account.email } : {}),
     ...(typeof name === "string" && name.trim() ? { name: name.trim() } : {}),
+    ...(options.reached ? { reached: options.reached } : {}),
   };
 }
 
@@ -80,7 +84,7 @@ export async function track<E extends AppEvent>(
       request: { headers: await headers() },
       internal: isInternalEmail(account.email),
       relayed: options?.relayed,
-      person: personUpdate(options?.profile, account),
+      person: personUpdate(options, account),
     });
   } catch (error) {
     reportError(error, "posthog: track");

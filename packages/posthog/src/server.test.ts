@@ -119,6 +119,15 @@ describe("trackServer", () => {
     expect(captured[1]?.properties.$unset).toEqual(["email", "name"]);
   });
 
+  it("stores a reached setup step once, with the time it happened", async () => {
+    trackServer("user-1", "overlay_went_live", { overlay_id: "scene-1" }, { person: { reached: "overlay_live" } });
+    await flushTracking();
+    const setOnce = captured[0]?.properties.$set_once as Record<string, string>;
+    expect(Object.keys(setOnce)).toEqual(["setup_overlay_live_at"]);
+    expect(Number.isNaN(Date.parse(setOnce.setup_overlay_live_at ?? ""))).toBe(false);
+    expect(captured[0]?.properties).not.toHaveProperty("$set");
+  });
+
   it("sends no milestone, and so no email, for an account in the opt-out table", async () => {
     optedOut.add("user-9");
     trackServer("user-9", "login_completed", { destination: "dashboard", is_new_user: true }, {

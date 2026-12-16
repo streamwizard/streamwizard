@@ -35,8 +35,8 @@ export interface TrackOptions {
   // The browser reported this one (through an authenticated route) rather
   // than the server seeing it happen. Lands on the event as `relayed: true`.
   relayed?: boolean;
-  // Account milestones (sign-up, clips synced, Discord linked, an overlay's
-  // first OBS load) build a person profile under the account id, so PostHog
+  // Account milestones (sign-up, an overlay created or its first OBS load,
+  // clips synced, a clip folder created, Discord linked) build a person profile under the account id, so PostHog
   // can reach every account, not only the ones that accepted cookies. Only
   // the email and the Twitch display name land on it: a string sets them,
   // null removes them (account deleted), leaving them out changes nothing. Never pass a browser
@@ -49,11 +49,18 @@ export interface PersonUpdate {
   email?: string | null;
   // The Twitch display name, so a service email can greet the streamer.
   name?: string | null;
+  // A setup step the account just reached. Stored once, as
+  // `setup_<step>_at` with the first time, so a setup email can tell which
+  // steps are still open without reading event history.
+  reached?: SetupStep;
   // The account's answer on marketing email, mirrored from the
   // marketing_consents table so PostHog Workflows can filter on it. Only
   // syncMarketingConsent sets it.
   marketingEmail?: { optedIn: boolean; answeredAt: string };
 }
+
+// Setup steps per product, in the order a streamer usually takes them.
+export type SetupStep = "overlay_created" | "overlay_live" | "clips_synced" | "clip_folder_created";
 
 let config: TrackingConfig | undefined;
 let client: PostHog | null | undefined;
@@ -226,7 +233,7 @@ function send<E extends AppEvent>(
 
 // The person side of an event. Without an update the event stays personless;
 // with one, PostHog creates or updates the profile and only the email, the
-// display name and the marketing email answer move.
+// display name, the setup steps and the marketing email answer move.
 function personProperties(person: PersonUpdate | undefined): Record<string, unknown> {
   if (!person) return { $process_person_profile: false };
   const set: Record<string, unknown> = {};
@@ -241,6 +248,7 @@ function personProperties(person: PersonUpdate | undefined): Record<string, unkn
   );
   return {
     ...(Object.keys(set).length > 0 ? { $set: set } : {}),
+    ...(person.reached ? { $set_once: { [`setup_${person.reached}_at`]: new Date().toISOString() } } : {}),
     ...(unset.length > 0 ? { $unset: unset } : {}),
   };
 }

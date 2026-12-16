@@ -123,7 +123,10 @@ export async function POST(req: NextRequest) {
         if (first) {
           firstObsLoad.markLive(scene.userId);
           // An account milestone, so it builds the person profile.
-          trackServer(scene.userId, "overlay_went_live", { overlay_id: scene.id }, { request: req, person: {} });
+          trackServer(scene.userId, "overlay_went_live", { overlay_id: scene.id }, {
+            request: req,
+            person: { reached: "overlay_live" },
+          });
         }
       }
     }
