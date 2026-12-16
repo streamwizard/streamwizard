@@ -17,7 +17,7 @@ export function AutoSwitcherSection() {
         <div className="mx-auto mb-12 max-w-2xl text-center">
           <p className="font-mono text-xs tracking-widest text-purple-300 uppercase">The auto switcher</p>
           <h2 className="mt-3 text-3xl font-bold sm:text-4xl">
-            You walk under a bridge. <br /> Chat never sees the frozen frame.
+            You walk under a bridge. <br /> Chat gets a scene, not a frozen frame.
           </h2>
           <p className="mt-4 text-muted-foreground">
             The auto switcher judges your stream every second. When the picture freezes or stutters for longer than
