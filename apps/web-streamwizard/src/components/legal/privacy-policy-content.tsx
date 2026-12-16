@@ -148,13 +148,14 @@ function NormalContent() {
           syncing clips, one of your overlays loading in OBS for the first
           time, and linking Discord. Those keep a profile for your account in
           PostHog, whatever you answered on the cookie banner. It holds your
-          account ID, your email address and your answer on marketing email
+          account ID, your email address, your Twitch display name (so an
+          email can greet you by name) and your answer on marketing email
           (see Emails We Send below), and nothing else about you, so we
           can see where new streamers get stuck in setup and reach the
           accounts it concerns. It is never linked to the cookieless browsing
           of a visitor who declined analytics: your browsing only joins it if
-          you accept analytics. When you delete your account, your email is
-          removed from it right away. When you create an account, that sign-up event
+          you accept analytics. When you delete your account, your email and
+          display name are removed from it right away. When you create an account, that sign-up event
           also notes how you found us: the domain of the site that linked you
           here (for example google.com, never the full address), any campaign
           tags in the link (utm_source and the like), the first page you
@@ -393,8 +394,8 @@ function NormalContent() {
             Analytics data (PostHog): data linked to your account is deleted 12
             months after your last activity. The account facts we copy from our
             database leave PostHog at the next daily sync after you delete
-            your account. Your email address on your PostHog profile is
-            removed as soon as you delete your account. Your answer on
+            your account. Your email address and display name on your PostHog
+            profile are removed as soon as you delete your account. Your answer on
             marketing email is kept while your account exists and deleted with
             it. Anonymous, aggregated statistics that cannot be tied
             to you may be kept for up to 7 years.
@@ -752,10 +753,11 @@ function GenZContent() {
           said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
           or location. for a few big moments (signing up, syncing clips, ur
           first overlay going live in OBS, linking Discord) we keep a PostHog
-          profile with ur account ID + email (+ ur yes/no on marketing email),
+          profile with ur account ID + email + Twitch display name (so emails
+          can say hey to u by name) (+ ur yes/no on marketing email),
           cookies or not. it&apos;s never
           glued to ur cookieless browsing if u said no to cookies. delete ur
-          account and the email&apos;s gone from it. when u
+          account and the email + name are gone from it. when u
           make an account we also note how u found us: the site that sent u
           (just the domain, like google.com), campaign tags in the link
           (utm_source etc), the first page u opened and which login button u
@@ -969,8 +971,8 @@ function GenZContent() {
           </li>
           <li>
             analytics (PostHog): anything tied to ur account gets deleted 12
-            months after u last showed up. the email on ur PostHog profile goes
-            the moment u delete ur account. ur yes/no on marketing email stays
+            months after u last showed up. the email + display name on ur
+            PostHog profile go the moment u delete ur account. ur yes/no on marketing email stays
             while ur account does and goes with it. anonymous aggregate stats that
             can&apos;t trace back to u can stick around up to 7 years.
           </li>

@@ -109,6 +109,16 @@ describe("trackServer", () => {
     expect(captured[0]?.properties).not.toHaveProperty("$set");
   });
 
+  it("sets and removes the display name next to the email", async () => {
+    trackServer("user-1", "login_completed", { destination: "dashboard", is_new_user: false }, {
+      person: { email: "streamer@example.com", name: "Streamer" },
+    });
+    trackServer("user-1", "account_deleted", { account_age_days: 3 }, { person: { email: null, name: null } });
+    await flushTracking();
+    expect(captured[0]?.properties.$set).toEqual({ email: "streamer@example.com", name: "Streamer" });
+    expect(captured[1]?.properties.$unset).toEqual(["email", "name"]);
+  });
+
   it("sends no milestone, and so no email, for an account in the opt-out table", async () => {
     optedOut.add("user-9");
     trackServer("user-9", "login_completed", { destination: "dashboard", is_new_user: true }, {

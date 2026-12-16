@@ -38,8 +38,8 @@ export interface TrackOptions {
   // Account milestones (sign-up, clips synced, Discord linked, an overlay's
   // first OBS load) build a person profile under the account id, so PostHog
   // can reach every account, not only the ones that accepted cookies. Only
-  // the email lands on it: a string sets it, null removes it (account
-  // deleted), leaving it out changes nothing. Never pass a browser
+  // the email and the Twitch display name land on it: a string sets them,
+  // null removes them (account deleted), leaving them out changes nothing. Never pass a browser
   // distinct_id here or alias one to the account: the browser links itself
   // with identifyUser, and only after cookie consent.
   person?: PersonUpdate;
@@ -47,6 +47,8 @@ export interface TrackOptions {
 
 export interface PersonUpdate {
   email?: string | null;
+  // The Twitch display name, so a service email can greet the streamer.
+  name?: string | null;
   // The account's answer on marketing email, mirrored from the
   // marketing_consents table so PostHog Workflows can filter on it. Only
   // syncMarketingConsent sets it.
@@ -223,19 +225,23 @@ function send<E extends AppEvent>(
 }
 
 // The person side of an event. Without an update the event stays personless;
-// with one, PostHog creates or updates the profile and only the email and the
-// marketing email answer move.
+// with one, PostHog creates or updates the profile and only the email, the
+// display name and the marketing email answer move.
 function personProperties(person: PersonUpdate | undefined): Record<string, unknown> {
   if (!person) return { $process_person_profile: false };
   const set: Record<string, unknown> = {};
   if (person.email) set.email = person.email;
+  if (person.name) set.name = person.name;
   if (person.marketingEmail) {
     set.email_marketing_opt_in = person.marketingEmail.optedIn;
     set.email_marketing_answered_at = person.marketingEmail.answeredAt;
   }
+  const unset = [person.email === null && "email", person.name === null && "name"].filter(
+    (key): key is string => typeof key === "string",
+  );
   return {
     ...(Object.keys(set).length > 0 ? { $set: set } : {}),
-    ...(person.email === null ? { $unset: ["email"] } : {}),
+    ...(unset.length > 0 ? { $unset: unset } : {}),
   };
 }
 

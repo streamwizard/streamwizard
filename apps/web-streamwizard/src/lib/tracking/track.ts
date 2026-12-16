@@ -22,6 +22,9 @@ configureTracking({
 interface TrackedUser {
   id: string;
   email?: string | null;
+  // Twitch puts the display name in full_name; the Supabase user and the
+  // session claims both carry it.
+  user_metadata?: { full_name?: unknown } | null;
 }
 
 // Whoever the session cookie says is signed in. Never an id the browser sent
@@ -32,24 +35,33 @@ async function currentUser(): Promise<TrackedUser | null> {
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (!claims?.sub) return null;
-  return { id: claims.sub, email: typeof claims.email === "string" ? claims.email : null };
+  return {
+    id: claims.sub,
+    email: typeof claims.email === "string" ? claims.email : null,
+    user_metadata: claims.user_metadata,
+  };
 }
 
 interface TrackActionOptions {
   relayed?: boolean;
   // An account milestone: "update" builds or refreshes the account's PostHog
-  // person with its email, "forget" takes the email off it (account deleted).
+  // person with its email and display name, "forget" takes both off it
+  // (account deleted).
   // Only for the milestones listed in the analytics rule, so the profile
   // stays a short list of moments PostHog Workflows can key on.
   profile?: "update" | "forget";
 }
 
-// The person update for a milestone. The email comes from the session, never
-// from the browser.
-function personUpdate(profile: TrackActionOptions["profile"], email: string | null | undefined): PersonUpdate | undefined {
-  if (profile === "forget") return { email: null };
-  if (profile === "update") return email ? { email } : {};
-  return undefined;
+// The person update for a milestone. The email and name come from the
+// session, never from the browser.
+function personUpdate(profile: TrackActionOptions["profile"], account: TrackedUser): PersonUpdate | undefined {
+  if (profile === "forget") return { email: null, name: null };
+  if (profile !== "update") return undefined;
+  const name = account.user_metadata?.full_name;
+  return {
+    ...(account.email ? { email: account.email } : {}),
+    ...(typeof name === "string" && name.trim() ? { name: name.trim() } : {}),
+  };
 }
 
 // Records an account action from a server action or route handler. Pass `user`
@@ -68,7 +80,7 @@ export async function track<E extends AppEvent>(
       request: { headers: await headers() },
       internal: isInternalEmail(account.email),
       relayed: options?.relayed,
-      person: personUpdate(options?.profile, account.email),
+      person: personUpdate(options?.profile, account),
     });
   } catch (error) {
     reportError(error, "posthog: track");
