@@ -62,12 +62,14 @@ export function TicketDetails({
   ticket,
   profiles,
   linkedAccount,
+  posthogPersonUrl,
   answers,
   flat,
 }: {
   ticket: DiscordTicket;
   profiles: Record<string, DiscordProfile>;
   linkedAccount: LinkedStreamWizardAccount | null;
+  posthogPersonUrl: string | null;
   answers: TicketAnswer[];
   /** No card around it: the phone drawer. */
   flat?: boolean;
@@ -183,6 +185,16 @@ export function TicketDetails({
                     className="block truncate text-xs text-muted-foreground hover:underline"
                   >
                     twitch.tv/{linkedAccount.twitchUsername}
+                  </a>
+                )}
+                {posthogPersonUrl && (
+                  <a
+                    href={posthogPersonUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block truncate text-xs text-muted-foreground hover:underline"
+                  >
+                    Replays and events in PostHog
                   </a>
                 )}
               </span>

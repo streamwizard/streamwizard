@@ -110,7 +110,12 @@ function NormalContent() {
           ticket. If you send the bot a direct message, it only answers with a
           button to open a ticket; the text of that message is not read or
           stored. Our team uses this history to follow up on your issue and to
-          see how support is doing.
+          see how support is doing. If your Discord account is linked to
+          StreamWizard, our servers also note in PostHog that you opened,
+          closed or rated a ticket: the ticket number, category, product, how
+          it closed and your rating, never the subject, the messages or your
+          comment. Those notes are tied to your account ID like the account
+          events described under analytics below.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Discord Server Moderation Log</h3>

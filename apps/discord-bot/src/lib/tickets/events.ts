@@ -12,6 +12,7 @@ import { reportError } from "@repo/sentry";
 import { env } from "../env";
 import { emitServerEvent } from "../server-log/emit";
 import { memberRef } from "../server-log/refs";
+import { trackTicketEvent } from "./ticket-tracking";
 
 const TICKET_SUBJECT_MAX = 100;
 
@@ -77,6 +78,7 @@ export async function recordTicketEvent(
   } catch (error) {
     reportError(error, "discord-bot tickets: record event", { type, ticketId: ticket.id });
   }
+  trackTicketEvent(ticket, type, actor, extra.detail);
 
   const base = await ticketEventPayload(guild, ticket, source);
   const options = {
