@@ -3,7 +3,7 @@ import { TtlCache } from "@repo/ttl-cache";
 import type { AppEvent, EventMap } from "./event-map";
 
 export { isInternalEmail } from "./internal";
-export type { AppEvent, EventMap, SignupChannel, SignupSourceProps } from "./event-map";
+export type { AppEvent, EventMap, SetupBlockerAnswer, SignupChannel, SignupSourceProps } from "./event-map";
 
 interface TrackingConfig {
   // Which app sent the event ("web-streamwizard", "discord-bot", ...). Lands on
@@ -43,6 +43,18 @@ export interface TrackOptions {
   // distinct_id here or alias one to the account: the browser links itself
   // with identifyUser, and only after cookie consent.
   person?: PersonUpdate;
+  // The browser's replay session, when it accepted cookies and sent one
+  // along (see getReplaySessionId). Lands as `$session_id`, which ties the
+  // event to that recording. Check it with parseSessionId first.
+  sessionId?: string;
+}
+
+// PostHog session ids are UUIDs (v7). Anything else is dropped, not refused:
+// a missing session id only means the event isn't tied to a recording.
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseSessionId(value: unknown): string | undefined {
+  return typeof value === "string" && SESSION_ID.test(value) ? value : undefined;
 }
 
 export interface PersonUpdate {
@@ -164,6 +176,7 @@ export function trackServer<E extends AppEvent>(
           ...(app ? { app } : {}),
           ...(options?.internal ? { internal_user: true } : {}),
           ...(options?.relayed ? { relayed: true } : {}),
+          ...(parseSessionId(options?.sessionId) ? { $session_id: options?.sessionId } : {}),
           environment: env,
           ...personProperties(options?.person),
         },

@@ -47,6 +47,7 @@ const EXPORT_TABLES: ExportSpec[] = [
   { key: "stream_viewer_counts", table: "stream_viewer_counts", ownedBy: "broadcaster_id" },
   { key: "irl_geo_track", table: "irl_geo_track", ownedBy: "user_id" },
   { key: "feedback", table: "feedback", ownedBy: "user_id" },
+  { key: "setup_blocker_response", table: "setup_blocker_responses", ownedBy: "user_id" },
   { key: "testimonials", table: "testimonials", ownedBy: "user_id" },
 ];
 

@@ -41,6 +41,9 @@ interface TrackActionOptions {
   // Only for the milestones listed in the analytics rule, so the profile
   // stays a short list of moments PostHog Workflows can key on.
   profile?: "update" | "forget";
+  // The browser's replay session (parsed by the caller), so the event shows
+  // up on that recording and in replay filters.
+  sessionId?: string;
 }
 
 // The person update for a milestone. The email comes from the session, never
@@ -68,6 +71,7 @@ export async function track<E extends AppEvent>(
       internal: isInternalEmail(account.email),
       relayed: options?.relayed,
       person: personUpdate(options?.profile, account.email),
+      sessionId: options?.sessionId,
     });
   } catch (error) {
     reportError(error, "posthog: track");
