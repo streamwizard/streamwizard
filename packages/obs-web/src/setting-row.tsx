@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Button, Switch, cn } from "@repo/ui";
 import { Check, Minus, Plus } from "lucide-react";
 import { parseStepperDraft, settleStepperDraft } from "./stepper-draft";
@@ -8,7 +8,15 @@ import { parseStepperDraft, settleStepperDraft } from "./stepper-draft";
 // Touch primitives for the deck and the switcher settings. Everything here is
 // sized for a thumb: rows are >=56px and steppers replace number keyboards.
 
-export function SettingSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+export function SettingSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
   return (
     <section className="space-y-2">
       <div className="px-1">
@@ -16,6 +24,33 @@ export function SettingSection({ title, description, children }: { title: string
         {description ? <p className="mt-1 text-xs text-muted-foreground">{description}</p> : null}
       </div>
       <div className="divide-y divide-border overflow-hidden rounded-2xl border bg-card">{children}</div>
+    </section>
+  );
+}
+
+/** A titled card for a settings page: heading and one line on top, rows below. */
+export function SettingCard({
+  title,
+  description,
+  top,
+  children,
+}: {
+  title: string;
+  description?: string;
+  /** Content under the heading, before the rows. */
+  top?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border bg-card">
+      <div className="space-y-3 px-4 py-4">
+        <div>
+          <h2 className="text-base font-medium">{title}</h2>
+          {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        </div>
+        {top}
+      </div>
+      {children ? <div className="divide-y divide-border border-t">{children}</div> : null}
     </section>
   );
 }
@@ -92,6 +127,7 @@ export function StepperRow({
   showUnit,
   offAt,
   error,
+  large,
   onChange,
 }: {
   label: string;
@@ -107,6 +143,8 @@ export function StepperRow({
   /** The value that turns the setting off; shown as "Off". */
   offAt?: number;
   error?: string | null;
+  /** A bigger number, for the one setting a page is about. */
+  large?: boolean;
   onChange: (next: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -154,7 +192,10 @@ export function StepperRow({
           aria-label={unit ? `${label} in ${unit}` : label}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
-          className="h-11 w-16 rounded-xl border bg-background text-center text-sm tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+          className={cn(
+            "h-11 rounded-xl border bg-background text-center tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
+            large ? "w-20 text-lg font-medium" : "w-16 text-sm",
+          )}
         />
         <Button
           type="button"
@@ -184,17 +225,23 @@ export function ChoiceCards<T extends string>({
   disabled,
   label,
   className,
+  stacked,
   onChange,
 }: {
   value: T | null;
-  options: { value: T; title: string; blurb: string }[];
+  options: { value: T; title: string; blurb: string; icon?: ComponentType<{ className?: string }> }[];
   disabled?: boolean;
   label?: string;
   className?: string;
+  /** Icon above the text, centred. The check always sits in the corner. */
+  stacked?: boolean;
   onChange: (next: T) => void;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const tabStop = Math.max(0, options.findIndex((o) => o.value === value));
+  const tabStop = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
   const onKeyDown = (index: number, key: string) => {
     const last = options.length - 1;
     const moves: Record<string, number> = {
@@ -215,6 +262,7 @@ export function ChoiceCards<T extends string>({
     <div role="radiogroup" aria-label={label} className={cn("space-y-2 p-3", className)}>
       {options.map((option, index) => {
         const isSelected = option.value === value;
+        const Icon = option.icon;
         return (
           <button
             key={option.value}
@@ -231,15 +279,17 @@ export function ChoiceCards<T extends string>({
               if (onKeyDown(index, event.key)) event.preventDefault();
             }}
             className={cn(
-              "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors active:bg-accent disabled:opacity-50",
-              isSelected && "border-primary bg-primary/5",
+              "relative flex w-full gap-3 rounded-xl border p-3 text-left transition-colors outline-none active:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
+              stacked ? "flex-col items-center gap-1.5 px-6 text-center" : "items-start pr-8",
+              isSelected && "border-foreground bg-muted",
             )}
           >
+            {Icon ? <Icon className={cn("shrink-0", stacked ? "h-6 w-6" : "mt-0.5 h-5 w-5")} aria-hidden /> : null}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">{option.title}</span>
               <span className="mt-0.5 block text-xs text-muted-foreground">{option.blurb}</span>
             </span>
-            {isSelected ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : null}
+            {isSelected ? <Check className="absolute top-2 right-2 h-4 w-4" aria-hidden /> : null}
           </button>
         );
       })}
