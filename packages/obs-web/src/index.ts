@@ -9,3 +9,4 @@ export * from "./auto-switcher-override-controls";
 export * from "./auto-switcher-place";
 export * from "./auto-switcher-all-values";
 export * from "./auto-switcher-status-text";
+export * from "./auto-switcher-view";

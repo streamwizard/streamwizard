@@ -17,7 +17,7 @@ import {
 } from "@repo/schemas/auto-switcher/settings";
 import { Building2, MapPin, SlidersHorizontal, TrainFront, Trees } from "lucide-react";
 import { cn } from "@repo/ui";
-import { FROZEN_LINE_S, SHORT_DIP_S, frozenMarkerPercent } from "./auto-switcher-status-text";
+import { FROZEN_LINE_S, SHORT_DIP_S, frozenMarkerPercent } from "./auto-switcher-view";
 import { ChoiceCards, StepperRow } from "./setting-row";
 
 // "Where are you streaming?" and the frozen time (§17.6), shared by the

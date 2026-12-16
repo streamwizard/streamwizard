@@ -10,13 +10,13 @@ import {
   Settings,
   Shield,
   TriangleAlert,
+  Unplug,
   WifiOff,
 } from "lucide-react";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
-import type { AutoSwitcherSceneRef } from "@repo/schemas/auto-switcher/settings";
 
 // The one source of the switcher's status words and icons, used by the
-// dashboard's status block and the deck's status strip. The new fields (mode,
+// dashboard's status block, the deck's status strip and its hold card. The new fields (mode,
 // pause_reason, actual_scene, progress) are optional: an older status without
 // them still gets a line from `state`.
 
@@ -31,7 +31,8 @@ export type StatusKind =
   | "startup"
   | "live"
   | "degraded"
-  | "offline";
+  | "offline"
+  | "no_status";
 
 export interface StatusText {
   kind: StatusKind;
@@ -52,6 +53,7 @@ export const STATUS_ICONS: Record<StatusKind, ComponentType<{ className?: string
   live: CircleCheck,
   degraded: TriangleAlert,
   offline: WifiOff,
+  no_status: Unplug,
 };
 
 export function formatRemaining(ms: number): string {
@@ -61,7 +63,19 @@ export function formatRemaining(ms: number): string {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
-export function statusText(s: AutoSwitcherStatus, now: number): StatusText {
+function unmanagedPause(sceneName: string | null | undefined): StatusText {
+  return {
+    kind: "paused",
+    title: sceneName ? `Paused, you picked the scene ${sceneName}` : "Paused, you picked another scene",
+    detail: "It starts again when you go to one of its own scenes.",
+  };
+}
+
+/**
+ * The line for a status frame. `sceneName` is OBS's current name for the
+ * scene on air, when known (a rename in OBS shows at once).
+ */
+export function statusText(s: AutoSwitcherStatus, now: number, sceneName?: string | null): StatusText {
   if (s.mode === "obs_unavailable") {
     return { kind: "obs_unavailable", title: "OBS is not running", detail: "The switcher waits until OBS is back." };
   }
@@ -87,15 +101,7 @@ export function statusText(s: AutoSwitcherStatus, now: number): StatusText {
     };
   }
   if (s.state === "paused" || s.mode === "paused") {
-    if (s.pause_reason === "unmanaged_scene") {
-      return {
-        kind: "paused",
-        title: s.actual_scene?.name
-          ? `Paused, you picked the scene ${s.actual_scene.name}`
-          : "Paused, you picked another scene",
-        detail: "It starts again when you go to one of its own scenes.",
-      };
-    }
+    if (s.pause_reason === "unmanaged_scene") return unmanagedPause(sceneName ?? s.actual_scene?.name);
     if (s.pause_reason === "manual_change") {
       return {
         kind: "paused",
@@ -133,6 +139,18 @@ export function statusText(s: AutoSwitcherStatus, now: number): StatusText {
   }
 }
 
+/**
+ * The line without a status frame (the switcher sends them only while a
+ * stream runs). What OBS itself shows still tells something: a scene outside
+ * the switcher's own pauses it, like a frame would say.
+ */
+export function statusWithoutFrame(socketConnected: boolean, pickedScene: string | null): StatusText {
+  if (!socketConnected)
+    return { kind: "no_status", title: "No live status right now", detail: "Trying to connect again." };
+  if (pickedScene) return unmanagedPause(pickedScene);
+  return { kind: "idle", title: "Waiting for your stream", detail: "Start streaming and this fills in." };
+}
+
 /** The progress toward the next switch, or null when nothing is building up. */
 export function progressText(p: AutoSwitcherStatus["progress"]): { text: string; percent: number } | null {
   if (!p?.toward || p.needed_ms <= 0) return null;
@@ -157,85 +175,4 @@ const REASONS: Record<string, string> = {
 
 export function reasonLabel(reason: string): string {
   return REASONS[reason] ?? reason;
-}
-
-// ─── Scene strip ────────────────────────────────────────────────────────────
-
-export interface StripScene {
-  key: "picked" | "live" | "low" | "offline";
-  name: string;
-  /** The situation the scene is for, or "You picked" for an unmanaged one. */
-  situation: string;
-  onAir: boolean;
-}
-
-/**
- * The scenes for each situation, side by side, with the one on air marked.
- * `onAir` is the scene OBS shows (uuid when known, else matched by name), or
- * null when unknown: then nothing is marked. An unmanaged scene on air comes
- * first as "You picked". The live tile shows the live scene on air, else the
- * first one.
- */
-export function sceneStrip(
-  scenes: { live: AutoSwitcherSceneRef[]; low: AutoSwitcherSceneRef | null; offline: AutoSwitcherSceneRef | null },
-  onAir: { uuid: string | null; name: string } | null,
-): StripScene[] {
-  const isOn = (r: AutoSwitcherSceneRef) => !!onAir && (onAir.uuid ? onAir.uuid === r.uuid : onAir.name === r.name);
-  const name = (r: AutoSwitcherSceneRef) => r.name ?? "Unnamed scene";
-  const managed = [...scenes.live, scenes.low, scenes.offline].filter((r): r is AutoSwitcherSceneRef => r !== null);
-  const strip: StripScene[] = [];
-  if (onAir && !managed.some(isOn))
-    strip.push({ key: "picked", name: onAir.name, situation: "You picked", onAir: true });
-  const live = scenes.live.find(isOn) ?? scenes.live[0];
-  if (live) strip.push({ key: "live", name: name(live), situation: "Good connection", onAir: isOn(live) });
-  if (scenes.low)
-    strip.push({ key: "low", name: name(scenes.low), situation: "Bad connection", onAir: isOn(scenes.low) });
-  if (scenes.offline) {
-    strip.push({ key: "offline", name: name(scenes.offline), situation: "No connection", onAir: isOn(scenes.offline) });
-  }
-  return strip;
-}
-
-// ─── More options summary ───────────────────────────────────────────────────
-
-function joinWords(words: string[]): string {
-  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-}
-
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** One plain line on what is on: "Event log on. Chat messages, warning and auto stop off." */
-export function optionsSummary(v: {
-  log_events_enabled: boolean;
-  chat_notices_enabled: boolean;
-  warning_source_enabled: boolean;
-  auto_stop_enabled: boolean;
-  pinned_stream_key_label: string | null;
-}): string {
-  const options: [string, boolean][] = [
-    ["event log", v.log_events_enabled],
-    ["chat messages", v.chat_notices_enabled],
-    ["warning", v.warning_source_enabled],
-    ["auto stop", v.auto_stop_enabled],
-  ];
-  const on = options.filter(([, enabled]) => enabled).map(([word]) => word);
-  const off = options.filter(([, enabled]) => !enabled).map(([word]) => word);
-  const parts = [
-    on.length ? `${capitalize(joinWords(on))} on.` : "",
-    off.length ? `${capitalize(joinWords(off))} off.` : "",
-  ];
-  if (v.pinned_stream_key_label) parts.push(`Watches only ${v.pinned_stream_key_label}.`);
-  return parts.filter(Boolean).join(" ");
-}
-
-// ─── Frozen time line ───────────────────────────────────────────────────────
-
-/** The line under the frozen time runs from 0 to this many seconds. */
-export const FROZEN_LINE_S = 12;
-/** A short dip freezes the picture for about 2 s; the striped part covers it. */
-export const SHORT_DIP_S = 2.5;
-
-/** Where the marker for `seconds` sits on the line, in percent; beyond the end it stays at the end. */
-export function frozenMarkerPercent(seconds: number): number {
-  return Math.min(100, Math.max(0, (seconds / FROZEN_LINE_S) * 100));
 }

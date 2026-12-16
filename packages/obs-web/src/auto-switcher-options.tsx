@@ -23,7 +23,8 @@ import {
   Textarea,
 } from "@repo/ui";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { optionsSummary } from "./auto-switcher-status-text";
+import { optionsSummary } from "./auto-switcher-view";
+import { SWITCH_ON } from "./setting-row";
 import type { Scene, SceneItem } from "./use-obs-websocket";
 
 type Form = UseFormReturn<AutoSwitcherFormValues>;
@@ -208,7 +209,7 @@ function Toggle({
             <FormDescription>{description}</FormDescription>
           </div>
           <FormControl>
-            <Switch checked={field.value} onCheckedChange={field.onChange} />
+            <Switch className={SWITCH_ON} checked={field.value} onCheckedChange={field.onChange} />
           </FormControl>
         </FormItem>
       )}
