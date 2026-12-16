@@ -23,9 +23,9 @@
       "types": "./src/auto-switcher-status-text.ts",
       "default": "./src/auto-switcher-status-text.ts"
     },
-    "./auto-switcher-all-values": {
-      "types": "./src/auto-switcher-all-values.tsx",
-      "default": "./src/auto-switcher-all-values.tsx"
+    "./auto-switcher-settings-list": {
+      "types": "./src/auto-switcher-settings-list.ts",
+      "default": "./src/auto-switcher-settings-list.ts"
     }
   },
   "scripts": {

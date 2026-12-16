@@ -6,7 +6,7 @@ import {
   AUTO_SWITCHER_PRESET_SETTINGS,
 } from "@repo/schemas/auto-switcher/constants";
 import { placeOf } from "@repo/schemas/auto-switcher/settings";
-import { ALL_SETTINGS } from "@repo/obs-web/auto-switcher-all-values";
+import { ALL_SETTINGS } from "@repo/obs-web/auto-switcher-settings-list";
 import { useSwitcherDemo, useSwitcherViewport } from "@/components/public/cloud-obs/switcher/switcher-demo-store";
 
 /*

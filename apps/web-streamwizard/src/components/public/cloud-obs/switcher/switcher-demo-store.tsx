@@ -175,14 +175,16 @@ export function SwitcherDemoProvider({ children }: { children: ReactNode }) {
   // numbers. A new frozen time does not: tuning while it runs is the point.
   const setPlace = useCallback(
     (next: PresetValue) => {
-      const before = placeOf(placeRef.current.preset, placeRef.current.custom_settings);
+      const previous = placeRef.current;
+      const before = placeOf(previous.preset, previous.custom_settings);
       const after = placeOf(next.preset, next.custom_settings);
       placeRef.current = next;
       setPlaceState(next);
+      const frozen = (v: PresetValue) => currentSettings(v.preset, v.custom_settings).fallback_after_s;
       if (before !== after) {
         track(`place_${after ?? "own"}`);
         if (!manualRef.current) setEngine(initialEngine());
-      } else {
+      } else if (frozen(next) !== frozen(previous)) {
         track("frozen_time");
       }
     },
