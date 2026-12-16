@@ -1,5 +1,6 @@
+import "server-only";
 import { unstable_cache } from "next/cache";
-import { createAnonClient } from "@repo/supabase/anon";
+import { createAdminClient } from "@repo/supabase/next/admin";
 import { getShowcaseClips as queryShowcaseClips } from "@repo/supabase/queries/clips/clips";
 import { formatClipDuration } from "@/lib/format";
 import { getGameNames } from "@/lib/twitch/twitch-games";
@@ -12,9 +13,10 @@ import { fallbackClipCards, type RealClipCard } from "@/components/public/home/d
  * The public routes render dynamically (the CSP nonce in JsonLd reads
  * headers()), so the hourly refresh lives on this data call, not the page:
  * unstable_cache serves the same result to every visitor and re-runs the RPC
- * at most once an hour. Anon client on purpose: the cookie-bound server
- * client cannot be used inside unstable_cache, and anon is all the
- * world-readable clips table needs.
+ * at most once an hour. Service role on purpose: clip rows are readable by
+ * their owner only, the cookie-bound server client cannot be used inside
+ * unstable_cache, and the function returns only public clip columns (no
+ * account ids).
  */
 
 /* Clips the marquee scrolls and the filter demo below it works on. */
@@ -37,7 +39,7 @@ function isRenderableThumbnail(url: string): boolean {
 
 async function fetchShowcaseClips(size = SHOWCASE_SIZE, perBroadcaster = 2): Promise<RealClipCard[]> {
   try {
-    const rows = await queryShowcaseClips(createAnonClient(), size, perBroadcaster);
+    const rows = await queryShowcaseClips(createAdminClient(), size, perBroadcaster);
     const usable = rows.filter((row) => isRenderableThumbnail(row.thumbnail_url)).slice(0, size);
     /* Clip rows store game_id, never game_name; the clips demo filters by
      * category, so resolve the names once per refresh. */
