@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import { AUTO_SWITCHER_PRESET_THRESHOLDS } from "@repo/schemas/auto-switcher/constants";
-import { progressText, statusText } from "./status-text";
+import { progressText, statusText, statusWithoutFrame } from "./auto-switcher-status-text";
 
 // An old-style status: none of the new optional fields.
 const old: AutoSwitcherStatus = {
@@ -71,12 +71,42 @@ test("modes without a stream", () => {
   expect(at({ mode: "unconfigured", state: "idle" }).kind).toBe("unconfigured");
 });
 
-test("progress toward the next switch", () => {
-  expect(progressText(undefined)).toBeNull();
-  expect(progressText({ toward: null, elapsed_ms: 0, needed_ms: 0 })).toBeNull();
-  expect(progressText({ toward: "fallback", elapsed_ms: 2_400, needed_ms: 4_000 })).toEqual({
-    text: "Bad connection for 2 of 4 s. Then OBS switches away.",
-    percent: 60,
+const going = (toward: "fallback" | "offline" | "recover" | null, elapsed_ms = 0, needed_ms = 4_000) => ({
+  state: "live" as const,
+  progress: { toward, elapsed_ms, needed_ms },
+});
+
+test("countdown to the next switch", () => {
+  expect(progressText(null)).toBeNull();
+  expect(progressText(going(null, 0, 0))).toBeNull();
+  expect(progressText(going("fallback", 2_400))).toEqual({ text: "OBS switches scene in 2 s.", percent: 60 });
+  expect(progressText({ ...going("recover", 9_000, 6_000), state: "offline" })).toEqual({
+    text: "Back to live in 1 s.",
+    percent: 100,
   });
-  expect(progressText({ toward: "recover", elapsed_ms: 9_000, needed_ms: 6_000 })?.percent).toBe(100);
+  // Nothing comes in: no new frames, the time runs on. Bad samples do come with frames.
+  expect(progressText(going("offline", 1_000, 9_000), 3_000)?.text).toBe("OBS switches scene in 5 s.");
+  expect(progressText(going("fallback", 1_000), 3_000)?.text).toBe("OBS switches scene in 3 s.");
+  expect(progressText({ ...going("fallback", 1_000), state: "startup" })).toBeNull();
+});
+
+test("live but heading for a switch is not called good", () => {
+  expect(at(going("offline", 1_000)).title).toBe("No picture coming in");
+  expect(at(going("fallback", 1_000)).title).toBe("Bad connection");
+  expect(at(going(null)).title).toBe("Live");
+});
+
+test("without a frame: socket down, a picked scene, or waiting", () => {
+  expect(statusWithoutFrame(false, "Break", null, 0).title).toBe("No live status right now");
+  expect(statusWithoutFrame(true, "Break", null, 0)).toEqual({
+    kind: "paused",
+    title: "Paused, you picked the scene Break",
+    detail: "It starts again when you go to one of its own scenes.",
+  });
+  expect(statusWithoutFrame(true, null, null, 0).title).toBe("Waiting for your stream");
+  expect(statusWithoutFrame(true, "Break", { scene: "Lost", expiresAt: null }, 0)).toEqual({
+    kind: "hold",
+    title: "Holding Lost",
+    detail: "The switcher waits until you release it.",
+  });
 });

@@ -48,7 +48,10 @@ describe("applyFrozenTime", () => {
 
   test("own values stay custom, seeded from themselves", () => {
     const own = { ...P.move, min_fps: 25 };
-    expect(applyFrozenTime("custom", own, 4)).toEqual({ preset: "custom", custom_settings: { ...own, fallback_after_s: 4, offline_grace_s: 4 } });
+    expect(applyFrozenTime("custom", own, 4)).toEqual({
+      preset: "custom",
+      custom_settings: { ...own, fallback_after_s: 4, offline_grace_s: 4 },
+    });
   });
 });
 
@@ -82,24 +85,70 @@ describe("form validation", () => {
   });
 
   test("no scene in two roles, no duplicate live scenes", () => {
-    const two = [{ uuid: "live-1", name: "Live" }, { uuid: "live-1", name: "Live" }];
-    expect(messages(valid({ live_scenes: two }))).toEqual(["live_scenes.1: This scene is in the list twice. Remove one."]);
-    expect(messages(valid({ scene_degraded_uuid: "live-1" }))).toEqual(["scene_degraded_uuid: This is also a live scene. Pick another scene."]);
-    expect(messages(valid({ scene_offline_uuid: "live-1" }))).toEqual(["scene_offline_uuid: This is also a live scene. Pick another scene."]);
+    const two = [
+      { uuid: "live-1", name: "Live" },
+      { uuid: "live-1", name: "Live" },
+    ];
+    expect(messages(valid({ live_scenes: two }))).toEqual([
+      "live_scenes.1: This scene is in the list twice. Remove one.",
+    ]);
+    expect(messages(valid({ scene_degraded_uuid: "live-1" }))).toEqual([
+      "scene_degraded_uuid: This is also a live scene. Pick another scene.",
+    ]);
+    expect(messages(valid({ scene_offline_uuid: "live-1" }))).toEqual([
+      "scene_offline_uuid: This is also a live scene. Pick another scene.",
+    ]);
     expect(messages(valid({ scene_degraded_uuid: "off-1" }))).toEqual([
       "scene_offline_uuid: This is also the bad-connection scene. Pick another scene.",
     ]);
   });
 
   test("custom needs its values, and they must be in range", () => {
-    expect(messages(valid({ preset: "custom", custom_settings: null }))).toEqual(["custom_settings: Pick a place, or set your own values."]);
-    expect(messages(valid({ preset: "custom", custom_settings: { ...P.move, fallback_after_s: 0 } }))[0]).toStartWith("custom_settings.fallback_after_s");
+    expect(messages(valid({ preset: "custom", custom_settings: null }))).toEqual([
+      "custom_settings: Pick a place, or set your own values.",
+    ]);
+    expect(messages(valid({ preset: "custom", custom_settings: { ...P.move, fallback_after_s: 0 } }))[0]).toStartWith(
+      "custom_settings.fallback_after_s",
+    );
   });
 
   test("names and ids are at most 200 long", () => {
     const long = "x".repeat(201);
     expect(messages(valid({ scene_offline_name: long }))[0]).toStartWith("scene_offline_name");
     expect(messages(valid({ live_scenes: [{ uuid: "a", name: long }] }))[0]).toStartWith("live_scenes.0.name");
+  });
+
+  test("a hidden part never blocks a save", () => {
+    const long = "x".repeat(500);
+    // Switcher off: nothing below the switch applies.
+    expect(
+      messages(
+        valid({
+          enabled: false,
+          live_scenes: [],
+          auto_stop_enabled: true,
+          auto_stop_minutes: 0,
+          preset: "custom",
+          custom_settings: null,
+        }),
+      ),
+    ).toEqual([]);
+    // Options off: their values are not checked.
+    expect(messages(valid({ auto_stop_enabled: false, auto_stop_minutes: 0 }))).toEqual([]);
+    expect(messages(valid({ chat_notices_enabled: false, chat_template_offline: long }))).toEqual([]);
+    expect(messages(valid({ warning_source_enabled: false, warning_source_name: long }))).toEqual([]);
+    // A place picked: stored custom values are not checked.
+    expect(messages(valid({ preset: "city", custom_settings: { ...P.move, rtt_limit_ms: 30 } }))).toEqual([]);
+  });
+
+  test("the same values are checked when they apply", () => {
+    expect(messages(valid({ auto_stop_enabled: true, auto_stop_minutes: 0 }))[0]).toStartWith("auto_stop_minutes");
+    expect(messages(valid({ chat_notices_enabled: true, chat_template_offline: "x".repeat(401) }))).toEqual([
+      "chat_template_offline: 400 characters at most.",
+    ]);
+    expect(messages(valid({ preset: "custom", custom_settings: { ...P.move, rtt_limit_ms: 30 } }))[0]).toStartWith(
+      "custom_settings.rtt_limit_ms",
+    );
   });
 
   test("more than 20 live scenes fails", () => {
@@ -114,19 +163,42 @@ describe("defaultsFrom", () => {
   });
 
   test("reads the new columns and keeps custom values on a place", () => {
-    const d = defaultsFrom({ preset: "city", custom_settings: { min_fps: 30 }, live_scenes: [{ uuid: "a", name: "A" }] });
-    expect(d).toMatchObject({ preset: "city", custom_settings: { ...P.move, min_fps: 30 }, live_scenes: [{ uuid: "a", name: "A" }] });
+    const d = defaultsFrom({
+      preset: "city",
+      custom_settings: { min_fps: 30 },
+      live_scenes: [{ uuid: "a", name: "A" }],
+    });
+    expect(d).toMatchObject({
+      preset: "city",
+      custom_settings: { ...P.move, min_fps: 30 },
+      live_scenes: [{ uuid: "a", name: "A" }],
+    });
   });
 
   test("custom without readable values loads as On the move", () => {
-    expect(defaultsFrom({ preset: "custom", custom_settings: null })).toMatchObject({ preset: "move", custom_settings: null });
-    expect(defaultsFrom({ preset: "custom", custom_settings: "x" })).toMatchObject({ preset: "move", custom_settings: null });
-    expect(defaultsFrom({ preset: "custom", custom_settings: { min_fps: 999 } })).toMatchObject({ preset: "move", custom_settings: null });
-    expect(defaultsFrom({ preset: "custom", custom_settings: { min_fps: 25 } })).toMatchObject({ preset: "custom", custom_settings: { ...P.move, min_fps: 25 } });
+    expect(defaultsFrom({ preset: "custom", custom_settings: null })).toMatchObject({
+      preset: "move",
+      custom_settings: null,
+    });
+    expect(defaultsFrom({ preset: "custom", custom_settings: "x" })).toMatchObject({
+      preset: "move",
+      custom_settings: null,
+    });
+    expect(defaultsFrom({ preset: "custom", custom_settings: { min_fps: 999 } })).toMatchObject({
+      preset: "move",
+      custom_settings: null,
+    });
+    expect(defaultsFrom({ preset: "custom", custom_settings: { min_fps: 25 } })).toMatchObject({
+      preset: "custom",
+      custom_settings: { ...P.move, min_fps: 25 },
+    });
   });
 
   test("an unknown preset or broken live scenes fall back", () => {
-    expect(defaultsFrom({ preset: "balanced", live_scenes: "nope" })).toMatchObject({ preset: "move", live_scenes: [] });
+    expect(defaultsFrom({ preset: "balanced", live_scenes: "nope" })).toMatchObject({
+      preset: "move",
+      live_scenes: [],
+    });
   });
 
   test("the 2-scene model shows no bad-connection scene", () => {
@@ -138,10 +210,30 @@ describe("defaultsFrom", () => {
 describe("autoSwitcherFormToRow", () => {
   test("first live scene and the scene model follow the form", () => {
     const row = autoSwitcherFormToRow(
-      valid({ live_scenes: [{ uuid: "b", name: "B" }, { uuid: "a", name: "A" }], scene_degraded_uuid: "low", scene_degraded_name: "Low" }),
+      valid({
+        live_scenes: [
+          { uuid: "b", name: "B" },
+          { uuid: "a", name: "A" },
+        ],
+        scene_degraded_uuid: "low",
+        scene_degraded_name: "Low",
+      }),
     );
-    expect(row).toMatchObject({ scene_live_uuid: "b", scene_live_name: "B", scene_model: "three", scene_degraded_name: "Low" });
-    expect(autoSwitcherFormToRow(valid({ scene_degraded_name: "stale" }))).toMatchObject({ scene_model: "two", scene_degraded_name: null });
+    expect(row).toMatchObject({
+      scene_live_uuid: "b",
+      scene_live_name: "B",
+      scene_model: "three",
+      scene_degraded_name: "Low",
+    });
+    expect(autoSwitcherFormToRow(valid({ scene_degraded_name: "stale" }))).toMatchObject({
+      scene_model: "two",
+      scene_degraded_name: null,
+    });
+  });
+
+  test("an out-of-range hidden auto stop is stored as the default", () => {
+    expect(autoSwitcherFormToRow(valid({ auto_stop_enabled: false, auto_stop_minutes: 0 })).auto_stop_minutes).toBe(10);
+    expect(autoSwitcherFormToRow(valid({ auto_stop_minutes: 30 })).auto_stop_minutes).toBe(30);
   });
 
   test("never writes the old columns", () => {

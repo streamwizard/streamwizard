@@ -145,8 +145,10 @@ export default async function InstanceDetailPage({
           </ChartGrid>
         </TabsContent>
 
-        {/* min-w-0 keeps the shared switcher form inside the column on a phone. */}
-        <TabsContent value="switcher" className="mt-4 min-w-0">
+        {/* min-w-0 keeps the shared switcher form inside the column on a phone.
+            forceMount: the form keeps its saved row across tab switches (this
+            page is a server component, so the row cannot be lifted here). */}
+        <TabsContent value="switcher" forceMount className="mt-4 min-w-0 data-[state=inactive]:hidden">
           <InstanceSwitcherTab
             userId={instance.user_id}
             instanceId={instance.id}

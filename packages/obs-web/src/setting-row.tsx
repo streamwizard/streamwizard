@@ -1,14 +1,28 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Button, Switch, cn } from "@repo/ui";
 import { Check, Minus, Plus } from "lucide-react";
 import { parseStepperDraft, settleStepperDraft } from "./stepper-draft";
 
+/**
+ * For a Switch on the switcher pages: the checked track in the foreground
+ * colour. The theme's primary is too pale in light mode to see it on.
+ */
+export const SWITCH_ON = "data-[state=checked]:bg-foreground";
+
 // Touch primitives for the deck and the switcher settings. Everything here is
 // sized for a thumb: rows are >=56px and steppers replace number keyboards.
 
-export function SettingSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+export function SettingSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
   return (
     <section className="space-y-2">
       <div className="px-1">
@@ -20,12 +34,40 @@ export function SettingSection({ title, description, children }: { title: string
   );
 }
 
+/** A titled card for a settings page: heading and one line on top, rows below. */
+export function SettingCard({
+  title,
+  description,
+  top,
+  children,
+}: {
+  title: string;
+  description?: string;
+  /** Content under the heading, before the rows. */
+  top?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border bg-card">
+      <div className="space-y-3 px-4 py-4">
+        <div>
+          <h2 className="text-base font-medium">{title}</h2>
+          {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+        </div>
+        {top}
+      </div>
+      {children ? <div className="divide-y divide-border border-t">{children}</div> : null}
+    </section>
+  );
+}
+
 /** Label + description on the left, whatever control you pass on the right. */
 export function SettingRow({
   label,
   description,
   error,
   errorId,
+  stacked,
   children,
   className,
 }: {
@@ -34,17 +76,24 @@ export function SettingRow({
   error?: string | null;
   /** id of the error text, for the control's aria-describedby. */
   errorId?: string;
+  /** On narrow screens the control goes below the text, full width. */
+  stacked?: boolean;
   children?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn("min-h-14 px-4 py-3", className)}>
-      <div className="flex items-center justify-between gap-4">
+      <div
+        className={cn(
+          "flex justify-between gap-4",
+          stacked ? "flex-col gap-3 sm:flex-row sm:items-center" : "items-center",
+        )}
+      >
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">{label}</p>
           {description ? <p className="mt-0.5 text-xs text-muted-foreground">{description}</p> : null}
         </div>
-        {children ? <div className="shrink-0">{children}</div> : null}
+        {children ? <div className={stacked ? "w-full sm:w-auto sm:shrink-0" : "shrink-0"}>{children}</div> : null}
       </div>
       {error ? (
         <p id={errorId} className="mt-1.5 text-xs text-destructive">
@@ -92,6 +141,7 @@ export function StepperRow({
   showUnit,
   offAt,
   error,
+  large,
   onChange,
 }: {
   label: string;
@@ -107,6 +157,8 @@ export function StepperRow({
   /** The value that turns the setting off; shown as "Off". */
   offAt?: number;
   error?: string | null;
+  /** A bigger number, for the one setting a page is about. */
+  large?: boolean;
   onChange: (next: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -119,8 +171,8 @@ export function StepperRow({
   const suffix = offAt !== undefined && value === offAt ? "Off" : showUnit ? unit : undefined;
   const whole = Number.isInteger(step);
   return (
-    <SettingRow label={label} description={description} error={error} errorId={errorId}>
-      <div className="flex items-center gap-1">
+    <SettingRow label={label} description={description} error={error} errorId={errorId} stacked={large}>
+      <div className="flex w-full items-center gap-1">
         <Button
           type="button"
           variant="outline"
@@ -154,7 +206,10 @@ export function StepperRow({
           aria-label={unit ? `${label} in ${unit}` : label}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
-          className="h-11 w-16 rounded-xl border bg-background text-center text-sm tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+          className={cn(
+            "h-11 rounded-xl border bg-background text-center tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
+            large ? "min-w-0 flex-1 text-lg font-medium sm:w-20 sm:flex-none" : "w-16 text-sm",
+          )}
         />
         <Button
           type="button"
@@ -184,17 +239,23 @@ export function ChoiceCards<T extends string>({
   disabled,
   label,
   className,
+  stacked,
   onChange,
 }: {
   value: T | null;
-  options: { value: T; title: string; blurb: string }[];
+  options: { value: T; title: string; blurb: string; icon?: ComponentType<{ className?: string }> }[];
   disabled?: boolean;
   label?: string;
   className?: string;
+  /** Icon above the text, centred. The check always sits in the corner. */
+  stacked?: boolean;
   onChange: (next: T) => void;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const tabStop = Math.max(0, options.findIndex((o) => o.value === value));
+  const tabStop = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
   const onKeyDown = (index: number, key: string) => {
     const last = options.length - 1;
     const moves: Record<string, number> = {
@@ -215,6 +276,7 @@ export function ChoiceCards<T extends string>({
     <div role="radiogroup" aria-label={label} className={cn("space-y-2 p-3", className)}>
       {options.map((option, index) => {
         const isSelected = option.value === value;
+        const Icon = option.icon;
         return (
           <button
             key={option.value}
@@ -231,15 +293,19 @@ export function ChoiceCards<T extends string>({
               if (onKeyDown(index, event.key)) event.preventDefault();
             }}
             className={cn(
-              "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors active:bg-accent disabled:opacity-50",
-              isSelected && "border-primary bg-primary/5",
+              "relative flex w-full gap-3 rounded-xl border p-3 text-left transition-colors outline-none active:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
+              stacked ? "flex-col items-center gap-1.5 px-6 text-center" : "items-start pr-8",
+              isSelected && "border-foreground bg-muted",
             )}
           >
+            {Icon ? <Icon className={cn("shrink-0", stacked ? "h-6 w-6" : "mt-0.5 h-5 w-5")} aria-hidden /> : null}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">{option.title}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{option.blurb}</span>
+              <span className={cn("mt-0.5 block text-xs", isSelected ? "text-foreground" : "text-muted-foreground")}>
+                {option.blurb}
+              </span>
             </span>
-            {isSelected ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : null}
+            {isSelected ? <Check className="absolute top-2 right-2 h-4 w-4" aria-hidden /> : null}
           </button>
         );
       })}

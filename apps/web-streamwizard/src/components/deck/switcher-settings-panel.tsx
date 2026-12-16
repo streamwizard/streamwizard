@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { PlaceSettings, type PresetValue } from "@repo/obs-web";
+import { FrozenTime, PlaceCards, type PresetValue, type Scene } from "@repo/obs-web";
 import { saveAutoSwitcherPreset } from "@/actions/irl/auto-switcher";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import {
@@ -13,8 +13,8 @@ import {
   type AutoSwitcherConfigRowLike,
   type AutoSwitcherPresetFormValues,
 } from "@repo/schemas/auto-switcher/form";
-import { useAutoSwitcherStatus } from "@/hooks/obs/use-auto-switcher-status";
 import { SwitcherStatusStrip } from "@/components/shared/obs/switcher-status-strip";
+import { useSwitcherStatus } from "@/hooks/obs/switcher-status-context";
 import { SettingSection } from "@repo/obs-web/setting-row";
 
 // Place-only slice of the dashboard's AutoSwitcherForm. It saves only preset
@@ -40,6 +40,9 @@ export interface SaveBarActions {
 
 interface SwitcherSettingsPanelProps {
   config: AutoSwitcherConfigRow | null;
+  /** OBS's scenes and the scene on air, for the status strip without a frame. */
+  scenes: Scene[];
+  currentScene: string | null;
   canInteract: boolean;
   onSaved: (row: AutoSwitcherConfigRow) => void;
   onSaveBarChange: (state: SaveBarState) => void;
@@ -48,16 +51,18 @@ interface SwitcherSettingsPanelProps {
 
 export function SwitcherSettingsPanel({
   config,
+  scenes,
+  currentScene,
   canInteract,
   onSaved,
   onSaveBarChange,
   actionsRef,
 }: SwitcherSettingsPanelProps) {
+  const { status, connected } = useSwitcherStatus();
   const form = useForm<AutoSwitcherPresetFormValues>({
     resolver: zodResolver(autoSwitcherPresetFormSchema),
     defaultValues: presetDefaults(config),
   });
-  const { status } = useAutoSwitcherStatus();
 
   const values = form.watch();
   const { isDirty, isSubmitting } = form.formState;
@@ -102,6 +107,8 @@ export function SwitcherSettingsPanel({
     };
   });
 
+  const presetValue: PresetValue = { preset: values.preset, custom_settings: values.custom_settings };
+
   function setPreset(next: PresetValue) {
     form.setValue("preset", next.preset, { shouldDirty: true });
     form.setValue("custom_settings", next.custom_settings, { shouldDirty: true });
@@ -109,14 +116,18 @@ export function SwitcherSettingsPanel({
 
   return (
     <div className="space-y-5">
-      <SwitcherStatusStrip status={status} enabled={config?.enabled ?? false} />
+      <SwitcherStatusStrip
+        status={status}
+        socketConnected={connected}
+        enabled={config?.enabled ?? false}
+        saved={{ ...config, ...defaultsFrom(config) }}
+        scenes={scenes}
+        currentScene={currentScene}
+      />
 
       <SettingSection title="Where are you streaming?" description="Scenes and everything else stay on the dashboard.">
-        <PlaceSettings
-          value={{ preset: values.preset, custom_settings: values.custom_settings }}
-          disabled={!canInteract}
-          onChange={setPreset}
-        />
+        <PlaceCards value={presetValue} compact disabled={!canInteract} onChange={setPreset} />
+        <FrozenTime value={presetValue} disabled={!canInteract} onChange={setPreset} />
       </SettingSection>
     </div>
   );

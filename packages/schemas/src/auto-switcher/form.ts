@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { autoSwitcherConfigSchema } from "./auto-switcher";
-import { AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS, AUTO_SWITCHER_DEFAULT_PRESET, AUTO_SWITCHER_PRESETS, type AutoSwitcherPreset } from "./constants";
+import {
+  AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS,
+  AUTO_SWITCHER_DEFAULT_PRESET,
+  AUTO_SWITCHER_PRESETS,
+  type AutoSwitcherPreset,
+} from "./constants";
 import {
   autoSwitcherLiveScenesSchema,
   autoSwitcherPresetSchema,
   autoSwitcherSettingsSchema,
   readCustomSettings,
+  type AutoSwitcherSettings,
 } from "./settings";
 
 // The switcher settings form, shared by the streamer dashboard, the phone deck
@@ -13,8 +19,6 @@ import {
 // validation, defaults or wording. preset, custom_settings and live_scenes are
 // the source of truth (§17.6); the old mode, sensitivity_preset and
 // advanced_thresholds columns are no longer written.
-
-const short = z.string().max(200).nullable();
 
 const presetFields = {
   preset: autoSwitcherPresetSchema,
@@ -32,42 +36,64 @@ function checkCustom(val: { preset: string; custom_settings: unknown }, ctx: z.R
 export const autoSwitcherPresetFormSchema = z.object(presetFields).superRefine(checkCustom);
 export type AutoSwitcherPresetFormValues = z.infer<typeof autoSwitcherPresetFormSchema>;
 
+/** Runs `schema` on a value and reports its issues under `path`. */
+function check(ctx: z.RefinementCtx, schema: z.ZodType, value: unknown, path: PropertyKey[]) {
+  const result = schema.safeParse(value);
+  if (result.success) return;
+  for (const issue of result.error.issues)
+    ctx.addIssue({ code: "custom", path: [...path, ...issue.path], message: issue.message });
+}
+
+const NAME = z.string().max(200, "200 characters at most.").nullable();
+const sceneRef = z.object({ uuid: z.string(), name: z.string().nullable() });
+
 // Everything the settings form edits. The hold fields live on the same row
-// but are driven by the hold controls, not the form.
+// but are driven by the hold controls, not the form. Limits are checked only
+// for what applies (switcher on, the option on, own values picked): a value
+// in a hidden part must never block a save with nothing marked.
 export const autoSwitcherFormSchema = autoSwitcherConfigSchema
   .pick({
     enabled: true,
-    scene_degraded_uuid: true,
-    scene_degraded_name: true,
-    scene_offline_uuid: true,
-    scene_offline_name: true,
-    pinned_stream_key_label: true,
     log_events_enabled: true,
     chat_notices_enabled: true,
-    chat_template_degraded: true,
-    chat_template_offline: true,
-    chat_template_recovered: true,
     warning_source_enabled: true,
-    warning_source_uuid: true,
-    warning_source_name: true,
     auto_stop_enabled: true,
-    auto_stop_minutes: true,
   })
   .extend({
-    // The server's limits for names and ids (the row schema has none).
-    scene_degraded_uuid: short,
-    scene_degraded_name: short,
-    scene_offline_uuid: short,
-    scene_offline_name: short,
-    warning_source_uuid: short,
-    warning_source_name: short,
-    pinned_stream_key_label: short,
-    ...presetFields,
-    live_scenes: autoSwitcherLiveScenesSchema,
+    preset: autoSwitcherPresetSchema,
+    // Kept when the user goes back to a place (§17.6), so it is not tied to preset.
+    custom_settings: z.custom<AutoSwitcherSettings | null>(
+      (v) => v === null || (typeof v === "object" && !Array.isArray(v)),
+    ),
+    live_scenes: z.array(sceneRef),
+    scene_degraded_uuid: z.string().nullable(),
+    scene_degraded_name: z.string().nullable(),
+    scene_offline_uuid: z.string().nullable(),
+    scene_offline_name: z.string().nullable(),
+    pinned_stream_key_label: z.string().nullable(),
+    chat_template_degraded: z.string(),
+    chat_template_offline: z.string(),
+    chat_template_recovered: z.string(),
+    warning_source_uuid: z.string().nullable(),
+    warning_source_name: z.string().nullable(),
+    auto_stop_minutes: z.number(),
   })
   .superRefine((val, ctx) => {
-    checkCustom(val, ctx);
     if (!val.enabled) return;
+    if (val.preset === "custom") {
+      if (val.custom_settings) check(ctx, autoSwitcherSettingsSchema, val.custom_settings, ["custom_settings"]);
+      else checkCustom(val, ctx);
+    }
+    check(ctx, autoSwitcherLiveScenesSchema, val.live_scenes, ["live_scenes"]);
+    for (const key of [
+      "scene_degraded_uuid",
+      "scene_degraded_name",
+      "scene_offline_uuid",
+      "scene_offline_name",
+      "pinned_stream_key_label",
+    ] as const) {
+      check(ctx, NAME, val[key], [key]);
+    }
     const live = val.live_scenes.map((s) => s.uuid);
     const low = val.scene_degraded_uuid;
     const offline = val.scene_offline_uuid;
@@ -76,21 +102,57 @@ export const autoSwitcherFormSchema = autoSwitcherConfigSchema
     }
     live.forEach((uuid, i) => {
       if (live.indexOf(uuid) < i) {
-        ctx.addIssue({ code: "custom", path: ["live_scenes", i], message: "This scene is in the list twice. Remove one." });
+        ctx.addIssue({
+          code: "custom",
+          path: ["live_scenes", i],
+          message: "This scene is in the list twice. Remove one.",
+        });
       }
     });
     if (low && live.includes(low)) {
-      ctx.addIssue({ code: "custom", path: ["scene_degraded_uuid"], message: "This is also a live scene. Pick another scene." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["scene_degraded_uuid"],
+        message: "This is also a live scene. Pick another scene.",
+      });
     }
     if (!offline) {
-      ctx.addIssue({ code: "custom", path: ["scene_offline_uuid"], message: "Pick a scene for when the connection is lost." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["scene_offline_uuid"],
+        message: "Pick a scene for when the connection is lost.",
+      });
     } else if (live.includes(offline)) {
-      ctx.addIssue({ code: "custom", path: ["scene_offline_uuid"], message: "This is also a live scene. Pick another scene." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["scene_offline_uuid"],
+        message: "This is also a live scene. Pick another scene.",
+      });
     } else if (offline === low) {
-      ctx.addIssue({ code: "custom", path: ["scene_offline_uuid"], message: "This is also the bad-connection scene. Pick another scene." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["scene_offline_uuid"],
+        message: "This is also the bad-connection scene. Pick another scene.",
+      });
     }
-    if (val.warning_source_enabled && !val.warning_source_uuid && !val.warning_source_name) {
-      ctx.addIssue({ code: "custom", path: ["warning_source_uuid"], message: "Pick the source to show as a warning." });
+    if (val.warning_source_enabled) {
+      if (!val.warning_source_uuid && !val.warning_source_name) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["warning_source_uuid"],
+          message: "Pick the source to show as a warning.",
+        });
+      }
+      check(ctx, NAME, val.warning_source_uuid, ["warning_source_uuid"]);
+      check(ctx, NAME, val.warning_source_name, ["warning_source_name"]);
+    }
+    if (val.chat_notices_enabled) {
+      for (const key of ["chat_template_degraded", "chat_template_offline", "chat_template_recovered"] as const) {
+        check(ctx, z.string().max(400, "400 characters at most."), val[key], [key]);
+      }
+    }
+    if (val.auto_stop_enabled) {
+      check(ctx, z.number().int().min(1).max(120), val.auto_stop_minutes, ["auto_stop_minutes"]);
     }
   });
 
@@ -121,6 +183,10 @@ export interface AutoSwitcherConfigRowLike {
   warning_source_name?: string | null;
   auto_stop_enabled?: boolean | null;
   auto_stop_minutes?: number | null;
+  /** The hold; read for what the page shows, never written by the form. */
+  override_scene_uuid?: string | null;
+  override_scene_name?: string | null;
+  override_expires_at?: string | null;
 }
 
 /** Maps a nullable config row to form defaults, mirroring the column defaults in SQL. */
@@ -171,5 +237,10 @@ export function autoSwitcherFormToRow(values: AutoSwitcherFormValues) {
     scene_live_name: first?.name ?? null,
     scene_model: values.scene_degraded_uuid ? ("three" as const) : ("two" as const),
     scene_degraded_name: values.scene_degraded_uuid ? values.scene_degraded_name : null,
+    // Checked only while auto stop is on; the column takes 1 to 120 always.
+    auto_stop_minutes:
+      Number.isInteger(values.auto_stop_minutes) && values.auto_stop_minutes >= 1 && values.auto_stop_minutes <= 120
+        ? values.auto_stop_minutes
+        : 10,
   };
 }

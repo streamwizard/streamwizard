@@ -115,7 +115,7 @@ export async function setSceneOverride(
   sceneUuid: string,
   sceneName: string | null,
   durationMinutes: number | null,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; data?: AutoSwitcherConfigRow; error?: string }> {
   // tryAuthContext's getUser refreshes an expired session (and distinguishes
   // "logged out" from "no config row") -- the deck stays open for hours on a
   // phone, so a stale cookie is a real path here, not an edge case.
@@ -141,10 +141,10 @@ export async function setSceneOverride(
 
   await pushConfigToEngine(data);
   await track("scene_override_set", { timed: override.durationMinutes !== null }, user);
-  return { ok: true };
+  return { ok: true, data };
 }
 
-export async function clearSceneOverride(): Promise<{ ok: boolean; error?: string }> {
+export async function clearSceneOverride(): Promise<{ ok: boolean; data?: AutoSwitcherConfigRow; error?: string }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { ok: false, error: "Session expired. Refresh the page." };
   const { supabase, user } = ctx;
@@ -161,5 +161,5 @@ export async function clearSceneOverride(): Promise<{ ok: boolean; error?: strin
 
   await pushConfigToEngine(data);
   await track("scene_override_cleared", {}, user);
-  return { ok: true };
+  return { ok: true, data };
 }
