@@ -12,6 +12,8 @@ interface AutoSwitcherTabProps {
   obsConnected: boolean;
   /** OBS's program scene name, for "on air" when the status names no scene. */
   currentScene: string | null;
+  /** The saved row changed: kept by the page so a tab switch does not lose it. */
+  onSaved: (row: AutoSwitcherConfigRow) => void;
   /** Switches the program scene over the page's OBS connection. */
   onSwitchScene: (sceneName: string) => Promise<void>;
 }
@@ -24,9 +26,10 @@ export function AutoSwitcherTab({
   sceneItems,
   obsConnected,
   currentScene,
+  onSaved,
   onSwitchScene,
 }: AutoSwitcherTabProps) {
-  const { status } = useAutoSwitcherStatus();
+  const { status, connected } = useAutoSwitcherStatus();
   return (
     <AutoSwitcherForm
       initialConfig={initialConfig}
@@ -34,6 +37,9 @@ export function AutoSwitcherTab({
       sceneItems={sceneItems}
       obsConnected={obsConnected}
       status={status}
+      statusConnected={connected}
+      // The rows come from this app's actions, so they are full config rows.
+      onSaved={(row) => onSaved(row as AutoSwitcherConfigRow)}
       currentScene={obsConnected ? currentScene : null}
       onSwitchScene={onSwitchScene}
       onHold={setSceneOverride}

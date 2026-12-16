@@ -17,7 +17,7 @@ import { assertAdmin } from "@/lib/auth/assert-admin";
 import { FORBIDDEN, tryAdminContext } from "@/lib/auth/admin-context";
 import { env } from "@/lib/env";
 
-type SwitcherResult = { ok: boolean; error?: string };
+type SwitcherResult = { ok: boolean; data?: AutoSwitcherConfigRow; error?: string };
 
 const overrideSchema = z.object({
   userId: guidSchema,
@@ -102,7 +102,7 @@ async function writeOverride(
       return { ok: false, error: error ? messages.failed : messages.missing };
     }
     await pushConfigToEngine(data);
-    return { ok: true };
+    return { ok: true, data };
   } catch (err) {
     reportError(err, tag, { userId });
     return { ok: false, error: messages.failed };
