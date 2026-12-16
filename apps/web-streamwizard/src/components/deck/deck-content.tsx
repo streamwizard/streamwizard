@@ -39,6 +39,7 @@ import { SwitcherSettingsPanel } from "@/components/deck/switcher-settings-panel
 import { DeckChatPanel } from "@/components/deck/chat/deck-chat-panel";
 import { DeckStreamPanel } from "@/components/deck/stream-info/deck-stream-panel";
 import { useDeckChatRoom } from "@/hooks/deck/use-deck-chat-room";
+import { useAutoSwitcherStatus } from "@/hooks/obs/use-auto-switcher-status";
 
 interface DeckContentProps {
   canInteract: boolean;
@@ -65,6 +66,8 @@ export function DeckContent({
   // immediately change whether a scene tap holds the scene, without a reload.
   const [switcherConfig, setSwitcherConfig] = useState(autoSwitcherConfig);
   const switcherEnabled = switcherConfig?.enabled ?? false;
+  // One status socket for the whole deck: the switcher tab and the hold card share it.
+  const switcherStatus = useAutoSwitcherStatus();
 
   const {
     tab,
@@ -279,7 +282,7 @@ export function DeckContent({
         <div className="flex shrink-0 items-center justify-between gap-3">
           <h1 className="text-xl font-semibold">
             {tab === "switcher"
-              ? "Sensitivity"
+              ? "Switcher"
               : tab === "stream"
                 ? "Stream info"
                 : isChat
@@ -331,6 +334,7 @@ export function DeckContent({
         ) : tab === "switcher" ? (
           <SwitcherSettingsPanel
             config={switcherConfig}
+            status={switcherStatus.status}
             canInteract={canInteract}
             onSaved={setSwitcherConfig}
             onSaveBarChange={setSaveBar}
@@ -452,6 +456,8 @@ export function DeckContent({
             {/* Auto switcher hold state */}
             <AutoSwitcherHoldCard
               enabled={switcherEnabled}
+              status={switcherStatus.status}
+              statusConnected={switcherStatus.connected}
               canInteract={canInteract}
               heldScene={heldScene}
               heldAt={heldAt}

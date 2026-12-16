@@ -1,17 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import {
-  AutoSwitcherForm,
-  AutoSwitcherOverrideControls,
-  type Scene,
-  type SceneItem,
-} from "@repo/obs-web";
-import { autoSwitcherLiveScenesSchema } from "@repo/schemas/auto-switcher/settings";
+import { AutoSwitcherForm, type Scene, type SceneItem } from "@repo/obs-web";
 import { clearSceneOverride, setSceneOverride, upsertAutoSwitcherConfig } from "@/actions/irl/auto-switcher";
-import type { AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
-import { AutoSwitcherStatusCard } from "./auto-switcher-status-card";
 import { useAutoSwitcherStatus } from "@/hooks/obs/use-auto-switcher-status";
 
 interface AutoSwitcherTabProps {
@@ -19,41 +10,35 @@ interface AutoSwitcherTabProps {
   scenes: Scene[];
   sceneItems: Record<string, SceneItem[]>;
   obsConnected: boolean;
+  /** OBS's program scene name, for "on air" when the status names no scene. */
+  currentScene: string | null;
   /** Switches the program scene over the page's OBS connection. */
   onSwitchScene: (sceneName: string) => Promise<void>;
 }
 
-export function AutoSwitcherTab({ initialConfig, scenes, sceneItems, obsConnected, onSwitchScene }: AutoSwitcherTabProps) {
+// The form holds the status block, the hold controls and the save bar; after
+// a save it takes the saved values as its baseline.
+export function AutoSwitcherTab({
+  initialConfig,
+  scenes,
+  sceneItems,
+  obsConnected,
+  currentScene,
+  onSwitchScene,
+}: AutoSwitcherTabProps) {
   const { status } = useAutoSwitcherStatus();
-  // The last saved row, so the status card and "Go back" follow a save without a reload.
-  const [config, setConfig] = useState(initialConfig);
-  const enabled = config?.enabled ?? false;
-  // "Go back" needs OBS and the first live scene in its scene list.
-  const live = autoSwitcherLiveScenesSchema.safeParse(config?.live_scenes);
-  const first = live.success ? scenes.find((s) => s.sceneUuid === live.data[0]?.uuid) : undefined;
-  const goBack = obsConnected && first ? { name: first.sceneName, go: () => onSwitchScene(first.sceneName) } : null;
-
   return (
-    <div className="space-y-4">
-      <AutoSwitcherStatusCard status={status} enabled={enabled} goBack={goBack} />
-      <AutoSwitcherOverrideControls
-        scenes={scenes}
-        status={status}
-        enabled={enabled}
-        onHold={setSceneOverride}
-        onRelease={clearSceneOverride}
-      />
-      <AutoSwitcherForm
-        initialConfig={initialConfig}
-        scenes={scenes}
-        sceneItems={sceneItems}
-        obsConnected={obsConnected}
-        onSave={async (values: AutoSwitcherFormValues) => {
-          const result = await upsertAutoSwitcherConfig(values);
-          if (result.ok && result.data) setConfig(result.data);
-          return result;
-        }}
-      />
-    </div>
+    <AutoSwitcherForm
+      initialConfig={initialConfig}
+      scenes={scenes}
+      sceneItems={sceneItems}
+      obsConnected={obsConnected}
+      status={status}
+      currentScene={obsConnected ? currentScene : null}
+      onSwitchScene={onSwitchScene}
+      onHold={setSceneOverride}
+      onRelease={clearSceneOverride}
+      onSave={upsertAutoSwitcherConfig}
+    />
   );
 }

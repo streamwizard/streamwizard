@@ -184,10 +184,12 @@ export function sceneStrip(
   const name = (r: AutoSwitcherSceneRef) => r.name ?? "Unnamed scene";
   const managed = [...scenes.live, scenes.low, scenes.offline].filter((r): r is AutoSwitcherSceneRef => r !== null);
   const strip: StripScene[] = [];
-  if (onAir && !managed.some(isOn)) strip.push({ key: "picked", name: onAir.name, situation: "You picked", onAir: true });
+  if (onAir && !managed.some(isOn))
+    strip.push({ key: "picked", name: onAir.name, situation: "You picked", onAir: true });
   const live = scenes.live.find(isOn) ?? scenes.live[0];
   if (live) strip.push({ key: "live", name: name(live), situation: "Good connection", onAir: isOn(live) });
-  if (scenes.low) strip.push({ key: "low", name: name(scenes.low), situation: "Bad connection", onAir: isOn(scenes.low) });
+  if (scenes.low)
+    strip.push({ key: "low", name: name(scenes.low), situation: "Bad connection", onAir: isOn(scenes.low) });
   if (scenes.offline) {
     strip.push({ key: "offline", name: name(scenes.offline), situation: "No connection", onAir: isOn(scenes.offline) });
   }
@@ -218,7 +220,10 @@ export function optionsSummary(v: {
   ];
   const on = options.filter(([, enabled]) => enabled).map(([word]) => word);
   const off = options.filter(([, enabled]) => !enabled).map(([word]) => word);
-  const parts = [on.length ? `${capitalize(joinWords(on))} on.` : "", off.length ? `${capitalize(joinWords(off))} off.` : ""];
+  const parts = [
+    on.length ? `${capitalize(joinWords(on))} on.` : "",
+    off.length ? `${capitalize(joinWords(off))} off.` : "",
+  ];
   if (v.pinned_stream_key_label) parts.push(`Watches only ${v.pinned_stream_key_label}.`);
   return parts.filter(Boolean).join(" ");
 }

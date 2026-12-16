@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { PlaceSettings, type PresetValue } from "@repo/obs-web";
+import { FrozenTime, PlaceCards, type PresetValue } from "@repo/obs-web";
 import { saveAutoSwitcherPreset } from "@/actions/irl/auto-switcher";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import {
@@ -13,7 +13,7 @@ import {
   type AutoSwitcherConfigRowLike,
   type AutoSwitcherPresetFormValues,
 } from "@repo/schemas/auto-switcher/form";
-import { useAutoSwitcherStatus } from "@/hooks/obs/use-auto-switcher-status";
+import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import { SwitcherStatusStrip } from "@/components/shared/obs/switcher-status-strip";
 import { SettingSection } from "@repo/obs-web/setting-row";
 
@@ -40,6 +40,8 @@ export interface SaveBarActions {
 
 interface SwitcherSettingsPanelProps {
   config: AutoSwitcherConfigRow | null;
+  /** The switcher's live status, from the deck shell's one status socket. */
+  status: AutoSwitcherStatus | null;
   canInteract: boolean;
   onSaved: (row: AutoSwitcherConfigRow) => void;
   onSaveBarChange: (state: SaveBarState) => void;
@@ -48,6 +50,7 @@ interface SwitcherSettingsPanelProps {
 
 export function SwitcherSettingsPanel({
   config,
+  status,
   canInteract,
   onSaved,
   onSaveBarChange,
@@ -57,7 +60,6 @@ export function SwitcherSettingsPanel({
     resolver: zodResolver(autoSwitcherPresetFormSchema),
     defaultValues: presetDefaults(config),
   });
-  const { status } = useAutoSwitcherStatus();
 
   const values = form.watch();
   const { isDirty, isSubmitting } = form.formState;
@@ -102,6 +104,8 @@ export function SwitcherSettingsPanel({
     };
   });
 
+  const presetValue: PresetValue = { preset: values.preset, custom_settings: values.custom_settings };
+
   function setPreset(next: PresetValue) {
     form.setValue("preset", next.preset, { shouldDirty: true });
     form.setValue("custom_settings", next.custom_settings, { shouldDirty: true });
@@ -112,11 +116,8 @@ export function SwitcherSettingsPanel({
       <SwitcherStatusStrip status={status} enabled={config?.enabled ?? false} />
 
       <SettingSection title="Where are you streaming?" description="Scenes and everything else stay on the dashboard.">
-        <PlaceSettings
-          value={{ preset: values.preset, custom_settings: values.custom_settings }}
-          disabled={!canInteract}
-          onChange={setPreset}
-        />
+        <PlaceCards value={presetValue} compact disabled={!canInteract} onChange={setPreset} />
+        <FrozenTime value={presetValue} disabled={!canInteract} onChange={setPreset} />
       </SettingSection>
     </div>
   );
