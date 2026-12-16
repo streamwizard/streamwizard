@@ -88,6 +88,9 @@ test("countdown to the next switch", () => {
   expect(progressText(going("offline", 1_000, 9_000), 3_000)?.text).toBe("OBS switches scene in 5 s.");
   expect(progressText(going("fallback", 1_000), 3_000)?.text).toBe("OBS switches scene in 3 s.");
   expect(progressText({ ...going("fallback", 1_000), state: "startup" })).toBeNull();
+  // The connection is still bad: the way back has not begun.
+  expect(progressText({ ...going("recover", 0, 6_000), state: "degraded" })).toBeNull();
+  expect(progressText({ ...going("recover", 0, 4_000), state: "startup" })?.text).toBe("Back to live in 4 s.");
 });
 
 test("live but heading for a switch is not called good", () => {

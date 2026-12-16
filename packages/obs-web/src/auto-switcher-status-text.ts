@@ -181,6 +181,8 @@ export function progressText(
   if (!p?.toward || p.needed_ms <= 0) return null;
   // Starting up, OBS is on the fallback scene already: only the way back counts.
   if (s?.state === "startup" && p.toward !== "recover") return null;
+  // The way back has not begun while the connection is still bad: no countdown that stands still.
+  if (p.toward === "recover" && p.elapsed_ms <= 0 && s?.state !== "startup") return null;
   const elapsed = p.elapsed_ms + (p.toward === "offline" ? Math.max(0, sinceFrameMs) : 0);
   const done = Math.min(elapsed, p.needed_ms);
   const left = Math.max(1, Math.ceil((p.needed_ms - done) / 1000));
