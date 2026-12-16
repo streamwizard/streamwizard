@@ -48,8 +48,9 @@ UPDATE public.overlay_widget_templates SET
 
 var F = {};
 /* A status comes at least every 5 s while stats arrive; 15 s without one
- * means the switcher is not reporting. Without a stream, or with the picture
- * gone, silence is normal. */
+ * means the switcher is not reporting. The switcher only sends while stats
+ * arrive, so without stats (no `latest`, no stream, no picture) or while it
+ * holds or pauses, silence is normal. */
 var STALE_MS = 15000;
 
 var swStatus = null;
@@ -77,7 +78,7 @@ window.addEventListener("onEventReceived", function (e) {
     swStatus = event;
     swStatusAt = Date.now();
   }
-  if (listener === "streamwizard.obs_scene_changed") obsScene = event.sceneName || null;
+  if (listener === "streamwizard.obs_scene_changed") obsScene = (event && event.sceneName) || null;
   render();
 });
 
@@ -108,7 +109,7 @@ function countdown(s, sinceFrame) {
   /* Starting up on the fallback scene: only the way back counts. */
   if (s.state === "startup" && p.toward !== "recover") return null;
   /* No samples while the picture is gone, but that time runs on. */
-  var elapsed = p.elapsed_ms + (p.toward === "offline" ? Math.max(0, sinceFrame) : 0);
+  var elapsed = (Number(p.elapsed_ms) || 0) + (p.toward === "offline" ? Math.max(0, sinceFrame) : 0);
   var done = Math.min(elapsed, p.needed_ms);
   return {
     toward: p.toward,
@@ -127,6 +128,7 @@ function oldCountdown(s) {
   var best = null;
   for (var i = 0; i < keys.length; i++) {
     var key = keys[i];
+    if (!k[key] || !(t[key + "_trigger_polls"] > 0)) continue;
     if (s.state === "live" && k[key].bad > 0) {
       var need = t[key + "_trigger_polls"];
       var c = { toward: "fallback", left: Math.max(1, need - k[key].bad), pct: (k[key].bad / need) * 100 };
@@ -142,32 +144,38 @@ function oldCountdown(s) {
   return best;
 }
 
-/* [kind, title, detail]. Same words as the dashboard. */
+/* [kind, title, detail]. The dashboard's words (statusText), state by state. */
 function words(s, now, cd) {
   if (s.mode === "obs_unavailable") return ["idle", "OBS is not running", "The switcher waits until OBS is back."];
+  /* The dashboard adds "below": the scene pickers are under it there. */
   if (s.mode === "unconfigured") return ["idle", "Scenes missing", "Pick a live scene and a connection-lost scene."];
-  if (s.state === "privacy" || s.mode === "privacy") return ["hold", "Privacy scene on", null];
+  if (s.state === "privacy" || s.mode === "privacy") {
+    return ["hold", "Privacy scene on", "The switcher keeps the privacy scene on."];
+  }
   if (s.state === "override" || s.mode === "hold") {
     var held = s.override && s.override.scene_name;
-    var until = s.override && s.override.expires_at;
+    var until = s.override ? Date.parse(s.override.expires_at) : NaN;
     return ["hold", "Holding " + (held || "a scene"),
-      until ? "The switcher takes over again in " + remaining(Date.parse(until) - now) + "."
-            : "The switcher waits until you release it."];
+      until === until ? "The switcher takes over again in " + remaining(until - now) + "."
+                      : "The switcher waits until you release it."];
   }
   if (s.state === "paused" || s.mode === "paused") {
+    if (s.pause_reason === "unmanaged_scene") {
+      var picked = sceneOnAir(s);
+      return ["hold", picked ? "Paused, you picked the scene " + picked : "Paused, you picked another scene",
+        "It starts again when you go to one of its own scenes."];
+    }
     if (s.pause_reason === "manual_change") {
       return ["hold", "You changed the scene yourself", "It stays until your connection changes."];
     }
-    var picked = sceneOnAir(s);
-    return ["hold", picked ? "Paused, you picked the scene " + picked : "Paused, you picked another scene",
-      "It starts again when you go to one of its own scenes."];
+    return ["hold", "Paused", null];
   }
   if (s.state === "blind") return ["idle", "No stats coming in", "The switcher does not switch until the stats are back."];
   if (s.state === "startup") return ["startup", "Starting up", "Checking your connection before going live."];
   if (s.state === "live") {
-    if (cd && cd.toward === "offline") return ["offline", "No picture coming in", null];
-    if (cd && cd.toward === "fallback") return ["building", "Bad connection", null];
-    return ["live", "Live", null];
+    if (cd && cd.toward === "offline") return ["offline", "No picture coming in", "OBS switches scene if this goes on."];
+    if (cd && cd.toward === "fallback") return ["building", "Bad connection", "OBS switches scene if this goes on."];
+    return ["live", "Live", "Your connection is good."];
   }
   if (s.state === "degraded") {
     return ["degraded", "Bad connection", "OBS shows another scene until your connection is good again."];
@@ -175,7 +183,7 @@ function words(s, now, cd) {
   if (s.state === "offline") {
     return ["offline", "Connection lost", "OBS shows the connection-lost scene until your stream is back."];
   }
-  return ["idle", "Waiting for your stream", null];
+  return ["waiting", "Waiting for your stream", "Start streaming and this fills in."];
 }
 
 function countdownText(cd) {
@@ -194,13 +202,16 @@ function accentFor(kind) {
 /* What the card says now. */
 function view(now) {
   if (!swStatus) return { kind: "idle", title: "Waiting for the switcher", detail: null, cd: null, quiet: true };
-  var silentOk = !swStatus.armed || swStatus.state === "offline" || swStatus.state === "blind";
+  var s = swStatus;
+  var silentOk = !s.armed || !s.latest || s.state === "offline" || s.state === "blind" ||
+    s.state === "override" || s.state === "paused" || s.mode === "hold" || s.mode === "paused" ||
+    (s.progress && s.progress.toward === "offline");
   if (!silentOk && now - swStatusAt > STALE_MS) {
     return { kind: "idle", title: "No word from the switcher", detail: "Nothing came in for 15 s.", cd: null, quiet: false };
   }
   var cd = countdown(swStatus, now - swStatusAt);
   var w = words(swStatus, now, cd);
-  var quiet = (w[0] === "live" && !cd && !swStatus.warning_shown) || swStatus.state === "idle";
+  var quiet = (w[0] === "live" && !cd && !swStatus.warning_shown) || w[0] === "waiting";
   return { kind: w[0], title: w[1], detail: w[2], cd: cd, quiet: quiet };
 }
 
@@ -221,7 +232,7 @@ function render() {
   card.style.background = F.background || "rgba(0,0,0,0.72)";
   card.style.color = F.textColor || "#ffffff";
   card.style.fontSize = (Number(F.fontSize) || 20) + "px";
-  card.style.borderColor = v.kind === "live" || v.kind === "idle" ? "rgba(255,255,255,0.12)" : accent + "66";
+  card.style.borderColor = v.kind === "live" || v.kind === "idle" || v.kind === "waiting" ? "rgba(255,255,255,0.12)" : accent + "66";
 
   document.getElementById("dot").style.background = accent;
   document.getElementById("title").textContent = compact && scene ? scene : v.title;
@@ -235,7 +246,8 @@ function render() {
     fill.style.width = Math.min(100, Math.max(0, v.cd.pct)) + "%";
     fill.style.background = v.cd.toward === "recover" ? color("recoverColor", "#34d399") : accent;
   }
-  var note = goodAgain ? "Good again." : showCd ? countdownText(v.cd) : v.detail;
+  var warned = v.kind === "live" && swStatus && swStatus.warning_shown;
+  var note = goodAgain ? "Good again." : showCd ? countdownText(v.cd) : warned ? "The warning source is on." : v.detail;
   setLine("note", full && note ? note : "");
 }
 
