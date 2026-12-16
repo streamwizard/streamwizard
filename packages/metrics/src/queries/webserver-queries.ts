@@ -16,7 +16,7 @@ import {
 } from "./webserver-flux";
 
 // Dokploy server metrics for web-admin's /apps pages. One Telegraf on the host
-// (telegraf repo, host/) writes them into the webserver bucket every 30 s.
+// (infra/telegraf/host) writes them into the webserver bucket every 30 s.
 // Only the prod org has that bucket: check orgHasBucket() before reading.
 //   host        server_cpu, server_mem, server_swap, server_system,
 //               server_disk (path), server_diskio (name), server_net
