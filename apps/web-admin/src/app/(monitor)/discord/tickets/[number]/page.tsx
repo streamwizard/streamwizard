@@ -11,6 +11,7 @@ import {
 import { listTicketTags } from "@repo/supabase/queries/tickets/tags";
 import { TicketPage } from "@/components/discord/tickets/detail/ticket-page";
 import { assertAdmin } from "@/lib/auth/assert-admin";
+import { env } from "@/lib/env";
 import { requireDiscordContext } from "@/lib/discord/api";
 import { buildTicketSnapshot } from "@/lib/discord/tickets/ticket-snapshot";
 import { PageCrumb } from "@/lib/nav/crumbs";
@@ -59,6 +60,11 @@ export default async function DiscordTicketPage({ params }: { params: Promise<{ 
           answers: answers.map((a) => ({ id: a.id, label: a.label, value: a.value })),
           tags: tags.map((tag) => ({ name: tag.name, content: tag.content })),
           linkedAccount,
+          // Server events are keyed on the account id, so it is the person's distinct id in PostHog.
+          posthogPersonUrl:
+            linkedAccount && env.POSTHOG_PROJECT_URL
+              ? `${env.POSTHOG_PROJECT_URL.replace(/\/$/, "")}/person/${encodeURIComponent(linkedAccount.userId)}`
+              : null,
           linked: !!adminDiscordId,
         }}
       />

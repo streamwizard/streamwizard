@@ -38,6 +38,8 @@ export interface TicketPageConfig {
   answers: TicketAnswer[];
   tags: ReplyTag[];
   linkedAccount: LinkedStreamWizardAccount | null;
+  /** The opener's person in PostHog (replays, events), or null when unlinked or not configured. */
+  posthogPersonUrl: string | null;
   /** The admin's Discord account is linked, so the bot can act as them. */
   linked: boolean;
 }
@@ -154,7 +156,7 @@ export function TicketPage({ snapshot, config }: { snapshot: TicketSnapshot; con
   // reachable, so nothing jumps while the page hydrates.
   const panels = (flat: boolean) => (
     <>
-      <TicketDetails ticket={ticket} profiles={state.profiles} linkedAccount={config.linkedAccount} answers={config.answers} flat={flat} />
+      <TicketDetails ticket={ticket} profiles={state.profiles} linkedAccount={config.linkedAccount} posthogPersonUrl={config.posthogPersonUrl} answers={config.answers} flat={flat} />
       {/* On a small screen the close request sits above the conversation instead, where it can't be missed. */}
       {!flat && closeRequest}
       {isOpen && (

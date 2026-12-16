@@ -67,6 +67,10 @@ export const env = createEnv({
     // Without the pair, saves still land and the site catches up within the
     // hour; without the URL, preview links can't be made.
     CMS_SITE_URL: z.string().url().optional(),
+    // The PostHog project the apps send to (https://eu.posthog.com/project/<id>).
+    // Ticket pages link a linked opener's person there, with their replays and
+    // events. Without it the link is hidden.
+    POSTHOG_PROJECT_URL: z.url().optional(),
     CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
     TELEGRAM_BOT_TOKEN: z.string().min(1).optional(),
     TELEGRAM_CHAT_ID: z.string().min(1).optional(),
@@ -147,6 +151,7 @@ export const env = createEnv({
     R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
     R2_ASSETS_BUCKET: process.env.R2_ASSETS_BUCKET,
     CMS_SITE_URL: process.env.CMS_SITE_URL,
+    POSTHOG_PROJECT_URL: process.env.POSTHOG_PROJECT_URL,
     CMS_REVALIDATE_SECRET: process.env.CMS_REVALIDATE_SECRET,
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
     TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,

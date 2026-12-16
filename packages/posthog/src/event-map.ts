@@ -207,6 +207,22 @@ export interface EventMap {
     linked: boolean;
     ok: boolean;
   };
+  // Support tickets in our Discord server, keyed on the opener's account, so
+  // their replays and events sit next to the ticket in PostHog. Only for
+  // openers with a linked account. Never the subject, description or messages.
+  support_ticket_opened: { ticket_number: number; category: string; product: string | null; opened_by_staff: boolean };
+  support_ticket_closed: {
+    ticket_number: number;
+    category: string;
+    product: string | null;
+    close_code: string | null;
+    closed_by: "opener" | "staff" | "system";
+    claimed: boolean;
+    duration_seconds: number;
+    message_count: number | null;
+  };
+  // The 1-5 rating from the closing DM. The optional comment is not sent.
+  support_ticket_rated: { ticket_number: number; category: string; rating: number };
   // Chat commands the Twitch bot answered in a channel, added up per five
   // minutes: `count` uses in one event. `command` only for our own defaults.
   chat_command_used: { command_type: "custom" | "default"; command?: string; count: number };
