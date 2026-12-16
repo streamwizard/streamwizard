@@ -217,6 +217,18 @@ export interface EventMap {
   // Demos add their own detail (which tab, which scene), hence the open tail.
   demo_interacted: { demo: string; action: string; first_touch: boolean; [detail: string]: unknown };
   faq_opened: { question: string };
+  // A visitor landing on the 404 page. `path` is the dead URL (path only, no
+  // query string). `source` says where the link was: on one of our own sites,
+  // somewhere else, or nowhere (typed, bookmarked, an app). `referrer_path`
+  // only for our own sites: other sites get their host and nothing more.
+  // `navigation`: a full page load, or a click inside the app.
+  page_not_found: {
+    path: string;
+    source: "internal" | "external" | "direct";
+    referrer_host: string | null;
+    referrer_path: string | null;
+    navigation: "load" | "client";
+  };
 
   // Blog posts and guides (the public detail pages).
   content_viewed: ContentProps;

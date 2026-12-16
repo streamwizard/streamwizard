@@ -1,5 +1,5 @@
 export { PHProvider } from "./provider";
-export { PostHogPageView } from "./page-view";
+export { getPreviousPathname, PostHogPageView } from "./page-view";
 export { initPostHog } from "./init";
 export { identifyUser, resetUser } from "./identity";
 export {
