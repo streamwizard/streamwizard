@@ -136,16 +136,26 @@ const privacy = async (body: unknown = { scene_uuid: SCENE }, key = NODE_A_KEY, 
 };
 const endedAgo = (ms: number) => new Date(Date.now() - ms).toISOString();
 
+const sets = () => nodeCalls.filter((c) => JSON.stringify(c.body).includes("SetCurrentProgramScene"));
+
 describe("POST /sessions/:id/privacy-scene", () => {
   test("switches the session owner's OBS with one unguarded scene set", async () => {
     expect(await privacy()).toEqual([200, { ok: true }]);
-    expect(nodeCalls).toHaveLength(1);
-    expect(nodeCalls[0]!.auth).toBe(`Bearer ${COMMAND_KEY}`);
-    const body = nodeCalls[0]!.body as { commands: unknown; budget_ms: number };
+    expect(sets()).toHaveLength(1);
+    expect(sets()[0]!.auth).toBe(`Bearer ${COMMAND_KEY}`);
+    const body = sets()[0]!.body as { commands: unknown; budget_ms: number };
     expect(body.commands).toEqual([{ request: "SetCurrentProgramScene", params: { sceneUuid: SCENE } }]);
     expect(body.budget_ms).toBeGreaterThan(0);
     expect(logs).toContain(`[ingest-nodes] privacy scene user=${USER} node=${NODE_A} outcome=ok`);
     expect(logs.join("\n")).not.toContain(COMMAND_KEY);
+  });
+
+  test("OBS already on the scene (the phone's own switch came first): ok, no second set", async () => {
+    nodeHandler = () =>
+      Response.json({ results: [{ ok: true, response: { sceneUuid: SCENE, sceneName: "Privacy" } }] });
+    expect(await privacy()).toEqual([200, { ok: true }]);
+    expect(nodeCalls).toHaveLength(1);
+    expect(sets()).toHaveLength(0);
   });
 
   test("another node's session, an unknown one or a bad id is 404, without a node call", async () => {
@@ -161,7 +171,7 @@ describe("POST /sessions/:id/privacy-scene", () => {
     expect(await privacy()).toEqual([200, { ok: true }]);
     session = { node_id: NODE_A, ended_at: endedAgo(120_000) };
     expect(await privacy()).toEqual([404, { error: "not_found" }]);
-    expect(nodeCalls).toHaveLength(1);
+    expect(sets()).toHaveLength(1);
   });
 
   test("works with the auto switcher off or without a config row", async () => {
@@ -170,7 +180,7 @@ describe("POST /sessions/:id/privacy-scene", () => {
     resetObsTargets();
     switcherConfig = null;
     expect(await privacy()).toEqual([200, { ok: true }]);
-    expect(nodeCalls).toHaveLength(2);
+    expect(sets()).toHaveLength(2);
   });
 
   test("a target cached by a privacy call does not let a switcher command through for a disabled user", async () => {
@@ -178,7 +188,7 @@ describe("POST /sessions/:id/privacy-scene", () => {
     expect((await privacy())[0]).toBe(200);
     const set = [{ request: "SetCurrentProgramScene" as const, params: { sceneUuid: SCENE } }];
     expect(await runObsCommands(USER, set)).toEqual({ ok: false, error: "not_enabled" });
-    expect(nodeCalls).toHaveLength(1);
+    expect(sets()).toHaveLength(1);
     // Once the switcher is on, the same cached target serves it.
     switcherConfig = { enabled: true };
     expect((await runObsCommands(USER, set)).ok).toBe(true);
