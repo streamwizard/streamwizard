@@ -34,7 +34,10 @@ export async function SyncBroadcasterClips(): Promise<{
       },
     });
 
-    await track("clips_synced", { trigger: "manual", skipped: false }, ctx.user, { profile: "update" });
+    await track("clips_synced", { trigger: "manual", skipped: false }, ctx.user, {
+      profile: "update",
+      reached: "clips_synced",
+    });
     return {
       message: "Syncing your clips. They show up here as they come in.",
       success: true,

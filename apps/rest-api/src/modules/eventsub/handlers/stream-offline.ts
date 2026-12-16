@@ -91,14 +91,15 @@ export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: 
   // No browser is behind this one, so PostHog files it under "Automation";
   // charts on it must not use the bot filter. An account milestone, so it
   // builds the person profile; the email is set by the web app's sign-in.
+  const skipped = !synced || "skipped" in synced;
   trackServer(
     user.user_id,
     "clips_synced",
     {
       trigger: "stream_end",
-      skipped: !synced || "skipped" in synced,
+      skipped,
       ...(synced && "clipsCount" in synced ? { new_clip_count: synced.clipsCount } : {}),
     },
-    { person: {} },
+    { person: skipped ? {} : { reached: "clips_synced" } },
   );
 };

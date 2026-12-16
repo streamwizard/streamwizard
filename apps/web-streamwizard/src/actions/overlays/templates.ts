@@ -235,6 +235,7 @@ export async function createOverlayFromTemplate(input: {
     "overlay_created",
     { overlay_id: scene.id, template: formData.templateId, render_mode: formData.render_mode ?? "obs" },
     user,
+    { profile: "update", reached: "overlay_created" },
   );
   revalidatePath("/dashboard/overlays");
   return { data: scene, error: null };

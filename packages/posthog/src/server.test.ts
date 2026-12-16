@@ -22,7 +22,8 @@ mock.module("posthog-node", () => ({
 }));
 
 process.env.POSTHOG_KEY = "phc_test";
-const { configureTracking, flushTracking, parseSessionId, resetOptOutCache, trackServer } = await import("./server");
+const { configureTracking, flushTracking, parseSessionId, resetOptOutCache, syncMarketingConsent, trackServer } =
+  await import("./server");
 
 // The ids the test opt-out table holds, and how many times it was asked.
 let optedOut = new Set<string>();
@@ -106,6 +107,25 @@ describe("trackServer", () => {
     trackServer("user-1", "account_deleted", { account_age_days: 3 }, { person: { email: null } });
     await flushTracking();
     expect(captured[0]?.properties.$unset).toEqual(["email"]);
+    expect(captured[0]?.properties).not.toHaveProperty("$set");
+  });
+
+  it("sets and removes the display name next to the email", async () => {
+    trackServer("user-1", "login_completed", { destination: "dashboard", is_new_user: false }, {
+      person: { email: "streamer@example.com", name: "Streamer" },
+    });
+    trackServer("user-1", "account_deleted", { account_age_days: 3 }, { person: { email: null, name: null } });
+    await flushTracking();
+    expect(captured[0]?.properties.$set).toEqual({ email: "streamer@example.com", name: "Streamer" });
+    expect(captured[1]?.properties.$unset).toEqual(["email", "name"]);
+  });
+
+  it("stores a reached setup step once, with the time it happened", async () => {
+    trackServer("user-1", "overlay_went_live", { overlay_id: "scene-1" }, { person: { reached: "overlay_live" } });
+    await flushTracking();
+    const setOnce = captured[0]?.properties.$set_once as Record<string, string>;
+    expect(Object.keys(setOnce)).toEqual(["setup_overlay_live_at"]);
+    expect(Number.isNaN(Date.parse(setOnce.setup_overlay_live_at ?? ""))).toBe(false);
     expect(captured[0]?.properties).not.toHaveProperty("$set");
   });
 
@@ -207,6 +227,58 @@ describe("trackServer", () => {
     await flushTracking();
     expect(captured).toHaveLength(0);
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe("syncMarketingConsent", () => {
+  const answeredAt = "2026-12-16T10:00:00.000Z";
+
+  it("sets the answer and the email on the person for a yes", async () => {
+    syncMarketingConsent("user-1", { optedIn: true, answeredAt, source: "dashboard_prompt" }, {
+      email: "streamer@example.com",
+    });
+    await flushTracking();
+    expect(captured[0]?.event).toBe("marketing_consent_changed");
+    expect(captured[0]?.properties.email_opt_in).toBe(true);
+    expect(captured[0]?.properties.$set).toEqual({
+      email: "streamer@example.com",
+      email_marketing_opt_in: true,
+      email_marketing_answered_at: answeredAt,
+    });
+  });
+
+  it("sets only the answer for a no, never the email", async () => {
+    syncMarketingConsent("user-1", { optedIn: false, answeredAt, source: "settings" }, {
+      email: "streamer@example.com",
+    });
+    await flushTracking();
+    expect(captured[0]?.properties.$set).toEqual({ email_marketing_opt_in: false, email_marketing_answered_at: answeredAt });
+    expect(JSON.stringify(captured[0])).not.toContain("streamer@example.com");
+  });
+
+  it("sends a no even for an account that objected to analytics, without caching it as not opted out", async () => {
+    optedOut.add("user-9");
+    syncMarketingConsent("user-9", { optedIn: false, answeredAt, source: "settings" });
+    await flushTracking();
+    expect(captured).toHaveLength(1);
+    expect(lookups).toBe(0);
+    trackServer("user-9", "discord_guild_joined", { linked: true });
+    await flushTracking();
+    expect(captured).toHaveLength(1);
+  });
+
+  it("does not send a yes for an account that objected to analytics", async () => {
+    optedOut.add("user-9");
+    syncMarketingConsent("user-9", { optedIn: true, answeredAt, source: "settings" }, { email: "objector@example.com" });
+    await flushTracking();
+    expect(captured).toEqual([]);
+  });
+
+  it("sends nothing outside staging and production, a no included", async () => {
+    process.env.NODE_ENV = "development";
+    syncMarketingConsent("user-1", { optedIn: false, answeredAt, source: "settings" });
+    await flushTracking();
+    expect(captured).toEqual([]);
   });
 });
 

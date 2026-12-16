@@ -48,6 +48,9 @@ export const envSchema = z.object({
   POSTHOG_HOST: z.string().url().optional(),
   // Comma-separated account ids that objected; nothing is sent for them.
   POSTHOG_OPT_OUT_USER_IDS: z.string().optional(),
+  // Shared secret PostHog's webhook destination sends with email unsubscribes;
+  // the receiver answers 404 while it is unset.
+  POSTHOG_WEBHOOK_SECRET: z.string().min(16).optional(),
 
   // Shared CDN bucket, for removing a user's ticket attachments when Twitch
   // revokes StreamWizard (user.authorization.revoke). Optional: without all

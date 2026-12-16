@@ -114,6 +114,7 @@ export async function createOverlayScene(formData: {
     "overlay_created",
     { overlay_id: data.id, template: "blank", render_mode: renderMode },
     ctx.user,
+    { profile: "update", reached: "overlay_created" },
   );
   revalidatePath("/dashboard/overlays");
   return { data, error: null };

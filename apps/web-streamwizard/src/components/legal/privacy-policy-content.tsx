@@ -150,15 +150,20 @@ function NormalContent() {
           browser&apos;s user-agent string (so PostHog can tell them apart from
           automated traffic) but never your IP address or location. A few of
           them are milestones for your account: signing up or signing in,
-          syncing clips, one of your overlays loading in OBS for the first
-          time, and linking Discord. Those keep a profile for your account in
-          PostHog, whatever you answered on the cookie banner. It holds your
-          account ID and your email address, and nothing else about you, so we
+          creating an overlay, one of your overlays loading in OBS for the
+          first time, syncing clips, creating a clip folder, and linking
+          Discord. Those keep a profile for your account in PostHog, whatever
+          you answered on the cookie banner. It holds your account ID, your
+          email address, your Twitch display name (so an email can greet you
+          by name), when you first finished each of those setup steps (so a
+          setup email only mentions what you haven't done yet) and your
+          answer on marketing email (see Emails We Send below), and nothing
+          else about you, so we
           can see where new streamers get stuck in setup and reach the
           accounts it concerns. It is never linked to the cookieless browsing
           of a visitor who declined analytics: your browsing only joins it if
-          you accept analytics. When you delete your account, your email is
-          removed from it right away. When you create an account, that sign-up event
+          you accept analytics. When you delete your account, your email and
+          display name are removed from it right away. When you create an account, that sign-up event
           also notes how you found us: the domain of the site that linked you
           here (for example google.com, never the full address), any campaign
           tags in the link (utm_source and the like), the first page you
@@ -194,6 +199,26 @@ function NormalContent() {
           banner. An objection stops that too. Anything you type in the
           optional text box stays in our own database: it never goes to
           PostHog, and it is deleted with your account.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">Emails We Send</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          We send two kinds of email, both through PostHog (EU region) to the
+          email address on your Twitch account. Service emails are about your
+          own account, for example a reminder when you started setting up an
+          overlay but it never went live. We send these under legitimate
+          interest, never with offers in them, and each has an unsubscribe
+          link. Marketing emails (new features, tips and offers) only go out
+          if you said yes, on the question in your dashboard or in Settings.
+          We save your answer with the time, where you gave it and the wording
+          you saw, so we can show what you agreed to. You can withdraw at any
+          time in Settings or with the unsubscribe link in any email; that
+          stops marketing email right away. An unsubscribe in an email is
+          saved as your answer in Settings too. Service emails and marketing
+          emails have separate unsubscribe lists, so leaving one keeps the
+          other as it is. We don&apos;t track whether you open our emails or
+          click their links. We don&apos;t send marketing
+          messages by Discord DM.
         </p>
 
         <h3 className="text-lg font-medium mb-2">
@@ -274,6 +299,14 @@ function NormalContent() {
                 <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">Service emails about your account</td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">Marketing emails</td>
+                <td className="py-2">Consent (Art. 6(1)(a))</td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">
                   Support ticket history (Discord)
                 </td>
@@ -313,7 +346,7 @@ function NormalContent() {
           </li>
           <li>
             <span className="font-medium text-foreground">PostHog Inc.</span> —
-            product analytics. We use PostHog&apos;s EU region
+            product analytics and sending our emails. We use PostHog&apos;s EU region
             (eu.i.posthog.com). PostHog may process data outside the EEA
             including in the US; this is covered by a signed Data Processing
             Agreement, Standard Contractual Clauses (EU Commission Decision
@@ -384,8 +417,10 @@ function NormalContent() {
             Analytics data (PostHog): data linked to your account is deleted 12
             months after your last activity. The account facts we copy from our
             database leave PostHog at the next daily sync after you delete
-            your account. Your email address on your PostHog profile is
-            removed as soon as you delete your account. Anonymous, aggregated statistics that cannot be tied
+            your account. Your email address and display name on your PostHog
+            profile are removed as soon as you delete your account. Your answer on
+            marketing email is kept while your account exists and deleted with
+            it. Anonymous, aggregated statistics that cannot be tied
             to you may be kept for up to 7 years.
           </li>
           <li>Session replays (PostHog): deleted after 30 days.</li>
@@ -744,10 +779,14 @@ function GenZContent() {
           in OBS) so we know what actually gets used. that happens whether u
           said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
           or location. for a few big moments (signing up, syncing clips, ur
-          first overlay going live in OBS, linking Discord) we keep a PostHog
-          profile with ur account ID + email, cookies or not. it&apos;s never
+          first overlay going live in OBS, making an overlay or a clip
+          folder, linking Discord) we keep a PostHog profile with ur account
+          ID + email + Twitch display name (so emails can say hey to u by
+          name) + when u first did each setup step (so we only nag about
+          what's left) (+ ur yes/no on marketing email),
+          cookies or not. it&apos;s never
           glued to ur cookieless browsing if u said no to cookies. delete ur
-          account and the email&apos;s gone from it. when u
+          account and the email + name are gone from it. when u
           make an account we also note how u found us: the site that sent u
           (just the domain, like google.com), campaign tags in the link
           (utm_source etc), the first page u opened and which login button u
@@ -775,6 +814,22 @@ function GenZContent() {
           and objecting stops it). anything u type in the optional box stays
           in our own database, never goes to PostHog, and goes when ur account
           does.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">emails we send 📬</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          two kinds, both sent through PostHog (EU) to the email on ur Twitch
+          account. service emails are about ur own account, like a nudge when
+          u started an overlay but it never went live. no offers in those, and
+          they have an unsubscribe link. marketing emails (new stuff, tips,
+          the odd deal) only if u said yes, in ur dashboard or in Settings. we
+          save ur answer with when, where and the exact wording u saw. changed
+          ur mind? flip it off in Settings or hit unsubscribe in any email and
+          it stops right away (an unsubscribe shows up in ur Settings too).
+          service and marketing emails each have their own unsubscribe, so
+          leaving one doesn&apos;t touch the other. we don&apos;t track opens
+          or clicks. and no
+          marketing in ur Discord DMs, ever.
         </p>
 
         <h3 className="text-lg font-medium mb-2">when things go wrong 💀</h3>
@@ -847,6 +902,14 @@ function GenZContent() {
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">emails about ur own account</td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">marketing emails (only if u said yes)</td>
+                <td className="py-2">consent (Art. 6(1)(a))</td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">remembering ur support tickets</td>
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
@@ -882,7 +945,7 @@ function GenZContent() {
           </li>
           <li>
             <span className="font-medium text-foreground">PostHog Inc.</span> —
-            analytics. EU region (eu.i.posthog.com). they can
+            analytics + sending our emails. EU region (eu.i.posthog.com). they can
             process data in the US but it&apos;s covered by a signed DPA, Standard
             Contractual Clauses, and the EU-US Data Privacy Framework. we did
             the paperwork fr.{" "}
@@ -951,8 +1014,9 @@ function GenZContent() {
           </li>
           <li>
             analytics (PostHog): anything tied to ur account gets deleted 12
-            months after u last showed up. the email on ur PostHog profile goes
-            the moment u delete ur account. anonymous aggregate stats that
+            months after u last showed up. the email + display name on ur
+            PostHog profile go the moment u delete ur account. ur yes/no on marketing email stays
+            while ur account does and goes with it. anonymous aggregate stats that
             can&apos;t trace back to u can stick around up to 7 years.
           </li>
           <li>session replays (PostHog): gone after 30 days.</li>

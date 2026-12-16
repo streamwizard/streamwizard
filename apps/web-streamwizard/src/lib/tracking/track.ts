@@ -2,10 +2,12 @@ import { headers } from "next/headers";
 import {
   configureTracking,
   isInternalEmail,
+  syncMarketingConsent,
   trackServer,
   type AppEvent,
   type EventMap,
   type PersonUpdate,
+  type SetupStep,
 } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { createClient } from "@repo/supabase/next/server";
@@ -21,6 +23,9 @@ configureTracking({
 interface TrackedUser {
   id: string;
   email?: string | null;
+  // Twitch puts the display name in full_name; the Supabase user and the
+  // session claims both carry it.
+  user_metadata?: { full_name?: unknown } | null;
 }
 
 // Whoever the session cookie says is signed in. Never an id the browser sent
@@ -31,27 +36,39 @@ async function currentUser(): Promise<TrackedUser | null> {
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (!claims?.sub) return null;
-  return { id: claims.sub, email: typeof claims.email === "string" ? claims.email : null };
+  return {
+    id: claims.sub,
+    email: typeof claims.email === "string" ? claims.email : null,
+    user_metadata: claims.user_metadata,
+  };
 }
 
 interface TrackActionOptions {
   relayed?: boolean;
   // An account milestone: "update" builds or refreshes the account's PostHog
-  // person with its email, "forget" takes the email off it (account deleted).
+  // person with its email and display name, "forget" takes both off it
+  // (account deleted).
   // Only for the milestones listed in the analytics rule, so the profile
   // stays a short list of moments PostHog Workflows can key on.
   profile?: "update" | "forget";
+  // With "update": the setup step this action completes (setup emails).
+  reached?: SetupStep;
   // The browser's replay session (parsed by the caller), so the event shows
   // up on that recording and in replay filters.
   sessionId?: string;
 }
 
-// The person update for a milestone. The email comes from the session, never
-// from the browser.
-function personUpdate(profile: TrackActionOptions["profile"], email: string | null | undefined): PersonUpdate | undefined {
-  if (profile === "forget") return { email: null };
-  if (profile === "update") return email ? { email } : {};
-  return undefined;
+// The person update for a milestone. The email and name come from the
+// session, never from the browser.
+function personUpdate(options: TrackActionOptions | undefined, account: TrackedUser): PersonUpdate | undefined {
+  if (options?.profile === "forget") return { email: null, name: null };
+  if (options?.profile !== "update") return undefined;
+  const name = account.user_metadata?.full_name;
+  return {
+    ...(account.email ? { email: account.email } : {}),
+    ...(typeof name === "string" && name.trim() ? { name: name.trim() } : {}),
+    ...(options.reached ? { reached: options.reached } : {}),
+  };
 }
 
 // Records an account action from a server action or route handler. Pass `user`
@@ -70,10 +87,29 @@ export async function track<E extends AppEvent>(
       request: { headers: await headers() },
       internal: isInternalEmail(account.email),
       relayed: options?.relayed,
-      person: personUpdate(options?.profile, account.email),
+      person: personUpdate(options, account),
       sessionId: options?.sessionId,
     });
   } catch (error) {
     reportError(error, "posthog: track");
+  }
+}
+
+// Mirrors a marketing email answer onto the account's PostHog person, so
+// Workflows only mails people who said yes. The email comes from the session
+// user the caller already authenticated, never from the browser.
+// Never throws: the answer is already saved, and a failed sync is reported.
+export async function trackMarketingConsent(
+  user: TrackedUser,
+  consent: Parameters<typeof syncMarketingConsent>[1],
+): Promise<void> {
+  try {
+    syncMarketingConsent(user.id, consent, {
+      request: { headers: await headers() },
+      internal: isInternalEmail(user.email),
+      email: user.email,
+    });
+  } catch (error) {
+    reportError(error, "posthog: marketing consent");
   }
 }

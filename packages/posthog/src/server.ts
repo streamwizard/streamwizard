@@ -35,11 +35,11 @@ export interface TrackOptions {
   // The browser reported this one (through an authenticated route) rather
   // than the server seeing it happen. Lands on the event as `relayed: true`.
   relayed?: boolean;
-  // Account milestones (sign-up, clips synced, Discord linked, an overlay's
-  // first OBS load) build a person profile under the account id, so PostHog
+  // Account milestones (sign-up, an overlay created or its first OBS load,
+  // clips synced, a clip folder created, Discord linked) build a person profile under the account id, so PostHog
   // can reach every account, not only the ones that accepted cookies. Only
-  // the email lands on it: a string sets it, null removes it (account
-  // deleted), leaving it out changes nothing. Never pass a browser
+  // the email and the Twitch display name land on it: a string sets them,
+  // null removes them (account deleted), leaving them out changes nothing. Never pass a browser
   // distinct_id here or alias one to the account: the browser links itself
   // with identifyUser, and only after cookie consent.
   person?: PersonUpdate;
@@ -59,7 +59,20 @@ export function parseSessionId(value: unknown): string | undefined {
 
 export interface PersonUpdate {
   email?: string | null;
+  // The Twitch display name, so a service email can greet the streamer.
+  name?: string | null;
+  // A setup step the account just reached. Stored once, as
+  // `setup_<step>_at` with the first time, so a setup email can tell which
+  // steps are still open without reading event history.
+  reached?: SetupStep;
+  // The account's answer on marketing email, mirrored from the
+  // marketing_consents table so PostHog Workflows can filter on it. Only
+  // syncMarketingConsent sets it.
+  marketingEmail?: { optedIn: boolean; answeredAt: string };
 }
+
+// Setup steps per product, in the order a streamer usually takes them.
+export type SetupStep = "overlay_created" | "overlay_live" | "clips_synced" | "clip_folder_created";
 
 let config: TrackingConfig | undefined;
 let client: PostHog | null | undefined;
@@ -152,18 +165,52 @@ export function trackServer<E extends AppEvent>(
   properties: EventMap[E],
   options?: TrackOptions,
 ): void {
+  send(userId, event, properties, options, false);
+}
+
+// Mirrors the account's marketing email answer onto its PostHog person, which
+// is what PostHog Workflows filters marketing email on.
+//
+// A withdrawal is always sent, even for an account that objected to analytics:
+// without it PostHog would keep a stale "yes" and could keep mailing someone
+// who said no. It carries only the answer, never the email. A "yes" from an
+// account that objected to analytics is not sent, so that account gets no
+// marketing email until it lifts the objection.
+export function syncMarketingConsent(
+  userId: string,
+  consent: { optedIn: boolean; answeredAt: string; source: EventMap["marketing_consent_changed"]["source"] },
+  options?: Pick<TrackOptions, "request" | "internal"> & { email?: string | null },
+): void {
+  const person: PersonUpdate = { marketingEmail: { optedIn: consent.optedIn, answeredAt: consent.answeredAt } };
+  if (consent.optedIn && options?.email) person.email = options.email;
+  send(
+    userId,
+    "marketing_consent_changed",
+    { email_opt_in: consent.optedIn, source: consent.source },
+    { request: options?.request, internal: options?.internal, person },
+    !consent.optedIn,
+  );
+}
+
+function send<E extends AppEvent>(
+  userId: string,
+  event: E,
+  properties: EventMap[E],
+  options: TrackOptions | undefined,
+  ignoreOptOut: boolean,
+): void {
   try {
     const env = environment();
     if (!env || !SENDING_ENVIRONMENTS.has(env)) return;
-    if (hasOptedOut(userId)) return;
+    if (!ignoreOptOut && hasOptedOut(userId)) return;
     const lookup = config?.isOptedOut;
-    if (!lookup) {
+    if (!ignoreOptOut && !lookup) {
       report(new Error("trackServer: no opt-out check configured, event not sent"));
       return;
     }
     const userAgent = options?.request?.headers.get("user-agent");
     const app = config?.app;
-    const send = (optedOut: boolean | null) => {
+    const capture = (optedOut: boolean | null) => {
       if (optedOut !== false) return;
       getClient()?.capture({
         distinctId: userId,
@@ -184,9 +231,11 @@ export function trackServer<E extends AppEvent>(
     };
     // A failed lookup is reported and the event dropped: better a missing
     // event than one from someone who objected.
-    const done: Promise<void> = optOuts
-      .fetch(userId, () => lookup(userId))
-      .then(send)
+    // The bypass skips the cache too, so it never stores a "not opted out"
+    // answer for an account that did object.
+    const answer = ignoreOptOut || !lookup ? Promise.resolve(false) : optOuts.fetch(userId, () => lookup(userId));
+    const done: Promise<void> = answer
+      .then(capture)
       .catch(report)
       .finally(() => pending.delete(done));
     pending.add(done);
@@ -196,12 +245,25 @@ export function trackServer<E extends AppEvent>(
 }
 
 // The person side of an event. Without an update the event stays personless;
-// with one, PostHog creates or updates the profile and only the email moves.
+// with one, PostHog creates or updates the profile and only the email, the
+// display name, the setup steps and the marketing email answer move.
 function personProperties(person: PersonUpdate | undefined): Record<string, unknown> {
   if (!person) return { $process_person_profile: false };
-  if (person.email === null) return { $unset: ["email"] };
-  if (person.email) return { $set: { email: person.email } };
-  return {};
+  const set: Record<string, unknown> = {};
+  if (person.email) set.email = person.email;
+  if (person.name) set.name = person.name;
+  if (person.marketingEmail) {
+    set.email_marketing_opt_in = person.marketingEmail.optedIn;
+    set.email_marketing_answered_at = person.marketingEmail.answeredAt;
+  }
+  const unset = [person.email === null && "email", person.name === null && "name"].filter(
+    (key): key is string => typeof key === "string",
+  );
+  return {
+    ...(Object.keys(set).length > 0 ? { $set: set } : {}),
+    ...(person.reached ? { $set_once: { [`setup_${person.reached}_at`]: new Date().toISOString() } } : {}),
+    ...(unset.length > 0 ? { $unset: unset } : {}),
+  };
 }
 
 // For tests: forget every cached opt-out answer.
