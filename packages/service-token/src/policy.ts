@@ -33,6 +33,7 @@ export const SERVICE_POLICY = {
   "web-streamwizard": ["broadcast", "revoke"],
   "web-admin": ["broadcast", "revoke", "monitor"],
   "web-overlay": ["broadcast"],
+  // The Rust switcher (streamwizard-live) signs its tokens with this name.
   "obs-auto-switcher": ["consumer", "bot", "auto-switcher"],
   "streamwizard-bot": ["bot"],
 } as const satisfies Record<string, readonly ServiceScope[]>;

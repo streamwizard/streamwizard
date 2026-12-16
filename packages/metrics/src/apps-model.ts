@@ -12,7 +12,7 @@ const MONOREPO_APPS = [
   "web-admin",
   "streamwizard-bot",
   "discord-bot",
-  "obs-auto-switcher",
+  "obs-auto-switcher", // the Rust switcher (streamwizard-live) keeps this app name
   "alert-worker",
 ];
 

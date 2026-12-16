@@ -26,7 +26,7 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const rateLimitByUser = new Map<string, { count: number; windowStart: number }>();
 
 // In the demo catalogue so editor previews can render it, but on the wire it is
-// a control-plane message: obs-auto-switcher reads it off the consumer feed.
+// a control-plane message: the auto switcher reads it off the consumer feed.
 // Only the config save actions may send it.
 const NOT_BROADCASTABLE = new Set<string>(["streamwizard.auto_switcher_config"]);
 

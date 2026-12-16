@@ -41,6 +41,7 @@ export function publicTargets(alertEnv: Env): ProbeTarget[] {
     // The bots answer on their own /health; probe.fail covers them like any
     // other target.
     ...optionalTarget("discord-bot", alertConfig.discordBotHealthUrl),
+    // The Rust switcher (streamwizard-live) keeps the old app name.
     ...optionalTarget("obs-auto-switcher", alertConfig.obsAutoSwitcherHealthUrl),
     ...optionalTarget("streamwizard-bot", alertConfig.streamwizardBotHealthUrl),
   ];

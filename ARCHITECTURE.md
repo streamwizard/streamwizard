@@ -69,9 +69,10 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | `apps/ws-server` | Real-time WebSocket service: overlay event fan-out, ingest-node traffic, monitor endpoints. | Bun WebSocket |
 | `apps/streamwizard-bot` | Twitch EventSub/chat automation; forwards events to ws-server. | Bun |
 | `apps/discord-bot` | Discord bot: commands, events, tickets, voice, logs, plus an internal HTTP API. | Bun, discord.js, Hono |
-| `apps/obs-auto-switcher` | Watches stream/OBS health and switches scenes. | Bun |
 | `apps/alert-worker` | Evaluates alert rules and sends notifications. | Bun, `@repo/alerting` |
 | `apps/docs` | User and operator docs. | Mintlify |
+
+The auto scene switcher is the Rust service `switcher` in the streamwizard-live repo; it uses the service identity `obs-auto-switcher`.
 
 Each app has a `README.md` with app-specific detail. `bun run dev:main` starts web-streamwizard, ws-server, web-admin, streamwizard-bot and web-overlay. App `dev` scripts run under Doppler (`doppler run --config dev_<app>`).
 

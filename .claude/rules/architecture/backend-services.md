@@ -4,7 +4,6 @@ paths:
   - "apps/ws-server/**"
   - "apps/streamwizard-bot/**"
   - "apps/discord-bot/**"
-  - "apps/obs-auto-switcher/**"
   - "apps/alert-worker/**"
 ---
 
@@ -16,7 +15,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 ### Service folder layout (all Bun apps)
 
-Every Bun service (rest-api, ws-server, streamwizard-bot, discord-bot, obs-auto-switcher, alert-worker) is organized **by domain first, then by layer inside each domain**. This follows [Node.js Best Practices 1.1 and 1.2](https://github.com/goldbergyoni/nodebestpractices#1-project-architecture-practices) and [Hono's best practices](https://hono.dev/guides/best-practices):
+Every Bun service (rest-api, ws-server, streamwizard-bot, discord-bot, alert-worker) is organized **by domain first, then by layer inside each domain**. This follows [Node.js Best Practices 1.1 and 1.2](https://github.com/goldbergyoni/nodebestpractices#1-project-architecture-practices) and [Hono's best practices](https://hono.dev/guides/best-practices):
 
 ```
 src/
@@ -62,7 +61,7 @@ Rules:
 - **File names are kebab-case.** Exception: discord-bot `events/` files are camelCase. A top-level `events/<name>.ts` is named after the discord.js event it listens to (`guildMemberAdd.ts`). A second listener for the same event goes in a subfolder named for its feature and is named after what it records (`events/server-log/memberBanned.ts` for `GuildBanAdd`). Commands in `commands/` stay kebab-case.
 - **Framework folders are allowed when the framework needs them:** discord-bot's `commands/`, `events/`, `handlers/` (auto-discovery) and `http/` (its Hono app, `routes/` and `middleware/`). One-off CLI scripts run from a `package.json` script go in `src/scripts/` (discord-bot `deploy-commands.ts`); ambient module augmentations go in `src/types/*.d.ts`. Domain logic those commands, events and routes call still goes in `modules/`.
 
-**Current state:** ws-server and obs-auto-switcher follow this layout (ws-server is the reference for a non-Hono server, obs-auto-switcher for a worker with no public routes). ws-server still keeps its keepalive timer in `connections/keepalive.ts`; obs-auto-switcher's `modules/ws-server/` is named after the peer instead of a domain. In rest-api, `src/app.ts` builds the app and `modules/obs-nodes` and `modules/ingest-nodes` are the Hono reference: one `routes.ts`, a `schemas.ts`, and domain functions that take plain values. rest-api still keeps app-wide `routes/` (eventsub, clip sync and backups handlers, which still take `Context`), `jobs/` and `schemas/` (env, Proxmox webhook) folders, and `src/env.ts`; `lib/platform-events.ts` and `lib/user-state.ts` each belong to one module. streamwizard-bot still has `functions/`, an app-wide `handlers/`, domain code in `lib/` and `overlay-ws-client.ts` at the `src/` root, and its `index.ts` holds the shard wiring and health server. discord-bot keeps its domains in `lib/` (`tickets/` with sub-areas, `voice/`, `announcements/`, `log-channel/`, `server-log/`, `activity/`, `setup/`, plus loose `welcome.ts`, `account.ts`, `permissions.ts` and the `built-*` message builder files) instead of `modules/`. alert-worker's loop lives in `src/worker/`. New code follows the layout above: don't add files to rest-api's `routes/`, `jobs/` or `schemas/`. Move existing files when you are already working on them, or in a dedicated restructure PR per app.
+**Current state:** ws-server follows this layout (the reference for a non-Hono server). It still keeps its keepalive timer in `connections/keepalive.ts`. In rest-api, `src/app.ts` builds the app and `modules/obs-nodes` and `modules/ingest-nodes` are the Hono reference: one `routes.ts`, a `schemas.ts`, and domain functions that take plain values. rest-api still keeps app-wide `routes/` (eventsub, clip sync and backups handlers, which still take `Context`), `jobs/` and `schemas/` (env, Proxmox webhook) folders, and `src/env.ts`; `lib/platform-events.ts` and `lib/user-state.ts` each belong to one module. streamwizard-bot still has `functions/`, an app-wide `handlers/`, domain code in `lib/` and `overlay-ws-client.ts` at the `src/` root, and its `index.ts` holds the shard wiring and health server. discord-bot keeps its domains in `lib/` (`tickets/` with sub-areas, `voice/`, `announcements/`, `log-channel/`, `server-log/`, `activity/`, `setup/`, plus loose `welcome.ts`, `account.ts`, `permissions.ts` and the `built-*` message builder files) instead of `modules/`. alert-worker's loop lives in `src/worker/`. New code follows the layout above: don't add files to rest-api's `routes/`, `jobs/` or `schemas/`. Move existing files when you are already working on them, or in a dedicated restructure PR per app.
 
 ### Startup, shutdown and health
 

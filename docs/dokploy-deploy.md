@@ -63,7 +63,7 @@ the apps below survive that, but not a second copy that stays.
 | rest-api | One | Its jobs (viewer counts, token checks, live-role sweep, backups, CMS schedule, asset reconcile) start in every copy, and the EventSub duplicate check is in memory. |
 | ws-server | One | Overlay rooms live in memory: an event that reaches one copy never reaches overlays connected to the other. |
 | discord-bot | One | Each copy would get every Discord event (activity counted twice, welcomes sent twice). At startup it frees all `platform_events` leases, so a second copy can post a log event twice. Several copies need Discord sharding first. |
-| obs-auto-switcher | One | Streaks and overrides live in memory; two copies would race conflicting scene switches. |
+| switcher (Rust, streamwizard-live repo) | One | Streaks and overrides live in memory; two copies would race conflicting scene switches. |
 | alert-worker | One | A database lock stops two passes from overlapping, but two copies tick twice as often, so rules with `forTicks` fire sooner than set. |
 
 Change this table in the same PR that makes an app safe for more copies.

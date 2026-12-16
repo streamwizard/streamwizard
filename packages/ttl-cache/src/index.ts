@@ -1,6 +1,6 @@
 /**
  * A bounded per-process TTL cache, shared by rest-api, ws-server,
- * obs-auto-switcher, twitch-assets and the Discord bot. One implementation
+ * twitch-assets and the Discord bot. One implementation
  * instead of one per call site.
  *
  * Started life in rest-api: every `/api/nodes/*` request used to cost an

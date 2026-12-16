@@ -15,8 +15,6 @@ let throwOnSend = false;
 let reported: { context: string; extra?: Record<string, unknown> }[] = [];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
-// Copied from apps/obs-auto-switcher (SWIRL-486); the old service keeps its
-// own copy until it is removed (phase 7).
 
 // Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");
