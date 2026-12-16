@@ -17,7 +17,8 @@ export interface MessagingConfig {
   // PostHog's app host (https://eu.posthog.com), not the ingestion host.
   host: string;
   projectId: string;
-  // A key with the messaging_preference:write (or hog_flow:write) scope.
+  // A project secret key with the hog_flow:write scope (what the opt-out
+  // endpoints require).
   apiKey: string;
   fetch?: typeof fetch;
 }
