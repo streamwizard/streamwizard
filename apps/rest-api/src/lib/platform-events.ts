@@ -1,4 +1,4 @@
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { getPlatformEventIdentityByTwitchUserId, logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import type { StreamOnlineFailureReason } from "@repo/types/platform-events";
@@ -25,9 +25,9 @@ export async function logStreamOnlineFailed(
       supabase,
       { type: "stream.online_failed", subjectUserId: userId, payload: { ...identity, reason, stream_id: streamId, waited_seconds: waitedSeconds } },
       "rest-api platform-events: stream.online_failed",
-      { broadcasterUserId: broadcasterId, reason },
+      { userId, reason },
     );
   } catch (error) {
-    reportError(error, "rest-api platform-events: stream.online_failed", { broadcasterUserId: broadcasterId, reason });
+    reportBroadcasterError(supabase, error, "rest-api platform-events: stream.online_failed", broadcasterId, { reason });
   }
 }
