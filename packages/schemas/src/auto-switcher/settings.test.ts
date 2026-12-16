@@ -26,6 +26,7 @@ describe("presets", () => {
     });
     const column = (key: keyof typeof P.move) => AUTO_SWITCHER_PLACE_PRESETS.map((p) => P[p][key]);
     expect(column("low_bitrate_kbps")).toEqual([550, 500, 450, 350]);
+    expect(column("fallback_after_s")).toEqual([3, 3, 4, 6]);
     expect(column("min_scene_time_s")).toEqual([5, 5, 8, 15]);
     expect(column("flap_backoff_max")).toEqual([2, 2, 4, 8]);
   });

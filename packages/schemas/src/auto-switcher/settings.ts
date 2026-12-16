@@ -3,7 +3,9 @@ import {
   AUTO_SWITCHER_DEFAULT_PRESET,
   AUTO_SWITCHER_LEGACY_PRESET_MAP,
   AUTO_SWITCHER_PRESET_SETTINGS,
+  AUTO_SWITCHER_PLACE_PRESETS,
   AUTO_SWITCHER_PRESETS,
+  type AutoSwitcherPlacePreset,
   type AutoSwitcherPreset,
 } from "./constants";
 
@@ -51,6 +53,52 @@ export function resolveSettings(preset: string | null | undefined, custom: unkno
   return preset && Object.hasOwn(AUTO_SWITCHER_PRESET_SETTINGS, preset)
     ? AUTO_SWITCHER_PRESET_SETTINGS[preset as Exclude<AutoSwitcherPreset, "custom">]
     : base;
+}
+
+// ─── Places and the frozen time (settings pages, SWIRL-489) ─────────────────
+// The pages show one "frozen for" value that sets both fallback_after_s and
+// offline_grace_s. Custom values that differ from a place only in those two
+// still belong to that place: which place is derived, never stored.
+
+/**
+ * What the form shows, unvalidated: a place's numbers, or the custom values
+ * over `move`. Unlike resolveSettings, a half-typed custom value stays.
+ */
+export function currentSettings(preset: string, custom: unknown): AutoSwitcherSettings {
+  if (preset !== "custom") return resolveSettings(preset, null);
+  return { ...AUTO_SWITCHER_PRESET_SETTINGS[AUTO_SWITCHER_DEFAULT_PRESET], ...(isObject(custom) ? custom : {}) };
+}
+
+const FROZEN_KEYS: readonly string[] = ["fallback_after_s", "offline_grace_s"];
+
+/** The place these settings belong to, or null for own values. */
+export function placeOf(preset: string, custom: unknown): AutoSwitcherPlacePreset | null {
+  if (preset !== "custom") return (AUTO_SWITCHER_PLACE_PRESETS as readonly string[]).includes(preset) ? (preset as AutoSwitcherPlacePreset) : null;
+  const s = currentSettings(preset, custom);
+  const keys = Object.keys(s) as (keyof AutoSwitcherSettings)[];
+  return (
+    AUTO_SWITCHER_PLACE_PRESETS.find((p) =>
+      keys.every((k) => FROZEN_KEYS.includes(k) || s[k] === AUTO_SWITCHER_PRESET_SETTINGS[p][k]),
+    ) ?? null
+  );
+}
+
+/**
+ * Sets the frozen time: custom values seeded from the current numbers, with
+ * fallback_after_s and offline_grace_s both `seconds`. The place's own number
+ * returns to the plain place (with its own two values); custom values are kept.
+ */
+export function applyFrozenTime(
+  preset: AutoSwitcherPreset,
+  custom: AutoSwitcherSettings | null,
+  seconds: number,
+): { preset: AutoSwitcherPreset; custom_settings: AutoSwitcherSettings | null } {
+  const place = placeOf(preset, custom);
+  if (place && AUTO_SWITCHER_PRESET_SETTINGS[place].fallback_after_s === seconds) return { preset: place, custom_settings: custom };
+  return {
+    preset: "custom",
+    custom_settings: { ...currentSettings(preset, custom), fallback_after_s: seconds, offline_grace_s: seconds },
+  };
 }
 
 // ─── Conversion of old configs (§17.6) ──────────────────────────────────────

@@ -45,10 +45,18 @@ function settings(
 }
 
 export const AUTO_SWITCHER_PRESET_SETTINGS: Record<AutoSwitcherPlacePreset, AutoSwitcherSettings> = {
-  fixed: settings(550, 20, 1, 2, 1, 5, 3, 5, 2),
+  fixed: settings(550, 20, 1, 3, 1, 5, 3, 5, 2),
   city: settings(500, 15, 2, 3, 1, 4, 3, 5, 2),
   move: settings(450, 12, 3, 4, 3, 6, 4, 8, 4),
   remote: settings(350, 10, 6, 6, 6, 10, 6, 15, 8),
+};
+
+/** How the settings pages name each place. */
+export const AUTO_SWITCHER_PLACE_COPY: Record<AutoSwitcherPlacePreset, { title: string; blurb: string }> = {
+  fixed: { title: "Fixed spot", blurb: "Home, café, venue" },
+  city: { title: "City", blurb: "Walking in town" },
+  move: { title: "On the move", blurb: "Car, train, bike" },
+  remote: { title: "Remote", blurb: "Far from towns" },
 };
 
 /** Old sensitivity preset → the place preset it becomes (§17.6 conversion). */
