@@ -46,7 +46,7 @@ type StreamWizardGeoEvent = {
 ```ts
 type IngestStatsPayload = {
     session_id: string;
-    protocol: "rtmp" | "srt" | "srtla";
+    protocol: "rtmp" | "srt" | "srtla" | "swl";
     node_id?: string | undefined;
     stream_key_id?: string | undefined;
     label?: string | undefined;
@@ -72,6 +72,16 @@ type IngestStatsPayload = {
     loss_pct?: number | undefined;
     drop_pct?: number | undefined;
     retrans_pct?: number | undefined;
+    latency_ms?: number | undefined;
+    latency_start_ms?: number | undefined;
+    feed_state?: ("live" | "degraded" | "down" | "recovering") | undefined;
+    fps?: number | undefined;
+    frames_lost?: number | undefined;
+    freeze_ms?: number | undefined;
+    target_kbps?: number | undefined;
+    floor_kbps?: number | undefined;
+    links?: number | undefined;
+    links_alive?: number | undefined;
     [x: string]: unknown;
 };
 ```
@@ -80,7 +90,63 @@ type IngestStatsPayload = {
 
 ```ts
 type AutoSwitcherStatus = {
-    state: "idle" | "startup" | "live" | "degraded" | "offline" | "override";
+    mode?: ("auto" | "paused" | "hold" | "privacy" | "unconfigured" | "obs_unavailable") | undefined;
+    verdict?: (("good" | "poor" | "gone" | "checking" | "blind") | null) | undefined;
+    actual_scene?: ({
+        uuid: string;
+        name: string | null;
+        kind: "live" | "low" | "offline" | "other";
+    } | null) | undefined;
+    wanted_scene?: ({
+        uuid: string;
+        name: string | null;
+    } | null) | undefined;
+    progress?: {
+        toward: ("fallback" | "offline" | "recover") | null;
+        elapsed_ms: number;
+        needed_ms: number;
+    } | undefined;
+    signals?: {
+        bitrate: {
+            value: number | null;
+            limit: number | null;
+            bad: boolean;
+        };
+        fps: {
+            value: number | null;
+            limit: number | null;
+            bad: boolean;
+        };
+        drop: {
+            value: number | null;
+            limit: number | null;
+            bad: boolean;
+        };
+        rtt: {
+            value: number | null;
+            limit: number | null;
+            bad: boolean;
+        };
+        buffer_ms: number | null;
+        latency_ms: number | null;
+        feed_state: string | null;
+        links: number | null;
+        links_alive: number | null;
+    } | undefined;
+    pause_reason?: (string | null) | undefined;
+    settings?: {
+        low_bitrate_kbps: number;
+        min_fps: number;
+        max_drop_pct: number;
+        rtt_limit_ms: number;
+        fallback_after_s: number;
+        offline_grace_s: number;
+        recover_after_s: number;
+        startup_after_s: number;
+        min_scene_time_s: number;
+        flap_backoff_max: number;
+    } | undefined;
+    state: "idle" | "startup" | "live" | "degraded" | "offline" | "override" | "paused" | "blind" | "privacy";
     armed: boolean;
     override: {
         scene_uuid: string;
