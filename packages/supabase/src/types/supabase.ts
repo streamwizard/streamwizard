@@ -3177,6 +3177,42 @@ export type Database = {
           },
         ]
       }
+      // Hand-added with migration 20261216120000 (written without a local DB); the next gen-types run replaces it.
+      marketing_consents: {
+        Row: {
+          answered_at: string
+          created_at: string
+          email_opt_in: boolean
+          source: string
+          user_id: string
+          wording_version: string
+        }
+        Insert: {
+          answered_at?: string
+          created_at?: string
+          email_opt_in: boolean
+          source: string
+          user_id: string
+          wording_version: string
+        }
+        Update: {
+          answered_at?: string
+          created_at?: string
+          email_opt_in?: boolean
+          source?: string
+          user_id?: string
+          wording_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketing_consents_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       obs_auto_switcher_configs: {
         Row: {
           advanced_thresholds: Json | null

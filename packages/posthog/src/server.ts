@@ -47,6 +47,10 @@ export interface TrackOptions {
 
 export interface PersonUpdate {
   email?: string | null;
+  // The account's answer on marketing email, mirrored from the
+  // marketing_consents table so PostHog Workflows can filter on it. Only
+  // syncMarketingConsent sets it.
+  marketingEmail?: { optedIn: boolean; answeredAt: string };
 }
 
 let config: TrackingConfig | undefined;
@@ -140,18 +144,52 @@ export function trackServer<E extends AppEvent>(
   properties: EventMap[E],
   options?: TrackOptions,
 ): void {
+  send(userId, event, properties, options, false);
+}
+
+// Mirrors the account's marketing email answer onto its PostHog person, which
+// is what PostHog Workflows filters marketing email on.
+//
+// A withdrawal is always sent, even for an account that objected to analytics:
+// without it PostHog would keep a stale "yes" and could keep mailing someone
+// who said no. It carries only the answer, never the email. A "yes" from an
+// account that objected to analytics is not sent, so that account gets no
+// marketing email until it lifts the objection.
+export function syncMarketingConsent(
+  userId: string,
+  consent: { optedIn: boolean; answeredAt: string; source: "dashboard_prompt" | "settings" },
+  options?: Pick<TrackOptions, "request" | "internal"> & { email?: string | null },
+): void {
+  const person: PersonUpdate = { marketingEmail: { optedIn: consent.optedIn, answeredAt: consent.answeredAt } };
+  if (consent.optedIn && options?.email) person.email = options.email;
+  send(
+    userId,
+    "marketing_consent_changed",
+    { email_opt_in: consent.optedIn, source: consent.source },
+    { request: options?.request, internal: options?.internal, person },
+    !consent.optedIn,
+  );
+}
+
+function send<E extends AppEvent>(
+  userId: string,
+  event: E,
+  properties: EventMap[E],
+  options: TrackOptions | undefined,
+  ignoreOptOut: boolean,
+): void {
   try {
     const env = environment();
     if (!env || !SENDING_ENVIRONMENTS.has(env)) return;
-    if (hasOptedOut(userId)) return;
+    if (!ignoreOptOut && hasOptedOut(userId)) return;
     const lookup = config?.isOptedOut;
-    if (!lookup) {
+    if (!ignoreOptOut && !lookup) {
       report(new Error("trackServer: no opt-out check configured, event not sent"));
       return;
     }
     const userAgent = options?.request?.headers.get("user-agent");
     const app = config?.app;
-    const send = (optedOut: boolean | null) => {
+    const capture = (optedOut: boolean | null) => {
       if (optedOut !== false) return;
       getClient()?.capture({
         distinctId: userId,
@@ -171,9 +209,11 @@ export function trackServer<E extends AppEvent>(
     };
     // A failed lookup is reported and the event dropped: better a missing
     // event than one from someone who objected.
-    const done: Promise<void> = optOuts
-      .fetch(userId, () => lookup(userId))
-      .then(send)
+    // The bypass skips the cache too, so it never stores a "not opted out"
+    // answer for an account that did object.
+    const answer = ignoreOptOut || !lookup ? Promise.resolve(false) : optOuts.fetch(userId, () => lookup(userId));
+    const done: Promise<void> = answer
+      .then(capture)
       .catch(report)
       .finally(() => pending.delete(done));
     pending.add(done);
@@ -183,12 +223,20 @@ export function trackServer<E extends AppEvent>(
 }
 
 // The person side of an event. Without an update the event stays personless;
-// with one, PostHog creates or updates the profile and only the email moves.
+// with one, PostHog creates or updates the profile and only the email and the
+// marketing email answer move.
 function personProperties(person: PersonUpdate | undefined): Record<string, unknown> {
   if (!person) return { $process_person_profile: false };
-  if (person.email === null) return { $unset: ["email"] };
-  if (person.email) return { $set: { email: person.email } };
-  return {};
+  const set: Record<string, unknown> = {};
+  if (person.email) set.email = person.email;
+  if (person.marketingEmail) {
+    set.email_marketing_opt_in = person.marketingEmail.optedIn;
+    set.email_marketing_answered_at = person.marketingEmail.answeredAt;
+  }
+  return {
+    ...(Object.keys(set).length > 0 ? { $set: set } : {}),
+    ...(person.email === null ? { $unset: ["email"] } : {}),
+  };
 }
 
 // For tests: forget every cached opt-out answer.

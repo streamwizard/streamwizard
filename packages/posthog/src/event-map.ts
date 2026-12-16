@@ -158,6 +158,10 @@ export interface EventMap {
   account_deleted: { account_age_days: number | null };
   discord_linked: { role_status: string; source: "onboarding" | "settings" };
   discord_guild_joined: { linked: boolean };
+  // The account answered the marketing email question (dashboard prompt or
+  // settings). Only sent through syncMarketingConsent, which also mirrors the
+  // answer onto the person.
+  marketing_consent_changed: { email_opt_in: boolean; source: "dashboard_prompt" | "settings" };
   // Sent by the rendered overlay itself, so they describe real use on stream
   // rather than what someone configured. Keyed on the overlay's owner.
   overlay_loaded: {

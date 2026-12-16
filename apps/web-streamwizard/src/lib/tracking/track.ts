@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import {
   configureTracking,
   isInternalEmail,
+  syncMarketingConsent,
   trackServer,
   type AppEvent,
   type EventMap,
@@ -71,5 +72,24 @@ export async function track<E extends AppEvent>(
     });
   } catch (error) {
     reportError(error, "posthog: track");
+  }
+}
+
+// Mirrors a marketing email answer onto the account's PostHog person, so
+// Workflows only mails people who said yes. The email comes from the session
+// user the caller already authenticated, never from the browser.
+// Never throws: the answer is already saved, and a failed sync is reported.
+export async function trackMarketingConsent(
+  user: TrackedUser,
+  consent: Parameters<typeof syncMarketingConsent>[1],
+): Promise<void> {
+  try {
+    syncMarketingConsent(user.id, consent, {
+      request: { headers: await headers() },
+      internal: isInternalEmail(user.email),
+      email: user.email,
+    });
+  } catch (error) {
+    reportError(error, "posthog: marketing consent");
   }
 }

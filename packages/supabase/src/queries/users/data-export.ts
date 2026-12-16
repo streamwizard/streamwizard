@@ -27,6 +27,7 @@ interface ExportSpec {
 
 const EXPORT_TABLES: ExportSpec[] = [
   { key: "preferences", table: "user_preferences", ownedBy: "user_id" },
+  { key: "marketing_consent", table: "marketing_consents", ownedBy: "user_id" },
   {
     key: "twitch_integration",
     table: "integrations_twitch",
