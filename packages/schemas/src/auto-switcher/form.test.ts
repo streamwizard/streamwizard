@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AUTO_SWITCHER_PRESET_SETTINGS as P } from "./constants";
 import { autoSwitcherFormSchema, autoSwitcherFormToRow, defaultsFrom, type AutoSwitcherFormValues } from "./form";
-import { applyFrozenTime, placeOf } from "./settings";
+import { applyFrozenTime, ownSettings, placeOf } from "./settings";
 
 describe("placeOf", () => {
   test("a place preset is its own place", () => {
@@ -19,6 +19,15 @@ describe("placeOf", () => {
   });
 });
 
+describe("ownSettings", () => {
+  test("valid values that match no place", () => {
+    expect(ownSettings({ ...P.move, min_fps: 25 })).toEqual({ ...P.move, min_fps: 25 });
+    expect(ownSettings({ ...P.city, fallback_after_s: 9 })).toBeNull();
+    expect(ownSettings({ ...P.move, min_fps: 999 })).toBeNull();
+    expect(ownSettings(null)).toBeNull();
+  });
+});
+
 describe("applyFrozenTime", () => {
   test("seeds custom from the place and sets both values", () => {
     expect(applyFrozenTime("city", null, 8)).toEqual({
@@ -27,9 +36,14 @@ describe("applyFrozenTime", () => {
     });
   });
 
-  test("the place's own number returns to the plain place and keeps custom", () => {
-    const custom = { ...P.city, fallback_after_s: 8, offline_grace_s: 8 };
-    expect(applyFrozenTime("custom", custom, P.city.fallback_after_s)).toEqual({ preset: "city", custom_settings: custom });
+  test("the place's own number returns to the plain place and drops the changed copy", () => {
+    const copy = { ...P.city, fallback_after_s: 8, offline_grace_s: 8 };
+    expect(applyFrozenTime("custom", copy, P.city.fallback_after_s)).toEqual({ preset: "city", custom_settings: null });
+  });
+
+  test("on a place, the place's own number keeps the user's own values", () => {
+    const own = { ...P.move, min_fps: 25 };
+    expect(applyFrozenTime("city", own, P.city.fallback_after_s)).toEqual({ preset: "city", custom_settings: own });
   });
 
   test("own values stay custom, seeded from themselves", () => {
@@ -69,7 +83,7 @@ describe("form validation", () => {
 
   test("no scene in two roles, no duplicate live scenes", () => {
     const two = [{ uuid: "live-1", name: "Live" }, { uuid: "live-1", name: "Live" }];
-    expect(messages(valid({ live_scenes: two }))).toEqual(["live_scenes: A scene is in the list twice. Remove one."]);
+    expect(messages(valid({ live_scenes: two }))).toEqual(["live_scenes.1: This scene is in the list twice. Remove one."]);
     expect(messages(valid({ scene_degraded_uuid: "live-1" }))).toEqual(["scene_degraded_uuid: This is also a live scene. Pick another scene."]);
     expect(messages(valid({ scene_offline_uuid: "live-1" }))).toEqual(["scene_offline_uuid: This is also a live scene. Pick another scene."]);
     expect(messages(valid({ scene_degraded_uuid: "off-1" }))).toEqual([
@@ -80,6 +94,12 @@ describe("form validation", () => {
   test("custom needs its values, and they must be in range", () => {
     expect(messages(valid({ preset: "custom", custom_settings: null }))).toEqual(["custom_settings: Pick a place, or set your own values."]);
     expect(messages(valid({ preset: "custom", custom_settings: { ...P.move, fallback_after_s: 0 } }))[0]).toStartWith("custom_settings.fallback_after_s");
+  });
+
+  test("names and ids are at most 200 long", () => {
+    const long = "x".repeat(201);
+    expect(messages(valid({ scene_offline_name: long }))[0]).toStartWith("scene_offline_name");
+    expect(messages(valid({ live_scenes: [{ uuid: "a", name: long }] }))[0]).toStartWith("live_scenes.0.name");
   });
 
   test("more than 20 live scenes fails", () => {
@@ -96,6 +116,13 @@ describe("defaultsFrom", () => {
   test("reads the new columns and keeps custom values on a place", () => {
     const d = defaultsFrom({ preset: "city", custom_settings: { min_fps: 30 }, live_scenes: [{ uuid: "a", name: "A" }] });
     expect(d).toMatchObject({ preset: "city", custom_settings: { ...P.move, min_fps: 30 }, live_scenes: [{ uuid: "a", name: "A" }] });
+  });
+
+  test("custom without readable values loads as On the move", () => {
+    expect(defaultsFrom({ preset: "custom", custom_settings: null })).toMatchObject({ preset: "move", custom_settings: null });
+    expect(defaultsFrom({ preset: "custom", custom_settings: "x" })).toMatchObject({ preset: "move", custom_settings: null });
+    expect(defaultsFrom({ preset: "custom", custom_settings: { min_fps: 999 } })).toMatchObject({ preset: "move", custom_settings: null });
+    expect(defaultsFrom({ preset: "custom", custom_settings: { min_fps: 25 } })).toMatchObject({ preset: "custom", custom_settings: { ...P.move, min_fps: 25 } });
   });
 
   test("an unknown preset or broken live scenes fall back", () => {

@@ -84,9 +84,26 @@ export function placeOf(preset: string, custom: unknown): AutoSwitcherPlacePrese
 }
 
 /**
+ * Stored custom values over `move`, as resolveSettings runs them, when they
+ * are readable and in range; else null.
+ */
+export function readCustomSettings(custom: unknown): AutoSwitcherSettings | null {
+  if (!isObject(custom)) return null;
+  const parsed = autoSwitcherSettingsSchema.safeParse({ ...AUTO_SWITCHER_PRESET_SETTINGS[AUTO_SWITCHER_DEFAULT_PRESET], ...custom });
+  return parsed.success ? parsed.data : null;
+}
+
+/** The user's own values: valid custom values that match no place, else null. */
+export function ownSettings(custom: unknown): AutoSwitcherSettings | null {
+  const valid = readCustomSettings(custom);
+  return valid && placeOf("custom", valid) === null ? valid : null;
+}
+
+/**
  * Sets the frozen time: custom values seeded from the current numbers, with
  * fallback_after_s and offline_grace_s both `seconds`. The place's own number
- * returns to the plain place (with its own two values); custom values are kept.
+ * returns to the plain place (with its own two values); only real own values
+ * stay as custom_settings, never a changed copy of a place.
  */
 export function applyFrozenTime(
   preset: AutoSwitcherPreset,
@@ -94,7 +111,9 @@ export function applyFrozenTime(
   seconds: number,
 ): { preset: AutoSwitcherPreset; custom_settings: AutoSwitcherSettings | null } {
   const place = placeOf(preset, custom);
-  if (place && AUTO_SWITCHER_PRESET_SETTINGS[place].fallback_after_s === seconds) return { preset: place, custom_settings: custom };
+  if (place && AUTO_SWITCHER_PRESET_SETTINGS[place].fallback_after_s === seconds) {
+    return { preset: place, custom_settings: ownSettings(custom) };
+  }
   return {
     preset: "custom",
     custom_settings: { ...currentSettings(preset, custom), fallback_after_s: seconds, offline_grace_s: seconds },

@@ -5,7 +5,7 @@ import {
   autoSwitcherLiveScenesSchema,
   autoSwitcherPresetSchema,
   autoSwitcherSettingsSchema,
-  resolveSettings,
+  readCustomSettings,
 } from "./settings";
 
 // The switcher settings form, shared by the streamer dashboard, the phone deck
@@ -13,6 +13,24 @@ import {
 // validation, defaults or wording. preset, custom_settings and live_scenes are
 // the source of truth (§17.6); the old mode, sensitivity_preset and
 // advanced_thresholds columns are no longer written.
+
+const short = z.string().max(200).nullable();
+
+const presetFields = {
+  preset: autoSwitcherPresetSchema,
+  // Kept when the user goes back to a place (§17.6), so it is not tied to preset.
+  custom_settings: autoSwitcherSettingsSchema.nullable(),
+};
+
+function checkCustom(val: { preset: string; custom_settings: unknown }, ctx: z.RefinementCtx) {
+  if (val.preset === "custom" && !val.custom_settings) {
+    ctx.addIssue({ code: "custom", path: ["custom_settings"], message: "Pick a place, or set your own values." });
+  }
+}
+
+/** What the phone deck edits and saves: only the place and the custom values. */
+export const autoSwitcherPresetFormSchema = z.object(presetFields).superRefine(checkCustom);
+export type AutoSwitcherPresetFormValues = z.infer<typeof autoSwitcherPresetFormSchema>;
 
 // Everything the settings form edits. The hold fields live on the same row
 // but are driven by the hold controls, not the form.
@@ -36,24 +54,31 @@ export const autoSwitcherFormSchema = autoSwitcherConfigSchema
     auto_stop_minutes: true,
   })
   .extend({
-    preset: autoSwitcherPresetSchema,
-    // Kept when the user goes back to a place (§17.6), so it is not tied to preset.
-    custom_settings: autoSwitcherSettingsSchema.nullable(),
+    // The server's limits for names and ids (the row schema has none).
+    scene_degraded_uuid: short,
+    scene_degraded_name: short,
+    scene_offline_uuid: short,
+    scene_offline_name: short,
+    warning_source_uuid: short,
+    warning_source_name: short,
+    pinned_stream_key_label: short,
+    ...presetFields,
     live_scenes: autoSwitcherLiveScenesSchema,
   })
   .superRefine((val, ctx) => {
-    if (val.preset === "custom" && !val.custom_settings) {
-      ctx.addIssue({ code: "custom", path: ["custom_settings"], message: "Pick a place, or set your own values." });
-    }
+    checkCustom(val, ctx);
     if (!val.enabled) return;
     const live = val.live_scenes.map((s) => s.uuid);
     const low = val.scene_degraded_uuid;
     const offline = val.scene_offline_uuid;
     if (live.length === 0) {
       ctx.addIssue({ code: "custom", path: ["live_scenes"], message: "Pick the scene you stream from." });
-    } else if (new Set(live).size !== live.length) {
-      ctx.addIssue({ code: "custom", path: ["live_scenes"], message: "A scene is in the list twice. Remove one." });
     }
+    live.forEach((uuid, i) => {
+      if (live.indexOf(uuid) < i) {
+        ctx.addIssue({ code: "custom", path: ["live_scenes", i], message: "This scene is in the list twice. Remove one." });
+      }
+    });
     if (low && live.includes(low)) {
       ctx.addIssue({ code: "custom", path: ["scene_degraded_uuid"], message: "This is also a live scene. Pick another scene." });
     }
@@ -100,16 +125,20 @@ export interface AutoSwitcherConfigRowLike {
 
 /** Maps a nullable config row to form defaults, mirroring the column defaults in SQL. */
 export function defaultsFrom(row: AutoSwitcherConfigRowLike | null): AutoSwitcherFormValues {
-  const preset = (AUTO_SWITCHER_PRESETS as readonly string[]).includes(row?.preset ?? "")
+  const custom = readCustomSettings(row?.custom_settings);
+  const stored = (AUTO_SWITCHER_PRESETS as readonly string[]).includes(row?.preset ?? "")
     ? (row!.preset as AutoSwitcherPreset)
     : AUTO_SWITCHER_DEFAULT_PRESET;
+  // Custom without readable values runs as `move` (resolveSettings); load it so,
+  // or it would block every save.
+  const preset = stored === "custom" && !custom ? AUTO_SWITCHER_DEFAULT_PRESET : stored;
   const live = autoSwitcherLiveScenesSchema.safeParse(row?.live_scenes);
   // In the 2-scene model a stored low scene is not used; show it as empty.
   const lowUsed = row?.scene_model !== "two";
   return {
     enabled: row?.enabled ?? false,
     preset,
-    custom_settings: row?.custom_settings == null ? null : resolveSettings("custom", row.custom_settings),
+    custom_settings: custom,
     live_scenes: live.success ? live.data : [],
     scene_degraded_uuid: lowUsed ? (row?.scene_degraded_uuid ?? null) : null,
     scene_degraded_name: lowUsed ? (row?.scene_degraded_name ?? null) : null,
