@@ -50,8 +50,12 @@ export function CookieBanner() {
     if (!visible || !el) return;
     const root = document.documentElement;
     // Height plus the gap below it; layout values, so the slide-in animation does not count.
-    const update = () =>
+    // The left edge tells a bar whether the banner is under it (a phone) or a corner card beside it.
+    const update = () => {
       root.style.setProperty("--cookie-banner-space", `${el.offsetHeight + parseFloat(getComputedStyle(el).bottom)}px`);
+      root.style.setProperty("--cookie-banner-left", `${el.offsetLeft}px`);
+      window.dispatchEvent(new Event("cookie-banner-change"));
+    };
     const observer = new ResizeObserver(update);
     observer.observe(el);
     window.addEventListener("resize", update);
@@ -60,6 +64,8 @@ export function CookieBanner() {
       observer.disconnect();
       window.removeEventListener("resize", update);
       root.style.removeProperty("--cookie-banner-space");
+      root.style.removeProperty("--cookie-banner-left");
+      window.dispatchEvent(new Event("cookie-banner-change"));
     };
   }, [visible, mounted]);
 
