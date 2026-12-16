@@ -225,8 +225,8 @@ export function defaultsFrom(row: AutoSwitcherConfigRowLike | null): AutoSwitche
 }
 
 /**
- * The columns a save writes: the form, plus the kept columns the old switcher
- * and rest-api still read. scene_live_* is the first live scene; scene_model
+ * The columns a save writes: the form, plus the kept columns that rest-api
+ * and the legacy conversion still read. scene_live_* is the first live scene; scene_model
  * is "three" only when a bad-connection scene is set.
  */
 export function autoSwitcherFormToRow(values: AutoSwitcherFormValues) {

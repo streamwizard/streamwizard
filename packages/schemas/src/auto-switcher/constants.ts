@@ -66,9 +66,9 @@ export const AUTO_SWITCHER_LEGACY_PRESET_MAP: Record<AutoSwitcherSensitivityPres
   relaxed: "remote",
 };
 
-// ─── Old switcher (obs-auto-switcher, until phase 7) ────────────────────────
-// Still read by the old service, the config row's sensitivity_preset column,
-// the conversion above and the status's `thresholds` field. Remove with them.
+// ─── Old sensitivity presets ────────────────────────────────────────────────
+// Still read by the config row's sensitivity_preset column, the conversion
+// above and the status's `thresholds` field (user overlays read it).
 
 export const AUTO_SWITCHER_SENSITIVITY_PRESETS = ["relaxed", "balanced", "fast"] as const;
 export type AutoSwitcherSensitivityPreset = (typeof AUTO_SWITCHER_SENSITIVITY_PRESETS)[number];
@@ -117,9 +117,6 @@ function bundle(
 //   The StreamWizard Live app holds a working stream at its floor, 500 kbps
 //   video + 128 audio ≈ 630 kbps, so no preset's floor sits above ~600.
 //
-// The RTT and trigger values are the 4 s buffer times a factor: for a session
-// that reports its own budget (latency_ms) the engine scales them by
-// latency_ms / 4000 (scaleThresholdsToLatency in ./auto-switcher).
 // - offline_timeout_seconds: OBS still has ~4 s of buffered good video when
 //   stats stop, so cutting to the offline scene sooner than that cuts away
 //   from a picture that is still fine.

@@ -1,9 +1,5 @@
 import { z } from "zod";
-import {
-  AUTO_SWITCHER_PRESET_THRESHOLDS,
-  AUTO_SWITCHER_SENSITIVITY_PRESETS,
-  type AutoSwitcherSensitivityPreset,
-} from "./constants";
+import { AUTO_SWITCHER_SENSITIVITY_PRESETS } from "./constants";
 import { autoSwitcherSettingsSchema } from "./settings";
 
 // ─── Thresholds ──────────────────────────────────────────────────────────────
@@ -81,64 +77,11 @@ export const autoSwitcherConfigSchema = z.object({
 
 export type AutoSwitcherConfig = z.infer<typeof autoSwitcherConfigSchema>;
 
-/**
- * Thresholds the engine actually runs with, after preset/advanced resolution.
- * A preset is scaled to the session's latency budget when the sample states
- * one (`latency_ms`); advanced thresholds are the user's own numbers and stay.
- */
-export function resolveAutoSwitcherThresholds(
-  config: {
-    mode: AutoSwitcherConfig["mode"];
-    sensitivity_preset: AutoSwitcherSensitivityPreset;
-    advanced_thresholds: unknown;
-  },
-  latencyMs?: number,
-): AutoSwitcherThresholds {
-  if (config.mode === "advanced") {
-    const parsed = autoSwitcherThresholdsSchema.safeParse(config.advanced_thresholds);
-    if (parsed.success) return parsed.data;
-  }
-  const preset = AUTO_SWITCHER_PRESET_THRESHOLDS[config.sensitivity_preset];
-  return latencyMs === undefined ? preset : scaleThresholdsToLatency(preset, latencyMs);
-}
-
-/** The ingest buffer the presets were tuned against (SRT's 4 s). */
-const PRESET_LATENCY_MS = 4000;
-/**
- * The budgets scaling follows: StreamWizard Live's smallest, and twice SRT's
- * 4 s. A stated value outside is taken as the nearest, so a bad sample can't
- * scale the thresholds to nothing or to minutes.
- */
-const MIN_LATENCY_MS = 800;
-const MAX_LATENCY_MS = 8000;
-
-/**
- * Preset thresholds for a session with a `latencyMs` budget. The presets'
- * RTT limit and trigger streaks are the 4 s buffer times a factor (repair
- * needs several RTTs inside the budget; a bad sample shows on screen one
- * budget later), so they scale by latencyMs / 4000. Loss, bitrate, recover,
- * startup and offline values don't depend on the buffer and stay.
- */
-export function scaleThresholdsToLatency(t: AutoSwitcherThresholds, latencyMs: number): AutoSwitcherThresholds {
-  // 0, negative or NaN states no budget: the preset as it is.
-  if (!(latencyMs > 0)) return t;
-  const factor = Math.min(Math.max(latencyMs, MIN_LATENCY_MS), MAX_LATENCY_MS) / PRESET_LATENCY_MS;
-  const polls = (n: number) => Math.min(120, Math.max(1, Math.round(n * factor)));
-  return {
-    ...t,
-    rtt_max_ms: Math.round(t.rtt_max_ms * factor),
-    bitrate_trigger_polls: polls(t.bitrate_trigger_polls),
-    rtt_trigger_polls: polls(t.rtt_trigger_polls),
-    loss_trigger_polls: polls(t.loss_trigger_polls),
-  };
-}
-
 // ─── Live status payload (streamwizard.auto_switcher_status) ────────────────
 // Pushed by the engine into the user's ws-server room on every state change
 // plus a 5s heartbeat while armed; rendered by the Auto Switcher status card.
 
-// paused, blind and privacy come from the new switcher (§17.5); the old one
-// never sends them.
+// paused, blind and privacy come from the Rust switcher (§17.5).
 export const autoSwitcherStateSchema = z.enum([
   "idle",
   "startup",
@@ -195,7 +138,7 @@ const autoSwitcherLatestSampleSchema = z.object({
 export type AutoSwitcherLatestSample = z.infer<typeof autoSwitcherLatestSampleSchema>;
 
 // ─── New switcher status fields (§17.7) ─────────────────────────────────────
-// All optional: the old service doesn't send them, and old clients ignore them.
+// All optional: the old TypeScript switcher never sent them, and old clients ignore them.
 // Shared contract with the Rust switcher; keep these names.
 
 const signalSchema = z.object({ value: z.number().nullable(), limit: z.number().nullable(), bad: z.boolean() });

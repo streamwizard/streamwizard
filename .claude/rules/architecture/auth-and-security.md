@@ -45,7 +45,8 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 | Ingest node → ws-server (`ingest-node`) | 60-second service token rest-api signs before each dial, node id in the token | ws-server upgrade |
 | Admin browser → ws-server (`monitor`) | 60-second service token (scope `monitor`) that web-admin signs in `mintMonitorTokenAction` after `requireAdmin()`, minted before each dial; sent as `?token=` because browsers can't set WebSocket headers | `modules/connections/upgrade.ts`, `SERVICE_POLICY` (web-admin only) |
 | Browser or web-admin → OBS node | 60-second node token: one node, one scope, one instance | minted by a server action after ownership + plan checks; the node verifies with the public JWKS from `GET /api/obs-nodes/me`. One Ed25519 key per signer (web-admin, web-streamwizard, rest-api) per environment; each public key names its signer in `svc`, and verifiers accept only the roles and scopes that signer may sign (`@repo/node-token/policy`) |
-| obs-auto-switcher → OBS node | per-node `obs_command` key, stored encrypted | the node's `/obs` route |
+| Auto switcher → rest-api `/internal/auto-switcher` | 60-second Ed25519 service token, scope `auto-switcher` | `@repo/service-token`; mounted in `apps/rest-api/src/app.ts` |
+| rest-api (for the auto switcher) → OBS node | per-node `obs_command` key, stored encrypted | the node's `/obs` route |
 | Twitch → rest-api webhook | HMAC signature, timestamp freshness, message-id dedupe | `middleware/twitch-eventsub.ts` |
 | Proxmox VE / PBS → rest-api `/webhooks/proxmox` | `x-proxmox-webhook-token` header = `BACKUP_WEBHOOK_SECRET` | `routes/proxmox-webhook.ts`, `secretsMatch` |
 | web-admin → rest-api `/internal/*` | bearer secret | `middleware/internal-auth.ts` |

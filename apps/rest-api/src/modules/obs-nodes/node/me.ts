@@ -28,7 +28,7 @@ export async function getObsNodeMe(nodeId: string): Promise<NodeMePayload | null
   const payload = await meByNodeId.fetch(nodeId, async () => {
     const node = await getNodeById(supabase, nodeId);
     if (!node) return null;
-    // command_key_hash lets the node validate the obs-auto-switcher's Bearer on
+    // command_key_hash lets the node validate rest-api's command Bearer on
     // its /obs route without ever holding the plaintext command key.
     const command_key_hash = await getNodeCommandKeyHash(supabase, nodeId);
     // Public keys only (schemas/env.ts refuses a private one). The node verifies the

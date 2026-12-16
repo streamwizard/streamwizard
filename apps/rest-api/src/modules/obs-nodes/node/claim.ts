@@ -67,7 +67,7 @@ export async function claimObsNode(input: ClaimObsNodeInput) {
     key_hash: createHash("sha256").update(apiKey).digest("hex"),
   });
 
-  // Per-node command key for the obs-auto-switcher's /obs route. The node only
+  // Per-node command key for the node's /obs route (rest-api's switcher calls). The node only
   // ever learns its SHA-256 hash (via GET /api/obs-nodes/me), never the plaintext,
   // so unlike node_api_key this is deliberately NOT returned in the response.
   const commandKey = randomBytes(32).toString("hex");

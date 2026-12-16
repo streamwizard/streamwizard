@@ -6,8 +6,8 @@ type DBClient = SupabaseClient<Database>;
 // ── Node API keys ────────────────────────────────────────────────────────────
 
 // 'rest_api' — the node's own credential for calling the rest-api (obsNodeAuth).
-// 'obs_command' — the key the obs-auto-switcher presents to the node's public
-// /obs command route. Kept as distinct rows so a leaked command key can never
+// 'obs_command' — the key rest-api presents, for the auto switcher, to the
+// node's public /obs command route. Kept as distinct rows so a leaked command key can never
 // authenticate as the node to the rest-api.
 export type NodeApiKeyType = "rest_api" | "obs_command";
 
@@ -19,8 +19,7 @@ export interface EncryptedNodeKey {
 
 // A rest_api key is only ever checked by its hash, so it has no encrypted
 // copy (one would let TOKEN_ENCRYPTION_KEY rebuild the node's key). An
-// obs_command key keeps one: the obs-auto-switcher decrypts it to call the
-// node.
+// obs_command key keeps one: rest-api decrypts it to call the node.
 export type NodeApiKeyFields =
   | { type: "rest_api"; key_hash: string }
   | ({ type: "obs_command"; key_hash: string } & EncryptedNodeKey);
@@ -66,7 +65,7 @@ export async function getNodeCommandKeyHash(client: DBClient, nodeId: string): P
   return data?.key_hash ?? null;
 }
 
-/** The node's obs_command key in encrypted form, read by the obs-auto-switcher
+/** The node's obs_command key in encrypted form, read by rest-api
  *  (service role) and decrypted to the Bearer it sends to the node's /obs route. */
 export async function getNodeCommandKeyEncrypted(client: DBClient, nodeId: string): Promise<EncryptedNodeKey | null> {
   const { data } = await client
