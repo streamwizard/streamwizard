@@ -7,7 +7,7 @@ import { StepperRow } from "./setting-row";
 // "All values": every setting with a plain label, one line of explanation,
 // its unit and range. Here fallback_after_s and offline_grace_s are separate.
 
-const ALL_SETTINGS: {
+export const ALL_SETTINGS: {
   key: keyof AutoSwitcherSettings;
   label: string;
   help: string;

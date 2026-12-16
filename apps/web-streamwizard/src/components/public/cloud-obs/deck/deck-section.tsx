@@ -66,8 +66,8 @@ const TABS = [
   },
   {
     icon: SlidersHorizontal,
-    name: "Sensitivity",
-    body: "The three auto switcher presets and the full custom matrix. Scenes stay on the dashboard on purpose: this tab is for what you change while moving.",
+    name: "Switcher",
+    body: "Where you are streaming and the frozen time, for the auto switcher. Scenes stay on the dashboard on purpose: this tab is for what you change while moving.",
   },
 ];
 
@@ -80,8 +80,8 @@ export function DeckSection() {
             The whole control room. <br /> One thumb.
           </h2>
           <p className="mt-4 text-muted-foreground">
-            The deck is a phone-sized web app that controls your cloud OBS: scenes, chat, stream info and switcher
-            sensitivity. It opens in your browser and installs to your home screen like an app. Four tabs, tiles you
+            The deck is a phone-sized web app that controls your cloud OBS: scenes, chat, stream info and the auto
+            switcher. It opens in your browser and installs to your home screen like an app. Four tabs, tiles you
             can hit without looking, and zoom locked so fast tapping never fights you.
           </p>
         </div>
@@ -114,8 +114,8 @@ export function DeckSection() {
               <ul className="mt-5 space-y-3">
                 <CheckItem>Hold for 15 minutes, an hour, or until you release it yourself.</CheckItem>
                 <CheckItem>
-                  Let go and the switcher starts counting from zero, so it has to earn the live scene back the same way
-                  it always does.
+                  Let go and the switcher takes over again from whatever is on air, and picks the scene that fits your
+                  connection.
                 </CheckItem>
                 <CheckItem>
                   Scene changes made anywhere show up everywhere: the deck, the OBS window in your browser, and OBS

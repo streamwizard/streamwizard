@@ -17,11 +17,11 @@ import { FeatureTrustStrip } from "@/components/public/common/feature-trust-stri
 /*
  * Cloud OBS for IRL streamers. The showcase is the summary, shared with the
  * landing page; everything after it is the detail that page has no room for:
- * the ingest server, the auto switcher and how it decides, the presets with
+ * the ingest server, the auto switcher and how it decides, the places with
  * their actual numbers, chat notices, the deck, and the FAQ.
  *
  * The three switcher sections share one demo through SwitcherDemoProvider: the
- * preset table's chips retune the walk in the demo frame, and the chat feed
+ * place table and the deck mock retune the walk in the demo frame, and the chat feed
  * shows the messages that walk produced. Keeping them under one provider is
  * what makes the numbers on the page the same numbers throughout.
  */

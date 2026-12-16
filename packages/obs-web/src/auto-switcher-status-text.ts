@@ -81,11 +81,15 @@ function holdLine(scene: string | null, expiresAt: string | null, now: number): 
   };
 }
 
+/** What statusText reads; the website's demo has no full frame. */
+export type StatusTextInput = Pick<AutoSwitcherStatus, "state"> &
+  Partial<Pick<AutoSwitcherStatus, "mode" | "override" | "pause_reason" | "actual_scene" | "progress">>;
+
 /**
  * The line for a status frame. `sceneName` is OBS's current name for the
  * scene on air, when known (a rename in OBS shows at once).
  */
-export function statusText(s: AutoSwitcherStatus, now: number, sceneName?: string | null): StatusText {
+export function statusText(s: StatusTextInput, now: number, sceneName?: string | null): StatusText {
   if (s.mode === "obs_unavailable") {
     return { kind: "obs_unavailable", title: "OBS is not running", detail: "The switcher waits until OBS is back." };
   }

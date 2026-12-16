@@ -279,7 +279,7 @@ export function softwareApplicationSchema(): Record<string, unknown> {
       "Cloud OBS: a dedicated OBS for your channel in the cloud, streamed into over SRT or SRTLA",
       "SRTLA ingest that bonds several mobile connections into one stream, measured once a second",
       "Mobile deck to go live, switch scenes, and edit stream title and category from your phone",
-      "Auto switcher that watches bitrate, ping and dropped packets, swaps to a fallback scene when the connection goes bad, and returns once it is stable",
+      "Auto switcher that judges frame rate or bitrate, lost packets and optionally ping, swaps to a fallback scene when the picture freezes or the connection drops, and returns once the connection is good",
       "Auto switcher chat notices posted as the broadcaster, carrying the bitrate, ping and packet loss behind the switch",
       "Stream overlays with alerts, chat, clips and countdowns in a single browser source",
       "Automatic Twitch clip sync with nested clip folders, stacking filters, and portrait downloads",
