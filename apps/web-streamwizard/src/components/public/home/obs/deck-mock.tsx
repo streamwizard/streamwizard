@@ -25,7 +25,7 @@ import {
   SlidersHorizontal,
   Square,
 } from "lucide-react";
-import { ChoiceCards, SettingSection, StepperRow, SwitchRow } from "@/components/shared/setting-row";
+import { ChoiceCards, SettingSection, StepperRow, SwitchRow } from "@repo/obs-web/setting-row";
 import { SwitcherStatusStrip } from "@/components/shared/obs/switcher-status-strip";
 import {
   AMBIENT_CHAT,

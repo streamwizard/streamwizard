@@ -3,7 +3,7 @@
 import { PRESET_COPY, type AutoSwitcherSensitivityPreset } from "@repo/schemas/auto-switcher/constants";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import { Badge } from "@repo/ui";
-import { ChoiceCards, SettingSection, StepperRow, SwitchRow } from "@/components/shared/setting-row";
+import { ChoiceCards, SettingSection, StepperRow, SwitchRow } from "@repo/obs-web/setting-row";
 import { SwitcherStatusStrip } from "@/components/shared/obs/switcher-status-strip";
 import { useSwitcherDemo, useSwitcherViewport } from "@/components/public/cloud-obs/switcher/switcher-demo-store";
 

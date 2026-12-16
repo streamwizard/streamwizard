@@ -1,11 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button, Switch, cn } from "@repo/ui";
 import { Check, Minus, Plus } from "lucide-react";
 
-// Touch primitives for the deck's sensitivity tab. Everything here is sized for
-// a thumb: rows are >=56px and steppers replace number keyboards.
+// Touch primitives for the deck and the switcher settings. Everything here is
+// sized for a thumb: rows are >=56px and steppers replace number keyboards.
 
 export function SettingSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
@@ -77,6 +77,9 @@ export function StepperRow({
   max,
   step = 1,
   disabled,
+  showUnit,
+  offAt,
+  error,
   onChange,
 }: {
   label: string;
@@ -87,11 +90,17 @@ export function StepperRow({
   max: number;
   step?: number;
   disabled?: boolean;
+  /** Show the unit after the value. */
+  showUnit?: boolean;
+  /** The value that turns the setting off; shown as "Off". */
+  offAt?: number;
+  error?: string | null;
   onChange: (next: number) => void;
 }) {
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  const suffix = offAt !== undefined && value === offAt ? "Off" : showUnit ? unit : undefined;
   return (
-    <SettingRow label={label} description={description}>
+    <SettingRow label={label} description={description} error={error}>
       <div className="flex items-center gap-1">
         <Button
           type="button"
@@ -129,35 +138,61 @@ export function StepperRow({
         >
           <Plus className="h-4 w-4" />
         </Button>
+        {suffix ? <span className="w-14 text-xs text-muted-foreground">{suffix}</span> : null}
       </div>
     </SettingRow>
   );
 }
 
-/** Full-width choice cards, one per row. Replaces the desktop's side-by-side radio columns. */
+/**
+ * Choice cards with radio semantics: one tab stop, arrow keys move and
+ * select. `value` null selects none. Clicking the selected card calls
+ * onChange too.
+ */
 export function ChoiceCards<T extends string>({
   value,
   options,
   disabled,
+  label,
+  className,
   onChange,
 }: {
-  value: T;
+  value: T | null;
   options: { value: T; title: string; blurb: string }[];
   disabled?: boolean;
+  label?: string;
+  className?: string;
   onChange: (next: T) => void;
 }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const tabStop = Math.max(0, options.findIndex((o) => o.value === value));
+  const onKeyDown = (index: number, key: string) => {
+    const step = key === "ArrowDown" || key === "ArrowRight" ? 1 : key === "ArrowUp" || key === "ArrowLeft" ? -1 : 0;
+    if (!step) return false;
+    const next = (index + step + options.length) % options.length;
+    refs.current[next]?.focus();
+    onChange(options[next]!.value);
+    return true;
+  };
   return (
-    <div className="space-y-2 p-3">
-      {options.map((option) => {
+    <div role="radiogroup" aria-label={label} className={cn("space-y-2 p-3", className)}>
+      {options.map((option, index) => {
         const isSelected = option.value === value;
         return (
           <button
             key={option.value}
+            ref={(el) => {
+              refs.current[index] = el;
+            }}
             type="button"
             role="radio"
             aria-checked={isSelected}
+            tabIndex={index === tabStop ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(option.value)}
+            onKeyDown={(event) => {
+              if (onKeyDown(index, event.key)) event.preventDefault();
+            }}
             className={cn(
               "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors active:bg-accent disabled:opacity-50",
               isSelected && "border-primary bg-primary/5",
