@@ -11,8 +11,8 @@ import {
   type IngestStreamKey,
   insertIngestKey,
   insertOutputKey,
+  type RevealedIngestKey,
   rotateIngestKeySecret,
-  selectIngestKeyForUser,
   selectIngestKeyIds,
   selectIngestKeys,
 } from "@repo/supabase/queries/ingest/ingest";
@@ -76,9 +76,10 @@ function ingestKeyDmEmbed(label: string, streamKey: string, host: string): Disco
 
 /**
  * Best-effort: DMs the key straight to the user's Discord if they've linked
- * one, so they don't have to type it out on a phone/encoder keyboard. Never
- * throws — a failed DM (e.g. the user has server DMs off) shouldn't block
- * key creation.
+ * one, so they don't have to type it out on a phone/encoder keyboard. Only
+ * possible right after the key is created or rotated: afterwards just its hash
+ * is stored. Never throws — a failed DM (e.g. the user has server DMs off)
+ * shouldn't block the key change.
  */
 async function notifyDiscord(userId: string, label: string, streamKey: string) {
   try {
@@ -94,41 +95,8 @@ async function notifyDiscord(userId: string, label: string, streamKey: string) {
   }
 }
 
-/** User-triggered resend, from the "Your keys" list — unlike notifyDiscord, this reports back so a missing link or failed send shows up as a real error instead of silently doing nothing. */
-export async function sendIngestKeyDiscordDM(id: string): Promise<{ error: string | null }> {
-  const ctx = await tryAuthContext();
-  if (!ctx) return { error: "Unauthorized" };
-  const { user } = ctx;
-  const parsedId = guidSchema.safeParse(id);
-  if (!parsedId.success) return { error: "Key not found" };
-
-  const adminClient = createAdminClient();
-  const { data: key, error: keyError } = await selectIngestKeyForUser(adminClient, parsedId.data, user.id);
-  if (keyError) return { error: toActionError(keyError, "actions/ingest-keys", "Couldn't send that DM. Try again?") };
-  if (!key) return { error: "Key not found" };
-
-  const discordUserId = await getDiscordUserIdForUser(adminClient, user.id).catch((error: unknown) => {
-    reportError(error, "ingest-keys.discord-lookup");
-    return null;
-  });
-  if (!discordUserId) {
-    return { error: "Connect Discord in Settings → Integrations first" };
-  }
-
-  try {
-    const host = await resolveIngestHost(adminClient);
-    await sendDiscordDirectMessage(discordUserId, ingestKeyDmEmbed(key.label, key.stream_key, host));
-  } catch (err) {
-    // Usually the user has DMs from server members turned off: theirs to fix,
-    // not a bug, so it's logged rather than reported.
-    console.warn("[ingest-keys] DM failed:", err instanceof Error ? err.message : err);
-    return { error: "Couldn't send that DM. Check that Discord lets server members DM you." };
-  }
-
-  return { error: null };
-}
-
-export async function createIngestKey(label: string): Promise<{ data: IngestStreamKey | null; error: string | null }> {
+/** Creates the user's ingest key. The returned `stream_key` is the only time the key is readable. */
+export async function createIngestKey(label: string): Promise<{ data: RevealedIngestKey | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthorized" };
   const { user } = ctx;
@@ -145,9 +113,10 @@ export async function createIngestKey(label: string): Promise<{ data: IngestStre
     return { data: null, error: "You've already got an ingest key. Rotate it instead." };
   }
 
+  const streamKey = randomHexKey();
   const { data, error } = await insertIngestKey(adminClient, {
     user_id: user.id,
-    stream_key: randomHexKey(),
+    streamKey,
     label: parsedLabel.data || "My Ingest Key",
   });
 
@@ -160,15 +129,15 @@ export async function createIngestKey(label: string): Promise<{ data: IngestStre
   await insertOutputKey(adminClient, {
     user_id: user.id,
     key_id: data.id,
-    output_key: randomHexKey(),
+    outputKey: randomHexKey(),
     label: "OBS output",
   });
 
-  await notifyDiscord(user.id, data.label, data.stream_key);
+  await notifyDiscord(user.id, data.label, streamKey);
 
   revalidatePath(INGEST_SETTINGS_PATH);
   await track("ingest_key_created", { kind: "ingest" }, user);
-  return { data, error: null };
+  return { data: { ...data, stream_key: streamKey }, error: null };
 }
 
 export async function listIngestKeys(): Promise<{ data: IngestStreamKey[] | null; error: string | null }> {
@@ -182,7 +151,8 @@ export async function listIngestKeys(): Promise<{ data: IngestStreamKey[] | null
   return { data, error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your ingest keys. Try again?") : null };
 }
 
-export async function rotateIngestKey(id: string): Promise<{ data: IngestStreamKey | null; error: string | null }> {
+/** Replaces the key. The returned `stream_key` is the only time the new key is readable. */
+export async function rotateIngestKey(id: string): Promise<{ data: RevealedIngestKey | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthorized" };
   const { user } = ctx;
@@ -191,15 +161,18 @@ export async function rotateIngestKey(id: string): Promise<{ data: IngestStreamK
   if (!(await canCreateIngestKeys(ctx.supabase))) return { data: null, error: INGEST_PLAN_REQUIRED };
 
   const adminClient = createAdminClient();
-  const { data, error } = await rotateIngestKeySecret(adminClient, parsedId.data, user.id, randomHexKey());
+  const streamKey = randomHexKey();
+  const { data, error } = await rotateIngestKeySecret(adminClient, parsedId.data, user.id, streamKey);
 
   if (error) {
     return { data: null, error: toActionError(error, "actions/ingest-keys", "Couldn't rotate your ingest key. Try again?") };
   }
 
+  await notifyDiscord(user.id, data.label, streamKey);
+
   revalidatePath(INGEST_SETTINGS_PATH);
   await track("ingest_key_rotated", { kind: "ingest" }, user);
-  return { data, error: null };
+  return { data: { ...data, stream_key: streamKey }, error: null };
 }
 
 export async function deleteIngestKey(id: string): Promise<{ error: string | null }> {

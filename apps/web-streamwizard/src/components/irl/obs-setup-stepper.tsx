@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AlertTriangle, Check, ExternalLink, Loader2, Rocket, Wifi } from "lucide-react";
 import { Button, Card, CardContent, Input, Label } from "@repo/ui";
 import { createIngestKey } from "@/actions/irl/ingest-keys";
+import { IngestKeyFields } from "@/components/irl/ingest-key-fields";
 import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
 import type { Scene, SceneItem } from "@repo/obs-web";
 import { ObsAlertsSources } from "@/components/irl/obs-alerts-sources";
@@ -73,6 +74,8 @@ export function ObsSetupStepper({
 }: ObsSetupStepperProps) {
   const [label, setLabel] = useState("");
   const [isPending, setIsPending] = useState(false);
+  // Shown once: the server keeps only the key's hash.
+  const [newKey, setNewKey] = useState<{ streamKey: string; prefix: string } | null>(null);
   const [alertsStepDone, setAlertsStepDone] = useState(false);
 
   const handleCreate = async () => {
@@ -84,9 +87,11 @@ export function ObsSetupStepper({
       return;
     }
     setLabel("");
-    onKeyCreated(data);
+    const { stream_key: streamKey, ...key } = data;
+    setNewKey({ streamKey, prefix: key.stream_key_prefix });
+    onKeyCreated(key);
     toast.success("Ingest key created", {
-      description: "We'll wire it into your IRL scene once OBS connects.",
+      description: "Copy the stream ID into your encoder now. We'll wire it into your IRL scene once OBS connects.",
     });
   };
 
@@ -122,7 +127,9 @@ export function ObsSetupStepper({
             <p className="text-xs text-muted-foreground">
               The private address your phone or encoder streams to. Treat it like a password.
             </p>
-            {hasKey ? (
+            {hasKey && newKey ? (
+              <IngestKeyFields streamKey={newKey.streamKey} prefix={newKey.prefix} />
+            ) : hasKey ? (
               <p className="text-sm text-muted-foreground">Done. Key created.</p>
             ) : (
               <div className="flex items-center gap-2">

@@ -14,6 +14,9 @@ export const envSchema = z.object({
   SUPABASE_PUBLIC_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z.string().min(1),
   TOKEN_ENCRYPTION_KEY: z.string().min(1),
+  // Token key rotation (@repo/supabase/crypto): extra keys as id:hex pairs, and the id new writes use.
+  TOKEN_ENCRYPTION_KEYS: z.string().min(1).optional(),
+  TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
 
   // Twitch
   TWITCH_CLIENT_ID: z.string().min(1),
