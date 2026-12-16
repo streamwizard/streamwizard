@@ -51,3 +51,16 @@ export async function saveMarketingConsent(
   if (error) throw error;
   return data;
 }
+
+/**
+ * The accounts that use this email address. PostHog records an unsubscribe
+ * under the address, not the account, so the unsubscribe webhook maps it back
+ * here. Service role only.
+ */
+export async function listAccountIdsByEmail(client: DBClient, email: string): Promise<string[]> {
+  // Case-insensitive exact match: ilike with its wildcards escaped.
+  const pattern = email.trim().replace(/[\\%_]/g, (char) => `\\${char}`);
+  const { data, error } = await client.from("users").select("id").ilike("email", pattern);
+  if (error) throw error;
+  return data.map((row) => row.id);
+}

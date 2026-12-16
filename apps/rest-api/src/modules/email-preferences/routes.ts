@@ -13,7 +13,7 @@ export const POSTHOG_WEBHOOK_TOKEN_HEADER = "x-posthog-webhook-token";
 
 export interface EmailPreferenceDeps {
   secret: string | undefined;
-  recordUnsubscribe: (input: { userId: string; category: string }) => Promise<UnsubscribeResult>;
+  recordUnsubscribe: (input: { email: string; category: string }) => Promise<UnsubscribeResult>;
 }
 
 export function createEmailPreferenceRoutes(deps: EmailPreferenceDeps) {
@@ -32,7 +32,7 @@ export function createEmailPreferenceRoutes(deps: EmailPreferenceDeps) {
       if (!parsed.success) return c.json({ error: "Invalid body" }, 400);
 
       try {
-        const result = await deps.recordUnsubscribe({ userId: parsed.data.distinct_id, category: parsed.data.category });
+        const result = await deps.recordUnsubscribe(parsed.data);
         return c.json({ result }, result === "recorded" ? 200 : 202);
       } catch (error) {
         reportError(error, "email-preferences.unsubscribe", { category: parsed.data.category });

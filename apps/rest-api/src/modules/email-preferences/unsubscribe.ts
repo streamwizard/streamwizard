@@ -1,6 +1,6 @@
 import { ALL_MARKETING_CATEGORY, EMAIL_CATEGORY } from "@repo/posthog/messaging";
 import { syncMarketingConsent } from "@repo/posthog/server";
-import { saveMarketingConsent } from "@repo/supabase/queries/users/marketing-consents";
+import { listAccountIdsByEmail, saveMarketingConsent } from "@repo/supabase/queries/users/marketing-consents";
 
 // An unsubscribe link in a PostHog email lands here, so the answer in our
 // marketing_consents table follows what the person did in their inbox.
@@ -11,28 +11,25 @@ type ConsentClient = Parameters<typeof saveMarketingConsent>[0];
 
 export type UnsubscribeResult = "recorded" | "ignored" | "unknown_user";
 
-// Postgres foreign key violation: the account no longer exists.
-const FOREIGN_KEY_VIOLATION = "23503";
-
 export function leavesMarketingEmail(category: string): boolean {
   return category === ALL_MARKETING_CATEGORY || category === EMAIL_CATEGORY.marketing;
 }
 
+// The opt-out belongs to the address, so every account using it gets a no.
 export async function recordEmailUnsubscribe(
   client: ConsentClient,
-  input: { userId: string; category: string },
+  input: { email: string; category: string },
 ): Promise<UnsubscribeResult> {
   if (!leavesMarketingEmail(input.category)) return "ignored";
-  try {
-    const saved = await saveMarketingConsent(client, input.userId, {
+  const accountIds = await listAccountIdsByEmail(client, input.email);
+  if (accountIds.length === 0) return "unknown_user";
+  for (const accountId of accountIds) {
+    const saved = await saveMarketingConsent(client, accountId, {
       emailOptIn: false,
       source: "email_unsubscribe",
       wordingVersion: "unsubscribe-link",
     });
-    syncMarketingConsent(input.userId, { optedIn: false, answeredAt: saved.answered_at, source: "email_unsubscribe" });
-    return "recorded";
-  } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === FOREIGN_KEY_VIOLATION) return "unknown_user";
-    throw error;
+    syncMarketingConsent(accountId, { optedIn: false, answeredAt: saved.answered_at, source: "email_unsubscribe" });
   }
+  return "recorded";
 }
