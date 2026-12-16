@@ -3,9 +3,11 @@ import { IngestStatsPayloadSchema } from "./streamwizard-events";
 
 // What ws-server receives, and what its consumers receive from it. Each side
 // of these contracts parses with the schema here: ws-server for bot and
-// ingest-node frames and its /internal/* bodies, obs-auto-switcher for the
-// consumer feed. The senders build them from @repo/types/overlay-ws and
-// @repo/ws-client (ingest-server keeps its own copy of the ingest-node types).
+// ingest-node frames and its /internal/* bodies. The consumer feed goes to the
+// Rust switcher (streamwizard-live, service identity obs-auto-switcher);
+// rest-api's switcher-contract test checks its fixtures against these. The
+// senders build them from @repo/types/overlay-ws and @repo/ws-client
+// (ingest-server keeps its own copy of the ingest-node types).
 //
 // Objects strip unknown keys on purpose: senders ship on their own schedule
 // and may send fields we don't read (older ingest nodes put node_id in
@@ -194,4 +196,3 @@ export const ingestSessionEndedPayloadSchema = z.object({
   node_id: z.uuid().optional(),
   reason: ingestSessionEndReasonSchema,
 });
-export type IngestSessionEndedPayload = z.infer<typeof ingestSessionEndedPayloadSchema>;
