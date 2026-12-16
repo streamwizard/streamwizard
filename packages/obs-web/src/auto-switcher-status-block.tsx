@@ -12,7 +12,7 @@ import {
 import { Button, FormControl, FormField, FormItem, FormLabel, Progress, Switch, cn } from "@repo/ui";
 import { CircleStop, Power, PowerOff, TriangleAlert } from "lucide-react";
 import { HoldControls, type HoldActions } from "./auto-switcher-override-controls";
-import { STATUS_ICONS, formatRemaining, progressText, reasonLabel } from "./auto-switcher-status-text";
+import { STATUS_ICONS, errorText, formatRemaining, progressText, reasonLabel } from "./auto-switcher-status-text";
 import { heldNow, switcherView } from "./auto-switcher-view";
 import { SWITCH_ON } from "./setting-row";
 import type { Scene } from "./use-obs-websocket";
@@ -88,6 +88,14 @@ export function StatusBlock({
   const focusTitle = () => titleRef.current?.focus({ preventScroll: true });
   // The target is the saved first live scene, under OBS's current name.
   const first = scenes.find((s) => s.sceneUuid === saved.live_scenes[0]?.uuid);
+  // A missing scene is gone from OBS, so its saved name is the one to show.
+  const savedScenes = [
+    ...saved.live_scenes,
+    { uuid: saved.scene_degraded_uuid, name: saved.scene_degraded_name },
+    { uuid: saved.scene_offline_uuid, name: saved.scene_offline_name },
+  ];
+  const sceneName = (uuid: string) =>
+    scenes.find((s) => s.sceneUuid === uuid)?.sceneName ?? savedScenes.find((r) => r.uuid === uuid)?.name ?? null;
   const goBack = live && view.goBack && obsConnected && onSwitchScene && first ? first : null;
   async function goBackNow(sceneName: string) {
     setBusy(true);
@@ -204,15 +212,24 @@ export function StatusBlock({
             }
           />
 
-          {status ? <QuietLines status={status} now={now} /> : null}
+          {status ? <QuietLines status={status} now={now} sceneName={sceneName} /> : null}
         </>
       ) : null}
     </section>
   );
 }
 
-function QuietLines({ status, now }: { status: AutoSwitcherStatus; now: number }) {
+function QuietLines({
+  status,
+  now,
+  sceneName,
+}: {
+  status: AutoSwitcherStatus;
+  now: number;
+  sceneName: (uuid: string) => string | null;
+}) {
   const last = status.last_switch;
+  const error = status.last_error ? errorText(status.last_error, sceneName) : null;
   return (
     <div className="space-y-1 text-sm text-muted-foreground tabular-nums">
       {status.selected_session?.label ? <p>Watching {status.selected_session.label}</p> : null}
@@ -222,10 +239,10 @@ function QuietLines({ status, now }: { status: AutoSwitcherStatus; now: number }
           The stream stops in {formatRemaining(status.auto_stop_deadline - now)} unless the connection comes back.
         </p>
       ) : null}
-      {status.last_error ? (
-        <p className="flex items-start gap-2 text-destructive">
+      {error ? (
+        <p className="flex items-start gap-2 text-destructive" title={error.raw}>
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          Problem: {status.last_error}
+          Problem: {error.text}
         </p>
       ) : null}
       {last ? (

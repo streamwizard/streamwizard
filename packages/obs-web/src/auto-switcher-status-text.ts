@@ -190,6 +190,25 @@ export function progressText(
   };
 }
 
+/**
+ * The switcher's last error in plain words. Known texts come from the engine
+ * (switcher-core status.rs and results.rs); anything else gets a general line,
+ * with the raw text kept for the title attribute.
+ */
+export function errorText(raw: string, sceneName: (uuid: string) => string | null): { text: string; raw?: string } {
+  const missing = /^scene missing: (.+)$/.exec(raw);
+  if (missing) {
+    const name = sceneName(missing[1]!);
+    return { text: `${name ? `The scene ${name}` : "A scene"} is gone from OBS. Pick another scene and save.` };
+  }
+  if (raw === "warning source missing") {
+    return { text: "The warning source is gone from your live scene. Pick another one and save." };
+  }
+  if (raw === "obs not running") return { text: "OBS is not running." };
+  if (raw === "obs command failed, retrying") return { text: "OBS did not answer. Retrying." };
+  return { text: "Something is wrong on our side. Retrying.", raw };
+}
+
 const REASONS: Record<string, string> = {
   auto_fallback: "bad connection",
   auto_recover: "connection good again",
