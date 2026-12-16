@@ -42,8 +42,14 @@ export function invalidateGuildPermissionCache(guildId: string) {
 // Outside a guild (DMs) there's no role context to check against, so commands
 // run unrestricted there. The server owner bypasses allowlists entirely, so
 // restricting /permissions itself can never lock them out of undoing it.
+//
+// Commands in ALWAYS_OPEN skip the allowlist: /privacy lets every member see
+// and erase their own activity data, so a role restriction must not block it.
+const ALWAYS_OPEN = new Set(["privacy"]);
+
 export async function canRunCommand(member: GuildMember | null, commandName: string): Promise<boolean> {
   if (!member) return true;
+  if (ALWAYS_OPEN.has(commandName)) return true;
   if (member.id === member.guild.ownerId) return true;
 
   const allowedRoleIds = await getAllowedRoleIds(member.guild.id, commandName);
