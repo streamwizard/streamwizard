@@ -9,6 +9,27 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      account_inactivity_warnings: {
+        Row: {
+          deletion_due_at: string
+          email_sent: boolean
+          user_id: string
+          warned_at: string
+        }
+        Insert: {
+          deletion_due_at: string
+          email_sent: boolean
+          user_id: string
+          warned_at?: string
+        }
+        Update: {
+          deletion_due_at?: string
+          email_sent?: boolean
+          user_id?: string
+          warned_at?: string
+        }
+        Relationships: []
+      }
       alert_events: {
         Row: {
           created_at: string
@@ -5250,6 +5271,18 @@ export type Database = {
         Returns: undefined
       }
       admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
+      account_last_activity: { Args: { p_user_id: string }; Returns: string }
+      clear_stale_inactivity_warnings: { Args: never; Returns: number }
+      list_inactive_accounts: {
+        Args: { p_inactive_before: string; p_limit: number }
+        Returns: {
+          deletion_due_at: string | null
+          email: string | null
+          last_active_at: string
+          user_id: string
+          warned_at: string | null
+        }[]
+      }
       delete_user_data: {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string

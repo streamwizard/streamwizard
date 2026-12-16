@@ -13,6 +13,7 @@ import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
+import { inactiveAccounts } from "@/jobs/inactive-accounts";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 import { bannedAccountPurge } from "@/modules/accounts/banned-account-purge";
@@ -39,6 +40,7 @@ const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
   bannedAccountPurge.stop();
+  inactiveAccounts?.stop();
   await socialStatsSync?.stop();
   await flushTracking();
   await flushSentry();
@@ -74,6 +76,13 @@ if (assetReconciler) {
 // Permanently banned accounts: deleted 90 days after the ban, keeping only
 // the ban record (GDPR F29). Always on.
 bannedAccountPurge.start();
+// Accounts with no activity for 24 months: a warning email, then deletion
+// 30 days later. Null (off) unless POSTHOG_PROJECT_ID and
+// POSTHOG_MESSAGING_API_KEY are set, so nobody goes without a warning.
+if (inactiveAccounts) {
+  inactiveAccounts.start();
+  console.log("[inactive-accounts] active");
+}
 // StreamWizard's own social channel stats, every 6 h. Null (off) unless a
 // platform's credentials are set (YOUTUBE_* for now).
 if (socialStatsSync) {

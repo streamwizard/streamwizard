@@ -29,7 +29,7 @@ src/
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, Twitch signature check, raw body, security/
   lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS)
-  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator)
+  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, inactive accounts)
   modules/
     backups/      PBS/PVE poller, cache, store, config
     discord-live/ go-live posts, live role, role sweeper
