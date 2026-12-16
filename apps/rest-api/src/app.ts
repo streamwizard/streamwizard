@@ -15,6 +15,7 @@ import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
 import { liveSessionRoutes } from "@/modules/live-sessions/routes";
 import { accountRoutes } from "@/modules/account/routes";
+import { userAutoSwitcherRoutes } from "@/modules/auto-switcher/user-routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
 import { obsPluginRoutes } from "@/modules/obs-plugin/routes";
 import { clipSyncRoutes } from "@/modules/streams/routes";
@@ -138,6 +139,9 @@ export function createApp(): Hono {
 
   // The signed-in user's own account (web setup state, self-deletion) for the phone app.
   app.route("/api/account", accountRoutes);
+
+  // The signed-in user's own auto switcher (place, frozen time, hold) for the phone app (SWIRL-491).
+  app.route("/api/auto-switcher", userAutoSwitcherRoutes);
 
   return app;
 }
