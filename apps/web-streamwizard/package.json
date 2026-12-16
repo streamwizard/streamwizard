@@ -19,6 +19,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@repo/cms": "workspace:*",
     "@repo/discord-api": "workspace:*",
+    "@repo/fonts": "workspace:*",
     "@repo/node-token": "workspace:*",
     "@repo/obs-web": "workspace:*",
     "@repo/posthog": "workspace:*",

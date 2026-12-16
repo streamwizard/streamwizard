@@ -96,9 +96,11 @@ const twitchClipCdn = "https://*.cloudfront.net";
 const overlaySceneFontsCsp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.tailwindcss.com",
-  // mediaHosts: fonts streamers upload to the media library (SW-241).
-  `font-src 'self' data: https://fonts.gstatic.com ${mediaHosts}`,
+  "style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com",
+  // Google Fonts come through our own /api/fonts proxy (@repo/fonts), so
+  // viewers never connect to Google. mediaHosts: fonts streamers upload to the
+  // media library (SW-241).
+  `font-src 'self' data: ${mediaHosts}`,
   `img-src 'self' data: blob: ${mediaHosts} ${widgetImageHosts}`,
   `media-src 'self' blob: data: ${mediaHosts} ${twitchClipCdn}`,
   // mediaHosts is here as well as in media-src: the per-widget <meta> policy

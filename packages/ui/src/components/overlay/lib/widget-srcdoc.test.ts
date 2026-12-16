@@ -312,3 +312,21 @@ describe("buildWidgetSrcdoc editor state", () => {
     expect(srcdoc).not.toContain("swEditorState");
   });
 });
+
+describe("Google Fonts in widget code", () => {
+  test("links in HTML, CSS and JS go through our font proxy, never to Google", () => {
+    const fields: WidgetFieldSchema = { font: { type: "googleFont", label: "Font", value: "Open Sans" } };
+    const srcdoc = buildWidgetSrcdoc(
+      `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={{font}}:wght@700&display=swap" />`,
+      `var u = 'https://fonts.gstatic.com/s/inter/v21/a.woff2';`,
+      `@import url('https://fonts.googleapis.com/css2?family=Inter');`,
+      fields,
+      {},
+    );
+    expect(srcdoc).not.toContain("fonts.googleapis.com");
+    expect(srcdoc).not.toContain("fonts.gstatic.com");
+    expect(srcdoc).toContain(`href="/api/fonts/css2?family=Open Sans:wght@700&display=swap"`);
+    expect(srcdoc).toContain("@import url('/api/fonts/css2?family=Inter');");
+    expect(srcdoc).toContain("var u = '/api/fonts/files/s/inter/v21/a.woff2';");
+  });
+});
