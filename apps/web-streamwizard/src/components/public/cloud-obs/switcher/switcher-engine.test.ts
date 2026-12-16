@@ -52,6 +52,21 @@ describe("demo switcher walk", () => {
     expect(e.notices.at(-1)!.kind).toBe("recovered");
   });
 
+  for (const place of AUTO_SWITCHER_PLACE_PRESETS) {
+    it(`${place}: stays on the connection-lost scene at least the shortest time on a scene`, () => {
+      const s = AUTO_SWITCHER_PRESET_SETTINGS[place];
+      const frames = run(place, 400);
+      let since = -1;
+      for (const [i, f] of frames.entries()) {
+        const before = i > 0 ? frames[i - 1]!.state : "startup";
+        if (before === "live" && f.state !== "live") since = f.t;
+        if (before !== "live" && f.state === "live" && since >= 0) {
+          expect(f.t - since).toBeGreaterThanOrEqual(s.min_scene_time_s);
+        }
+      }
+    });
+  }
+
   it("replays exactly", () => {
     expect(run("city", 60)).toEqual(run("city", 60));
   });

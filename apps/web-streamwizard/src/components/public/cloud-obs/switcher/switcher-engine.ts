@@ -16,11 +16,11 @@ import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switch
  * switches back. Bitrate is not judged: this demo sender reports its frame
  * rate, so a blocky picture that still moves stays live. A bitrate of 0 is no
  * picture at all: that adds no bad time, and after the stream delay plus the
- * extra wait (offline_grace_s) the connection-lost scene goes on.
+ * extra wait (offline_grace_s) the connection-lost scene goes on. The
+ * shortest time on a scene (min_scene_time_s) holds back only the way back.
  *
- * shortcut: leaves out the shortest time on a scene, the longer wait when it
- * keeps dropping and the exit margins; add them if the demo ever shows a
- * flapping stream.
+ * shortcut: leaves out the longer wait when it keeps dropping and the exit
+ * margins; add them if the demo ever shows a flapping stream.
  *
  * The settings come from @repo/schemas/auto-switcher/constants through the
  * place cards, so the page cannot show a number the product does not ship.
@@ -64,6 +64,8 @@ export interface Engine {
   phaseT: number;
   state: SwitcherState;
   stateT: number;
+  /** Seconds on the scene now on air (live, or the connection-lost scene). */
+  sceneT: number;
   /** This second's picture, null while there is none. */
   sample: Sample | null;
   /** The last second with a picture, for notices sent while it is gone. */
@@ -139,6 +141,8 @@ export function initialEngine(): Engine {
     // A new stream is checked before it goes on the live scene.
     state: "startup",
     stateT: 0,
+    // OBS has been on its scene for a while when the stream starts.
+    sceneT: Number.POSITIVE_INFINITY,
     sample: null,
     lastSample: null,
     bad: 0,
@@ -179,7 +183,12 @@ export function progressOf(e: Engine, s: AutoSwitcherSettings): NonNullable<Auto
   });
   if (e.absent > 0 && e.state !== "offline") return p("offline", e.absent, DEMO_DELAY_S + s.offline_grace_s);
   if ((e.state === "startup" || e.state === "live") && e.bad > 0) return p("fallback", e.bad, s.fallback_after_s);
-  if (e.state === "startup" || e.state === "degraded") return p("recover", e.good, backAfter(e.state, e.fromGone, s));
+  if (e.state === "startup" || e.state === "degraded") {
+    // The way back waits for both the good time and the shortest time on a scene.
+    const needed = backAfter(e.state, e.fromGone, s);
+    const left = Math.max(needed - e.good, s.min_scene_time_s - e.sceneT, 0);
+    return p("recover", needed - Math.min(left, needed), needed);
+  }
   return { toward: null, elapsed_ms: 0, needed_ms: 0 };
 }
 
@@ -243,7 +252,11 @@ export function step(prev: Engine, s: AutoSwitcherSettings, manual?: Sample | nu
       good = 0;
       warning = false;
       notice = "degraded";
-    } else if ((state === "startup" || state === "degraded") && good >= backAfter(state, fromGone, s)) {
+    } else if (
+      (state === "startup" || state === "degraded") &&
+      good >= backAfter(state, fromGone, s) &&
+      prev.sceneT + 1 >= s.min_scene_time_s
+    ) {
       state = "live";
       bad = 0;
       fromGone = false;
@@ -255,6 +268,7 @@ export function step(prev: Engine, s: AutoSwitcherSettings, manual?: Sample | nu
   }
 
   const stateT = state !== prev.state ? 0 : prev.stateT + 1;
+  const sceneT = (state === "live") !== (prev.state === "live") ? 0 : prev.sceneT + 1;
   const picture = sample.kbps > 0 ? sample : null;
   const lastSample = picture ?? prev.lastSample;
 
@@ -279,6 +293,7 @@ export function step(prev: Engine, s: AutoSwitcherSettings, manual?: Sample | nu
     phaseT: manual != null ? prev.phaseT : phase === prev.phase ? prev.phaseT + 1 : 0,
     state,
     stateT,
+    sceneT,
     sample: picture,
     lastSample,
     bad,
