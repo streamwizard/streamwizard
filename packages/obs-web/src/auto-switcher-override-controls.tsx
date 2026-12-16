@@ -31,7 +31,7 @@ export interface AutoSwitcherOverrideControlsProps {
   enabled: boolean;
   /**
    * Server actions supplied by the host app. The dashboard acts on the signed-in
-   * streamer, web-admin acts on the instance's owner — same UI, different scope.
+   * streamer, web-admin acts on the instance's owner. Same UI, different scope.
    */
   onHold: (sceneUuid: string, sceneName: string, durationMinutes: number | null) => Promise<{ ok: boolean; error?: string }>;
   onRelease: () => Promise<{ ok: boolean; error?: string }>;
@@ -61,7 +61,7 @@ export function AutoSwitcherOverrideControls({
     setBusy(true);
     const result = await onHold(scene.sceneUuid, scene.sceneName, duration === "manual" ? null : Number(duration));
     setBusy(false);
-    if (result.ok) toast.success(`Holding "${scene.sceneName}" — auto switching is paused.`);
+    if (result.ok) toast.success(`Holding "${scene.sceneName}". The switcher waits until you release it.`);
     else toast.error(result.error ?? "Could not set the override");
   }
 
@@ -69,7 +69,7 @@ export function AutoSwitcherOverrideControls({
     setBusy(true);
     const result = await onRelease();
     setBusy(false);
-    if (result.ok) toast.success("Released — auto switching is back on.");
+    if (result.ok) toast.success("Released. The switcher takes over again.");
     else toast.error(result.error ?? "Could not clear the override");
   }
 
