@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useInView } from "motion/react";
 // The zod-free entry: the package root would ship zod to the home page.
-import { AUTO_SWITCHER_DEFAULT_PRESET, AUTO_SWITCHER_PRESET_THRESHOLDS } from "@repo/schemas/auto-switcher/constants";
-import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
+import { AUTO_SWITCHER_DEFAULT_PRESET } from "@repo/schemas/auto-switcher/constants";
 import { Badge, Button, Card, CardContent, Input, cn } from "@repo/ui";
 import { ChatMessage, EMPTY_CHAT_ASSETS } from "@repo/ui/chat";
 import {
@@ -23,7 +22,7 @@ import {
 } from "lucide-react";
 import { SettingSection } from "@repo/obs-web/setting-row";
 import { FrozenTime, PlaceCards, type PresetValue } from "@repo/obs-web/auto-switcher-place";
-import { SwitcherStatusStrip } from "@/components/shared/obs/switcher-status-strip";
+import { SwitcherStatusStrip, type StripStatus } from "@/components/shared/obs/switcher-status-strip";
 import {
   AMBIENT_CHAT,
   BADGES,
@@ -74,26 +73,16 @@ const TAB_TITLES: Record<MockTab, string> = {
 };
 
 /**
- * A status frame shaped like the engine's, so the deck's own status strip can
- * render it unchanged. `lastSwitchAt` stays null until the visitor switches a
- * scene — a timestamp baked at module load would differ between server and
- * client render.
+ * What the deck's own status strip reads, so it renders the mock unchanged.
+ * `lastSwitchAt` stays null until the visitor switches a scene: a timestamp
+ * baked at module load would differ between server and client render.
  */
-function mockStatus(
-  held: string | null,
-  lastSwitch: { at: number; to: string } | null,
-): AutoSwitcherStatus {
+function mockStatus(held: string | null, lastSwitch: { at: number; to: string } | null): StripStatus {
   return {
     state: held ? "override" : "live",
     mode: held ? "hold" : "auto",
     armed: true,
     override: held ? { scene_uuid: "demo", scene_name: held, expires_at: null } : null,
-    selected_session: null,
-    streaks: { bitrate: { bad: 0, good: 42 }, rtt: { bad: 0, good: 42 }, loss: { bad: 0, good: 42 } },
-    // Old field the status still carries; the strip does not read it.
-    thresholds: AUTO_SWITCHER_PRESET_THRESHOLDS.balanced,
-    warning_shown: false,
-    latest: { kbps: 6200, rtt_ms: 38, loss_pct: 0, at: 0 },
     last_switch: lastSwitch
       ? {
           at: lastSwitch.at,
@@ -105,9 +94,6 @@ function mockStatus(
           label: null,
         }
       : null,
-    last_error: null,
-    offline_since: null,
-    auto_stop_deadline: null,
   };
 }
 
@@ -254,10 +240,10 @@ export function DeckMock() {
   const remaining = MAX_TITLE_LENGTH - title.length;
 
   return (
-    <div ref={rootRef} className="mx-auto w-fit">
+    <div ref={rootRef} className="mx-auto w-full max-w-[320px]">
       <div
         data-handoff={handoffKey("deck", "frame")}
-        className="w-[320px] rounded-[2rem] border border-white/[0.1] bg-white/[0.03] p-2 shadow-[0_16px_48px_-16px_rgba(158,122,255,0.25)]"
+        className="w-full rounded-[2rem] border border-white/[0.1] bg-white/[0.03] p-2 shadow-[0_16px_48px_-16px_rgba(158,122,255,0.25)]"
       >
         <div
           role="group"

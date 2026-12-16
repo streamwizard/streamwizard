@@ -60,22 +60,25 @@ export function PlaceCards({
   const onOwn = preset === "custom" && place === null;
   // Own values stay one click away while they are stored, also on a place.
   const options = onOwn || ownSettings(custom_settings) ? [...PLACE_OPTIONS, OWN_OPTION] : PLACE_OPTIONS;
+  // Four in a row only when its own box is wide enough, not the screen.
   return (
-    <ChoiceCards
-      label="Where are you streaming?"
-      value={onOwn ? OWN : place}
-      disabled={disabled}
-      stacked={!compact}
-      className={cn("grid grid-cols-2 gap-2 space-y-0", compact ? "p-3" : "p-0 lg:grid-cols-4")}
-      options={options}
-      onChange={(next) =>
-        onChange(
-          next === OWN
-            ? { preset: "custom", custom_settings }
-            : { preset: next as AutoSwitcherPlacePreset, custom_settings },
-        )
-      }
-    />
+    <div className="@container">
+      <ChoiceCards
+        label="Where are you streaming?"
+        value={onOwn ? OWN : place}
+        disabled={disabled}
+        stacked={!compact}
+        className={cn("grid grid-cols-2 gap-2 space-y-0", compact ? "p-3" : "p-0 @2xl:grid-cols-4")}
+        options={options}
+        onChange={(next) =>
+          onChange(
+            next === OWN
+              ? { preset: "custom", custom_settings }
+              : { preset: next as AutoSwitcherPlacePreset, custom_settings },
+          )
+        }
+      />
+    </div>
   );
 }
 

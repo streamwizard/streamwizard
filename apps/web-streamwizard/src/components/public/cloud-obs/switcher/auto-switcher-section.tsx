@@ -33,7 +33,7 @@ export function AutoSwitcherSection() {
 
         <div className="mt-20 grid grid-cols-1 items-start gap-10 lg:grid-cols-2 lg:gap-16">
           <Reveal direction="left" className="order-2 lg:order-1">
-            <div className="mx-auto w-fit">
+            <div className="mx-auto w-full max-w-[300px]">
               <DeckSwitcherMock />
             </div>
           </Reveal>

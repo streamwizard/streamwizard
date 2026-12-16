@@ -1,7 +1,5 @@
 "use client";
 
-import { AUTO_SWITCHER_PRESET_THRESHOLDS } from "@repo/schemas/auto-switcher/constants";
-import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import { Badge } from "@repo/ui";
 import { SettingSection } from "@repo/obs-web/setting-row";
 import { FrozenTime, PlaceCards } from "@repo/obs-web/auto-switcher-place";
@@ -17,29 +15,13 @@ import { useSwitcherDemo, useSwitcherViewport } from "@/components/public/cloud-
  */
 
 export function DeckSwitcherMock() {
-  const { place, setPlace, status: demo, warning } = useSwitcherDemo();
+  const { place, setPlace, status } = useSwitcherDemo();
   const ref = useSwitcherViewport<HTMLDivElement>();
-
-  const status: AutoSwitcherStatus = {
-    ...demo,
-    armed: true,
-    override: null,
-    selected_session: null,
-    // Old fields the status still carries; the strip does not read them.
-    streaks: { bitrate: { bad: 0, good: 0 }, rtt: { bad: 0, good: 0 }, loss: { bad: 0, good: 0 } },
-    thresholds: AUTO_SWITCHER_PRESET_THRESHOLDS.balanced,
-    warning_shown: warning,
-    latest: null,
-    last_switch: null,
-    last_error: null,
-    offline_since: null,
-    auto_stop_deadline: null,
-  };
 
   return (
     <div
       ref={ref}
-      className="w-[300px] shrink-0 rounded-[2rem] border border-white/[0.1] bg-white/[0.03] p-2 shadow-[0_16px_48px_-16px_rgba(158,122,255,0.25)]"
+      className="w-full max-w-[300px] rounded-[2rem] border border-white/[0.1] bg-white/[0.03] p-2 shadow-[0_16px_48px_-16px_rgba(158,122,255,0.25)]"
     >
       <div
         role="group"
