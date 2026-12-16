@@ -78,9 +78,16 @@ function rowHolds(row: Pick<SavedScenes, "override_scene_uuid" | "override_expir
   return !!row.override_scene_uuid && (!row.override_expires_at || Date.parse(row.override_expires_at) > now);
 }
 
-function savedHold(saved: SavedScenes, now: number, nameOf: (uuid: string, stored: string | null | undefined) => string | null) {
+function savedHold(
+  saved: SavedScenes,
+  now: number,
+  nameOf: (uuid: string, stored: string | null | undefined) => string | null,
+) {
   return saved.override_scene_uuid && rowHolds(saved, now)
-    ? { scene: nameOf(saved.override_scene_uuid, saved.override_scene_name), expiresAt: saved.override_expires_at ?? null }
+    ? {
+        scene: nameOf(saved.override_scene_uuid, saved.override_scene_name),
+        expiresAt: saved.override_expires_at ?? null,
+      }
     : null;
 }
 
