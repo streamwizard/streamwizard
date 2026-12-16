@@ -1,0 +1,137 @@
+name: Link Check
+
+# Finds dead links in two places:
+#
+# - Pull requests: the links written in the files the PR changes (web app
+#   source and docs). Full URLs only; root-relative links inside the docs are
+#   already covered by docs-check.yml (mint broken-links).
+# - Every Monday, and on demand: the live site. Every page in the sitemaps of
+#   streamwizard.org and docs.streamwizard.org is fetched and every link on it
+#   checked, so links inside blog posts and guides (which live in the CMS, not
+#   in this repo) are covered too. A failure opens or updates one issue.
+#
+# A broken link to one of our own sites fails the run. Links to other sites
+# are listed in the job summary but never fail it: see
+# .github/scripts/link-report.sh. A URL that is fine but can't be checked
+# (a page that blocks bots) goes in the exclude list in .github/lychee.toml.
+on:
+  pull_request:
+    branches:
+      - staging
+      - main
+    paths:
+      - "apps/web-streamwizard/src/**"
+      - "apps/docs/**"
+      - ".github/workflows/link-check.yml"
+      - ".github/scripts/link-report.sh"
+      - ".github/lychee.toml"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LYCHEE_ARGS: --config .github/lychee.toml
+
+jobs:
+  changed-files:
+    name: Links in changed files
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: List changed files
+        id: files
+        run: |
+          git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- \
+            'apps/web-streamwizard/src/**/*.ts' 'apps/web-streamwizard/src/**/*.tsx' \
+            'apps/docs/**/*.md' 'apps/docs/**/*.mdx' 'apps/docs/docs.json' \
+            ':(exclude)**/*.test.ts' > changed.txt || true
+          echo "count=$(wc -l < changed.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          cat changed.txt
+
+      - name: Check links
+        if: steps.files.outputs.count != '0'
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: ${{ env.LYCHEE_ARGS }} --files-from changed.txt
+          fail: false
+          failIfEmpty: false
+          jobSummary: false
+          format: json
+          output: lychee/report.json
+          checkbox: false
+
+      - name: Report
+        if: steps.files.outputs.count != '0'
+        run: .github/scripts/link-report.sh lychee/report.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+  live-site:
+    name: Links on the live site
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: List pages from the sitemaps
+        run: |
+          for sitemap in https://streamwizard.org/sitemap.xml https://docs.streamwizard.org/sitemap.xml; do
+            curl -fsSL --retry 3 "$sitemap" | grep -oE '<loc>[^<]+</loc>' | sed -E 's#</?loc>##g' >> pages.txt \
+              || echo "::warning::Could not read $sitemap"
+          done
+          sort -u -o pages.txt pages.txt
+          echo "$(wc -l < pages.txt) pages"
+          if ! grep -q '^https://streamwizard.org' pages.txt; then
+            echo "::error::The streamwizard.org sitemap gave no pages"
+            exit 1
+          fi
+
+      - name: Check links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: ${{ env.LYCHEE_ARGS }} --files-from pages.txt
+          fail: false
+          jobSummary: false
+          format: json
+          output: lychee/report.json
+          checkbox: false
+
+      - name: Report
+        id: report
+        run: |
+          set +e
+          .github/scripts/link-report.sh lychee/report.json > report.md
+          status=$?
+          set -e
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "broken=$([[ $status -ne 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      # One open issue at a time: a new failure comments on it instead of
+      # opening another.
+      - name: Open or update the issue
+        if: steps.report.outputs.broken == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Broken links on the live site
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '\n[Workflow run](%s)\n' "$RUN_URL" >> report.md
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body-file report.md
+          else
+            gh issue create --title "$TITLE" --body-file report.md
+          fi
+
+      - name: Fail on broken internal links
+        if: steps.report.outputs.broken == 'true'
+        run: exit 1
