@@ -464,6 +464,7 @@ export function CloudObsContent({
                 scenes={obs.filteredScenes}
                 sceneItems={obs.sceneItems}
                 obsConnected={obs.status === "open"}
+                onSwitchScene={obs.switchScene}
               />
             </TabsContent>
           </Tabs>
