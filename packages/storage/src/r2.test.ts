@@ -14,3 +14,39 @@ describe("R2Storage.presignPut", () => {
     expect(url.searchParams.get("X-Amz-Expires")).toBe("120");
   });
 });
+
+describe("R2Storage.listFolders (S3 endpoint)", () => {
+  it("returns the common prefixes across pages", async () => {
+    const seen: URLSearchParams[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const params = new URL(req.url).searchParams;
+        seen.push(params);
+        const second = params.get("continuation-token") === "next";
+        const body = `<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Name>obs</Name><Prefix>obs-configs/</Prefix><Delimiter>/</Delimiter>
+  <IsTruncated>${second ? "false" : "true"}</IsTruncated>
+  ${second ? "" : "<NextContinuationToken>next</NextContinuationToken>"}
+  <CommonPrefixes><Prefix>obs-configs/${second ? "b" : "a"}/</Prefix></CommonPrefixes>
+</ListBucketResult>`;
+        return new Response(body, { headers: { "Content-Type": "application/xml" } });
+      },
+    });
+    try {
+      const s3 = new R2Storage({
+        endpoint: `http://127.0.0.1:${server.port}`,
+        region: "us-east-1",
+        accessKeyId: "AKIATEST",
+        secretAccessKey: "secret",
+        bucket: "obs",
+      });
+      expect(await s3.listFolders("obs-configs/")).toEqual(["obs-configs/a/", "obs-configs/b/"]);
+      expect(seen[0]!.get("delimiter")).toBe("/");
+      expect(seen[0]!.get("prefix")).toBe("obs-configs/");
+    } finally {
+      server.stop(true);
+    }
+  });
+});
