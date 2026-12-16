@@ -25,9 +25,9 @@ numbers:
   picture shows here first.
 - **Lost packets**: the share of video that never arrived in time. This is
   damage your viewers see, not the loss SRT repairs on the way.
-- **Bitrate**: counts only when the frame rate is not known. SRT and SRTLA
-  senders don't report a frame rate, so with them the switcher goes by
-  bitrate instead.
+- **Bitrate**: counts only when the frame rate is not known, or when
+  **Lowest frame rate** is off. SRT and SRTLA senders don't report a frame
+  rate, so with them the switcher goes by bitrate instead.
 - **Ping**: only when you set a limit under **All values**. It is off in
   every place.
 
@@ -35,6 +35,11 @@ Each second is judged on its own. A frame rate under the lowest, more lost
 packets than the most, or (without a frame rate) a bitrate under the lowest
 makes it a bad second. When your sender reports its frame rate, a blocky
 picture that still moves stays on your live scene.
+
+A signal that turned bad has to get a bit better than its limit before it
+counts as good again, so a value right at the limit doesn't flip back and
+forth: 3 frames a second above the lowest frame rate, a fifth above the lowest
+bitrate, or half the most lost packets.
 
 On plain RTMP only bitrate arrives, so only bitrate is judged. One more reason
 to [stream SRT or SRTLA](/irl/irl-pro#srt-or-srtla).
@@ -80,8 +85,9 @@ Under **What OBS shows** you pick a scene for each situation:
 The switcher tracks scenes by their id inside OBS, so renaming a scene later
 is fine. If you delete one, the status shows a problem and the switcher uses
 another scene: a missing bad-connection scene falls back to your
-connection-lost scene, a missing live scene to another live scene. Pick a new
-one and save.
+connection-lost scene, a missing live scene to another live scene. It doesn't
+try the missing scene again until you pick another scene or save, and
+restarting OBS doesn't change that. Pick a new one and save.
 
 ## Where are you streaming?
 
@@ -101,7 +107,8 @@ Four places set how patient the switcher is. **On the move** is the default.
 | Most lost packets                   | 1%         | 2%   | 3%          | 6%     |
 | Highest ping                        | off        | off  | off         | off    |
 
-**Lowest bitrate** only counts when the frame rate is not known.
+**Lowest bitrate** only counts when the frame rate is not known, or when
+**Lowest frame rate** is off.
 
 Pick **Fixed spot** when your connection is usually stable and a frozen
 picture stands out. Pick **Remote** when dead spots are normal and you'd
@@ -205,9 +212,11 @@ monitor**, which drops the widget on a canvas already set up for it. It stays
 small while all is well, so it costs you nothing on screen until it has
 something to say.
 
-A **Problem** line is the switcher's last error, usually a scene switch that
-couldn't reach your OBS, or a scene that is gone. It retries by itself; if it
-sticks, restart your cloud OBS.
+A **Problem** line says what went wrong, like "OBS did not answer.
+Retrying." or "The scene IRL is gone from OBS. Pick another scene and save."
+Most problems clear by themselves. A missing scene doesn't: pick another
+scene and save. "Something is wrong on our side. Retrying." is ours to fix;
+if it stays, tell us in Discord.
 
 ## Watching it from the street
 
@@ -231,8 +240,8 @@ Look at the status block first. It usually says why:
 7. **You changed the scene yourself**: it waits until your connection
    changes.
 8. **No stats coming in**: it doesn't switch until the stats are back.
-9. A **Problem** line about a missing scene: you deleted it in OBS. Pick a
-   new one and save.
+9. **Problem** and a scene that is gone from OBS: you deleted it in OBS.
+   Pick another scene and save. Restarting OBS doesn't help here.
 
 Still stuck? Open a ticket in [our Discord](https://discord.streamwizard.org).
 Bring your stream key label and roughly when it happened, and we'll dig
