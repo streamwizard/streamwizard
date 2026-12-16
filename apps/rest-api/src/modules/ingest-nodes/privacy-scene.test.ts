@@ -158,6 +158,15 @@ describe("POST /sessions/:id/privacy-scene", () => {
     expect(sets()).toHaveLength(0);
   });
 
+  test("OBS on another scene: read first, then exactly one set", async () => {
+    nodeHandler = () => Response.json({ results: [{ ok: true, response: { sceneUuid: SESSION, sceneName: "IRL" } }] });
+    expect(await privacy()).toEqual([200, { ok: true }]);
+    expect(nodeCalls.map((c) => (c.body as { commands: { request: string }[] }).commands[0]!.request)).toEqual([
+      "GetCurrentProgramScene",
+      "SetCurrentProgramScene",
+    ]);
+  });
+
   test("another node's session, an unknown one or a bad id is 404, without a node call", async () => {
     expect(await privacy(undefined, NODE_B_KEY)).toEqual([404, { error: "not_found" }]);
     session = null;
