@@ -216,7 +216,9 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
           ? `Removed ${bold(subjectName(payload), "a user")}'s account and data. They disconnected StreamWizard on Twitch.`
           : payload.reason === "admin"
             ? `An admin removed ${bold(subjectName(payload), "a user")}'s account and data.`
-            : `Removed ${bold(subjectName(payload), "a user")}'s account and data.`,
+            : payload.reason === "inactive"
+              ? `Removed ${bold(subjectName(payload), "a user")}'s account and data after 24 months without activity.`
+              : `Removed ${bold(subjectName(payload), "a user")}'s account and data.`,
       )
       .addFields([
         ...identityFields(payload, event),
