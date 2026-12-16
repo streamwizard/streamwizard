@@ -414,6 +414,12 @@ function NormalContent() {
             from active systems and backups within 3 months.
           </li>
           <li>
+            Inactive accounts: if you don&apos;t sign in or stream with
+            StreamWizard for 24 months, we delete your account and its data the
+            same way as when you delete it yourself. We email you 30 days
+            before; signing in once keeps your account.
+          </li>
+          <li>
             Analytics data (PostHog): data linked to your account is deleted 12
             months after your last activity. The account facts we copy from our
             database leave PostHog at the next daily sync after you delete
@@ -1011,6 +1017,11 @@ function GenZContent() {
             account + app data: kept while ur account&apos;s alive. when u close
             it, we purge it from active systems AND backups within 3 months.
             actually gone, not vibes.
+          </li>
+          <li>
+            ghosted us for 24 months (no sign-in, no stream with StreamWizard)?
+            we delete ur account + data, same as if u did it urself. we email u
+            30 days before. sign in once and it stays.
           </li>
           <li>
             analytics (PostHog): anything tied to ur account gets deleted 12

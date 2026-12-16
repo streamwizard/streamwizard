@@ -51,6 +51,15 @@ export const envSchema = z.object({
   // Shared secret PostHog's webhook destination sends with email unsubscribes;
   // the receiver answers 404 while it is unset.
   POSTHOG_WEBHOOK_SECRET: z.string().min(16).optional(),
+  // PostHog's REST API (@repo/posthog/messaging), for the inactive account
+  // warning email. The key needs transactional_email:write. Without the
+  // project id and key the inactive-accounts job stays off: nobody is
+  // deleted without being warned first.
+  POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
+  POSTHOG_MESSAGING_API_KEY: z.string().min(1).optional(),
+  POSTHOG_API_HOST: z.string().url().default("https://eu.posthog.com"),
+  // The dashboard, for the sign-in link in the inactive account warning.
+  WEB_APP_URL: z.string().url().default("https://streamwizard.org"),
 
   // Shared CDN bucket, for removing a user's ticket attachments when Twitch
   // revokes StreamWizard (user.authorization.revoke). Optional: without all
