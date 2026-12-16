@@ -59,12 +59,17 @@ export function StatusBlock({
   const status = live?.status ?? null;
   const [now, setNow] = useState(() => Date.now());
   const [actedAt, setActedAt] = useState(0);
+  const [frameAt, setFrameAt] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!saved.enabled) return;
     const id = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(id);
   }, [saved.enabled]);
+  useEffect(() => {
+    setFrameAt(Date.now());
+    setNow(Date.now());
+  }, [status]);
 
   const view = switcherView({
     status,
@@ -106,7 +111,7 @@ export function StatusBlock({
   }
   const hold: typeof onHold = async (...args) => after(await onHold(...args));
   const release: typeof onRelease = async () => after(await onRelease());
-  const progress = live ? progressText(status?.progress) : null;
+  const progress = live ? progressText(status, now - frameAt) : null;
 
   return (
     <section className="space-y-4 rounded-xl border bg-card p-4">
@@ -225,9 +230,9 @@ function QuietLines({ status, now }: { status: AutoSwitcherStatus; now: number }
       ) : null}
       {last ? (
         <p>
-          Last switch at {new Date(last.at).toLocaleTimeString()}: {last.from_scene ? `${last.from_scene} to ` : ""}
-          <span className="font-medium text-foreground">{last.to_scene}</span> ({reasonLabel(last.reason)}
-          {last.detail ? `: ${last.detail}` : ""}).
+          Last switch at {new Date(last.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}:{" "}
+          {last.from_scene ? `${last.from_scene} to ` : ""}
+          <span className="font-medium text-foreground">{last.to_scene}</span>, {reasonLabel(last.reason)}.
         </p>
       ) : (
         <p>No switches yet this session.</p>

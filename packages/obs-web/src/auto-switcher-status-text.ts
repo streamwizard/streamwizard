@@ -71,10 +71,6 @@ function unmanagedPause(sceneName: string | null | undefined): StatusText {
   };
 }
 
-/**
- * The line for a status frame. `sceneName` is OBS's current name for the
- * scene on air, when known (a rename in OBS shows at once).
- */
 function holdLine(scene: string | null, expiresAt: string | null, now: number): StatusText {
   return {
     kind: "hold",
@@ -85,6 +81,10 @@ function holdLine(scene: string | null, expiresAt: string | null, now: number): 
   };
 }
 
+/**
+ * The line for a status frame. `sceneName` is OBS's current name for the
+ * scene on air, when known (a rename in OBS shows at once).
+ */
 export function statusText(s: AutoSwitcherStatus, now: number, sceneName?: string | null): StatusText {
   if (s.mode === "obs_unavailable") {
     return { kind: "obs_unavailable", title: "OBS is not running", detail: "The switcher waits until OBS is back." };
@@ -123,6 +123,11 @@ export function statusText(s: AutoSwitcherStatus, now: number, sceneName?: strin
     case "startup":
       return { kind: "startup", title: "Starting up", detail: "Checking your connection before going live." };
     case "live":
+      // Heading for a switch: not "good" any more, though the live scene is still on.
+      if (s.progress?.toward === "offline")
+        return { kind: "offline", title: "No picture coming in", detail: "OBS switches scene if this goes on." };
+      if (s.progress?.toward === "fallback")
+        return { kind: "degraded", title: "Bad connection", detail: "OBS switches scene if this goes on." };
       return { kind: "live", title: "Live", detail: "Your connection is good." };
     case "degraded":
       return {
@@ -159,17 +164,26 @@ export function statusWithoutFrame(
   return { kind: "idle", title: "Waiting for your stream", detail: "Start streaming and this fills in." };
 }
 
-/** The progress toward the next switch, or null when nothing is building up. */
-export function progressText(p: AutoSwitcherStatus["progress"]): { text: string; percent: number } | null {
+/**
+ * The countdown to the next switch, or null when nothing is building up.
+ * `sinceFrameMs`: age of the frame. No samples means no new frames, but the
+ * time toward the connection-lost scene runs on.
+ */
+export function progressText(
+  s: Pick<AutoSwitcherStatus, "state" | "progress"> | null,
+  sinceFrameMs = 0,
+): { text: string; percent: number } | null {
+  const p = s?.progress;
   if (!p?.toward || p.needed_ms <= 0) return null;
-  const done = Math.min(p.elapsed_ms, p.needed_ms);
-  const of = `${Math.floor(done / 1000)} of ${Math.ceil(p.needed_ms / 1000)} s`;
-  const text = {
-    fallback: `Bad connection for ${of}. Then OBS switches away.`,
-    offline: `Picture gone for ${of}. Then the connection-lost scene.`,
-    recover: `Good again for ${of}. Then back to live.`,
-  }[p.toward];
-  return { text, percent: Math.round((done / p.needed_ms) * 100) };
+  // Starting up, OBS is on the fallback scene already: only the way back counts.
+  if (s?.state === "startup" && p.toward !== "recover") return null;
+  const elapsed = p.elapsed_ms + (p.toward === "offline" ? Math.max(0, sinceFrameMs) : 0);
+  const done = Math.min(elapsed, p.needed_ms);
+  const left = Math.max(1, Math.ceil((p.needed_ms - done) / 1000));
+  return {
+    text: p.toward === "recover" ? `Back to live in ${left} s.` : `OBS switches scene in ${left} s.`,
+    percent: Math.round((done / p.needed_ms) * 100),
+  };
 }
 
 const REASONS: Record<string, string> = {
@@ -177,7 +191,7 @@ const REASONS: Record<string, string> = {
   auto_recover: "connection good again",
   auto_offline: "connection lost",
   auto_stop: "stream stopped",
-  override: "hold",
+  override: "held by you",
   manual: "changed by you",
 };
 
