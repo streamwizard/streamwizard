@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui";
-import { ArrowUp, TriangleAlert, Wifi, WifiLow, WifiOff, X } from "lucide-react";
+import { ArrowUp, TriangleAlert, Wifi, WifiOff, X } from "lucide-react";
 import { SettingCard } from "./setting-row";
 import type { Scene } from "./use-obs-websocket";
 
@@ -76,7 +76,7 @@ export function ScenesCard({ form, scenes, disabled }: { form: Form; scenes: Sce
       <SceneSelect
         form={form}
         name="scene_degraded_uuid"
-        icon={WifiLow}
+        icon={TriangleAlert}
         label="Bad connection"
         hint="Optional."
         scenes={scenes}

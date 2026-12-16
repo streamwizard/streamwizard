@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { AutoSwitcherConfigRowLike } from "@repo/schemas/auto-switcher/form";
 import { toast } from "sonner";
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@repo/ui";
 import { Hand, Loader2, Repeat } from "lucide-react";
@@ -17,13 +18,12 @@ export interface HoldActions {
    * Server actions supplied by the host app. The dashboard acts on the signed-in
    * streamer, web-admin acts on the instance's owner. Same UI, different scope.
    */
-  onHold: (
-    sceneUuid: string,
-    sceneName: string,
-    durationMinutes: number | null,
-  ) => Promise<{ ok: boolean; error?: string }>;
-  onRelease: () => Promise<{ ok: boolean; error?: string }>;
+  onHold: (sceneUuid: string, sceneName: string, durationMinutes: number | null) => Promise<HoldResult>;
+  onRelease: () => Promise<HoldResult>;
 }
+
+/** `data`: the saved row after the hold or release, so the page knows it before the next frame. */
+export type HoldResult = { ok: boolean; error?: string; data?: AutoSwitcherConfigRowLike | null };
 
 const TOUCH = "h-11 sm:h-9";
 
@@ -36,14 +36,29 @@ export function HoldControls({
   before,
   onHold,
   onRelease,
+  onFocusLost,
 }: HoldActions & {
   scenes: Scene[];
   /** Whether a hold is on; null when unknown (no live status): both actions show. */
   held: boolean | null;
   /** Buttons shown first in the same row, like "Go back". */
   before?: ReactNode;
+  /** The button that had focus is gone and no other takes its place. */
+  onFocusLost: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const holdRef = useRef<HTMLButtonElement>(null);
+  const releaseRef = useRef<HTMLButtonElement>(null);
+  // After Hold scene or Release the button pressed disappears: focus the one
+  // that takes its place once it renders, else hand it back to the page.
+  const [focusNext, setFocusNext] = useState<"hold" | "release" | null>(null);
+  useEffect(() => {
+    if (!focusNext) return;
+    const target = (focusNext === "hold" ? holdRef : releaseRef).current;
+    if (target) target.focus({ preventScroll: true });
+    else onFocusLost();
+    setFocusNext(null);
+  }, [focusNext, held, onFocusLost]);
   const [sceneUuid, setSceneUuid] = useState("");
   const [duration, setDuration] = useState("manual");
   const [busy, setBusy] = useState(false);
@@ -57,6 +72,7 @@ export function HoldControls({
     if (result.ok) {
       toast.success(`Holding "${scene.sceneName}". The switcher waits until you release it.`);
       setOpen(false);
+      setFocusNext("release");
     } else toast.error(result.error ?? "Could not set the override");
   }
 
@@ -64,8 +80,10 @@ export function HoldControls({
     setBusy(true);
     const result = await onRelease();
     setBusy(false);
-    if (result.ok) toast.success("Released. The switcher takes over again.");
-    else toast.error(result.error ?? "Could not clear the override");
+    if (result.ok) {
+      toast.success("Released. The switcher takes over again.");
+      setFocusNext("hold");
+    } else toast.error(result.error ?? "Could not clear the override");
   }
 
   return (
@@ -74,6 +92,7 @@ export function HoldControls({
         {before}
         {held !== true ? (
           <Button
+            ref={holdRef}
             type="button"
             variant="outline"
             className={TOUCH}
@@ -85,7 +104,7 @@ export function HoldControls({
           </Button>
         ) : null}
         {held !== false ? (
-          <Button type="button" variant="outline" className={TOUCH} onClick={release} disabled={busy}>
+          <Button ref={releaseRef} type="button" variant="outline" className={TOUCH} onClick={release} disabled={busy}>
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             ) : (

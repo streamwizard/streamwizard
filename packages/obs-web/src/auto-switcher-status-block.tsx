@@ -1,103 +1,112 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType, type RefObject } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
-import type { AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
-import type { AutoSwitcherSceneRef } from "@repo/schemas/auto-switcher/settings";
-import { Button, FormControl, FormField, FormItem, FormLabel, Progress, Switch, cn } from "@repo/ui";
-import { Activity, CircleStop, Power, PowerOff, TriangleAlert } from "lucide-react";
-import { HoldControls, type HoldActions } from "./auto-switcher-override-controls";
 import {
-  STATUS_ICONS,
-  formatRemaining,
-  progressText,
-  reasonLabel,
-  sceneStrip,
-  statusText,
-} from "./auto-switcher-status-text";
+  defaultsFrom,
+  type AutoSwitcherConfigRowLike,
+  type AutoSwitcherFormValues,
+} from "@repo/schemas/auto-switcher/form";
+import { Button, FormControl, FormField, FormItem, FormLabel, Progress, Switch, cn } from "@repo/ui";
+import { CircleStop, Power, PowerOff, TriangleAlert } from "lucide-react";
+import { HoldControls, type HoldActions } from "./auto-switcher-override-controls";
+import { STATUS_ICONS, formatRemaining, progressText, reasonLabel } from "./auto-switcher-status-text";
+import { heldNow, switcherView } from "./auto-switcher-view";
+import { SWITCH_ON } from "./setting-row";
 import type { Scene } from "./use-obs-websocket";
 
 /** What the page knows live. Leave it out where there is no live status (web-admin). */
 export interface LiveSwitcherState {
   status: AutoSwitcherStatus | null;
-  /** OBS's program scene name, used when the status names no scene. */
+  /** Whether the status socket is connected. */
+  socketConnected: boolean;
+  /** OBS's program scene name, used when no frame names the scene on air. */
   currentScene: string | null;
 }
 
-// The top of the switcher page: what it does now, the on/off switch (a form
-// field, saved with the rest), the scenes with the one on air, and the actions.
+// The top of the switcher page. It shows the SAVED config (what the switcher
+// runs with): the status line, the scenes with the one on air, hold and
+// release. Only the on/off switch shows the form's value; when the two differ
+// a quiet line says that a save is needed.
 export function StatusBlock({
   form,
   scenes,
+  savedRow,
   live,
   obsConnected,
+  titleRef,
+  onRowChange,
   onSwitchScene,
-  ...hold
+  onHold,
+  onRelease,
 }: HoldActions & {
   form: UseFormReturn<AutoSwitcherFormValues>;
   scenes: Scene[];
+  /** The saved row: enabled, scenes and the hold. */
+  savedRow: AutoSwitcherConfigRowLike | null;
   live?: LiveSwitcherState;
   obsConnected: boolean;
+  /** The status title: where focus goes when the button that had it disappears. */
+  titleRef: RefObject<HTMLParagraphElement | null>;
+  /** A hold or release saved a new row. */
+  onRowChange: (row: AutoSwitcherConfigRowLike) => void;
   onSwitchScene?: (sceneName: string) => Promise<void>;
 }) {
-  const v = useWatch({ control: form.control });
+  const formEnabled = useWatch({ control: form.control, name: "enabled" });
+  const saved = defaultsFrom(savedRow);
   const status = live?.status ?? null;
   const [now, setNow] = useState(() => Date.now());
+  const [actedAt, setActedAt] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!status) return;
+    if (!saved.enabled) return;
     const id = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(id);
-  }, [status]);
+  }, [saved.enabled]);
 
-  const line = status ? statusText(status, now) : null;
-  const [Icon, title, detail]: [ComponentType<{ className?: string }>, string, string | null] = !v.enabled
+  const view = switcherView({
+    status,
+    socketConnected: live?.socketConnected ?? false,
+    now,
+    saved,
+    scenes,
+    currentScene: live?.currentScene ?? null,
+  });
+  const [Icon, title, detail]: [ComponentType<{ className?: string }>, string, string | null] = !saved.enabled
     ? [PowerOff, "Auto switcher is off", "Turn it on to switch scenes in OBS when your connection drops."]
     : !live
       ? [Power, "Auto switcher is on", "Live status shows on the streamer's dashboard."]
-      : !line
-        ? [Activity, "No live status yet", "Start streaming and this fills in."]
-        : [STATUS_ICONS[line.kind], line.title, line.detail];
+      : [STATUS_ICONS[view.line.kind], view.line.title, view.line.detail];
 
-  const nameOf = (r: { uuid?: string | null; name?: string | null } | null | undefined): AutoSwitcherSceneRef | null =>
-    r?.uuid ? { uuid: r.uuid, name: scenes.find((s) => s.sceneUuid === r.uuid)?.sceneName ?? r.name ?? null } : null;
-  const actual = status?.actual_scene;
-  const onAir = !live
-    ? null
-    : actual
-      ? { uuid: actual.uuid, name: actual.name ?? "Unnamed scene" }
-      : live.currentScene
-        ? { uuid: null, name: live.currentScene }
-        : null;
-  const strip = sceneStrip(
-    {
-      live: (v.live_scenes ?? []).map(nameOf).filter((r): r is AutoSwitcherSceneRef => r !== null),
-      low: nameOf({ uuid: v.scene_degraded_uuid, name: v.scene_degraded_name }),
-      offline: nameOf({ uuid: v.scene_offline_uuid, name: v.scene_offline_name }),
-    },
-    onAir,
-  );
-
-  // "Go back" only after an unmanaged scene: after a manual change between its own
-  // scenes the switcher would see going back as manual too. The target is the saved first live scene.
-  const savedFirst = scenes.find((s) => s.sceneUuid === form.formState.defaultValues?.live_scenes?.[0]?.uuid);
-  const goBack =
-    status?.pause_reason === "unmanaged_scene" && line?.kind === "paused" && obsConnected && onSwitchScene && savedFirst
-      ? savedFirst
-      : null;
+  const focusTitle = () => titleRef.current?.focus({ preventScroll: true });
+  // The target is the saved first live scene, under OBS's current name.
+  const first = scenes.find((s) => s.sceneUuid === saved.live_scenes[0]?.uuid);
+  const goBack = live && view.goBack && obsConnected && onSwitchScene && first ? first : null;
   async function goBackNow(sceneName: string) {
     setBusy(true);
     try {
       await onSwitchScene?.(sceneName);
+      focusTitle();
     } catch {
       toast.error("Could not switch the scene. Check that OBS is running and try again.");
     } finally {
       setBusy(false);
     }
   }
-  const progress = progressText(status?.progress);
+  // A hold or release here: the saved row knows it before the next frame does.
+  function after<R extends Awaited<ReturnType<typeof onRelease>>>(result: R): R {
+    if (result.ok) {
+      setActedAt(Date.now());
+      setNow(Date.now());
+      if (result.data) onRowChange(result.data);
+    }
+    return result;
+  }
+  const hold: typeof onHold = async (...args) => after(await onHold(...args));
+  const release: typeof onRelease = async () => after(await onRelease());
+  const progress = live ? progressText(status?.progress) : null;
 
   return (
     <section className="space-y-4 rounded-xl border bg-card p-4">
@@ -107,7 +116,7 @@ export function StatusBlock({
           <Icon className="h-5 w-5" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-base font-medium" aria-live="polite">
+          <p ref={titleRef} tabIndex={-1} className="text-base font-medium outline-none" aria-live="polite">
             {title}
           </p>
           {detail ? <p className="text-sm text-muted-foreground tabular-nums">{detail}</p> : null}
@@ -118,35 +127,48 @@ export function StatusBlock({
           render={({ field }) => (
             <FormItem className="flex items-center gap-0">
               <FormLabel className="flex min-h-11 cursor-pointer items-center px-2 text-sm">
-                {field.value ? "On" : "Off"}
+                <span aria-hidden>{field.value ? "On" : "Off"}</span>
               </FormLabel>
               <FormControl>
-                <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Auto switcher on" />
+                <Switch
+                  className={SWITCH_ON}
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                  aria-label="Auto switcher"
+                />
               </FormControl>
             </FormItem>
           )}
         />
       </div>
+      {formEnabled !== saved.enabled ? (
+        <p className="text-sm text-muted-foreground">{formEnabled ? "Save to turn it on." : "Save to turn it off."}</p>
+      ) : null}
 
-      {v.enabled ? (
+      {saved.enabled ? (
         <>
-          {strip.length > 0 ? (
+          {view.strip.length > 0 ? (
             <ul className="flex flex-wrap gap-2" aria-label="Scenes">
-              {strip.map((t) => (
-                <li
-                  key={t.key}
-                  className={cn(
-                    "min-w-32 flex-1 rounded-lg border px-3 py-2",
-                    t.onAir && "border-foreground ring-1 ring-foreground",
-                  )}
-                >
-                  <p className="text-xs text-muted-foreground">{t.situation}</p>
-                  <p className="truncate text-sm font-medium">
-                    {t.name}
-                    {t.onAir ? <span className="text-xs font-normal text-muted-foreground"> on air</span> : null}
-                  </p>
-                </li>
-              ))}
+              {view.strip.map((t) => {
+                const onAir = live && t.onAir;
+                return (
+                  <li
+                    key={t.key}
+                    className={cn(
+                      "min-w-32 flex-1 rounded-lg border px-3 py-2",
+                      onAir && "border-foreground ring-1 ring-foreground",
+                    )}
+                  >
+                    <p className="text-xs text-muted-foreground">{t.situation}</p>
+                    <p className="flex min-w-0 items-baseline gap-1 text-sm font-medium">
+                      <span className="truncate">{t.name}</span>
+                      {onAir ? (
+                        <span className="shrink-0 text-xs font-normal text-muted-foreground">on air</span>
+                      ) : null}
+                    </p>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
 
@@ -158,9 +180,11 @@ export function StatusBlock({
           ) : null}
 
           <HoldControls
-            {...hold}
             scenes={scenes}
-            held={live ? status?.override != null : null}
+            held={heldNow({ status, row: savedRow, now, actedAt })}
+            onHold={hold}
+            onRelease={release}
+            onFocusLost={focusTitle}
             before={
               goBack ? (
                 <Button
