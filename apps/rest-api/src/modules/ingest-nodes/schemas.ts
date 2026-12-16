@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ingestSessionEndReasonSchema } from "@repo/schemas/ws-server";
 import { claimToken, ipv4, mbCount, selfReportedIp } from "@/lib/node-schemas";
+import { SCENE_UUID_RE } from "@/modules/auto-switcher/schemas";
 import { wireIdSchema } from "@/modules/live-sessions/schemas";
 
 // Bodies an ingest node sends to /api/ingest-nodes/*. A node never names a
@@ -64,6 +65,12 @@ export const endIngestSessionSchema = z.object({
   /** Why the node ended it (SWIRL-485); an unknown value is dropped, never refused. */
   reason: ingestSessionEndReasonSchema,
 });
+
+/**
+ * POST /sessions/:id/privacy-scene (SWIRL-441): the scene the phone asked
+ * for. Strict, unlike the rest: the body only ever names one scene.
+ */
+export const privacySceneSchema = z.strictObject({ scene_uuid: z.string().regex(SCENE_UUID_RE) });
 
 const stat = z.number().finite().nullable().optional();
 

@@ -48,8 +48,8 @@ interface Target {
 
 export type ObsCommandOutcome =
   | { ok: true; results: ObsCommandResult[] }
-  /** not_enabled: the switcher is off for this user. obs_not_running: no
-   *  running instance (or the node says so). obs_unreachable: the node can't
+  /** not_enabled: the switcher is off for this user (switcher calls only).
+   *  obs_not_running: no running instance (or the node says so). obs_unreachable: the node can't
    *  reach OBS. node_busy: the batch waited too long in the node's queue and
    *  nothing ran (the node's 504), safe to retry. node_timeout / node_error:
    *  the node itself failed, and may still have run the batch. */
@@ -64,7 +64,10 @@ type Refusal = Extract<ObsCommandOutcome, { ok: false }>;
 // Bounded, and only found targets are kept: a user who just enabled the
 // switcher or started OBS is reachable on the next call.
 // A switched-off switcher can still send for up to 30 s (the cached target).
-const targets = new TtlCache<Target>({ ttlMs: 30_000, maxEntries: 1_000 });
+// `switcherOn`: the switcher's config was found enabled when this entry was
+// stored. An entry loaded for a call that skips that check (the privacy
+// scene) has false, so it never lets a switcher command through unchecked.
+const targets = new TtlCache<Target & { switcherOn: boolean }>({ ttlMs: 30_000, maxEntries: 1_000 });
 
 /** Test-only. */
 export function resetObsTargets(): void {
@@ -72,9 +75,6 @@ export function resetObsTargets(): void {
 }
 
 async function loadTarget(userId: string): Promise<Target | Refusal> {
-  const config = await readConfigRow(userId);
-  if (!config?.enabled) return { ok: false, error: "not_enabled" };
-
   const { data, error } = await getRunningInstanceWithNodeUrl(supabase, userId);
   if (error) throw new Error(`obs_instances lookup failed: ${error.message}`);
   if (!data?.apiUrl || !data.node_id) return { ok: false, error: "obs_not_running" };
@@ -88,11 +88,12 @@ async function loadTarget(userId: string): Promise<Target | Refusal> {
   };
 }
 
-async function resolveTarget(userId: string): Promise<Target | Refusal> {
+async function resolveTarget(userId: string, forSwitcher: boolean): Promise<Target | Refusal> {
   const cached = targets.get(userId);
-  if (cached) return cached;
-  const loaded = await loadTarget(userId);
-  if ("commandKey" in loaded) targets.set(userId, loaded);
+  if (cached && (cached.switcherOn || !forSwitcher)) return cached;
+  if (forSwitcher && !(await readConfigRow(userId))?.enabled) return { ok: false, error: "not_enabled" };
+  const loaded = cached ?? (await loadTarget(userId));
+  if ("commandKey" in loaded) targets.set(userId, { ...loaded, switcherOn: forSwitcher });
   return loaded;
 }
 
@@ -146,9 +147,16 @@ async function post(userId: string, target: Target, commands: ObsCommand[], { si
  * certainly did not run the batch (404, 409, 502, 504, connection refused) and the
  * user's instance has moved is it sent once more, inside the same deadline:
  * a timed-out or half-done batch is never sent twice.
+ *
+ * `forSwitcher` false skips the switcher's own enabled check (not_enabled):
+ * for the privacy scene (SWIRL-441), which works with the switcher off.
  */
-export async function runObsCommands(userId: string, commands: ObsCommand[]): Promise<ObsCommandOutcome> {
-  const target = await resolveTarget(userId);
+export async function runObsCommands(
+  userId: string,
+  commands: ObsCommand[],
+  { forSwitcher = true }: { forSwitcher?: boolean } = {},
+): Promise<ObsCommandOutcome> {
+  const target = await resolveTarget(userId, forSwitcher);
   if (!("commandKey" in target)) return target;
 
   const deadline: Deadline = { signal: AbortSignal.timeout(nodeCall.deadlineMs), at: Date.now() + nodeCall.deadlineMs };
@@ -157,7 +165,7 @@ export async function runObsCommands(userId: string, commands: ObsCommand[]): Pr
 
   targets.delete(userId);
   if (!first.resendable) return first.outcome;
-  const fresh = await resolveTarget(userId);
+  const fresh = await resolveTarget(userId, forSwitcher);
   if (!("commandKey" in fresh)) return fresh;
   if (fresh.instanceId === target.instanceId && fresh.apiUrl === target.apiUrl) return first.outcome;
   return (await post(userId, fresh, commands, deadline)).outcome;

@@ -15,7 +15,7 @@ const sceneUuid = z.string().min(1).max(200);
 // The node's own rule (obs-instance-manager UUID_RE): any lower-case
 // 8-4-4-4-12 hex id, no version or variant check. z.uuid() is stricter and
 // would make a scene with another valid-looking id impossible to leave.
-const SCENE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const SCENE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const onlyIfSceneIn = z.array(z.string().regex(SCENE_UUID_RE)).min(1).max(25);
 
 /**

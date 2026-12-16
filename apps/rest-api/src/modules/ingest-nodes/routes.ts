@@ -5,12 +5,14 @@ import { claimIngestNode, type ClaimFailure } from "@/modules/ingest-nodes/claim
 import { lookupLiveSession } from "@/modules/ingest-nodes/live-sessions";
 import { updateIngestNodeMe } from "@/modules/ingest-nodes/me";
 import { lookupPluginSession } from "@/modules/ingest-nodes/plugin-sessions";
+import { switchToPrivacyScene, type PrivacySceneResult } from "@/modules/ingest-nodes/privacy-scene";
 import {
   claimIngestNodeSchema,
   endIngestSessionSchema,
   ingestSessionStatsSchema,
   openIngestSessionSchema,
   patchIngestNodeMeSchema,
+  privacySceneSchema,
 } from "@/modules/ingest-nodes/schemas";
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
 import { checkSession, endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
@@ -29,6 +31,20 @@ const CLAIM_FAILURES = {
 } as const satisfies Record<ClaimFailure, { status: number; error: string }>;
 
 const INVALID_BODY = { error: "Invalid body" };
+
+// The node treats every 4xx as final and retries a 5xx for 30 s.
+const PRIVACY_STATUS = {
+  ok: 200,
+  not_found: 404,
+  obs_not_running: 409,
+  unknown_scene: 422,
+  failed: 500,
+  obs_unreachable: 502,
+  node_error: 502,
+  node_busy: 503,
+  node_timeout: 504,
+  obs_timeout: 504,
+} as const satisfies Record<PrivacySceneResult, number>;
 
 export const ingestNodeRoutes = new Hono();
 
@@ -99,6 +115,19 @@ ingestNodeRoutes.post("/sessions/:id/end", ingestNodeAuth(), async (c) => {
     return c.json({ error: "Session not found" }, 404);
   }
   return c.json({ ok: true });
+});
+
+// The privacy button's backup path (SWIRL-441): switch the session owner's
+// cloud OBS to the scene the phone sent. Also for a session that ended up to
+// 60 s ago (privacy-scene.ts).
+ingestNodeRoutes.post("/sessions/:id/privacy-scene", ingestNodeAuth(), async (c) => {
+  const id = parseUuid(c.req.param("id"));
+  if (!id) return c.json({ error: "Session not found" }, 404);
+  const parsed = privacySceneSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(INVALID_BODY, 400);
+  const result = await switchToPrivacyScene(c.var.ingestNodeId, id, parsed.data.scene_uuid);
+  if (result === "ok") return c.json({ ok: true });
+  return c.json({ error: result }, PRIVACY_STATUS[result]);
 });
 
 // The node re-checks an open SRT/SRTLA session while it relays (SWIRL-457):
