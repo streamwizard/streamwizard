@@ -21,16 +21,16 @@ const old: AutoSwitcherStatus = {
 const at = (over: Partial<AutoSwitcherStatus>) => statusText({ ...old, ...over }, 0);
 
 test("every state has a line, also without the new fields", () => {
-  const titles = (["idle", "startup", "live", "degraded", "offline", "blind", "privacy", "paused", "override"] as const).map(
-    (state) => at({ state }).title,
-  );
+  const titles = (
+    ["idle", "startup", "live", "degraded", "offline", "blind", "privacy", "paused", "override"] as const
+  ).map((state) => at({ state }).title);
   expect(titles).toEqual([
     "Waiting for your stream",
     "Starting up",
     "Live",
     "Bad connection",
     "Connection lost",
-    "No stats from the ingest",
+    "No stats coming in",
     "Privacy scene on",
     "Paused",
     "Holding a scene",
@@ -38,7 +38,14 @@ test("every state has a line, also without the new fields", () => {
 });
 
 test("paused says why", () => {
-  expect(at({ state: "paused", mode: "paused", pause_reason: "unmanaged_scene", actual_scene: { uuid: "x", name: "Chat", kind: "other" } })).toEqual({
+  expect(
+    at({
+      state: "paused",
+      mode: "paused",
+      pause_reason: "unmanaged_scene",
+      actual_scene: { uuid: "x", name: "Chat", kind: "other" },
+    }),
+  ).toEqual({
     kind: "paused",
     title: "Paused, you picked the scene Chat",
     detail: "It starts again when you go to one of its own scenes.",
@@ -51,7 +58,11 @@ test("paused says why", () => {
 });
 
 test("hold shows the time left", () => {
-  const line = at({ state: "override", mode: "hold", override: { scene_uuid: "b", scene_name: "BRB", expires_at: new Date(90_000).toISOString() } });
+  const line = at({
+    state: "override",
+    mode: "hold",
+    override: { scene_uuid: "b", scene_name: "BRB", expires_at: new Date(90_000).toISOString() },
+  });
   expect(line).toEqual({ kind: "hold", title: "Holding BRB", detail: "The switcher takes over again in 1m 30s." });
 });
 

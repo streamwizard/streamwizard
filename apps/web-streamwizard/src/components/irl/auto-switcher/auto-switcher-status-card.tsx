@@ -50,7 +50,7 @@ export function AutoSwitcherStatusCard({
 }: {
   status: AutoSwitcherStatus | null;
   enabled: boolean;
-  /** The first live scene, when OBS is connected; null hides "Go back". */
+  /** The first live scene, when OBS is connected; null hides "Go back" (shown only after an unmanaged scene). */
   goBack: GoBackScene | null;
 }) {
   // Clock for the countdowns (hold, auto stop), driven by an interval so
@@ -108,12 +108,15 @@ export function AutoSwitcherStatusCard({
         <div className="flex items-start gap-3">
           <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
           <div className="min-w-0">
-            <p className="text-sm font-medium tabular-nums">{line.title}</p>
+            <p className="text-sm font-medium tabular-nums" aria-live="polite">
+              {line.title}
+            </p>
             {line.detail ? <p className="text-sm text-muted-foreground tabular-nums">{line.detail}</p> : null}
           </div>
         </div>
 
-        {line.kind === "paused" && goBack ? (
+        {/* Only after an unmanaged scene: after a manual change the engine sees going back as manual too. */}
+        {status.pause_reason === "unmanaged_scene" && line.kind === "paused" && goBack ? (
           <Button size="sm" disabled={busy} onClick={() => goBackNow(goBack)}>
             Go back to {goBack.name}
           </Button>

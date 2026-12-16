@@ -35,7 +35,11 @@ export function statusText(s: AutoSwitcherStatus, now: number): StatusText {
     return { kind: "obs_unavailable", title: "OBS is not running", detail: "The switcher waits until OBS is back." };
   }
   if (s.mode === "unconfigured") {
-    return { kind: "unconfigured", title: "Scenes missing", detail: "Pick a live scene and a connection-lost scene below." };
+    return {
+      kind: "unconfigured",
+      title: "Scenes missing",
+      detail: "Pick a live scene and a connection-lost scene below.",
+    };
   }
   if (s.state === "privacy" || s.mode === "privacy") {
     return { kind: "privacy", title: "Privacy scene on", detail: "The switcher keeps the privacy scene on." };
@@ -45,33 +49,54 @@ export function statusText(s: AutoSwitcherStatus, now: number): StatusText {
     return {
       kind: "hold",
       title: `Holding ${s.override?.scene_name ?? "a scene"}`,
-      detail: expires === null ? "The switcher waits until you release it." : `The switcher takes over again in ${formatRemaining(expires - now)}.`,
+      detail:
+        expires === null
+          ? "The switcher waits until you release it."
+          : `The switcher takes over again in ${formatRemaining(expires - now)}.`,
     };
   }
   if (s.state === "paused" || s.mode === "paused") {
     if (s.pause_reason === "unmanaged_scene") {
       return {
         kind: "paused",
-        title: s.actual_scene?.name ? `Paused, you picked the scene ${s.actual_scene.name}` : "Paused, you picked another scene",
+        title: s.actual_scene?.name
+          ? `Paused, you picked the scene ${s.actual_scene.name}`
+          : "Paused, you picked another scene",
         detail: "It starts again when you go to one of its own scenes.",
       };
     }
     if (s.pause_reason === "manual_change") {
-      return { kind: "paused", title: "You changed the scene yourself", detail: "It stays until your connection changes." };
+      return {
+        kind: "paused",
+        title: "You changed the scene yourself",
+        detail: "It stays until your connection changes.",
+      };
     }
     return { kind: "paused", title: "Paused", detail: null };
   }
   switch (s.state) {
     case "blind":
-      return { kind: "blind", title: "No stats from the ingest", detail: "The switcher does not switch until the stats are back." };
+      return {
+        kind: "blind",
+        title: "No stats coming in",
+        detail: "The switcher does not switch until the stats are back.",
+      };
     case "startup":
       return { kind: "startup", title: "Starting up", detail: "Checking your connection before going live." };
     case "live":
       return { kind: "live", title: "Live", detail: "Your connection is good." };
     case "degraded":
-      return { kind: "degraded", title: "Bad connection", detail: "OBS shows another scene until your connection is good again." };
+      return {
+        kind: "degraded",
+        title: "Bad connection",
+        detail: "OBS shows another scene until your connection is good again.",
+      };
     case "offline":
-      return { kind: "offline", title: "Connection lost", detail: "OBS shows the connection-lost scene until your stream is back." };
+      return {
+        kind: "offline",
+        title: "Connection lost",
+        detail: "OBS shows the connection-lost scene until your stream is back.",
+      };
     default:
       return { kind: "idle", title: "Waiting for your stream", detail: "Start streaming and this fills in." };
   }
