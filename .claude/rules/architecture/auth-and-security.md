@@ -71,8 +71,8 @@ Every web-streamwizard server action except `login()` / `logout()` starts with `
 
 ## Secrets and data at rest
 
-- **Twitch tokens and node keys are encrypted** with AES-256-GCM (`@repo/supabase/crypto`, `TOKEN_ENCRYPTION_KEY`). Only server processes that must decrypt hold the key; nodes and browsers never do.
-- **API keys and claim tokens are stored as hashes only.** The plaintext is shown once, at claim time.
+- **Twitch tokens, node keys, OBS/VNC passwords and ingest output keys are encrypted** with AES-256-GCM (`@repo/supabase/crypto`). The ciphertext names its key id, so the key rotates without a big-bang re-encrypt (`TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_KEY_ID`, steps in the `@repo/supabase` README). Only server processes that must decrypt hold the keys; nodes, browsers and ws-server never do. A new encrypted column is added to `queries/secrets/encrypted-columns.ts`.
+- **API keys, claim tokens and ingest stream keys are stored as hashes only** (SHA-256). The plaintext is shown once, at claim time or when the key is created or rotated. Store a secret encrypted only when we must send it on later (output keys go to the ingest node and into the OBS pull URL).
 - **Secrets live in Doppler**, per app and environment. Never in the repo, logs, Sentry events or error messages. Routes that return secrets never log their response body.
 - **Credentials travel in headers** (`Authorization: Bearer`), never in a URL, so they stay out of proxy logs, `Referer` and Sentry. Two exceptions: WebSocket upgrades from a browser (no headers possible) send `?token=` and should use a short-lived token there, and CMS preview links carry their token in the path, which `@repo/sentry` redacts.
 - **Compare secrets in constant time:** hash both sides with SHA-256, then `timingSafeEqual`, so neither the value nor its length leaks. Never `===`. rest-api's `secretsMatch` (`lib/secret-compare.ts`) is the reference; rest-api, web-streamwizard and discord-bot each keep a copy today (ws-server holds no shared secrets). Don't write another one: move the helper into a shared package when you need it elsewhere.

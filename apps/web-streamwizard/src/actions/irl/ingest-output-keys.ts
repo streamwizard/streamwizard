@@ -48,7 +48,7 @@ export async function createOutputKey(
   const { data, error } = await insertOutputKey(adminClient, {
     user_id: user.id,
     key_id: parsedKeyId.data,
-    output_key: randomHexKey(),
+    outputKey: randomHexKey(),
     label: parsedLabel.data || "My OBS Output Key",
   });
 
