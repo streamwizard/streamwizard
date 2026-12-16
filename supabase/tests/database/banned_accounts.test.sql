@@ -1,4 +1,4 @@
--- Permanent bans (20261216203800): banned_accounts is service-role only, and
+-- Permanent bans (20261216223800): banned_accounts is service-role only, and
 -- once the banned account is gone its Twitch and Discord ids can't be used to
 -- sign up or link again. While the account exists, its own identities still
 -- write (the GoTrue ban is what refuses sign-in then).
