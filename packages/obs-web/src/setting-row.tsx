@@ -134,6 +134,7 @@ export function StepperRow({
         </Button>
         <input
           type="text"
+          onFocus={(e) => e.target.select()}
           inputMode={whole ? "numeric" : "decimal"}
           pattern={whole ? "[0-9]*" : undefined}
           value={draft ?? String(value)}
