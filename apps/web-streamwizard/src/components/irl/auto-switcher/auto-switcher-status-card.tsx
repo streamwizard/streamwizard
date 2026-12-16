@@ -19,7 +19,7 @@ import {
   TriangleAlert,
   WifiOff,
 } from "lucide-react";
-import { formatRemaining, progressText, reasonLabel, statusText, type StatusKind } from "./status-text";
+import { formatRemaining, progressText, reasonLabel, statusText, type StatusKind } from "@repo/obs-web";
 
 // Every state has its own icon and words, never colour alone.
 const ICONS: Record<StatusKind, ComponentType<{ className?: string }>> = {

@@ -7,3 +7,4 @@ export { openViewerWindow } from "./viewer/open-viewer-window";
 export * from "./auto-switcher-form";
 export * from "./auto-switcher-override-controls";
 export * from "./auto-switcher-place";
+export * from "./auto-switcher-status-text";
