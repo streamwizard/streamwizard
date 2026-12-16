@@ -196,8 +196,11 @@ function NormalContent() {
           We save your answer with the time, where you gave it and the wording
           you saw, so we can show what you agreed to. You can withdraw at any
           time in Settings or with the unsubscribe link in any email; that
-          stops marketing email right away. We don&apos;t track whether you
-          open our emails or click their links. We don&apos;t send marketing
+          stops marketing email right away. An unsubscribe in an email is
+          saved as your answer in Settings too. Service emails and marketing
+          emails have separate unsubscribe lists, so leaving one keeps the
+          other as it is. We don&apos;t track whether you open our emails or
+          click their links. We don&apos;t send marketing
           messages by Discord DM.
         </p>
 
@@ -790,7 +793,10 @@ function GenZContent() {
           the odd deal) only if u said yes, in ur dashboard or in Settings. we
           save ur answer with when, where and the exact wording u saw. changed
           ur mind? flip it off in Settings or hit unsubscribe in any email and
-          it stops right away. we don&apos;t track opens or clicks. and no
+          it stops right away (an unsubscribe shows up in ur Settings too).
+          service and marketing emails each have their own unsubscribe, so
+          leaving one doesn&apos;t touch the other. we don&apos;t track opens
+          or clicks. and no
           marketing in ur Discord DMs, ever.
         </p>
 

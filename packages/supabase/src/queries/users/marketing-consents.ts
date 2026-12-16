@@ -3,7 +3,7 @@ import type { Database } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
 
-export type MarketingConsentSource = "dashboard_prompt" | "settings";
+export type MarketingConsentSource = "dashboard_prompt" | "settings" | "email_unsubscribe";
 
 export interface MarketingConsent {
   email_opt_in: boolean;

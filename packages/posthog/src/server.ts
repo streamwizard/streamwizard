@@ -166,7 +166,7 @@ export function trackServer<E extends AppEvent>(
 // marketing email until it lifts the objection.
 export function syncMarketingConsent(
   userId: string,
-  consent: { optedIn: boolean; answeredAt: string; source: "dashboard_prompt" | "settings" },
+  consent: { optedIn: boolean; answeredAt: string; source: EventMap["marketing_consent_changed"]["source"] },
   options?: Pick<TrackOptions, "request" | "internal"> & { email?: string | null },
 ): void {
   const person: PersonUpdate = { marketingEmail: { optedIn: consent.optedIn, answeredAt: consent.answeredAt } };

@@ -3,7 +3,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(10);
+SELECT plan(11);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('51600000-0000-4000-8000-0000000005a1', 'consent-a@test.local', '{"provider":"email"}', '{}'),
@@ -22,6 +22,11 @@ SELECT throws_ok(
     VALUES ('51600000-0000-4000-8000-0000000005a1', true, 'somewhere', 'email-v1')
     ON CONFLICT (user_id) DO UPDATE SET source = excluded.source$$,
   '23514', NULL, 'an unknown source is refused');
+SELECT lives_ok(
+  $$INSERT INTO public.marketing_consents (user_id, email_opt_in, source, wording_version)
+    VALUES ('51600000-0000-4000-8000-0000000005b1', false, 'email_unsubscribe', 'unsubscribe-link')
+    ON CONFLICT (user_id) DO UPDATE SET source = excluded.source, wording_version = excluded.wording_version$$,
+  'an unsubscribe link in an email is recorded as an answer');
 RESET ROLE;
 
 -- Owner --------------------------------------------------------------------------

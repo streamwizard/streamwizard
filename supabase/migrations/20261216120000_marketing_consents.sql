@@ -13,9 +13,10 @@
 CREATE TABLE IF NOT EXISTS public.marketing_consents (
   user_id uuid PRIMARY KEY REFERENCES public.users (id) ON DELETE CASCADE,
   email_opt_in boolean NOT NULL,
-  -- Where the current answer was given.
+  -- Where the current answer was given. email_unsubscribe: the unsubscribe
+  -- link in an email, reported by PostHog to rest-api.
   source text NOT NULL CONSTRAINT marketing_consents_source_check
-    CHECK (source IN ('dashboard_prompt', 'settings')),
+    CHECK (source IN ('dashboard_prompt', 'settings', 'email_unsubscribe')),
   -- Which wording the account saw (the copy lives in the web app, keyed by
   -- this version), so a later copy change can't rewrite what was agreed to.
   wording_version text NOT NULL,
