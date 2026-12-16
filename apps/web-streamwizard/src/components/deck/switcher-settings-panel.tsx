@@ -1,20 +1,30 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { PlaceSettings, type PresetValue } from "@repo/obs-web";
-import { upsertAutoSwitcherConfig } from "@/actions/irl/auto-switcher";
+import { saveAutoSwitcherPreset } from "@/actions/irl/auto-switcher";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
-import { autoSwitcherFormSchema, defaultsFrom, type AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
+import {
+  autoSwitcherPresetFormSchema,
+  defaultsFrom,
+  type AutoSwitcherConfigRowLike,
+  type AutoSwitcherPresetFormValues,
+} from "@repo/schemas/auto-switcher/form";
 import { useAutoSwitcherStatus } from "@/hooks/obs/use-auto-switcher-status";
 import { SwitcherStatusStrip } from "@/components/shared/obs/switcher-status-strip";
 import { SettingSection } from "@repo/obs-web/setting-row";
 
-// Place-only slice of the dashboard's AutoSwitcherForm. Same schema, same
-// server action, same defaults: every other field round-trips untouched, so
-// scenes, chat notices and auto-stop stay a dashboard job.
+// Place-only slice of the dashboard's AutoSwitcherForm. It saves only preset
+// and custom_settings (saveAutoSwitcherPreset), so an open deck never puts back
+// old scenes, chat notices or the pin; those stay a dashboard job.
+
+function presetDefaults(row: AutoSwitcherConfigRowLike | null): AutoSwitcherPresetFormValues {
+  const { preset, custom_settings } = defaultsFrom(row);
+  return { preset, custom_settings };
+}
 
 /** What the deck's sticky save bar needs to know. Primitives only, so the effect that reports it can't loop. */
 export interface SaveBarState {
@@ -43,20 +53,15 @@ export function SwitcherSettingsPanel({
   onSaveBarChange,
   actionsRef,
 }: SwitcherSettingsPanelProps) {
-  const form = useForm<AutoSwitcherFormValues>({
-    resolver: zodResolver(autoSwitcherFormSchema),
-    defaultValues: defaultsFrom(config),
+  const form = useForm<AutoSwitcherPresetFormValues>({
+    resolver: zodResolver(autoSwitcherPresetFormSchema),
+    defaultValues: presetDefaults(config),
   });
   const { status } = useAutoSwitcherStatus();
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const values = form.watch();
-  const errors = form.formState.errors;
   const { isDirty, isSubmitting } = form.formState;
-  const hasErrors = Object.keys(errors).length > 0;
-  // Errors on fields this panel doesn't render (scenes, warning source) can only
-  // come from settings made on the dashboard, so say where to go fix them.
-  const hasHiddenErrors = Object.keys(errors).some((key) => key !== "preset" && key !== "custom_settings");
+  const hasErrors = Object.keys(form.formState.errors).length > 0;
 
   // Report save-bar state up to the deck shell, which renders the bar above the
   // tab bar. Only primitives in the dep list, so this can't feed back into itself.
@@ -65,22 +70,17 @@ export function SwitcherSettingsPanel({
   }, [isDirty, isSubmitting, hasErrors, onSaveBarChange]);
 
   async function submit() {
-    await form.handleSubmit(onValid, onInvalid)();
+    await form.handleSubmit(onValid, (errors) => {
+      toast.error(errors.custom_settings?.message ?? "Some values are not valid. Pick a place to start again.");
+    })();
   }
 
-  function onInvalid() {
-    // Custom rows aren't focusable inputs, so RHF's shouldFocusError can't land
-    // on them. Scroll the first flagged field into view ourselves.
-    const first = containerRef.current?.querySelector("[data-invalid='true']");
-    first?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-
-  async function onValid(formValues: AutoSwitcherFormValues) {
-    const saving = upsertAutoSwitcherConfig(formValues).then((result) => {
+  async function onValid(formValues: AutoSwitcherPresetFormValues) {
+    const saving = saveAutoSwitcherPreset(formValues).then((result) => {
       if (!result.ok) throw new Error(result.error);
       if (result.data) onSaved(result.data);
       // Reset to the saved values so the form stops reading as dirty.
-      form.reset(defaultsFrom(result.data ?? null));
+      form.reset(presetDefaults(result.data ?? null));
       return result;
     });
     toast.promise(saving, {
@@ -98,7 +98,7 @@ export function SwitcherSettingsPanel({
   useEffect(() => {
     actionsRef.current = {
       save: () => void submit(),
-      discard: () => form.reset(defaultsFrom(config)),
+      discard: () => form.reset(presetDefaults(config)),
     };
   });
 
@@ -108,7 +108,7 @@ export function SwitcherSettingsPanel({
   }
 
   return (
-    <div ref={containerRef} className="space-y-5">
+    <div className="space-y-5">
       <SwitcherStatusStrip status={status} enabled={config?.enabled ?? false} />
 
       <SettingSection title="Where are you streaming?" description="Scenes and everything else stay on the dashboard.">
@@ -118,13 +118,6 @@ export function SwitcherSettingsPanel({
           onChange={setPreset}
         />
       </SettingSection>
-
-      {hasHiddenErrors ? (
-        <p className="px-1 text-xs text-destructive" data-invalid="true">
-          Your switcher setup is missing something (a scene, most likely). Open the auto switcher tab on the dashboard to finish
-          it, then this saves fine.
-        </p>
-      ) : null}
     </div>
   );
 }

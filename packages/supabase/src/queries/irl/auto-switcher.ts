@@ -36,6 +36,20 @@ export const upsertAutoSwitcherConfig = withMetrics(
       .single(),
 );
 
+/**
+ * Writes only the place and the custom values of the user's existing row (the
+ * phone deck edits nothing else). `data` is null when the user has no row.
+ */
+export const updateAutoSwitcherPreset = withMetrics(
+  TABLE,
+  "update",
+  async (
+    client: DBClient,
+    userId: string,
+    values: { preset: string; custom_settings: AutoSwitcherConfigInsert["custom_settings"] },
+  ) => client.from(TABLE).update(values).eq("user_id", userId).select().maybeSingle(),
+);
+
 export const updateSceneOverride = withMetrics(
   TABLE,
   "update",
