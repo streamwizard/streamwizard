@@ -1,63 +1,62 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
+import { toast } from "sonner";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
-import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Progress } from "@repo/ui";
-import { Activity } from "lucide-react";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Progress } from "@repo/ui";
+import {
+  Activity,
+  CircleCheck,
+  CirclePause,
+  CircleStop,
+  Clock,
+  EyeOff,
+  Hand,
+  Hourglass,
+  MonitorOff,
+  Settings,
+  Shield,
+  TriangleAlert,
+  WifiOff,
+} from "lucide-react";
+import { formatRemaining, progressText, reasonLabel, statusText, type StatusKind } from "./status-text";
 
-function stateBadge(state: AutoSwitcherStatus["state"]): { label: string; variant: "default" | "secondary" | "destructive" | "outline" } {
-  switch (state) {
-    case "live":
-      return { label: "Live", variant: "default" };
-    case "startup":
-      return { label: "Checking signal", variant: "secondary" };
-    case "degraded":
-      return { label: "Low quality", variant: "destructive" };
-    case "offline":
-      return { label: "Signal lost", variant: "destructive" };
-    case "override":
-      return { label: "Held by you", variant: "outline" };
-    case "paused":
-      return { label: "Paused", variant: "outline" };
-    case "blind":
-      return { label: "No stats", variant: "secondary" };
-    case "privacy":
-      return { label: "Privacy", variant: "outline" };
-    default:
-      return { label: "Waiting for stream", variant: "secondary" };
-  }
-}
-
-const METRIC_LABELS: Record<"bitrate" | "rtt" | "loss", string> = {
-  bitrate: "Bitrate",
-  rtt: "Ping (RTT)",
-  loss: "Dropped packets",
+// Every state has its own icon and words, never colour alone.
+const ICONS: Record<StatusKind, ComponentType<{ className?: string }>> = {
+  obs_unavailable: MonitorOff,
+  unconfigured: Settings,
+  privacy: Shield,
+  hold: Hand,
+  paused: CirclePause,
+  blind: EyeOff,
+  idle: Clock,
+  startup: Hourglass,
+  live: CircleCheck,
+  degraded: TriangleAlert,
+  offline: WifiOff,
 };
 
-function reasonLabel(reason: string): string {
-  switch (reason) {
-    case "auto_fallback":
-      return "auto — quality dropped";
-    case "auto_recover":
-      return "auto — recovered";
-    case "auto_offline":
-      return "auto — signal lost";
-    case "auto_stop":
-      return "auto — stream stopped";
-    case "override":
-      return "manual hold";
-    default:
-      return reason;
-  }
+export interface GoBackScene {
+  name: string;
+  go: () => Promise<void>;
 }
 
-// Live view of what the engine is doing right now: state, per-metric
-// bad/good streak progress toward the next switch, and the last switch it
-// made with the reason it logged.
-export function AutoSwitcherStatusCard({ status, enabled }: { status: AutoSwitcherStatus | null; enabled: boolean }) {
-  // Clock state for the countdowns (auto-stop / override expiry) — driven by
-  // an interval so render stays pure; countdowns appear within a second.
-  const [now, setNow] = useState<number | null>(null);
+// Live view of what the switcher is doing right now: a line in words, the
+// progress toward the next switch, the last switch and the last error.
+export function AutoSwitcherStatusCard({
+  status,
+  enabled,
+  goBack,
+}: {
+  status: AutoSwitcherStatus | null;
+  enabled: boolean;
+  /** The first live scene, when OBS is connected; null hides "Go back" (shown only after an unmanaged scene). */
+  goBack: GoBackScene | null;
+}) {
+  // Clock for the countdowns (hold, auto stop), driven by an interval so
+  // render stays pure.
+  const [now, setNow] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(id);
@@ -70,83 +69,87 @@ export function AutoSwitcherStatusCard({ status, enabled }: { status: AutoSwitch
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Activity className="h-4 w-4" />
+            <Activity className="h-4 w-4" aria-hidden />
             Auto switcher
           </CardTitle>
-          <CardDescription>Waiting for engine status — start a stream to your ingest and this comes alive.</CardDescription>
+          <CardDescription>No live status yet. Start streaming and this fills in.</CardDescription>
         </CardHeader>
       </Card>
     );
   }
 
-  const badge = stateBadge(status.state);
-  const { thresholds } = status;
-  const limits = {
-    bitrate: { trigger: thresholds.bitrate_trigger_polls, recover: thresholds.bitrate_recover_polls },
-    rtt: { trigger: thresholds.rtt_trigger_polls, recover: thresholds.rtt_recover_polls },
-    loss: { trigger: thresholds.loss_trigger_polls, recover: thresholds.loss_recover_polls },
-  };
-  const recovering = status.state === "degraded" || status.state === "offline";
+  const line = statusText(status, now);
+  const Icon = ICONS[line.kind];
+  const progress = progressText(status.progress);
+
+  async function goBackNow(scene: GoBackScene) {
+    setBusy(true);
+    try {
+      await scene.go();
+    } catch {
+      toast.error("Could not switch the scene. Check that OBS is running and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Activity className="h-4 w-4" />
+        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+          <Activity className="h-4 w-4" aria-hidden />
           Auto switcher
-          <Badge variant={badge.variant}>{badge.label}</Badge>
           {status.selected_session?.label ? (
-            <span className="text-xs font-normal text-muted-foreground">watching {status.selected_session.label}</span>
+            <span className="text-xs font-normal text-muted-foreground">Watching {status.selected_session.label}</span>
           ) : null}
         </CardTitle>
-        {status.last_error ? (
-          <CardDescription className="text-destructive">Problem: {status.last_error}</CardDescription>
-        ) : null}
       </CardHeader>
       <CardContent className="space-y-3">
-        {status.armed && status.state !== "override" ? (
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(Object.keys(METRIC_LABELS) as ("bitrate" | "rtt" | "loss")[]).map((key) => {
-              const streak = status.streaks[key];
-              // While live: progress toward triggering a switch (bad polls).
-              // While recovering: progress toward switching back (good polls).
-              const target = recovering ? limits[key].recover : limits[key].trigger;
-              const value = recovering ? streak.good : streak.bad;
-              const pct = Math.min(100, Math.round((value / Math.max(1, target)) * 100));
-              return (
-                <div key={key} className="space-y-1">
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>{METRIC_LABELS[key]}</span>
-                    <span>
-                      {value}/{target} {recovering ? "stable" : "bad"}
-                    </span>
-                  </div>
-                  <Progress value={pct} className={recovering ? "" : pct > 0 ? "[&>div]:bg-destructive" : ""} />
-                </div>
-              );
-            })}
+        <div className="flex items-start gap-3">
+          <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+          <div className="min-w-0">
+            <p className="text-sm font-medium tabular-nums" aria-live="polite">
+              {line.title}
+            </p>
+            {line.detail ? <p className="text-sm text-muted-foreground tabular-nums">{line.detail}</p> : null}
+          </div>
+        </div>
+
+        {/* Only after an unmanaged scene: after a manual change the engine sees going back as manual too. */}
+        {status.pause_reason === "unmanaged_scene" && line.kind === "paused" && goBack ? (
+          <Button size="sm" disabled={busy} onClick={() => goBackNow(goBack)}>
+            Go back to {goBack.name}
+          </Button>
+        ) : null}
+
+        {progress ? (
+          <div className="space-y-1">
+            <p className="text-xs text-muted-foreground tabular-nums">{progress.text}</p>
+            <Progress value={progress.percent} aria-label={progress.text} />
           </div>
         ) : null}
 
-        {status.state === "override" && status.override ? (
-          <p className="text-sm text-muted-foreground">
-            Holding <span className="font-medium text-foreground">{status.override.scene_name ?? "scene"}</span>
-            {status.override.expires_at && now !== null
-              ? ` — auto switching resumes in ${formatRemaining(new Date(status.override.expires_at).getTime() - now)}`
-              : " until you release it"}
+        {status.auto_stop_deadline ? (
+          <p className="flex items-center gap-2 text-sm tabular-nums">
+            <CircleStop className="h-4 w-4 shrink-0" aria-hidden />
+            The stream stops in {formatRemaining(status.auto_stop_deadline - now)} unless the connection comes back.
           </p>
         ) : null}
 
-        {status.auto_stop_deadline && now !== null ? (
-          <p className="text-sm text-destructive">Stream output stops in {formatRemaining(status.auto_stop_deadline - now)} unless the signal comes back.</p>
+        {status.last_error ? (
+          <p className="flex items-start gap-2 text-sm text-destructive">
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            Problem: {status.last_error}
+          </p>
         ) : null}
 
         {status.last_switch ? (
-          <p className="text-xs text-muted-foreground">
-            Last switch: {status.last_switch.from_scene ? `${status.last_switch.from_scene} → ` : ""}
-            <span className="font-medium text-foreground">{status.last_switch.to_scene}</span>{" "}
-            ({reasonLabel(status.last_switch.reason)}: {status.last_switch.detail}) —{" "}
-            {new Date(status.last_switch.at).toLocaleTimeString()}
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Last switch at {new Date(status.last_switch.at).toLocaleTimeString()}:{" "}
+            {status.last_switch.from_scene ? `${status.last_switch.from_scene} to ` : ""}
+            <span className="font-medium text-foreground">{status.last_switch.to_scene}</span> (
+            {reasonLabel(status.last_switch.reason)}
+            {status.last_switch.detail ? `: ${status.last_switch.detail}` : ""}).
           </p>
         ) : (
           <p className="text-xs text-muted-foreground">No switches yet this session.</p>
@@ -154,11 +157,4 @@ export function AutoSwitcherStatusCard({ status, enabled }: { status: AutoSwitch
       </CardContent>
     </Card>
   );
-}
-
-function formatRemaining(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }

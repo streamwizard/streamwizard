@@ -6,3 +6,4 @@ export { CloudOBSViewerPlaceholder } from "./viewer/viewer-placeholder";
 export { openViewerWindow } from "./viewer/open-viewer-window";
 export * from "./auto-switcher-form";
 export * from "./auto-switcher-override-controls";
+export * from "./auto-switcher-place";

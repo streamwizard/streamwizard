@@ -1,11 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Button, Switch, cn } from "@repo/ui";
 import { Check, Minus, Plus } from "lucide-react";
+import { parseStepperDraft, settleStepperDraft } from "./stepper-draft";
 
-// Touch primitives for the deck's sensitivity tab. Everything here is sized for
-// a thumb: rows are >=56px and steppers replace number keyboards.
+// Touch primitives for the deck and the switcher settings. Everything here is
+// sized for a thumb: rows are >=56px and steppers replace number keyboards.
 
 export function SettingSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
@@ -24,12 +25,15 @@ export function SettingRow({
   label,
   description,
   error,
+  errorId,
   children,
   className,
 }: {
   label: ReactNode;
   description?: ReactNode;
   error?: string | null;
+  /** id of the error text, for the control's aria-describedby. */
+  errorId?: string;
   children?: ReactNode;
   className?: string;
 }) {
@@ -42,7 +46,11 @@ export function SettingRow({
         </div>
         {children ? <div className="shrink-0">{children}</div> : null}
       </div>
-      {error ? <p className="mt-1.5 text-xs text-destructive">{error}</p> : null}
+      {error ? (
+        <p id={errorId} className="mt-1.5 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -67,7 +75,11 @@ export function SwitchRow({
   );
 }
 
-/** Numeric setting with +/- buttons. The readout stays typable for big jumps. */
+/**
+ * Numeric setting with +/- buttons. The readout stays typable for big jumps:
+ * the text is a local draft, only a valid in-range number reaches onChange,
+ * and a blur clamps and reports only a real change.
+ */
 export function StepperRow({
   label,
   description,
@@ -77,6 +89,9 @@ export function StepperRow({
   max,
   step = 1,
   disabled,
+  showUnit,
+  offAt,
+  error,
   onChange,
 }: {
   label: string;
@@ -87,11 +102,24 @@ export function StepperRow({
   max: number;
   step?: number;
   disabled?: boolean;
+  /** Show the unit after the value. */
+  showUnit?: boolean;
+  /** The value that turns the setting off; shown as "Off". */
+  offAt?: number;
+  error?: string | null;
   onChange: (next: number) => void;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const errorId = useId();
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  const stepTo = (next: number) => {
+    setDraft(null);
+    onChange(clamp(next));
+  };
+  const suffix = offAt !== undefined && value === offAt ? "Off" : showUnit ? unit : undefined;
+  const whole = Number.isInteger(step);
   return (
-    <SettingRow label={label} description={description}>
+    <SettingRow label={label} description={description} error={error} errorId={errorId}>
       <div className="flex items-center gap-1">
         <Button
           type="button"
@@ -99,23 +127,33 @@ export function StepperRow({
           size="icon"
           className="h-11 w-11 rounded-xl"
           disabled={disabled || value <= min}
-          onClick={() => onChange(clamp(value - step))}
+          onClick={() => stepTo(value - step)}
           aria-label={`Decrease ${label}`}
         >
           <Minus className="h-4 w-4" />
         </Button>
         <input
           type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          value={value}
+          onFocus={(e) => e.target.select()}
+          inputMode={whole ? "numeric" : "decimal"}
+          pattern={whole ? "[0-9]*" : undefined}
+          value={draft ?? String(value)}
           disabled={disabled}
           onChange={(event) => {
-            const parsed = Number(event.target.value.replace(/[^0-9]/g, ""));
-            if (Number.isFinite(parsed)) onChange(parsed);
+            const text = event.target.value;
+            setDraft(text);
+            const next = parseStepperDraft(text, min, max, step);
+            if (next !== null && next !== value) onChange(next);
           }}
-          onBlur={() => onChange(clamp(value))}
+          onBlur={() => {
+            if (draft === null) return;
+            const next = settleStepperDraft(draft, value, min, max, step);
+            setDraft(null);
+            if (next !== value) onChange(next);
+          }}
           aria-label={unit ? `${label} in ${unit}` : label}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           className="h-11 w-16 rounded-xl border bg-background text-center text-sm tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
         />
         <Button
@@ -124,40 +162,74 @@ export function StepperRow({
           size="icon"
           className="h-11 w-11 rounded-xl"
           disabled={disabled || value >= max}
-          onClick={() => onChange(clamp(value + step))}
+          onClick={() => stepTo(value + step)}
           aria-label={`Increase ${label}`}
         >
           <Plus className="h-4 w-4" />
         </Button>
+        {suffix ? <span className="w-14 text-xs text-muted-foreground">{suffix}</span> : null}
       </div>
     </SettingRow>
   );
 }
 
-/** Full-width choice cards, one per row. Replaces the desktop's side-by-side radio columns. */
+/**
+ * Choice cards with radio semantics: one tab stop, arrow keys, Home and End
+ * move and select. `value` null selects none. Clicking the selected card calls
+ * onChange too.
+ */
 export function ChoiceCards<T extends string>({
   value,
   options,
   disabled,
+  label,
+  className,
   onChange,
 }: {
-  value: T;
+  value: T | null;
   options: { value: T; title: string; blurb: string }[];
   disabled?: boolean;
+  label?: string;
+  className?: string;
   onChange: (next: T) => void;
 }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const tabStop = Math.max(0, options.findIndex((o) => o.value === value));
+  const onKeyDown = (index: number, key: string) => {
+    const last = options.length - 1;
+    const moves: Record<string, number> = {
+      ArrowDown: (index + 1) % options.length,
+      ArrowRight: (index + 1) % options.length,
+      ArrowUp: (index + last) % options.length,
+      ArrowLeft: (index + last) % options.length,
+      Home: 0,
+      End: last,
+    };
+    const next = moves[key];
+    if (next === undefined) return false;
+    refs.current[next]?.focus();
+    onChange(options[next]!.value);
+    return true;
+  };
   return (
-    <div className="space-y-2 p-3">
-      {options.map((option) => {
+    <div role="radiogroup" aria-label={label} className={cn("space-y-2 p-3", className)}>
+      {options.map((option, index) => {
         const isSelected = option.value === value;
         return (
           <button
             key={option.value}
+            ref={(el) => {
+              refs.current[index] = el;
+            }}
             type="button"
             role="radio"
             aria-checked={isSelected}
+            tabIndex={index === tabStop ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(option.value)}
+            onKeyDown={(event) => {
+              if (onKeyDown(index, event.key)) event.preventDefault();
+            }}
             className={cn(
               "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors active:bg-accent disabled:opacity-50",
               isSelected && "border-primary bg-primary/5",

@@ -3,12 +3,18 @@
 import {
   selectAutoSwitcherConfig,
   selectStreamKeyIdByLabel,
+  updateAutoSwitcherPreset,
   updateSceneOverride,
   upsertAutoSwitcherConfig as upsertConfigRow,
   type AutoSwitcherConfigRow,
 } from "@repo/supabase/queries/irl/auto-switcher";
-import { autoSwitcherFormSchema, type AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
-import { convertLegacyConfig } from "@repo/schemas/auto-switcher/settings";
+import {
+  autoSwitcherFormSchema,
+  autoSwitcherFormToRow,
+  autoSwitcherPresetFormSchema,
+  type AutoSwitcherFormValues,
+  type AutoSwitcherPresetFormValues,
+} from "@repo/schemas/auto-switcher/form";
 import { reportError } from "@repo/sentry";
 import { track } from "@/lib/tracking/track";
 import { broadcastToUser } from "@repo/ws-client";
@@ -46,8 +52,6 @@ export async function upsertAutoSwitcherConfig(
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
   }
 
-  // This form still edits the old columns; the new switcher's columns
-  // (SWIRL-486) follow through the same conversion as the backfill.
   const label = parsed.data.pinned_stream_key_label;
   const pin = label ? await selectStreamKeyIdByLabel(supabase, user.id, label) : { data: null, error: null };
   if (pin.error) {
@@ -56,8 +60,7 @@ export async function upsertAutoSwitcherConfig(
   }
 
   const { data, error } = await upsertConfigRow(supabase, user.id, {
-    ...parsed.data,
-    ...convertLegacyConfig(parsed.data),
+    ...autoSwitcherFormToRow(parsed.data),
     pinned_stream_key_id: pin.data,
   });
   if (error) {
@@ -69,6 +72,42 @@ export async function upsertAutoSwitcherConfig(
   await track("auto_switcher_config_saved", {}, user);
   // The saved row goes back to the caller so client state (the deck's switcher
   // tab) can refresh without a page load.
+  return { ok: true, data };
+}
+
+/**
+ * The phone deck's save: only preset and custom_settings, so an open deck
+ * cannot put back old scenes, chat templates or the pin. Needs an existing row.
+ */
+export async function saveAutoSwitcherPreset(
+  values: AutoSwitcherPresetFormValues,
+): Promise<{ ok: boolean; data?: AutoSwitcherConfigRow; error?: string }> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { ok: false, error: "Not signed in" };
+  const { supabase, user } = ctx;
+
+  const parsed = autoSwitcherPresetFormSchema.safeParse(values);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
+  }
+
+  const { data, error } = await updateAutoSwitcherPreset(supabase, user.id, {
+    preset: parsed.data.preset,
+    custom_settings: parsed.data.custom_settings,
+  });
+  if (error) {
+    reportError(error, "auto-switcher: preset update");
+    return { ok: false, error: "Could not save settings" };
+  }
+  if (!data) {
+    return {
+      ok: false,
+      error: "Your switcher setup is missing something (a scene, most likely). Open the auto switcher tab on the dashboard to finish it, then this saves fine.",
+    };
+  }
+
+  await pushConfigToEngine(data);
+  await track("auto_switcher_config_saved", {}, user);
   return { ok: true, data };
 }
 
