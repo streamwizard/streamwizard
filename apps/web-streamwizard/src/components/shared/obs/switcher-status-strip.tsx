@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
-import { STATUS_ICONS, statusText } from "@repo/obs-web";
+import { STATUS_ICONS, switcherView, type SavedScenes } from "@repo/obs-web";
 import { Badge } from "@repo/ui";
-import { Activity, PowerOff } from "lucide-react";
+import { PowerOff } from "lucide-react";
 
 // One-line "what is the switcher doing right now", so a settings change on the
 // phone can be judged against live behaviour. Same words and icons as the
@@ -33,7 +33,22 @@ function Strip({
   );
 }
 
-export function SwitcherStatusStrip({ status, enabled }: { status: AutoSwitcherStatus | null; enabled: boolean }) {
+export function SwitcherStatusStrip({
+  status,
+  enabled,
+  socketConnected = true,
+  saved = {},
+  scenes = [],
+  currentScene = null,
+}: {
+  status: AutoSwitcherStatus | null;
+  enabled: boolean;
+  /** Without a frame these say what is known from OBS itself, as on the dashboard. */
+  socketConnected?: boolean;
+  saved?: SavedScenes;
+  scenes?: readonly { sceneUuid: string; sceneName: string }[];
+  currentScene?: string | null;
+}) {
   // Re-render once a second so "switched 12s ago" and hold countdowns stay
   // honest between the engine's 5s frames.
   const [now, setNow] = useState(() => Date.now());
@@ -51,28 +66,23 @@ export function SwitcherStatusStrip({ status, enabled }: { status: AutoSwitcherS
     );
   }
 
-  if (!status) {
-    return (
-      <Strip icon={Activity}>
-        <p className="text-sm text-muted-foreground">No live status right now. Your settings still save.</p>
-      </Strip>
-    );
-  }
-
-  const line = statusText(status, now);
+  const { line } = switcherView({ status, socketConnected, now, saved, scenes, currentScene });
+  const last = status?.last_switch;
   return (
     <Strip icon={STATUS_ICONS[line.kind]}>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium" aria-live="polite">
           {line.title}
         </p>
-        {status.last_switch ? (
+        {last ? (
           <p className="truncate text-xs tabular-nums text-muted-foreground">
-            Switched to {status.last_switch.to_scene} {agoLabel(status.last_switch.at, now)}
+            Switched to {last.to_scene} {agoLabel(last.at, now)}
           </p>
+        ) : !status && line.detail ? (
+          <p className="text-xs text-muted-foreground">{line.detail}</p>
         ) : null}
       </div>
-      {!status.armed ? (
+      {status && !status.armed ? (
         <Badge variant="outline" className="shrink-0">
           Standby
         </Badge>

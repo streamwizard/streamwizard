@@ -5,7 +5,10 @@ import { toast } from "sonner";
 import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switcher";
 import { Button, Card, CardContent } from "@repo/ui";
 import { CirclePause, Hand, Loader2, Repeat } from "lucide-react";
-import { statusText } from "@repo/obs-web";
+import { switcherView, type Scene } from "@repo/obs-web";
+import { defaultsFrom } from "@repo/schemas/auto-switcher/form";
+import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
+import { useSwitcherStatus } from "@/hooks/obs/switcher-status-context";
 import { clearSceneOverride } from "@/actions/irl/auto-switcher";
 
 // A deck tap just wrote the override, so the engine's last status frame may
@@ -15,9 +18,10 @@ const FRAMES_UNTIL_STATUS_TRUSTED = 2;
 
 interface AutoSwitcherHoldCardProps {
   enabled: boolean;
-  /** The live status and whether its socket is open, shared from the deck shell. */
-  status: AutoSwitcherStatus | null;
-  statusConnected: boolean;
+  /** The saved config, OBS's scenes and the scene on air: for the pause line without a frame. */
+  config: AutoSwitcherConfigRow | null;
+  scenes: Scene[];
+  currentScene: string | null;
   canInteract: boolean;
   /** Last override state known locally: seeded from the config row, updated on deck taps/release. */
   heldScene: string | null;
@@ -33,13 +37,15 @@ interface AutoSwitcherHoldCardProps {
  */
 export function AutoSwitcherHoldCard({
   enabled,
-  status,
-  statusConnected: connected,
+  config,
+  scenes,
+  currentScene,
   canInteract,
   heldScene,
   heldAt,
   onReleased,
 }: AutoSwitcherHoldCardProps) {
+  const { status, connected } = useSwitcherStatus();
   const [busy, setBusy] = useState(false);
   // Count status frames seen since the last deck action (adjust-state-during-
   // render pattern; frames are distinguished by object identity).
@@ -61,9 +67,18 @@ export function AutoSwitcherHoldCard({
   const statusTrusted = status != null && (heldAt === 0 || sync.frames >= FRAMES_UNTIL_STATUS_TRUSTED);
   const override = statusTrusted ? status.override : heldScene ? { scene_name: heldScene } : null;
   const held = override != null;
-  // Paused because the user picked a scene the switcher does not manage: say so.
+  // Paused because the user picked a scene the switcher does not manage: say
+  // so, from a trusted frame or from OBS itself (the same rule as the dashboard).
   // The pause line does not use the clock, so no time is passed.
-  const paused = !held && statusTrusted && status.pause_reason === "unmanaged_scene" ? statusText(status, 0) : null;
+  const view = switcherView({
+    status: statusTrusted ? status : null,
+    socketConnected: connected,
+    now: 0,
+    saved: defaultsFrom(config),
+    scenes,
+    currentScene,
+  });
+  const paused = !held && view.goBack ? view.line : null;
 
   async function release() {
     setBusy(true);
