@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Button, Switch, cn } from "@repo/ui";
 import { Check, Minus, Plus } from "lucide-react";
+import { parseStepperDraft, settleStepperDraft } from "./stepper-draft";
 
 // Touch primitives for the deck and the switcher settings. Everything here is
 // sized for a thumb: rows are >=56px and steppers replace number keyboards.
@@ -24,12 +25,15 @@ export function SettingRow({
   label,
   description,
   error,
+  errorId,
   children,
   className,
 }: {
   label: ReactNode;
   description?: ReactNode;
   error?: string | null;
+  /** id of the error text, for the control's aria-describedby. */
+  errorId?: string;
   children?: ReactNode;
   className?: string;
 }) {
@@ -42,7 +46,11 @@ export function SettingRow({
         </div>
         {children ? <div className="shrink-0">{children}</div> : null}
       </div>
-      {error ? <p className="mt-1.5 text-xs text-destructive">{error}</p> : null}
+      {error ? (
+        <p id={errorId} className="mt-1.5 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -67,7 +75,11 @@ export function SwitchRow({
   );
 }
 
-/** Numeric setting with +/- buttons. The readout stays typable for big jumps. */
+/**
+ * Numeric setting with +/- buttons. The readout stays typable for big jumps:
+ * the text is a local draft, only a valid in-range number reaches onChange,
+ * and a blur clamps and reports only a real change.
+ */
 export function StepperRow({
   label,
   description,
@@ -97,10 +109,17 @@ export function StepperRow({
   error?: string | null;
   onChange: (next: number) => void;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const errorId = useId();
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  const stepTo = (next: number) => {
+    setDraft(null);
+    onChange(clamp(next));
+  };
   const suffix = offAt !== undefined && value === offAt ? "Off" : showUnit ? unit : undefined;
+  const whole = Number.isInteger(step);
   return (
-    <SettingRow label={label} description={description} error={error}>
+    <SettingRow label={label} description={description} error={error} errorId={errorId}>
       <div className="flex items-center gap-1">
         <Button
           type="button"
@@ -108,23 +127,32 @@ export function StepperRow({
           size="icon"
           className="h-11 w-11 rounded-xl"
           disabled={disabled || value <= min}
-          onClick={() => onChange(clamp(value - step))}
+          onClick={() => stepTo(value - step)}
           aria-label={`Decrease ${label}`}
         >
           <Minus className="h-4 w-4" />
         </Button>
         <input
           type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          value={value}
+          inputMode={whole ? "numeric" : "decimal"}
+          pattern={whole ? "[0-9]*" : undefined}
+          value={draft ?? String(value)}
           disabled={disabled}
           onChange={(event) => {
-            const parsed = Number(event.target.value.replace(/[^0-9]/g, ""));
-            if (Number.isFinite(parsed)) onChange(parsed);
+            const text = event.target.value;
+            setDraft(text);
+            const next = parseStepperDraft(text, min, max, step);
+            if (next !== null && next !== value) onChange(next);
           }}
-          onBlur={() => onChange(clamp(value))}
+          onBlur={() => {
+            if (draft === null) return;
+            const next = settleStepperDraft(draft, value, min, max, step);
+            setDraft(null);
+            if (next !== value) onChange(next);
+          }}
           aria-label={unit ? `${label} in ${unit}` : label}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           className="h-11 w-16 rounded-xl border bg-background text-center text-sm tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
         />
         <Button
@@ -133,7 +161,7 @@ export function StepperRow({
           size="icon"
           className="h-11 w-11 rounded-xl"
           disabled={disabled || value >= max}
-          onClick={() => onChange(clamp(value + step))}
+          onClick={() => stepTo(value + step)}
           aria-label={`Increase ${label}`}
         >
           <Plus className="h-4 w-4" />
@@ -145,8 +173,8 @@ export function StepperRow({
 }
 
 /**
- * Choice cards with radio semantics: one tab stop, arrow keys move and
- * select. `value` null selects none. Clicking the selected card calls
+ * Choice cards with radio semantics: one tab stop, arrow keys, Home and End
+ * move and select. `value` null selects none. Clicking the selected card calls
  * onChange too.
  */
 export function ChoiceCards<T extends string>({
@@ -167,9 +195,17 @@ export function ChoiceCards<T extends string>({
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const tabStop = Math.max(0, options.findIndex((o) => o.value === value));
   const onKeyDown = (index: number, key: string) => {
-    const step = key === "ArrowDown" || key === "ArrowRight" ? 1 : key === "ArrowUp" || key === "ArrowLeft" ? -1 : 0;
-    if (!step) return false;
-    const next = (index + step + options.length) % options.length;
+    const last = options.length - 1;
+    const moves: Record<string, number> = {
+      ArrowDown: (index + 1) % options.length,
+      ArrowRight: (index + 1) % options.length,
+      ArrowUp: (index + last) % options.length,
+      ArrowLeft: (index + last) % options.length,
+      Home: 0,
+      End: last,
+    };
+    const next = moves[key];
+    if (next === undefined) return false;
     refs.current[next]?.focus();
     onChange(options[next]!.value);
     return true;
