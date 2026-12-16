@@ -69,6 +69,19 @@ export interface SavedScenes {
   scene_degraded_name?: string | null;
   scene_offline_uuid?: string | null;
   scene_offline_name?: string | null;
+  override_scene_uuid?: string | null;
+  override_scene_name?: string | null;
+  override_expires_at?: string | null;
+}
+
+function rowHolds(row: Pick<SavedScenes, "override_scene_uuid" | "override_expires_at">, now: number): boolean {
+  return !!row.override_scene_uuid && (!row.override_expires_at || Date.parse(row.override_expires_at) > now);
+}
+
+function savedHold(saved: SavedScenes, now: number, nameOf: (uuid: string, stored: string | null | undefined) => string | null) {
+  return saved.override_scene_uuid && rowHolds(saved, now)
+    ? { scene: nameOf(saved.override_scene_uuid, saved.override_scene_name), expiresAt: saved.override_expires_at ?? null }
+    : null;
 }
 
 export function switcherView(input: {
@@ -101,7 +114,9 @@ export function switcherView(input: {
     onAir,
   );
   const picked = strip.find((t) => t.key === "picked")?.name ?? null;
-  const line = status ? statusText(status, input.now, onAir?.name) : statusWithoutFrame(input.socketConnected, picked);
+  const line = status
+    ? statusText(status, input.now, onAir?.name)
+    : statusWithoutFrame(input.socketConnected, picked, savedHold(saved, input.now, nameOf), input.now);
   // Only after an unmanaged scene: after a manual change between its own scenes
   // the switcher would see going back as manual too.
   const goBack = line.kind === "paused" && (status ? status.pause_reason === "unmanaged_scene" : true);
@@ -126,9 +141,7 @@ export function heldNow(input: {
   actedAt: number;
 }): boolean | null {
   const { row, now } = input;
-  const fromRow = row
-    ? !!row.override_scene_uuid && (!row.override_expires_at || Date.parse(row.override_expires_at) > now)
-    : null;
+  const fromRow = row ? rowHolds(row, now) : null;
   if (input.status && (fromRow === null || now - input.actedAt >= ROW_WINS_MS)) return input.status.override != null;
   return fromRow;
 }

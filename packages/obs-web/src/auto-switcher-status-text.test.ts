@@ -82,11 +82,16 @@ test("progress toward the next switch", () => {
 });
 
 test("without a frame: socket down, a picked scene, or waiting", () => {
-  expect(statusWithoutFrame(false, "Break").title).toBe("No live status right now");
-  expect(statusWithoutFrame(true, "Break")).toEqual({
+  expect(statusWithoutFrame(false, "Break", null, 0).title).toBe("No live status right now");
+  expect(statusWithoutFrame(true, "Break", null, 0)).toEqual({
     kind: "paused",
     title: "Paused, you picked the scene Break",
     detail: "It starts again when you go to one of its own scenes.",
   });
-  expect(statusWithoutFrame(true, null).title).toBe("Waiting for your stream");
+  expect(statusWithoutFrame(true, null, null, 0).title).toBe("Waiting for your stream");
+  expect(statusWithoutFrame(true, "Break", { scene: "Lost", expiresAt: null }, 0)).toEqual({
+    kind: "hold",
+    title: "Holding Lost",
+    detail: "The switcher waits until you release it.",
+  });
 });

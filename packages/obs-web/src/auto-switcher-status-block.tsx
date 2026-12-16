@@ -70,7 +70,7 @@ export function StatusBlock({
     status,
     socketConnected: live?.socketConnected ?? false,
     now,
-    saved,
+    saved: { ...savedRow, ...saved },
     scenes,
     currentScene: live?.currentScene ?? null,
   });

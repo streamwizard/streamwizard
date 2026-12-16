@@ -92,6 +92,14 @@ describe("switcherView", () => {
     expect(view({ currentScene: "IRL" }).goBack).toBe(false);
   });
 
+  test("without a frame a saved hold shows, under OBS's name and without Go back, until it expires", () => {
+    const hold = { ...saved, override_scene_uuid: "irl", override_expires_at: new Date(60_000).toISOString() };
+    const on = view({ saved: hold, currentScene: "Break" });
+    expect(on.line.kind).toBe("hold");
+    expect(on.goBack).toBe(false);
+    expect(view({ saved: hold, currentScene: "Break", now: 61_000 }).line.kind).toBe("paused");
+  });
+
   test("with a frame, Go back only after an unmanaged scene", () => {
     const paused = (reason: string) =>
       view({

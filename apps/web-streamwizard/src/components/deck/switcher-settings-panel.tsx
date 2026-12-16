@@ -120,7 +120,7 @@ export function SwitcherSettingsPanel({
         status={status}
         socketConnected={connected}
         enabled={config?.enabled ?? false}
-        saved={defaultsFrom(config)}
+        saved={{ ...config, ...defaultsFrom(config) }}
         scenes={scenes}
         currentScene={currentScene}
       />

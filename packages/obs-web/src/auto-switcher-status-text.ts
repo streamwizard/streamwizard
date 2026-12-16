@@ -75,6 +75,16 @@ function unmanagedPause(sceneName: string | null | undefined): StatusText {
  * The line for a status frame. `sceneName` is OBS's current name for the
  * scene on air, when known (a rename in OBS shows at once).
  */
+function holdLine(scene: string | null, expiresAt: string | null, now: number): StatusText {
+  return {
+    kind: "hold",
+    title: `Holding ${scene ?? "a scene"}`,
+    detail: expiresAt
+      ? `The switcher takes over again in ${formatRemaining(Date.parse(expiresAt) - now)}.`
+      : "The switcher waits until you release it.",
+  };
+}
+
 export function statusText(s: AutoSwitcherStatus, now: number, sceneName?: string | null): StatusText {
   if (s.mode === "obs_unavailable") {
     return { kind: "obs_unavailable", title: "OBS is not running", detail: "The switcher waits until OBS is back." };
@@ -90,15 +100,7 @@ export function statusText(s: AutoSwitcherStatus, now: number, sceneName?: strin
     return { kind: "privacy", title: "Privacy scene on", detail: "The switcher keeps the privacy scene on." };
   }
   if (s.state === "override" || s.mode === "hold") {
-    const expires = s.override?.expires_at ? Date.parse(s.override.expires_at) : null;
-    return {
-      kind: "hold",
-      title: `Holding ${s.override?.scene_name ?? "a scene"}`,
-      detail:
-        expires === null
-          ? "The switcher waits until you release it."
-          : `The switcher takes over again in ${formatRemaining(expires - now)}.`,
-    };
+    return holdLine(s.override?.scene_name ?? null, s.override?.expires_at ?? null, now);
   }
   if (s.state === "paused" || s.mode === "paused") {
     if (s.pause_reason === "unmanaged_scene") return unmanagedPause(sceneName ?? s.actual_scene?.name);
@@ -142,11 +144,17 @@ export function statusText(s: AutoSwitcherStatus, now: number, sceneName?: strin
 /**
  * The line without a status frame (the switcher sends them only while a
  * stream runs). What OBS itself shows still tells something: a scene outside
- * the switcher's own pauses it, like a frame would say.
+ * the switcher's own pauses it, like a frame would say. The saved row knows a hold.
  */
-export function statusWithoutFrame(socketConnected: boolean, pickedScene: string | null): StatusText {
+export function statusWithoutFrame(
+  socketConnected: boolean,
+  pickedScene: string | null,
+  hold: { scene: string | null; expiresAt: string | null } | null,
+  now: number,
+): StatusText {
   if (!socketConnected)
     return { kind: "no_status", title: "No live status right now", detail: "Trying to connect again." };
+  if (hold) return holdLine(hold.scene, hold.expiresAt, now);
   if (pickedScene) return unmanagedPause(pickedScene);
   return { kind: "idle", title: "Waiting for your stream", detail: "Start streaming and this fills in." };
 }
