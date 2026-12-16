@@ -1,0 +1,22 @@
+# Settings for the link checker (.github/workflows/link-check.yml).
+
+no_progress = true
+max_concurrency = 8
+max_retries = 2
+timeout = 20
+# 429 is a site asking us to slow down, not a dead page.
+accept = ["200..=299", "429"]
+
+# URLs that are never checked. Regular expressions.
+exclude = [
+  # Build output (scripts, the image proxy) and Cloudflare's own paths: not
+  # links anyone wrote.
+  '/_next/',
+  '/cdn-cgi/',
+  # Pages that need a signed-in user or only take POSTs.
+  '^https://streamwizard\.org/(dashboard|login|api|ingest)(/|$|\?)',
+  # Placeholders in docs and examples.
+  '^https?://([a-z0-9-]+\.)?(example\.(com|org|net)|localhost)(:\d+)?(/|$)',
+  # Add a site here only when its links are fine but it refuses bots, with a
+  # comment saying which page broke the check.
+]
