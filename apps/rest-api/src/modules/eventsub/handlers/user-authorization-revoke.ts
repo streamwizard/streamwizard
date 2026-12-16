@@ -5,6 +5,7 @@ import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets"
 import { getTwitchIntegrationByBroadcasterId, deleteUserData } from "@repo/supabase/queries/users/user";
 import type { UserAuthorizationRevokeEvent } from "@repo/schemas/eventsub/user";
 import { r2 } from "@/lib/r2";
+import { destroyUserCloudObsInstances } from "@/modules/accounts/cloud-obs-teardown";
 import { revokeAllUserSockets } from "@/lib/ws-server";
 
 // The user disconnected StreamWizard on Twitch. Same clean-up as the
@@ -47,7 +48,19 @@ async function purgeR2Files(twitchUserId: string): Promise<void> {
   }
 }
 
+/** Cloud OBS instances go on their nodes while their rows still exist: the
+ *  node needs the row to reach the instance's storage. Best-effort. */
+async function destroyCloudObs(twitchUserId: string): Promise<void> {
+  try {
+    const { data: integration } = await getTwitchIntegrationByBroadcasterId(supabase, twitchUserId);
+    if (integration) await destroyUserCloudObsInstances(integration.user_id);
+  } catch (error) {
+    reportError(error, "eventsub.revoke-cloud-obs", { twitchUserId });
+  }
+}
+
 export const handleUserAuthorizationRevoke = async (event: UserAuthorizationRevokeEvent) => {
+  await destroyCloudObs(event.user_id);
   await purgeR2Files(event.user_id);
 
   const { data: userId, error } = await deleteUserData(supabase, event.user_id, "twitch_revoked");

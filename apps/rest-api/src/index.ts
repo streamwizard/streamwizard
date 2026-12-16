@@ -13,6 +13,7 @@ import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
+import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 
@@ -38,6 +39,7 @@ const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
   await socialStatsSync?.stop();
+  obsStorageSweeper.stop();
   await flushTracking();
   await flushSentry();
   process.exit(0);
@@ -69,6 +71,9 @@ if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
 }
+// Cloud OBS storage folders whose instance row is gone (an account deletion
+// while the node was down). Daily.
+obsStorageSweeper.start();
 // StreamWizard's own social channel stats, every 6 h. Null (off) unless a
 // platform's credentials are set (YOUTUBE_* for now).
 if (socialStatsSync) {

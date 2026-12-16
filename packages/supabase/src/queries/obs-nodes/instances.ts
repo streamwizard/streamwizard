@@ -108,6 +108,53 @@ export async function getInstanceNode(
   return { nodeId: data.node_id, apiUrl: node?.api_url ?? null };
 }
 
+/** Every instance a user owns, with the node it runs on: what account
+ *  deletion needs to destroy each one on its node. Reads the user's rows
+ *  directly, so call it with a service-role client. */
+export async function listUserInstanceNodes(
+  client: DBClient,
+  userId: string,
+): Promise<{ id: string; nodeId: string; apiUrl: string | null }[]> {
+  const { data, error } = await client.from("obs_instances").select("id, node_id, obs_nodes(api_url)").eq("user_id", userId);
+  if (error) throw error;
+  return (data ?? []).map((row) => {
+    const node = Array.isArray(row.obs_nodes) ? row.obs_nodes[0] : row.obs_nodes;
+    return { id: row.id, nodeId: row.node_id, apiUrl: node?.api_url ?? null };
+  });
+}
+
+const INSTANCE_KEYS_PAGE_SIZE = 500;
+
+/** Every instance as "<userId>/<instanceId>", the shape of its storage
+ *  folders. Pages by id, so it sees every row past PostgREST's max_rows. */
+export async function selectAllObsInstanceKeys(client: DBClient): Promise<Set<string>> {
+  const keys = new Set<string>();
+  let afterId: string | null = null;
+  // Stop on an empty page rather than a short one (a lower max_rows than the
+  // page size would end the loop early).
+  for (;;) {
+    let query = client.from("obs_instances").select("id, user_id").order("id").limit(INSTANCE_KEYS_PAGE_SIZE);
+    if (afterId) query = query.gt("id", afterId);
+    const { data, error } = await query;
+    if (error) throw error;
+    if (!data || data.length === 0) return keys;
+    for (const row of data) keys.add(`${row.user_id}/${row.id}`);
+    afterId = data[data.length - 1]!.id;
+  }
+}
+
+/** Whether an instance row with this id and owner exists. The storage sweep
+ *  asks right before it deletes a folder. */
+export async function obsInstanceExists(client: DBClient, instanceId: string, userId: string): Promise<boolean> {
+  const { count, error } = await client
+    .from("obs_instances")
+    .select("id", { count: "exact", head: true })
+    .eq("id", instanceId)
+    .eq("user_id", userId);
+  if (error) throw error;
+  return (count ?? 0) > 0;
+}
+
 // ── Instance CRUD (used by node-authenticated API endpoints) ─────────────────
 
 export async function listObsInstancesByNode(client: DBClient, nodeId: string): Promise<NodeObsInstance[]> {

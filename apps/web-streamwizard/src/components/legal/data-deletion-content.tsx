@@ -2,7 +2,7 @@ import { LegalNotice } from "@/components/legal/legal-notice";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "15 December 2026";
+const LAST_UPDATED = "16 December 2026";
 const LINK_CLASS =
   "text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors";
 const LIST_CLASS =
@@ -90,15 +90,23 @@ export function DataDeletionContent() {
             widget settings, chat commands, stream history and VODs.
           </li>
           <li>Files you uploaded to your media library.</li>
-          <li>IRL GPS readings.</li>
+          <li>
+            Cloud OBS: your OBS instances, with their scene collections,
+            settings, media files and the stream key saved in OBS, both on the
+            server and in storage.
+          </li>
+          <li>IRL GPS readings, ingest keys and ingest session history.</li>
           <li>
             Our Twitch EventSub subscriptions for your channel.
           </li>
           <li>
             If your Discord account is linked: the Verified Member role in our
-            Discord server, the images and feedback comment from your support
-            tickets, and the text of your edited or deleted messages in our
-            moderation log. Your messages in support tickets are anonymised.
+            Discord server, your activity counts there (messages, reactions
+            and voice time), your voice sessions, your member number and your
+            voice channel settings, the images and feedback comment from your
+            support tickets, and the text of your edited or deleted messages
+            in our moderation log. Your messages in support tickets are
+            anonymised.
           </li>
         </ul>
       </section>
@@ -120,6 +128,11 @@ export function DataDeletionContent() {
             for up to 7 years.
           </li>
           <li>Error reports (Sentry): deleted after 90 days.</li>
+          <li>
+            Cloud OBS: if a Cloud OBS server can&apos;t be reached when you
+            delete your account, what it still holds of yours is removed
+            within a day.
+          </li>
           <li>Server logs: deleted after 30 days.</li>
           <li>
             Clips of your channel that another streamer saved in their own

@@ -139,6 +139,13 @@ export const envSchema = z.object({
   YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
   YOUTUBE_REFRESH_TOKEN: z.string().min(1).optional(),
 
+  // Private node-token key (@repo/node-token), the same value the web apps
+  // hold. Account deletion signs instances:delete tokens with it to destroy
+  // the user's Cloud OBS instances on their nodes. Secret; it never goes to a
+  // node (GET /api/obs-nodes/me sends only NODE_TOKEN_PUBLIC_JWKS). Optional:
+  // without it the nightly storage sweep removes what deletion leaves behind.
+  NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
+
   // Public half of the node-token key pair (@repo/node-token) as a JWKS,
   // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify
   // the 60-second tokens web-admin and web-streamwizard sign for them. Not a
