@@ -123,7 +123,7 @@ export function AutoSwitcherForm({ initialConfig, scenes, sceneItems, obsConnect
                 render={({ field }) => (
                   <FormItem>
                     <FormControl>
-                      <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Auto switcher on" />
                     </FormControl>
                   </FormItem>
                 )}
