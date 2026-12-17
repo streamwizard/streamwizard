@@ -63,8 +63,12 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     },
     remove: (id) => commit(removeStep(get().definition, id), { selectedId: null }),
     setConfig: (id, config) => {
-      // Typing in a field shouldn't fill the undo stack one letter at a time.
-      set({ definition: updateStepConfig(get().definition, id, config), dirty: true });
+      const { definition } = get();
+      const next = updateStepConfig(definition, id, config);
+      // A path added or removed changes the steps, and Ctrl+Z brings them back;
+      // typing in a field shouldn't fill the undo stack one letter at a time.
+      if (next.nodes.length !== definition.nodes.length) commit(next);
+      else set({ definition: next, dirty: true });
     },
     undo: () => {
       const { past } = get();

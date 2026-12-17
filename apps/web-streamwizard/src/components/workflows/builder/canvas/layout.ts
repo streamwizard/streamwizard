@@ -1,6 +1,7 @@
 import dagre from "@dagrejs/dagre";
 import type { Edge, Node } from "@xyflow/react";
 import { type InsertPoint, insertPoints } from "@repo/workflows/definition/edit";
+import { branchesOf } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 
 /**
@@ -25,13 +26,15 @@ export type InsertFlowEdge = Edge<InsertEdgeData, "insert">;
 export type PlainFlowEdge = Edge<{ label: string | null }, "plain">;
 export type FlowEdge = InsertFlowEdge | PlainFlowEdge;
 
-function branchLabel(kind: InsertPoint["kind"]): string | null {
-  if (kind === "yes") return "Yes";
-  if (kind === "no") return "No";
-  return null;
-}
-
 export function layoutWorkflow(def: WorkflowDefinition): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  // Each way out's label ("Yes", a path's name, "Otherwise") and its place left to right.
+  const branchInfo = new Map<string, { label: string | null; order: number }>();
+  for (const node of def.nodes) {
+    branchesOf(node).forEach((branch, order) => branchInfo.set(`${node.id}:${branch.kind}`, { label: branch.label, order }));
+  }
+  const branchLabel = (from: string, kind: InsertPoint["kind"]) => branchInfo.get(`${from}:${kind}`)?.label ?? null;
+  const branchOrder = (from: string, kind: InsertPoint["kind"]) => branchInfo.get(`${from}:${kind}`)?.order ?? 0;
+
   const nodes: FlowNode[] = def.nodes.map((node) => ({
     id: node.id,
     type: "step",
@@ -45,22 +48,27 @@ export function layoutWorkflow(def: WorkflowDefinition): { nodes: FlowNode[]; ed
     source: edge.from,
     target: edge.to,
     type: "insert",
-    data: { at: { from: edge.from, kind: edge.kind }, label: branchLabel(edge.kind) },
+    data: { at: { from: edge.from, kind: edge.kind }, label: branchLabel(edge.from, edge.kind) },
   }));
 
   for (const at of insertPoints(def)) {
     if (def.edges.some((edge) => edge.from === at.from && edge.kind === at.kind)) continue;
     const id = `add:${at.from}:${at.kind}`;
     nodes.push({ id, type: "add", position: { x: 0, y: 0 }, data: { at }, ...ADD_SIZE, ...CLICKABLE });
-    edges.push({ id: `${id}:edge`, source: at.from, target: id, type: "plain", data: { label: branchLabel(at.kind) } });
+    edges.push({ id: `${id}:edge`, source: at.from, target: id, type: "plain", data: { label: branchLabel(at.from, at.kind) } });
   }
+  const orderOf = (edge: FlowEdge) => {
+    const at = edge.type === "insert" ? edge.data?.at : nodes.find((n): n is Extract<FlowNode, { type: "add" }> => n.id === edge.target && n.type === "add")?.data.at;
+    return at ? branchOrder(at.from, at.kind) : 0;
+  };
 
   const graph = new dagre.graphlib.Graph();
   graph.setGraph({ rankdir: "TB", nodesep: 48, ranksep: 56 });
   graph.setDefaultEdgeLabel(() => ({}));
   for (const node of nodes) graph.setNode(node.id, { width: node.width, height: node.height });
-  // "yes" before "no" keeps Yes on the left.
-  for (const edge of [...edges].sort((a, b) => a.id.localeCompare(b.id))) graph.setEdge(edge.source, edge.target);
+  // Branches in their own order (Yes before No, paths before Otherwise) keep them left to right.
+  const sorted = [...edges].sort((a, b) => a.source.localeCompare(b.source) || orderOf(a) - orderOf(b));
+  for (const edge of sorted) graph.setEdge(edge.source, edge.target);
   dagre.layout(graph);
 
   for (const node of nodes) {
