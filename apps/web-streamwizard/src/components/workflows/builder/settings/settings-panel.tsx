@@ -7,6 +7,7 @@ import { ChevronDown, Trash2, X } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../../step-icon";
 import { useBuilderStatus } from "../builder-status";
+import { removeStepWithUndo } from "../remove-step";
 import { FieldInput } from "./field-input";
 
 function withValue(config: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> {
@@ -22,7 +23,6 @@ export function SettingsPanel() {
   const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === s.selectedId));
   const select = useWorkflowBuilderStore((s) => s.select);
   const setConfig = useWorkflowBuilderStore((s) => s.setConfig);
-  const remove = useWorkflowBuilderStore((s) => s.remove);
   const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
   const { issuesByNode } = useBuilderStatus();
 
@@ -102,7 +102,7 @@ export function SettingsPanel() {
             Change what starts it
           </Button>
         ) : (
-          <Button type="button" variant="ghost" className="w-full text-red-600" onClick={() => remove(node.id)}>
+          <Button type="button" variant="ghost" className="w-full text-red-600" onClick={() => removeStepWithUndo(node.id)}>
             <Trash2 className="h-4 w-4" /> Remove this step
           </Button>
         )}

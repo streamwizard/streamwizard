@@ -21,6 +21,7 @@ import { BuilderHeader } from "./builder-header";
 import { type BuilderStatus, BuilderStatusContext } from "./builder-status";
 import { WorkflowCanvas } from "./canvas/workflow-canvas";
 import { SettingsPanel } from "./settings/settings-panel";
+import { removeStepWithUndo } from "./remove-step";
 import { StepPicker } from "./step-picker";
 
 type WorkflowBuilderProps = {
@@ -100,9 +101,15 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey && !isTyping(e.target)) {
+      if (isTyping(e.target)) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
         e.preventDefault();
         undo();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        const { selectedId: id } = useWorkflowBuilderStore.getState();
+        if (!id) return;
+        e.preventDefault();
+        removeStepWithUndo(id);
       }
     };
     const onLeave = (e: BeforeUnloadEvent) => {
