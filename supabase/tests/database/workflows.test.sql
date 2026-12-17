@@ -1,11 +1,11 @@
--- Workflows (20261217120000, 20261217190000): owners edit their own workflows and read their
+-- Workflows (20261217120000, 20261217190000, 20261217193000): owners edit their own workflows and read their
 -- own run history; only the engine (service role) writes runs, steps and
 -- waits; admins read for support; revisions are immutable; limits come from
 -- the plan; retention follows each owner's plan.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(46);
+SELECT plan(50);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('51700000-0000-4000-8000-0000000000a1', 'wf-a@test.local', '{"provider":"email"}', '{}'),
@@ -171,6 +171,26 @@ RESET ROLE;
 SELECT is_empty(
   $$SELECT 1 FROM public.workflow_run_steps WHERE run_id = '51700000-0000-4000-8000-00000000a0a1'$$,
   'a purged run takes its step log with it');
+
+-- Saving a version is one transaction (20261217193000) ----------------------------------------
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal1"}';
+CREATE TEMP TABLE saved ON COMMIT DROP AS
+  SELECT * FROM public.save_workflow_version(NULL, 'Saved', false, '{"schemaVersion":1}', 1, 'twitch', 'stream.raid', 'twitch.raid', '{}');
+SELECT results_eq(
+  $$SELECT s.version, w.current_version, t.event_type FROM saved s JOIN public.workflows w ON w.id = s.workflow_id JOIN public.workflow_triggers t ON t.workflow_id = s.workflow_id$$,
+  $$VALUES (1, 1, 'stream.raid')$$, 'a first save creates the workflow, version 1 and its trigger row together');
+SELECT results_eq(
+  $$SELECT version FROM public.save_workflow_version((SELECT workflow_id FROM saved), 'Saved', true, '{"schemaVersion":1}', 1, 'twitch', 'stream.follow', 'twitch.follow', '{}')$$,
+  $$VALUES (2)$$, 'the next save is version 2');
+SELECT results_eq(
+  $$SELECT w.current_version, w.enabled, t.event_type FROM public.workflows w JOIN public.workflow_triggers t ON t.workflow_id = w.id WHERE w.id = (SELECT workflow_id FROM saved)$$,
+  $$VALUES (2, true, 'stream.follow')$$, 'the version pointer and the trigger row move together');
+SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}';
+SELECT throws_ok(
+  $$SELECT * FROM public.save_workflow_version((SELECT workflow_id FROM saved), 'Mine now', true, '{"schemaVersion":1}', 1, 'twitch', 'stream.raid', 'twitch.raid', '{}')$$,
+  'P0002', 'workflow not found', 'nobody saves a version of someone else''s workflow');
+RESET ROLE;
 
 -- The plan's workflow count is enforced by the database (20261217190000) ----------------------
 SELECT lives_ok(

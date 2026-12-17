@@ -88,7 +88,6 @@ export async function persistWorkflow(
   const enabled = input.enabled && blockedReason(check) === null;
   const { workflowId } = await saveWorkflowVersion(ctx.supabase, {
     workflowId: input.workflowId,
-    userId: ctx.user.id,
     name: input.name,
     enabled,
     definition: result.definition as unknown as Json,
