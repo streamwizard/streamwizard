@@ -19,7 +19,8 @@ export function useSlotLook(at: InsertPoint, base: string, idle: string): string
     (s) => sameSlot(s.dropAt, at) || (s.dropAt === null && s.picker?.mode === "step" && sameSlot(s.picker.at, at)),
   );
   return cn(
-    "nodrag nopan bg-background hover:border-primary hover:text-primary flex items-center justify-center rounded-full border transition-all",
+    // The icon inside takes no pointer events, so a drag over the middle of a + reaches the canvas's drop handling.
+    "nodrag nopan bg-background hover:border-primary hover:text-primary flex items-center justify-center rounded-full border transition-all [&_svg]:pointer-events-none",
     base,
     dragging ? "h-12 w-12 border-2 border-dashed border-primary/60" : idle,
     active && "border-primary bg-primary text-primary-foreground hover:text-primary-foreground border-solid",

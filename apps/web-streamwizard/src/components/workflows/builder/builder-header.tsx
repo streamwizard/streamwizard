@@ -2,7 +2,7 @@
 
 import { Button, Input, Label, Switch } from "@repo/ui";
 import type { TryItValues } from "@repo/workflows/try-it";
-import { ArrowLeft, Blocks, History, Undo2 } from "lucide-react";
+import { ArrowLeft, History, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { TryItButton } from "./try-it-button";
@@ -26,8 +26,6 @@ export function BuilderHeader({ stepCount, maxSteps, enabled, busy, onSave, onTo
   const dirty = useWorkflowBuilderStore((s) => s.dirty);
   const canUndo = useWorkflowBuilderStore((s) => s.past.length > 0);
   const undo = useWorkflowBuilderStore((s) => s.undo);
-  const sheetOpen = useWorkflowBuilderStore((s) => s.sheetOpen);
-  const setSheetOpen = useWorkflowBuilderStore((s) => s.setSheetOpen);
 
   return (
     <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
@@ -50,9 +48,6 @@ export function BuilderHeader({ stepCount, maxSteps, enabled, busy, onSave, onTo
       <div className="ml-auto flex items-center gap-2">
         <Button type="button" variant="ghost" size="icon" disabled={!canUndo} onClick={undo} aria-label="Undo (Ctrl+Z)">
           <Undo2 className="h-4 w-4" />
-        </Button>
-        <Button type="button" variant={sheetOpen ? "secondary" : "ghost"} size="sm" onClick={() => setSheetOpen(!sheetOpen)}>
-          <Blocks className="h-4 w-4" /> Steps
         </Button>
         <Button type="button" variant={showHistory ? "secondary" : "ghost"} size="sm" onClick={onToggleHistory}>
           <History className="h-4 w-4" /> History

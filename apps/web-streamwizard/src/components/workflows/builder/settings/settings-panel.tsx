@@ -3,7 +3,7 @@
 import { getStep } from "@repo/workflows/catalog/registry";
 import type { FieldDef, StepDef } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Label } from "@repo/ui";
-import { ChevronDown, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, Trash2 } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../../step-icon";
 import { useBuilderStatus } from "../builder-status";
@@ -66,6 +66,9 @@ export function SettingsPanel() {
 
   return (
     <aside className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
+      <Button type="button" variant="ghost" size="sm" className="text-muted-foreground m-2 mb-0 self-start" onClick={() => select(null)}>
+        <ArrowLeft className="h-4 w-4" /> All steps
+      </Button>
       <div className="flex items-start gap-3 border-b p-4">
         <div className="bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
           <StepIcon name={step?.icon ?? ""} className="h-4 w-4" />
@@ -80,9 +83,6 @@ export function SettingsPanel() {
             </p>
           )}
         </div>
-        <Button type="button" variant="ghost" size="icon" onClick={() => select(null)} aria-label="Close">
-          <X className="h-4 w-4" />
-        </Button>
       </div>
 
       <div className="flex-1 space-y-5 overflow-y-auto p-4">

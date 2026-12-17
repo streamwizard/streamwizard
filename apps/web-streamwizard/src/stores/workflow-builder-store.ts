@@ -5,34 +5,44 @@ import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { endOfMainPath } from "@/lib/workflows/step-sheet";
 
-/** What the step sheet adds to: a "+" on the canvas, or the trigger. Null: the end of the main line. */
+/** What the step list adds to: a "+" on the canvas, or the trigger. Null: the end of the main line. */
 type PickerTarget = { mode: "step"; at: InsertPoint } | { mode: "trigger" };
 
 const UNDO_LIMIT = 50;
 
+type Saved = { name: string; definition: WorkflowDefinition };
+
+/** Whether the editor differs from what was last loaded or saved: undoing back to it is clean again. */
+export function differsFromSaved(saved: Saved, name: string, definition: WorkflowDefinition): boolean {
+  return saved.name !== name || JSON.stringify(saved.definition) !== JSON.stringify(definition);
+}
+
 type WorkflowBuilderState = {
   name: string;
   definition: WorkflowDefinition;
-  /** Unsaved edits since the last load or save. */
+  /** What was last loaded or saved. */
+  saved: Saved;
+  /** Unsaved edits: the editor differs from `saved`. */
   dirty: boolean;
   selectedId: string | null;
   picker: PickerTarget | null;
-  /** The step sheet is open (it stays open while steps are added). */
-  sheetOpen: boolean;
-  /** A step type being dragged from the sheet: the "+" slots grow to take it. */
+  /** The right panel shows the run history instead of the step list (when no step is selected). */
+  showHistory: boolean;
+  /** A step type being dragged from the step list: the "+" slots grow to take it. */
   dragging: string | null;
   /** The "+" a drag would land on right now (the nearest within reach). */
   dropAt: InsertPoint | null;
   past: WorkflowDefinition[];
   load(name: string, definition: WorkflowDefinition): void;
   setName(name: string): void;
+  /** Shows a step's settings; null goes back to the step list. */
   select(id: string | null): void;
-  /** Opens the sheet aimed at a "+" or the trigger; null closes it. */
+  /** Aims the step list at a "+" or the trigger (and shows it); null stops aiming. */
   openPicker(target: PickerTarget | null): void;
-  setSheetOpen(open: boolean): void;
+  setShowHistory(show: boolean): void;
   setDragging(type: string | null): void;
   setDropAt(at: InsertPoint | null): void;
-  /** Adds a step where the sheet is aimed, or at the end of the main line. */
+  /** Adds a step where the list is aimed, or at the end of the main line. */
   pick(type: string): void;
   /** Adds a step at a "+" (a drop on the canvas). */
   insertAt(at: InsertPoint, type: string): void;
@@ -48,26 +58,34 @@ type WorkflowBuilderState = {
  * so the canvas only ever shows a tree the validator understands.
  */
 export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) => {
+  /** Sets the definition (and anything else), keeping `dirty` true to what was saved. */
+  function apply(definition: WorkflowDefinition, extra: Partial<WorkflowBuilderState> = {}) {
+    const { saved, name } = get();
+    set({ definition, dirty: differsFromSaved(saved, extra.name ?? name, definition), ...extra });
+  }
+
   function commit(next: WorkflowDefinition, extra: Partial<WorkflowBuilderState> = {}) {
     const { definition, past } = get();
-    set({ definition: next, past: [...past.slice(-(UNDO_LIMIT - 1)), definition], dirty: true, ...extra });
+    apply(next, { past: [...past.slice(-(UNDO_LIMIT - 1)), definition], ...extra });
   }
 
   return {
     name: "",
     definition: { schemaVersion: 1, nodes: [], edges: [] },
+    saved: { name: "", definition: { schemaVersion: 1, nodes: [], edges: [] } },
     dirty: false,
     selectedId: null,
     picker: null,
-    sheetOpen: false,
+    showHistory: false,
     dragging: null,
     dropAt: null,
     past: [],
-    load: (name, definition) => set({ name, definition, dirty: false, selectedId: null, picker: null, sheetOpen: false, past: [] }),
-    setName: (name) => set({ name, dirty: true }),
+    load: (name, definition) =>
+      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, past: [] }),
+    setName: (name) => apply(get().definition, { name }),
     select: (selectedId) => set({ selectedId }),
-    openPicker: (picker) => set({ picker, sheetOpen: picker !== null }),
-    setSheetOpen: (sheetOpen) => set(sheetOpen ? { sheetOpen } : { sheetOpen, picker: null }),
+    openPicker: (picker) => set(picker ? { picker, selectedId: null, showHistory: false } : { picker }),
+    setShowHistory: (showHistory) => set(showHistory ? { showHistory, selectedId: null } : { showHistory }),
     setDragging: (dragging) => set(dragging ? { dragging } : { dragging, dropAt: null }),
     setDropAt: (dropAt) => {
       const current = get().dropAt;
@@ -88,7 +106,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     insertAt: (at, type) => {
       const { definition: next, nodeId } = insertStep(get().definition, at, type);
       const node = next.nodes.find((n) => n.id === nodeId);
-      // The sheet stays aimed right after a plain step, so a few clicks build a line.
+      // The list stays aimed right after a plain step, so a few clicks build a line.
       const after = node && !isBranching(node) && type !== "flow.end" ? { mode: "step" as const, at: { from: nodeId, kind: "next" as const } } : null;
       commit(next, { picker: after, selectedId: type === "flow.end" ? null : nodeId });
     },
@@ -99,19 +117,21 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       // A path added or removed changes the steps, and Ctrl+Z brings them back;
       // typing in a field shouldn't fill the undo stack one letter at a time.
       if (next.nodes.length !== definition.nodes.length) commit(next);
-      else set({ definition: next, dirty: true });
+      else apply(next);
     },
     undo: () => {
-      const { past } = get();
+      const { past, selectedId, picker } = get();
       const previous = past.at(-1);
       if (!previous) return;
       // The open panel stays open when its step is still there (undoing a removed path).
-      const { selectedId, picker } = get();
       const keep = selectedId !== null && previous.nodes.some((n) => n.id === selectedId);
-      // The sheet stops aiming at a "+" whose step the undo took away.
+      // The list stops aiming at a "+" whose step the undo took away.
       const aimed = picker?.mode === "step" && !previous.nodes.some((n) => n.id === picker.at.from) ? null : picker;
-      set({ definition: previous, past: past.slice(0, -1), dirty: true, selectedId: keep ? selectedId : null, picker: aimed });
+      apply(previous, { past: past.slice(0, -1), selectedId: keep ? selectedId : null, picker: aimed });
     },
-    markSaved: () => set({ dirty: false }),
+    markSaved: () => {
+      const { name, definition } = get();
+      set({ saved: { name, definition }, dirty: false });
+    },
   };
 });

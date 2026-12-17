@@ -2,7 +2,7 @@
 
 import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import type { StepDef } from "@repo/workflows/catalog/types";
-import { cn, Input, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@repo/ui";
+import { cn, Input } from "@repo/ui";
 import { GripVertical, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { endOfMainPath, filterSteps, groupSteps, slotLabel } from "@/lib/workflows/step-sheet";
@@ -43,14 +43,12 @@ function StepRow({ step, canClick, draggable, onPick }: { step: StepDef; canClic
 }
 
 /**
- * Every step the catalog has, grouped and searchable, beside the canvas. It
- * stays open while the canvas is used: click a "+" to aim it, click a step to
- * add it there (or at the end of the main line), or drag a step onto any "+".
- * For the trigger it lists what can start a workflow instead.
+ * The right panel while no step is selected: every step the catalog has,
+ * grouped and searchable. Click a "+" to aim it, click a step to add it there
+ * (or at the end of the main line), or drag a step onto any "+". For the
+ * trigger it lists what can start a workflow instead.
  */
-export function StepSheet() {
-  const open = useWorkflowBuilderStore((s) => s.sheetOpen);
-  const setOpen = useWorkflowBuilderStore((s) => s.setSheetOpen);
+export function StepsPanel() {
   const picker = useWorkflowBuilderStore((s) => s.picker);
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const pick = useWorkflowBuilderStore((s) => s.pick);
@@ -76,22 +74,16 @@ export function StepSheet() {
         : "Click a + on the canvas to pick where a step goes, or drag one onto a +.";
 
   return (
-    <Sheet open={open} onOpenChange={setOpen} modal={false}>
-      <SheetContent
-        side="left"
-        className="w-[22rem] gap-0 p-0 sm:max-w-[22rem]"
-        // The canvas stays usable: clicks there (a "+", a card) don't close the sheet.
-        onInteractOutside={(e) => e.preventDefault()}
-      >
-        <SheetHeader className="border-b p-4">
-          <SheetTitle>{forTrigger ? "What starts this workflow?" : "Steps"}</SheetTitle>
-          <SheetDescription>{where}</SheetDescription>
-          <div className="relative pt-2">
-            <Search className="text-muted-foreground absolute top-1/2 left-2.5 mt-1 h-4 w-4 -translate-y-1/2" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={forTrigger ? "Search events" : "Search steps"} className="pl-8" />
-          </div>
-        </SheetHeader>
-        <div className="flex-1 space-y-5 overflow-y-auto p-4">
+    <aside className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
+      <div className="space-y-1 border-b p-4">
+        <p className="font-medium">{forTrigger ? "What starts this workflow?" : "Steps"}</p>
+        <p className="text-muted-foreground text-sm">{where}</p>
+        <div className="relative pt-2">
+          <Search className="text-muted-foreground absolute top-1/2 left-2.5 mt-1 h-4 w-4 -translate-y-1/2" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={forTrigger ? "Search events" : "Search steps"} className="pl-8" />
+        </div>
+      </div>
+      <div className="flex-1 space-y-5 overflow-y-auto p-4">
           {groups.length === 0 && <p className="text-muted-foreground text-sm">Nothing matches that.</p>}
           {groups.map(([label, group]) => (
             <section key={label} className="space-y-2">
@@ -101,8 +93,7 @@ export function StepSheet() {
               ))}
             </section>
           ))}
-        </div>
-      </SheetContent>
-    </Sheet>
+      </div>
+    </aside>
   );
 }
