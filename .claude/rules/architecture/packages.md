@@ -39,6 +39,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/logger` | Stream-event logger only (`streamEventsLogger`), not a general logger. |
 | `@repo/service-token`, `@repo/node-token` | Per-service Ed25519 tokens and `Authorization: Bearer` parsing (`/bearer`); OBS/ingest node tokens. |
 | `@repo/ttl-cache` | The in-process TTL cache (`TtlCache`) and `MissLimiter`. Every cache, cooldown and fixed-window counter (see [caching.md](caching.md)). |
+| `@repo/workflows` | Workflow step catalog, definition schema and validator, neutral events, conditions, variables, queue contracts ([workflows.md](workflows.md)). |
 | `@repo/user-state` | Per-user widget state service. |
 | `@repo/ws-client` | Server-to-server ws-server clients: HTTP calls into its internal endpoints (broadcast, socket revoke, ingest sessions), signed with `@repo/service-token`, and `ServiceSocket` (`/service-socket`) for reconnecting service sockets. Not a browser WebSocket client. |
 | `@repo/typescript-config` | Shared tsconfig bases. |
