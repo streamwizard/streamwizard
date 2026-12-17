@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { listWorkflows } from "@repo/supabase/queries/workflows/manage";
-import { getWorkflowLimitsForUser } from "@repo/supabase/queries/workflows/plan-limits";
 import { tryAuthContext } from "@/lib/auth";
+import { loadWorkflowLimits } from "@/lib/workflows/limits";
 import { NewWorkflowGallery } from "@/components/workflows/list/new-workflow-gallery";
 import { WorkflowList } from "@/components/workflows/list/workflow-list";
 
@@ -14,7 +14,7 @@ export default async function WorkflowsPage() {
 
   const [workflows, limits] = await Promise.all([
     listWorkflows(ctx.supabase, ctx.user.id),
-    getWorkflowLimitsForUser(ctx.supabase, ctx.user.id),
+    loadWorkflowLimits(ctx.user.id),
   ]);
   const atLimit = workflows.length >= limits.max_workflows;
 
