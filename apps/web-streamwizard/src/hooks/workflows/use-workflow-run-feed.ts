@@ -10,9 +10,9 @@ import { useSession } from "@/providers/session-provider";
 const CHANNELS = [WORKFLOW_MESSAGE_TYPES.run];
 
 /**
- * Live step results for one workflow, from the engine through ws-server:
- * the builder lights up each card as Try it runs, and the history refreshes
- * when a run ends.
+ * Live step results for one workflow, from the engine through ws-server, for
+ * every run: the builder lights up each card as Try it runs, and the open
+ * history refreshes as any run starts, moves on and ends.
  */
 export function useWorkflowRunFeed(workflowId: string, onMessage: (message: WorkflowRunMessage) => void): void {
   const user = useSession();

@@ -16,6 +16,7 @@ import { tryWorkflow } from "@/actions/workflows/run";
 import { saveWorkflow } from "@/actions/workflows/save";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
+import { coalesce } from "@/lib/workflows/coalesce";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
 import { BuilderHeader } from "./builder-header";
@@ -85,18 +86,25 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   }, [validation.issues, missingScopeNodes, outcomes]);
   const generalIssues = validation.issues.filter((issue) => !issue.nodeId);
 
+  // The history is server-rendered: every run message (a real run on stream or
+  // a Try it) refreshes it, coalesced so a burst of steps is one or two fetches.
+  const refreshHistory = useMemo(() => coalesce(() => router.refresh(), 800), [router]);
+  useEffect(() => () => refreshHistory.cancel(), [refreshHistory]);
+
   useWorkflowRunFeed(
     workflowId,
     useCallback(
       (message: WorkflowRunMessage) => {
+        refreshHistory.call();
+        // The cards and the failure toast are for the streamer's own Try it.
+        if (!message.test) return;
         if (message.kind === "step") {
           setOutcomes((prev) => new Map(prev).set(message.nodeId, { outcome: message.outcome, message: message.message }));
-          return;
+        } else if (message.status === "failed") {
+          toast.error(message.error ?? "The run failed. Check the red step.");
         }
-        if (message.status === "failed") toast.error(message.error ?? "The run failed. Check the red step.");
-        router.refresh();
       },
-      [router],
+      [refreshHistory],
     ),
   );
 
