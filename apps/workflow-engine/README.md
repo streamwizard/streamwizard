@@ -87,6 +87,9 @@ events into the stack's Redis. The script's header lists the ports and options.
 (in the stack: `infra/dev-stack/up.sh run --rm send-test-event --user ... --broadcaster ...`)
 saves a "raid → no-op" workflow for the user (or uses `--workflow <id>`),
 queues a fake raid and prints the finished run with its step log.
+Add `--chat !swtest` to save "!swtest → the bot replies" instead and wait up to
+5 minutes for someone to type it in the real chat, or `--redemption` to wait
+for a real channel point redemption. Those two test the bot → engine path.
 
 ## Env
 

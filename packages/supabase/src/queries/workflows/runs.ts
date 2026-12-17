@@ -121,3 +121,17 @@ export async function getWorkflowRunWithSteps(client: DBClient, runId: string) {
   if (error) throw new Error(`Couldn't load workflow run: ${error.message}`);
   return data;
 }
+
+/** The newest run of a workflow started at or after `since` (ISO time), or null. */
+export async function getLatestWorkflowRunSince(client: DBClient, workflowId: string, since: string) {
+  const { data, error } = await client
+    .from("workflow_runs")
+    .select("id, status")
+    .eq("workflow_id", workflowId)
+    .gte("started_at", since)
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load workflow runs: ${error.message}`);
+  return data;
+}
