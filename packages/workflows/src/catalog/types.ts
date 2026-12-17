@@ -41,6 +41,8 @@ export type FieldDef = {
   /** Hidden behind "More options". */
   advanced?: boolean;
   options?: readonly { value: string; label: string }[];
+  /** A reward picker that lists only rewards StreamWizard made (the ones workflows may change), with a button to make one. */
+  streamwizardRewards?: boolean;
   /** Holds a secret (a webhook URL's token): never shown back in full, and the panel's box hides it. */
   secret?: boolean;
   /** Text the engine prefixes with "[test] " in a Try it run (chat it posts); the Try it preview shows the same. */

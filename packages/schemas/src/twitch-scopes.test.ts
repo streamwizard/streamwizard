@@ -106,7 +106,7 @@ describe("lostTwitchFeatures", () => {
 describe("feature products", () => {
   it("leaves the alert and workflow sets free and keeps cloud OBS behind its product", () => {
     expect(TWITCH_SCOPE_FEATURE_PRODUCTS.cloud_obs).toBe("cloud_obs");
-    for (const feature of ["alert_bans", "alert_vips", "alert_mods", "workflow_polls", "workflow_predictions", "workflow_timeouts", "workflow_raids", "workflow_chat_settings", "workflow_chat_cleanup", "workflow_vips", "workflow_ads"] as const) {
+    for (const feature of ["alert_bans", "alert_vips", "alert_mods", "workflow_polls", "workflow_predictions", "workflow_timeouts", "workflow_raids", "workflow_chat_settings", "workflow_chat_cleanup", "workflow_vips", "workflow_ads", "workflow_rewards"] as const) {
       expect(TWITCH_SCOPE_FEATURE_PRODUCTS[feature]).toBeNull();
     }
   });

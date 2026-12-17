@@ -6,7 +6,7 @@ import { createContext, useContext } from "react";
 export type BuilderOptions = {
   players: { id: string; label: string; sceneName: string }[];
   /** Null when Twitch wouldn't list them (missing permission or a Twitch error). */
-  rewards: { id: string; title: string }[] | null;
+  rewards: { id: string; title: string; ours: boolean }[] | null;
 };
 
 const EMPTY: BuilderOptions = { players: [], rewards: null };

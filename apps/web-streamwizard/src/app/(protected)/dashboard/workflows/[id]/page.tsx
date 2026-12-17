@@ -18,12 +18,18 @@ export const metadata: Metadata = { title: "Edit workflow" };
 const REWARDS_SCOPE = "channel:read:redemptions";
 const EMPTY_DEFINITION = { schemaVersion: 1 as const, nodes: [], edges: [] };
 
-/** The channel's rewards for the reward picker. Null when the token can't read them or Twitch says no. */
+/**
+ * The channel's rewards for the reward picker, each marked when StreamWizard
+ * made it (the only ones workflows may change). Null when the token can't
+ * read them or Twitch says no.
+ */
 async function loadRewards(broadcasterId: string, scopes: string[] | null) {
   if (scopes !== null && !scopes.includes(REWARDS_SCOPE)) return null;
   try {
-    const rewards = await new TwitchApi(broadcasterId).channels.getCustomRewards();
-    return rewards.map((reward) => ({ id: reward.id, title: reward.title }));
+    const channels = new TwitchApi(broadcasterId).channels;
+    const [rewards, ours] = await Promise.all([channels.getCustomRewards(), channels.getCustomRewards({ onlyOurs: true })]);
+    const ourIds = new Set(ours.map((reward) => reward.id));
+    return rewards.map((reward) => ({ id: reward.id, title: reward.title, ours: ourIds.has(reward.id) }));
   } catch (error) {
     console.warn(`[workflows] reward list failed: ${describeError(error)}`);
     return null;

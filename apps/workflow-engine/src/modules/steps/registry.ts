@@ -11,6 +11,7 @@ import { runAdHandler, snoozeAdHandler } from "./twitch/ads";
 import { createClipHandler } from "./twitch/clip";
 import { endPollHandler, endPredictionHandler } from "./twitch/end-poll";
 import { lookupViewerHandler } from "./twitch/lookup-viewer";
+import { redemptionStatusHandler, rewardStateHandler, rewardUpdateHandler } from "./twitch/rewards";
 import { chatModeHandler, deleteMessageHandler, shieldModeHandler, vipHandler, warnHandler } from "./twitch/moderation-actions";
 import { cancelRaidHandler, startRaidHandler } from "./twitch/raid";
 import { pollHandler } from "./twitch/poll";
@@ -46,6 +47,9 @@ const HANDLERS: readonly BoundHandler[] = [
   snoozeAdHandler,
   endPollHandler,
   endPredictionHandler,
+  rewardStateHandler,
+  rewardUpdateHandler,
+  redemptionStatusHandler,
   webhookPostHandler,
   playClipHandler,
   showMessageHandler,

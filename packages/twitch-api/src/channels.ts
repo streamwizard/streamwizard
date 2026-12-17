@@ -25,13 +25,68 @@ export interface CustomReward {
   is_enabled: boolean;
 }
 
+/** Create Custom Reward fields we set. */
+export interface NewCustomReward {
+  title: string;
+  cost: number;
+  prompt?: string;
+  is_user_input_required?: boolean;
+  /** "#RRGGBB". */
+  background_color?: string;
+  is_enabled?: boolean;
+}
+
+/** Update Custom Reward fields we change. Unset ones stay as they are. */
+export interface CustomRewardUpdate {
+  title?: string;
+  cost?: number;
+  is_enabled?: boolean;
+  is_paused?: boolean;
+}
+
 export class TwitchChannelsClient extends TwitchApiBaseClient {
-  /** The channel's own channel point rewards. Requires `channel:read:redemptions`. */
-  async getCustomRewards(): Promise<CustomReward[]> {
+  /**
+   * The channel's own channel point rewards. Requires `channel:read:redemptions`.
+   * `onlyOurs`: only the rewards StreamWizard created, the only ones Twitch
+   * lets StreamWizard change.
+   */
+  async getCustomRewards(options: { onlyOurs?: boolean } = {}): Promise<CustomReward[]> {
     const response = await this.clientApi().get<{ data: CustomReward[] }>("/channel_points/custom_rewards", {
-      params: { broadcaster_id: this.broadcaster_id },
+      params: { broadcaster_id: this.broadcaster_id, ...(options.onlyOurs ? { only_manageable_rewards: true } : {}) },
     });
     return response.data.data;
+  }
+
+  /**
+   * Creates a channel point reward owned by StreamWizard (so workflows may
+   * change it later). Requires `channel:manage:redemptions`.
+   */
+  async createCustomReward(input: NewCustomReward): Promise<CustomReward> {
+    const response = await this.clientApi().post<{ data: CustomReward[] }>("/channel_points/custom_rewards", input, {
+      params: { broadcaster_id: this.broadcaster_id },
+    });
+    const reward = response.data.data[0];
+    if (!reward) throw new Error("Twitch returned no reward");
+    return reward;
+  }
+
+  /** Changes a reward StreamWizard created. Twitch refuses (403) any other. Requires `channel:manage:redemptions`. */
+  async updateCustomReward(rewardId: string, patch: CustomRewardUpdate): Promise<void> {
+    await this.clientApi().patch("/channel_points/custom_rewards", patch, {
+      params: { broadcaster_id: this.broadcaster_id, id: rewardId },
+    });
+  }
+
+  /**
+   * Completes a redemption, or refunds it (CANCELED gives the points back).
+   * Only for rewards StreamWizard created. Requires `channel:manage:redemptions`.
+   */
+  async setRedemptionStatus(rewardId: string, redemptionId: string, status: "FULFILLED" | "CANCELED"): Promise<void> {
+    await this.clientApi().patch(
+      "/channel_points/custom_rewards/redemptions",
+      { status },
+      { params: { broadcaster_id: this.broadcaster_id, reward_id: rewardId, id: redemptionId } },
+    );
   }
 
   /** Update the broadcaster's channel title and/or game. Requires `channel:manage:broadcast` scope. */

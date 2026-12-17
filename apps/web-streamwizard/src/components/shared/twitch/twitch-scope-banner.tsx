@@ -52,6 +52,10 @@ export const TWITCH_SCOPE_COPY: Record<TwitchScopeFeature, { title: string; body
     title: "Ads need one more Twitch permission",
     body: "A workflow can only run or snooze an ad with your say-so. StreamWizard only does it when your workflows say.",
   },
+  workflow_rewards: {
+    title: "StreamWizard rewards need one more Twitch permission",
+    body: "To make channel point rewards your workflows can turn on and off, reprice, complete or refund, Twitch needs your say-so. StreamWizard only touches the rewards it made for you.",
+  },
   workflow_timeouts: {
     title: "Timeouts need one more Twitch permission",
     body: "A workflow can only time out a viewer with your say-so. Twitch's screen calls this managing bans; StreamWizard only times out who your workflows say, for as long as they say.",

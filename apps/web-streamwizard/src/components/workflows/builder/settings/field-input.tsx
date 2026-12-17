@@ -16,6 +16,7 @@ import { DiscordEmbedField } from "./discord-embed-field";
 import { DurationField } from "./duration-field";
 import { OptionPicker } from "./option-picker";
 import { PathsField } from "./paths-field";
+import { RewardPicker } from "./reward-picker";
 import { RandomPathsField } from "./random-paths-field";
 import { ScheduleField } from "./schedule-field";
 import { TemplateField } from "./template-field";
@@ -58,21 +59,6 @@ function PlayerSelect({ id, value, onChange }: { id: string; value: unknown; onC
       placeholder="Pick a player"
       options={players.map((player) => ({ value: player.id, label: player.label, detail: player.sceneName }))}
       onChange={onChange}
-    />
-  );
-}
-
-function RewardSelect({ id, value, onChange }: { id: string; value: unknown; onChange(value: string | undefined): void }) {
-  const { rewards } = useBuilderOptions();
-  if (rewards === null) {
-    return <p className="text-muted-foreground text-sm">Couldn't load your rewards from Twitch. It runs on any reward for now.</p>;
-  }
-  return (
-    <OptionPicker
-      id={id}
-      value={asText(value)}
-      options={[{ value: "", label: "Any reward" }, ...rewards.map((reward) => ({ value: reward.id, label: reward.title }))]}
-      onChange={(next) => onChange(next || undefined)}
     />
   );
 }
@@ -143,6 +129,6 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
     case "overlay_player":
       return <PlayerSelect id={id} value={value} onChange={onChange} />;
     case "reward":
-      return <RewardSelect id={id} value={value} onChange={onChange} />;
+      return <RewardPicker id={id} value={value} oursOnly={field.streamwizardRewards === true} onChange={onChange} />;
   }
 }

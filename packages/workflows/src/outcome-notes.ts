@@ -35,6 +35,13 @@ export const OUTCOME_NOTES = {
       "Nothing else in the workflow is affected: the run carried on with the next step.",
     ],
   },
+  reward_not_ours: {
+    title: "Only StreamWizard rewards can be changed",
+    body: [
+      "Twitch only lets StreamWizard change, complete or refund rewards that StreamWizard made. This one was made somewhere else, or it was deleted.",
+      "In the step, pick a reward under New StreamWizard reward, or make one there. You can then use it in your redemption trigger too.",
+    ],
+  },
   reconnect_twitch: {
     title: "Twitch needs one more permission",
     body: [
