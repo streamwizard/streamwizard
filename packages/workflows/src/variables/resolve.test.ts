@@ -18,6 +18,12 @@ describe("resolveTemplate", () => {
     expect(resolveTemplate("a {{ event.gifter }} b", scope)).toBe("a b");
   });
 
+  test("an anonymous person's values are empty, so the fallback applies", () => {
+    expect(resolveTemplate('Thanks {{ event.gifter.name | "someone" }}!', scope)).toBe("Thanks someone!");
+    expect(resolveTemplate("id {{ event.gifter.id }}", scope)).toBe("id");
+    expect(() => resolveTemplate("{{ event.from.nope }}", scope)).toThrow(UnknownVariableError);
+  });
+
   test("an unknown variable throws", () => {
     expect(() => resolveTemplate("{{ event.nope }}", scope)).toThrow(UnknownVariableError);
     expect(() => resolveTemplate("{{ steps.other.x }}", scope)).toThrow(UnknownVariableError);

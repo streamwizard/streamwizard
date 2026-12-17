@@ -1,4 +1,3 @@
-import { readPath } from "../lib/path";
 
 /**
  * Template variables in step text: `{{ event.from.name }}`, with an optional
@@ -79,15 +78,16 @@ function lookup(path: string, scope: TemplateScope, options: ResolveOptions): un
     return value;
   }
   if (root !== "event" && root !== "steps") throw new UnknownVariableError(path);
-  const base = root === "event" ? scope.event : (scope.steps ?? {});
   if (rest.length === 0) throw new UnknownVariableError(path);
-  const holder = rest.length === 1 ? base : readPath(base, rest.slice(0, -1).join("."));
-  const key = rest[rest.length - 1] as string;
-  // The value may be null (an anonymous cheer), but the key must exist.
-  if (holder === null || typeof holder !== "object" || !Object.hasOwn(holder, key)) {
-    throw new UnknownVariableError(path);
+  let current: unknown = root === "event" ? scope.event : (scope.steps ?? {});
+  for (const key of rest) {
+    // A null on the way is an empty value: an anonymous gifter has no name, and the fallback applies.
+    if (current === null) return null;
+    // A missing key is an unknown variable, so a step fails loudly instead of sending a hole.
+    if (typeof current !== "object" || !Object.hasOwn(current, key)) throw new UnknownVariableError(path);
+    current = (current as Record<string, unknown>)[key];
   }
-  return (holder as Record<string, unknown>)[key];
+  return current;
 }
 
 /**
