@@ -1,0 +1,184 @@
+-- Workflows (20261217120000): owners edit their own workflows and read their
+-- own run history; only the engine (service role) writes runs, steps and
+-- waits; admins read for support; revisions are immutable; limits come from
+-- the plan; retention follows each owner's plan.
+-- Run: supabase test db --local
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
+SELECT plan(44);
+
+INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
+  ('51700000-0000-4000-8000-0000000000a1', 'wf-a@test.local', '{"provider":"email"}', '{}'),
+  ('51700000-0000-4000-8000-0000000000b1', 'wf-b@test.local', '{"provider":"email"}', '{}'),
+  ('51700000-0000-4000-8000-0000000000c1', 'wf-admin@test.local', '{"provider":"email"}', '{}');
+INSERT INTO public.user_roles (user_id, role) VALUES ('51700000-0000-4000-8000-0000000000c1', 'admin');
+
+-- A paid plan with its own workflow limits, held by B.
+INSERT INTO public.products (id, name) VALUES ('wf_test_product', 'Workflows test');
+INSERT INTO public.plans (id, product_id, name) VALUES ('wf_test_pro', 'wf_test_product', 'Pro');
+INSERT INTO public.workflow_plan_limits (id, plan_id, max_workflows, max_steps_per_workflow, max_runs_per_minute, history_retention_days)
+  VALUES ('wf_test_pro', 'wf_test_pro', 50, 50, 120, 30);
+INSERT INTO public.user_subscriptions (user_id, plan_id, status)
+  VALUES ('51700000-0000-4000-8000-0000000000b1', 'wf_test_pro', 'active');
+
+INSERT INTO public.workflow_templates (id, slug, name, definition, is_public) VALUES
+  ('51700000-0000-4000-8000-0000000000e1', 'wf-test-public', 'Public', '{}', true),
+  ('51700000-0000-4000-8000-0000000000e2', 'wf-test-draft', 'Draft', '{}', false);
+
+-- Owner builds a workflow ------------------------------------------------------------
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}';
+
+SELECT lives_ok(
+  $$INSERT INTO public.workflows (id, user_id, name) VALUES ('51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000a1', 'Raid thanks')$$,
+  'the owner creates a workflow');
+SELECT throws_ok(
+  $$UPDATE public.workflows SET enabled = true WHERE id = '51700000-0000-4000-8000-0000000000a2'$$,
+  '23514', NULL, 'a workflow without a saved revision cannot be switched on');
+SELECT lives_ok(
+  $$INSERT INTO public.workflow_revisions (workflow_id, version, definition) VALUES ('51700000-0000-4000-8000-0000000000a2', 1, '{"schemaVersion":1}')$$,
+  'the owner saves a revision');
+SELECT lives_ok(
+  $$UPDATE public.workflows SET current_version = 1, enabled = true WHERE id = '51700000-0000-4000-8000-0000000000a2'$$,
+  'the owner points the workflow at it and switches it on');
+SELECT throws_ok(
+  $$UPDATE public.workflow_revisions SET definition = '{}' WHERE workflow_id = '51700000-0000-4000-8000-0000000000a2'$$,
+  '42501', NULL, 'the owner cannot change a saved revision');
+SELECT lives_ok(
+  $$INSERT INTO public.workflow_triggers (workflow_id, user_id, provider, event_type, trigger_type)
+    VALUES ('51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000a1', 'twitch', 'stream.raid', 'twitch.raid')$$,
+  'the owner writes the trigger index row');
+SELECT lives_ok(
+  $$INSERT INTO public.workflow_resource_refs (workflow_id, kind, ref_id) VALUES ('51700000-0000-4000-8000-0000000000a2', 'overlay_item', 'item-1')$$,
+  'the owner records what the workflow uses');
+SELECT throws_ok(
+  $$INSERT INTO public.workflow_runs (id, workflow_id, user_id, version, trigger_event)
+    VALUES (gen_random_uuid(), '51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000a1', 1, '{}')$$,
+  '42501', NULL, 'the owner cannot write run history');
+SELECT throws_ok(
+  $$UPDATE public.workflows SET user_id = '51700000-0000-4000-8000-0000000000b1' WHERE id = '51700000-0000-4000-8000-0000000000a2'$$,
+  '42501', NULL, 'the owner cannot hand a workflow to someone else');
+SELECT throws_ok(
+  $$SET CONSTRAINTS workflows_current_revision_fkey IMMEDIATE;
+    UPDATE public.workflows SET current_version = 9 WHERE id = '51700000-0000-4000-8000-0000000000a2'$$,
+  '23503', NULL, 'current_version must name a saved revision');
+SET CONSTRAINTS workflows_current_revision_fkey DEFERRED;
+RESET ROLE;
+
+-- The engine writes history ------------------------------------------------------------
+SET LOCAL ROLE service_role;
+SELECT lives_ok(
+  $$INSERT INTO public.workflow_runs (id, workflow_id, user_id, version, trigger_event) VALUES
+    ('51700000-0000-4000-8000-0000000000a3', '51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000a1', 1, '{"type":"stream.raid"}');
+    INSERT INTO public.workflow_run_steps (run_id, seq, node_id, step_type, outcome, message)
+      VALUES ('51700000-0000-4000-8000-0000000000a3', 1, 'chat', 'twitch.send_chat', 'ok', 'Thanked in chat');
+    INSERT INTO public.workflow_waits (run_id, user_id, node_id, topic, expires_at)
+      VALUES ('51700000-0000-4000-8000-0000000000a3', '51700000-0000-4000-8000-0000000000a1', 'wait', 'stream.follow', now() + interval '5 minutes')$$,
+  'the service role writes runs, steps and waits');
+SELECT throws_ok(
+  $$INSERT INTO public.workflow_run_steps (run_id, seq, node_id, step_type, outcome)
+    VALUES ('51700000-0000-4000-8000-0000000000a3', 1, 'chat', 'twitch.send_chat', 'failed')$$,
+  '23505', NULL, 'a step is logged once per (run, seq)');
+SELECT throws_ok(
+  $$UPDATE public.workflow_runs SET status = 'succeeded' WHERE id = '51700000-0000-4000-8000-0000000000a3'$$,
+  '23514', NULL, 'a finished run needs finished_at');
+SELECT throws_ok(
+  $$UPDATE public.workflow_revisions SET definition = '{}' WHERE workflow_id = '51700000-0000-4000-8000-0000000000a2'$$,
+  '23514', NULL, 'revisions stay immutable even for the service role');
+RESET ROLE;
+
+-- Owner reads history --------------------------------------------------------------------
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}';
+SELECT results_eq('SELECT id FROM public.workflow_runs', ARRAY['51700000-0000-4000-8000-0000000000a3'::uuid], 'the owner reads their runs');
+SELECT results_eq('SELECT message FROM public.workflow_run_steps', ARRAY['Thanked in chat'], 'the owner reads their step log');
+SELECT throws_ok('SELECT 1 FROM public.workflow_waits', '42501', NULL, 'waits are engine-only');
+SELECT throws_ok(
+  $$UPDATE public.workflow_runs SET error = 'x'$$, '42501', NULL, 'the owner cannot change a run');
+SELECT results_eq('SELECT name FROM public.workflow_templates', ARRAY['Public'], 'users see public templates only');
+SELECT throws_ok(
+  $$INSERT INTO public.workflow_templates (slug, name, definition) VALUES ('wf-test-mine', 'Mine', '{}')$$,
+  '42501', NULL, 'users cannot add templates');
+SELECT results_eq($$SELECT max_workflows FROM public.workflow_plan_limits WHERE id = 'free'$$, ARRAY[5], 'users read the plan limits');
+UPDATE public.workflow_plan_limits SET max_workflows = 999 WHERE id = 'free';
+SELECT throws_ok(
+  $$SELECT public.workflow_limits_for_user('51700000-0000-4000-8000-0000000000a1')$$,
+  '42501', NULL, 'users cannot call the limits lookup');
+RESET ROLE;
+SELECT results_eq($$SELECT max_workflows FROM public.workflow_plan_limits WHERE id = 'free'$$, ARRAY[5], 'a user''s update of the limits changes nothing');
+
+-- Another user ---------------------------------------------------------------------------------
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal1"}';
+SELECT is_empty('SELECT 1 FROM public.workflows', 'another user sees no workflows');
+SELECT is_empty('SELECT 1 FROM public.workflow_revisions', 'another user sees no revisions');
+SELECT is_empty('SELECT 1 FROM public.workflow_triggers', 'another user sees no triggers');
+SELECT is_empty('SELECT 1 FROM public.workflow_runs', 'another user sees no runs');
+SELECT is_empty('SELECT 1 FROM public.workflow_run_steps', 'another user sees no steps');
+SELECT throws_ok(
+  $$INSERT INTO public.workflow_revisions (workflow_id, version, definition) VALUES ('51700000-0000-4000-8000-0000000000a2', 2, '{}')$$,
+  '42501', NULL, 'another user cannot add a revision to the owner''s workflow');
+SELECT throws_ok(
+  $$INSERT INTO public.workflow_triggers (workflow_id, user_id, provider, event_type, trigger_type)
+    VALUES ('51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000b1', 'twitch', 'stream.follow', 'twitch.follow')$$,
+  '42501', NULL, 'another user cannot hang a trigger on the owner''s workflow');
+UPDATE public.workflows SET enabled = false WHERE id = '51700000-0000-4000-8000-0000000000a2';
+RESET ROLE;
+SELECT results_eq($$SELECT enabled FROM public.workflows WHERE id = '51700000-0000-4000-8000-0000000000a2'$$, ARRAY[true],
+  'another user cannot switch the owner''s workflow off');
+
+-- Visitors -----------------------------------------------------------------------------------
+SET LOCAL ROLE anon;
+SET LOCAL "request.jwt.claims" TO '{"role":"anon"}';
+SELECT throws_ok('SELECT 1 FROM public.workflows', '42501', NULL, 'anon cannot read workflows');
+SELECT throws_ok('SELECT 1 FROM public.workflow_runs', '42501', NULL, 'anon cannot read runs');
+RESET ROLE;
+
+-- Admins -------------------------------------------------------------------------------------
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal2"}';
+SELECT isnt_empty('SELECT 1 FROM public.workflow_runs', 'a strong admin reads runs for support');
+SELECT isnt_empty('SELECT 1 FROM public.workflow_run_steps', 'a strong admin reads the step log');
+SELECT results_eq('SELECT count(*)::int FROM public.workflow_templates', ARRAY[2], 'a strong admin sees draft templates');
+SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal1"}';
+SELECT is_empty('SELECT 1 FROM public.workflow_runs', 'an admin without a strong session reads nothing');
+RESET ROLE;
+
+-- Limits, retention and orphans ----------------------------------------------------------------
+INSERT INTO public.workflows (id, user_id, name) VALUES ('51700000-0000-4000-8000-0000000000b2', '51700000-0000-4000-8000-0000000000b1', 'B flow');
+INSERT INTO public.workflow_runs (id, workflow_id, user_id, version, trigger_event, status, started_at, finished_at) VALUES
+  ('51700000-0000-4000-8000-00000000a0a1', '51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000a1', 1, '{}', 'succeeded', now() - interval '9 days', now() - interval '9 days'),
+  ('51700000-0000-4000-8000-00000000a0a2', '51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000a1', 1, '{}', 'failed', now() - interval '3 days', now() - interval '3 days'),
+  ('51700000-0000-4000-8000-00000000b0b1', '51700000-0000-4000-8000-0000000000b2', '51700000-0000-4000-8000-0000000000b1', 1, '{}', 'succeeded', now() - interval '20 days', now() - interval '20 days'),
+  ('51700000-0000-4000-8000-00000000b0b2', '51700000-0000-4000-8000-0000000000b2', '51700000-0000-4000-8000-0000000000b1', 1, '{}', 'running', now() - interval '30 hours', NULL);
+INSERT INTO public.workflow_run_steps (run_id, seq, node_id, step_type, outcome)
+  VALUES ('51700000-0000-4000-8000-00000000a0a1', 1, 'n', 'flow.noop', 'ok');
+
+SET LOCAL ROLE service_role;
+SELECT results_eq(
+  $$SELECT id, max_workflows, history_retention_days FROM public.workflow_limits_for_user('51700000-0000-4000-8000-0000000000a1')$$,
+  $$VALUES ('free', 5, 7)$$, 'a user without a plan gets the free limits');
+SELECT results_eq(
+  $$SELECT id, max_workflows, history_retention_days FROM public.workflow_limits_for_user('51700000-0000-4000-8000-0000000000b1')$$,
+  $$VALUES ('wf_test_pro', 50, 30)$$, 'an active plan''s limits win over free');
+SELECT is(public.purge_expired_workflow_runs(), 1, 'retention deletes the one run past its owner''s plan retention');
+SELECT results_eq(
+  $$SELECT id FROM public.workflow_runs WHERE id::text LIKE '51700000-0000-4000-8000-0000000%0%' AND id::text NOT LIKE '%a3' ORDER BY id$$,
+  $$VALUES ('51700000-0000-4000-8000-00000000a0a2'::uuid), ('51700000-0000-4000-8000-00000000b0b1'::uuid), ('51700000-0000-4000-8000-00000000b0b2'::uuid)$$,
+  'free runs under 7 days, paid runs under 30 days and running runs stay');
+SELECT is(public.fail_orphaned_workflow_runs(), 1, 'a run stuck in running for over a day is marked failed');
+RESET ROLE;
+SELECT is_empty(
+  $$SELECT 1 FROM public.workflow_run_steps WHERE run_id = '51700000-0000-4000-8000-00000000a0a1'$$,
+  'a purged run takes its step log with it');
+
+-- Deleting the account deletes everything ------------------------------------------------------
+DELETE FROM auth.users WHERE id = '51700000-0000-4000-8000-0000000000a1';
+SELECT is_empty(
+  $$SELECT 1 FROM public.workflows WHERE user_id = '51700000-0000-4000-8000-0000000000a1'
+    UNION ALL SELECT 1 FROM public.workflow_runs WHERE user_id = '51700000-0000-4000-8000-0000000000a1'
+    UNION ALL SELECT 1 FROM public.workflow_triggers WHERE user_id = '51700000-0000-4000-8000-0000000000a1'$$,
+  'deleting the account deletes its workflows, triggers and history');
+
+SELECT * FROM finish();
+ROLLBACK;
