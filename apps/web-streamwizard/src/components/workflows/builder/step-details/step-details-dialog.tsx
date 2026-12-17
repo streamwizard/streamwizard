@@ -21,9 +21,9 @@ const RELOAD_DELAY_MS = 600;
 /** How long the window takes to grow or shrink to its content. */
 const HEIGHT_MS = 300;
 
-function Section({ title, busy, children }: { title: string; busy?: boolean; children: React.ReactNode }) {
+function Section({ title, busy, className, children }: { title: string; busy?: boolean; className?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section className={cn("space-y-2", className)}>
       <h3 className="text-muted-foreground flex items-center gap-2 text-xs font-medium tracking-wide uppercase" data-record="true">
         {title}
         {busy && <Spinner className="h-3 w-3" aria-label="Loading" />}
@@ -122,18 +122,9 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
           </div>
         </DialogHeader>
 
-        {/* Native scroll inside the dialog's max height. Its height follows the content, animated, so the
-            dialog grows smoothly when the runs arrive; past the max height flex shrinks it and it scrolls. */}
-        <div
-          className={cn(
-            "-mr-3 min-h-0 overscroll-contain pr-3 transition-[height] ease-out motion-reduce:transition-none",
-            // No scrollbar flashing while the box catches up with its content.
-            content.animating ? "overflow-hidden" : "overflow-y-auto",
-          )}
-          style={{ height: content.height, transitionDuration: `${HEIGHT_MS}ms` }}
-        >
-          <div ref={content.ref} className="space-y-5">
-            <Section title="Gives to other steps">
+        {/* The step's own facts stay put; only the runs list scrolls. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-5">
+            <Section title="Gives to other steps" className="shrink-0">
               {gives.length === 0 ? (
                 <p className="text-muted-foreground text-sm" data-record="true">
                   This step doesn't give values to other steps.
@@ -149,13 +140,13 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
               )}
             </Section>
 
-            <Section title="Used by">
+            <Section title="Used by" className="shrink-0">
               {usedBy.length === 0 ? (
                 <p className="text-muted-foreground text-sm" data-record="true">
                   {gives.length === 0 ? "Nothing to use." : "No step uses these values yet. Type @ in a later step to add one."}
                 </p>
               ) : (
-                <ul className="space-y-1">
+                <ul className="max-h-32 space-y-1 overflow-y-auto">
                   {usedBy.map((use) => (
                     <li key={`${use.nodeId}:${use.setting}:${use.path}`}>
                       <Button
@@ -181,16 +172,28 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
             </Section>
 
             {/* First load: placeholder rows. A reload keeps the list and spins by the title. */}
-            <Section title="Runs" busy={loading && runs !== null}>
-              {error ? (
-                <p className="text-sm text-red-600">{error}</p>
-              ) : runs === null ? (
-                <RunsSkeleton />
-              ) : (
-                <StepRunsList runs={runs} />
-              )}
+            <Section title="Runs" busy={loading && runs !== null} className="flex min-h-0 flex-col">
+              {/* Its height follows the list, animated, so the window grows smoothly when runs arrive;
+                  past the window's max height flex shrinks it and the list scrolls. */}
+              <div
+                className={cn(
+                  "-mr-3 min-h-0 overscroll-contain pr-3 transition-[height] ease-out motion-reduce:transition-none",
+                  // No scrollbar flashing while the box catches up with its content.
+                  content.animating ? "overflow-hidden" : "overflow-y-auto",
+                )}
+                style={{ height: content.height, transitionDuration: `${HEIGHT_MS}ms` }}
+              >
+                <div ref={content.ref}>
+                  {error ? (
+                    <p className="text-sm text-red-600">{error}</p>
+                  ) : runs === null ? (
+                    <RunsSkeleton />
+                  ) : (
+                    <StepRunsList runs={runs} />
+                  )}
+                </div>
+              </div>
             </Section>
-          </div>
         </div>
       </DialogContent>
     </Dialog>
