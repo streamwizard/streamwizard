@@ -91,6 +91,8 @@ function Canvas() {
         nodesConnectable={false}
         elementsSelectable={false}
         onPaneClick={() => select(null)}
+        // A double-click on a card opens its details; it shouldn't zoom the canvas too.
+        zoomOnDoubleClick={false}
         fitView
         fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
         minZoom={0.3}

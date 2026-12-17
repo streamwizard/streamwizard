@@ -23,7 +23,7 @@ const OUTCOME_RING: Record<string, string> = {
   waiting: "ring-2 ring-blue-500",
 };
 
-/** One step as a card: icon, name, a one-line summary, and a red dot when something needs fixing. */
+/** One step as a card: icon, name, a one-line summary, and a red dot when something needs fixing. Click selects it; double-click opens its details. */
 export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>>) {
   const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === data.nodeId));
   const selected = useWorkflowBuilderStore((s) => s.selectedId === data.nodeId);
@@ -45,6 +45,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
       <button
         type="button"
         onClick={() => select(node.id)}
+        onDoubleClick={() => openDetails(node.id)}
         className={cn(
           "bg-card relative flex h-[76px] w-[280px] items-center gap-3 rounded-xl border px-3 text-left shadow-sm transition-colors",
           selected && "border-primary",
