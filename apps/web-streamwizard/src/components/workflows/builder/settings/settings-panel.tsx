@@ -1,12 +1,13 @@
 "use client";
 
 import { getStep } from "@repo/workflows/catalog/registry";
-import type { FieldDef } from "@repo/workflows/catalog/types";
+import type { FieldDef, StepDef } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Label } from "@repo/ui";
 import { ChevronDown, Trash2, X } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../../step-icon";
 import { useBuilderStatus } from "../builder-status";
+import { removeStepWithUndo } from "../remove-step";
 import { FieldInput } from "./field-input";
 
 function withValue(config: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> {
@@ -16,13 +17,21 @@ function withValue(config: Record<string, unknown>, key: string, value: unknown)
   return next;
 }
 
+type FieldSchema = { safeParse(value: unknown): { success: boolean; data?: unknown } };
+
+/** What the step's schema fills in for a field left unset ("90 days"), or undefined when it has no default. */
+function fieldDefault(step: StepDef | undefined, key: string): unknown {
+  const shape = (step?.config as { shape?: Record<string, FieldSchema> } | undefined)?.shape;
+  const parsed = shape?.[key]?.safeParse(undefined);
+  return parsed?.success ? parsed.data : undefined;
+}
+
 /** The side panel for the selected step: its settings, what's wrong with it, and remove. */
 export function SettingsPanel() {
   const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
   const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === s.selectedId));
   const select = useWorkflowBuilderStore((s) => s.select);
   const setConfig = useWorkflowBuilderStore((s) => s.setConfig);
-  const remove = useWorkflowBuilderStore((s) => s.remove);
   const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
   const { issuesByNode } = useBuilderStatus();
 
@@ -34,12 +43,14 @@ export function SettingsPanel() {
 
   const renderField = (field: FieldDef) => {
     const id = `${node.id}-${field.key}`;
+    // An unset choice shows what the step will use, the way the saved step gets it.
+    const value = config[field.key] ?? (field.input === "select" ? fieldDefault(step, field.key) : undefined);
     return (
       <div key={field.key} className="space-y-1.5">
         <Label htmlFor={id} data-record="true">
           {field.label}
         </Label>
-        <FieldInput id={id} field={field} value={config[field.key]} onChange={(value) => setConfig(node.id, withValue(config, field.key, value))} />
+        <FieldInput id={id} field={field} value={value} onChange={(next) => setConfig(node.id, withValue(config, field.key, next))} />
         {field.help && (
           <p className="text-muted-foreground text-xs" data-record="true">
             {field.help}
@@ -102,7 +113,7 @@ export function SettingsPanel() {
             Change what starts it
           </Button>
         ) : (
-          <Button type="button" variant="ghost" className="w-full text-red-600" onClick={() => remove(node.id)}>
+          <Button type="button" variant="ghost" className="w-full text-red-600" onClick={() => removeStepWithUndo(node.id)}>
             <Trash2 className="h-4 w-4" /> Remove this step
           </Button>
         )}

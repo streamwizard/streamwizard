@@ -11,6 +11,10 @@ import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 
 export const STEP_SIZE = { width: 280, height: 76 } as const;
 const ADD_SIZE = { width: 36, height: 36 } as const;
+// React Flow gives a node that can't be selected, dragged or clicked through
+// its own handlers `pointer-events: none`, which the cards' buttons inherit.
+// The cards handle their own clicks, so turn pointer events back on.
+const CLICKABLE = { style: { pointerEvents: "all" } } as const;
 
 export type StepNodeData = { nodeId: string };
 export type AddNodeData = { at: InsertPoint };
@@ -34,6 +38,7 @@ export function layoutWorkflow(def: WorkflowDefinition): { nodes: FlowNode[]; ed
     position: { x: 0, y: 0 },
     data: { nodeId: node.id },
     ...STEP_SIZE,
+    ...CLICKABLE,
   }));
   const edges: FlowEdge[] = def.edges.map((edge) => ({
     id: `${edge.from}:${edge.kind}`,
@@ -46,7 +51,7 @@ export function layoutWorkflow(def: WorkflowDefinition): { nodes: FlowNode[]; ed
   for (const at of insertPoints(def)) {
     if (def.edges.some((edge) => edge.from === at.from && edge.kind === at.kind)) continue;
     const id = `add:${at.from}:${at.kind}`;
-    nodes.push({ id, type: "add", position: { x: 0, y: 0 }, data: { at }, ...ADD_SIZE });
+    nodes.push({ id, type: "add", position: { x: 0, y: 0 }, data: { at }, ...ADD_SIZE, ...CLICKABLE });
     edges.push({ id: `${id}:edge`, source: at.from, target: id, type: "plain", data: { label: branchLabel(at.kind) } });
   }
 

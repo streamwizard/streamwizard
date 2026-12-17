@@ -23,7 +23,7 @@ function userOutputs(prefix: string, label: string): OutputDef[] {
   return [
     { key: `${prefix}.name`, label: `${label}'s name`, type: "string" },
     { key: `${prefix}.login`, label: `${label}'s username`, type: "string" },
-    { key: `${prefix}.id`, label: `${label}'s Twitch id`, type: "string" },
+    { key: `${prefix}.id`, label: `${label}'s Twitch id`, type: "string", person: label },
   ];
 }
 
@@ -266,7 +266,7 @@ export const twitchShoutout = defineAction({
     /** Template that resolves to a Twitch user id, e.g. the raider's id. */
     userId: z.string().trim().min(1).max(200),
   }),
-  fields: [{ key: "userId", label: "Who", input: "template" }],
+  fields: [{ key: "userId", label: "Who", input: "user" }],
   requires: { scopes: ["moderator:manage:shoutouts"] },
   summary: () => "Give a shoutout",
 });

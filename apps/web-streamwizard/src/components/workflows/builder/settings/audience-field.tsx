@@ -1,10 +1,17 @@
 "use client";
 
 import { AUDIENCE_ROLE_LABELS, AUDIENCE_ROLES, type Audience, AudienceSchema, type AudienceRole } from "@repo/workflows/audience/schema";
-import { Badge, Button, Checkbox, Input, Label, NativeSelect, NativeSelectOption, Switch } from "@repo/ui";
+import { Badge, Button, Checkbox, Input, Label, Switch } from "@repo/ui";
 import { X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { lookupTwitchViewer } from "@/actions/twitch/search";
+import { OptionPicker } from "./option-picker";
+
+const SUB_TIERS = [
+  { value: "1", label: "Any tier" },
+  { value: "2", label: "Tier 2 and up" },
+  { value: "3", label: "Tier 3" },
+];
 
 type AudienceFieldProps = {
   id: string;
@@ -113,11 +120,11 @@ export function AudienceField({ id, value, onChange }: AudienceFieldProps) {
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
             <Label className="text-xs">From tier</Label>
-            <NativeSelect value={audience.minSubTier} onChange={(e) => update({ minSubTier: e.target.value as Audience["minSubTier"] })}>
-              <NativeSelectOption value="1">Any tier</NativeSelectOption>
-              <NativeSelectOption value="2">Tier 2 and up</NativeSelectOption>
-              <NativeSelectOption value="3">Tier 3</NativeSelectOption>
-            </NativeSelect>
+            <OptionPicker
+              value={audience.minSubTier}
+              options={SUB_TIERS}
+              onChange={(tier) => update({ minSubTier: tier as Audience["minSubTier"] })}
+            />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Subscribed at least (months)</Label>

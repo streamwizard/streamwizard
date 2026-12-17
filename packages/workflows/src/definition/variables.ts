@@ -9,6 +9,8 @@ export type WorkflowVariable = {
   type: "string" | "number" | "boolean";
   /** Who it comes from, for grouping chips: the trigger, a step label or "Always". */
   source: string;
+  /** Set when the value is a Twitch user id: who it is ("Raider"), for "user" fields. */
+  person?: string;
 };
 
 const GLOBAL_LABELS: Record<(typeof GLOBAL_VARIABLES)[number], string> = {
@@ -30,7 +32,8 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
     if (!step || step.kind === "condition") continue;
     const prefix = step.kind === "trigger" ? "event" : `steps.${node.id}`;
     for (const output of step.outputs ?? []) {
-      variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: step.label });
+      const person = output.person ? { person: output.person } : {};
+      variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: step.label, ...person });
     }
   }
   for (const name of GLOBAL_VARIABLES) {

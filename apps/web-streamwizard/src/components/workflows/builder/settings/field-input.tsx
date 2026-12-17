@@ -2,13 +2,18 @@
 
 import type { FieldDef } from "@repo/workflows/catalog/types";
 import type { Condition } from "@repo/workflows/conditions/evaluate";
-import { Input, NativeSelect, NativeSelectOption, Switch } from "@repo/ui";
+import { Input, Switch } from "@repo/ui";
+import { listVariables } from "@repo/workflows/definition/variables";
 import Link from "next/link";
+import { useMemo } from "react";
+import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
 import { AudienceField } from "./audience-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
+import { OptionPicker } from "./option-picker";
 import { TemplateField } from "./template-field";
+import { singleValuePath, valueToken } from "./template-segments";
 
 type FieldInputProps = {
   id: string;
@@ -41,14 +46,13 @@ function PlayerSelect({ id, value, onChange }: { id: string; value: unknown; onC
     );
   }
   return (
-    <NativeSelect id={id} value={asText(value)} onChange={(e) => onChange(e.target.value)}>
-      <NativeSelectOption value="">Pick a player</NativeSelectOption>
-      {players.map((player) => (
-        <NativeSelectOption key={player.id} value={player.id}>
-          {player.label} ({player.sceneName})
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+    <OptionPicker
+      id={id}
+      value={asText(value)}
+      placeholder="Pick a player"
+      options={players.map((player) => ({ value: player.id, label: player.label, detail: player.sceneName }))}
+      onChange={onChange}
+    />
   );
 }
 
@@ -58,14 +62,32 @@ function RewardSelect({ id, value, onChange }: { id: string; value: unknown; onC
     return <p className="text-muted-foreground text-sm">Couldn't load your rewards from Twitch. It runs on any reward for now.</p>;
   }
   return (
-    <NativeSelect id={id} value={asText(value)} onChange={(e) => onChange(e.target.value || undefined)}>
-      <NativeSelectOption value="">Any reward</NativeSelectOption>
-      {rewards.map((reward) => (
-        <NativeSelectOption key={reward.id} value={reward.id}>
-          {reward.title}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+    <OptionPicker
+      id={id}
+      value={asText(value)}
+      options={[{ value: "", label: "Any reward" }, ...rewards.map((reward) => ({ value: reward.id, label: reward.title }))]}
+      onChange={(next) => onChange(next || undefined)}
+    />
+  );
+}
+
+/** A person from the event (the raider, the gifter), stored as "{{ event.from.id }}". */
+function PersonSelect({ id, value, placeholder, onChange }: { id: string; value: unknown; placeholder?: string; onChange(value: string): void }) {
+  const definition = useWorkflowBuilderStore((s) => s.definition);
+  const people = useMemo(() => listVariables(definition).filter((v) => v.person), [definition]);
+  const text = asText(value);
+  const path = singleValuePath(text);
+  const known = path !== null && people.some((p) => p.path === path);
+  // A field that may be empty ("My own clips") offers the empty choice; a required one just shows "Pick who".
+  const empty = placeholder ? [{ value: "", label: placeholder }] : [];
+  return (
+    <OptionPicker
+      id={id}
+      value={known ? path : ""}
+      placeholder={text && !known ? "Not a person from this event, pick again" : "Pick who"}
+      options={[...empty, ...people.map((person) => ({ value: person.path, label: `The ${person.person?.toLowerCase()}` }))]}
+      onChange={(next) => onChange(next && valueToken(next))}
+    />
   );
 }
 
@@ -74,6 +96,8 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
   switch (field.input) {
     case "template":
       return <TemplateField id={id} value={asText(value)} placeholder={field.placeholder} onChange={onChange} />;
+    case "user":
+      return <PersonSelect id={id} value={value} placeholder={field.placeholder} onChange={onChange} />;
     case "text":
       return <Input id={id} value={asText(value)} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
     case "number":
@@ -88,15 +112,7 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
     case "boolean":
       return <Switch id={id} checked={value === true} onCheckedChange={onChange} />;
     case "select":
-      return (
-        <NativeSelect id={id} value={asText(value)} onChange={(e) => onChange(e.target.value)}>
-          {(field.options ?? []).map((option) => (
-            <NativeSelectOption key={option.value} value={option.value}>
-              {option.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      );
+      return <OptionPicker id={id} value={asText(value)} options={field.options ?? []} onChange={onChange} />;
     case "condition":
       return <ConditionField value={value} onChange={(next: Condition) => onChange(next)} />;
     case "audience":

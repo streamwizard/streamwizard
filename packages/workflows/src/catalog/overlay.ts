@@ -40,7 +40,7 @@ export const overlayPlayClip = defineAction({
   }),
   fields: [
     playerField,
-    { key: "channelId", label: "Whose clips", input: "template", help: "Leave empty for your own clips." },
+    { key: "channelId", label: "Whose clips", input: "user", placeholder: "My own clips" },
     { key: "caption", label: "Caption", input: "template" },
     {
       key: "period",

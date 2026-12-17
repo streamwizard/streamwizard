@@ -1,13 +1,17 @@
 "use client";
 
 import { Handle, type NodeProps, Position } from "@xyflow/react";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Trash2 } from "lucide-react";
 import { cn } from "@repo/ui";
 import { getStep } from "@repo/workflows/catalog/registry";
+import { listVariables } from "@repo/workflows/definition/variables";
+import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "@/components/workflows/step-icon";
 import { stepSummary } from "@/components/workflows/step-summary";
 import { useBuilderStatus } from "../builder-status";
+import { removeStepWithUndo } from "../remove-step";
+import { ValueText } from "../settings/value-pill";
 import type { FlowNode } from "./layout";
 
 const OUTCOME_RING: Record<string, string> = {
@@ -23,6 +27,8 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   const selected = useWorkflowBuilderStore((s) => s.selectedId === data.nodeId);
   const select = useWorkflowBuilderStore((s) => s.select);
   const { issuesByNode, missingScopeNodes, outcomes } = useBuilderStatus();
+  const definition = useWorkflowBuilderStore((s) => s.definition);
+  const labels = useMemo(() => new Map(listVariables(definition).map((v) => [v.path, v.label])), [definition]);
   if (!node) return null;
 
   const step = getStep(node.type);
@@ -31,32 +37,54 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   const outcome = outcomes.get(node.id);
 
   return (
-    <button
-      type="button"
-      onClick={() => select(node.id)}
-      className={cn(
-        "bg-card relative flex h-[76px] w-[280px] items-center gap-3 rounded-xl border px-3 text-left shadow-sm transition-colors",
-        selected && "border-primary",
-        outcome && OUTCOME_RING[outcome.outcome],
-      )}
-    >
-      {!isTrigger && <Handle type="target" position={Position.Top} className="!opacity-0" isConnectable={false} />}
-      <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", isTrigger ? "bg-primary text-primary-foreground" : "bg-muted")}>
-        <StepIcon name={step?.icon ?? ""} className="h-4 w-4" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-muted-foreground text-xs" data-record="true">
-          {isTrigger ? "When" : (step?.label ?? "Unknown step")}
-        </p>
-        <p className="truncate text-sm font-medium">{stepSummary(node.type, node.config)}</p>
-        {missingScopeNodes.has(node.id) && (
-          <p className="flex items-center gap-1 text-xs text-amber-600" data-record="true">
-            <KeyRound className="h-3 w-3" /> Reconnect Twitch to use this
-          </p>
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => select(node.id)}
+        className={cn(
+          "bg-card relative flex h-[76px] w-[280px] items-center gap-3 rounded-xl border px-3 text-left shadow-sm transition-colors",
+          selected && "border-primary",
+          outcome && OUTCOME_RING[outcome.outcome],
         )}
-      </div>
-      {hasIssue && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-500" aria-label="Needs a fix" />}
-      <Handle type="source" position={Position.Bottom} className="!opacity-0" isConnectable={false} />
-    </button>
+      >
+        {!isTrigger && <Handle type="target" position={Position.Top} className="!opacity-0" isConnectable={false} />}
+        <div
+          className={cn(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+            isTrigger ? "bg-primary text-primary-foreground" : "bg-muted",
+          )}
+        >
+          <StepIcon name={step?.icon ?? ""} className="h-4 w-4" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-muted-foreground text-xs" data-record="true">
+            {isTrigger ? "When" : (step?.label ?? "Unknown step")}
+          </p>
+          <p className="truncate text-sm font-medium">
+            <ValueText text={stepSummary(node.type, node.config)} labels={labels} />
+          </p>
+          {missingScopeNodes.has(node.id) && (
+            <p className="flex items-center gap-1 text-xs text-amber-600" data-record="true">
+              <KeyRound className="h-3 w-3" /> Reconnect Twitch to use this
+            </p>
+          )}
+        </div>
+        {hasIssue && (
+          <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-500" aria-label="Needs a fix" />
+        )}
+        <Handle type="source" position={Position.Bottom} className="!opacity-0" isConnectable={false} />
+      </button>
+      {selected && !isTrigger && (
+        <button
+          type="button"
+          onClick={() => removeStepWithUndo(node.id)}
+          className="bg-background text-muted-foreground absolute -right-10 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-colors hover:border-red-500 hover:text-red-600"
+          aria-label="Remove this step"
+          title="Remove this step (Delete)"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )}
+    </div>
   );
 }

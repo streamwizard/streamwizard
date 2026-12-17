@@ -2,10 +2,20 @@
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
 import { listVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
-import { Button, Input, NativeSelect, NativeSelectOption } from "@repo/ui";
+import { Button, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { OptionPicker } from "./option-picker";
+
+const YES_NO = [
+  { value: "true", label: "Yes" },
+  { value: "false", label: "No" },
+];
+const MODES = [
+  { value: "all", label: "All of these are true" },
+  { value: "any", label: "Any of these is true" },
+];
 
 type ConditionFieldProps = {
   value: unknown;
@@ -90,45 +100,38 @@ function LeafRow({
   return (
     <div className="bg-muted/40 space-y-2 rounded-lg border p-2">
       <div className="flex items-center gap-2">
-        <NativeSelect
-          className="min-w-0 flex-1"
+        <OptionPicker
+          className="flex-1"
           value={leaf.field}
-          onChange={(e) => {
-            const next = variables.find((v) => v.path === e.target.value);
+          placeholder="Pick a value"
+          options={variables.map((v) => ({ value: v.path, label: v.label, group: v.source }))}
+          onChange={(field) => {
+            const next = variables.find((v) => v.path === field);
             const op = OPS_BY_TYPE[next?.type ?? "string"][0] ?? "eq";
-            onChange({ field: e.target.value, op, value: parseValue("", op, next?.type ?? "string") });
+            onChange({ field, op, value: parseValue("", op, next?.type ?? "string") });
           }}
-        >
-          {!variable && <NativeSelectOption value={leaf.field}>Pick a value</NativeSelectOption>}
-          {variables.map((v) => (
-            <NativeSelectOption key={v.path} value={v.path}>
-              {v.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        />
         <Button type="button" variant="ghost" size="icon" onClick={onRemove} aria-label="Remove this check">
           <X className="h-4 w-4" />
         </Button>
       </div>
       <div className="flex gap-2">
-        <NativeSelect
+        <OptionPicker
+          className="w-auto flex-1"
           value={leaf.op}
-          onChange={(e) => {
-            const op = e.target.value as ConditionOp;
+          options={ops.map((op) => ({ value: op, label: OP_LABELS[op] }))}
+          onChange={(next) => {
+            const op = next as ConditionOp;
             onChange({ ...leaf, op, value: parseValue(showValue(leaf.value), op, type) });
           }}
-        >
-          {ops.map((op) => (
-            <NativeSelectOption key={op} value={op}>
-              {OP_LABELS[op]}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        />
         {needsValue && type === "boolean" && (
-          <NativeSelect value={String(leaf.value ?? true)} onChange={(e) => onChange({ ...leaf, value: e.target.value === "true" })}>
-            <NativeSelectOption value="true">Yes</NativeSelectOption>
-            <NativeSelectOption value="false">No</NativeSelectOption>
-          </NativeSelect>
+          <OptionPicker
+            className="w-auto flex-1"
+            value={String(leaf.value ?? true)}
+            options={YES_NO}
+            onChange={(next) => onChange({ ...leaf, value: next === "true" })}
+          />
         )}
         {needsValue && type !== "boolean" && (
           <Input
@@ -167,10 +170,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
   return (
     <div className="space-y-2">
       {rule.leaves.length > 1 && (
-        <NativeSelect value={rule.mode} onChange={(e) => update({ ...rule, mode: e.target.value as Rule["mode"] })}>
-          <NativeSelectOption value="all">All of these are true</NativeSelectOption>
-          <NativeSelectOption value="any">Any of these is true</NativeSelectOption>
-        </NativeSelect>
+        <OptionPicker value={rule.mode} options={MODES} onChange={(mode) => update({ ...rule, mode: mode as Rule["mode"] })} />
       )}
       {rule.leaves.map((leaf, index) => (
         <LeafRow

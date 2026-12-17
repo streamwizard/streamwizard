@@ -49,7 +49,7 @@ function variablesUsed(step: StepDef, config: Record<string, unknown>): string[]
   const used: string[] = [];
   for (const field of step.fields) {
     const value = config[field.key];
-    if (field.input === "template" && typeof value === "string") used.push(...templatePaths(value));
+    if ((field.input === "template" || field.input === "user") && typeof value === "string") used.push(...templatePaths(value));
     if (field.input === "condition" && value) used.push(...conditionFields(value as Condition));
   }
   // A trigger's own filter is not a panel field but reads the same variables.

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { nextNodeId } from "./graph";
 import { readDefinition } from "./migrate";
 import { type ValidationLimits, validateDefinition } from "./validate";
+import { listVariables } from "./variables";
 
 const limits = { maxSteps: 20 };
 
@@ -110,6 +111,19 @@ describe("validateDefinition", () => {
     const cond = raidWelcome();
     (cond.nodes[1] as { config: unknown }).config = { when: { field: "event.bits", op: "gt", value: 1 } };
     expect(codes(cond)).toContain("unknown_variable");
+  });
+
+  test("a person field is checked like a template", () => {
+    const def = raidWelcome();
+    (def.nodes[3] as { config: unknown }).config = { userId: "{{ event.gifter.id }}" };
+    expect(codes(def)).toContain("unknown_variable");
+  });
+
+  test("the people a person field can pick are the trigger's user ids", () => {
+    const people = listVariables(readDefinition(raidWelcome())).filter((v) => v.person);
+    expect(people).toEqual([
+      { path: "event.from.id", label: "Raider's Twitch id", type: "string", source: "Someone raids me", person: "Raider" },
+    ]);
   });
 
   test("readDefinition and nextNodeId", () => {
