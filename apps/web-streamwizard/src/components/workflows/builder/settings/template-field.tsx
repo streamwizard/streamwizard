@@ -85,7 +85,7 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
           onMentionKey={onMentionKey}
         />
         <div className="flex items-start justify-between gap-2">
-          <p className="text-muted-foreground text-xs">Type @ to add a value, like the raider's name.</p>
+          <p className="text-muted-foreground text-xs">Type @ to add a value, like a name or a count.</p>
           <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => editor.current?.startMention()}>
             <AtSign className="h-3.5 w-3.5" /> Insert value
           </Button>
