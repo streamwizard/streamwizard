@@ -1,0 +1,217 @@
+import { getStep } from "../catalog/registry";
+import type { StepDef, TriggerDef } from "../catalog/types";
+import { conditionFields, type Condition } from "../conditions/evaluate";
+import { GLOBAL_VARIABLES, templatePaths } from "../variables/resolve";
+import { isCountedStep } from "./graph";
+import { type WorkflowDefinition, WorkflowDefinitionSchema } from "./schema";
+
+/**
+ * Save-time checks. The dashboard runs them for the red dots on the canvas,
+ * the save action runs them as the authority, and the engine trusts what was
+ * saved. Messages are shown to the streamer, so they are plain words.
+ */
+
+export type ValidationIssueCode =
+  | "invalid_shape"
+  | "duplicate_node"
+  | "unknown_step"
+  | "step_not_allowed"
+  | "invalid_config"
+  | "trigger_count"
+  | "bad_edge"
+  | "missing_branch"
+  | "unreachable"
+  | "cycle"
+  | "too_many_steps"
+  | "unknown_variable";
+
+export type ValidationIssue = { code: ValidationIssueCode; message: string; nodeId?: string };
+
+export type ValidationLimits = {
+  maxSteps: number;
+  /** Null or undefined: every step type is allowed. */
+  allowedStepTypes?: readonly string[] | null;
+};
+
+export type ValidatedTrigger = { nodeId: string; type: string; event: TriggerDef["event"]; config: Record<string, unknown> };
+
+export type ValidationResult = {
+  ok: boolean;
+  issues: ValidationIssue[];
+  /** The parsed definition with each node's config parsed (defaults applied). Null when the shape is invalid. */
+  definition: WorkflowDefinition | null;
+  trigger: ValidatedTrigger | null;
+  stepCount: number;
+};
+
+function knownPaths(def: WorkflowDefinition, steps: Map<string, StepDef>): Set<string> {
+  const paths = new Set<string>(GLOBAL_VARIABLES.map((name) => `global.${name}`));
+  for (const node of def.nodes) {
+    const step = steps.get(node.id);
+    if (!step || step.kind === "condition") continue;
+    const prefix = step.kind === "trigger" ? "event" : `steps.${node.id}`;
+    for (const output of step.outputs ?? []) paths.add(`${prefix}.${output.key}`);
+  }
+  return paths;
+}
+
+function variablesUsed(step: StepDef, config: Record<string, unknown>): string[] {
+  const used: string[] = [];
+  for (const field of step.fields) {
+    const value = config[field.key];
+    if (field.input === "template" && typeof value === "string") used.push(...templatePaths(value));
+    if (field.input === "condition" && value) used.push(...conditionFields(value as Condition));
+  }
+  // A trigger's own filter is not a panel field but reads the same variables.
+  if (step.kind === "trigger" && config.filter) used.push(...conditionFields(config.filter as Condition));
+  return used;
+}
+
+function edgeKindsFor(step: StepDef | undefined, nodeType: string): readonly string[] {
+  if (nodeType === "flow.end") return [];
+  return step?.kind === "condition" ? ["yes", "no"] : ["next"];
+}
+
+function hasCycle(def: WorkflowDefinition): boolean {
+  const out = new Map<string, string[]>();
+  for (const edge of def.edges) out.set(edge.from, [...(out.get(edge.from) ?? []), edge.to]);
+  const state = new Map<string, "visiting" | "done">();
+  const visit = (id: string): boolean => {
+    if (state.get(id) === "visiting") return true;
+    if (state.get(id) === "done") return false;
+    state.set(id, "visiting");
+    for (const to of out.get(id) ?? []) if (visit(to)) return true;
+    state.set(id, "done");
+    return false;
+  };
+  return def.nodes.some((node) => visit(node.id));
+}
+
+function reachable(def: WorkflowDefinition, startId: string): Set<string> {
+  const seen = new Set([startId]);
+  const queue = [startId];
+  while (queue.length > 0) {
+    const id = queue.shift() as string;
+    for (const edge of def.edges) {
+      if (edge.from === id && !seen.has(edge.to)) {
+        seen.add(edge.to);
+        queue.push(edge.to);
+      }
+    }
+  }
+  return seen;
+}
+
+export function validateDefinition(raw: unknown, limits: ValidationLimits): ValidationResult {
+  const issues: ValidationIssue[] = [];
+  const parsed = WorkflowDefinitionSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      issues: [{ code: "invalid_shape", message: "This workflow couldn't be read. Reload the page and try again." }],
+      definition: null,
+      trigger: null,
+      stepCount: 0,
+    };
+  }
+  const def = parsed.data;
+  const steps = new Map<string, StepDef>();
+  const ids = new Set<string>();
+  const allowed = limits.allowedStepTypes ? new Set(limits.allowedStepTypes) : null;
+
+  const nodes = def.nodes.map((node) => {
+    if (ids.has(node.id)) issues.push({ code: "duplicate_node", message: "Two steps share the same id.", nodeId: node.id });
+    ids.add(node.id);
+    const step = getStep(node.type);
+    if (!step) {
+      issues.push({ code: "unknown_step", message: "This step doesn't exist anymore. Remove it.", nodeId: node.id });
+      return node;
+    }
+    steps.set(node.id, step);
+    if (allowed && !allowed.has(node.type)) {
+      issues.push({ code: "step_not_allowed", message: `"${step.label}" isn't part of your plan.`, nodeId: node.id });
+    }
+    const config = step.config.safeParse(node.config);
+    if (!config.success) {
+      issues.push({ code: "invalid_config", message: `"${step.label}" is missing a setting.`, nodeId: node.id });
+      return node;
+    }
+    return { ...node, config: config.data as Record<string, unknown> };
+  });
+  const definition: WorkflowDefinition = { ...def, nodes };
+
+  const triggers = nodes.filter((node) => steps.get(node.id)?.kind === "trigger");
+  if (triggers.length !== 1) {
+    issues.push({
+      code: "trigger_count",
+      message: triggers.length === 0 ? "Pick what starts this workflow." : "A workflow can only have one starting event.",
+    });
+  }
+  const triggerNode = triggers.length === 1 ? (triggers[0] ?? null) : null;
+
+  const seenEdges = new Set<string>();
+  for (const edge of def.edges) {
+    const from = nodes.find((n) => n.id === edge.from);
+    const to = nodes.find((n) => n.id === edge.to);
+    if (!from || !to) {
+      issues.push({ code: "bad_edge", message: "A connection points to a step that doesn't exist.", nodeId: edge.from });
+      continue;
+    }
+    if (steps.get(to.id)?.kind === "trigger") {
+      issues.push({ code: "bad_edge", message: "Nothing can lead back to the start.", nodeId: from.id });
+    }
+    if (!edgeKindsFor(steps.get(from.id), from.type).includes(edge.kind)) {
+      issues.push({ code: "bad_edge", message: "This step has a connection it can't have.", nodeId: from.id });
+    }
+    const key = `${edge.from}|${edge.kind}`;
+    if (seenEdges.has(key)) issues.push({ code: "bad_edge", message: "This step leads to two places at once.", nodeId: from.id });
+    seenEdges.add(key);
+  }
+
+  for (const node of nodes) {
+    if (steps.get(node.id)?.kind !== "condition") continue;
+    for (const kind of ["yes", "no"] as const) {
+      if (!def.edges.some((e) => e.from === node.id && e.kind === kind)) {
+        issues.push({ code: "missing_branch", message: `Add a step for "${kind === "yes" ? "Yes" : "No"}", or End.`, nodeId: node.id });
+      }
+    }
+  }
+
+  if (hasCycle(def)) issues.push({ code: "cycle", message: "Steps can't loop back to an earlier step." });
+
+  if (triggerNode) {
+    const seen = reachable(def, triggerNode.id);
+    for (const node of nodes) {
+      if (!seen.has(node.id)) issues.push({ code: "unreachable", message: "This step isn't connected.", nodeId: node.id });
+    }
+  }
+
+  const stepCount = nodes.filter((node) => isCountedStep(node, triggerNode?.id ?? null)).length;
+  if (stepCount > limits.maxSteps) {
+    issues.push({ code: "too_many_steps", message: `Your plan allows ${limits.maxSteps} steps; this workflow has ${stepCount}.` });
+  }
+
+  const known = knownPaths(definition, steps);
+  for (const node of nodes) {
+    const step = steps.get(node.id);
+    if (!step) continue;
+    for (const path of variablesUsed(step, node.config)) {
+      if (!known.has(path)) {
+        issues.push({ code: "unknown_variable", message: "A value used here isn't available. Pick it again.", nodeId: node.id });
+        break;
+      }
+    }
+  }
+
+  const triggerStep = triggerNode ? steps.get(triggerNode.id) : undefined;
+  return {
+    ok: issues.length === 0,
+    issues,
+    definition,
+    trigger:
+      triggerNode && triggerStep?.kind === "trigger"
+        ? { nodeId: triggerNode.id, type: triggerNode.type, event: triggerStep.event, config: triggerNode.config }
+        : null,
+    stepCount,
+  };
+}

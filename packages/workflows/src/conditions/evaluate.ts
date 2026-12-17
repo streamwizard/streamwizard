@@ -1,0 +1,154 @@
+import { z } from "zod";
+import { PATH_PATTERN, readPath } from "../lib/path";
+
+/**
+ * Conditions are a small JSON tree evaluated on the server. No user code runs:
+ * a leaf compares one variable with one value, groups combine leaves.
+ *
+ *   { all: [{ field: "event.viewers", op: "gte", value: 10 },
+ *           { not: { field: "event.from.login", op: "in", value: ["spambot"] } }] }
+ */
+
+export const CONDITION_OPS = [
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "contains",
+  "not_contains",
+  "starts_with",
+  "ends_with",
+  "in",
+  "not_in",
+  "exists",
+  "not_exists",
+] as const;
+export type ConditionOp = (typeof CONDITION_OPS)[number];
+
+/** Bounds that keep a stored condition cheap to evaluate and to render. */
+export const MAX_CONDITION_NODES = 50;
+export const MAX_CONDITION_DEPTH = 5;
+
+const ScalarSchema = z.union([z.string().max(500), z.number().finite(), z.boolean()]);
+
+const LeafSchema = z.object({
+  field: z.string().max(200).regex(PATH_PATTERN),
+  op: z.enum(CONDITION_OPS),
+  value: z.union([ScalarSchema, z.array(z.union([z.string().max(500), z.number().finite()])).max(100)]).optional(),
+});
+
+export type ConditionLeaf = z.infer<typeof LeafSchema>;
+export type Condition = ConditionLeaf | { all: Condition[] } | { any: Condition[] } | { not: Condition };
+
+const NodeSchema: z.ZodType<Condition> = z.lazy(() =>
+  z.union([
+    LeafSchema,
+    z.object({ all: z.array(NodeSchema).min(1).max(MAX_CONDITION_NODES) }),
+    z.object({ any: z.array(NodeSchema).min(1).max(MAX_CONDITION_NODES) }),
+    z.object({ not: NodeSchema }),
+  ]),
+);
+
+function measure(condition: Condition, depth: number): { nodes: number; depth: number } {
+  if ("field" in condition) return { nodes: 1, depth };
+  const children = "not" in condition ? [condition.not] : "all" in condition ? condition.all : condition.any;
+  let nodes = 1;
+  let deepest = depth;
+  for (const child of children) {
+    const m = measure(child, depth + 1);
+    nodes += m.nodes;
+    deepest = Math.max(deepest, m.depth);
+  }
+  return { nodes, depth: deepest };
+}
+
+export const ConditionSchema = NodeSchema.superRefine((condition, ctx) => {
+  const { nodes, depth } = measure(condition, 1);
+  if (nodes > MAX_CONDITION_NODES) ctx.addIssue({ code: "custom", message: "This condition has too many parts." });
+  if (depth > MAX_CONDITION_DEPTH) ctx.addIssue({ code: "custom", message: "This condition is nested too deeply." });
+});
+
+/** Every variable path a condition reads, for save-time checks. */
+export function conditionFields(condition: Condition): string[] {
+  if ("field" in condition) return [condition.field];
+  if ("not" in condition) return conditionFields(condition.not);
+  return ("all" in condition ? condition.all : condition.any).flatMap(conditionFields);
+}
+
+function asNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+function asText(value: unknown): string {
+  return String(value).toLowerCase();
+}
+
+/** eq for one pair: numbers numerically, everything else as case-insensitive text. */
+function equals(actual: unknown, expected: unknown): boolean {
+  const a = asNumber(actual);
+  const b = asNumber(expected);
+  if (a !== null && b !== null) return a === b;
+  if (typeof actual === "boolean" || typeof expected === "boolean") return String(actual) === String(expected);
+  return asText(actual) === asText(expected);
+}
+
+function compare(actual: unknown, expected: unknown, test: (a: number, b: number) => boolean): boolean {
+  const a = asNumber(actual);
+  const b = asNumber(expected);
+  return a !== null && b !== null && test(a, b);
+}
+
+function textOp(actual: unknown, expected: unknown, test: (a: string, b: string) => boolean): boolean {
+  if (expected === undefined || Array.isArray(expected)) return false;
+  return test(asText(actual), asText(expected));
+}
+
+function evaluateLeaf(leaf: ConditionLeaf, scope: unknown): boolean {
+  const actual = readPath(scope, leaf.field);
+  const missing = actual === undefined || actual === null;
+  if (leaf.op === "exists") return !missing;
+  if (leaf.op === "not_exists") return missing;
+  // A missing value never matches, not even "neq": a condition on data the
+  // event doesn't have should not quietly pass.
+  if (missing) return false;
+
+  const v = leaf.value;
+  switch (leaf.op) {
+    case "eq":
+      return v !== undefined && !Array.isArray(v) && equals(actual, v);
+    case "neq":
+      return v !== undefined && !Array.isArray(v) && !equals(actual, v);
+    case "gt":
+      return compare(actual, v, (a, b) => a > b);
+    case "gte":
+      return compare(actual, v, (a, b) => a >= b);
+    case "lt":
+      return compare(actual, v, (a, b) => a < b);
+    case "lte":
+      return compare(actual, v, (a, b) => a <= b);
+    case "contains":
+      return textOp(actual, v, (a, b) => a.includes(b));
+    case "not_contains":
+      return textOp(actual, v, (a, b) => !a.includes(b));
+    case "starts_with":
+      return textOp(actual, v, (a, b) => a.startsWith(b));
+    case "ends_with":
+      return textOp(actual, v, (a, b) => a.endsWith(b));
+    case "in":
+      return Array.isArray(v) && v.some((item) => equals(actual, item));
+    case "not_in":
+      return Array.isArray(v) && !v.some((item) => equals(actual, item));
+  }
+}
+
+/** Evaluates a parsed condition against a scope (`{ event, steps, global }`). Pure. */
+export function evaluateCondition(condition: Condition, scope: unknown): boolean {
+  if ("field" in condition) return evaluateLeaf(condition, scope);
+  if ("not" in condition) return !evaluateCondition(condition.not, scope);
+  if ("all" in condition) return condition.all.every((c) => evaluateCondition(c, scope));
+  return condition.any.some((c) => evaluateCondition(c, scope));
+}

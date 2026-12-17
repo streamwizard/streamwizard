@@ -1,0 +1,89 @@
+import type { z } from "zod";
+import type { TwitchScope } from "@repo/schemas/twitch-scopes";
+import type { NeutralEvent, NeutralEventType } from "../events/types";
+
+/**
+ * What a step *is*: everything the dashboard needs to show and configure it,
+ * and everything the server needs to validate it. Client-safe: no server
+ * imports. What a step *does* lives in the engine's handler for the same type.
+ */
+
+export type StepProvider = "twitch" | "overlay" | "obs" | "discord" | "live" | "flow";
+export type StepKind = "trigger" | "condition" | "action";
+
+/** How the settings panel renders one config key. */
+export type FieldInput =
+  | "text"
+  | "template" // text with variable chips; checked against the variables in scope on save
+  | "number"
+  | "boolean"
+  | "select"
+  | "duration_seconds"
+  | "condition";
+
+export type FieldDef = {
+  key: string;
+  label: string;
+  input: FieldInput;
+  help?: string;
+  placeholder?: string;
+  /** Hidden behind "More options". */
+  advanced?: boolean;
+  options?: readonly { value: string; label: string }[];
+};
+
+/** A value later steps can insert as a chip. */
+export type OutputDef = {
+  /** Path under `event.` (triggers) or `steps.<nodeId>.` (actions). */
+  key: string;
+  label: string;
+  type: "string" | "number" | "boolean";
+};
+
+type StepBase<C extends z.ZodType> = {
+  /** `${provider}.${name}`, stable: stored in every definition. */
+  type: string;
+  provider: StepProvider;
+  label: string;
+  /** lucide-react icon name. */
+  icon: string;
+  help: string;
+  config: C;
+  fields: readonly FieldDef[];
+  /** One line on the node card, in plain words. Method syntax so defs with specific configs fit StepDef. */
+  summary(config: z.infer<C>): string;
+  /** Not offered in the picker (internal and test steps). */
+  hidden?: boolean;
+};
+
+export type TriggerDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
+  kind: "trigger";
+  event: NeutralEventType;
+  outputs: readonly OutputDef[];
+  /** Used by "Try it" and by the catalog tests. */
+  sample: NeutralEvent;
+};
+
+export type ConditionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
+  kind: "condition";
+};
+
+export type ActionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
+  kind: "action";
+  outputs?: readonly OutputDef[];
+  requires?: { scopes?: readonly TwitchScope[]; product?: string };
+};
+
+export type StepDef = TriggerDef | ConditionDef | ActionDef;
+
+export function defineTrigger<C extends z.ZodType>(def: TriggerDef<C>): TriggerDef<C> {
+  return def;
+}
+
+export function defineCondition<C extends z.ZodType>(def: ConditionDef<C>): ConditionDef<C> {
+  return def;
+}
+
+export function defineAction<C extends z.ZodType>(def: ActionDef<C>): ActionDef<C> {
+  return def;
+}
