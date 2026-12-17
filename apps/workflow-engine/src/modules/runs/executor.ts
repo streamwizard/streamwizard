@@ -1,6 +1,7 @@
 import { getStep } from "@repo/workflows/catalog/registry";
 import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
+import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
 import { findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
@@ -114,6 +115,12 @@ export function createExecutor(deps: ExecutorDeps) {
       const yes = evaluateCondition((config.data as { when: Condition }).when, scope);
       await log("ok", yes ? "Condition met: Yes" : "Condition not met: No");
       return advance(job, nextNodeId(definition, node.id, yes ? "yes" : "no"), job.outputs);
+    }
+    if (node.type === "flow.choose_path") {
+      // The scope is the job's own event and earlier outputs, so a retry of this job picks the same path.
+      const path = choosePath((config.data as { paths: WorkflowPath[] }).paths, scope);
+      await log("ok", `Took path: ${path.label}`);
+      return advance(job, nextNodeId(definition, node.id, path.kind), job.outputs);
     }
     if (node.type === "flow.wait") {
       const seconds = (config.data as { seconds: number }).seconds;

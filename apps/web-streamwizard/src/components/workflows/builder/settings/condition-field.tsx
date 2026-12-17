@@ -2,27 +2,22 @@
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
 import { listVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
-import { Button, Input } from "@repo/ui";
+import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { type ConditionGroups, fromGroups, toGroups } from "./condition-groups";
 import { OptionPicker } from "./option-picker";
 
 const YES_NO = [
   { value: "true", label: "Yes" },
   { value: "false", label: "No" },
 ];
-const MODES = [
-  { value: "all", label: "All of these are true" },
-  { value: "any", label: "Any of these is true" },
-];
 
 type ConditionFieldProps = {
   value: unknown;
   onChange(value: Condition): void;
 };
-
-type Rule = { mode: "all" | "any"; leaves: ConditionLeaf[] };
 
 const OP_LABELS: Record<ConditionOp, string> = {
   eq: "is",
@@ -46,24 +41,6 @@ const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "exists", "not_exists"],
   boolean: ["eq", "neq"],
 };
-
-function isLeaf(condition: Condition): condition is ConditionLeaf {
-  return "field" in condition;
-}
-
-/** The panel edits a flat "all of" or "any of" list. Null when the stored condition is deeper than that. */
-function toRule(value: unknown): Rule | null {
-  if (!value || typeof value !== "object") return { mode: "all", leaves: [] };
-  const condition = value as Condition;
-  if (isLeaf(condition)) return { mode: "all", leaves: [condition] };
-  if ("all" in condition && condition.all.every(isLeaf)) return { mode: "all", leaves: condition.all as ConditionLeaf[] };
-  if ("any" in condition && condition.any.every(isLeaf)) return { mode: "any", leaves: condition.any as ConditionLeaf[] };
-  return null;
-}
-
-function fromRule(rule: Rule): Condition {
-  return rule.mode === "all" ? { all: rule.leaves } : { any: rule.leaves };
-}
 
 function parseValue(raw: string, op: ConditionOp, type: WorkflowVariable["type"]): ConditionLeaf["value"] {
   if (op === "exists" || op === "not_exists") return undefined;
@@ -147,13 +124,16 @@ function LeafRow({
   );
 }
 
-/** "Continue down Yes when…": a list of checks that must all (or any) be true. */
+/**
+ * "Continue down Yes when…" and each path's checks: groups of checks that
+ * must all hold (AND), where one group holding is enough (OR).
+ */
 export function ConditionField({ value, onChange }: ConditionFieldProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const variables = useMemo(() => listVariables(definition), [definition]);
-  const rule = toRule(value);
+  const groups = toGroups(value);
 
-  if (!rule) {
+  if (!groups) {
     return (
       <div className="space-y-2 text-sm">
         <p className="text-muted-foreground">This condition has nested groups the builder can't show yet.</p>
@@ -164,35 +144,66 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
     );
   }
 
-  const update = (next: Rule) => onChange(fromRule(next));
+  const update = (next: ConditionGroups) => onChange(fromGroups(next));
   const first = variables[0];
+  const newCheck = (): ConditionLeaf | null => {
+    if (!first) return null;
+    const op = OPS_BY_TYPE[first.type][0] ?? "eq";
+    return { field: first.path, op, value: parseValue("", op, first.type) };
+  };
+  const setGroup = (index: number, checks: ConditionLeaf[]) =>
+    // A group emptied by removing its last check goes, unless it's the only one.
+    update(checks.length === 0 && groups.length > 1 ? groups.filter((_, i) => i !== index) : groups.map((g, i) => (i === index ? checks : g)));
 
   return (
     <div className="space-y-2">
-      {rule.leaves.length > 1 && (
-        <OptionPicker value={rule.mode} options={MODES} onChange={(mode) => update({ ...rule, mode: mode as Rule["mode"] })} />
-      )}
-      {rule.leaves.map((leaf, index) => (
-        <LeafRow
-          // biome-ignore lint/suspicious/noArrayIndexKey: checks have no id and only change in place or get removed.
-          key={index}
-          leaf={leaf}
-          variables={variables}
-          onChange={(next) => update({ ...rule, leaves: rule.leaves.map((l, i) => (i === index ? next : l)) })}
-          onRemove={() => update({ ...rule, leaves: rule.leaves.filter((_, i) => i !== index) })}
-        />
+      {groups.map((checks, groupIndex) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: groups have no id and only change in place or get removed.
+        <div key={groupIndex} className="space-y-2">
+          {groupIndex > 0 && <p className="text-muted-foreground text-center text-xs font-medium tracking-wide">OR</p>}
+          <div className={cn("space-y-2", groups.length > 1 && "rounded-lg border border-dashed p-2")}>
+            {checks.map((leaf, index) => (
+              <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: checks have no id and only change in place or get removed.
+                key={index}
+                className="space-y-2"
+              >
+                {index > 0 && <p className="text-muted-foreground text-xs font-medium tracking-wide">AND</p>}
+                <LeafRow
+                  leaf={leaf}
+                  variables={variables}
+                  onChange={(next) => setGroup(groupIndex, checks.map((l, i) => (i === index ? next : l)))}
+                  onRemove={() => setGroup(groupIndex, checks.filter((_, i) => i !== index))}
+                />
+              </div>
+            ))}
+            {first && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const check = newCheck();
+                  if (check) setGroup(groupIndex, [...checks, check]);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" /> {checks.length === 0 ? "Add a check" : "And"}
+              </Button>
+            )}
+          </div>
+        </div>
       ))}
-      {first && (
+      {first && groups.some((g) => g.length > 0) && (
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="sm"
           onClick={() => {
-            const op = OPS_BY_TYPE[first.type][0] ?? "eq";
-            update({ ...rule, leaves: [...rule.leaves, { field: first.path, op, value: parseValue("", op, first.type) }] });
+            const check = newCheck();
+            if (check) update([...groups, [check]]);
           }}
         >
-          <Plus className="h-3.5 w-3.5" /> Add a check
+          <Plus className="h-3.5 w-3.5" /> Or
         </Button>
       )}
     </div>

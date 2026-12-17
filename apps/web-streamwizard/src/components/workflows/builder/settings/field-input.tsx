@@ -12,6 +12,7 @@ import { AudienceField } from "./audience-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
 import { OptionPicker } from "./option-picker";
+import { PathsField } from "./paths-field";
 import { TemplateField } from "./template-field";
 import { singleValuePath, valueToken } from "./template-segments";
 
@@ -113,6 +114,8 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
       return <Switch id={id} checked={value === true} onCheckedChange={onChange} />;
     case "select":
       return <OptionPicker id={id} value={asText(value)} options={field.options ?? []} onChange={onChange} />;
+    case "paths":
+      return <PathsField id={id} value={value} onChange={onChange} />;
     case "condition":
       return <ConditionField value={value} onChange={(next: Condition) => onChange(next)} />;
     case "audience":

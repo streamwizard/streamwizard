@@ -63,14 +63,21 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     },
     remove: (id) => commit(removeStep(get().definition, id), { selectedId: null }),
     setConfig: (id, config) => {
-      // Typing in a field shouldn't fill the undo stack one letter at a time.
-      set({ definition: updateStepConfig(get().definition, id, config), dirty: true });
+      const { definition } = get();
+      const next = updateStepConfig(definition, id, config);
+      // A path added or removed changes the steps, and Ctrl+Z brings them back;
+      // typing in a field shouldn't fill the undo stack one letter at a time.
+      if (next.nodes.length !== definition.nodes.length) commit(next);
+      else set({ definition: next, dirty: true });
     },
     undo: () => {
       const { past } = get();
       const previous = past.at(-1);
       if (!previous) return;
-      set({ definition: previous, past: past.slice(0, -1), dirty: true, selectedId: null });
+      // The open panel stays open when its step is still there (undoing a removed path).
+      const { selectedId } = get();
+      const keep = selectedId !== null && previous.nodes.some((n) => n.id === selectedId);
+      set({ definition: previous, past: past.slice(0, -1), dirty: true, selectedId: keep ? selectedId : null });
     },
     markSaved: () => set({ dirty: false }),
   };
