@@ -40,3 +40,10 @@ describe("step catalog", () => {
     expect(getStep("nope.nope")).toBeUndefined();
   });
 });
+
+test("a person is named as a noun, so the Who picker's \"The …\" reads right", () => {
+  for (const step of listSteps({ includeHidden: true })) {
+    const outputs = "outputs" in step ? (step.outputs ?? []) : [];
+    for (const output of outputs) if (output.person) expect(output.person.toLowerCase().startsWith("the ")).toBe(false);
+  }
+});

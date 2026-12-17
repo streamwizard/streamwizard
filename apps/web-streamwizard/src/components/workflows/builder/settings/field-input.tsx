@@ -3,7 +3,7 @@
 import type { FieldDef } from "@repo/workflows/catalog/types";
 import type { Condition } from "@repo/workflows/conditions/evaluate";
 import { Input, Switch } from "@repo/ui";
-import { listVariables } from "@repo/workflows/definition/variables";
+import { listVariables, variablesBefore } from "@repo/workflows/definition/variables";
 import Link from "next/link";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
@@ -63,10 +63,18 @@ function PlayerSelect({ id, value, onChange }: { id: string; value: unknown; onC
   );
 }
 
-/** A person from the event (the raider, the gifter), stored as "{{ event.from.id }}". */
+/**
+ * A person from the event (the raider, the gifter) or from an earlier step
+ * (a looked-up viewer), stored as "{{ event.from.id }}". Only people the step
+ * can have when it runs: never its own or a later step's.
+ */
 function PersonSelect({ id, value, placeholder, onChange }: { id: string; value: unknown; placeholder?: string; onChange(value: string): void }) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
-  const people = useMemo(() => listVariables(definition).filter((v) => v.person), [definition]);
+  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
+  const people = useMemo(
+    () => (selectedId ? variablesBefore(definition, selectedId) : listVariables(definition)).filter((v) => v.person),
+    [definition, selectedId],
+  );
   const text = asText(value);
   const path = singleValuePath(text);
   const known = path !== null && people.some((p) => p.path === path);
@@ -77,7 +85,11 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
       id={id}
       value={known ? path : ""}
       placeholder={text && !known ? "Not a person from this event, pick again" : "Pick who"}
-      options={[...empty, ...people.map((person) => ({ value: person.path, label: `The ${person.person?.toLowerCase()}` }))]}
+      options={[
+        ...empty,
+        // A person from a step names that step, so two "Look up a viewer" steps can be told apart.
+        ...people.map((person) => ({ value: person.path, label: `The ${person.person?.toLowerCase()}`, detail: person.path.startsWith("steps.") ? person.source : undefined })),
+      ]}
       onChange={(next) => onChange(next && valueToken(next))}
     />
   );

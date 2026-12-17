@@ -58,7 +58,7 @@ export type OutputDef = {
   key: string;
   label: string;
   type: "string" | "number" | "boolean";
-  /** Set on a Twitch user id: who it is ("Raider"), so "user" fields can offer it. */
+  /** Set on a Twitch user id: who it is, as a noun without "the" ("Raider"), so "user" fields can offer it as "The raider". */
   person?: string;
   /**
    * Left out of the value pickers (@ list, condition values): a username that

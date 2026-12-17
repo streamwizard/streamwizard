@@ -129,7 +129,7 @@ export const flowWaitFor = defineAction({
   ],
   outputs: [
     { key: "name", label: "Their name", type: "string" },
-    { key: "id", label: "Their Twitch id", type: "string", person: "The one who did it", hidden: true },
+    { key: "id", label: "Their Twitch id", type: "string", person: "Person who did it", hidden: true },
     { key: "text", label: "What they wrote", type: "string" },
   ],
   summary: (c) => `Wait up to ${formatSeconds(c.seconds)} for ${(WAITABLE_EVENTS.find((e) => e.value === c.event)?.label ?? "it").toLowerCase()}`,

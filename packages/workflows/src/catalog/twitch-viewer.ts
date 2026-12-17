@@ -33,7 +33,7 @@ export const twitchLookupViewer = defineAction({
     { key: "followDays", label: "Following for (days)", type: "number" },
     { key: "subTier", label: "Sub tier", type: "string", options: TIER_OPTIONS },
     { key: "isSubscriber", label: "Subscribed", type: "boolean" },
-    { key: "id", label: "Their Twitch id", type: "string", person: "The one looked up", hidden: true },
+    { key: "id", label: "Their Twitch id", type: "string", person: "Looked-up viewer", hidden: true },
   ],
   requires: { scopes: ["moderator:read:followers", "channel:read:subscriptions"] },
   summary: () => "Look up a viewer",
