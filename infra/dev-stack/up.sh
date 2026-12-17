@@ -10,8 +10,12 @@
 #     up.sh run --rm send-test-event --user <uuid> --broadcaster <twitch id>
 #     up.sh logs -f workflow-engine
 #
-# Needs: `supabase start` (with the migrations of this branch applied) and
-# `doppler login`. Local Supabase on other ports: SUPABASE_PORT and
+# Event flow: Twitch -> bot -> workflow-redis -> engine; the engine reaches
+# ws-server (overlays, Try it progress, the control feed) with its own local
+# service key, made once in .secrets/.
+#
+# Needs: `supabase start` (with the migrations of this branch applied),
+# `doppler login` and bun on the host. Local Supabase on other ports: SUPABASE_PORT and
 # SUPABASE_DB_PORT (default 54321/54322). Host ports default to the dev ports
 # (3000 web, 3001 overlay, 8000 ws, 8080 rest-api, 8030 bot, 8040 engine,
 # 6381 Redis, 8087 InfluxDB); override with WEB_PORT, OVERLAY_PORT, WS_PORT,
@@ -62,11 +66,17 @@ for c in dev_rest_api dev_ws_server dev_streamwizard_bot dev_web_streamwizard de
   mv "$here/.secrets/$c.env.tmp" "$here/.secrets/$c.env"
 done
 
+# The engine runs on the bot's config, whose ws-server key may not broadcast:
+# give it a local key of its own, and ws-server the matching public key on top
+# of its Doppler list (workflow_engine.env, ws_server_keys.env).
+repo="$(cd "$here/../.." && pwd)"
+(cd "$repo/packages/service-token" && bun scripts/dev-stack-engine-key.ts "$here/.secrets") \
+  || die "workflow engine key failed"
+
 # The Next Dockerfiles as they are, except: the image's NODE_ENV=production
 # wins over the dev config's NODE_ENV=development (which breaks `next build`),
 # and the Doppler token comes in as a build secret, not a build arg (a new
 # token per run would bust the build cache and stay in the image history).
-repo="$(cd "$here/../.." && pwd)"
 for app in web-streamwizard web-overlay; do
   sed 's/^RUN doppler run --token/RUN --mount=type=secret,id=doppler_token,env=DOPPLER_TOKEN doppler run --preserve-env="NODE_ENV" --token/' \
     "$repo/apps/$app/Dockerfile" > "$here/.secrets/$app.Dockerfile"
