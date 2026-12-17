@@ -28,6 +28,15 @@ case "${1:-}" in
   *) compose "$@"; exit ;;
 esac
 
+# The port overrides of this start, kept in .env, which every later `docker
+# compose` here reads: an `up.sh run ...` without them would recreate `net`
+# with the default ports and cut the apps off.
+env_file="$here/.env"
+: > "$env_file"
+for v in SUPABASE_PORT SUPABASE_DB_PORT WEB_PORT OVERLAY_PORT WS_PORT REST_API_PORT BOT_PORT ENGINE_PORT REDIS_PORT INFLUX_PORT; do
+  if [ -n "${!v:-}" ]; then echo "$v=${!v}" >> "$env_file"; fi
+done
+
 supabase_port="${SUPABASE_PORT:-54321}"
 curl -fs -o /dev/null --max-time 3 "http://127.0.0.1:$supabase_port/auth/v1/health" \
   || die "local Supabase is not up on port $supabase_port (supabase start, or set SUPABASE_PORT)"

@@ -1,2 +1,4 @@
 # Doppler dev configs and the patched Next Dockerfiles (up.sh)
 .secrets/
+# Port overrides of the last up.sh start
+.env

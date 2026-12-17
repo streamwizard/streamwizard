@@ -44,10 +44,12 @@ services:
   net:
     image: alpine/socat:latest
     entrypoint: ["sh", "-c"]
+    # TCP4: host.docker.internal resolves to IPv6 first, and socat does not
+    # fall back to IPv4 when that is unreachable.
     command:
       - |
-        socat TCP-LISTEN:54321,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:${SUPABASE_PORT:-54321} &
-        socat TCP-LISTEN:54322,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:${SUPABASE_DB_PORT:-54322} &
+        socat TCP-LISTEN:54321,bind=127.0.0.1,fork,reuseaddr TCP4:host.docker.internal:${SUPABASE_PORT:-54321} &
+        socat TCP-LISTEN:54322,bind=127.0.0.1,fork,reuseaddr TCP4:host.docker.internal:${SUPABASE_DB_PORT:-54322} &
         wait
     extra_hosts:
       - "host.docker.internal:host-gateway"
