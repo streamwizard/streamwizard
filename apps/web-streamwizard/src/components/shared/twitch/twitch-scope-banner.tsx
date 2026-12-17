@@ -32,6 +32,10 @@ export const TWITCH_SCOPE_COPY: Record<TwitchScopeFeature, { title: string; body
     title: "Predictions need one more Twitch permission",
     body: "A workflow can only start a prediction on your channel with your say-so. StreamWizard only starts the predictions your workflows set up.",
   },
+  workflow_raids: {
+    title: "Raids need one more Twitch permission",
+    body: "A workflow can only start or cancel a raid from your channel with your say-so. StreamWizard only raids who your workflows say.",
+  },
   workflow_timeouts: {
     title: "Timeouts need one more Twitch permission",
     body: "A workflow can only time out a viewer with your say-so. Twitch's screen calls this managing bans; StreamWizard only times out who your workflows say, for as long as they say.",

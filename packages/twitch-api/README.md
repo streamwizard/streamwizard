@@ -22,6 +22,7 @@ This package provides a standardized way to interact with Twitch services, handl
 - `TwitchEventsubClient`: Manage webhook and WebSocket subscriptions.
 - `TwitchPollsClient` / `TwitchPredictionsClient`: Read the latest poll or prediction, and start one.
 - `TwitchModerationClient`: Time a user out (never a permanent ban).
+- `TwitchRaidsClient`: Start or cancel a raid.
 
 ## 🏁 Usage
 

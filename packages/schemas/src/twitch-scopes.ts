@@ -77,6 +77,8 @@ export const TWITCH_SCOPE_SETS = {
   workflow_predictions: ["channel:manage:predictions"],
   // Ban User with a duration: the "Time out a viewer" step.
   workflow_timeouts: ["moderator:manage:banned_users"],
+  // Start Raid and Cancel Raid.
+  workflow_raids: ["channel:manage:raids"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TwitchScopeFeature = Exclude<keyof typeof TWITCH_SCOPE_SETS, "base">;
@@ -97,6 +99,7 @@ export const TWITCH_SCOPE_FEATURE_PRODUCTS: Record<TwitchScopeFeature, string | 
   workflow_polls: null,
   workflow_predictions: null,
   workflow_timeouts: null,
+  workflow_raids: null,
 };
 
 export const TWITCH_SCOPE_FEATURES = Object.keys(TWITCH_SCOPE_FEATURE_PRODUCTS) as TwitchScopeFeature[];

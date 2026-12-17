@@ -28,6 +28,13 @@ export const OUTCOME_NOTES = {
       "Make a new one in your Discord server (Server settings › Integrations › Webhooks), copy its URL into this step and save.",
     ],
   },
+  clip_not_live: {
+    title: "Clips need a live stream",
+    body: [
+      "Twitch only makes a clip of a stream that's on right now, so there was nothing to clip.",
+      "Nothing else in the workflow is affected: the run carried on with the next step.",
+    ],
+  },
   reconnect_twitch: {
     title: "Twitch needs one more permission",
     body: [

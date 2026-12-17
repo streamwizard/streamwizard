@@ -1,0 +1,43 @@
+import { describe, expect, test } from "bun:test";
+import { createClipHandler } from "./clip";
+import { cancelRaidHandler, startRaidHandler } from "./raid";
+import { BROADCASTER, ctx, httpError, scope, servicesWith } from "./test-kit";
+
+describe("clip step", () => {
+  test("clips with the filled-in title and length, and gives the clip link", async () => {
+    const calls: unknown[] = [];
+    const services = servicesWith({ clips: { createClip: async (p: unknown) => (calls.push(p), { data: [{ id: "Clip1", edit_url: "" }] }) } });
+    const result = await createClipHandler.run({ config: { title: "Raid by {{ event.from.name }}", seconds: 30 }, scope, ctx, services });
+    expect(calls).toEqual([{ title: "Raid by SampleViewer", duration: 30 }]);
+    expect(result).toMatchObject({ ok: true, outputs: { clipId: "Clip1", clipUrl: "https://clips.twitch.tv/Clip1" } });
+  });
+
+  test("offline is a skip that says why", async () => {
+    const services = servicesWith({ clips: { createClip: async () => Promise.reject(httpError(404)) } });
+    expect(await createClipHandler.run({ config: { title: "", seconds: 30 }, scope, ctx, services })).toEqual({
+      skip: "Clips only work while you're live.",
+      note: "clip_not_live",
+    });
+  });
+});
+
+describe("raid steps", () => {
+  test("raids the person from the event, or a typed channel name looked up first", async () => {
+    const raided: string[] = [];
+    const services = servicesWith({
+      raids: { startRaid: async (id: string) => (raided.push(id), {}) },
+      search: { lookupUserByLogin: async (login: string) => (login === "somechannel" ? { id: "999" } : undefined) },
+    });
+    await startRaidHandler.run({ config: { to: "{{ event.from.id }}" }, scope, ctx, services });
+    await startRaidHandler.run({ config: { to: "@Some Channel" }, scope, ctx, services });
+    expect(raided).toEqual(["67890", "999"]);
+    expect(await startRaidHandler.run({ config: { to: "nobody_here" }, scope, ctx, services })).toEqual({ skip: "There's no Twitch channel called nobody_here." });
+  });
+
+  test("never yourself; nothing to cancel is a skip", async () => {
+    const self = await startRaidHandler.run({ config: { to: BROADCASTER }, scope, ctx, services: servicesWith({}) });
+    expect(self).toEqual({ skip: "You can't raid your own channel." });
+    const none = await cancelRaidHandler.run({ config: {}, scope, ctx, services: servicesWith({ raids: { cancelRaid: async () => Promise.reject(httpError(404)) } }) });
+    expect(none).toEqual({ skip: "There was no raid counting down." });
+  });
+});
