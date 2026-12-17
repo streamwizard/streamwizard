@@ -31,10 +31,17 @@ type Opts = {
 };
 
 function harness(opts: Opts = {}) {
+  const skipLines = new Set<string>();
   const runs: { id: string; finished?: unknown }[] = [];
   const queued: { job: StepJob; jobId: string }[] = [];
   const intake = createIntake({
     isOwnMessage: async () => opts.own ?? false,
+    claimSkipLine: async (workflowId, reason) => {
+      const key = `${workflowId}:${reason}`;
+      if (skipLines.has(key)) return false;
+      skipLines.add(key);
+      return true;
+    },
     chainDepthFor: async (_b, _chatter, depth) => (opts.lastSendDepth === undefined ? depth : Math.max(depth, opts.lastSendDepth + 1)),
     triggers: async (_u, type) =>
       type === "stream.raid" || type === "stream.chat_message"
@@ -90,6 +97,9 @@ describe("intake", () => {
     const h = harness({ allow: false });
     await h.intake.handle(raidJob);
     expect(h.runs[0]?.finished).toEqual({ status: "skipped", error: "Skipped: more than 30 runs started in one minute." });
+    // More of the same that minute: skipped too, but no more history lines.
+    expect((await h.intake.handle({ ...raidJob, event: { ...raidJob.event, id: "another-raid" } })).skipped).toEqual([{ workflowId: WF, reason: "rate_limited" }]);
+    expect(h.runs).toHaveLength(1);
     expect(h.queued).toEqual([]);
   });
 

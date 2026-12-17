@@ -64,6 +64,7 @@ export function createApp() {
   const intake = createIntake({
     isOwnMessage: (id) => rate.isOwnMessage(id),
     chainDepthFor: (broadcasterId, chatterId, depth) => rate.chainDepthFor(broadcasterId, chatterId, depth),
+    claimSkipLine: (workflowId, reason) => rate.claimSkipLine(workflowId, reason),
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
     testTrigger: (userId, workflowId) => getWorkflowTriggerForTest(supabase, userId, workflowId),
     definition: checkedDefinition,

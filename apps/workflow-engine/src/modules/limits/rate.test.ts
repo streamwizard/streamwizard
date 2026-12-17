@@ -43,6 +43,16 @@ describe("rate limits", () => {
     expect(await limits.allowRun("u1", 2)).toBe(true);
   });
 
+  test("one skipped-run line per workflow and reason each minute", async () => {
+    let t = 0;
+    const limits = createRateLimits(memoryStore(), () => t);
+    expect(await limits.claimSkipLine("w1", "rate_limited")).toBe(true);
+    expect(await limits.claimSkipLine("w1", "rate_limited")).toBe(false);
+    expect(await limits.claimSkipLine("w1", "chain_too_deep")).toBe(true);
+    t = 60_000;
+    expect(await limits.claimSkipLine("w1", "rate_limited")).toBe(true);
+  });
+
   test("sent messages are remembered for five minutes", async () => {
     const store = memoryStore();
     const limits = createRateLimits(store);

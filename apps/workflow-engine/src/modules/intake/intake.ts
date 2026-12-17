@@ -31,6 +31,8 @@ type IntakeDeps = {
   isOwnMessage(messageId: string): Promise<boolean>;
   /** Chain depth of a chat message arriving now, given the depth it came with. */
   chainDepthFor(broadcasterId: string, chatterId: string, depth: number): Promise<number>;
+  /** True for the first history line per workflow and reason each minute (runs that never start). */
+  claimSkipLine(workflowId: string, reason: string): Promise<boolean>;
   triggers(userId: string, eventType: string): Promise<ActiveWorkflowTrigger[]>;
   /** One workflow's trigger for a test run, switched on or not. Null when it isn't this user's or has none. */
   testTrigger(userId: string, workflowId: string): Promise<ActiveWorkflowTrigger | null>;
@@ -127,24 +129,29 @@ export function createIntake(deps: IntakeDeps) {
       }
 
       if (depth > MAX_CHAIN_DEPTH) {
-        await deps.startRun({ ...run, finished: { status: "skipped", error: LOOP_MESSAGE } });
+        if (await deps.claimSkipLine(trigger.workflow_id, "chain_too_deep")) {
+          await deps.startRun({ ...run, finished: { status: "skipped", error: LOOP_MESSAGE } });
+        }
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "chain_too_deep" });
         continue;
       }
       if (!(await deps.allowRun(job.userId, maxPerMinute))) {
-        await deps.startRun({
-          ...run,
-          finished: { status: "skipped", error: `Skipped: more than ${maxPerMinute} runs started in one minute.` },
-        });
+        if (await deps.claimSkipLine(trigger.workflow_id, "rate_limited")) {
+          await deps.startRun({
+            ...run,
+            finished: { status: "skipped", error: `Skipped: more than ${maxPerMinute} runs started in one minute.` },
+          });
+        }
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "rate_limited" });
         continue;
       }
 
-      // A revision the validator refuses never runs; the history says why. After the loop
-      // and rate checks, so a broken workflow on busy chat stays within the run limit.
+      // A revision the validator refuses never runs; the history says why (one line a minute).
       if (!checked.ok || !definition || !triggerNode) {
         const problem = checked.ok ? "This workflow has no trigger." : checked.problem;
-        await deps.startRun({ ...run, finished: { status: "failed", error: problem } });
+        if (await deps.claimSkipLine(trigger.workflow_id, "definition_invalid")) {
+          await deps.startRun({ ...run, finished: { status: "failed", error: problem } });
+        }
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_invalid" });
         continue;
       }

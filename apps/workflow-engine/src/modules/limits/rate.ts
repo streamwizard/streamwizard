@@ -54,6 +54,16 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
       if (chatterId) await store.set(`wf:lastsend:${broadcasterId}:${chatterId}`, String(chainDepth), "EX", String(CHAIN_WINDOW_SECONDS));
     },
 
+    /**
+     * A history line for a run that never started (rate limit, loop guard, a
+     * revision the engine refused): true for the first one per workflow and
+     * reason each minute, so busy chat doesn't fill the history with them.
+     */
+    async claimSkipLine(workflowId: string, reason: string): Promise<boolean> {
+      const minute = Math.floor(now() / 60_000);
+      return claim(`wf:skipline:${workflowId}:${reason}:${minute}`, 60);
+    },
+
     async isOwnMessage(messageId: string): Promise<boolean> {
       return store.exists(`wf:sent:${messageId}`);
     },
