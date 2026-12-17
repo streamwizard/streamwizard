@@ -19,6 +19,7 @@ const OUTCOME_RING: Record<string, string> = {
   failed: "ring-2 ring-red-500",
   skipped: "ring-2 ring-amber-500",
   rescheduled: "ring-2 ring-amber-500",
+  waiting: "ring-2 ring-blue-500 animate-pulse",
 };
 
 /** One step as a card: icon, name, a one-line summary, and a red dot when something needs fixing. */

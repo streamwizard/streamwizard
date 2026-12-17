@@ -124,7 +124,8 @@ export function createExecutor(deps: ExecutorDeps) {
     }
     if (node.type === "flow.wait") {
       const seconds = (config.data as { seconds: number }).seconds;
-      await log("ok", `Waited ${seconds} s`);
+      // Logged as the wait starts, so no tense: the dashboard shows it as waiting until the next step logs or the run ends.
+      await log("ok", `${seconds} s`);
       return advance(job, nextNodeId(definition, node.id, "next"), job.outputs, seconds * 1000);
     }
 

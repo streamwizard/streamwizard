@@ -33,4 +33,12 @@ describe("toRunHistory", () => {
     expect(item?.what).toBe("An event");
     expect(item?.steps[0]?.label).toBe("A removed step");
   });
+
+  test("shows a Wait the run is still on as waiting, and as done once the run moved on", () => {
+    const wait = { seq: 1, node_id: "w", step_type: "flow.wait", outcome: "ok", message: "5 s" };
+    const chat = { seq: 2, node_id: "n2", step_type: "twitch.send_chat", outcome: "ok", message: null };
+    expect(toRunHistory([row({ status: "running", workflow_run_steps: [wait] })])[0]?.steps[0]?.outcome).toBe("waiting");
+    expect(toRunHistory([row({ status: "running", workflow_run_steps: [wait, chat] })])[0]?.steps[0]?.outcome).toBe("ok");
+    expect(toRunHistory([row({ status: "succeeded", workflow_run_steps: [wait] })])[0]?.steps[0]?.outcome).toBe("ok");
+  });
 });

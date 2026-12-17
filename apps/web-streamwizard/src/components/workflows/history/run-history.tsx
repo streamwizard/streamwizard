@@ -17,7 +17,7 @@ const STATUS: Record<string, { label: string; className: string }> = {
   running: { label: "Running", className: "bg-blue-500/10 text-blue-600" },
 };
 
-const OUTCOME: Record<string, string> = { ok: "done", skipped: "skipped", failed: "failed", rescheduled: "waiting" };
+const OUTCOME: Record<string, string> = { ok: "done", skipped: "skipped", failed: "failed", rescheduled: "waiting", waiting: "waiting" };
 
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
