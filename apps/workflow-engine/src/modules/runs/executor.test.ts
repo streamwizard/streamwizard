@@ -31,7 +31,7 @@ const definition = readDefinition({
   ],
 });
 
-function job(nodeId: string, seq = 1, viewers = 42): StepJob {
+function job(nodeId: string, seq = 1, viewers = 42, stepsTaken = seq - 1): StepJob {
   return {
     runId: IDS.run,
     workflowId: IDS.workflow,
@@ -39,6 +39,7 @@ function job(nodeId: string, seq = 1, viewers = 42): StepJob {
     version: 1,
     nodeId,
     seq,
+    stepsTaken,
     chainDepth: 0,
     test: false,
     event: { ...twitchRaid.sample, data: { ...twitchRaid.sample.data, viewers } } as StepJob["event"],
@@ -221,6 +222,22 @@ describe("executor", () => {
     const long = harness({ maxSteps: 2 });
     await long.executor.run(job("act", 3), false);
     expect(long.finished[0]).toEqual({ status: "failed", error: "This run took more steps than your plan allows." });
+  });
+
+  test("End and running a step again don't use up the step budget", async () => {
+    // At its limit, the run still reaches its End.
+    const atEnd = harness({ maxSteps: 2 });
+    await atEnd.executor.run(job("end", 3, 42, 2), false);
+    expect(atEnd.finished[0]).toEqual({ status: "succeeded", error: null });
+    // A step Twitch put off three times is still its first step.
+    const retried = harness({ maxSteps: 2 });
+    await retried.executor.run(job("act", 4, 42, 1), false);
+    expect(retried.finished).toEqual([]);
+    expect(retried.queued[0]?.job).toMatchObject({ seq: 5, stepsTaken: 2 });
+    // Past the hard cap on jobs, the run stops.
+    const stuck = harness();
+    await stuck.executor.run(job("act", 200, 42, 1), false);
+    expect(stuck.finished[0]).toEqual({ status: "failed", error: "This run waited on Twitch too many times and was stopped." });
   });
 
   test("a retry after the step's log failed reuses the result instead of running the step again", async () => {

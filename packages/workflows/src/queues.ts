@@ -41,6 +41,9 @@ export const StepOutputsSchema = z
   .refine((outputs) => Object.keys(outputs).length <= 100);
 export type StepOutputs = z.infer<typeof StepOutputsSchema>;
 
+/** Most jobs one run may take, retries of a step included: a hard stop for a step Twitch keeps putting off. */
+export const MAX_RUN_JOBS = 200;
+
 export const StepJobSchema = z.object({
   runId: uuid,
   workflowId: uuid,
@@ -48,8 +51,10 @@ export const StepJobSchema = z.object({
   /** The revision the run started on; edits apply from the next trigger. */
   version: z.number().int().min(1),
   nodeId: z.string().min(1).max(40),
-  /** 1 for the first step after the trigger. */
-  seq: z.number().int().min(1).max(200),
+  /** 1 for the first step after the trigger; also goes up when a step runs again later (a Twitch cooldown). */
+  seq: z.number().int().min(1).max(MAX_RUN_JOBS),
+  /** Steps this run has done so far: the plan's step budget. End and running a step again don't count. */
+  stepsTaken: z.number().int().min(0).max(MAX_RUN_JOBS).default(0),
   chainDepth: z.number().int().min(0).max(10),
   test: z.boolean(),
   event: NeutralEventSchema,

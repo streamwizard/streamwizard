@@ -3,10 +3,10 @@ import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
 import { globalScope } from "@repo/workflows/variables/resolve";
-import { findNode, nextNodeId } from "@repo/workflows/definition/graph";
+import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
-import { stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
+import { MAX_RUN_JOBS, stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
 import type { BoundHandler, StepOutputValues, StepResult, StepServices } from "@/modules/steps/types";
@@ -82,7 +82,7 @@ export function createExecutor(deps: ExecutorDeps) {
   async function advance(job: StepJob, nextId: string | null, outputs: StepOutputs, delayMs = 0): Promise<StepOutcome> {
     if (nextId === null) return finish(job, "succeeded", null);
     const seq = job.seq + 1;
-    await deps.enqueue({ ...job, nodeId: nextId, seq, outputs }, { jobId: stepJobId(job.runId, seq), delayMs });
+    await deps.enqueue({ ...job, nodeId: nextId, seq, stepsTaken: job.stepsTaken + 1, outputs }, { jobId: stepJobId(job.runId, seq), delayMs });
     return { kind: "next", nodeId: nextId, delayMs };
   }
 
@@ -102,7 +102,11 @@ export function createExecutor(deps: ExecutorDeps) {
     const step = node ? getStep(node.type) : undefined;
     if (!definition || !node || !step) return finish(job, "failed", "This workflow changed while it was running.");
 
-    if (job.seq > (await deps.maxSteps(job.userId))) {
+    if (job.seq >= MAX_RUN_JOBS) {
+      return finish(job, "failed", "This run waited on Twitch too many times and was stopped.");
+    }
+    // End doesn't count toward the plan's step budget, and neither does running a step again.
+    if (node.type !== END_STEP && job.stepsTaken >= (await deps.maxSteps(job.userId))) {
       return finish(job, "failed", "This run took more steps than your plan allows.");
     }
 

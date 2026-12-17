@@ -170,6 +170,7 @@ export function createIntake(deps: IntakeDeps) {
             version: run.version,
             nodeId: first,
             seq: 1,
+            stepsTaken: 0,
             chainDepth: depth,
             test: job.test,
             event,
