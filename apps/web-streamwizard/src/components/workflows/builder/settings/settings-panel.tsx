@@ -1,7 +1,7 @@
 "use client";
 
 import { getStep } from "@repo/workflows/catalog/registry";
-import type { FieldDef } from "@repo/workflows/catalog/types";
+import type { FieldDef, StepDef } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Label } from "@repo/ui";
 import { ChevronDown, Trash2, X } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
@@ -15,6 +15,15 @@ function withValue(config: Record<string, unknown>, key: string, value: unknown)
   if (value === undefined) delete next[key];
   else next[key] = value;
   return next;
+}
+
+type FieldSchema = { safeParse(value: unknown): { success: boolean; data?: unknown } };
+
+/** What the step's schema fills in for a field left unset ("90 days"), or undefined when it has no default. */
+function fieldDefault(step: StepDef | undefined, key: string): unknown {
+  const shape = (step?.config as { shape?: Record<string, FieldSchema> } | undefined)?.shape;
+  const parsed = shape?.[key]?.safeParse(undefined);
+  return parsed?.success ? parsed.data : undefined;
 }
 
 /** The side panel for the selected step: its settings, what's wrong with it, and remove. */
@@ -34,12 +43,14 @@ export function SettingsPanel() {
 
   const renderField = (field: FieldDef) => {
     const id = `${node.id}-${field.key}`;
+    // An unset choice shows what the step will use, the way the saved step gets it.
+    const value = config[field.key] ?? (field.input === "select" ? fieldDefault(step, field.key) : undefined);
     return (
       <div key={field.key} className="space-y-1.5">
         <Label htmlFor={id} data-record="true">
           {field.label}
         </Label>
-        <FieldInput id={id} field={field} value={config[field.key]} onChange={(value) => setConfig(node.id, withValue(config, field.key, value))} />
+        <FieldInput id={id} field={field} value={value} onChange={(next) => setConfig(node.id, withValue(config, field.key, next))} />
         {field.help && (
           <p className="text-muted-foreground text-xs" data-record="true">
             {field.help}
