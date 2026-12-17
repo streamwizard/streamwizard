@@ -24,10 +24,15 @@ export function StepOutcomeMark({ entry, waitSeconds }: { entry: CardOutcomeEntr
 }
 
 const BUBBLE: Record<string, { title: string; className: string } | undefined> = {
-  failed: { title: "Failed", className: "border-red-500/50 bg-red-950/90 text-red-100" },
-  skipped: { title: "Skipped", className: "border-amber-500/50 bg-amber-950/90 text-amber-100" },
-  rescheduled: { title: "Trying again soon", className: "border-amber-500/50 bg-amber-950/90 text-amber-100" },
+  failed: { title: "Failed", className: "border-red-500/50 bg-red-950 text-red-100" },
+  skipped: { title: "Skipped", className: "border-amber-500/50 bg-amber-950 text-amber-100" },
+  rescheduled: { title: "Trying again soon", className: "border-amber-500/50 bg-amber-950 text-amber-100" },
 };
+
+/** Whether a card shows a note beside it; the canvas lifts those cards over their neighbours. */
+export function showsOutcomeBubble(entry: CardOutcomeEntry | undefined): boolean {
+  return !!entry && (BUBBLE[entry.outcome] !== undefined || (entry.outcome === "ok" && !!entry.message));
+}
 
 /**
  * A note beside the card when the step didn't just work (failed, skipped,
@@ -35,9 +40,9 @@ const BUBBLE: Record<string, { title: string; className: string } | undefined> =
  * to the right so it never covers the lines between steps.
  */
 export function StepOutcomeBubble({ entry, besideRemove }: { entry: CardOutcomeEntry; besideRemove: boolean }) {
+  if (!showsOutcomeBubble(entry)) return null;
   const tone = BUBBLE[entry.outcome];
   const message = entry.message ?? (entry.outcome === "failed" ? "This step didn't work." : null);
-  if (!tone && !(entry.outcome === "ok" && message)) return null;
 
   return (
     <div

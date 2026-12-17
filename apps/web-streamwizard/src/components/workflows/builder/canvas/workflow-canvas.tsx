@@ -8,7 +8,9 @@ import { AddNode } from "./add-node";
 import { dropSlots, nearestSlot } from "./drop-slots";
 import { InsertEdge, PlainEdge } from "./insert-edge";
 import { layoutWorkflow } from "./layout";
+import { useBuilderStatus } from "../builder-status";
 import { StepNode } from "./step-node";
+import { showsOutcomeBubble } from "./step-outcome";
 import { STEP_DRAG_TYPE } from "./use-step-drop";
 
 const NODE_TYPES = { step: StepNode, add: AddNode };
@@ -24,6 +26,12 @@ function Canvas() {
   const setDragging = useWorkflowBuilderStore((s) => s.setDragging);
   const { nodes, edges } = useMemo(() => layoutWorkflow(definition), [definition]);
   const slots = useMemo(() => dropSlots(nodes, edges), [nodes, edges]);
+  const { outcomes } = useBuilderStatus();
+  // A card with a note beside it sits above the cards next to it, so the note isn't hidden under them.
+  const shown = useMemo(
+    () => nodes.map((n) => (n.type === "step" && showsOutcomeBubble(outcomes.get(n.data.nodeId)) ? { ...n, zIndex: 10 } : n)),
+    [nodes, outcomes],
+  );
   const { screenToFlowPosition, getViewport, setCenter } = useReactFlow();
   const size = { width: useStore((s) => s.width), height: useStore((s) => s.height) };
 
@@ -75,7 +83,7 @@ function Canvas() {
       }}
     >
       <ReactFlow
-        nodes={nodes}
+        nodes={shown}
         edges={edges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
