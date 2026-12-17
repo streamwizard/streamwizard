@@ -3,7 +3,6 @@ import type { Json } from "@repo/supabase/types/supabase";
 import { reportError } from "@repo/sentry";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { countWorkflows } from "@repo/supabase/queries/workflows/manage";
-import { getWorkflowLimitsForUser } from "@repo/supabase/queries/workflows/plan-limits";
 import { saveWorkflowVersion } from "@repo/supabase/queries/workflows/workflows";
 import { broadcastToUser } from "@repo/ws-client";
 import type { TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
@@ -14,6 +13,7 @@ import { WORKFLOW_MESSAGE_TYPES, type WorkflowTestMessage } from "@repo/workflow
 import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { loadWorkflowLimits } from "@/lib/workflows/limits";
 
 /**
  * The checks and the write behind every save: the builder's "Save", a new
@@ -37,7 +37,7 @@ export type SavedWorkflow = WorkflowCheck & { workflowId: string; enabled: boole
 /** Checks a definition against the user's plan and their Twitch permissions. */
 export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown) {
   const [limits, link] = await Promise.all([
-    getWorkflowLimitsForUser(ctx.supabase, ctx.user.id),
+    loadWorkflowLimits(ctx.user.id),
     getTwitchLinkByUserId(ctx.supabase, ctx.user.id),
   ]);
   const result = validateDefinition(rawDefinition, {

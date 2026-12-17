@@ -2,7 +2,6 @@ import { guidSchema } from "@repo/schemas/ids";
 import { listWorkflowPlayers } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowForEdit, listWorkflowRuns } from "@repo/supabase/queries/workflows/manage";
-import { getWorkflowLimitsForUser } from "@repo/supabase/queries/workflows/plan-limits";
 import { describeError } from "@repo/sentry/safe-error";
 import { TwitchApi } from "@repo/twitch-api";
 import { readDefinition } from "@repo/workflows/definition/migrate";
@@ -12,6 +11,7 @@ import { WorkflowBuilder } from "@/components/workflows/builder/workflow-builder
 import { RunHistory } from "@/components/workflows/history/run-history";
 import { tryAuthContext } from "@/lib/auth";
 import { toRunHistory } from "@/lib/workflows/history";
+import { loadWorkflowLimits } from "@/lib/workflows/limits";
 
 export const metadata: Metadata = { title: "Edit workflow" };
 
@@ -38,7 +38,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
 
   const [workflow, limits, link, players, runs] = await Promise.all([
     getWorkflowForEdit(ctx.supabase, ctx.user.id, id.data),
-    getWorkflowLimitsForUser(ctx.supabase, ctx.user.id),
+    loadWorkflowLimits(ctx.user.id),
     getTwitchLinkByUserId(ctx.supabase, ctx.user.id),
     listWorkflowPlayers(ctx.supabase, ctx.user.id),
     listWorkflowRuns(ctx.supabase, ctx.user.id, id.data, 50),
