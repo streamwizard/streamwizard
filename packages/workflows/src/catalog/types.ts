@@ -53,6 +53,8 @@ export type OutputDef = {
    * in templates and conditions, so workflows that use it keep working.
    */
   hidden?: boolean;
+  /** A fixed set of values ("1", "2", "3" for a tier): pickers show a dropdown instead of a text box. */
+  options?: readonly { value: string; label: string }[];
 };
 
 type StepBase<C extends z.ZodType> = {

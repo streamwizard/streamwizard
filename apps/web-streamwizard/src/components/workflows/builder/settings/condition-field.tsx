@@ -73,6 +73,8 @@ function LeafRow({
   const type = variable?.type ?? "string";
   const ops = OPS_BY_TYPE[type];
   const needsValue = leaf.op !== "exists" && leaf.op !== "not_exists";
+  // A value with fixed choices (a tier) compared one-to-one gets a dropdown, not a text box.
+  const fixedChoice = !!variable?.options && (leaf.op === "eq" || leaf.op === "neq");
 
   return (
     <div className="bg-muted/40 space-y-2 rounded-lg border p-2">
@@ -110,7 +112,16 @@ function LeafRow({
             onChange={(next) => onChange({ ...leaf, value: next === "true" })}
           />
         )}
-        {needsValue && type !== "boolean" && (
+        {needsValue && fixedChoice && (
+          <OptionPicker
+            className="w-auto flex-1"
+            value={showValue(leaf.value)}
+            placeholder="Pick one"
+            options={variable?.options ?? []}
+            onChange={(next) => onChange({ ...leaf, value: next })}
+          />
+        )}
+        {needsValue && type !== "boolean" && !fixedChoice && (
           <Input
             className="min-w-0 flex-1"
             type={type === "number" && leaf.op !== "in" && leaf.op !== "not_in" ? "number" : "text"}

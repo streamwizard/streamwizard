@@ -13,6 +13,8 @@ export type WorkflowVariable = {
   person?: string;
   /** Left out of the value pickers, still valid where it's used (OutputDef.hidden). */
   hidden?: boolean;
+  /** A fixed set of values (OutputDef.options): pickers offer a dropdown. */
+  options?: readonly { value: string; label: string }[];
 };
 
 const GLOBAL_LABELS: Record<(typeof GLOBAL_VARIABLES)[number], string> = {
@@ -34,7 +36,11 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
     if (!step || step.kind === "condition") continue;
     const prefix = step.kind === "trigger" ? "event" : `steps.${node.id}`;
     for (const output of step.outputs ?? []) {
-      const extra = { ...(output.person ? { person: output.person } : {}), ...(output.hidden ? { hidden: true } : {}) };
+      const extra = {
+        ...(output.person ? { person: output.person } : {}),
+        ...(output.hidden ? { hidden: true } : {}),
+        ...(output.options ? { options: output.options } : {}),
+      };
       variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: step.label, ...extra });
     }
   }

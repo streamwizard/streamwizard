@@ -19,6 +19,12 @@ const SAMPLE_USER = { id: "67890", login: "sampleviewer", name: "SampleViewer" }
 /** Every trigger can narrow itself further with the same condition tree as "Only if". */
 const filter = ConditionSchema.optional();
 
+const TIER_OPTIONS = [
+  { value: "1", label: "Tier 1" },
+  { value: "2", label: "Tier 2" },
+  { value: "3", label: "Tier 3" },
+] as const;
+
 function userOutputs(prefix: string, label: string): OutputDef[] {
   return [
     { key: `${prefix}.name`, label: `${label}'s name`, type: "string" },
@@ -81,7 +87,7 @@ export const twitchSubscribe = defineTrigger({
   ],
   outputs: [
     ...userOutputs("user", "Subscriber"),
-    { key: "tier", label: "Tier", type: "string" },
+    { key: "tier", label: "Tier", type: "string", options: TIER_OPTIONS },
     { key: "months", label: "Months subscribed", type: "number" },
     { key: "message", label: "Resub message", type: "string" },
     { key: "isGift", label: "Was gifted", type: "boolean" },
@@ -108,7 +114,7 @@ export const twitchGiftSub = defineTrigger({
   outputs: [
     ...userOutputs("gifter", "Gifter"),
     { key: "count", label: "Number of subs", type: "number" },
-    { key: "tier", label: "Tier", type: "string" },
+    { key: "tier", label: "Tier", type: "string", options: TIER_OPTIONS },
     { key: "cumulativeTotal", label: "Total subs gifted", type: "number" },
   ],
   sample: {
