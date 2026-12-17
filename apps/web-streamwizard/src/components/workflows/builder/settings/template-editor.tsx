@@ -3,17 +3,26 @@
 import { cn } from "@repo/ui";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { parseTemplate, valueToken } from "./template-segments";
+import { mentionAt } from "./value-mention";
 
 // A text box where each {{ value }} shows as a chip with its label, like a
 // mention in Discord. A chip is one piece: Backspace or Delete next to it
-// removes all of it, and the caret never lands inside. The DOM is ours, not
-// React's: text nodes and one non-editable span per value. It is read back
-// into the stored string on every input, so the saved value is unchanged.
+// removes all of it, and the caret never lands inside. Typing "@" starts a
+// mention: the parent shows the matching values and the pick replaces the
+// "@query". The DOM is ours, not React's: text nodes and one non-editable
+// span per value, read back into the stored string on every input.
 
 export type TemplateEditorHandle = {
-  /** Puts a value chip where the caret was last, replacing any selection. */
+  /** Puts a value chip in place of the "@query", or where the caret was last. */
   insertValue(path: string): void;
+  /** Types an "@" at the caret, which opens the list ("Insert value"). */
+  startMention(): void;
+  /** Closes the list and leaves the typed "@query" as text (Escape). */
+  closeMention(): void;
 };
+
+/** An open "@" mention: what's typed after the "@", and where the "@" is on screen. */
+export type MentionState = { query: string; rect: DOMRect } | null;
 
 type TemplateEditorProps = {
   id: string;
@@ -22,8 +31,10 @@ type TemplateEditorProps = {
   /** Value path to label. A path it doesn't know shows as a red "unknown value" chip. */
   labels: Map<string, string>;
   onChange(value: string): void;
-  /** "{" was typed: open the value picker. */
-  onRequestValue(): void;
+  /** The "@" mention opened, changed or closed. */
+  onMention(state: MentionState): void;
+  /** A key pressed while a mention is open. True when the list used it (arrows, Enter, Tab, Escape). */
+  onMentionKey(key: string): boolean;
 };
 
 const isChip = (node: Node | null | undefined): node is HTMLElement =>
@@ -79,6 +90,25 @@ function neighbour(root: HTMLElement, direction: "before" | "after"): Node | nul
   return container.childNodes[direction === "before" ? offset - 1 : offset] ?? null;
 }
 
+function placeAtEnd(root: HTMLElement) {
+  const range = document.createRange();
+  range.selectNodeContents(root);
+  range.collapse(false);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+/** The raw text from the start of the box to the caret. */
+function textBeforeCaret(root: HTMLElement): string {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return "";
+  const range = document.createRange();
+  range.selectNodeContents(root);
+  range.setEnd(selection.getRangeAt(0).startContainer, selection.getRangeAt(0).startOffset);
+  return range.toString();
+}
+
 function placeAfter(node: Node) {
   const range = document.createRange();
   range.setStartAfter(node);
@@ -88,8 +118,28 @@ function placeAfter(node: Node) {
   selection?.addRange(range);
 }
 
+/** The "@query" the caret is in: its text node, where the "@" is and the caret. */
+type MentionRange = { node: Text; start: number; end: number };
+
+function findMention(root: HTMLElement): MentionRange & { query: string } | null {
+  const selection = window.getSelection();
+  if (!selection || !selection.isCollapsed || selection.rangeCount === 0) return null;
+  const { startContainer: node, startOffset: end } = selection.getRangeAt(0);
+  if (!(node instanceof Text) || !root.contains(node)) return null;
+  const found = mentionAt(node.data.slice(0, end));
+  return found && { node, start: found.start, end, query: found.query };
+}
+
+/** Where the "@" is on screen, for the list to open under it. */
+function mentionRect({ node, start }: MentionRange): DOMRect {
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, start + 1);
+  return range.getBoundingClientRect();
+}
+
 export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorProps>(function TemplateEditor(
-  { id, value, placeholder, labels, onChange, onRequestValue },
+  { id, value, placeholder, labels, onChange, onMention, onMentionKey },
   ref,
 ) {
   const root = useRef<HTMLDivElement>(null);
@@ -101,6 +151,24 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
   const shownLabels = useRef<string | null>(null);
   // The last caret inside the box, so "Insert value" lands where the streamer was typing.
   const lastRange = useRef<Range | null>(null);
+  const mention = useRef<MentionRange | null>(null);
+  // Escape closes the list for this "@" only; typing a new one opens it again.
+  const dismissed = useRef<{ node: Text; start: number } | null>(null);
+
+  /** Opens, updates or closes the list after every input or caret move. */
+  const syncMention = () => {
+    const el = root.current;
+    const found = el && document.activeElement === el ? findMention(el) : null;
+    const isDismissed = !!found && dismissed.current?.node === found.node && dismissed.current.start === found.start;
+    // Once the caret leaves that "@" (or it's deleted), a new "@" there opens the list again.
+    if (!isDismissed) dismissed.current = null;
+    mention.current = found && !isDismissed ? found : null;
+    onMentionRef.current(mention.current && found ? { query: found.query, rect: mentionRect(found) } : null);
+  };
+  const onMentionRef = useRef(onMention);
+  useEffect(() => {
+    onMentionRef.current = onMention;
+  });
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -117,10 +185,15 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
     const follow = () => {
       const selection = window.getSelection();
       const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-      if (range && root.current?.contains(range.startContainer)) lastRange.current = range.cloneRange();
+      if (range && root.current?.contains(range.startContainer)) {
+        lastRange.current = range.cloneRange();
+        syncMention();
+      }
     };
     document.addEventListener("selectionchange", follow);
     return () => document.removeEventListener("selectionchange", follow);
+    // syncMention reads only refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const emit = () => {
@@ -138,16 +211,43 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
       const el = root.current;
       if (!el) return;
       el.focus();
-      const range = lastRange.current && el.contains(lastRange.current.startContainer) ? lastRange.current : null;
       const node = chip(valueToken(path), path, labels);
-      if (range) {
+      const at = mention.current;
+      if (at && el.contains(at.node)) {
+        // The pill takes the place of the typed "@query".
+        const range = document.createRange();
+        range.setStart(at.node, at.start);
+        range.setEnd(at.node, Math.min(at.end, at.node.data.length));
         range.deleteContents();
         range.insertNode(node);
+      } else if (lastRange.current && el.contains(lastRange.current.startContainer)) {
+        lastRange.current.deleteContents();
+        lastRange.current.insertNode(node);
       } else {
         el.append(node);
       }
       placeAfter(node);
       emit();
+      syncMention();
+    },
+    startMention() {
+      const el = root.current;
+      if (!el) return;
+      el.focus();
+      if (lastRange.current && el.contains(lastRange.current.startContainer)) {
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(lastRange.current);
+      } else {
+        placeAtEnd(el);
+      }
+      // A space first when the caret is right after a word, so the "@" starts one.
+      const before = textBeforeCaret(el);
+      document.execCommand("insertText", false, before && !/\s$/.test(before) ? " @" : "@");
+    },
+    closeMention() {
+      if (mention.current) dismissed.current = { node: mention.current.node, start: mention.current.start };
+      syncMention();
     },
   }));
 
@@ -161,15 +261,16 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
       suppressContentEditableWarning
       spellCheck
       data-placeholder={placeholder}
-      onInput={emit}
-      onBeforeInput={(e) => {
-        const data = (e.nativeEvent as InputEvent).data;
-        if (data === "{") {
-          e.preventDefault();
-          onRequestValue();
-        }
+      onInput={() => {
+        emit();
+        syncMention();
       }}
+      onBlur={() => onMentionRef.current(null)}
       onKeyDown={(e) => {
+        if (mention.current && onMentionKey(e.key)) {
+          e.preventDefault();
+          return;
+        }
         if (e.key !== "Backspace" && e.key !== "Delete") return;
         const el = root.current;
         const next = el && neighbour(el, e.key === "Backspace" ? "before" : "after");
@@ -181,7 +282,7 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
         emit();
       }}
       onPaste={(e) => {
-        // Plain text only; typed braces stay text, chips come from the picker.
+        // Plain text only; typed braces stay text, pills come from the "@" list.
         e.preventDefault();
         document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
       }}
