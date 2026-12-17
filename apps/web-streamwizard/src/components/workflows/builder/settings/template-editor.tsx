@@ -4,6 +4,7 @@ import { cn } from "@repo/ui";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { parseTemplate, valueToken } from "./template-segments";
 import { mentionAt } from "./value-mention";
+import { valuePillClass } from "./value-pill";
 
 // A text box where each {{ value }} shows as a chip with its label, like a
 // mention in Discord. A chip is one piece: Backspace or Delete next to it
@@ -47,10 +48,7 @@ function chip(raw: string, path: string, labels: Map<string, string>): HTMLEleme
   el.contentEditable = "false";
   el.textContent = label ?? "unknown value";
   el.title = label ? path : `${path} isn't available here. Remove it and pick a value again.`;
-  el.className = cn(
-    "mx-px inline-block rounded px-1 align-baseline text-sm leading-snug select-all",
-    label ? "bg-primary/15 text-primary" : "bg-red-500/15 text-red-600",
-  );
+  el.className = cn("inline-block text-sm leading-snug select-all", valuePillClass(label !== undefined));
   return el;
 }
 

@@ -4,11 +4,14 @@ import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { KeyRound, Trash2 } from "lucide-react";
 import { cn } from "@repo/ui";
 import { getStep } from "@repo/workflows/catalog/registry";
+import { listVariables } from "@repo/workflows/definition/variables";
+import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "@/components/workflows/step-icon";
 import { stepSummary } from "@/components/workflows/step-summary";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
+import { ValueText } from "../settings/value-pill";
 import type { FlowNode } from "./layout";
 
 const OUTCOME_RING: Record<string, string> = {
@@ -24,6 +27,8 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   const selected = useWorkflowBuilderStore((s) => s.selectedId === data.nodeId);
   const select = useWorkflowBuilderStore((s) => s.select);
   const { issuesByNode, missingScopeNodes, outcomes } = useBuilderStatus();
+  const definition = useWorkflowBuilderStore((s) => s.definition);
+  const labels = useMemo(() => new Map(listVariables(definition).map((v) => [v.path, v.label])), [definition]);
   if (!node) return null;
 
   const step = getStep(node.type);
@@ -55,7 +60,9 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
           <p className="text-muted-foreground text-xs" data-record="true">
             {isTrigger ? "When" : (step?.label ?? "Unknown step")}
           </p>
-          <p className="truncate text-sm font-medium">{stepSummary(node.type, node.config)}</p>
+          <p className="truncate text-sm font-medium">
+            <ValueText text={stepSummary(node.type, node.config)} labels={labels} />
+          </p>
           {missingScopeNodes.has(node.id) && (
             <p className="flex items-center gap-1 text-xs text-amber-600" data-record="true">
               <KeyRound className="h-3 w-3" /> Reconnect Twitch to use this
