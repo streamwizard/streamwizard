@@ -56,17 +56,16 @@ src/
 
 ### Local test stack
 
-`infra/workflow-engine/docker-compose.dev.yml` runs Redis, a local InfluxDB
-(org `streamwizard-dev`, bucket `workflow-engine`) and the engine from source
-with hot reload. Supabase stays the local Supabase on the host. Secrets come
-from Doppler, including `WF_SUPABASE_URL` (root `dev` config: how the
-container reaches local Supabase on the host); the file's header has the
-commands. Published on 127.0.0.1: engine 8040,
-Redis 6381, InfluxDB 8087, RedisInsight 5540 (`--profile tools`).
+`infra/dev-stack/up.sh` builds and starts the apps from this checkout in
+Docker: web app, overlays, rest-api, ws-server, bot and this engine, with
+Redis (AOF, noeviction) and a local InfluxDB. Supabase stays the local
+Supabase on the host. Every app gets its own Doppler dev config; the engine
+uses the bot's. The script's header lists the ports and options.
 
 ### Test event
 
 `bun run send-test-event -- --user <user uuid> --broadcaster <twitch id>`
+(in the stack: `infra/dev-stack/up.sh run --rm send-test-event --user ... --broadcaster ...`)
 saves a "raid → no-op" workflow for the user (or uses `--workflow <id>`),
 queues a fake raid and prints the finished run with its step log.
 
