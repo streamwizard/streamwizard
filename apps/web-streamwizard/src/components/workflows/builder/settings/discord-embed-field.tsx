@@ -58,7 +58,7 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
 
   const picture = (key: "authorIconUrl" | "thumbnailUrl" | "imageUrl", label: string) => (
     <Row id={`${id}-${key}`} label={label}>
-      <ImageLinkField id={`${id}-${key}`} value={embed[key]} template onChange={(next) => set({ [key]: next })} />
+      <ImageLinkField id={`${id}-${key}`} value={embed[key]} onChange={(next) => set({ [key]: next })} />
     </Row>
   );
 

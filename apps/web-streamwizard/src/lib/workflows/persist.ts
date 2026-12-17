@@ -36,6 +36,16 @@ export type WorkflowCheck = {
 
 export type SavedWorkflow = WorkflowCheck & { workflowId: string; enabled: boolean };
 
+/**
+ * Where a workflow's pictures must live: the user's own folder on the media
+ * CDN (the media library's keys are assets/<userId>/<assetId>/<file>). With
+ * no CDN set up there can be no pictures, so nothing matches.
+ */
+function picturePrefix(userId: string): string {
+  const base = env.NEXT_PUBLIC_ASSET_CDN_URL?.replace(/\/$/, "");
+  return base ? `${base}/assets/${userId}/` : "media-not-configured:";
+}
+
 /** Checks a definition against the user's plan and their Twitch permissions. */
 export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown) {
   const [limits, link] = await Promise.all([
@@ -45,6 +55,7 @@ export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown) {
   const result = validateDefinition(rawDefinition, {
     maxSteps: limits.max_steps_per_workflow,
     allowedStepTypes: limits.allowed_step_types,
+    picturePrefix: picturePrefix(ctx.user.id),
   });
   const granted = link?.twitch_scopes ?? null;
   const missingScopeNodes = result.definition ? nodesMissingScopes(result.definition, granted) : [];

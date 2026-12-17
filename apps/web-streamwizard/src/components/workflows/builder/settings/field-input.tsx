@@ -127,8 +127,6 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
       return <ChoicesField id={id} value={value} min={field.min ?? 2} max={field.max ?? 5} onChange={onChange} />;
     case "image":
       return <ImageLinkField id={id} value={asText(value)} onChange={onChange} />;
-    case "image_template":
-      return <ImageLinkField id={id} value={asText(value)} template onChange={onChange} />;
     case "discord_embed":
       return <DiscordEmbedField id={id} value={value} onChange={onChange} />;
     case "schedule":

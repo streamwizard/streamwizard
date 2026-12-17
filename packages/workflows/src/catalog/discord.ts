@@ -77,7 +77,7 @@ export const discordWebhookPost = defineAction({
     { key: "message", label: "Message", input: "template", testTagged: true, help: "The text above the embed. Leave empty to post only the embed." },
     { key: "embed", label: "Embed", input: "discord_embed" },
     { key: "username", label: "Post as", input: "template", placeholder: "Your webhook's own name", advanced: true },
-    { key: "avatarUrl", label: "Avatar picture", input: "image_template", help: "From your media or an https link. Leave empty for the webhook's own.", advanced: true },
+    { key: "avatarUrl", label: "Avatar picture", input: "image", help: "From your media. Leave empty for the webhook's own.", advanced: true },
   ],
   initialConfig: { message: "", embed: null },
   outputs: [{ key: "messageId", label: "Discord message id", type: "string", hidden: true }],

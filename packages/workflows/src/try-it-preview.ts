@@ -38,7 +38,6 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
   if (raw === undefined || raw === null || raw === "") return null;
   if (field.secret) return typeof raw === "string" ? maskDiscordWebhookUrl(raw) : "(hidden)";
   switch (field.input) {
-    case "image_template":
     case "template": {
       if (typeof raw !== "string") return null;
       try {
@@ -73,6 +72,7 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
     case "duration_seconds":
       return typeof raw === "number" ? formatSeconds(raw) : null;
     case "image":
+      return "A picture from your media";
     case "text":
     case "number":
       return String(raw);

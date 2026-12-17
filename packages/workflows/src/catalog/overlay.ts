@@ -89,7 +89,7 @@ export const overlayShowMessage = defineAction({
   fields: [
     playerField,
     { key: "text", label: "Text", input: "template" },
-    { key: "imageUrl", label: "Picture", input: "image", help: "Pick one from your media, or paste an https link to a picture or GIF." },
+    { key: "imageUrl", label: "Picture", input: "image", help: "A picture or GIF from your media." },
     { key: "seconds", label: "Show for (seconds)", input: "number" },
   ],
   overlayItemKeys: ["overlayItemId"],

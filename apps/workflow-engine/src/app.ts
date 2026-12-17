@@ -63,6 +63,7 @@ export function createApp() {
   const checkedDefinition = createCheckedDefinitions({
     revision: (id, version) => cache.definition(id, version),
     limits: (userId) => limits.forUser(userId),
+    picturePrefix: (userId) => (env.ASSET_CDN_URL ? `${env.ASSET_CDN_URL.replace(/\/$/, "")}/assets/${userId}/` : undefined),
   });
 
   const intake = createIntake({

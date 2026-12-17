@@ -13,6 +13,7 @@ import { listVariables } from "./variables";
  */
 
 export type ValidationIssueCode =
+  | "foreign_picture"
   | "invalid_shape"
   | "duplicate_node"
   | "unknown_step"
@@ -32,6 +33,12 @@ export type ValidationLimits = {
   maxSteps: number;
   /** Null or undefined: every step type is allowed. */
   allowedStepTypes?: readonly string[] | null;
+  /**
+   * Where every picture must live: the owner's own media folder on the CDN
+   * ("https://cdn…/assets/<userId>/"). Unset: pictures aren't checked (the
+   * builder's own checks, which have no CDN address).
+   */
+  picturePrefix?: string;
 };
 
 export type ValidatedTrigger = { nodeId: string; type: string; event: TriggerDef["event"]; config: Record<string, unknown> };
@@ -52,11 +59,30 @@ function templatePathsDeep(value: unknown): string[] {
   return [];
 }
 
+/** Pictures a Discord embed holds, beside its texts. */
+const EMBED_PICTURE_KEYS = ["authorIconUrl", "thumbnailUrl", "imageUrl"] as const;
+
+/** Every picture link a step's settings hold: "image" fields and the pictures in a Discord embed. Empty ones don't count. */
+function pictureLinks(step: StepDef, config: Record<string, unknown>): string[] {
+  const links: string[] = [];
+  for (const field of step.fields) {
+    const value = config[field.key];
+    if (field.input === "image" && typeof value === "string") links.push(value);
+    if (field.input === "discord_embed" && value && typeof value === "object") {
+      for (const key of EMBED_PICTURE_KEYS) {
+        const url = (value as Record<string, unknown>)[key];
+        if (typeof url === "string") links.push(url);
+      }
+    }
+  }
+  return links.filter((url) => url !== "");
+}
+
 function variablesUsed(step: StepDef, config: Record<string, unknown>): string[] {
   const used: string[] = [];
   for (const field of step.fields) {
     const value = config[field.key];
-    if ((field.input === "template" || field.input === "user" || field.input === "image_template") && typeof value === "string") used.push(...templatePaths(value));
+    if ((field.input === "template" || field.input === "user") && typeof value === "string") used.push(...templatePaths(value));
     if (field.input === "condition" && value) used.push(...conditionFields(value as Condition));
     // Every text in an embed is a template.
     if (field.input === "discord_embed" && value && typeof value === "object") used.push(...templatePathsDeep(value));
@@ -196,6 +222,16 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
       if (!known.has(path)) {
         issues.push({ code: "unknown_variable", message: "A value used here isn't available. Pick it again.", nodeId: node.id });
         break;
+      }
+    }
+  }
+
+  if (limits.picturePrefix !== undefined) {
+    const prefix = limits.picturePrefix;
+    for (const node of nodes) {
+      const step = steps.get(node.id);
+      if (step && pictureLinks(step, node.config).some((url) => !url.startsWith(prefix))) {
+        issues.push({ code: "foreign_picture", message: "Pick this step's picture again from your media.", nodeId: node.id });
       }
     }
   }

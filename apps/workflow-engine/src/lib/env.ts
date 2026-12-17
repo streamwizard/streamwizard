@@ -30,6 +30,10 @@ const schema = z.object({
   // Ed25519 private JWK with svc "workflow-engine" (@repo/service-token reads it). Secret.
   WS_SERVICE_SIGNING_JWK: z.string().min(1).refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR).optional(),
 
+  // The media CDN (R2) the dashboard's media library serves from. Set: a
+  // workflow's pictures must be the owner's own files there, or it won't run.
+  ASSET_CDN_URL: z.url({ protocol: /^https$/ }).optional(),
+
   // Jobs one worker process runs at once, per queue.
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(200).default(20),
 

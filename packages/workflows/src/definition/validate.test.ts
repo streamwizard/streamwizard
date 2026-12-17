@@ -124,6 +124,21 @@ describe("validateDefinition", () => {
     expect(codes(def)).toEqual([]);
   });
 
+  test("with a picture prefix, every picture must come from the owner's own media", () => {
+    const def = raidWelcome();
+    const prefix = "https://cdn.example/assets/user-1/";
+    (def.nodes[2] as { type: string; config: unknown }).type = "overlay.show_message";
+    const show = (imageUrl: string) => ({ overlayItemId: "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b", text: "Hi", imageUrl, seconds: 8 });
+    (def.nodes[2] as { config: unknown }).config = show(`${prefix}a1/cat.png`);
+    expect(codes(def, { maxSteps: 20, picturePrefix: prefix })).not.toContain("foreign_picture");
+    (def.nodes[2] as { config: unknown }).config = show("https://evil.example/tracker.png");
+    expect(codes(def, { maxSteps: 20, picturePrefix: prefix })).toContain("foreign_picture");
+    (def.nodes[2] as { config: unknown }).config = show("https://cdn.example/assets/user-2/a1/cat.png");
+    expect(codes(def, { maxSteps: 20, picturePrefix: prefix })).toContain("foreign_picture");
+    // Without a prefix (the builder's own check) pictures aren't checked.
+    expect(codes(def, { maxSteps: 20 })).not.toContain("foreign_picture");
+  });
+
   test("a person field is checked like a template", () => {
     const def = raidWelcome();
     (def.nodes[3] as { config: unknown }).config = { userId: "{{ event.gifter.id }}" };
