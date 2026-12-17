@@ -15,9 +15,14 @@ export class TwitchFollowersClient extends TwitchApiBaseClient {
     return response.data.total;
   }
 
+  /**
+   * Whether a user follows the channel. Needs the broadcaster's token
+   * (moderator:read:followers): with an app token Twitch answers with the
+   * total only, never the user's row, so every check would say no.
+   */
   async isFollower(userId: string): Promise<boolean> {
     try {
-      const response = await this.appApi().get(`/channels/followers`, {
+      const response = await this.clientApi().get(`/channels/followers`, {
         params: {
           broadcaster_id: this.broadcaster_id,
           user_id: userId,
@@ -31,9 +36,10 @@ export class TwitchFollowersClient extends TwitchApiBaseClient {
     }
   }
 
+  /** When a user followed the channel, or null. Broadcaster's token, like isFollower. */
   async getFollowInfo(userId: string): Promise<{ followed_at: string } | null> {
     try {
-      const response = await this.appApi().get(`/channels/followers`, {
+      const response = await this.clientApi().get(`/channels/followers`, {
         params: {
           broadcaster_id: this.broadcaster_id,
           user_id: userId,
