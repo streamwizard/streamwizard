@@ -121,6 +121,42 @@ export function removeStep(def: WorkflowDefinition, id: string): WorkflowDefinit
   return { ...next, nodes: next.nodes.filter((n) => n.id !== id), edges };
 }
 
+/**
+ * Whether a step can be dragged to another "+": actions and Wait, one way in
+ * and one way on. The trigger, End and branching steps stay where they are
+ * (a branch takes its steps with it, which a move can't place).
+ */
+export function canMoveStep(def: WorkflowDefinition, id: string): boolean {
+  const node = def.nodes.find((n) => n.id === id);
+  const step = node ? getStep(node.type) : undefined;
+  return !!node && !!step && step.kind === "action" && node.type !== END_STEP && !isBranching(node);
+}
+
+/**
+ * Moves a step to another "+": it leaves its place (the step after it moves
+ * up, like a remove) and goes in at `at` (what was there follows it, like an
+ * insert), keeping its id, name and settings. Unchanged when it can't move or
+ * `at` is under the step itself.
+ */
+export function moveStep(def: WorkflowDefinition, id: string, at: InsertPoint): WorkflowDefinition {
+  if (!canMoveStep(def, id) || at.from === id) return def;
+  const incoming = def.edges.find((e) => e.to === id);
+  const following = def.edges.find((e) => e.from === id && e.kind === "next");
+  if (!incoming) return def;
+
+  // Take it out: whoever pointed at it now points at what followed it.
+  const edges = def.edges.filter((e) => e !== incoming && e !== following);
+  if (following) edges.push({ from: incoming.from, to: following.to, kind: incoming.kind });
+  if (!def.nodes.some((n) => n.id === at.from)) return def;
+
+  // Put it back in at the "+": what was there now follows it.
+  const existing = edges.find((e) => e.from === at.from && e.kind === at.kind);
+  const placed = edges.filter((e) => e !== existing);
+  placed.push({ from: at.from, to: id, kind: at.kind });
+  if (existing) placed.push({ from: id, to: existing.to, kind: "next" });
+  return { ...def, edges: placed };
+}
+
 /** Swaps what starts the workflow. Its settings start over; the steps below stay. */
 export function setTrigger(def: WorkflowDefinition, type: string): WorkflowDefinition {
   const current = def.nodes.find((n) => getStep(n.type)?.kind === "trigger");

@@ -8,6 +8,9 @@ import { sameSlot } from "./drop-slots";
 /** The drag data a step from the sheet carries: its catalog type. */
 export const STEP_DRAG_TYPE = "application/x-streamwizard-step";
 
+/** The drag data a card on the canvas carries when it's moved: its node id. */
+export const MOVE_DRAG_TYPE = "application/x-streamwizard-move";
+
 /**
  * How a "+" looks: normal; bigger while a step is dragged; filled when the
  * sheet is aimed at it or a drag would land on it. The canvas itself takes

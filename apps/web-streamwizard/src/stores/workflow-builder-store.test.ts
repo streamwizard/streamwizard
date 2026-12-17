@@ -59,3 +59,18 @@ describe("a click adds a step only at a picked +", () => {
     expect(store().definition.edges).toHaveLength(0);
   });
 });
+
+test("moving a card is one undo step and keeps it selected", () => {
+  store().load("Raid", definitionWithTrigger("twitch.raid"));
+  store().insertAt({ from: "trigger", kind: "next" }, "twitch.send_chat");
+  const chat = store().selectedId ?? "";
+  store().insertAt({ from: chat, kind: "next" }, "flow.wait");
+  const wait = store().selectedId ?? "";
+  const before = store().definition;
+
+  store().move(chat, { from: wait, kind: "next" });
+  expect(store().selectedId).toBe(chat);
+  expect(store().definition.edges).toContainEqual({ from: wait, to: chat, kind: "next" });
+  store().undo();
+  expect(store().definition).toEqual(before);
+});

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { getStep } from "@repo/workflows/catalog/registry";
-import { type InsertPoint, insertStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
+import { type InsertPoint, insertStep, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 
@@ -46,6 +46,11 @@ type WorkflowBuilderState = {
   /** Adds a step at a "+" (a drop on the canvas). */
   insertAt(at: InsertPoint, type: string): void;
   remove(id: string): void;
+  /** Moves a step to a "+" (a card dragged on the canvas), keeping it selected. */
+  move(id: string, at: InsertPoint): void;
+  /** The step being dragged to a new place, or null. */
+  movingId: string | null;
+  setMoving(id: string | null): void;
   setConfig(id: string, config: Record<string, unknown>): void;
   /** The step whose details window is open, or null. */
   detailsFor: string | null;
@@ -85,6 +90,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     picker: null,
     showHistory: false,
     detailsFor: null,
+    movingId: null,
     runTick: 0,
     dragging: null,
     dropAt: null,
@@ -93,6 +99,12 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, detailsFor: null, past: [] }),
     setName: (name) => apply(get().definition, { name }),
     openDetails: (detailsFor) => set({ detailsFor }),
+    setMoving: (movingId) => set({ movingId }),
+    move: (id, at) => {
+      const { definition } = get();
+      const next = moveStep(definition, id, at);
+      if (next !== definition) commit(next, { selectedId: id, picker: null });
+    },
     bumpRunTick: () => set((s) => ({ runTick: s.runTick + 1 })),
     select: (selectedId) => set({ selectedId }),
     openPicker: (picker) => set(picker ? { picker, selectedId: null, showHistory: false } : { picker }),

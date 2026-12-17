@@ -4,6 +4,7 @@ import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { KeyRound, Trash2 } from "lucide-react";
 import { cn } from "@repo/ui";
 import { getStep } from "@repo/workflows/catalog/registry";
+import { canMoveStep } from "@repo/workflows/definition/edit";
 import { listVariables } from "@repo/workflows/definition/variables";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
@@ -13,6 +14,7 @@ import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
 import { ValueText } from "../settings/value-pill";
 import type { FlowNode } from "./layout";
+import { MOVE_DRAG_TYPE } from "./use-step-drop";
 import { StepOutcomeBubble, StepOutcomeMark } from "./step-outcome";
 
 const OUTCOME_RING: Record<string, string> = {
@@ -23,12 +25,16 @@ const OUTCOME_RING: Record<string, string> = {
   waiting: "ring-2 ring-blue-500",
 };
 
-/** One step as a card: icon, name, a one-line summary, and a red dot when something needs fixing. Click selects it; double-click opens its details. */
+/** One step as a card: icon, name, a one-line summary, and a red dot when something needs fixing. Click selects it; double-click opens its details; drag moves it to another +. */
 export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>>) {
   const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === data.nodeId));
   const selected = useWorkflowBuilderStore((s) => s.selectedId === data.nodeId);
   const select = useWorkflowBuilderStore((s) => s.select);
   const openDetails = useWorkflowBuilderStore((s) => s.openDetails);
+  const setDragging = useWorkflowBuilderStore((s) => s.setDragging);
+  const setMoving = useWorkflowBuilderStore((s) => s.setMoving);
+  const moving = useWorkflowBuilderStore((s) => s.movingId === data.nodeId);
+  const movable = useWorkflowBuilderStore((s) => canMoveStep(s.definition, data.nodeId));
   const { issuesByNode, missingScopeNodes, outcomes } = useBuilderStatus();
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const labels = useMemo(() => new Map(listVariables(definition).map((v) => [v.path, v.label])), [definition]);
@@ -46,9 +52,23 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
         type="button"
         onClick={() => select(node.id)}
         onDoubleClick={() => openDetails(node.id)}
+        draggable={movable}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(MOVE_DRAG_TYPE, node.id);
+          e.dataTransfer.effectAllowed = "move";
+          setDragging(node.type);
+          setMoving(node.id);
+        }}
+        onDragEnd={() => {
+          setDragging(null);
+          setMoving(null);
+        }}
         className={cn(
           "bg-card relative flex h-[76px] w-[280px] items-center gap-3 rounded-xl border px-3 text-left shadow-sm transition-colors",
           selected && "border-primary",
+          // nodrag/nopan: the card's own drag moves the step instead of panning the canvas.
+          movable && "nodrag nopan cursor-grab active:cursor-grabbing",
+          moving && "opacity-40",
           outcome && OUTCOME_RING[outcome.outcome],
         )}
       >

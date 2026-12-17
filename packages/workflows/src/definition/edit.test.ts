@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { definitionWithTrigger, insertPoints, insertStep, removeStep, renameStep, setTrigger, updateStepConfig } from "./edit";
+import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "./edit";
 import { listVariables } from "./variables";
 import { validateDefinition } from "./validate";
 
@@ -176,5 +176,41 @@ describe("renameStep", () => {
     const checked = validateDefinition(typing, LIMITS);
     expect(checked.definition?.nodes.find((n) => n.id === chatId)?.label).toBe("Greet");
     expect("label" in (renameStep(typing, chatId, "  ").nodes.find((n) => n.id === chatId) ?? {})).toBe(false);
+  });
+});
+
+describe("moveStep", () => {
+  test("a step moves to another +: the step after it moves up, and it keeps its settings", () => {
+    const { def, chatId, waitId } = chain();
+    // trigger -> chat -> wait  becomes  trigger -> wait -> chat
+    const moved = moveStep(def, chatId, { from: waitId, kind: "next" });
+    expect(moved.edges).toContainEqual({ from: "trigger", to: waitId, kind: "next" });
+    expect(moved.edges).toContainEqual({ from: waitId, to: chatId, kind: "next" });
+    expect(moved.edges.filter((e) => e.from === chatId)).toEqual([]);
+    expect(moved.nodes).toEqual(def.nodes);
+    expect(validateDefinition(moved, LIMITS).ok).toBe(true);
+  });
+
+  test("into a branch, before what was there", () => {
+    const { def, chatId } = chain();
+    const cond = insertStep(def, { from: chatId, kind: "next" }, "flow.condition", {
+      when: { all: [{ field: "event.viewers", op: "gte", value: 10 }] },
+    });
+    const noEnd = cond.definition.edges.find((e) => e.from === cond.nodeId && e.kind === "no")?.to ?? "";
+    const moved = moveStep(cond.definition, chatId, { from: cond.nodeId, kind: "no" });
+    expect(moved.edges).toContainEqual({ from: "trigger", to: cond.nodeId, kind: "next" });
+    expect(moved.edges).toContainEqual({ from: cond.nodeId, to: chatId, kind: "no" });
+    expect(moved.edges).toContainEqual({ from: chatId, to: noEnd, kind: "next" });
+    expect(validateDefinition(moved, LIMITS).ok).toBe(true);
+  });
+
+  test("the trigger, End, branching steps and a drop under itself stay put", () => {
+    const { def, chatId } = chain();
+    expect(moveStep(def, "trigger", { from: chatId, kind: "next" })).toBe(def);
+    expect(moveStep(def, chatId, { from: chatId, kind: "next" })).toBe(def);
+    const cond = insertStep(def, { from: "trigger", kind: "next" }, "flow.condition");
+    expect(canMoveStep(cond.definition, cond.nodeId)).toBe(false);
+    const end = insertStep(def, { from: chatId, kind: "next" }, "flow.end");
+    expect(canMoveStep(end.definition, end.nodeId)).toBe(false);
   });
 });

@@ -11,17 +11,20 @@ import { layoutWorkflow } from "./layout";
 import { useBuilderStatus } from "../builder-status";
 import { StepNode } from "./step-node";
 import { showsOutcomeBubble } from "./step-outcome";
-import { STEP_DRAG_TYPE } from "./use-step-drop";
+import { MOVE_DRAG_TYPE, STEP_DRAG_TYPE } from "./use-step-drop";
 
 const NODE_TYPES = { step: StepNode, add: AddNode };
 const EDGE_TYPES = { insert: InsertEdge, plain: PlainEdge };
 
-const carriesStep = (e: DragEvent) => e.dataTransfer.types.includes(STEP_DRAG_TYPE);
+const carriesStep = (e: DragEvent) => e.dataTransfer.types.includes(STEP_DRAG_TYPE) || e.dataTransfer.types.includes(MOVE_DRAG_TYPE);
+const isMove = (e: DragEvent) => e.dataTransfer.types.includes(MOVE_DRAG_TYPE);
 
 function Canvas() {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const select = useWorkflowBuilderStore((s) => s.select);
   const insertAt = useWorkflowBuilderStore((s) => s.insertAt);
+  const move = useWorkflowBuilderStore((s) => s.move);
+  const setMoving = useWorkflowBuilderStore((s) => s.setMoving);
   const setDropAt = useWorkflowBuilderStore((s) => s.setDropAt);
   const setDragging = useWorkflowBuilderStore((s) => s.setDragging);
   const { nodes, edges } = useMemo(() => layoutWorkflow(definition), [definition]);
@@ -58,14 +61,14 @@ function Canvas() {
 
   return (
     // Drops are handled here for the whole canvas: a step dragged from the
-    // sheet lands on the nearest "+" within reach, not only on the "+" itself.
+    // sheet, or a card being moved, lands on the nearest "+" within reach.
     <div
       className="h-full w-full"
       onDragOver={(e) => {
         if (!carriesStep(e)) return;
         e.preventDefault();
         const slot = slotAt(e);
-        e.dataTransfer.dropEffect = slot ? "copy" : "none";
+        e.dataTransfer.dropEffect = slot ? (isMove(e) ? "move" : "copy") : "none";
         setDropAt(slot?.at ?? null);
       }}
       onDragLeave={(e) => {
@@ -75,11 +78,15 @@ function Canvas() {
         if (!carriesStep(e)) return;
         e.preventDefault();
         e.stopPropagation();
-        const type = e.dataTransfer.getData(STEP_DRAG_TYPE);
         const slot = slotAt(e);
         setDropAt(null);
         setDragging(null);
-        if (type && slot) insertAt(slot.at, type);
+        setMoving(null);
+        if (!slot) return;
+        const movedId = e.dataTransfer.getData(MOVE_DRAG_TYPE);
+        if (movedId) return move(movedId, slot.at);
+        const type = e.dataTransfer.getData(STEP_DRAG_TYPE);
+        if (type) insertAt(slot.at, type);
       }}
     >
       <ReactFlow
