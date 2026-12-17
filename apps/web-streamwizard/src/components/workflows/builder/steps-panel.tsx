@@ -4,7 +4,7 @@ import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import type { StepDef } from "@repo/workflows/catalog/types";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, cn, Input } from "@repo/ui";
 import { GripVertical, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { filterSteps, groupSteps, slotLabel } from "@/lib/workflows/step-sheet";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../step-icon";
@@ -42,6 +42,26 @@ function StepRow({ step, canClick, draggable, onPick }: { step: StepDef; canClic
   );
 }
 
+/** Which providers the step list shows open, per browser. */
+const OPEN_KEY = "sw.workflows.step-list-open";
+
+function readOpenProviders(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string").slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveOpenProviders(open: readonly string[]): void {
+  try {
+    localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+  } catch {
+    // Storage off (private mode): it just doesn't remember.
+  }
+}
+
 /**
  * The right panel while no step is selected: every step the catalog has,
  * grouped and searchable. Click a "+" to aim it, then click a step to add it
@@ -53,8 +73,9 @@ export function StepsPanel() {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const pick = useWorkflowBuilderStore((s) => s.pick);
   const [query, setQuery] = useState("");
-  // Providers the streamer folded away. Open by default, so new ones show; a search opens them all.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  // Providers the streamer opened, kept in this browser. All closed at first; a search opens them all.
+  const [opened, setOpened] = useState<readonly string[]>([]);
+  useEffect(() => setOpened(readOpenProviders()), []);
 
   const hasTrigger = definition.nodes.some((node) => getStep(node.type)?.kind === "trigger");
   const forTrigger = picker?.mode === "trigger" || !hasTrigger;
@@ -64,7 +85,7 @@ export function StepsPanel() {
   );
   const groups = groupSteps(filterSteps(steps, query));
   const searching = query.trim() !== "";
-  const open = groups.map((g) => g.label).filter((label) => searching || !closed.has(label));
+  const open = groups.map((g) => g.label).filter((label) => searching || opened.includes(label));
   const aimed = picker?.mode === "step" ? picker.at : null;
   const target = aimed && definition.nodes.some((n) => n.id === aimed.from) ? aimed : null;
   const canClick = forTrigger || target !== null;
@@ -93,7 +114,8 @@ export function StepsPanel() {
               value={open}
               onValueChange={(next) => {
                 if (searching) return;
-                setClosed(new Set(groups.map((g) => g.label).filter((label) => !next.includes(label))));
+                setOpened(next);
+                saveOpenProviders(next);
               }}
               className="-mt-2"
             >
