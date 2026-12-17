@@ -31,6 +31,13 @@ export type PickerOption = {
   group?: string;
 };
 
+/**
+ * The list popups (dropdowns and the "@" list): as wide as their longest
+ * label up to 24rem, so nothing is cut off. They're portaled, so they may
+ * reach past the side panel; collision handling keeps them on screen.
+ */
+export const POPUP_CLASS = "w-max min-w-64 max-w-[min(24rem,calc(100vw-1rem))] p-0";
+
 /** More options than this get a search box. */
 const SEARCH_FROM = 7;
 
@@ -67,8 +74,8 @@ export function OptionItems({
         return (
           <CommandItem key={key} value={key} keywords={[option.label, option.detail ?? ""]} onSelect={() => onSelect(option.value)}>
             <Check className={cn("h-4 w-4 shrink-0", option.value === selected ? "opacity-100" : "opacity-0")} />
-            <span className="truncate">{option.label}</span>
-            {option.detail && <span className="text-muted-foreground ml-auto shrink-0 text-xs">{option.detail}</span>}
+            <span className="min-w-0 break-words">{option.label}</span>
+            {option.detail && <span className="text-muted-foreground ml-auto shrink-0 pl-3 text-xs">{option.detail}</span>}
           </CommandItem>
         );
       })}
@@ -107,7 +114,7 @@ export function OptionPicker({ id, value, options, onChange, placeholder = "Pick
           <ChevronsUpDown className="text-muted-foreground h-4 w-4 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-56 p-0" align="start">
+      <PopoverContent className={cn(POPUP_CLASS, "min-w-(--radix-popover-trigger-width)")} align="start" collisionPadding={8}>
         {/* Without a search box the list itself takes focus, so the arrow keys work straight away. */}
         <Command tabIndex={searchable ? undefined : 0} className="outline-none">
           {searchable && <CommandInput placeholder="Search" />}

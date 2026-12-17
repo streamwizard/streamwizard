@@ -1,7 +1,7 @@
 "use client";
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
-import { listVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
+import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
 import { useMemo } from "react";
@@ -73,6 +73,8 @@ function LeafRow({
   const type = variable?.type ?? "string";
   const ops = OPS_BY_TYPE[type];
   const needsValue = leaf.op !== "exists" && leaf.op !== "not_exists";
+  // A value with fixed choices (a tier) compared one-to-one gets a dropdown, not a text box.
+  const fixedChoice = !!variable?.options && (leaf.op === "eq" || leaf.op === "neq");
 
   return (
     <div className="bg-muted/40 space-y-2 rounded-lg border p-2">
@@ -81,7 +83,7 @@ function LeafRow({
           className="flex-1"
           value={leaf.field}
           placeholder="Pick a value"
-          options={variables.map((v) => ({ value: v.path, label: v.label, group: v.source }))}
+          options={pickableVariables(variables, leaf.field).map((v) => ({ value: v.path, label: v.label, group: v.source }))}
           onChange={(field) => {
             const next = variables.find((v) => v.path === field);
             const op = OPS_BY_TYPE[next?.type ?? "string"][0] ?? "eq";
@@ -110,7 +112,16 @@ function LeafRow({
             onChange={(next) => onChange({ ...leaf, value: next === "true" })}
           />
         )}
-        {needsValue && type !== "boolean" && (
+        {needsValue && fixedChoice && (
+          <OptionPicker
+            className="w-auto flex-1"
+            value={showValue(leaf.value)}
+            placeholder="Pick one"
+            options={variable?.options ?? []}
+            onChange={(next) => onChange({ ...leaf, value: next })}
+          />
+        )}
+        {needsValue && type !== "boolean" && !fixedChoice && (
           <Input
             className="min-w-0 flex-1"
             type={type === "number" && leaf.op !== "in" && leaf.op !== "not_in" ? "number" : "text"}
@@ -145,7 +156,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
   }
 
   const update = (next: ConditionGroups) => onChange(fromGroups(next));
-  const first = variables[0];
+  const first = pickableVariables(variables)[0];
   const newCheck = (): ConditionLeaf | null => {
     if (!first) return null;
     const op = OPS_BY_TYPE[first.type][0] ?? "eq";

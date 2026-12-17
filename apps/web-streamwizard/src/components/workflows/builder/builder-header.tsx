@@ -1,9 +1,11 @@
 "use client";
 
 import { Button, Input, Label, Switch } from "@repo/ui";
-import { ArrowLeft, FlaskConical, History, Undo2 } from "lucide-react";
+import type { TryItValues } from "@repo/workflows/try-it";
+import { ArrowLeft, History, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { TryItButton } from "./try-it-button";
 
 type BuilderHeaderProps = {
   stepCount: number;
@@ -12,7 +14,7 @@ type BuilderHeaderProps = {
   busy: boolean;
   onSave(): void;
   onToggle(enabled: boolean): void;
-  onTry(): void;
+  onTry(values: TryItValues): void;
   showHistory: boolean;
   onToggleHistory(): void;
 };
@@ -56,9 +58,7 @@ export function BuilderHeader({ stepCount, maxSteps, enabled, busy, onSave, onTo
             {enabled ? "On" : "Off"}
           </Label>
         </div>
-        <Button type="button" variant="outline" disabled={busy} onClick={onTry}>
-          <FlaskConical className="h-4 w-4" /> Try it
-        </Button>
+        <TryItButton disabled={busy} onRun={onTry} />
         <Button type="button" disabled={busy || !dirty} onClick={onSave}>
           {dirty ? "Save" : "Saved"}
         </Button>

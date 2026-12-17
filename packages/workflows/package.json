@@ -41,6 +41,10 @@
     "./messages": {
       "types": "./src/messages.ts",
       "default": "./src/messages.ts"
+    },
+    "./try-it": {
+      "types": "./src/try-it.ts",
+      "default": "./src/try-it.ts"
     }
   },
   "scripts": {

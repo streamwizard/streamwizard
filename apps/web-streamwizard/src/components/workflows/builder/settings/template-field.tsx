@@ -1,11 +1,11 @@
 "use client";
 
-import { listVariables } from "@repo/workflows/definition/variables";
+import { listVariables, pickableVariables } from "@repo/workflows/definition/variables";
 import { Button, Command, CommandEmpty, CommandList, Popover, PopoverAnchor, PopoverContent } from "@repo/ui";
 import { AtSign } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { OptionItems } from "./option-picker";
+import { OptionItems, POPUP_CLASS } from "./option-picker";
 import { type MentionState, TemplateEditor, type TemplateEditorHandle } from "./template-editor";
 import { rankValues } from "./value-mention";
 
@@ -29,7 +29,7 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
   const [mention, setMention] = useState<MentionState>(null);
   const [active, setActive] = useState<string>("");
 
-  const matches = useMemo(() => (mention ? rankValues(variables, mention.query) : []), [variables, mention]);
+  const matches = useMemo(() => (mention ? rankValues(pickableVariables(variables), mention.query) : []), [variables, mention]);
   // Nothing matches: the "@" is just text (a chat "@someone"), so the list stays shut.
   const open = mention !== null && matches.length > 0;
   const activePath = matches.some((m) => m.path === active) ? active : (matches[0]?.path ?? "");
@@ -85,14 +85,15 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
           onMentionKey={onMentionKey}
         />
         <div className="flex items-start justify-between gap-2">
-          <p className="text-muted-foreground text-xs">Type @ to add a value, like the raider's name.</p>
+          <p className="text-muted-foreground text-xs">Type @ to add a value, like a name or a count.</p>
           <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => editor.current?.startMention()}>
             <AtSign className="h-3.5 w-3.5" /> Insert value
           </Button>
         </div>
       </div>
       <PopoverContent
-        className="w-72 p-0"
+        className={POPUP_CLASS}
+        collisionPadding={8}
         side="bottom"
         align="start"
         // Focus stays in the text box: the streamer keeps typing to narrow the list.

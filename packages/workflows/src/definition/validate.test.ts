@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { nextNodeId } from "./graph";
 import { readDefinition } from "./migrate";
 import { type ValidationLimits, validateDefinition } from "./validate";
-import { listVariables } from "./variables";
+import { listVariables, pickableVariables } from "./variables";
 
 const limits = { maxSteps: 20 };
 
@@ -122,8 +122,21 @@ describe("validateDefinition", () => {
   test("the people a person field can pick are the trigger's user ids", () => {
     const people = listVariables(readDefinition(raidWelcome())).filter((v) => v.person);
     expect(people).toEqual([
-      { path: "event.from.id", label: "Raider's Twitch id", type: "string", source: "Someone raids me", person: "Raider" },
+      { path: "event.from.id", label: "Raider's Twitch id", type: "string", source: "Someone raids me", person: "Raider", hidden: true },
     ]);
+  });
+
+  test("pickers leave out usernames and ids, but a workflow that uses them still validates", () => {
+    const all = listVariables(readDefinition(raidWelcome()));
+    const shown = pickableVariables(all).map((v) => v.path);
+    expect(shown).toContain("event.from.name");
+    expect(shown).not.toContain("event.from.login");
+    expect(shown).not.toContain("event.from.id");
+    expect(pickableVariables(all, "event.from.login").map((v) => v.path)).toContain("event.from.login");
+
+    const def = raidWelcome();
+    (def.nodes[2] as { config: unknown }).config = { message: "Hi {{ event.from.login }} ({{ event.from.id }})" };
+    expect(codes(def)).toEqual([]);
   });
 
   test("readDefinition and nextNodeId", () => {

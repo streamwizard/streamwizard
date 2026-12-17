@@ -47,6 +47,14 @@ export type OutputDef = {
   type: "string" | "number" | "boolean";
   /** Set on a Twitch user id: who it is ("Raider"), so "user" fields can offer it. */
   person?: string;
+  /**
+   * Left out of the value pickers (@ list, condition values): a username that
+   * only differs from the display name in case, an id nobody reads. Still valid
+   * in templates and conditions, so workflows that use it keep working.
+   */
+  hidden?: boolean;
+  /** A fixed set of values ("1", "2", "3" for a tier): pickers show a dropdown instead of a text box. */
+  options?: readonly { value: string; label: string }[];
 };
 
 type StepBase<C extends z.ZodType> = {
