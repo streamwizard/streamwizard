@@ -12,6 +12,7 @@ export const flowSchedule = defineTrigger({
   type: "flow.schedule",
   kind: "trigger",
   provider: "flow",
+  category: "Time",
   event: "schedule.time",
   label: "On a schedule",
   icon: "calendar-clock",

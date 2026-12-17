@@ -17,6 +17,7 @@ export const twitchLookupViewer = defineAction({
   type: "twitch.lookup_viewer",
   kind: "action",
   provider: "twitch",
+  category: "Viewers",
   label: "Look up a viewer",
   icon: "user-search",
   help: "Get facts about someone for later steps and checks: how old their account is, if and how long they follow you, and their sub tier. Changes nothing.",

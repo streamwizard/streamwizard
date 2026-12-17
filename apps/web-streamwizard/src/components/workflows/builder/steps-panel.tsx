@@ -83,11 +83,20 @@ export function StepsPanel() {
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
           {groups.length === 0 && <p className="text-muted-foreground text-sm">Nothing matches that.</p>}
-          {groups.map(([label, group]) => (
-            <section key={label} className="space-y-2">
-              <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</h3>
-              {group.map((step) => (
-                <StepRow key={step.type} step={step} canClick={canClick} draggable={!forTrigger} onPick={() => pick(step.type)} />
+          {groups.map((group) => (
+            <section key={group.label} className="space-y-3">
+              <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{group.label}</h3>
+              {group.categories.map(({ category, steps: categorySteps }) => (
+                <div key={category ?? "-"} className="space-y-2">
+                  {category && (
+                    <h4 className="text-muted-foreground/80 pl-1 text-[11px] font-medium" data-record="true">
+                      {category}
+                    </h4>
+                  )}
+                  {categorySteps.map((step) => (
+                    <StepRow key={step.type} step={step} canClick={canClick} draggable={!forTrigger} onPick={() => pick(step.type)} />
+                  ))}
+                </div>
               ))}
             </section>
           ))}

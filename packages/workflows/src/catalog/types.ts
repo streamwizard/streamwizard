@@ -74,6 +74,8 @@ type StepBase<C extends z.ZodType> = {
   /** `${provider}.${name}`, stable: stored in every definition. */
   type: string;
   provider: StepProvider;
+  /** The step list's sub-heading within its provider ("Chat", "Moderation"). Steps without one sit at the top. */
+  category?: string;
   label: string;
   /** lucide-react icon name. */
   icon: string;

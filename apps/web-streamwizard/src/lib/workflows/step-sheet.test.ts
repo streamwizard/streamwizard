@@ -8,12 +8,20 @@ const chat = { message: "hi", sendAs: "bot" };
 
 describe("groupSteps and filterSteps", () => {
   test("one group per provider, in catalog order", () => {
-    const groups = groupSteps(actions).map(([label]) => label);
+    const groups = groupSteps(actions).map((group) => group.label);
     expect(groups).toEqual(["Twitch", "Discord", "Overlay", "Flow"]);
   });
 
+  test("within a provider, steps sit under their category in a fixed order", () => {
+    const twitch = groupSteps(actions).find((group) => group.label === "Twitch");
+    const categories = twitch?.categories.map((c) => c.category) ?? [];
+    expect(categories.slice(0, 3)).toEqual(["Chat", "Stream", "Moderation"]);
+    expect(twitch?.categories.find((c) => c.category === "Ads")?.steps.map((s) => s.type)).toEqual(["twitch.run_ad", "twitch.snooze_ad"]);
+    expect(filterSteps(actions, "moderation").map((s) => s.type)).toContain("twitch.vip");
+  });
+
   test("every word must match the name, description or group", () => {
-    expect(filterSteps(actions, "path").map((s) => s.type)).toEqual(["flow.choose_path", "flow.random_split"]);
+    expect(filterSteps(actions, "path").map((s) => s.type)).toEqual(expect.arrayContaining(["flow.choose_path", "flow.random_split"]));
     expect(filterSteps(actions, "chat send").map((s) => s.type)).toContain("twitch.send_chat");
     // The group name counts too: "flow" finds Wait, whose own words don't say it.
     expect(filterSteps(actions, "flow").map((s) => s.type)).toContain("flow.wait");

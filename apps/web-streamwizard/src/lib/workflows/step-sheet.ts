@@ -17,22 +17,53 @@ const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   flow: "Flow",
 };
 
-/** The steps in the catalog's order, one group per provider. */
-export function groupSteps(steps: readonly StepDef[]): [string, StepDef[]][] {
+/** The sub-headings within a provider, in the order the list shows them. Unknown ones go last. */
+const CATEGORY_ORDER = [
+  "Community",
+  "Chat",
+  "Stream",
+  "Moderation",
+  "Polls and predictions",
+  "Rewards",
+  "Ads",
+  "Viewers",
+  "Checks and paths",
+  "Timing",
+  "Time",
+];
+
+function categoryRank(category: string | undefined): number {
+  if (category === undefined) return -1;
+  const index = CATEGORY_ORDER.indexOf(category);
+  return index === -1 ? CATEGORY_ORDER.length : index;
+}
+
+/** One provider's steps, split by category ("Chat", "Moderation"); steps without one come first, under no heading. */
+export type StepGroup = { label: string; categories: { category: string | undefined; steps: StepDef[] }[] };
+
+/** The steps one group per provider (catalog order), and within it one per category (CATEGORY_ORDER). */
+export function groupSteps(steps: readonly StepDef[]): StepGroup[] {
   const groups = new Map<string, StepDef[]>();
   for (const step of steps) {
     const label = GROUP_LABELS[step.provider] ?? step.provider;
     groups.set(label, [...(groups.get(label) ?? []), step]);
   }
-  return [...groups.entries()];
+  return [...groups.entries()].map(([label, group]) => {
+    const byCategory = new Map<string | undefined, StepDef[]>();
+    for (const step of group) byCategory.set(step.category, [...(byCategory.get(step.category) ?? []), step]);
+    const categories = [...byCategory.entries()]
+      .sort(([a], [b]) => categoryRank(a) - categoryRank(b))
+      .map(([category, categorySteps]) => ({ category, steps: categorySteps }));
+    return { label, categories };
+  });
 }
 
-/** Steps whose name, description or group contain every word typed. */
+/** Steps whose name, description, group or category contain every word typed. */
 export function filterSteps(steps: readonly StepDef[], query: string): StepDef[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...steps];
   return steps.filter((step) => {
-    const text = `${step.label} ${step.help} ${GROUP_LABELS[step.provider] ?? step.provider}`.toLowerCase();
+    const text = `${step.label} ${step.help} ${GROUP_LABELS[step.provider] ?? step.provider} ${step.category ?? ""}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }
