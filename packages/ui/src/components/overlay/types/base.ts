@@ -52,6 +52,7 @@ export const OVERLAY_ITEM_TYPES = [
   "emote_widget",
   "combo_widget",
   "hype_train_widget",
+  "workflow_player_widget",
   ...IRL_FIELD_WIDGET_TYPES,
 ] as const;
 
@@ -82,6 +83,7 @@ export const ROOT_OVERLAY_ITEM_TYPES = [
   "emote_widget",
   "combo_widget",
   "hype_train_widget",
+  "workflow_player_widget",
   ...IRL_FIELD_WIDGET_TYPES,
 ] as const;
 

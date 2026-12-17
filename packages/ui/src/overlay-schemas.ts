@@ -67,6 +67,7 @@ import {
 } from "./components/overlay/widgets/ads/ad-widget-config";
 import { PREDICTION_DEFAULT_OUTCOME_COLORS } from "./components/overlay/widgets/prediction/prediction-widget-config";
 import { UPTIME_WIDGET_LAYOUTS, UPTIME_WIDGET_LIMITS } from "./components/overlay/widgets/uptime/uptime-widget-config";
+import { workflowPlayerWidgetItemConfigSchema } from "./components/overlay/widgets/workflow-player/workflow-player-config";
 import { MEDIA_WIDGET_FITS, MEDIA_WIDGET_LIMITS } from "./components/overlay/widgets/media/media-widget-config";
 import {
   SHAPE_WIDGET_FILL_TYPES,
@@ -1162,6 +1163,7 @@ export const overlayItemConfigSchema = z.union([
   predictionWidgetItemConfigSchema,
   adWidgetItemConfigSchema,
   uptimeWidgetItemConfigSchema,
+  workflowPlayerWidgetItemConfigSchema,
   creditsWidgetItemConfigSchema,
   labelWidgetItemConfigSchema,
   emoteWidgetItemConfigSchema,
@@ -1280,6 +1282,7 @@ export const overlayItemSchema = z.discriminatedUnion("type", [
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("prediction_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: predictionWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("ad_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: adWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("uptime_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: uptimeWidgetItemConfigSchema }),
+  z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("workflow_player_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: workflowPlayerWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("label_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: labelWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("emote_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: emoteWidgetItemConfigSchema }),
   z.object({ id: z.string().uuid().optional(), scene_id: z.string().uuid(), type: z.literal("combo_widget"), ...overlayItemBoxFields, z_index: z.number().int(), rotation: z.number().min(-360).max(360), opacity: z.number().min(0).max(1), is_visible: z.boolean(), is_locked: z.boolean(), label: z.string().min(1).max(100), config: comboWidgetItemConfigSchema }),
