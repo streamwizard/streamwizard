@@ -1,0 +1,70 @@
+import { describe, expect, test } from "bun:test";
+import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import {
+  EMPTY_PLAYER_QUEUE,
+  WORKFLOW_PLAYER_LIMITS,
+  advanceQueue,
+  clipEmbedUrl,
+  commandFromFrame,
+  createDefaultWorkflowPlayerWidgetConfig,
+  enqueueCommand,
+  normalizeWorkflowPlayerWidgetConfig,
+} from "./workflow-player-config";
+
+const ITEM = "11111111-1111-4111-8111-111111111111";
+const RUN = "22222222-2222-4222-8222-222222222222";
+
+function message(seq: number, itemId = ITEM): WorkflowOverlayCommand {
+  return { command: "show_message", itemId, runId: RUN, seq, test: false, maxDurationMs: 5000, text: `m${seq}`, imageUrl: null };
+}
+
+describe("normalizeWorkflowPlayerWidgetConfig", () => {
+  test("defaults for empty input, bad fields fall back one by one", () => {
+    expect(normalizeWorkflowPlayerWidgetConfig(null)).toEqual(createDefaultWorkflowPlayerWidgetConfig());
+    const cfg = normalizeWorkflowPlayerWidgetConfig({ fontSize: 999, color: "red", captionPosition: "top", muteClips: true });
+    expect(cfg.fontSize).toBe(32);
+    expect(cfg.color).toBe("#ffffff");
+    expect(cfg.captionPosition).toBe("top");
+    expect(cfg.muteClips).toBe(true);
+  });
+});
+
+describe("commandFromFrame", () => {
+  test("takes only valid workflow.overlay frames for this item", () => {
+    expect(commandFromFrame({ type: "workflow.overlay", payload: message(1) }, ITEM)).toMatchObject({ seq: 1 });
+    expect(commandFromFrame({ type: "workflow.overlay", payload: message(1, RUN) }, ITEM)).toBeNull();
+    expect(commandFromFrame({ type: "workflow.overlay", payload: { ...message(1), imageUrl: "http://x.test/a.png" } }, ITEM)).toBeNull();
+    expect(commandFromFrame({ type: "channel.follow", payload: message(1) }, ITEM)).toBeNull();
+    expect(commandFromFrame(null, ITEM)).toBeNull();
+  });
+});
+
+describe("player queue", () => {
+  test("plays in order, drops repeats of the same run step", () => {
+    let q = enqueueCommand(EMPTY_PLAYER_QUEUE, message(1));
+    q = enqueueCommand(q, message(2));
+    q = enqueueCommand(q, message(2));
+    q = enqueueCommand(q, message(1));
+    expect(q.current?.seq).toBe(1);
+    expect(q.waiting.map((c) => c.seq)).toEqual([2]);
+    q = advanceQueue(q);
+    expect(q.current?.seq).toBe(2);
+    q = advanceQueue(q);
+    expect(q.current).toBeNull();
+  });
+
+  test("keeps at most the queue limit waiting", () => {
+    let q = EMPTY_PLAYER_QUEUE;
+    for (let i = 1; i <= WORKFLOW_PLAYER_LIMITS.queue + 5; i++) q = enqueueCommand(q, message(i));
+    expect(q.waiting).toHaveLength(WORKFLOW_PLAYER_LIMITS.queue);
+    expect(q.waiting[0]?.seq).toBe(2);
+  });
+});
+
+test("clipEmbedUrl names the parent host and sound setting", () => {
+  const url = new URL(clipEmbedUrl("AwkwardClip-abc_1", "overlay.example.test", true));
+  expect(url.origin).toBe("https://clips.twitch.tv");
+  expect(url.searchParams.get("clip")).toBe("AwkwardClip-abc_1");
+  expect(url.searchParams.get("parent")).toBe("overlay.example.test");
+  expect(url.searchParams.get("muted")).toBe("true");
+});

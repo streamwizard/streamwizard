@@ -20,6 +20,7 @@ import {
   Flame,
   Scale,
   TrainFront,
+  Workflow,
   Gauge,
   Gem,
   Image as ImageIcon,
@@ -139,6 +140,11 @@ import {
 } from "../widgets/uptime/uptime-widget-definition";
 import { UptimeWidgetSettings } from "../widgets/uptime/uptime-widget-settings";
 import {
+  WORKFLOW_PLAYER_WIDGET_DEFAULT_SIZE,
+  createWorkflowPlayerWidgetRootItems,
+} from "../widgets/workflow-player/workflow-player-widget-definition";
+import { WorkflowPlayerWidgetSettings } from "../widgets/workflow-player/workflow-player-widget-settings";
+import {
   CREDITS_WIDGET_DEFAULT_SIZE,
   createCreditsWidgetRootItems,
 } from "../widgets/credits/credits-widget-definition";
@@ -166,6 +172,7 @@ import {
   PredictionWidgetRenderer,
   AdWidgetRenderer,
   UptimeWidgetRenderer,
+  WorkflowPlayerWidgetRenderer,
   CreditsWidgetRenderer,
   LabelWidgetRenderer,
   EmoteWidgetRenderer,
@@ -246,6 +253,11 @@ function HypeTrainWidgetCanvas({ item, scene }: OverlayCanvasProps) {
 /** The uptime widget reads the stream through the dashboard session and previews a time while offline. */
 function UptimeWidgetCanvas({ item, scene }: OverlayCanvasProps) {
   return <UptimeWidgetRenderer item={item} scene={scene} isEditor />;
+}
+
+/** The editor shows where the player sits, and plays Try it runs live. */
+function WorkflowPlayerWidgetCanvas({ item, scene }: OverlayCanvasProps) {
+  return <WorkflowPlayerWidgetRenderer item={item} scene={scene} isEditor />;
 }
 
 /** Mock GPS values are a layout aid, so they only ever resolve on the canvas. */
@@ -491,7 +503,22 @@ export const OVERLAY_WIDGET_REGISTRY: Record<
     createRootItems: createUptimeWidgetRootItems,
     CanvasContent: UptimeWidgetCanvas,
     SettingsPanel: UptimeWidgetSettings,
+  },  workflow_player_widget: {
+    type: "workflow_player_widget",
+    layerScope: "root",
+    icon: Workflow,
+    showInLibrary: true,
+    category: "media",
+    library: {
+      title: "Workflow player",
+      description: "Plays the clips and messages your workflows send, like a raider's clip or a thank-you for a big cheer.",
+    },
+    defaultSize: { ...WORKFLOW_PLAYER_WIDGET_DEFAULT_SIZE },
+    createRootItems: createWorkflowPlayerWidgetRootItems,
+    CanvasContent: WorkflowPlayerWidgetCanvas,
+    SettingsPanel: WorkflowPlayerWidgetSettings,
   },
+
   credits_widget: {
     type: "credits_widget",
     layerScope: "root",

@@ -4,7 +4,7 @@ import type { Database } from "../../types/supabase";
 type DBClient = SupabaseClient<Database>;
 
 /** The overlay element workflows play clips, text and images in. */
-export const WORKFLOW_PLAYER_ITEM_TYPE = "workflow_player";
+export const WORKFLOW_PLAYER_ITEM_TYPE = "workflow_player_widget";
 
 export type WorkflowPlayer = {
   id: string;

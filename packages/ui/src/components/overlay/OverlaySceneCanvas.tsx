@@ -32,6 +32,8 @@ import { adWidgetBaseDefinition } from "./widgets/ads/ad-widget-definition";
 import { AdWidgetRenderer } from "./widgets/ads/AdWidgetRenderer";
 import { uptimeWidgetBaseDefinition } from "./widgets/uptime/uptime-widget-definition";
 import { UptimeWidgetRenderer } from "./widgets/uptime/UptimeWidgetRenderer";
+import { workflowPlayerWidgetBaseDefinition } from "./widgets/workflow-player/workflow-player-widget-definition";
+import { WorkflowPlayerWidgetRenderer } from "./widgets/workflow-player/WorkflowPlayerWidgetRenderer";
 import { labelWidgetBaseDefinition } from "./widgets/label/label-widget-definition";
 import { LabelWidgetRenderer } from "./widgets/label/LabelWidgetRenderer";
 import { emoteWidgetBaseDefinition } from "./widgets/emote/emote-widget-definition";
@@ -114,6 +116,11 @@ const CORE_WIDGETS: OverlayWidgetRegistration[] = [
     id: "uptime_widget",
     Component: UptimeWidgetRenderer as W,
     collectFontFamilies: uptimeWidgetBaseDefinition.collectFontFamilies,
+  },
+  {
+    id: "workflow_player_widget",
+    Component: WorkflowPlayerWidgetRenderer as W,
+    collectFontFamilies: workflowPlayerWidgetBaseDefinition.collectFontFamilies,
   },
   {
     id: "credits_widget",
