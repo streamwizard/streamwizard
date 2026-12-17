@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Skeleton, Spinner } from "@repo/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Skeleton, Spinner, cn } from "@repo/ui";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { usesOfStep } from "@repo/workflows/definition/usage";
 import { listVariables } from "@repo/workflows/definition/variables";
@@ -17,6 +17,9 @@ const TYPE_WORDS = { string: "text", number: "number", boolean: "yes or no" } as
 
 /** Waits this long after a run message before reloading, so a burst of steps is one fetch. */
 const RELOAD_DELAY_MS = 600;
+
+/** How long the window takes to grow or shrink to its content. */
+const HEIGHT_MS = 300;
 
 function Section({ title, busy, children }: { title: string; busy?: boolean; children: React.ReactNode }) {
   return (
@@ -61,7 +64,7 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const loadedFor = useRef<string | null>(null);
-  const content = useContentHeight();
+  const content = useContentHeight(HEIGHT_MS);
 
   const node = definition.nodes.find((n) => n.id === nodeId);
   const step = node ? getStep(node.type) : undefined;
@@ -122,8 +125,12 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
         {/* Native scroll inside the dialog's max height. Its height follows the content, animated, so the
             dialog grows smoothly when the runs arrive; past the max height flex shrinks it and it scrolls. */}
         <div
-          className="-mr-3 min-h-0 overflow-y-auto overscroll-contain pr-3 transition-[height] duration-300 ease-out motion-reduce:transition-none"
-          style={{ height: content.height }}
+          className={cn(
+            "-mr-3 min-h-0 overscroll-contain pr-3 transition-[height] ease-out motion-reduce:transition-none",
+            // No scrollbar flashing while the box catches up with its content.
+            content.animating ? "overflow-hidden" : "overflow-y-auto",
+          )}
+          style={{ height: content.height, transitionDuration: `${HEIGHT_MS}ms` }}
         >
           <div ref={content.ref} className="space-y-5">
             <Section title="Gives to other steps">
