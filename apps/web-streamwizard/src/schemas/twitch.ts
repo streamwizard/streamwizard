@@ -9,6 +9,13 @@ export const twitchSearchSchema = z.object({
   first: z.number().int().min(1).max(100).default(10),
 });
 
+/** A Twitch name as people type it: "@Name" or "name". */
+export const twitchLoginSchema = z
+  .string()
+  .trim()
+  .transform((login) => login.replace(/^@/, "").toLowerCase())
+  .pipe(z.string().regex(/^[a-z0-9_]{1,25}$/));
+
 // Twitch rejects a longer title outright; checked here so the deck can say so
 // rather than surfacing an opaque 400 on a phone.
 const MAX_TITLE_LENGTH = 140;
