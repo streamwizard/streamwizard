@@ -69,6 +69,14 @@ export const TWITCH_SCOPE_SETS = {
   alert_vips: ["channel:read:vips"],
   // channel.moderator.add: the new mod alert.
   alert_mods: ["moderation:read"],
+  // Workflow steps that act on the channel, asked for only when a workflow
+  // uses one. One set each, so a poll never asks to "moderate".
+  // Create Poll.
+  workflow_polls: ["channel:manage:polls"],
+  // Create Prediction.
+  workflow_predictions: ["channel:manage:predictions"],
+  // Ban User with a duration: the "Time out a viewer" step.
+  workflow_timeouts: ["moderator:manage:banned_users"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TwitchScopeFeature = Exclude<keyof typeof TWITCH_SCOPE_SETS, "base">;
@@ -86,6 +94,9 @@ export const TWITCH_SCOPE_FEATURE_PRODUCTS: Record<TwitchScopeFeature, string | 
   alert_bans: null,
   alert_vips: null,
   alert_mods: null,
+  workflow_polls: null,
+  workflow_predictions: null,
+  workflow_timeouts: null,
 };
 
 export const TWITCH_SCOPE_FEATURES = Object.keys(TWITCH_SCOPE_FEATURE_PRODUCTS) as TwitchScopeFeature[];

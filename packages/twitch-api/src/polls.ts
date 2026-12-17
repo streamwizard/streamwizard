@@ -45,4 +45,21 @@ export class TwitchPollsClient extends TwitchApiBaseClient {
     });
     return response.data?.data?.[0] ?? null;
   }
+
+  /**
+   * Starts a poll on the channel: a title (up to 60 characters), 2 to 5
+   * choices (up to 25 each) and a duration of 15 to 1800 seconds. Needs the
+   * broadcaster's token with channel:manage:polls.
+   */
+  async createPoll(params: { title: string; choices: readonly string[]; durationSeconds: number }): Promise<HelixPoll> {
+    const response = await this.clientApi().post("/polls", {
+      broadcaster_id: this.broadcaster_id,
+      title: params.title,
+      choices: params.choices.map((title) => ({ title })),
+      duration: params.durationSeconds,
+    });
+    const poll = response.data?.data?.[0];
+    if (!poll) throw new Error("Twitch returned no poll");
+    return poll;
+  }
 }

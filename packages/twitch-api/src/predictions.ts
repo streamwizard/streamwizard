@@ -47,4 +47,21 @@ export class TwitchPredictionsClient extends TwitchApiBaseClient {
     });
     return response.data?.data?.[0] ?? null;
   }
+
+  /**
+   * Starts a prediction on the channel: a title (up to 45 characters), 2 to
+   * 10 outcomes (up to 25 each) and 30 to 1800 seconds to predict. Needs the
+   * broadcaster's token with channel:manage:predictions.
+   */
+  async createPrediction(params: { title: string; outcomes: readonly string[]; windowSeconds: number }): Promise<HelixPrediction> {
+    const response = await this.clientApi().post("/predictions", {
+      broadcaster_id: this.broadcaster_id,
+      title: params.title,
+      outcomes: params.outcomes.map((title) => ({ title })),
+      prediction_window: params.windowSeconds,
+    });
+    const prediction = response.data?.data?.[0];
+    if (!prediction) throw new Error("Twitch returned no prediction");
+    return prediction;
+  }
 }

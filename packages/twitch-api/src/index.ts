@@ -8,6 +8,7 @@ export type { CreatorGoal, CreatorGoalType } from "./goals";
 export type { AdSchedule } from "./ads";
 export type { HelixPoll, HelixPollChoice, HelixPollStatus } from "./polls";
 export type { HelixPrediction, HelixPredictionOutcome, HelixPredictionStatus } from "./predictions";
+export type { HelixBan } from "./moderation";
 export type {
   Conduit,
   ConduitShard,
@@ -38,6 +39,7 @@ import { TwitchAuthClient } from "./auth";
 import { TwitchGoalsClient } from "./goals";
 import { TwitchPollsClient } from "./polls";
 import { TwitchPredictionsClient } from "./predictions";
+import { TwitchModerationClient } from "./moderation";
 
 export class TwitchApi {
   public chat: TwitchChatClient;
@@ -56,6 +58,7 @@ export class TwitchApi {
   public goals: TwitchGoalsClient;
   public polls: TwitchPollsClient;
   public predictions: TwitchPredictionsClient;
+  public moderation: TwitchModerationClient;
 
   constructor(broadcaster_id: string | null = null) {
     this.chat = new TwitchChatClient(broadcaster_id);
@@ -74,5 +77,6 @@ export class TwitchApi {
     this.goals = new TwitchGoalsClient(broadcaster_id);
     this.polls = new TwitchPollsClient(broadcaster_id);
     this.predictions = new TwitchPredictionsClient(broadcaster_id);
+    this.moderation = new TwitchModerationClient(broadcaster_id);
   }
 }

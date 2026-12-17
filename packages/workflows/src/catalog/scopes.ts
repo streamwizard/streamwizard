@@ -16,12 +16,14 @@ export function requiredScopesForStep(type: string): readonly TwitchScope[] {
 /**
  * Scopes the token lacks for one step. `granted` null is a token from before
  * scopes were recorded: it was issued under the old sign-in that asked for
- * everything, so nothing counts as missing (same rule as `missingTwitchScopes`).
+ * every base scope, so base scopes count as there (same rule as
+ * `missingTwitchScopes`), while an on-demand set's scopes count as missing
+ * (same rule as `hasTwitchFeature`): no token from back then holds them.
  */
 export function missingScopesForStep(type: string, granted: readonly string[] | null | undefined): TwitchScope[] {
-  if (granted == null) return [];
-  const have = new Set(granted);
-  return requiredScopesForStep(type).filter((scope) => !have.has(scope));
+  const base = new Set<string>(TWITCH_SCOPE_SETS.base);
+  const have = new Set(granted ?? []);
+  return requiredScopesForStep(type).filter((scope) => !have.has(scope) && !(granted == null && base.has(scope)));
 }
 
 /** Node ids of steps whose scopes the token lacks. */
