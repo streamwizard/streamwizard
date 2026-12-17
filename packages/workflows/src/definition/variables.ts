@@ -7,7 +7,7 @@ export type WorkflowVariable = {
   path: string;
   label: string;
   type: "string" | "number" | "boolean";
-  /** Who it comes from, in words: the trigger, a step label or "Always". */
+  /** Who it comes from, in words: the step's own name, else its label, or "Always". */
   source: string;
   /** The step it comes from; built-in values have none and a `category` instead. */
   nodeId?: string;
@@ -60,7 +60,7 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
         ...(output.hidden ? { hidden: true } : {}),
         ...(output.options ? { options: output.options } : {}),
       };
-      variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: step.label, nodeId: node.id, ...extra });
+      variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: node.label ?? step.label, nodeId: node.id, ...extra });
     }
   }
   for (const name of GLOBAL_VARIABLES) {

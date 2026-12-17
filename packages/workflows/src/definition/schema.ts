@@ -14,10 +14,15 @@ export const MAX_DEFINITION_NODES = 100;
 
 export const NodeIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
 
+/** Longest name a streamer can give a step. */
+export const STEP_LABEL_MAX = 40;
+
 export const WorkflowNodeSchema = z.object({
   id: NodeIdSchema,
   type: z.string().min(1).max(80),
   config: z.record(z.string().max(60), z.unknown()).default({}),
+  /** The streamer's own name for the step ("Greet raider"); the card and value lists use it. */
+  label: z.string().trim().min(1).max(STEP_LABEL_MAX).optional(),
 });
 export type WorkflowNode = z.infer<typeof WorkflowNodeSchema>;
 

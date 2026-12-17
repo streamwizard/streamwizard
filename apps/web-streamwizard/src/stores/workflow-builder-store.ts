@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { getStep } from "@repo/workflows/catalog/registry";
-import { type InsertPoint, insertStep, removeStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
+import { type InsertPoint, insertStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { endOfMainPath } from "@/lib/workflows/step-sheet";
@@ -48,6 +48,8 @@ type WorkflowBuilderState = {
   insertAt(at: InsertPoint, type: string): void;
   remove(id: string): void;
   setConfig(id: string, config: Record<string, unknown>): void;
+  /** Names a step; empty clears the name. */
+  rename(id: string, label: string): void;
   undo(): void;
   markSaved(): void;
 };
@@ -119,6 +121,8 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       if (next.nodes.length !== definition.nodes.length) commit(next);
       else apply(next);
     },
+    // Like typing in a field: one letter at a time stays off the undo stack.
+    rename: (id, label) => apply(renameStep(get().definition, id, label)),
     undo: () => {
       const { past, selectedId, picker } = get();
       const previous = past.at(-1);

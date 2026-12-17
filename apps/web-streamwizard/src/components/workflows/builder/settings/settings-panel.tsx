@@ -2,7 +2,8 @@
 
 import { getStep } from "@repo/workflows/catalog/registry";
 import type { FieldDef, StepDef } from "@repo/workflows/catalog/types";
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Label } from "@repo/ui";
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label } from "@repo/ui";
+import { STEP_LABEL_MAX } from "@repo/workflows/definition/schema";
 import { ArrowLeft, ChevronDown, Trash2 } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../../step-icon";
@@ -32,6 +33,7 @@ export function SettingsPanel() {
   const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === s.selectedId));
   const select = useWorkflowBuilderStore((s) => s.select);
   const setConfig = useWorkflowBuilderStore((s) => s.setConfig);
+  const rename = useWorkflowBuilderStore((s) => s.rename);
   const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
   const { issuesByNode } = useBuilderStatus();
 
@@ -93,6 +95,21 @@ export function SettingsPanel() {
             ))}
           </ul>
         )}
+        <div className="space-y-1.5">
+          <Label htmlFor={`${node.id}-name`} data-record="true">
+            Name
+          </Label>
+          <Input
+            id={`${node.id}-name`}
+            value={node.label ?? ""}
+            maxLength={STEP_LABEL_MAX}
+            placeholder={step?.label ?? "Name this step"}
+            onChange={(e) => rename(node.id, e.target.value)}
+          />
+          <p className="text-muted-foreground text-xs" data-record="true">
+            Optional. Shows on the card and in the @ value list.
+          </p>
+        </div>
         {basic.map(renderField)}
         {basic.length === 0 && advanced.length === 0 && !isTrigger && (
           <p className="text-muted-foreground text-sm">This step has nothing to set.</p>

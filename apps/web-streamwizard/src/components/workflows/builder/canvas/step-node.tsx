@@ -65,7 +65,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
             {whenText && <span className="text-foreground/80 font-medium"> {whenText}</span>}
           </p>
           <p className="truncate text-sm font-medium">
-            <ValueText text={stepSummary(node.type, node.config)} labels={labels} />
+            {node.label ?? <ValueText text={stepSummary(node.type, node.config)} labels={labels} />}
           </p>
           {missingScopeNodes.has(node.id) && (
             <p className="flex items-center gap-1 text-xs text-amber-600" data-record="true">

@@ -1,6 +1,6 @@
 import { getStep } from "../catalog/registry";
 import { branchesOf, END_STEP, isBranching, keptBranch } from "./graph";
-import { DEFINITION_SCHEMA_VERSION, type EdgeKind, type WorkflowDefinition, type WorkflowNode } from "./schema";
+import { DEFINITION_SCHEMA_VERSION, type EdgeKind, STEP_LABEL_MAX, type WorkflowDefinition, type WorkflowNode } from "./schema";
 
 /**
  * The builder's edits, as pure functions from one definition to the next.
@@ -151,6 +151,22 @@ export function updateStepConfig(def: WorkflowDefinition, id: string, config: Re
     edges.push({ from: id, to: end.id, kind });
   }
   return { ...next, nodes, edges };
+}
+
+/**
+ * Names a step; a blank name goes back to the step's own label. Spaces are
+ * kept while typing ("Greet " on the way to "Greet raider"); the schema trims on save.
+ */
+export function renameStep(def: WorkflowDefinition, id: string, label: string): WorkflowDefinition {
+  const name = label.trim() ? label.slice(0, STEP_LABEL_MAX) : "";
+  return {
+    ...def,
+    nodes: def.nodes.map((n) => {
+      if (n.id !== id) return n;
+      const { label: _old, ...rest } = n;
+      return name ? { ...rest, label: name } : rest;
+    }),
+  };
 }
 
 /** Every place a "+" goes: each edge, and under each step that has a free way out. */

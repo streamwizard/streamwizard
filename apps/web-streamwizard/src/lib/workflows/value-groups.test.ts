@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
+import { definitionWithTrigger, insertStep, renameStep } from "@repo/workflows/definition/edit";
 import { listVariables, pickableVariables } from "@repo/workflows/definition/variables";
 import { groupedValueOptions, groupVariables } from "./value-groups";
 
@@ -27,4 +27,11 @@ test("filtered values keep only the groups that still have some", () => {
   const def = chatCommandWorkflow();
   const date = listVariables(def).filter((v) => v.path === "global.date");
   expect(groupedValueOptions(date, def)).toEqual([{ value: "global.date", label: "Today's date", group: "Time and date" }]);
+});
+
+test("a named step heads its group by its name", () => {
+  const base = definitionWithTrigger("twitch.chat_message", { command: "!test" });
+  const { definition, nodeId } = insertStep(base, { from: "trigger", kind: "next" }, "twitch.send_chat", { message: "hi" });
+  const def = renameStep(definition, nodeId, "Say hi");
+  expect(groupVariables(listVariables(def), def).map((g) => g.heading)).toContain("Say hi");
 });

@@ -6,8 +6,8 @@ import { stepSummary } from "@/components/workflows/step-summary";
 
 /**
  * How the value pickers (the @ list, the Only if / path value list) group
- * their values: one group per step, headed by that step's card line ("When
- * someone types !test"), the trigger first and then the steps in order, and
+ * their values: one group per step, headed by the name the streamer gave it,
+ * else by its card line ("When someone types !test"), the trigger first and then the steps in order, and
  * the built-in values in their own groups ("Time and date", "Random").
  */
 
@@ -36,7 +36,7 @@ export function groupVariables(variables: readonly WorkflowVariable[], definitio
   for (const id of nodeOrder) {
     const node = definition.nodes.find((n) => n.id === id);
     const own = variables.filter((v) => v.nodeId === id);
-    if (node && own.length > 0) groups.push({ heading: heading(node.type, node.config), variables: own });
+    if (node && own.length > 0) groups.push({ heading: node.label ?? heading(node.type, node.config), variables: own });
   }
   for (const category of CATEGORY_ORDER) {
     const own = variables.filter((v) => v.category === category);

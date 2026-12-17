@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { definitionWithTrigger, insertPoints, insertStep, removeStep, setTrigger, updateStepConfig } from "./edit";
+import { definitionWithTrigger, insertPoints, insertStep, removeStep, renameStep, setTrigger, updateStepConfig } from "./edit";
+import { listVariables } from "./variables";
 import { validateDefinition } from "./validate";
 
 const LIMITS = { maxSteps: 20 };
@@ -157,4 +158,23 @@ test("insertPoints: one per way out, none under End", () => {
   expect(insertPoints(def)).toHaveLength(3);
   const end = insertStep(def, { from: "trigger", kind: "next" }, "flow.end");
   expect(insertPoints(end.definition)).toEqual([{ from: "trigger", kind: "next" }]);
+});
+
+describe("renameStep", () => {
+  test("names a step, its values say where they come from, and it still validates", () => {
+    const { def, chatId } = chain();
+    const named = renameStep(def, chatId, "Greet raider");
+    expect(named.nodes.find((n) => n.id === chatId)?.label).toBe("Greet raider");
+    expect(listVariables(named).find((v) => v.nodeId === chatId)?.source).toBe("Greet raider");
+    expect(validateDefinition(named, LIMITS).ok).toBe(true);
+  });
+
+  test("keeps spaces while typing, trims on validate, and a blank name clears it", () => {
+    const { def, chatId } = chain();
+    const typing = renameStep(def, chatId, "Greet ");
+    expect(typing.nodes.find((n) => n.id === chatId)?.label).toBe("Greet ");
+    const checked = validateDefinition(typing, LIMITS);
+    expect(checked.definition?.nodes.find((n) => n.id === chatId)?.label).toBe("Greet");
+    expect("label" in (renameStep(typing, chatId, "  ").nodes.find((n) => n.id === chatId) ?? {})).toBe(false);
+  });
 });
