@@ -100,7 +100,7 @@ export function StepsPanel() {
               {groups.map((group) => (
                 // The panel pads its content; the line runs the panel's full width anyway.
                 <AccordionItem key={group.label} value={group.label} className="-mx-4 border-b px-4">
-                  <AccordionTrigger className="text-muted-foreground py-2 text-xs font-medium tracking-wide uppercase hover:no-underline">
+                  <AccordionTrigger className="text-muted-foreground py-3 text-sm font-medium tracking-wide uppercase hover:no-underline">
                     <span className="flex items-center gap-2" data-record="true">
                       {group.label}
                       <span className="text-muted-foreground/60 font-normal normal-case tabular-nums">{group.categories.reduce((n, c) => n + c.steps.length, 0)}</span>
@@ -110,7 +110,7 @@ export function StepsPanel() {
                     {group.categories.map(({ category, steps: categorySteps }) => (
                       <div key={category ?? "-"} className="space-y-2">
                         {category && (
-                          <h4 className="text-muted-foreground/80 pl-1 text-[11px] font-medium" data-record="true">
+                          <h4 className="text-muted-foreground/80 pl-1 text-xs font-medium" data-record="true">
                             {category}
                           </h4>
                         )}
