@@ -16,25 +16,29 @@ export function useContentHeight(durationMs: number): {
 } {
   const [height, setHeight] = useState<number | undefined>(undefined);
   const [animating, setAnimating] = useState(false);
-  const measured = useRef(false);
+  const previous = useRef<number | undefined>(undefined);
 
   const ref = useCallback((element: HTMLElement | null) => {
     if (!element) return;
-    measured.current = false;
     setHeight(element.offsetHeight);
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setHeight(entry.borderBoxSize[0]?.blockSize ?? element.offsetHeight);
     });
     observer.observe(element);
-    // React 19 runs a ref callback's cleanup when the element goes.
-    return () => observer.disconnect();
+    // React 19 runs a ref callback's cleanup when the element goes. Forget the height too, so
+    // the next mount (the dialog opened again) starts fresh instead of looking like a change.
+    return () => {
+      observer.disconnect();
+      setHeight(undefined);
+    };
   }, []);
 
   useEffect(() => {
-    if (height === undefined) return;
+    const before = previous.current;
+    previous.current = height;
     // The first measurement only sets the size; nothing animates.
-    if (!measured.current) {
-      measured.current = true;
+    if (height === undefined || before === undefined) {
+      setAnimating(false);
       return;
     }
     setAnimating(true);
