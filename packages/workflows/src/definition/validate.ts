@@ -1,9 +1,10 @@
 import { getStep } from "../catalog/registry";
 import type { StepDef, TriggerDef } from "../catalog/types";
 import { conditionFields, type Condition } from "../conditions/evaluate";
-import { GLOBAL_VARIABLES, templatePaths } from "../variables/resolve";
+import { templatePaths } from "../variables/resolve";
 import { isCountedStep } from "./graph";
 import { type WorkflowDefinition, WorkflowDefinitionSchema } from "./schema";
+import { listVariables } from "./variables";
 
 /**
  * Save-time checks. The dashboard runs them for the red dots on the canvas,
@@ -43,17 +44,6 @@ export type ValidationResult = {
   trigger: ValidatedTrigger | null;
   stepCount: number;
 };
-
-function knownPaths(def: WorkflowDefinition, steps: Map<string, StepDef>): Set<string> {
-  const paths = new Set<string>(GLOBAL_VARIABLES.map((name) => `global.${name}`));
-  for (const node of def.nodes) {
-    const step = steps.get(node.id);
-    if (!step || step.kind === "condition") continue;
-    const prefix = step.kind === "trigger" ? "event" : `steps.${node.id}`;
-    for (const output of step.outputs ?? []) paths.add(`${prefix}.${output.key}`);
-  }
-  return paths;
-}
 
 function variablesUsed(step: StepDef, config: Record<string, unknown>): string[] {
   const used: string[] = [];
@@ -191,7 +181,7 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     issues.push({ code: "too_many_steps", message: `Your plan allows ${limits.maxSteps} steps; this workflow has ${stepCount}.` });
   }
 
-  const known = knownPaths(definition, steps);
+  const known = new Set(listVariables(definition).map((v) => v.path));
   for (const node of nodes) {
     const step = steps.get(node.id);
     if (!step) continue;

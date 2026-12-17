@@ -16,12 +16,15 @@ build and save them. Pure TypeScript: no database, network or environment.
 | `@repo/workflows/catalog/scopes` | Which Twitch scopes a step needs and which nodes miss one |
 | `@repo/workflows/audience/schema`, `/audience/check` | "Who can use this" and cooldown rules for chat triggers, and `checkAudience` |
 | `@repo/workflows/templates/templates` | The starter templates the editor offers |
-| `@repo/workflows/messages` | The ws-server messages between the web app and the engine: `workflow.test`, `workflow.changed`, `workflow.run` |
+| `@repo/workflows/messages` | The ws-server messages between the web app and the engine: `workflow.test`, `workflow.changed`, `workflow.run`; `tryItEvent` builds the Try it sample |
 | `@repo/workflows/definition/schema` | The saved definition: nodes and edges, schema version, node limit |
 | `@repo/workflows/definition/validate` | `validateDefinition(raw, limits)`: the one check run on save and on run |
 | `@repo/workflows/definition/graph` | Walking a definition: `findNode`, `nextNodeId`, `isCountedStep` |
+| `@repo/workflows/definition/edit` | Pure edits for the builder: `insertStep`, `removeStep`, `setTrigger`, `updateStepConfig`, `insertPoints` |
+| `@repo/workflows/definition/variables` | `listVariables`: the values a template or condition can use |
 | `@repo/workflows/definition/migrate` | `readDefinition`: reads stored definitions of older schema versions |
 | `@repo/workflows/events/types` | The provider-neutral event envelope (`NeutralEvent`) |
+| `@repo/workflows/events/describe` | `describeEvent`: one plain-words line per event, for run history |
 | `@repo/workflows/events/twitch` | `mapTwitchEvent`: EventSub notification → `NeutralEvent` |
 | `@repo/workflows/conditions/evaluate` | `ConditionSchema`, `evaluateCondition` |
 | `@repo/workflows/variables/resolve` | `{{ event.user.name }}` templates: `resolveTemplate`, `templatePaths` |

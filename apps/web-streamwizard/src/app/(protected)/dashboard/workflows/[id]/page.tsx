@@ -1,0 +1,65 @@
+import { guidSchema } from "@repo/schemas/ids";
+import { listWorkflowPlayers } from "@repo/supabase/queries/overlays/workflow-players";
+import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
+import { getWorkflowForEdit, listWorkflowRuns } from "@repo/supabase/queries/workflows/manage";
+import { getWorkflowLimitsForUser } from "@repo/supabase/queries/workflows/plan-limits";
+import { describeError } from "@repo/sentry/safe-error";
+import { TwitchApi } from "@repo/twitch-api";
+import { readDefinition } from "@repo/workflows/definition/migrate";
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { WorkflowBuilder } from "@/components/workflows/builder/workflow-builder";
+import { RunHistory } from "@/components/workflows/history/run-history";
+import { tryAuthContext } from "@/lib/auth";
+import { toRunHistory } from "@/lib/workflows/history";
+
+export const metadata: Metadata = { title: "Edit workflow" };
+
+const REWARDS_SCOPE = "channel:read:redemptions";
+const EMPTY_DEFINITION = { schemaVersion: 1 as const, nodes: [], edges: [] };
+
+/** The channel's rewards for the reward picker. Null when the token can't read them or Twitch says no. */
+async function loadRewards(broadcasterId: string, scopes: string[] | null) {
+  if (scopes !== null && !scopes.includes(REWARDS_SCOPE)) return null;
+  try {
+    const rewards = await new TwitchApi(broadcasterId).channels.getCustomRewards();
+    return rewards.map((reward) => ({ id: reward.id, title: reward.title }));
+  } catch (error) {
+    console.warn(`[workflows] reward list failed: ${describeError(error)}`);
+    return null;
+  }
+}
+
+export default async function EditWorkflowPage({ params }: { params: Promise<{ id: string }> }) {
+  const ctx = await tryAuthContext();
+  if (!ctx) redirect("/login");
+  const id = guidSchema.safeParse((await params).id);
+  if (!id.success) notFound();
+
+  const [workflow, limits, link, players, runs] = await Promise.all([
+    getWorkflowForEdit(ctx.supabase, ctx.user.id, id.data),
+    getWorkflowLimitsForUser(ctx.supabase, ctx.user.id),
+    getTwitchLinkByUserId(ctx.supabase, ctx.user.id),
+    listWorkflowPlayers(ctx.supabase, ctx.user.id),
+    listWorkflowRuns(ctx.supabase, ctx.user.id, id.data, 50),
+  ]);
+  if (!workflow) notFound();
+  const scopes = link?.twitch_scopes ?? null;
+  const rewards = await loadRewards(ctx.broadcasterId, scopes);
+
+  return (
+    <WorkflowBuilder
+      workflowId={workflow.id}
+      name={workflow.name}
+      definition={workflow.definition ? readDefinition(workflow.definition) : EMPTY_DEFINITION}
+      enabled={workflow.enabled}
+      grantedScopes={scopes}
+      limits={{ maxSteps: limits.max_steps_per_workflow, allowedStepTypes: limits.allowed_step_types }}
+      options={{
+        players: players.map((p) => ({ id: p.id, label: p.label, sceneName: p.sceneName })),
+        rewards,
+      }}
+      history={<RunHistory runs={toRunHistory(runs)} retentionDays={limits.history_retention_days} />}
+    />
+  );
+}

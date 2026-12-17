@@ -87,7 +87,10 @@ export function createIntake(deps: IntakeDeps) {
       return { ...result, ignored: "own_message" };
     }
 
-    const triggers = (await candidates(job)).filter((t) => triggerMatches(t, event));
+    // A test run ("Try it", replay) runs the workflow it names on a sample or
+    // stored event, whatever the trigger's own filters say about that event.
+    const found = await candidates(job);
+    const triggers = job.test ? found : found.filter((t) => triggerMatches(t, event));
     if (triggers.length === 0) return result;
 
     const depth =

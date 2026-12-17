@@ -1,0 +1,31 @@
+import type { NeutralEvent } from "./types";
+
+const TIER_LABEL = { "1": "Tier 1", "2": "Tier 2", "3": "Tier 3" } as const;
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** One line on what happened, in plain words, for run history: "Raid from Alice with 12 viewers". */
+export function describeEvent(event: NeutralEvent): string {
+  switch (event.type) {
+    case "stream.raid":
+      return `Raid from ${event.data.from.name} with ${plural(event.data.viewers, "viewer", "viewers")}`;
+    case "stream.follow":
+      return `${event.data.user.name} followed`;
+    case "stream.subscribe": {
+      const { user, tier, isGift, isResub, months } = event.data;
+      if (isGift) return `${user.name} got a gifted ${TIER_LABEL[tier]} sub`;
+      if (isResub) return `${user.name} resubscribed for ${plural(months, "month", "months")}`;
+      return `${user.name} subscribed (${TIER_LABEL[tier]})`;
+    }
+    case "stream.gift_sub":
+      return `${event.data.gifter?.name ?? "Someone"} gifted ${plural(event.data.count, "sub", "subs")}`;
+    case "stream.cheer":
+      return `${event.data.user?.name ?? "Someone"} cheered ${plural(event.data.bits, "bit", "bits")}`;
+    case "stream.redemption":
+      return `${event.data.user.name} redeemed ${event.data.reward.title}`;
+    case "stream.chat_message":
+      return `${event.data.user.name} in chat: ${event.data.text.slice(0, 80)}`;
+  }
+}

@@ -67,6 +67,12 @@ export class TwitchSearchClient extends TwitchApiBaseClient {
    * Callers with more ids should chunk; this throws rather than silently
    * truncating, because a partial user map renders as missing avatars.
    */
+  /** One user by login name, or undefined when there is none. */
+  async lookupUserByLogin(login: string): Promise<TwitchUser | undefined> {
+    const response = await this.appApi().get<{ data: TwitchUser[] }>("/users", { params: { login } });
+    return response.data.data[0];
+  }
+
   async lookupUsers(userIds: string[]): Promise<TwitchUser[]> {
     if (userIds.length === 0) return [];
     if (userIds.length > 100) {

@@ -5,6 +5,10 @@ paths:
   - "packages/supabase/src/queries/workflows/**"
   - "apps/streamwizard-bot/src/modules/workflows/**"
   - "supabase/migrations/*workflow*"
+  - "apps/web-streamwizard/src/components/workflows/**"
+  - "apps/web-streamwizard/src/actions/workflows/**"
+  - "apps/web-streamwizard/src/lib/workflows/**"
+  - "apps/web-streamwizard/src/stores/workflow-builder-store.ts"
 ---
 
 # Workflows
@@ -19,6 +23,7 @@ Workflows let a streamer chain a trigger, conditions and actions ("on a raid ove
 | `apps/workflow-engine` | BullMQ workers: intake, step executor, maintenance. One handler per catalog action. |
 | `supabase/migrations/*_workflows.sql` | `workflows`, `workflow_revisions`, `workflow_triggers`, `workflow_runs`, `workflow_run_steps`, `workflow_waits`, `workflow_templates`, `workflow_resource_refs`, `workflow_plan_limits` |
 | `@repo/supabase/queries/workflows/*` | Every read and write of those tables |
+| web-streamwizard `/dashboard/workflows` | The list, the template gallery and the builder (`components/workflows/`, `actions/workflows/`, `lib/workflows/persist.ts`) |
 
 ## Rules
 
@@ -39,3 +44,6 @@ Workflows let a streamer chain a trigger, conditions and actions ("on a raid ove
 - **Scopes:** a step's Twitch scopes come from the catalog (`catalog/scopes.ts`). The editor shows "Reconnect Twitch" and keeps the workflow off while one is missing; the engine checks again at run time and skips the step.
 - **Templates live in code** (`templates/templates.ts`), built from the catalog and validated in tests.
 - **Retention runs in the engine** (`workflow-retention` job scheduler), in batches through `purge_expired_workflow_runs`. Don't add a `pg_cron` job for it.
+- **The builder edits through `definition/edit`.** Every change on the canvas (insert at a "+", remove, change the trigger, set a config) is one of its pure functions, kept in `stores/workflow-builder-store.ts` with undo. The canvas is laid out by dagre and locked: nothing is dragged or connected by hand, so it only ever shows a tree the validator accepts.
+- **The builder checks with the same code as the server**: `validateDefinition` for the red dots, `nodesMissingScopes` for "Reconnect Twitch", `listVariables` (`definition/variables`) for the values a template or condition can use. The save action (`lib/workflows/persist.ts`) runs the checks again and keeps a workflow off while it fails them.
+- **Try it runs the saved version** on the trigger's sample event (`tryItEvent`), with the streamer as the viewer and the trigger's own filters skipped. Replay re-sends a stored run's event with a fresh id. Both go out as `workflow.test`.
