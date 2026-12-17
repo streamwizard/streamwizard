@@ -1,0 +1,56 @@
+# Workflow engine and its Redis, for Dokploy (compose deploy) or a local run.
+# Build context is the repository root, like the other Bun services.
+#
+# Redis holds the BullMQ queues: pending events, steps and delayed waits. It
+# must keep every key, so it runs with AOF persistence and noeviction (an
+# evicted job is a lost workflow step). It is only reachable on the private
+# network, never published on the host, and requires a password.
+#
+# Needed in the environment: DOPPLER_TOKEN (engine) and REDIS_PASSWORD. The
+# engine's REDIS_URL in Doppler is redis://:<REDIS_PASSWORD>@workflow-redis:6379.
+services:
+  workflow-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    volumes:
+      - workflow-redis-data:/data
+    networks:
+      - workflows
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+
+  workflow-engine:
+    build:
+      context: ../..
+      dockerfile: apps/workflow-engine/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      workflow-redis:
+        condition: service_healthy
+    environment:
+      - DOPPLER_TOKEN=${DOPPLER_TOKEN:?set DOPPLER_TOKEN}
+    networks:
+      - workflows
+    # SIGTERM lets the workers finish the jobs in progress before exiting.
+    stop_grace_period: 30s
+
+volumes:
+  workflow-redis-data:
+
+networks:
+  workflows:

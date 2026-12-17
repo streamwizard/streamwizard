@@ -1,0 +1,96 @@
+import { Hono } from "hono";
+import { supabase } from "@repo/supabase";
+import { failOrphanedWorkflowRuns, finishWorkflowRun, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
+import { TwitchApi } from "@repo/twitch-api";
+import { RUN_ID_NAMESPACE } from "@repo/workflows/queues";
+import { env } from "@/lib/env";
+import { createQueues } from "@/lib/queues";
+import { bullConnection, createCommandClient } from "@/lib/redis";
+import { createDefinitionCache } from "@/modules/definitions/cache";
+import { healthRoutes } from "@/modules/health/routes";
+import { createIntake } from "@/modules/intake/intake";
+import { createIntakeWorker } from "@/modules/intake/worker";
+import { createPlanLimits } from "@/modules/limits/plan-limits";
+import { createRateLimits } from "@/modules/limits/rate";
+import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintenance/jobs";
+import { createExecutor } from "@/modules/runs/executor";
+import { createStepsWorker } from "@/modules/runs/worker";
+import { getHandler } from "@/modules/steps/registry";
+
+/**
+ * Wires the engine without starting anything: queues, the intake, steps and
+ * maintenance workers, and the HTTP app. index.ts starts and stops what this
+ * returns.
+ */
+export function createApp() {
+  const connection = bullConnection(env.REDIS_URL);
+  const queues = createQueues(connection);
+  const redis = createCommandClient(env.REDIS_URL);
+  const rate = createRateLimits(redis);
+  const cache = createDefinitionCache(supabase);
+  const limits = createPlanLimits(supabase);
+
+  const enqueue = async (job: Parameters<typeof queues.steps.add>[1], opts: { jobId: string; delayMs: number }) => {
+    await queues.steps.add("step", job, { jobId: opts.jobId, delay: opts.delayMs });
+  };
+
+  const intake = createIntake({
+    isOwnMessage: (id) => rate.isOwnMessage(id),
+    triggers: (userId, eventType) => cache.triggers(userId, eventType),
+    definition: (id, version) => cache.definition(id, version),
+    maxRunsPerMinute: async (userId) => (await limits.forUser(userId)).max_runs_per_minute,
+    allowRun: (userId, max) => rate.allowRun(userId, max),
+    startRun: (run) => startWorkflowRun(supabase, run),
+    enqueue,
+    runId: (workflowId, eventJobId) => Bun.randomUUIDv5(`${workflowId}:${eventJobId}`, RUN_ID_NAMESPACE),
+  });
+
+  const executor = createExecutor({
+    workflow: (id) => cache.workflow(id),
+    definition: (id, version) => cache.definition(id, version),
+    handler: getHandler,
+    maxSteps: async (userId) => (await limits.forUser(userId)).max_steps_per_workflow,
+    logStep: (line) => logWorkflowRunStep(supabase, line),
+    finishRun: (runId, status, error) => finishWorkflowRun(supabase, runId, status, error),
+    enqueue,
+    services: {
+      twitch: (broadcasterId) => new TwitchApi(broadcasterId),
+      rememberSentMessage: (id) => rate.rememberSentMessage(id),
+    },
+  });
+
+  const workers = [
+    createIntakeWorker(intake, connection, env.WORKER_CONCURRENCY),
+    createStepsWorker(executor, connection, env.WORKER_CONCURRENCY),
+    createMaintenanceWorker(
+      {
+        purgeExpiredRuns: (limit) => purgeExpiredWorkflowRuns(supabase, limit),
+        failOrphanedRuns: () => failOrphanedWorkflowRuns(supabase),
+      },
+      connection,
+    ),
+  ];
+
+  const http = new Hono().route("/", healthRoutes(() => workers.every((w) => w.isRunning())));
+
+  async function start(): Promise<void> {
+    // The command client fails fast while Redis is down instead of queueing,
+    // so it must be connected before the first job runs.
+    await redis.connect();
+    await scheduleMaintenance(queues.maintenance);
+    for (const worker of workers) {
+      worker.on("error", (error) => console.warn(`[worker] ${worker.name}: ${error.message}`));
+      // run() resolves only when the worker closes.
+      void worker.run();
+    }
+  }
+
+  async function stop(): Promise<void> {
+    // close() waits for the jobs in progress to finish.
+    await Promise.all(workers.map((w) => w.close()));
+    await Promise.all([queues.events.close(), queues.steps.close(), queues.maintenance.close()]);
+    redis.close();
+  }
+
+  return { start, stop, fetch: http.fetch, queues };
+}

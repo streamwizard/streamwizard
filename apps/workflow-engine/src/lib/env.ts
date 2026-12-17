@@ -1,0 +1,39 @@
+import { z } from "zod"
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "staging", "production"]).default("development"),
+  // Read by @repo/sentry as the environment name, before NODE_ENV. Usually unset.
+  APP_ENV: z.string().optional(),
+  // HTTP server (/health).
+  PORT: z.coerce.number().int().positive().default(8040),
+
+  // Redis for BullMQ. Must run with appendonly yes and maxmemory-policy
+  // noeviction (see infra/workflow-engine/docker-compose.yml), or delays and retries get lost.
+  // redis://:password@host:6379
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+
+  // Supabase (service role: definitions, run history, step log, limits)
+  SUPABASE_URL: z.url(),
+  SUPABASE_SECRET_KEY: z.string().min(1),
+  // @repo/twitch-api decrypts the streamers' Twitch tokens with it.
+  TOKEN_ENCRYPTION_KEY: z.string().min(1),
+
+  // Twitch app credentials (@repo/twitch-api: chat, shoutouts, announcements, markers)
+  TWITCH_CLIENT_ID: z.string().min(1),
+  TWITCH_CLIENT_SECRET: z.string().min(1),
+
+  // Jobs one worker process runs at once, per queue.
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(200).default(20),
+
+  // InfluxDB (@repo/metrics). Metrics are off unless all three are set.
+  INFLUXDB_URL: z.url().optional(),
+  INFLUXDB_TOKEN: z.string().min(1).optional(),
+  INFLUXDB_ORG: z.string().min(1).optional(),
+
+  // Sentry (read by src/sentry.ts before this file loads; listed so a typo fails at boot)
+  SENTRY_DSN: z.url().optional(),
+  SENTRY_DSN_WORKFLOW_ENGINE: z.url().optional(),
+  SENTRY_RELEASE: z.string().optional(),
+})
+
+export const env = schema.parse(process.env)

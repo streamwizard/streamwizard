@@ -1,0 +1,141 @@
+import { describe, expect, test } from "bun:test";
+import { twitchRaid } from "@repo/workflows/catalog/twitch";
+import { readDefinition } from "@repo/workflows/definition/migrate";
+import type { StepJob } from "@repo/workflows/queues";
+import type { BoundHandler, StepResult } from "@/modules/steps/types";
+import { StepError } from "@/modules/steps/types";
+import { createExecutor } from "./executor";
+
+const IDS = {
+  run: "11111111-1111-4111-8111-111111111111",
+  workflow: "22222222-2222-4222-8222-222222222222",
+  user: "33333333-3333-4333-8333-333333333333",
+};
+
+const definition = readDefinition({
+  schemaVersion: 1,
+  nodes: [
+    { id: "t", type: "twitch.raid", config: {} },
+    { id: "c", type: "flow.condition", config: { when: { field: "event.viewers", op: "gte", value: 10 } } },
+    { id: "act", type: "test.act", config: {} },
+    { id: "wait", type: "flow.wait", config: { seconds: 30 } },
+    { id: "end", type: "flow.end", config: {} },
+  ],
+  edges: [
+    { from: "t", to: "c", kind: "next" },
+    { from: "c", to: "act", kind: "yes" },
+    { from: "c", to: "end", kind: "no" },
+    { from: "act", to: "wait", kind: "next" },
+  ],
+});
+
+function job(nodeId: string, seq = 1, viewers = 42): StepJob {
+  return {
+    runId: IDS.run,
+    workflowId: IDS.workflow,
+    userId: IDS.user,
+    version: 1,
+    nodeId,
+    seq,
+    chainDepth: 0,
+    test: false,
+    event: { ...twitchRaid.sample, data: { ...twitchRaid.sample.data, viewers } } as StepJob["event"],
+    outputs: {},
+  };
+}
+
+function harness(opts: { result?: () => Promise<StepResult>; enabled?: boolean; maxSteps?: number } = {}) {
+  const logs: { seq: number; nodeId: string; outcome: string; message: string | null }[] = [];
+  const finished: { status: string; error: string | null }[] = [];
+  const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
+  const handler: BoundHandler = { type: "test.act", run: opts.result ?? (async () => ({ ok: true, outputs: { id: "x" } })) };
+  // "test.act" isn't a catalog step; stand in for one by reusing flow.noop's catalog entry.
+  const def = { ...definition, nodes: definition.nodes.map((n) => (n.type === "test.act" ? { ...n, type: "flow.noop" } : n)) };
+  const executor = createExecutor({
+    workflow: async () => ({ id: IDS.workflow, user_id: IDS.user, enabled: opts.enabled ?? true, current_version: 1 }),
+    definition: async () => def,
+    handler: (type) => (type === "flow.noop" ? handler : undefined),
+    maxSteps: async () => opts.maxSteps ?? 20,
+    logStep: async (line) => {
+      logs.push({ seq: line.seq, nodeId: line.nodeId, outcome: line.outcome, message: line.message });
+    },
+    finishRun: async (_id, status, error) => {
+      finished.push({ status, error });
+    },
+    enqueue: async (j, o) => {
+      queued.push({ job: j, ...o });
+    },
+    services: { twitch: () => { throw new Error("no twitch in tests"); }, rememberSentMessage: async () => {} },
+    now: () => Date.parse("2026-12-17T20:00:00Z"),
+  });
+  return { executor, logs, finished, queued };
+}
+
+describe("executor", () => {
+  test("a condition follows yes or no", async () => {
+    const yes = harness();
+    expect(await yes.executor.run(job("c", 1, 42), false)).toEqual({ kind: "next", nodeId: "act", delayMs: 0 });
+    expect(yes.logs[0]?.message).toBe("Condition met: Yes");
+    expect(yes.queued[0]?.jobId).toBe(`step_${IDS.run}_2`);
+    const no = harness();
+    expect(await no.executor.run(job("c", 1, 3), false)).toEqual({ kind: "next", nodeId: "end", delayMs: 0 });
+  });
+
+  test("an action logs, passes its outputs on and queues the next step", async () => {
+    const h = harness();
+    await h.executor.run(job("act", 2), false);
+    expect(h.logs).toEqual([{ seq: 2, nodeId: "act", outcome: "ok", message: "Do nothing" }]);
+    expect(h.queued[0]?.job).toMatchObject({ nodeId: "wait", seq: 3, outputs: { act: { id: "x" } } });
+  });
+
+  test("a wait delays the next step; a branch without a next step ends the run", async () => {
+    const h = harness();
+    await h.executor.run(job("wait", 3), false);
+    expect(h.finished).toEqual([{ status: "succeeded", error: null }]);
+    const end = harness();
+    await end.executor.run(job("end", 2), false);
+    expect(end.finished).toEqual([{ status: "succeeded", error: null }]);
+  });
+
+  test("a skip is logged and the run continues", async () => {
+    const h = harness({ result: async () => ({ skip: "Overlay wasn't open" }) });
+    await h.executor.run(job("act", 2), false);
+    expect(h.logs[0]).toMatchObject({ outcome: "skipped", message: "Overlay wasn't open" });
+    expect(h.queued[0]?.job.nodeId).toBe("wait");
+  });
+
+  test("a rate limit runs the same step again later", async () => {
+    const h = harness({ result: async () => ({ retryAt: new Date("2026-12-17T20:02:00Z"), reason: "cooldown" }) });
+    expect(await h.executor.run(job("act", 2), false)).toEqual({ kind: "next", nodeId: "act", delayMs: 120_000 });
+    expect(h.logs[0]?.outcome).toBe("rescheduled");
+    expect(h.queued[0]).toMatchObject({ jobId: `step_${IDS.run}_3`, job: { nodeId: "act", seq: 3 } });
+  });
+
+  test("a retryable failure is rethrown until the last attempt, then fails the run and is reported", async () => {
+    const boom = new Error("network");
+    const h = harness({ result: async () => { throw boom; } });
+    await expect(h.executor.run(job("act", 2), false)).rejects.toBe(boom);
+    expect(h.finished).toEqual([]);
+    const last = await h.executor.run(job("act", 2), true);
+    expect(last).toMatchObject({ kind: "finished", status: "failed", unexpected: boom });
+    expect(h.logs.at(-1)?.outcome).toBe("failed");
+  });
+
+  test("a non-retryable StepError fails at once with its own message and isn't reported", async () => {
+    const h = harness({ result: async () => { throw new StepError("Reconnect Twitch to use this step.", false); } });
+    const out = await h.executor.run(job("act", 2), false);
+    expect(out).toEqual({ kind: "finished", status: "failed", error: "Reconnect Twitch to use this step.", unexpected: undefined });
+  });
+
+  test("a switched-off workflow, a missing node and too many steps end the run", async () => {
+    const off = harness({ enabled: false });
+    await off.executor.run(job("act", 2), false);
+    expect(off.finished[0]?.status).toBe("cancelled");
+    const gone = harness();
+    await gone.executor.run(job("nope", 2), false);
+    expect(gone.finished[0]?.status).toBe("failed");
+    const long = harness({ maxSteps: 2 });
+    await long.executor.run(job("act", 3), false);
+    expect(long.finished[0]).toEqual({ status: "failed", error: "This run took more steps than your plan allows." });
+  });
+});
