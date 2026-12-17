@@ -204,13 +204,43 @@ describe("moveStep", () => {
     expect(validateDefinition(moved, LIMITS).ok).toBe(true);
   });
 
-  test("the trigger, End, branching steps and a drop under itself stay put", () => {
+  test("the trigger, End and a drop on its own place or under itself stay put", () => {
     const { def, chatId } = chain();
     expect(moveStep(def, "trigger", { from: chatId, kind: "next" })).toBe(def);
     expect(moveStep(def, chatId, { from: chatId, kind: "next" })).toBe(def);
-    const cond = insertStep(def, { from: "trigger", kind: "next" }, "flow.condition");
-    expect(canMoveStep(cond.definition, cond.nodeId)).toBe(false);
+    expect(moveStep(def, chatId, { from: "trigger", kind: "next" })).toBe(def);
     const end = insertStep(def, { from: chatId, kind: "next" }, "flow.end");
     expect(canMoveStep(end.definition, end.nodeId)).toBe(false);
+  });
+
+  const viewers = { when: { all: [{ field: "event.viewers", op: "gte", value: 10 }] } };
+
+  test("a condition moves with its branches; what was at the + goes on at the end of Yes", () => {
+    const { def, chatId, waitId } = chain();
+    // trigger -> chat -> wait -> Only if (Yes: End, No: End)
+    const cond = insertStep(def, { from: waitId, kind: "next" }, "flow.condition", viewers);
+    const noEnd = cond.definition.edges.find((e) => e.from === cond.nodeId && e.kind === "no")?.to;
+    const moved = moveStep(cond.definition, cond.nodeId, { from: "trigger", kind: "next" });
+    // trigger -> Only if (Yes: chat -> wait, No: End)
+    expect(moved.edges).toContainEqual({ from: "trigger", to: cond.nodeId, kind: "next" });
+    expect(moved.edges).toContainEqual({ from: cond.nodeId, to: chatId, kind: "yes" });
+    expect(moved.edges).toContainEqual({ from: chatId, to: waitId, kind: "next" });
+    expect(moved.edges).toContainEqual({ from: cond.nodeId, to: noEnd ?? "", kind: "no" });
+    expect(moved.edges.filter((e) => e.from === waitId)).toEqual([]);
+    expect(moved.nodes.filter((n) => n.type === "flow.end")).toHaveLength(1);
+    expect(validateDefinition(moved, LIMITS).ok).toBe(true);
+  });
+
+  test("a condition leaving another's branch leaves an End there, and can't drop into its own branches", () => {
+    const { def, chatId } = chain();
+    const outer = insertStep(def, { from: chatId, kind: "next" }, "flow.condition", viewers);
+    const inner = insertStep(outer.definition, { from: outer.nodeId, kind: "no" }, "flow.condition", viewers);
+    expect(moveStep(inner.definition, inner.nodeId, { from: inner.nodeId, kind: "yes" })).toBe(inner.definition);
+
+    const moved = moveStep(inner.definition, inner.nodeId, { from: "trigger", kind: "next" });
+    const outerNo = moved.edges.find((e) => e.from === outer.nodeId && e.kind === "no")?.to;
+    expect(moved.nodes.find((n) => n.id === outerNo)?.type).toBe("flow.end");
+    expect(moved.edges).toContainEqual({ from: "trigger", to: inner.nodeId, kind: "next" });
+    expect(validateDefinition(moved, LIMITS).ok).toBe(true);
   });
 });

@@ -122,39 +122,85 @@ export function removeStep(def: WorkflowDefinition, id: string): WorkflowDefinit
 }
 
 /**
- * Whether a step can be dragged to another "+": actions and Wait, one way in
- * and one way on. The trigger, End and branching steps stay where they are
- * (a branch takes its steps with it, which a move can't place).
+ * Whether a step can be dragged to another "+": every step but the trigger
+ * and End. A branching step takes its branches and everything on them along.
  */
 export function canMoveStep(def: WorkflowDefinition, id: string): boolean {
   const node = def.nodes.find((n) => n.id === id);
   const step = node ? getStep(node.type) : undefined;
-  return !!node && !!step && step.kind === "action" && node.type !== END_STEP && !isBranching(node);
+  return !!node && !!step && step.kind !== "trigger" && node.type !== END_STEP;
 }
 
 /**
- * Moves a step to another "+": it leaves its place (the step after it moves
- * up, like a remove) and goes in at `at` (what was there follows it, like an
- * insert), keeping its id, name and settings. Unchanged when it can't move or
- * `at` is under the step itself.
+ * The end of a step's main line: follow `next`, or a branching step's kept
+ * branch (Yes, Otherwise), until it stops. `endId` is set when it stops at an
+ * End, which the caller may replace.
+ */
+function keptTail(def: WorkflowDefinition, id: string): InsertPoint & { endId?: string } {
+  let current = id;
+  const seen = new Set<string>();
+  while (!seen.has(current)) {
+    seen.add(current);
+    const node = def.nodes.find((n) => n.id === current);
+    const kind = node && isBranching(node) ? (keptBranch(branchesOf(node)) ?? "next") : "next";
+    const edge = def.edges.find((e) => e.from === current && e.kind === kind);
+    if (!edge) return { from: current, kind };
+    if (def.nodes.find((n) => n.id === edge.to)?.type === END_STEP) return { from: current, kind, endId: edge.to };
+    current = edge.to;
+  }
+  return { from: current, kind: "next" };
+}
+
+/**
+ * Moves a step to another "+", keeping its id, name and settings.
+ *
+ * An action leaves its place (the step after it moves up, like a remove) and
+ * goes in at `at` (what was there follows it, like an insert).
+ *
+ * A branching step moves with everything on its branches. Its old place
+ * closes (an End where a branch needs one), and what was at the new "+" goes
+ * on at the end of its kept branch (Yes, Otherwise), in place of an End there.
+ *
+ * Unchanged when the step can't move, `at` is its own place, or `at` is on
+ * the step itself or below it.
  */
 export function moveStep(def: WorkflowDefinition, id: string, at: InsertPoint): WorkflowDefinition {
-  if (!canMoveStep(def, id) || at.from === id) return def;
+  const node = def.nodes.find((n) => n.id === id);
   const incoming = def.edges.find((e) => e.to === id);
-  const following = def.edges.find((e) => e.from === id && e.kind === "next");
-  if (!incoming) return def;
-
-  // Take it out: whoever pointed at it now points at what followed it.
-  const edges = def.edges.filter((e) => e !== incoming && e !== following);
-  if (following) edges.push({ from: incoming.from, to: following.to, kind: incoming.kind });
+  if (!node || !incoming || !canMoveStep(def, id)) return def;
+  if (incoming.from === at.from && incoming.kind === at.kind) return def;
+  const branching = isBranching(node);
+  if (branching ? descendants(def, id).has(at.from) : at.from === id) return def;
   if (!def.nodes.some((n) => n.id === at.from)) return def;
 
-  // Put it back in at the "+": what was there now follows it.
+  // Take it out.
+  const nodes = [...def.nodes];
+  let edges = def.edges.filter((e) => e !== incoming);
+  if (!branching) {
+    const following = def.edges.find((e) => e.from === id && e.kind === "next");
+    edges = edges.filter((e) => e !== following);
+    if (following) edges.push({ from: incoming.from, to: following.to, kind: incoming.kind });
+  } else {
+    const parent = def.nodes.find((n) => n.id === incoming.from);
+    // A branch must lead somewhere: the one it left now ends.
+    if (parent && isBranching(parent)) {
+      const end = makeNode({ ...def, nodes }, END_STEP);
+      nodes.push(end);
+      edges.push({ from: incoming.from, to: end.id, kind: incoming.kind });
+    }
+  }
+
+  // Put it in at the "+".
   const existing = edges.find((e) => e.from === at.from && e.kind === at.kind);
-  const placed = edges.filter((e) => e !== existing);
-  placed.push({ from: at.from, to: id, kind: at.kind });
-  if (existing) placed.push({ from: id, to: existing.to, kind: "next" });
-  return { ...def, edges: placed };
+  edges = edges.filter((e) => e !== existing);
+  edges.push({ from: at.from, to: id, kind: at.kind });
+  if (!existing) return { ...def, nodes, edges };
+  if (!branching) return { ...def, nodes, edges: [...edges, { from: id, to: existing.to, kind: "next" }] };
+
+  const tail = keptTail({ ...def, nodes, edges }, id);
+  const placed = edges.filter((e) => !(tail.endId && e.to === tail.endId));
+  placed.push({ from: tail.from, to: existing.to, kind: tail.kind });
+  return { ...def, nodes: nodes.filter((n) => n.id !== tail.endId), edges: placed };
 }
 
 /** Swaps what starts the workflow. Its settings start over; the steps below stay. */
