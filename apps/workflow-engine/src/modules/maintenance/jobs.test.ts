@@ -10,7 +10,7 @@ describe("runRetention", () => {
         calls.push(limit);
         return batches.shift() ?? 0;
       },
-      failOrphanedRuns: async () => 0,
+
     });
     expect(total).toBe(10_012);
     expect(calls).toEqual([5000, 5000, 5000]);
@@ -18,7 +18,7 @@ describe("runRetention", () => {
 
   test("stops after the batch cap", async () => {
     let calls = 0;
-    await runRetention({ purgeExpiredRuns: async () => (calls++, 5000), failOrphanedRuns: async () => 0 });
+    await runRetention({ purgeExpiredRuns: async () => (calls++, 5000)});
     expect(calls).toBe(50);
   });
 });

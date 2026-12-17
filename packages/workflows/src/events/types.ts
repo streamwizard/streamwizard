@@ -10,7 +10,8 @@ import { z } from "zod";
  * (`broadcasterId`) and the event `data` that triggers expose as variables.
  */
 
-export const ProviderSchema = z.enum(["twitch"]);
+/** Where an event came from: a platform, or StreamWizard itself (a schedule). */
+export const ProviderSchema = z.enum(["twitch", "streamwizard"]);
 export type Provider = z.infer<typeof ProviderSchema>;
 
 export const UserRefSchema = z.object({
@@ -122,6 +123,23 @@ export const StreamOnlineEventSchema = envelope(
 
 export const StreamOfflineEventSchema = envelope("stream.offline", z.object({}));
 
+/** A schedule came due. Aimed at one workflow: each scheduled workflow gets its own event. */
+export const ScheduleEventSchema = envelope(
+  "schedule.time",
+  z.object({
+    workflowId: z.string(),
+    /** The streamer's own clock when it came due. */
+    weekday: z.string(),
+    time: z.string(),
+    date: z.string(),
+  }),
+);
+
+/** The provider an event type comes from, for the trigger index (workflow_triggers.provider). */
+export function eventProvider(type: NeutralEventType): Provider {
+  return type.startsWith("schedule.") ? "streamwizard" : "twitch";
+}
+
 /** A chat message's "!command" (first word, when it starts with "!") and the text after it. */
 export function splitChatCommand(text: string): { command: string; args: string } {
   const trimmed = text.trim();
@@ -139,6 +157,7 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   ChatMessageEventSchema,
   StreamOnlineEventSchema,
   StreamOfflineEventSchema,
+  ScheduleEventSchema,
 ]);
 
 export type NeutralEvent = z.infer<typeof NeutralEventSchema>;

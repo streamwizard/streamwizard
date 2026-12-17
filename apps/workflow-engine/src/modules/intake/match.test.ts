@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { twitchChatMessage, twitchRaid, twitchRedemption, twitchSubscribe } from "@repo/workflows/catalog/twitch";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { chatRules, triggerMatches } from "./match";
+import { flowSchedule } from "@repo/workflows/catalog/schedule";
 
 const raid = twitchRaid.sample;
 const chat = (text: string) => ({ ...twitchChatMessage.sample, data: { ...twitchChatMessage.sample.data, text } }) as NeutralEvent;
@@ -47,4 +48,11 @@ describe("triggerMatches", () => {
     expect(chatRules({ trigger_type: "twitch.chat_message", config: {} }, chat("hi"))?.who.roles).toEqual(["everyone"]);
     expect(chatRules({ trigger_type: "twitch.raid", config: {} }, raid)).toBeNull();
   });
+});
+
+test("a schedule event starts only the workflow it's aimed at", () => {
+  const event = { ...flowSchedule.sample, data: { ...flowSchedule.sample.data, workflowId: "w1" } } as NeutralEvent;
+  const config = { schedule: { days: [5], time: "20:00", timeZone: "UTC" } };
+  expect(triggerMatches({ trigger_type: "flow.schedule", config, workflow_id: "w1" }, event)).toBe(true);
+  expect(triggerMatches({ trigger_type: "flow.schedule", config, workflow_id: "w2" }, event)).toBe(false);
 });

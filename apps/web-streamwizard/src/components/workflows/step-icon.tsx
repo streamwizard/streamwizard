@@ -1,6 +1,7 @@
 import {
   Ban,
   Bookmark,
+  CalendarClock,
   ChartBar,
   CircleDashed,
   CircleStop,
@@ -33,6 +34,7 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   ban: Ban,
   bookmark: Bookmark,
+  "calendar-clock": CalendarClock,
   "chart-bar": ChartBar,
   "circle-dashed": CircleDashed,
   "circle-stop": CircleStop,

@@ -8,7 +8,8 @@ import { QUEUES } from "@repo/workflows/queues";
  * replica runs each tick however many are up):
  * - retention: delete run history past each owner's plan retention, in batches;
  * - orphans: runs still "running" long after any step could be pending lost
- *   their Redis job; mark them failed so the history says so.
+ *   their Redis job; mark them failed so the history says so;
+ * - schedule (every minute): start the "On a schedule" workflows due now.
  */
 
 const RETENTION_BATCH = 5000;
@@ -18,9 +19,11 @@ const RETENTION_MAX_BATCHES = 50;
 type MaintenanceDeps = {
   purgeExpiredRuns(limit: number): Promise<number>;
   failOrphanedRuns(): Promise<number>;
+  /** Queues the schedules due in the minute `now` falls in (schedules/tick). */
+  scheduleTick(now: Date): Promise<number>;
 };
 
-export async function runRetention(deps: MaintenanceDeps): Promise<number> {
+export async function runRetention(deps: Pick<MaintenanceDeps, "purgeExpiredRuns">): Promise<number> {
   let total = 0;
   for (let i = 0; i < RETENTION_MAX_BATCHES; i++) {
     const deleted = await deps.purgeExpiredRuns(RETENTION_BATCH);
@@ -34,6 +37,7 @@ export async function runRetention(deps: MaintenanceDeps): Promise<number> {
 export async function scheduleMaintenance(queue: Queue): Promise<void> {
   await queue.upsertJobScheduler("workflow-retention", { pattern: "17 3 * * *" }, { name: "retention" });
   await queue.upsertJobScheduler("workflow-orphans", { pattern: "47 3 * * *" }, { name: "orphans" });
+  await queue.upsertJobScheduler("workflow-schedule-tick", { pattern: "* * * * *" }, { name: "schedule" });
 }
 
 export function createMaintenanceWorker(deps: MaintenanceDeps, connection: ConnectionOptions) {
@@ -45,6 +49,9 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
         if (job.name === "retention") {
           const deleted = await runRetention(deps);
           console.log(`[maintenance] retention deleted ${deleted} run(s)`);
+        } else if (job.name === "schedule") {
+          // The minute the job was planned for, so a tick that starts a few seconds late still counts as that minute.
+          await deps.scheduleTick(new Date(job.timestamp));
         } else if (job.name === "orphans") {
           const failed = await deps.failOrphanedRuns();
           if (failed > 0) console.warn(`[maintenance] marked ${failed} orphaned run(s) as failed`);

@@ -69,3 +69,31 @@ export async function listActiveWorkflowEventTypes(client: DBClient, userId: str
   if (error) throw new Error(`Couldn't load workflow event types: ${error.message}`);
   return [...new Set(data.map((row) => row.event_type))];
 }
+
+/** A switched-on "On a schedule" workflow, with its owner's Twitch channel (what Twitch steps act on). */
+export type ScheduleTrigger = { workflowId: string; userId: string; twitchUserId: string | null; config: unknown };
+
+/**
+ * Every switched-on workflow that starts on a schedule, for the engine's
+ * once-a-minute tick. Service role: it reads all users.
+ */
+export async function listScheduleTriggers(client: DBClient): Promise<ScheduleTrigger[]> {
+  const { data, error } = await client
+    .from("workflow_triggers")
+    .select("workflow_id, user_id, config, workflows!inner(enabled)")
+    .eq("event_type", "schedule.time")
+    .eq("workflows.enabled", true)
+    .limit(10_000);
+  if (error) throw new Error(`Couldn't load workflow schedules: ${error.message}`);
+  const userIds = [...new Set(data.map((row) => row.user_id))];
+  const channels = new Map<string, string>();
+  for (let i = 0; i < userIds.length; i += 500) {
+    const { data: links, error: linkError } = await client
+      .from("integrations_twitch")
+      .select("user_id, twitch_user_id")
+      .in("user_id", userIds.slice(i, i + 500));
+    if (linkError) throw new Error(`Couldn't load Twitch channels for schedules: ${linkError.message}`);
+    for (const link of links) channels.set(link.user_id, link.twitch_user_id);
+  }
+  return data.map((row) => ({ workflowId: row.workflow_id, userId: row.user_id, twitchUserId: channels.get(row.user_id) ?? null, config: row.config }));
+}

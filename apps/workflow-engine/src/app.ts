@@ -4,7 +4,7 @@ import { serviceAuthHeader } from "@repo/service-token";
 import { supabase } from "@repo/supabase";
 import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
-import { getWorkflowTriggerForTest } from "@repo/supabase/queries/workflows/triggers";
+import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
 import { failOrphanedWorkflowRuns, finishWorkflowRun, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
 import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
@@ -24,6 +24,7 @@ import { createIntakeWorker } from "@/modules/intake/worker";
 import { createPlanLimits } from "@/modules/limits/plan-limits";
 import { createRateLimits } from "@/modules/limits/rate";
 import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintenance/jobs";
+import { runScheduleTick } from "@/modules/schedules/tick";
 import { createExecutor } from "@/modules/runs/executor";
 import { createStepsWorker } from "@/modules/runs/worker";
 import { createCheckedDefinitions } from "@/modules/definitions/checked";
@@ -125,6 +126,14 @@ export function createApp() {
       {
         purgeExpiredRuns: (limit) => purgeExpiredWorkflowRuns(supabase, limit),
         failOrphanedRuns: () => failOrphanedWorkflowRuns(supabase),
+        scheduleTick: (now) =>
+          runScheduleTick(
+            {
+              listSchedules: () => listScheduleTriggers(supabase),
+              queue: async (job, jobId) => void (await queues.events.add("event", job, { jobId })),
+            },
+            now,
+          ),
       },
       connection,
     ),

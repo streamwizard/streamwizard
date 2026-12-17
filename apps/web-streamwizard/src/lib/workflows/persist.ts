@@ -14,6 +14,7 @@ import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { loadWorkflowLimits } from "@/lib/workflows/limits";
+import { eventProvider } from "@repo/workflows/events/types";
 
 /**
  * The checks and the write behind every save: the builder's "Save", a new
@@ -93,7 +94,7 @@ export async function persistWorkflow(
     definition: result.definition as unknown as Json,
     schemaVersion: DEFINITION_SCHEMA_VERSION,
     trigger: {
-      provider: "twitch",
+      provider: eventProvider(result.trigger.event),
       eventType: result.trigger.event,
       triggerType: result.trigger.type,
       config: result.trigger.config as Json,

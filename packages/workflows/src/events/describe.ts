@@ -31,5 +31,7 @@ export function describeEvent(event: NeutralEvent): string {
       return event.data.category ? `You went live in ${event.data.category}` : "You went live";
     case "stream.offline":
       return "You went offline";
+    case "schedule.time":
+      return `Scheduled: ${event.data.weekday} ${event.data.time}`;
   }
 }

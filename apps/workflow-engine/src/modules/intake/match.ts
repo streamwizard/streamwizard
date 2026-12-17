@@ -4,7 +4,7 @@ import { evaluateCondition, type Condition } from "@repo/workflows/conditions/ev
 import { globalScope } from "@repo/workflows/variables/resolve";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 
-type StoredTrigger = { trigger_type: string; config: unknown };
+type StoredTrigger = { trigger_type: string; config: unknown; workflow_id?: string };
 
 type TriggerConfig = {
   command?: string;
@@ -32,6 +32,8 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
   const config = parseConfig(trigger, event);
   if (!config) return false;
 
+  // A schedule event is aimed at the one workflow whose schedule came due.
+  if (event.type === "schedule.time" && event.data.workflowId !== trigger.workflow_id) return false;
   if (config.command !== undefined) {
     if (event.type !== "stream.chat_message") return false;
     const first = event.data.text.trim().split(/\s+/, 1)[0] ?? "";

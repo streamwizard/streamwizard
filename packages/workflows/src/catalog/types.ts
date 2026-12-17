@@ -28,6 +28,7 @@ export type FieldInput =
   | "reward" // picks one of the channel's channel point rewards
   | "paths" // "Choose a path": named paths, each with a condition; checked like "condition"
   | "random_paths" // "Random split": named paths with weights
+  | "schedule" // "On a schedule": days, time and timezone in one value (schedule/schedule.ts)
   | "choices"; // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
 
 export type FieldDef = {
