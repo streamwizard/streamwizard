@@ -113,6 +113,17 @@ describe("validateDefinition", () => {
     expect(codes(cond)).toContain("unknown_variable");
   });
 
+  test("values inside a Discord embed are checked too", () => {
+    const def = raidWelcome();
+    const webhookUrl = `https://discord.com/api/webhooks/123456789012345678/${"t".repeat(68)}`;
+    const embed = (title: string) => ({ title, fields: [] });
+    (def.nodes[2] as { type: string; config: unknown }).type = "discord.webhook_post";
+    (def.nodes[2] as { config: unknown }).config = { webhookUrl, embed: embed("{{ event.user.name }} raided") };
+    expect(codes(def)).toContain("unknown_variable");
+    (def.nodes[2] as { config: unknown }).config = { webhookUrl, embed: embed("{{ event.from.name }} raided") };
+    expect(codes(def)).toEqual([]);
+  });
+
   test("a person field is checked like a template", () => {
     const def = raidWelcome();
     (def.nodes[3] as { config: unknown }).config = { userId: "{{ event.gifter.id }}" };

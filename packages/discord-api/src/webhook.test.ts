@@ -27,6 +27,12 @@ describe("executeDiscordWebhook", () => {
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ content: "Live! @everyone", username: "StreamWizard", allowed_mentions: { parse: [] } });
   });
 
+  test("an avatar and embeds go along", async () => {
+    answer(200, { id: "m2" });
+    await executeDiscordWebhook(webhook, { content: "", avatarUrl: "https://cdn.example/a.png", embeds: [{ title: "Live", color: 0x9e7aff }] });
+    expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ avatar_url: "https://cdn.example/a.png", embeds: [{ title: "Live", color: 0x9e7aff }] });
+  });
+
   test("a deleted webhook, a rate limit and a bad id each say so; no error holds the token", async () => {
     answer(404, {});
     await expect(executeDiscordWebhook(webhook, { content: "x" })).rejects.toBeInstanceOf(DiscordWebhookGoneError);

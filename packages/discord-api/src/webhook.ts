@@ -1,4 +1,5 @@
 import { DiscordRateLimitError } from "./channel";
+import type { DiscordEmbed } from "./dm";
 
 /**
  * Posts a message through a Discord webhook (a workflow's "Post to Discord"
@@ -19,9 +20,14 @@ export class DiscordWebhookGoneError extends Error {
 }
 
 export type DiscordWebhookMessage = {
+  /** The text above the embeds; may be empty when there are embeds. */
   content: string;
   /** Shown instead of the webhook's own name, up to 80 characters. */
   username?: string;
+  /** Shown instead of the webhook's own picture: an https link. */
+  avatarUrl?: string;
+  /** Up to 10, already within Discord's limits (the caller cuts them). */
+  embeds?: DiscordEmbed[];
 };
 
 /** Posts the message and returns its id. Mentions in it never ping anyone. */
@@ -33,6 +39,8 @@ export async function executeDiscordWebhook(webhook: { id: string; token: string
     body: JSON.stringify({
       content: message.content.slice(0, 2000),
       ...(message.username ? { username: message.username.slice(0, 80) } : {}),
+      ...(message.avatarUrl ? { avatar_url: message.avatarUrl } : {}),
+      ...(message.embeds?.length ? { embeds: message.embeds.slice(0, 10) } : {}),
       // Text from viewers can hold @everyone or a role mention: none of it pings.
       allowed_mentions: { parse: [] },
     }),

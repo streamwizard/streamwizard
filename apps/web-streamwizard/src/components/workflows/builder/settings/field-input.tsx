@@ -12,6 +12,7 @@ import { AudienceField } from "./audience-field";
 import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
+import { DiscordEmbedField } from "./discord-embed-field";
 import { DurationField } from "./duration-field";
 import { OptionPicker } from "./option-picker";
 import { PathsField } from "./paths-field";
@@ -125,6 +126,8 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
       return <OptionPicker id={id} value={asText(value)} options={field.options ?? []} onChange={onChange} />;
     case "choices":
       return <ChoicesField id={id} value={value} min={field.min ?? 2} max={field.max ?? 5} onChange={onChange} />;
+    case "discord_embed":
+      return <DiscordEmbedField id={id} value={value} onChange={onChange} />;
     case "schedule":
       return <ScheduleField id={id} value={value} onChange={onChange} />;
     case "random_paths":

@@ -45,12 +45,21 @@ export type ValidationResult = {
   stepCount: number;
 };
 
+function templatePathsDeep(value: unknown): string[] {
+  if (typeof value === "string") return templatePaths(value);
+  if (Array.isArray(value)) return value.flatMap(templatePathsDeep);
+  if (value && typeof value === "object") return Object.values(value).flatMap(templatePathsDeep);
+  return [];
+}
+
 function variablesUsed(step: StepDef, config: Record<string, unknown>): string[] {
   const used: string[] = [];
   for (const field of step.fields) {
     const value = config[field.key];
     if ((field.input === "template" || field.input === "user") && typeof value === "string") used.push(...templatePaths(value));
     if (field.input === "condition" && value) used.push(...conditionFields(value as Condition));
+    // Every text in an embed is a template.
+    if (field.input === "discord_embed" && value && typeof value === "object") used.push(...templatePathsDeep(value));
     if (field.input === "paths" && Array.isArray(value)) {
       for (const path of value as { when?: Condition }[]) if (path.when) used.push(...conditionFields(path.when));
     }

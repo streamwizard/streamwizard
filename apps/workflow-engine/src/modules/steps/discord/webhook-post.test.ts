@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { DiscordRateLimitError, DiscordWebhookGoneError } from "@repo/discord-api";
 import { ctx, scope, servicesWith } from "../twitch/test-kit";
+import { DiscordEmbedSchema } from "@repo/workflows/catalog/discord";
 import { StepError } from "../types";
 import { webhookPostHandler } from "./webhook-post";
 
 const token = "t".repeat(68);
-const config = { webhookUrl: `https://discord.com/api/webhooks/123456789012345678/${token}`, message: "{{ event.from.name }} raided!", username: "" };
+const config = { webhookUrl: `https://discord.com/api/webhooks/123456789012345678/${token}`, message: "{{ event.from.name }} raided!", username: "", avatarUrl: "", embed: null };
 
-function services(post: (webhook: { id: string; token: string }, message: { content: string }) => Promise<{ id: string }>) {
+function services(post: (webhook: { id: string; token: string }, message: { content: string; embeds?: unknown[] }) => Promise<{ id: string }>) {
   return { ...servicesWith({}), discordWebhook: post };
 }
 
@@ -18,6 +19,14 @@ describe("Post to Discord", () => {
     const result = await webhookPostHandler.run({ config, scope, ctx: { ...ctx, test: true }, services: s });
     expect(result).toEqual({ ok: true, message: "Posted to Discord", outputs: { messageId: "m1" } });
     expect(sent).toEqual([{ webhook: { id: "123456789012345678", token }, message: { content: "[test] SampleViewer raided!" } }]);
+  });
+
+  test("an embed-only post sends the filled-in embed, saying [test] in a test run", async () => {
+    const sent: { content: string; embeds?: unknown[] }[] = [];
+    const s = services(async (_webhook, message) => (sent.push(message), { id: "m2" }));
+    const embed = DiscordEmbedSchema.parse({ title: "{{ event.from.name }} raided" });
+    await webhookPostHandler.run({ config: { ...config, message: "", embed }, scope, ctx: { ...ctx, test: true }, services: s });
+    expect(sent[0]).toMatchObject({ content: "[test]", embeds: [{ title: "SampleViewer raided" }] });
   });
 
   test("Discord's rate limit waits; a deleted webhook fails with its explanation", async () => {

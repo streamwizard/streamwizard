@@ -3,6 +3,7 @@ import { parseDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import { discordWebhookPost } from "@repo/workflows/catalog/discord";
 import { stepText } from "../twitch/text";
 import { defineHandler, StepError } from "../types";
+import { buildEmbed } from "./embed";
 
 /** Discord's message limit. */
 const MESSAGE_MAX = 2000;
@@ -10,10 +11,20 @@ const MESSAGE_MAX = 2000;
 export const webhookPostHandler = defineHandler(discordWebhookPost, async ({ config, scope, ctx, services }) => {
   const webhook = parseDiscordWebhookUrl(config.webhookUrl);
   if (!webhook) throw new StepError("That isn't a Discord webhook URL. Paste it again from Discord.", false);
-  const content = stepText(config.message, scope, ctx.test, MESSAGE_MAX);
-  if (content === "" || content === "[test] ") return { skip: "The message was empty." };
+  const fill = (template: string, max: number) => (template ? stepText(template, scope, false, max) : "");
+  const embed = config.embed ? buildEmbed(config.embed, fill, new Date()) : null;
+  // A test run says so even when the post is only an embed.
+  const message = config.message ? stepText(config.message, scope, ctx.test, MESSAGE_MAX) : ctx.test && embed ? "[test]" : "";
+  if ((message === "" || message === "[test] ") && !embed) return { skip: "There was nothing to post." };
+  const username = fill(config.username, 80);
+  const avatarUrl = fill(config.avatarUrl, 2048);
   try {
-    const sent = await services.discordWebhook(webhook, { content, ...(config.username ? { username: config.username } : {}) });
+    const sent = await services.discordWebhook(webhook, {
+      content: message === "[test] " ? "[test]" : message,
+      ...(username ? { username } : {}),
+      ...(/^https:\/\/\S+$/.test(avatarUrl) ? { avatarUrl } : {}),
+      ...(embed ? { embeds: [embed] } : {}),
+    });
     return { ok: true, message: "Posted to Discord", outputs: { messageId: sent.id } };
   } catch (error) {
     if (error instanceof DiscordRateLimitError) {

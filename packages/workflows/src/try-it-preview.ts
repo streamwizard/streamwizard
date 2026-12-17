@@ -56,6 +56,17 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
       return raw === true ? "Yes" : "No";
     case "overlay_player":
       return "Your Workflow player";
+    case "discord_embed": {
+      if (!raw || typeof raw !== "object") return null;
+      const title = (raw as { title?: unknown }).title;
+      if (typeof title !== "string" || !title) return "An embed";
+      try {
+        return `An embed: ${resolveTemplate(title, scope)}`;
+      } catch (error) {
+        if (error instanceof UnknownVariableError) return `An embed: ${LATER}`;
+        throw error;
+      }
+    }
     case "choices":
       return Array.isArray(raw) ? raw.join(", ") : null;
     case "duration_seconds":
