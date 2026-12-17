@@ -48,6 +48,10 @@ export const TWITCH_SCOPE_COPY: Record<TwitchScopeFeature, { title: string; body
     title: "VIPs need one more Twitch permission",
     body: "A workflow can only add or remove a VIP with your say-so. StreamWizard only changes the VIPs your workflows say.",
   },
+  workflow_ads: {
+    title: "Ads need one more Twitch permission",
+    body: "A workflow can only run or snooze an ad with your say-so. StreamWizard only does it when your workflows say.",
+  },
   workflow_timeouts: {
     title: "Timeouts need one more Twitch permission",
     body: "A workflow can only time out a viewer with your say-so. Twitch's screen calls this managing bans; StreamWizard only times out who your workflows say, for as long as they say.",

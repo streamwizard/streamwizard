@@ -85,6 +85,8 @@ export const TWITCH_SCOPE_SETS = {
   workflow_chat_cleanup: ["moderator:manage:chat_messages", "moderator:manage:warnings"],
   // Add or remove a VIP.
   workflow_vips: ["channel:manage:vips"],
+  // Run an ad, snooze the next one.
+  workflow_ads: ["channel:edit:commercial", "channel:manage:ads"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TwitchScopeFeature = Exclude<keyof typeof TWITCH_SCOPE_SETS, "base">;
@@ -109,6 +111,7 @@ export const TWITCH_SCOPE_FEATURE_PRODUCTS: Record<TwitchScopeFeature, string | 
   workflow_chat_settings: null,
   workflow_chat_cleanup: null,
   workflow_vips: null,
+  workflow_ads: null,
 };
 
 export const TWITCH_SCOPE_FEATURES = Object.keys(TWITCH_SCOPE_FEATURE_PRODUCTS) as TwitchScopeFeature[];

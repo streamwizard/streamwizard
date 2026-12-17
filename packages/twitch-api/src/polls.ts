@@ -62,4 +62,12 @@ export class TwitchPollsClient extends TwitchApiBaseClient {
     if (!poll) throw new Error("Twitch returned no poll");
     return poll;
   }
+
+  /**
+   * Ends a poll: "TERMINATED" shows the results, "ARCHIVED" ends it and
+   * hides it. Needs channel:manage:polls.
+   */
+  async endPoll(pollId: string, status: "TERMINATED" | "ARCHIVED"): Promise<void> {
+    await this.clientApi().patch("/polls", { broadcaster_id: this.broadcaster_id, id: pollId, status });
+  }
 }

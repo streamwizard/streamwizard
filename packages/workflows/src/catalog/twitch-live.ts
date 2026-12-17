@@ -59,4 +59,42 @@ export const twitchCancelRaid = defineAction({
   summary: () => "Cancel the raid",
 });
 
-export const TWITCH_LIVE_STEPS: readonly StepDef[] = [twitchCreateClip, twitchStartRaid, twitchCancelRaid];
+/** Ad lengths Twitch takes, in seconds; stored as text because the panel's dropdown picks text. */
+export const AD_LENGTHS = ["30", "60", "90", "120", "150", "180"] as const;
+
+export const twitchRunAd = defineAction({
+  type: "twitch.run_ad",
+  kind: "action",
+  provider: "twitch",
+  label: "Run an ad",
+  icon: "tv",
+  help: "Start an ad break now. Only while you're live, and Twitch needs a few minutes between ad breaks.",
+  config: z.object({ seconds: z.enum(AD_LENGTHS).default("60") }),
+  fields: [
+    {
+      key: "seconds",
+      label: "Length",
+      input: "select",
+      options: AD_LENGTHS.map((n) => ({ value: n, label: Number(n) < 60 ? `${n} seconds` : `${Number(n) / 60} minute${n === "60" ? "" : "s"}` })),
+    },
+  ],
+  initialConfig: { seconds: "60" },
+  outputs: [{ key: "nextAdInSeconds", label: "Seconds until the next ad may run", type: "number" }],
+  requires: { scopes: ["channel:edit:commercial"] },
+  summary: (c) => `Run a ${c.seconds} s ad`,
+});
+
+export const twitchSnoozeAd = defineAction({
+  type: "twitch.snooze_ad",
+  kind: "action",
+  provider: "twitch",
+  label: "Snooze the next ad",
+  icon: "alarm-clock-off",
+  help: "Push your next scheduled ad back 5 minutes, if you have a snooze left.",
+  config: z.object({}),
+  fields: [],
+  requires: { scopes: ["channel:manage:ads"] },
+  summary: () => "Snooze the next ad",
+});
+
+export const TWITCH_LIVE_STEPS: readonly StepDef[] = [twitchCreateClip, twitchStartRaid, twitchCancelRaid, twitchRunAd, twitchSnoozeAd];

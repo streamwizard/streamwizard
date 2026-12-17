@@ -64,4 +64,17 @@ export class TwitchPredictionsClient extends TwitchApiBaseClient {
     if (!prediction) throw new Error("Twitch returned no prediction");
     return prediction;
   }
+
+  /**
+   * Locks a prediction, resolves it with a winning outcome, or cancels it
+   * (points go back). Needs channel:manage:predictions.
+   */
+  async endPrediction(predictionId: string, status: "LOCKED" | "RESOLVED" | "CANCELED", winningOutcomeId?: string): Promise<void> {
+    await this.clientApi().patch("/predictions", {
+      broadcaster_id: this.broadcaster_id,
+      id: predictionId,
+      status,
+      ...(winningOutcomeId ? { winning_outcome_id: winningOutcomeId } : {}),
+    });
+  }
 }

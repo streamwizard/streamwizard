@@ -20,7 +20,8 @@ This package provides a standardized way to interact with Twitch services, handl
 - `TwitchVodsClient`: Manage and sync VODs.
 - `TwitchChatClient`: Interaction with Twitch chat.
 - `TwitchEventsubClient`: Manage webhook and WebSocket subscriptions.
-- `TwitchPollsClient` / `TwitchPredictionsClient`: Read the latest poll or prediction, and start one.
+- `TwitchPollsClient` / `TwitchPredictionsClient`: Read the latest poll or prediction, start one, end one (predictions: lock, resolve, cancel).
+- `TwitchAdsClient`: Read the ad schedule, run an ad, snooze the next one.
 - `TwitchModerationClient`: Time a user out (never a permanent ban), chat settings, delete a message, warn, shield mode, VIPs.
 - `TwitchRaidsClient`: Start or cancel a raid.
 

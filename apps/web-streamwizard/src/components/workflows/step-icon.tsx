@@ -1,8 +1,10 @@
 import {
+  AlarmClockOff,
   Ban,
   Bookmark,
   CalendarClock,
   ChartBar,
+  ChartNoAxesColumn,
   CircleDashed,
   CircleStop,
   Clapperboard,
@@ -36,16 +38,19 @@ import {
   Timer,
   TriangleAlert,
   Trophy,
+  Tv,
   UserSearch,
   Workflow,
 } from "lucide-react";
 
 /** The lucide icon names the step catalog and templates use. Unknown names fall back to a generic icon. */
 const ICONS: Record<string, LucideIcon> = {
+  "alarm-clock-off": AlarmClockOff,
   ban: Ban,
   bookmark: Bookmark,
   "calendar-clock": CalendarClock,
   "chart-bar": ChartBar,
+  "chart-no-axes-column": ChartNoAxesColumn,
   "circle-dashed": CircleDashed,
   "circle-stop": CircleStop,
   clapperboard: Clapperboard,
@@ -78,6 +83,7 @@ const ICONS: Record<string, LucideIcon> = {
   timer: Timer,
   "triangle-alert": TriangleAlert,
   trophy: Trophy,
+  tv: Tv,
   "user-search": UserSearch,
 };
 

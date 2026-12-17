@@ -107,4 +107,65 @@ export const twitchChannelInfo = defineAction({
   summary: (c) => (c.title && c.category ? "Change title and category" : c.title ? "Change the title" : `Category: ${c.category}`),
 });
 
-export const TWITCH_CHANNEL_STEPS: readonly StepDef[] = [twitchPoll, twitchPrediction, twitchTimeout, twitchChannelInfo];
+export const twitchEndPoll = defineAction({
+  type: "twitch.end_poll",
+  kind: "action",
+  provider: "twitch",
+  label: "End the poll",
+  icon: "chart-no-axes-column",
+  help: "End the poll that's running now, showing the results or hiding it.",
+  config: z.object({ show: z.enum(["results", "hide"]).default("results") }),
+  fields: [
+    {
+      key: "show",
+      label: "When it ends",
+      input: "select",
+      options: [
+        { value: "results", label: "Show the results" },
+        { value: "hide", label: "Hide it" },
+      ],
+    },
+  ],
+  initialConfig: { show: "results" },
+  requires: { scopes: ["channel:manage:polls"] },
+  summary: () => "End the poll",
+});
+
+export const twitchEndPrediction = defineAction({
+  type: "twitch.end_prediction",
+  kind: "action",
+  provider: "twitch",
+  label: "Lock, pick a winner or cancel a prediction",
+  icon: "trophy",
+  help: "Act on the prediction that's open now: stop new predictions, pay out a winning outcome, or cancel it and give the points back.",
+  config: z.object({
+    action: z.enum(["lock", "resolve", "cancel"]).default("lock"),
+    /** For "resolve": the winning outcome's name, or its number (1, 2, ...). Takes values. */
+    winner: z.string().trim().max(200).default(""),
+  }),
+  fields: [
+    {
+      key: "action",
+      label: "Do",
+      input: "select",
+      options: [
+        { value: "lock", label: "Lock it (no new predictions)" },
+        { value: "resolve", label: "Pick the winner and pay out" },
+        { value: "cancel", label: "Cancel it and refund" },
+      ],
+    },
+    { key: "winner", label: "Winner", input: "template", placeholder: "Yes, or 1", help: "For picking the winner: the outcome's name or its number." },
+  ],
+  initialConfig: { action: "lock" },
+  requires: { scopes: ["channel:manage:predictions"] },
+  summary: (c) => (c.action === "lock" ? "Lock the prediction" : c.action === "cancel" ? "Cancel the prediction" : `Prediction winner: ${c.winner}`),
+});
+
+export const TWITCH_CHANNEL_STEPS: readonly StepDef[] = [
+  twitchPoll,
+  twitchEndPoll,
+  twitchPrediction,
+  twitchEndPrediction,
+  twitchTimeout,
+  twitchChannelInfo,
+];

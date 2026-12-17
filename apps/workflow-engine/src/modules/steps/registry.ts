@@ -7,7 +7,9 @@ import { sendChatHandler } from "./twitch/send-chat";
 import { shoutoutHandler } from "./twitch/shoutout";
 import { webhookPostHandler } from "./discord/webhook-post";
 import { channelInfoHandler } from "./twitch/channel-info";
+import { runAdHandler, snoozeAdHandler } from "./twitch/ads";
 import { createClipHandler } from "./twitch/clip";
+import { endPollHandler, endPredictionHandler } from "./twitch/end-poll";
 import { lookupViewerHandler } from "./twitch/lookup-viewer";
 import { chatModeHandler, deleteMessageHandler, shieldModeHandler, vipHandler, warnHandler } from "./twitch/moderation-actions";
 import { cancelRaidHandler, startRaidHandler } from "./twitch/raid";
@@ -40,6 +42,10 @@ const HANDLERS: readonly BoundHandler[] = [
   deleteMessageHandler,
   warnHandler,
   vipHandler,
+  runAdHandler,
+  snoozeAdHandler,
+  endPollHandler,
+  endPredictionHandler,
   webhookPostHandler,
   playClipHandler,
   showMessageHandler,
