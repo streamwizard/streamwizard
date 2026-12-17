@@ -37,6 +37,7 @@ function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; d
   const s: StepServices = {
     twitch: () => twitch,
     rememberSentMessage: async () => {},
+    discordWebhook: async () => ({ id: "" }),
     overlay: {
       isPlayer: async () => opts.player ?? true,
       send: async (_u, command) => {

@@ -104,7 +104,17 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
     case "user":
       return <PersonSelect id={id} value={value} placeholder={field.placeholder} onChange={onChange} />;
     case "text":
-      return <Input id={id} value={asText(value)} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
+      return (
+        <Input
+          id={id}
+          // A secret (a webhook URL) stays hidden on screen and out of the browser's autofill.
+          type={field.secret ? "password" : "text"}
+          autoComplete={field.secret ? "off" : undefined}
+          value={asText(value)}
+          placeholder={field.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      );
     case "number":
       return <Input id={id} type="number" value={asText(value)} placeholder={field.placeholder} onChange={(e) => onChange(asNumber(e.target.value))} />;
     case "duration_seconds":

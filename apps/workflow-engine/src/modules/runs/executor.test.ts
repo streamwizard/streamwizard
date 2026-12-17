@@ -105,6 +105,7 @@ function harness(
         throw new Error("no twitch in tests");
       },
       rememberSentMessage: async () => {},
+      discordWebhook: async () => ({ id: "" }),
       overlay: { isPlayer: async () => true, send: async () => "delivered" },
     },
     now: () => Date.parse("2026-12-17T20:00:00Z"),

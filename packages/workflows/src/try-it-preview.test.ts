@@ -74,3 +74,16 @@ describe("typed people", () => {
     expect(twitchRaid.sample.data).toMatchObject({ from: { id: "67890" } });
   });
 });
+
+test("a Discord webhook URL is never shown back in full", () => {
+  const token = "t".repeat(68);
+  const def = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "discord.webhook_post", {
+    webhookUrl: `https://discord.com/api/webhooks/123456789012345678/${token}`,
+    message: "Raid from {{ event.from.name }}",
+    username: "",
+  }).definition;
+  const details = previewTryIt(def, twitchRaid, raid)[0]?.details ?? [];
+  expect(details).toContainEqual({ label: "Webhook URL", value: "Discord webhook 1234…" });
+  expect(details).toContainEqual({ label: "Message", value: "[test] Raid from StreamwizardBot" });
+  expect(JSON.stringify(details)).not.toContain(token);
+});

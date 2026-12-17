@@ -28,5 +28,10 @@ export function httpError(status: number): Error {
 /** Services whose Twitch client is `twitch` (only the parts a test touches). */
 export function servicesWith(twitch: Record<string, unknown>): StepServices {
   const api = twitch as unknown as TwitchApi;
-  return { twitch: () => api, rememberSentMessage: async () => {}, overlay: { isPlayer: async () => true, send: async () => "delivered" } };
+  return {
+    twitch: () => api,
+    rememberSentMessage: async () => {},
+    discordWebhook: async () => ({ id: "" }),
+    overlay: { isPlayer: async () => true, send: async () => "delivered" },
+  };
 }

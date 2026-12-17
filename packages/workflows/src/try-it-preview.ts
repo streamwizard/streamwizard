@@ -1,3 +1,4 @@
+import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import { formatSeconds } from "./catalog/flow";
 import { getStep } from "./catalog/registry";
 import type { FieldDef, TriggerDef } from "./catalog/types";
@@ -35,6 +36,7 @@ function personName(value: string, event: NeutralEvent): string {
 
 function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: NeutralEvent): string | null {
   if (raw === undefined || raw === null || raw === "") return null;
+  if (field.secret) return typeof raw === "string" ? maskDiscordWebhookUrl(raw) : "(hidden)";
   switch (field.input) {
     case "template": {
       if (typeof raw !== "string") return null;

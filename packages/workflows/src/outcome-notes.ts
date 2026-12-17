@@ -21,6 +21,13 @@ export const OUTCOME_NOTES = {
       "Once your channel is an Affiliate, this step works without changing anything.",
     ],
   },
+  discord_webhook_gone: {
+    title: "That Discord webhook is gone",
+    body: [
+      "Discord said the webhook doesn't exist anymore: it was deleted, or its URL was reset.",
+      "Make a new one in your Discord server (Server settings › Integrations › Webhooks), copy its URL into this step and save.",
+    ],
+  },
   reconnect_twitch: {
     title: "Twitch needs one more permission",
     body: [

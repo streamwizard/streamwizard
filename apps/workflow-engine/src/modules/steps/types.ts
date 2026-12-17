@@ -37,6 +37,8 @@ export type StepServices = {
   twitch(broadcasterId: string): TwitchApi;
   /** Loop guard: our own message can't trigger a workflow, and replies to it count one chain level deeper. */
   rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null): Promise<void>;
+  /** Posts through a Discord webhook (@repo/discord-api); throws its rate-limit and gone errors. */
+  discordWebhook(webhook: { id: string; token: string }, message: { content: string; username?: string }): Promise<{ id: string }>;
   overlay: {
     /** A visible Workflow player in one of the user's overlays. */
     isPlayer(userId: string, itemId: string): Promise<boolean>;

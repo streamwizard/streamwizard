@@ -40,6 +40,8 @@ export type FieldDef = {
   /** Hidden behind "More options". */
   advanced?: boolean;
   options?: readonly { value: string; label: string }[];
+  /** Holds a secret (a webhook URL's token): never shown back in full, and the panel's box hides it. */
+  secret?: boolean;
   /** Text the engine prefixes with "[test] " in a Try it run (chat it posts); the Try it preview shows the same. */
   testTagged?: boolean;
   /** Lowest and highest value a number or duration field accepts. */

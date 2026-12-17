@@ -33,6 +33,7 @@ import { createCheckedDefinitions } from "@/modules/definitions/checked";
 import { createStepResults } from "@/modules/runs/step-results";
 import { getHandler } from "@/modules/steps/registry";
 import type { OverlayDelivery } from "@/modules/steps/types";
+import { executeDiscordWebhook } from "@repo/discord-api";
 
 /**
  * Wires the engine without starting anything: queues, the intake, steps and
@@ -123,6 +124,7 @@ export function createApp() {
     services: {
       twitch,
       rememberSentMessage: (id, broadcasterId, depth, chatterId) => rate.rememberSentMessage(id, broadcasterId, depth, chatterId),
+      discordWebhook: executeDiscordWebhook,
       overlay: {
         isPlayer: (userId, itemId) => isUsableWorkflowPlayer(supabase, userId, itemId),
         send: sendToOverlay,

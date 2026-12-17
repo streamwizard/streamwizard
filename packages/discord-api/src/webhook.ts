@@ -1,0 +1,50 @@
+import { DiscordRateLimitError } from "./channel";
+
+/**
+ * Posts a message through a Discord webhook (a workflow's "Post to Discord"
+ * step). Takes the webhook's id and token, never a URL: the request always
+ * goes to discord.com's own webhook API, so a stored value can't point it
+ * anywhere else. The token is a secret, so no error message includes it.
+ */
+
+const WEBHOOK_ID = /^\d{17,20}$/;
+const WEBHOOK_TOKEN = /^[A-Za-z0-9_-]{60,100}$/;
+
+/** The webhook was deleted or its token reset: posting again won't help. */
+export class DiscordWebhookGoneError extends Error {
+  constructor() {
+    super("Discord webhook no longer exists");
+    this.name = "DiscordWebhookGoneError";
+  }
+}
+
+export type DiscordWebhookMessage = {
+  content: string;
+  /** Shown instead of the webhook's own name, up to 80 characters. */
+  username?: string;
+};
+
+/** Posts the message and returns its id. Mentions in it never ping anyone. */
+export async function executeDiscordWebhook(webhook: { id: string; token: string }, message: DiscordWebhookMessage): Promise<{ id: string }> {
+  if (!WEBHOOK_ID.test(webhook.id) || !WEBHOOK_TOKEN.test(webhook.token)) throw new DiscordWebhookGoneError();
+  const res = await fetch(`https://discord.com/api/v10/webhooks/${webhook.id}/${webhook.token}?wait=true`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      content: message.content.slice(0, 2000),
+      ...(message.username ? { username: message.username.slice(0, 80) } : {}),
+      // Text from viewers can hold @everyone or a role mention: none of it pings.
+      allowed_mentions: { parse: [] },
+    }),
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.status === 429) {
+    const body = (await res.json().catch(() => ({}))) as { retry_after?: number };
+    throw new DiscordRateLimitError(body.retry_after ?? 1);
+  }
+  if (res.status === 404 || res.status === 401) throw new DiscordWebhookGoneError();
+  if (!res.ok) throw new Error(`Discord webhook post failed: ${res.status}`);
+  const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+  return { id: typeof body.id === "string" ? body.id : "" };
+}

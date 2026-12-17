@@ -9,7 +9,7 @@ const chat = { message: "hi", sendAs: "bot" };
 describe("groupSteps and filterSteps", () => {
   test("one group per provider, in catalog order", () => {
     const groups = groupSteps(actions).map(([label]) => label);
-    expect(groups).toEqual(["Twitch", "Overlay", "Flow"]);
+    expect(groups).toEqual(["Twitch", "Discord", "Overlay", "Flow"]);
   });
 
   test("every word must match the name, description or group", () => {

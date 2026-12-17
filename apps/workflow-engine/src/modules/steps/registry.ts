@@ -5,6 +5,7 @@ import { announcementHandler } from "./twitch/announcement";
 import { markerHandler } from "./twitch/marker";
 import { sendChatHandler } from "./twitch/send-chat";
 import { shoutoutHandler } from "./twitch/shoutout";
+import { webhookPostHandler } from "./discord/webhook-post";
 import { channelInfoHandler } from "./twitch/channel-info";
 import { pollHandler } from "./twitch/poll";
 import { predictionHandler } from "./twitch/prediction";
@@ -26,6 +27,7 @@ const HANDLERS: readonly BoundHandler[] = [
   predictionHandler,
   timeoutHandler,
   channelInfoHandler,
+  webhookPostHandler,
   playClipHandler,
   showMessageHandler,
 ];

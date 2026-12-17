@@ -12,6 +12,7 @@ import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 
 const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   twitch: "Twitch",
+  discord: "Discord",
   overlay: "Overlay",
   flow: "Flow",
 };
