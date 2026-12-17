@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
+import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import type { StepJob } from "@repo/workflows/queues";
 import type { BoundHandler, StepResult } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
@@ -44,7 +45,16 @@ function job(nodeId: string, seq = 1, viewers = 42): StepJob {
   };
 }
 
-function harness(opts: { result?: () => Promise<StepResult>; enabled?: boolean; maxSteps?: number; scopes?: string[]; actType?: string } = {}) {
+function harness(
+  opts: {
+    result?: () => Promise<StepResult>;
+    enabled?: boolean;
+    maxSteps?: number;
+    scopes?: string[];
+    actType?: string;
+    definition?: WorkflowDefinition;
+  } = {},
+) {
   const notified: string[] = [];
   const logs: { seq: number; nodeId: string; outcome: string; message: string | null }[] = [];
   const finished: { status: string; error: string | null }[] = [];
@@ -54,7 +64,7 @@ function harness(opts: { result?: () => Promise<StepResult>; enabled?: boolean; 
   const def = { ...definition, nodes: definition.nodes.map((n) => (n.type === "test.act" ? { ...n, type: opts.actType ?? "flow.noop", config: opts.actType ? { userId: "1" } : {} } : n)) };
   const executor = createExecutor({
     workflow: async () => ({ id: IDS.workflow, user_id: IDS.user, enabled: opts.enabled ?? true, current_version: 1 }),
-    definition: async () => def,
+    definition: async () => opts.definition ?? def,
     handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,
     logStep: async (line) => {
@@ -105,6 +115,43 @@ describe("executor", () => {
     expect(yes.queued[0]?.jobId).toBe(`step_${IDS.run}_2`);
     const no = harness();
     expect(await no.executor.run(job("c", 1, 3), false)).toEqual({ kind: "next", nodeId: "end", delayMs: 0 });
+  });
+
+  test("Choose a path takes the first matching path, else Otherwise, and logs which", async () => {
+    const atLeast = (n: number) => ({ all: [{ field: "event.viewers", op: "gte" as const, value: n }] });
+    const chooser = readDefinition({
+      schemaVersion: 1,
+      nodes: [
+        { id: "t", type: "twitch.raid", config: {} },
+        {
+          id: "cp",
+          type: "flow.choose_path",
+          config: {
+            paths: [
+              { id: "big", name: "50+", when: atLeast(50) },
+              { id: "mid", name: "10+", when: atLeast(10) },
+            ],
+          },
+        },
+        { id: "a", type: "flow.end", config: {} },
+        { id: "b", type: "flow.end", config: {} },
+        { id: "c", type: "flow.end", config: {} },
+      ],
+      edges: [
+        { from: "t", to: "cp", kind: "next" },
+        { from: "cp", to: "a", kind: "path:big" },
+        { from: "cp", to: "b", kind: "path:mid" },
+        { from: "cp", to: "c", kind: "otherwise" },
+      ],
+    });
+    const run = async (viewers: number) => {
+      const h = harness({ definition: chooser });
+      const out = await h.executor.run(job("cp", 1, viewers), false);
+      return { out, message: h.logs[0]?.message };
+    };
+    expect(await run(80)).toEqual({ out: { kind: "next", nodeId: "a", delayMs: 0 }, message: "Took path: 50+" });
+    expect(await run(42)).toEqual({ out: { kind: "next", nodeId: "b", delayMs: 0 }, message: "Took path: 10+" });
+    expect(await run(3)).toEqual({ out: { kind: "next", nodeId: "c", delayMs: 0 }, message: "Took path: Otherwise" });
   });
 
   test("an action logs, passes its outputs on and queues the next step", async () => {
