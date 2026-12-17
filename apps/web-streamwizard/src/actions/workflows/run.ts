@@ -6,6 +6,7 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import { NeutralEventSchema } from "@repo/workflows/events/types";
 import { dashboardEventId, tryItEvent } from "@repo/workflows/messages";
+import { applySampleValues, TryItValuesSchema } from "@repo/workflows/try-it";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { requestTestRun } from "@/lib/workflows/persist";
@@ -20,12 +21,17 @@ function streamerRef(ctx: { broadcasterId: string; user: { user_metadata?: Recor
   return { id: ctx.broadcasterId, login: login.slice(0, 50), name: name.slice(0, 50) };
 }
 
-/** "Try it": runs the saved version now on a sample event. Chat messages go out for real, tagged [test]. */
-export async function tryWorkflow(workflowId: string): Promise<{ success: boolean; error: string | null }> {
+/**
+ * "Try it": runs the saved version now on a sample event, with the streamer's
+ * own test values in it when given. Chat messages go out for real, tagged [test].
+ */
+export async function tryWorkflow(workflowId: string, testValues: unknown = {}): Promise<{ success: boolean; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
   const parsed = guidSchema.safeParse(workflowId);
   if (!parsed.success) return { success: false, error: "That workflow doesn't exist." };
+  const values = TryItValuesSchema.safeParse(testValues);
+  if (!values.success) return { success: false, error: "One of the test values isn't valid. Check them and try again." };
 
   try {
     const workflow = await getWorkflowForEdit(ctx.supabase, ctx.user.id, parsed.data);
@@ -35,8 +41,10 @@ export async function tryWorkflow(workflowId: string): Promise<{ success: boolea
     const trigger = triggerNode ? getStep(triggerNode.type) : undefined;
     if (!triggerNode || trigger?.kind !== "trigger") throw new ActionError("Pick what starts this workflow first.");
 
-    const event = tryItEvent(trigger.sample, triggerNode.config, streamerRef(ctx));
-    await requestTestRun(ctx.user.id, { workflowId: parsed.data, event, source: "try_it" });
+    const sample = tryItEvent(trigger.sample, triggerNode.config, streamerRef(ctx));
+    const edited = applySampleValues(trigger, sample, values.data);
+    if (!edited.ok) throw new ActionError(edited.message);
+    await requestTestRun(ctx.user.id, { workflowId: parsed.data, event: edited.event, source: "try_it" });
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.try", "Couldn't start the test. Try again in a minute.") };

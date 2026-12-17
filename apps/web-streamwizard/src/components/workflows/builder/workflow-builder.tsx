@@ -5,6 +5,7 @@ import { missingScopesForStep, nodesMissingScopes, scopeSetFor } from "@repo/wor
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { validateDefinition } from "@repo/workflows/definition/validate";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
+import type { TryItValues } from "@repo/workflows/try-it";
 import { Alert, AlertDescription, AlertTitle } from "@repo/ui";
 import { KeyRound } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -154,11 +155,11 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       else setEnabled(next);
     });
 
-  const onTry = () =>
+  const onTry = (values: TryItValues) =>
     startTransition(async () => {
       if (dirty && !(await save(enabled))) return;
       setOutcomes(new Map());
-      const { error } = await tryWorkflow(workflowId);
+      const { error } = await tryWorkflow(workflowId, values);
       if (error) toast.error(error);
       else toast.success("Running it now with you as the viewer. Chat messages go out for real, tagged [test].");
     });
