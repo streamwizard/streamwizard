@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ScrollArea, Spinner } from "@repo/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@repo/ui";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { usesOfStep } from "@repo/workflows/definition/usage";
 import { listVariables } from "@repo/workflows/definition/variables";
@@ -79,7 +79,7 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
 
   return (
     <Dialog open={nodeId !== null && node !== undefined} onOpenChange={(open) => !open && openDetails(null)}>
-      <DialogContent className="flex max-h-[85vh] max-w-xl flex-col gap-4">
+      <DialogContent className="flex max-h-[85vh] max-w-xl flex-col gap-4 overflow-hidden">
         <DialogHeader className="flex-row items-center gap-3 space-y-0">
           <div className="bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
             <StepIcon name={step?.icon ?? ""} className="h-4 w-4" />
@@ -90,7 +90,8 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
           </div>
         </DialogHeader>
 
-        <ScrollArea className="min-h-0 flex-1 pr-3">
+        {/* Native scroll: the dialog has no fixed height, so the list scrolls inside its max height. */}
+        <div className="-mr-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3">
           <div className="space-y-5">
             <Section title="Gives to other steps">
               {gives.length === 0 ? (
@@ -149,7 +150,7 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
               )}
             </Section>
           </div>
-        </ScrollArea>
+        </div>
       </DialogContent>
     </Dialog>
   );

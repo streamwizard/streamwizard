@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge, cn, useNow } from "@repo/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, CircleMinus, CircleX, RotateCw, Timer } from "lucide-react";
 import { type CardOutcomeEntry, formatCountdown, waitSecondsLeft } from "@/lib/workflows/try-it-outcomes";
 
@@ -49,37 +50,68 @@ type StepOutcomeBubbleProps = { entry: CardOutcomeEntry; besideRemove: boolean; 
 /**
  * A note beside the card when the step didn't just work (failed, skipped,
  * retrying), or when it says what it chose ("Took path: Big raid"). It sits
- * to the right so it never covers the lines between steps. A click opens the step details window.
+ * to the right so it never covers the lines between steps. A click opens the
+ * step details window; it hides itself after a while (useAutoHide).
  */
+/** How long a note stays up on its own, and after the pointer leaves it. */
+const NOTE_SHOW_MS = 10_000;
+const NOTE_AFTER_HOVER_MS = 3_000;
+
+/** Hides the note after a while, but never while the pointer is on it. A new outcome shows it again. */
+function useAutoHide(shownAt: number) {
+  const [visible, setVisible] = useState(true);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stop = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  }, []);
+  const start = useCallback(
+    (ms: number) => {
+      stop();
+      timer.current = setTimeout(() => setVisible(false), ms);
+    },
+    [stop],
+  );
+  useEffect(() => {
+    setVisible(true);
+    start(NOTE_SHOW_MS);
+    return stop;
+  }, [shownAt, start, stop]);
+  return { visible, onMouseEnter: stop, onMouseLeave: () => start(NOTE_AFTER_HOVER_MS) };
+}
+
 export function StepOutcomeBubble({ entry, besideRemove, onOpen }: StepOutcomeBubbleProps) {
-  if (!showsOutcomeBubble(entry)) return null;
+  const { visible, onMouseEnter, onMouseLeave } = useAutoHide(entry.at);
+  if (!visible || !showsOutcomeBubble(entry)) return null;
   const tone = BUBBLE[entry.outcome];
   const message = entry.message ?? (entry.outcome === "failed" ? "This step didn't work." : null);
 
   return (
     <button
-        type="button"
-        // nodrag/nopan: a click here opens the details instead of moving the canvas.
-        className={cn(
-          "nodrag nopan absolute top-1/2 left-full z-10 w-56 -translate-y-1/2 cursor-pointer rounded-lg border px-3 py-2 text-left text-xs shadow-lg transition-colors hover:brightness-125",
-          besideRemove ? "ml-14" : "ml-3",
-          tone?.className ?? "bg-popover text-popover-foreground",
-        )}
-        onClick={(e) => {
-          e.stopPropagation();
-          onOpen();
-        }}
-      >
-        {tone && (
-          <p className="font-medium" data-record="true">
-            {tone.title}
-          </p>
-        )}
-        {/* Engine text can carry the streamer's own words (path names), so replay masks it. */}
-        {message && <p className="line-clamp-3 opacity-90">{message}</p>}
-        <p className="mt-1 text-[11px] underline opacity-70" data-record="true">
-          More info
+      type="button"
+      // nodrag/nopan: a click here opens the details instead of moving the canvas.
+      className={cn(
+        "nodrag nopan animate-in fade-in absolute top-1/2 left-full z-10 w-56 -translate-y-1/2 cursor-pointer rounded-lg border px-3 py-2 text-left text-xs shadow-lg transition-colors hover:brightness-125",
+        besideRemove ? "ml-14" : "ml-3",
+        tone?.className ?? "bg-popover text-popover-foreground",
+      )}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {tone && (
+        <p className="font-medium" data-record="true">
+          {tone.title}
         </p>
+      )}
+      {/* Engine text can carry the streamer's own words (path names), so replay masks it. */}
+      {message && <p className="line-clamp-3 opacity-90">{message}</p>}
+      <p className="mt-1 text-[11px] underline opacity-70" data-record="true">
+        More info
+      </p>
     </button>
   );
 }
