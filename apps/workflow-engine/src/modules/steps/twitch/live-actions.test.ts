@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createClipHandler } from "./clip";
+import { lookupViewerHandler } from "./lookup-viewer";
 import { cancelRaidHandler, startRaidHandler } from "./raid";
 import { BROADCASTER, ctx, httpError, scope, servicesWith } from "./test-kit";
 
@@ -39,5 +40,31 @@ describe("raid steps", () => {
     expect(self).toEqual({ skip: "You can't raid your own channel." });
     const none = await cancelRaidHandler.run({ config: {}, scope, ctx, services: servicesWith({ raids: { cancelRaid: async () => Promise.reject(httpError(404)) } }) });
     expect(none).toEqual({ skip: "There was no raid counting down." });
+  });
+});
+
+describe("look up a viewer", () => {
+  test("account age, follow and sub tier for later checks", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const services = servicesWith({
+      search: { lookupUser: async () => ({ id: "67890", display_name: "SampleViewer", created_at: new Date(Date.now() - 400 * day).toISOString() }) },
+      followers: { getFollowInfo: async () => ({ followed_at: new Date(Date.now() - 30 * day).toISOString() }) },
+      subscriptions: { getViewerSubscriptionTier: async () => "2000" },
+    });
+    const result = await lookupViewerHandler.run({ config: { userId: "{{ event.from.id }}" }, scope, ctx, services });
+    expect(result).toMatchObject({
+      ok: true,
+      outputs: { id: "67890", name: "SampleViewer", accountAgeDays: 400, follows: true, followDays: 30, subTier: "2", isSubscriber: true },
+    });
+  });
+
+  test("not following and not subscribed reads as no, not as an error", async () => {
+    const services = servicesWith({
+      search: { lookupUser: async () => ({ id: "67890", display_name: "SampleViewer", created_at: new Date().toISOString() }) },
+      followers: { getFollowInfo: async () => null },
+      subscriptions: { getViewerSubscriptionTier: async () => null },
+    });
+    const result = await lookupViewerHandler.run({ config: { userId: "67890" }, scope, ctx, services });
+    expect(result).toMatchObject({ outputs: { follows: false, followDays: 0, subTier: "", isSubscriber: false } });
   });
 });

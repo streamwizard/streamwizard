@@ -32,6 +32,7 @@ import {
   Swords,
   Timer,
   Trophy,
+  UserSearch,
   Workflow,
 } from "lucide-react";
 
@@ -69,6 +70,7 @@ const ICONS: Record<string, LucideIcon> = {
   swords: Swords,
   timer: Timer,
   trophy: Trophy,
+  "user-search": UserSearch,
 };
 
 export function StepIcon({ name, className }: { name: string; className?: string }) {

@@ -8,6 +8,7 @@ import { shoutoutHandler } from "./twitch/shoutout";
 import { webhookPostHandler } from "./discord/webhook-post";
 import { channelInfoHandler } from "./twitch/channel-info";
 import { createClipHandler } from "./twitch/clip";
+import { lookupViewerHandler } from "./twitch/lookup-viewer";
 import { cancelRaidHandler, startRaidHandler } from "./twitch/raid";
 import { pollHandler } from "./twitch/poll";
 import { predictionHandler } from "./twitch/prediction";
@@ -32,6 +33,7 @@ const HANDLERS: readonly BoundHandler[] = [
   createClipHandler,
   startRaidHandler,
   cancelRaidHandler,
+  lookupViewerHandler,
   webhookPostHandler,
   playClipHandler,
   showMessageHandler,
