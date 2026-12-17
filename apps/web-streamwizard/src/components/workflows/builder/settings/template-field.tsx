@@ -1,20 +1,11 @@
 "use client";
 
 import { listVariables } from "@repo/workflows/definition/variables";
-import {
-  Button,
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-} from "@repo/ui";
+import { Button, Command, CommandEmpty, CommandList, Popover, PopoverAnchor, PopoverContent } from "@repo/ui";
 import { AtSign } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { OptionItems } from "./option-picker";
 import { type MentionState, TemplateEditor, type TemplateEditorHandle } from "./template-editor";
 import { rankValues } from "./value-mention";
 
@@ -114,14 +105,11 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
         <Command shouldFilter={false} value={activePath} onValueChange={setActive}>
           <CommandList>
             <CommandEmpty>Nothing matches that.</CommandEmpty>
-            <CommandGroup heading={mention?.query ? `Values matching "${mention.query}"` : "Values"}>
-              {matches.map((variable) => (
-                <CommandItem key={variable.path} value={variable.path} onSelect={pick}>
-                  <span className="truncate">{variable.label}</span>
-                  <span className="text-muted-foreground ml-auto shrink-0 text-xs">{variable.source}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
+            <OptionItems
+              options={matches.map((variable) => ({ value: variable.path, label: variable.label, detail: variable.source }))}
+              heading={mention?.query ? `Values matching "${mention.query}"` : "Values"}
+              onSelect={pick}
+            />
           </CommandList>
         </Command>
       </PopoverContent>
