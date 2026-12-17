@@ -16,8 +16,20 @@ import { MOVE_DRAG_TYPE, STEP_DRAG_TYPE } from "./use-step-drop";
 const NODE_TYPES = { step: StepNode, add: AddNode };
 const EDGE_TYPES = { insert: InsertEdge, plain: PlainEdge };
 
-const carriesStep = (e: DragEvent) => e.dataTransfer.types.includes(STEP_DRAG_TYPE) || e.dataTransfer.types.includes(MOVE_DRAG_TYPE);
-const isMove = (e: DragEvent) => e.dataTransfer.types.includes(MOVE_DRAG_TYPE);
+/**
+ * Whether a drag is one of ours: a step from the sheet or a card being moved.
+ * The drag's own data types say so in most browsers, but not every browser
+ * shows custom types while dragging, so the builder's own drag state (set on
+ * dragstart) counts too.
+ */
+function carriesStep(e: DragEvent): boolean {
+  const { dragging, movingId } = useWorkflowBuilderStore.getState();
+  return dragging !== null || movingId !== null || e.dataTransfer.types.includes(STEP_DRAG_TYPE) || e.dataTransfer.types.includes(MOVE_DRAG_TYPE);
+}
+
+function isMove(e: DragEvent): boolean {
+  return useWorkflowBuilderStore.getState().movingId !== null || e.dataTransfer.types.includes(MOVE_DRAG_TYPE);
+}
 
 function Canvas() {
   const definition = useWorkflowBuilderStore((s) => s.definition);
@@ -79,13 +91,15 @@ function Canvas() {
         e.preventDefault();
         e.stopPropagation();
         const slot = slotAt(e);
+        const { dragging: draggingAtStart, movingId: movingAtStart } = useWorkflowBuilderStore.getState();
         setDropAt(null);
         setDragging(null);
         setMoving(null);
         if (!slot) return;
-        const movedId = e.dataTransfer.getData(MOVE_DRAG_TYPE);
+        // The drag data first, else what the builder noted when the drag started.
+        const movedId = e.dataTransfer.getData(MOVE_DRAG_TYPE) || movingAtStart;
         if (movedId) return move(movedId, slot.at);
-        const type = e.dataTransfer.getData(STEP_DRAG_TYPE);
+        const type = e.dataTransfer.getData(STEP_DRAG_TYPE) || draggingAtStart;
         if (type) insertAt(slot.at, type);
       }}
     >
