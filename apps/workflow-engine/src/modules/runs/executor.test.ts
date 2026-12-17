@@ -56,12 +56,15 @@ function harness(
     actType?: string;
     definition?: WorkflowDefinition;
     stepResults?: StepResults;
+    /** Whether a timeout job still finds its wait unclaimed. */
+    waitFree?: boolean;
     /** The first step log write fails (a Supabase blip after the handler ran). */
     failFirstLog?: boolean;
   } = {},
 ) {
   const notified: string[] = [];
   let failedOnce = false;
+  const waits: unknown[] = [];
   const logs: { seq: number; nodeId: string; outcome: string; message: string | null; detail?: unknown }[] = [];
   const finished: { status: string; error: string | null }[] = [];
   const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
@@ -72,6 +75,12 @@ function harness(
     workflow: async () => ({ id: IDS.workflow, user_id: IDS.user, enabled: opts.enabled ?? true, current_version: 1 }),
     definition: async () => ({ ok: true, definition: opts.definition ?? def }),
     stepResults: opts.stepResults ?? { get: async () => null, save: async () => {} },
+    waits: {
+      idFor: (runId, seq) => `${runId}-${seq}`,
+      create: async (wait) => void waits.push(wait),
+      keepJob: async () => {},
+      consume: async () => opts.waitFree ?? true,
+    },
     handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,
     logStep: async (line) => {
@@ -100,7 +109,7 @@ function harness(
     },
     now: () => Date.parse("2026-12-17T20:00:00Z"),
   });
-  return { executor, logs, finished, queued, notified };
+  return { executor, logs, finished, queued, notified, waits };
 }
 
 describe("executor", () => {
@@ -275,5 +284,49 @@ describe("executor", () => {
     await again.executor.run(job("rs", 1), false);
     expect(first.queued[0]?.job.nodeId).toBe(again.queued[0]?.job.nodeId ?? "");
     expect(first.logs[0]?.message).toMatch(/^Took path: (Always|Never) \(at random\)$/);
+  });
+
+  describe("wait for something", () => {
+    const waitFor = readDefinition({
+      schemaVersion: 1,
+      nodes: [
+        { id: "t", type: "twitch.raid", config: {} },
+        { id: "wf", type: "flow.wait_for", config: { event: "stream.follow", who: "same", command: "", seconds: 300 } },
+        { id: "yes", type: "flow.end", config: {} },
+        { id: "no", type: "flow.end", config: {} },
+      ],
+      edges: [
+        { from: "t", to: "wf", kind: "next" },
+        { from: "wf", to: "yes", kind: "yes" },
+        { from: "wf", to: "no", kind: "no" },
+      ],
+    });
+
+    test("starting saves a wait for the same person and queues the timeout, then parks the run", async () => {
+      const h = harness({ definition: waitFor });
+      expect(await h.executor.run(job("wf", 1), false)).toEqual({ kind: "waiting" });
+      expect(h.waits[0]).toMatchObject({ topic: "stream.follow", match: { personId: "67890" }, nodeId: "wf" });
+      expect(h.queued[0]).toMatchObject({ delayMs: 300_000, job: { nodeId: "wf", seq: 2, resume: { outcome: "timeout" } } });
+      expect(h.finished).toEqual([]);
+    });
+
+    test("the event came: down It happened, with who did it for later steps", async () => {
+      const h = harness({ definition: waitFor });
+      const resumed = { ...job("wf", 2), resume: { waitId: IDS.run, outcome: "happened" as const, values: { name: "Raider", id: "67890", text: "" } } };
+      await h.executor.run(resumed, false);
+      expect(h.queued[0]?.job).toMatchObject({ nodeId: "yes", outputs: { wf: { name: "Raider" } } });
+      expect(h.queued[0]?.job.resume).toBeUndefined();
+    });
+
+    test("time ran out: down the other way, unless the event already took the wait", async () => {
+      const timeout = { ...job("wf", 2), resume: { waitId: IDS.run, outcome: "timeout" as const } };
+      const free = harness({ definition: waitFor });
+      await free.executor.run(timeout, false);
+      expect(free.queued[0]?.job.nodeId).toBe("no");
+      const taken = harness({ definition: waitFor, waitFree: false });
+      expect(await taken.executor.run(timeout, false)).toEqual({ kind: "waiting" });
+      expect(taken.queued).toEqual([]);
+      expect(taken.logs).toEqual([]);
+    });
   });
 });

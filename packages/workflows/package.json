@@ -46,6 +46,10 @@
       "types": "./src/try-it.ts",
       "default": "./src/try-it.ts"
     },
+    "./waits/*": {
+      "types": "./src/waits/*.ts",
+      "default": "./src/waits/*.ts"
+    },
     "./schedule/*": {
       "types": "./src/schedule/*.ts",
       "default": "./src/schedule/*.ts"

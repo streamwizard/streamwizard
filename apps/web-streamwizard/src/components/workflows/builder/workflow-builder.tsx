@@ -29,6 +29,7 @@ import { WorkflowCanvas } from "./canvas/workflow-canvas";
 import { SettingsPanel } from "./settings/settings-panel";
 import { removeStepWithUndo } from "./remove-step";
 import { StepsPanel } from "./steps-panel";
+import { isWaitingStep } from "@repo/workflows/catalog/flow";
 
 type WorkflowBuilderProps = {
   workflowId: string;
@@ -106,7 +107,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         // The cards and the failure toast are for the streamer's own Try it.
         if (!message.test) return;
         const isWait = (nodeId: string) =>
-          useWorkflowBuilderStore.getState().definition.nodes.find((n) => n.id === nodeId)?.type === "flow.wait";
+          isWaitingStep(useWorkflowBuilderStore.getState().definition.nodes.find((n) => n.id === nodeId)?.type ?? "");
         setOutcomes((prev) => applyRunMessage(prev, message, isWait));
         if (message.kind === "finished" && message.status === "failed") {
           toast.error(message.error ?? "The run failed. Check the red step.");

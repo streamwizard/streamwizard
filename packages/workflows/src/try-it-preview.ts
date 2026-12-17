@@ -87,6 +87,11 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
       id = nextNodeId(definition, id, evaluateCondition(config.when as Condition, { ...scope, ...globalScope() }) ? "yes" : "no");
       continue;
     }
+    if (node.type === "flow.wait_for") {
+      // The preview can't know if it will happen; it shows the run where it does.
+      id = nextNodeId(definition, id, "yes");
+      continue;
+    }
     if (node.type === "flow.random_split") {
       // The real run draws its own path; the preview shows one possible draw.
       id = nextNodeId(definition, id, pickRandomPath(config.paths as RandomPath[], Math.random()).kind);

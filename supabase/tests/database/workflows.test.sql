@@ -1,11 +1,11 @@
--- Workflows (20261217120000, 20261217190000, 20261217193000, 20261217200000): owners edit their own workflows and read their
+-- Workflows (20261217120000, 20261217190000, 20261217193000, 20261217200000, 20261217210000): owners edit their own workflows and read their
 -- own run history; only the engine (service role) writes runs, steps and
 -- waits; admins read for support; revisions are immutable; limits come from
 -- the plan; retention follows each owner's plan.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(52);
+SELECT plan(53);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('51700000-0000-4000-8000-0000000000a1', 'wf-a@test.local', '{"provider":"email"}', '{}'),
@@ -186,6 +186,10 @@ SELECT results_eq(
 SELECT results_eq(
   $$SELECT w.current_version, w.enabled, t.event_type FROM public.workflows w JOIN public.workflow_triggers t ON t.workflow_id = w.id WHERE w.id = (SELECT workflow_id FROM saved)$$,
   $$VALUES (2, true, 'stream.follow')$$, 'the version pointer and the trigger row move together');
+SELECT * FROM public.save_workflow_version((SELECT workflow_id FROM saved), 'Saved', true, '{"schemaVersion":1}', 1, 'twitch', 'stream.raid', 'twitch.raid', '{}', NULL, ARRAY['stream.follow']);
+SELECT results_eq(
+  $$SELECT t.listens_to FROM public.workflow_triggers t WHERE t.workflow_id = (SELECT workflow_id FROM saved)$$,
+  $$VALUES (ARRAY['stream.follow'])$$, 'a save keeps the event types its steps wait for');
 SELECT lives_ok(
   $$SELECT * FROM public.save_workflow_version(NULL, 'Friday stream', false, '{"schemaVersion":1}', 1, 'streamwizard', 'schedule.time', 'flow.schedule', '{}')$$,
   'a schedule trigger is indexed with provider streamwizard');

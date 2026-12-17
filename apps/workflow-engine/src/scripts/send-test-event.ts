@@ -94,6 +94,7 @@ const { workflowId } = await saveWorkflowVersion(supabase, {
   definition: checked.definition as Json,
   schemaVersion: 1,
   trigger: { provider: "twitch", eventType: checked.trigger.event, triggerType: checked.trigger.type, config: triggerConfig },
+  listensTo: [],
 });
 console.log(`[test-event] workflow ${workflowId}`);
 

@@ -59,6 +59,15 @@ export const StepJobSchema = z.object({
   test: z.boolean(),
   event: NeutralEventSchema,
   outputs: StepOutputsSchema,
+  /** Set on the job that moves a "Wait for" step on: the event came, or the time ran out. */
+  resume: z
+    .object({
+      waitId: uuid,
+      outcome: z.enum(["happened", "timeout"]),
+      /** What the event gave ("happened" only): the step's outputs. */
+      values: z.record(z.string().max(40), z.string().max(1000)).optional(),
+    })
+    .optional(),
 });
 export type StepJob = z.infer<typeof StepJobSchema>;
 

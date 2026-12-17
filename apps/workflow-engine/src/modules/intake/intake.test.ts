@@ -36,6 +36,7 @@ function harness(opts: Opts = {}) {
   const queued: { job: StepJob; jobId: string }[] = [];
   const intake = createIntake({
     isOwnMessage: async () => opts.own ?? false,
+    resumeWaits: async () => 0,
     claimSkipLine: async (workflowId, reason) => {
       const key = `${workflowId}:${reason}`;
       if (skipLines.has(key)) return false;

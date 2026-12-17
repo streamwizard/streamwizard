@@ -5205,6 +5205,7 @@ export type Database = {
         Row: {
           config: Json
           event_type: string
+          listens_to: string[]
           provider: string
           trigger_type: string
           updated_at: string
@@ -5214,6 +5215,7 @@ export type Database = {
         Insert: {
           config?: Json
           event_type: string
+          listens_to?: string[]
           provider: string
           trigger_type: string
           updated_at?: string
@@ -5223,6 +5225,7 @@ export type Database = {
         Update: {
           config?: Json
           event_type?: string
+          listens_to?: string[]
           provider?: string
           trigger_type?: string
           updated_at?: string
@@ -5744,6 +5747,7 @@ export type Database = {
           p_provider: string
           p_schema_version: number
           p_trigger_config: Json
+          p_listens_to?: string[]
           p_trigger_type: string
           p_user_id?: string
           p_workflow_id: string

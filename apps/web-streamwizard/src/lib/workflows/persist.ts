@@ -15,6 +15,7 @@ import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { loadWorkflowLimits } from "@/lib/workflows/limits";
 import { eventProvider } from "@repo/workflows/events/types";
+import { waitTopics } from "@repo/workflows/waits/waits";
 
 /**
  * The checks and the write behind every save: the builder's "Save", a new
@@ -99,6 +100,7 @@ export async function persistWorkflow(
       triggerType: result.trigger.type,
       config: result.trigger.config as Json,
     },
+    listensTo: waitTopics(result.definition),
   });
   await notifyWorkflowChanged(ctx.user.id, workflowId);
   return { ...check, workflowId, enabled };

@@ -56,18 +56,19 @@ export async function getWorkflowTriggerForTest(
 }
 
 /**
- * The neutral event types one user has a switched-on workflow for. The bot
- * reads it (cached) to queue only the events some workflow listens to.
+ * The neutral event types one user has a switched-on workflow for: its
+ * trigger's, and the ones its steps wait for. The producers read it (cached)
+ * to queue only the events some workflow listens to.
  */
 export async function listActiveWorkflowEventTypes(client: DBClient, userId: string): Promise<string[]> {
   const { data, error } = await client
     .from("workflow_triggers")
-    .select("event_type, workflows!inner(enabled)")
+    .select("event_type, listens_to, workflows!inner(enabled)")
     .eq("user_id", userId)
     .eq("workflows.enabled", true)
     .limit(200);
   if (error) throw new Error(`Couldn't load workflow event types: ${error.message}`);
-  return [...new Set(data.map((row) => row.event_type))];
+  return [...new Set(data.flatMap((row) => [row.event_type, ...row.listens_to]))];
 }
 
 /** A switched-on "On a schedule" workflow, with its owner's Twitch channel (what Twitch steps act on). */

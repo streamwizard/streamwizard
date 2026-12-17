@@ -32,6 +32,8 @@ export async function saveWorkflowVersion(
     definition: Json;
     schemaVersion: number;
     trigger: { provider: string; eventType: string; triggerType: string; config: Json };
+    /** Other event types its steps wait for ("Wait for something"), so the producers forward them. */
+    listensTo: string[];
   },
 ): Promise<{ workflowId: string; version: number }> {
   const { data, error } = await client
@@ -46,6 +48,7 @@ export async function saveWorkflowVersion(
       p_event_type: input.trigger.eventType,
       p_trigger_type: input.trigger.triggerType,
       p_trigger_config: input.trigger.config,
+      p_listens_to: input.listensTo,
       ...(input.userId ? { p_user_id: input.userId } : {}),
     })
     .single();

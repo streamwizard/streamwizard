@@ -16,6 +16,7 @@ import { ValueText } from "../settings/value-pill";
 import type { FlowNode } from "./layout";
 import { MOVE_DRAG_TYPE } from "./use-step-drop";
 import { StepOutcomeBubble, StepOutcomeMark } from "./step-outcome";
+import { isWaitingStep } from "@repo/workflows/catalog/flow";
 
 const OUTCOME_RING: Record<string, string> = {
   ok: "ring-2 ring-emerald-500",
@@ -97,7 +98,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
           )}
         </div>
         {outcome && (
-          <StepOutcomeMark entry={outcome} waitSeconds={node.type === "flow.wait" ? Number(node.config.seconds) || undefined : undefined} />
+          <StepOutcomeMark entry={outcome} waitSeconds={isWaitingStep(node.type) ? Number(node.config.seconds) || undefined : undefined} />
         )}
         {hasIssue && (
           <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-500" aria-label="Needs a fix" />

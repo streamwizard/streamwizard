@@ -33,7 +33,7 @@ const HANDLERS: readonly BoundHandler[] = [
 const BY_TYPE = new Map(HANDLERS.map((h) => [h.type, h]));
 
 /** Step types the executor runs without a handler. */
-export const BUILT_IN_STEPS = ["flow.condition", "flow.wait", "flow.end"] as const;
+export const BUILT_IN_STEPS = ["flow.condition", "flow.wait", "flow.wait_for", "flow.end"] as const;
 
 export function getHandler(type: string): BoundHandler | undefined {
   return BY_TYPE.get(type);

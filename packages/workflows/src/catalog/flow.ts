@@ -3,10 +3,16 @@ import { ConditionSchema } from "../conditions/evaluate";
 import { OTHERWISE_LABEL, PathsSchema, storedPaths } from "../conditions/paths";
 import { pathShares, RandomPathsSchema, storedRandomPaths } from "../conditions/random-split";
 import { pathEdgeKind } from "../definition/schema";
+import { WAITABLE_EVENTS, type WaitableEvent } from "../waits/waits";
 import { defineAction, defineCondition, type StepDef } from "./types";
 
 /** Longest single wait. Delays live in Redis only, so they stay short in v1. */
 export const MAX_WAIT_SECONDS = 24 * 60 * 60;
+
+/** Steps a run sits on for a while (Wait, Wait for something): shown as waiting, with a countdown. */
+export function isWaitingStep(type: string): boolean {
+  return type === "flow.wait" || type === "flow.wait_for";
+}
 
 /** "90 seconds", "5 minutes", "1 hour": a time in the largest whole unit. */
 export function formatSeconds(seconds: number): string {
@@ -79,6 +85,51 @@ export const flowWait = defineAction({
   summary: (c) => `Wait ${formatSeconds(c.seconds)}`,
 });
 
+export const flowWaitFor = defineAction({
+  type: "flow.wait_for",
+  kind: "action",
+  provider: "flow",
+  label: "Wait for something",
+  icon: "hourglass",
+  help: "Wait until something happens, like the raider following or someone typing !yes. If it doesn't happen in time, the run goes the other way.",
+  config: z.object({
+    event: z.enum(WAITABLE_EVENTS.map((e) => e.value) as [WaitableEvent, ...WaitableEvent[]]),
+    /** "same": only the person from the trigger (the raider, the chatter); anyone when the trigger has no person. */
+    who: z.enum(["anyone", "same"]).default("anyone"),
+    /** Chat only: the message must start with this command. */
+    command: z
+      .string()
+      .regex(/^(![A-Za-z0-9_]{1,30})?$/, "A command is ! and a word, like !yes.")
+      .default(""),
+    seconds: z.number().int().min(5).max(MAX_WAIT_SECONDS).default(60),
+  }),
+  fields: [
+    { key: "event", label: "Wait for", input: "select", options: WAITABLE_EVENTS },
+    {
+      key: "who",
+      label: "From",
+      input: "select",
+      options: [
+        { value: "anyone", label: "Anyone" },
+        { value: "same", label: "The same person as the trigger" },
+      ],
+    },
+    { key: "command", label: "Command", input: "text", placeholder: "!yes", help: "For chat: only a message starting with this. Leave empty for any message." },
+    { key: "seconds", label: "Give up after", input: "duration_seconds", min: 5, max: MAX_WAIT_SECONDS },
+  ],
+  initialConfig: { event: "stream.follow", who: "same", command: "", seconds: 300 },
+  branches: () => [
+    { kind: "yes" as const, label: "It happened" },
+    { kind: "no" as const, label: "Time ran out" },
+  ],
+  outputs: [
+    { key: "name", label: "Their name", type: "string" },
+    { key: "id", label: "Their Twitch id", type: "string", person: "The one who did it", hidden: true },
+    { key: "text", label: "What they wrote", type: "string" },
+  ],
+  summary: (c) => `Wait up to ${formatSeconds(c.seconds)} for ${(WAITABLE_EVENTS.find((e) => e.value === c.event)?.label ?? "it").toLowerCase()}`,
+});
+
 export const flowEnd = defineAction({
   type: "flow.end",
   kind: "action",
@@ -105,4 +156,4 @@ export const flowNoop = defineAction({
   hidden: true,
 });
 
-export const FLOW_STEPS: readonly StepDef[] = [flowCondition, flowChoosePath, flowRandomSplit, flowWait, flowEnd, flowNoop];
+export const FLOW_STEPS: readonly StepDef[] = [flowCondition, flowChoosePath, flowRandomSplit, flowWait, flowWaitFor, flowEnd, flowNoop];

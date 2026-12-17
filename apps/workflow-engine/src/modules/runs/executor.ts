@@ -4,6 +4,8 @@ import { evaluateCondition, type Condition } from "@repo/workflows/conditions/ev
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
 import { pickRandomPath, type RandomPath, seededFraction } from "@repo/workflows/conditions/random-split";
 import { globalScope } from "@repo/workflows/variables/resolve";
+import { eventPerson } from "@repo/workflows/events/person";
+import type { Json } from "@repo/supabase";
 import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
@@ -31,6 +33,13 @@ type ExecutorDeps = {
   handler(type: string): BoundHandler | undefined;
   /** The owner's plan step cap, also the cap on steps one run may take. */
   maxSteps(userId: string): Promise<number>;
+  /** "Wait for something": save a wait, keep the waiting job, claim it on timeout (modules/waits). */
+  waits: {
+    idFor(runId: string, seq: number): string;
+    create(wait: { id: string; runId: string; userId: string; nodeId: string; topic: string; match: Json; expiresAt: string }): Promise<void>;
+    keepJob(waitId: string, job: StepJob, seconds: number): Promise<void>;
+    consume(waitId: string): Promise<boolean>;
+  };
   /** What a step's handler did, kept so a retried job doesn't run it twice (runs/step-results). */
   stepResults: StepResults;
   logStep(line: {
@@ -55,6 +64,8 @@ type ExecutorDeps = {
 
 export type StepOutcome =
   | { kind: "next"; nodeId: string; delayMs: number }
+  /** A "Wait for" step parked the run, or found the wait already taken: nothing more for this job. */
+  | { kind: "waiting" }
   | {
       kind: "finished";
       status: Exclude<WorkflowRunStatus, "running">;
@@ -83,7 +94,8 @@ export function createExecutor(deps: ExecutorDeps) {
   async function advance(job: StepJob, nextId: string | null, outputs: StepOutputs, delayMs = 0): Promise<StepOutcome> {
     if (nextId === null) return finish(job, "succeeded", null);
     const seq = job.seq + 1;
-    await deps.enqueue({ ...job, nodeId: nextId, seq, stepsTaken: job.stepsTaken + 1, outputs }, { jobId: stepJobId(job.runId, seq), delayMs });
+    const { resume: _done, ...rest } = job;
+    await deps.enqueue({ ...rest, nodeId: nextId, seq, stepsTaken: job.stepsTaken + 1, outputs }, { jobId: stepJobId(job.runId, seq), delayMs });
     return { kind: "next", nodeId: nextId, delayMs };
   }
 
@@ -154,6 +166,38 @@ export function createExecutor(deps: ExecutorDeps) {
       const path = pickRandomPath((config.data as { paths: RandomPath[] }).paths, seededFraction(`${job.runId}:${job.seq}`));
       await log("ok", `Took path: ${path.label} (at random)`);
       return advance(job, nextNodeId(definition, node.id, path.kind), job.outputs);
+    }
+    if (node.type === "flow.wait_for") {
+      const waitFor = config.data as { event: string; who: "anyone" | "same"; command: string; seconds: number };
+      if (job.resume?.outcome === "happened") {
+        const values = job.resume.values ?? {};
+        await log("ok", `It happened${values.name ? `: ${values.name}` : ""}`, undefined, values);
+        return advance(job, nextNodeId(definition, node.id, "yes"), { ...job.outputs, [node.id]: values });
+      }
+      if (job.resume?.outcome === "timeout") {
+        // The event got here first and already moved the run on.
+        if (!(await deps.waits.consume(job.resume.waitId))) return { kind: "waiting" };
+        await log("ok", "Time ran out");
+        return advance(job, nextNodeId(definition, node.id, "no"), job.outputs);
+      }
+      // Start waiting. The wait id is the run and step, so a retried job saves the same wait.
+      const waitId = deps.waits.idFor(job.runId, job.seq);
+      const personId = waitFor.who === "same" ? eventPerson(job.event)?.id : undefined;
+      await deps.waits.create({
+        id: waitId,
+        runId: job.runId,
+        userId: job.userId,
+        nodeId: node.id,
+        topic: waitFor.event,
+        match: { ...(personId ? { personId } : {}), ...(waitFor.command ? { command: waitFor.command } : {}) },
+        expiresAt: new Date(now() + waitFor.seconds * 1000).toISOString(),
+      });
+      await deps.waits.keepJob(waitId, job, waitFor.seconds);
+      const seq = job.seq + 1;
+      await deps.enqueue({ ...job, seq, resume: { waitId, outcome: "timeout" } }, { jobId: stepJobId(job.runId, seq), delayMs: waitFor.seconds * 1000 });
+      // Logged as the wait starts: the dashboard shows it as waiting until the next step logs.
+      await log("ok", `${waitFor.seconds} s`);
+      return { kind: "waiting" };
     }
     if (node.type === "flow.wait") {
       const seconds = (config.data as { seconds: number }).seconds;

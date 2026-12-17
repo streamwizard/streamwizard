@@ -31,6 +31,8 @@ type IntakeDeps = {
   isOwnMessage(messageId: string): Promise<boolean>;
   /** Chain depth of a chat message arriving now, given the depth it came with. */
   chainDepthFor(broadcasterId: string, chatterId: string, depth: number): Promise<number>;
+  /** Moves on runs waiting for this event ("Wait for something"). Real events only. */
+  resumeWaits(job: EventJob): Promise<number>;
   /** True for the first history line per workflow and reason each minute (runs that never start). */
   claimSkipLine(workflowId: string, reason: string): Promise<boolean>;
   triggers(userId: string, eventType: string): Promise<ActiveWorkflowTrigger[]>;
@@ -89,6 +91,9 @@ export function createIntake(deps: IntakeDeps) {
     if (event.type === "stream.chat_message" && (await deps.isOwnMessage(event.data.messageId))) {
       return { ...result, ignored: "own_message" };
     }
+
+    // Runs waiting for this event go on first; they don't need a trigger to listen to it.
+    await deps.resumeWaits(job);
 
     // A test run ("Try it", replay) runs the workflow it names on a sample or
     // stored event, whatever the trigger's own filters say about that event.

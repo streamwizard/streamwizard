@@ -2,6 +2,7 @@ import type { listWorkflowRuns } from "@repo/supabase/queries/workflows/manage";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { describeEvent } from "@repo/workflows/events/describe";
 import { NeutralEventSchema } from "@repo/workflows/events/types";
+import { isWaitingStep } from "@repo/workflows/catalog/flow";
 
 type RunRow = Awaited<ReturnType<typeof listWorkflowRuns>>[number];
 
@@ -34,7 +35,7 @@ export function toRunHistory(rows: RunRow[]): RunHistoryItem[] {
         seq: step.seq,
         label: getStep(step.step_type)?.label ?? "A removed step",
         // A Wait is logged as it starts: while the run is still on it, it is waiting, not done.
-        outcome: row.status === "running" && step.seq === lastSeq && step.step_type === "flow.wait" ? "waiting" : step.outcome,
+        outcome: row.status === "running" && step.seq === lastSeq && isWaitingStep(step.step_type) ? "waiting" : step.outcome,
         message: step.message,
       })),
     };
