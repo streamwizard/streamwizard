@@ -4,7 +4,7 @@ import { defineHandler } from "../types";
 import { twitchFailure } from "./errors";
 import { stepText } from "./text";
 
-/** Helix answers 404 when the channel isn't live: markers only exist in a running stream. */
+/** Helix answers 404 when the channel isn't live, has VODs off, or went live seconds ago. */
 function notLive(error: unknown): boolean {
   return isHttpClientError(error) && (error as { response?: { status?: number } }).response?.status === 404;
 }
@@ -14,7 +14,7 @@ export const markerHandler = defineHandler(twitchMarker, async ({ config, scope,
   try {
     await services.twitch(ctx.broadcasterId).markers.createMarker(description);
   } catch (error) {
-    if (notLive(error)) return { skip: "You're not live. Twitch only adds markers during a stream." };
+    if (notLive(error)) return { skip: "Markers only work while you're live (with VODs on, after the first few seconds of a stream)." };
     return twitchFailure(error, "Stream marker");
   }
   return { ok: true, message: "Added a stream marker" };
