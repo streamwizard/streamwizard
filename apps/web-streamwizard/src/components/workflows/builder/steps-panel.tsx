@@ -95,10 +95,11 @@ export function StepsPanel() {
                 if (searching) return;
                 setClosed(new Set(groups.map((g) => g.label).filter((label) => !next.includes(label))));
               }}
-              className="space-y-1"
+              className="-mt-2"
             >
               {groups.map((group) => (
-                <AccordionItem key={group.label} value={group.label} className="border-b-0">
+                // The panel pads its content; the line runs the panel's full width anyway.
+                <AccordionItem key={group.label} value={group.label} className="-mx-4 border-b px-4">
                   <AccordionTrigger className="text-muted-foreground py-2 text-xs font-medium tracking-wide uppercase hover:no-underline">
                     <span className="flex items-center gap-2" data-record="true">
                       {group.label}
