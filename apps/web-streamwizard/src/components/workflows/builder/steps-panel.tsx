@@ -2,7 +2,7 @@
 
 import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import type { StepDef } from "@repo/workflows/catalog/types";
-import { cn, Input } from "@repo/ui";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, cn, Input } from "@repo/ui";
 import { GripVertical, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { filterSteps, groupSteps, slotLabel } from "@/lib/workflows/step-sheet";
@@ -53,6 +53,8 @@ export function StepsPanel() {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const pick = useWorkflowBuilderStore((s) => s.pick);
   const [query, setQuery] = useState("");
+  // Providers the streamer folded away. Open by default, so new ones show; a search opens them all.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 
   const hasTrigger = definition.nodes.some((node) => getStep(node.type)?.kind === "trigger");
   const forTrigger = picker?.mode === "trigger" || !hasTrigger;
@@ -61,6 +63,8 @@ export function StepsPanel() {
     [forTrigger],
   );
   const groups = groupSteps(filterSteps(steps, query));
+  const searching = query.trim() !== "";
+  const open = groups.map((g) => g.label).filter((label) => searching || !closed.has(label));
   const aimed = picker?.mode === "step" ? picker.at : null;
   const target = aimed && definition.nodes.some((n) => n.id === aimed.from) ? aimed : null;
   const canClick = forTrigger || target !== null;
@@ -83,23 +87,42 @@ export function StepsPanel() {
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
           {groups.length === 0 && <p className="text-muted-foreground text-sm">Nothing matches that.</p>}
-          {groups.map((group) => (
-            <section key={group.label} className="space-y-3">
-              <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{group.label}</h3>
-              {group.categories.map(({ category, steps: categorySteps }) => (
-                <div key={category ?? "-"} className="space-y-2">
-                  {category && (
-                    <h4 className="text-muted-foreground/80 pl-1 text-[11px] font-medium" data-record="true">
-                      {category}
-                    </h4>
-                  )}
-                  {categorySteps.map((step) => (
-                    <StepRow key={step.type} step={step} canClick={canClick} draggable={!forTrigger} onPick={() => pick(step.type)} />
-                  ))}
-                </div>
+          {groups.length > 0 && (
+            <Accordion
+              type="multiple"
+              value={open}
+              onValueChange={(next) => {
+                if (searching) return;
+                setClosed(new Set(groups.map((g) => g.label).filter((label) => !next.includes(label))));
+              }}
+              className="space-y-1"
+            >
+              {groups.map((group) => (
+                <AccordionItem key={group.label} value={group.label} className="border-b-0">
+                  <AccordionTrigger className="text-muted-foreground py-2 text-xs font-medium tracking-wide uppercase hover:no-underline">
+                    <span className="flex items-center gap-2" data-record="true">
+                      {group.label}
+                      <span className="text-muted-foreground/60 font-normal normal-case tabular-nums">{group.categories.reduce((n, c) => n + c.steps.length, 0)}</span>
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3 pb-3">
+                    {group.categories.map(({ category, steps: categorySteps }) => (
+                      <div key={category ?? "-"} className="space-y-2">
+                        {category && (
+                          <h4 className="text-muted-foreground/80 pl-1 text-[11px] font-medium" data-record="true">
+                            {category}
+                          </h4>
+                        )}
+                        {categorySteps.map((step) => (
+                          <StepRow key={step.type} step={step} canClick={canClick} draggable={!forTrigger} onPick={() => pick(step.type)} />
+                        ))}
+                      </div>
+                    ))}
+                  </AccordionContent>
+                </AccordionItem>
               ))}
-            </section>
-          ))}
+            </Accordion>
+          )}
       </div>
     </aside>
   );
