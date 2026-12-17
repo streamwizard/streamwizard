@@ -24,7 +24,7 @@ import { type BuilderStatus, BuilderStatusContext } from "./builder-status";
 import { WorkflowCanvas } from "./canvas/workflow-canvas";
 import { SettingsPanel } from "./settings/settings-panel";
 import { removeStepWithUndo } from "./remove-step";
-import { StepPicker } from "./step-picker";
+import { StepSheet } from "./step-sheet";
 
 type WorkflowBuilderProps = {
   workflowId: string;
@@ -225,7 +225,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
               )
             )}
           </div>
-          <StepPicker />
+          <StepSheet />
         </div>
       </BuilderStatusContext.Provider>
     </BuilderOptionsContext.Provider>
