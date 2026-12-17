@@ -1,4 +1,4 @@
-import { twitchChannelInfo } from "@repo/workflows/catalog/twitch";
+import { twitchChannelInfo } from "@repo/workflows/catalog/twitch-channel";
 import { defineHandler } from "../types";
 import { twitchFailure } from "./errors";
 import { stepText } from "./text";

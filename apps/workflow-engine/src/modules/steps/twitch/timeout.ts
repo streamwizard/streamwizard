@@ -1,4 +1,4 @@
-import { twitchTimeout } from "@repo/workflows/catalog/twitch";
+import { twitchTimeout } from "@repo/workflows/catalog/twitch-channel";
 import { defineHandler } from "../types";
 import { twitchFailure } from "./errors";
 import { stepText } from "./text";

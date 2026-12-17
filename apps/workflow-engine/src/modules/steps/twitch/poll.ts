@@ -1,4 +1,4 @@
-import { POLL_LIMITS, twitchPoll } from "@repo/workflows/catalog/twitch";
+import { POLL_LIMITS, twitchPoll } from "@repo/workflows/catalog/twitch-channel";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
 import { stepText } from "./text";

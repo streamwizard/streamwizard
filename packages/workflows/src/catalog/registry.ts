@@ -2,9 +2,10 @@ import type { NeutralEventType } from "../events/types";
 import { FLOW_STEPS } from "./flow";
 import { OVERLAY_STEPS } from "./overlay";
 import { TWITCH_STEPS } from "./twitch";
+import { TWITCH_CHANNEL_STEPS } from "./twitch-channel";
 import type { StepDef, StepKind, StepProvider, TriggerDef } from "./types";
 
-const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...OVERLAY_STEPS, ...FLOW_STEPS];
+const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_CHANNEL_STEPS, ...OVERLAY_STEPS, ...FLOW_STEPS];
 const BY_TYPE = new Map(ALL_STEPS.map((step) => [step.type, step]));
 
 export function getStep(type: string): StepDef | undefined {

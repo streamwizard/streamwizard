@@ -1,4 +1,4 @@
-import { PREDICTION_LIMITS, twitchPrediction } from "@repo/workflows/catalog/twitch";
+import { PREDICTION_LIMITS, twitchPrediction } from "@repo/workflows/catalog/twitch-channel";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
 import { stepText } from "./text";
