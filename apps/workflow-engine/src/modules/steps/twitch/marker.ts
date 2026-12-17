@@ -14,7 +14,7 @@ export const markerHandler = defineHandler(twitchMarker, async ({ config, scope,
   try {
     await services.twitch(ctx.broadcasterId).markers.createMarker(description);
   } catch (error) {
-    if (notLive(error)) return { skip: "Markers only work while you're live (with VODs on, after the first few seconds of a stream)." };
+    if (notLive(error)) return { skip: "Markers only work while you're live." };
     return twitchFailure(error, "Stream marker");
   }
   return { ok: true, message: "Added a stream marker" };
