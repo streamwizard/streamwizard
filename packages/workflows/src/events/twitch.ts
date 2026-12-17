@@ -8,7 +8,7 @@ import {
 } from "@repo/schemas/eventsub/channel";
 import { ChannelPointsCustomRewardRedemptionAddEventSchema } from "@repo/schemas/eventsub/channel-points";
 import { ChannelChatMessageEventSchema } from "@repo/schemas/eventsub/chat";
-import type { NeutralEvent, SubTier, UserRef } from "./types";
+import { type NeutralEvent, type SubTier, splitChatCommand, type UserRef } from "./types";
 
 /** One EventSub notification, as the bot receives it. */
 export type TwitchNotification = {
@@ -150,6 +150,7 @@ export function mapTwitchEvent(n: TwitchNotification): NeutralEvent | null {
           user: user(e.chatter_user_id, e.chatter_user_login, e.chatter_user_name),
           messageId: e.message_id,
           text: e.message.text,
+          ...splitChatCommand(e.message.text),
           badges: e.badges.map((b) => ({ setId: b.set_id, id: b.id, info: b.info })),
           isReply: Boolean(e.reply),
           sourceBroadcasterId: e.source_broadcaster_user_id ?? null,
