@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
+import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
 
 /** What a handler may produce for later steps (see StepOutputsSchema). */
@@ -12,7 +13,7 @@ export type StepResult =
   /** Rate limit or cooldown: the step runs again at this time. */
   | { retryAt: Date; reason: string }
   /** Not done, and that's fine: the run continues. The reason is shown in the history. */
-  | { skip: string };
+  | { skip: string; note?: OutcomeNote };
 
 export type StepContext = {
   userId: string;
@@ -63,12 +64,16 @@ export function defineHandler<C extends z.ZodType>(def: ActionDef<C>, run: StepH
  * fails the run with this message.
  */
 export class StepError extends Error {
+  /** A longer explanation the builder can open. */
+  readonly note: OutcomeNote | undefined;
+
   constructor(
     readonly userMessage: string,
     readonly retryable: boolean,
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; note?: OutcomeNote },
   ) {
     super(userMessage, options);
+    this.note = options?.note;
     this.name = "StepError";
   }
 }

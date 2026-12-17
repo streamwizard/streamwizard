@@ -1,9 +1,10 @@
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
+import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 
 /** A step's stored outcome, or "waiting" for a Wait the run hasn't moved past yet. */
 export type CardOutcome = "ok" | "skipped" | "failed" | "rescheduled" | "waiting";
 /** `at`: when the builder heard it (ms), so a Wait can count down from there. */
-export type CardOutcomeEntry = { outcome: CardOutcome; message: string | null; at: number };
+export type CardOutcomeEntry = { outcome: CardOutcome; message: string | null; at: number; note?: OutcomeNote };
 export type CardOutcomes = ReadonlyMap<string, CardOutcomeEntry>;
 
 /**
@@ -26,7 +27,8 @@ export function applyRunMessage(
   }
   if (message.kind === "step") {
     const waiting = message.outcome === "ok" && isWait(message.nodeId);
-    next.set(message.nodeId, { outcome: waiting ? "waiting" : message.outcome, message: message.message, at: now });
+    const note = message.note ? { note: message.note } : {};
+    next.set(message.nodeId, { outcome: waiting ? "waiting" : message.outcome, message: message.message, at: now, ...note });
   }
   return next;
 }

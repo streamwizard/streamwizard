@@ -17,7 +17,7 @@ export function twitchFailure(error: unknown, what: string, now: () => number = 
     return { retryAt: new Date(Math.max(at, now() + 1000)), reason: `Twitch asked us to wait before the ${what.toLowerCase()}.` };
   }
   if (status === 401 || status === 403) {
-    throw new StepError("Reconnect Twitch to use this step.", false, { cause: new Error(describeError(error)) });
+    throw new StepError("Reconnect Twitch to use this step.", false, { cause: new Error(describeError(error)), note: "reconnect_twitch" });
   }
   if (status !== undefined && status >= 400 && status < 500) {
     throw new StepError(`Twitch refused the ${what.toLowerCase()}.`, false, { cause: new Error(describeError(error)) });

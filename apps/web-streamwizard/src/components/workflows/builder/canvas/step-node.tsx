@@ -82,7 +82,14 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
         )}
         <Handle type="source" position={Position.Bottom} className="!opacity-0" isConnectable={false} />
       </button>
-      {outcome && <StepOutcomeBubble entry={outcome} besideRemove={selected && !isTrigger} />}
+      {outcome && (
+        <StepOutcomeBubble
+          entry={outcome}
+          besideRemove={selected && !isTrigger}
+          stepName={node.label ?? step?.label ?? "This step"}
+          stepHelp={step?.help}
+        />
+      )}
       {selected && !isTrigger && (
         <button
           type="button"

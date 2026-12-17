@@ -39,3 +39,8 @@ describe("Wait countdown", () => {
     expect(formatCountdown(3723)).toBe("1:02:03");
   });
 });
+
+test("a step's note comes along, so its card can open the longer explanation", () => {
+  const skipped: WorkflowRunMessage = { ...base, kind: "step", seq: 1, nodeId: "marker", outcome: "skipped", message: "Markers only work while you're live.", note: "marker_not_live" };
+  expect(applyRunMessage(new Map(), skipped, isWait).get("marker")?.note).toBe("marker_not_live");
+});

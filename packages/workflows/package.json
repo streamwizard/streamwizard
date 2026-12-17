@@ -46,6 +46,10 @@
       "types": "./src/try-it.ts",
       "default": "./src/try-it.ts"
     },
+    "./outcome-notes": {
+      "types": "./src/outcome-notes.ts",
+      "default": "./src/outcome-notes.ts"
+    },
     "./try-it-preview": {
       "types": "./src/try-it-preview.ts",
       "default": "./src/try-it-preview.ts"

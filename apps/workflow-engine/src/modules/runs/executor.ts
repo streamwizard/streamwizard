@@ -10,6 +10,7 @@ import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
 import type { BoundHandler, StepResult, StepServices } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
+import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 
 /**
  * Runs one step of one run. Each step is its own queue job: the executor
@@ -95,9 +96,19 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "failed", "This run took more steps than your plan allows.");
     }
 
-    const log = async (outcome: WorkflowStepOutcome, message: string | null) => {
+    const log = async (outcome: WorkflowStepOutcome, message: string | null, note?: OutcomeNote) => {
       await deps.logStep({ runId: job.runId, seq: job.seq, nodeId: node.id, stepType: node.type, outcome, message });
-      deps.notify(job.userId, { kind: "step", runId: job.runId, workflowId: job.workflowId, test: job.test, seq: job.seq, nodeId: node.id, outcome, message });
+      deps.notify(job.userId, {
+        kind: "step",
+        runId: job.runId,
+        workflowId: job.workflowId,
+        test: job.test,
+        seq: job.seq,
+        nodeId: node.id,
+        outcome,
+        message,
+        ...(note ? { note } : {}),
+      });
     };
     const scope = { event: job.event.data, steps: job.outputs };
 
@@ -137,7 +148,7 @@ export function createExecutor(deps: ExecutorDeps) {
 
     // Scopes are checked on save too, but a token can lose one after that.
     if (missingScopesForStep(node.type, await deps.grantedScopes(job.userId)).length > 0) {
-      await log("skipped", "Reconnect Twitch to use this step.");
+      await log("skipped", "Reconnect Twitch to use this step.", "reconnect_twitch");
       return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
     }
 
@@ -162,7 +173,7 @@ export function createExecutor(deps: ExecutorDeps) {
       const retryable = stepError ? stepError.retryable : true;
       if (retryable && !lastAttempt) throw error;
       const message = stepError?.userMessage ?? `"${step.label}" failed.`;
-      await log("failed", message);
+      await log("failed", message, stepError?.note);
       await closeRun(job, "failed", message);
       // A non-retryable StepError is an expected outcome (reconnect Twitch, refused); anything else gets reported.
       const expected = stepError !== null && !stepError.retryable;
@@ -178,7 +189,7 @@ export function createExecutor(deps: ExecutorDeps) {
       return { kind: "next", nodeId: node.id, delayMs };
     }
     if ("skip" in result) {
-      await log("skipped", result.skip);
+      await log("skipped", result.skip, result.note);
       return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
     }
     await log("ok", result.message ?? step.label);

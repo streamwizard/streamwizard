@@ -27,7 +27,7 @@ function services(createMarker: () => Promise<unknown>): StepServices {
 describe("marker step", () => {
   test("offline (Helix 404) is a skip that says why, not a failure", async () => {
     const result = await markerHandler.run({ config: { description: "" }, scope, ctx, services: services(async () => Promise.reject(httpError(404))) });
-    expect(result).toEqual({ skip: "Markers only work while you're live." });
+    expect(result).toEqual({ skip: "Markers only work while you're live.", note: "marker_not_live" });
   });
 
   test("live adds the marker", async () => {

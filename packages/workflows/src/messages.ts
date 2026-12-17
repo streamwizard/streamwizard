@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OutcomeNoteSchema } from "./outcome-notes";
 import { type NeutralEvent, NeutralEventSchema, splitChatCommand } from "./events/types";
 
 /**
@@ -44,6 +45,8 @@ export const WorkflowRunMessageSchema = z.discriminatedUnion("kind", [
     nodeId: z.string().max(40),
     outcome,
     message: z.string().max(500).nullable(),
+    /** A longer explanation the builder can open (`outcome-notes`). */
+    note: OutcomeNoteSchema.optional(),
   }),
   z.object({
     kind: z.literal("finished"),
