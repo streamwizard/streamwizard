@@ -5,7 +5,7 @@ import type { StepDef } from "@repo/workflows/catalog/types";
 import { cn, Input } from "@repo/ui";
 import { GripVertical, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { endOfMainPath, filterSteps, groupSteps, slotLabel } from "@/lib/workflows/step-sheet";
+import { filterSteps, groupSteps, slotLabel } from "@/lib/workflows/step-sheet";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../step-icon";
 import { STEP_DRAG_TYPE } from "./canvas/use-step-drop";
@@ -44,8 +44,8 @@ function StepRow({ step, canClick, draggable, onPick }: { step: StepDef; canClic
 
 /**
  * The right panel while no step is selected: every step the catalog has,
- * grouped and searchable. Click a "+" to aim it, click a step to add it there
- * (or at the end of the main line), or drag a step onto any "+". For the
+ * grouped and searchable. Click a "+" to aim it, then click a step to add it
+ * there, or drag a step onto any "+". With no "+" picked, a click does nothing. For the
  * trigger it lists what can start a workflow instead.
  */
 export function StepsPanel() {
@@ -61,17 +61,15 @@ export function StepsPanel() {
     [forTrigger],
   );
   const groups = groupSteps(filterSteps(steps, query));
-  const fallback = useMemo(() => endOfMainPath(definition), [definition]);
-  const target = picker?.mode === "step" ? picker.at : null;
-  const canClick = forTrigger || target !== null || fallback !== null;
+  const aimed = picker?.mode === "step" ? picker.at : null;
+  const target = aimed && definition.nodes.some((n) => n.id === aimed.from) ? aimed : null;
+  const canClick = forTrigger || target !== null;
 
   const where = forTrigger
     ? "Pick the Twitch event that starts it."
     : target
       ? `Adding ${slotLabel(definition, target)}. Click a step, or drag it onto any +.`
-      : fallback
-        ? `Click a step to add it ${slotLabel(definition, fallback)}, or drag it onto any +.`
-        : "Click a + on the canvas to pick where a step goes, or drag one onto a +.";
+      : "Click a + on the canvas to pick where a step goes, or drag one onto a +.";
 
   return (
     <aside className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">

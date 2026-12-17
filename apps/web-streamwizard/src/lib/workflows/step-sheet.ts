@@ -1,7 +1,7 @@
 import { getStep } from "@repo/workflows/catalog/registry";
 import type { StepDef, StepProvider } from "@repo/workflows/catalog/types";
 import type { InsertPoint } from "@repo/workflows/definition/edit";
-import { branchesOf, isBranching } from "@repo/workflows/definition/graph";
+import { branchesOf } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 
 /**
@@ -34,28 +34,6 @@ export function filterSteps(steps: readonly StepDef[], query: string): StepDef[]
     const text = `${step.label} ${step.help} ${GROUP_LABELS[step.provider] ?? step.provider}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
-}
-
-/**
- * Where a step goes when no "+" was picked: at the end of the main line,
- * following the trigger's way on until it stops. Before an End, so the step
- * still runs. Null when the line splits (which branch is the user's call) or
- * there's no trigger yet.
- */
-export function endOfMainPath(def: WorkflowDefinition): InsertPoint | null {
-  let current = def.nodes.find((node) => getStep(node.type)?.kind === "trigger");
-  const seen = new Set<string>();
-  while (current && !seen.has(current.id)) {
-    seen.add(current.id);
-    if (isBranching(current)) return null;
-    const from = current.id;
-    const edge = def.edges.find((e) => e.from === from && e.kind === "next");
-    if (!edge) return { from, kind: "next" };
-    const next = def.nodes.find((node) => node.id === edge.to);
-    if (!next || next.type === "flow.end") return { from, kind: "next" };
-    current = next;
-  }
-  return null;
 }
 
 /** Where a slot is, in words: "after Send chat message", "on Yes of Only if". */

@@ -37,3 +37,25 @@ test("a + aims the list and leaves the settings; picking a step selects it", () 
   store().pick("flow.wait");
   expect(store().selectedId).not.toBeNull();
 });
+
+describe("a click adds a step only at a picked +", () => {
+  test("with no + picked, a click adds nothing", () => {
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    store().pick("twitch.shoutout");
+    expect(store().definition.nodes).toHaveLength(1);
+  });
+
+  test("removing the step under the aimed + stops aiming, so the next click can't float a step", () => {
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    store().openPicker({ mode: "step", at: { from: "trigger", kind: "next" } });
+    store().pick("twitch.shoutout");
+    const added = store().selectedId;
+    expect(store().picker).toEqual({ mode: "step", at: { from: added ?? "", kind: "next" } });
+
+    store().remove(added ?? "");
+    expect(store().picker).toBeNull();
+    store().pick("twitch.shoutout");
+    expect(store().definition.nodes).toHaveLength(1);
+    expect(store().definition.edges).toHaveLength(0);
+  });
+});

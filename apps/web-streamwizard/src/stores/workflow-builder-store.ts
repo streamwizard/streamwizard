@@ -3,7 +3,6 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import { type InsertPoint, insertStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
-import { endOfMainPath } from "@/lib/workflows/step-sheet";
 
 /** What the step list adds to: a "+" on the canvas, or the trigger. Null: the end of the main line. */
 type PickerTarget = { mode: "step"; at: InsertPoint } | { mode: "trigger" };
@@ -102,8 +101,9 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
         commit(next, { picker: null, selectedId: trigger?.id ?? null });
         return;
       }
-      const at = picker?.at ?? endOfMainPath(definition);
-      if (at) insertAt(at, type);
+      // A click adds only at the "+" the streamer picked, and only while that step is still there.
+      const at = picker?.mode === "step" ? picker.at : null;
+      if (at && definition.nodes.some((n) => n.id === at.from)) insertAt(at, type);
     },
     insertAt: (at, type) => {
       const { definition: next, nodeId } = insertStep(get().definition, at, type);
@@ -112,7 +112,13 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const after = node && !isBranching(node) && type !== "flow.end" ? { mode: "step" as const, at: { from: nodeId, kind: "next" as const } } : null;
       commit(next, { picker: after, selectedId: type === "flow.end" ? null : nodeId });
     },
-    remove: (id) => commit(removeStep(get().definition, id), { selectedId: null }),
+    remove: (id) => {
+      const next = removeStep(get().definition, id);
+      const { picker } = get();
+      // A "+" under a removed step is gone too, so the list stops aiming at it.
+      const aimed = picker?.mode === "step" && !next.nodes.some((n) => n.id === picker.at.from) ? null : picker;
+      commit(next, { selectedId: null, picker: aimed });
+    },
     setConfig: (id, config) => {
       const { definition } = get();
       const next = updateStepConfig(definition, id, config);

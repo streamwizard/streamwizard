@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { listSteps } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
-import { endOfMainPath, filterSteps, groupSteps, slotLabel } from "./step-sheet";
+import { filterSteps, groupSteps, slotLabel } from "./step-sheet";
 
 const actions = listSteps().filter((step) => step.kind !== "trigger");
 const chat = { message: "hi", sendAs: "bot" };
@@ -19,27 +19,6 @@ describe("groupSteps and filterSteps", () => {
     expect(filterSteps(actions, "flow").map((s) => s.type)).toContain("flow.wait");
     expect(filterSteps(actions, "  ")).toHaveLength(actions.length);
     expect(filterSteps(actions, "zzz")).toEqual([]);
-  });
-});
-
-describe("endOfMainPath", () => {
-  test("after the last step, or straight after the trigger", () => {
-    const empty = definitionWithTrigger("twitch.raid");
-    expect(endOfMainPath(empty)).toEqual({ from: "trigger", kind: "next" });
-    const one = insertStep(empty, { from: "trigger", kind: "next" }, "twitch.send_chat", chat);
-    expect(endOfMainPath(one.definition)).toEqual({ from: one.nodeId, kind: "next" });
-  });
-
-  test("before an End, so the new step still runs", () => {
-    const one = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "twitch.send_chat", chat);
-    const end = insertStep(one.definition, { from: one.nodeId, kind: "next" }, "flow.end");
-    expect(endOfMainPath(end.definition)).toEqual({ from: one.nodeId, kind: "next" });
-  });
-
-  test("none once the line splits, or without a trigger", () => {
-    const split = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "flow.condition");
-    expect(endOfMainPath(split.definition)).toBeNull();
-    expect(endOfMainPath({ schemaVersion: 1, nodes: [], edges: [] })).toBeNull();
   });
 });
 
