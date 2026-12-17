@@ -68,3 +68,9 @@ describe("ConditionSchema", () => {
     expect(conditionFields(c)).toEqual(["event.a", "steps.x.y"]);
   });
 });
+
+test("a built-in value in a condition is checked, not always false", () => {
+  const scope = { event: {}, global: { random_number: 30, weekday: "Friday" } };
+  expect(evaluateCondition({ field: "global.random_number", op: "lte", value: 50 }, scope)).toBe(true);
+  expect(evaluateCondition({ field: "global.weekday", op: "eq", value: "Friday" }, scope)).toBe(true);
+});

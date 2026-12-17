@@ -7,7 +7,7 @@ import { findNode, nextNodeId } from "./definition/graph";
 import type { WorkflowDefinition } from "./definition/schema";
 import type { NeutralEvent } from "./events/types";
 import { readPath } from "./lib/path";
-import { resolveTemplate, type TemplateScope, UnknownVariableError } from "./variables/resolve";
+import { globalScope, resolveTemplate, type TemplateScope, UnknownVariableError } from "./variables/resolve";
 
 /**
  * What a "Try it" will really do, shown before the first test of a session:
@@ -83,11 +83,11 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
     const config = parsed.data as Record<string, unknown>;
 
     if (node.type === "flow.condition") {
-      id = nextNodeId(definition, id, evaluateCondition(config.when as Condition, scope) ? "yes" : "no");
+      id = nextNodeId(definition, id, evaluateCondition(config.when as Condition, { ...scope, ...globalScope() }) ? "yes" : "no");
       continue;
     }
     if (node.type === "flow.choose_path") {
-      id = nextNodeId(definition, id, choosePath(config.paths as WorkflowPath[], scope).kind);
+      id = nextNodeId(definition, id, choosePath(config.paths as WorkflowPath[], { ...scope, ...globalScope() }).kind);
       continue;
     }
     if (step.provider !== "flow") {

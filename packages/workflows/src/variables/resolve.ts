@@ -59,6 +59,18 @@ function globalValue(name: string, options: ResolveOptions): string | undefined 
   }
 }
 
+/**
+ * The built-in values as a scope part, for conditions ("Only if Random number
+ * ≤ 50"): `{ global: { random_number: 37, date: "2026-12-17", ... } }`. One
+ * draw per call, so every check in one step sees the same random number.
+ * The random number is a number here, so "less than" compares numbers.
+ */
+export function globalScope(options: ResolveOptions = {}): { global: Record<GlobalVariable, string | number> } {
+  const values = Object.fromEntries(GLOBAL_VARIABLES.map((name) => [name, globalValue(name, options) ?? ""])) as Record<GlobalVariable, string | number>;
+  values.random_number = Number(values.random_number);
+  return { global: values };
+}
+
 /** Plain text: no control characters or line breaks from a viewer-supplied value. */
 function toText(value: unknown, path: string, maxValueLength: number): string {
   let text: string;

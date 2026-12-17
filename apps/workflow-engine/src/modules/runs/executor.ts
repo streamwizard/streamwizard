@@ -2,6 +2,7 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
+import { globalScope } from "@repo/workflows/variables/resolve";
 import { findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
@@ -133,13 +134,13 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "succeeded", null);
     }
     if (node.type === "flow.condition") {
-      const yes = evaluateCondition((config.data as { when: Condition }).when, scope);
+      const yes = evaluateCondition((config.data as { when: Condition }).when, { ...scope, ...globalScope() });
       await log("ok", yes ? "Condition met: Yes" : "Condition not met: No");
       return advance(job, nextNodeId(definition, node.id, yes ? "yes" : "no"), job.outputs);
     }
     if (node.type === "flow.choose_path") {
       // The scope is the job's own event and earlier outputs, so a retry of this job picks the same path.
-      const path = choosePath((config.data as { paths: WorkflowPath[] }).paths, scope);
+      const path = choosePath((config.data as { paths: WorkflowPath[] }).paths, { ...scope, ...globalScope() });
       await log("ok", `Took path: ${path.label}`);
       return advance(job, nextNodeId(definition, node.id, path.kind), job.outputs);
     }

@@ -1,6 +1,7 @@
 import type { Audience, Cooldown } from "@repo/workflows/audience/schema";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
+import { globalScope } from "@repo/workflows/variables/resolve";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 
 type StoredTrigger = { trigger_type: string; config: unknown };
@@ -40,7 +41,7 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
     if (event.type !== "stream.redemption" || event.data.reward.id !== config.rewardId) return false;
   }
   if (event.type === "stream.subscribe" && event.data.isGift && !config.includeGifted) return false;
-  if (config.filter && !evaluateCondition(config.filter, { event: event.data })) return false;
+  if (config.filter && !evaluateCondition(config.filter, { event: event.data, ...globalScope() })) return false;
   return true;
 }
 

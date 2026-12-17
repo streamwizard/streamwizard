@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resolveTemplate, templatePaths, UnknownVariableError } from "./resolve";
+import { globalScope, resolveTemplate, templatePaths, UnknownVariableError } from "./resolve";
 
 const scope = {
   event: { from: { name: "RaiderOne", id: "42" }, viewers: 12, gifter: null, text: "line1\nline2" },
@@ -49,4 +49,9 @@ describe("resolveTemplate", () => {
   test("templatePaths lists the variables", () => {
     expect(templatePaths('Hi {{ event.from.name | "you" }} {{global.date}}')).toEqual(["event.from.name", "global.date"]);
   });
+});
+
+test("the built-in values form a scope for conditions, with the random number as a number", () => {
+  const { global } = globalScope({ random: () => 0.369, now: () => new Date("2026-12-17T20:05:00Z") });
+  expect(global).toEqual({ random_number: 37, date: "2026-12-17", time: "20:05", weekday: "Thursday" });
 });
