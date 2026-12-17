@@ -95,18 +95,23 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
   const root = useRef<HTMLDivElement>(null);
   // What the DOM holds now. A `value` that differs came from outside (undo, a new step) and is drawn again.
   const shown = useRef<string | null>(null);
-  const shownLabels = useRef<Map<string, string> | null>(null);
+  // Every keystroke saves the step, which makes a new labels map with the same
+  // labels; only a real change (a step added or removed) redraws the chips.
+  const labelsKey = [...labels].map(([path, label]) => `${path}=${label}`).join("\n");
+  const shownLabels = useRef<string | null>(null);
   // The last caret inside the box, so "Insert value" lands where the streamer was typing.
   const lastRange = useRef<Range | null>(null);
 
   useLayoutEffect(() => {
     const el = root.current;
-    if (!el || (shown.current === value && shownLabels.current === labels)) return;
+    if (!el || (shown.current === value && shownLabels.current === labelsKey)) return;
     build(el, value, labels);
     shown.current = value;
-    shownLabels.current = labels;
+    shownLabels.current = labelsKey;
     lastRange.current = null;
-  }, [value, labels]);
+    // `labels` is read through labelsKey: a new map with the same labels must not redraw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, labelsKey]);
 
   useEffect(() => {
     const follow = () => {
