@@ -1,0 +1,118 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../types/supabase";
+
+type DBClient = SupabaseClient<Database>;
+
+/**
+ * The dashboard's reads and writes of a streamer's own workflows. They run
+ * on the signed-in user's client, so RLS keeps every call to their own rows;
+ * the user id filter is there for the query plan and as a second check.
+ */
+
+/** One row of the "My workflows" list. */
+export type WorkflowListItem = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  updatedAt: string;
+  triggerType: string | null;
+  triggerConfig: unknown;
+};
+
+export async function listWorkflows(client: DBClient, userId: string): Promise<WorkflowListItem[]> {
+  const { data, error } = await client
+    .from("workflows")
+    .select("id, name, enabled, updated_at, workflow_triggers(trigger_type, config)")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true })
+    .limit(200);
+  if (error) throw new Error(`Couldn't load workflows: ${error.message}`);
+  return data.map((row) => {
+    const trigger = Array.isArray(row.workflow_triggers) ? row.workflow_triggers[0] : row.workflow_triggers;
+    return { id: row.id, name: row.name, enabled: row.enabled, updatedAt: row.updated_at, triggerType: trigger?.trigger_type ?? null, triggerConfig: trigger?.config ?? null };
+  });
+}
+
+export async function countWorkflows(client: DBClient, userId: string): Promise<number> {
+  const { count, error } = await client.from("workflows").select("id", { count: "exact", head: true }).eq("user_id", userId);
+  if (error) throw new Error(`Couldn't count workflows: ${error.message}`);
+  return count ?? 0;
+}
+
+/** A workflow with the definition of its live version, for the editor. */
+export type WorkflowForEdit = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  version: number | null;
+  definition: unknown;
+};
+
+export async function getWorkflowForEdit(client: DBClient, userId: string, workflowId: string): Promise<WorkflowForEdit | null> {
+  const { data, error } = await client
+    .from("workflows")
+    .select("id, name, enabled, current_version")
+    .eq("id", workflowId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load workflow: ${error.message}`);
+  if (!data) return null;
+  if (data.current_version === null) return { id: data.id, name: data.name, enabled: data.enabled, version: null, definition: null };
+
+  const revision = await client
+    .from("workflow_revisions")
+    .select("definition")
+    .eq("workflow_id", workflowId)
+    .eq("version", data.current_version)
+    .maybeSingle();
+  if (revision.error) throw new Error(`Couldn't load workflow version: ${revision.error.message}`);
+  return { id: data.id, name: data.name, enabled: data.enabled, version: data.current_version, definition: revision.data?.definition ?? null };
+}
+
+/** Turns a workflow on or off. Returns false when it isn't the user's. */
+export async function setWorkflowEnabled(client: DBClient, userId: string, workflowId: string, enabled: boolean): Promise<boolean> {
+  const { data, error } = await client
+    .from("workflows")
+    .update({ enabled })
+    .eq("id", workflowId)
+    .eq("user_id", userId)
+    .select("id");
+  if (error) throw new Error(`Couldn't update workflow: ${error.message}`);
+  return data.length > 0;
+}
+
+/** Deletes a workflow with its versions, trigger and history (cascade). Returns false when it isn't the user's. */
+export async function deleteWorkflow(client: DBClient, userId: string, workflowId: string): Promise<boolean> {
+  const { data, error } = await client.from("workflows").delete().eq("id", workflowId).eq("user_id", userId).select("id");
+  if (error) throw new Error(`Couldn't delete workflow: ${error.message}`);
+  return data.length > 0;
+}
+
+export const WORKFLOW_HISTORY_COLUMNS =
+  "id, status, error, is_test, started_at, finished_at, trigger_event, workflow_run_steps(seq, node_id, step_type, outcome, message)";
+
+/** The newest runs of one workflow, each with its step log, for the history list. */
+export async function listWorkflowRuns(client: DBClient, userId: string, workflowId: string, limit = 50) {
+  const { data, error } = await client
+    .from("workflow_runs")
+    .select(WORKFLOW_HISTORY_COLUMNS)
+    .eq("workflow_id", workflowId)
+    .eq("user_id", userId)
+    .order("started_at", { ascending: false })
+    .order("seq", { referencedTable: "workflow_run_steps", ascending: true })
+    .limit(Math.min(Math.max(limit, 1), 100));
+  if (error) throw new Error(`Couldn't load workflow history: ${error.message}`);
+  return data;
+}
+
+/** The workflow and stored event of one of the user's runs, for "Replay this event". */
+export async function getRunForReplay(client: DBClient, userId: string, runId: string) {
+  const { data, error } = await client
+    .from("workflow_runs")
+    .select("workflow_id, trigger_event")
+    .eq("id", runId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load workflow run: ${error.message}`);
+  return data ? { workflowId: data.workflow_id, event: data.trigger_event } : null;
+}

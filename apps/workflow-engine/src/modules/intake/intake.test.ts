@@ -25,6 +25,7 @@ type Opts = {
   chatConfig?: Json;
   cooldownOpen?: boolean;
   testOwner?: string;
+  testChatConfig?: Json;
 };
 
 function harness(opts: Opts = {}) {
@@ -45,7 +46,11 @@ function harness(opts: Opts = {}) {
           ]
         : [],
     testTrigger: async (userId, workflowId) =>
-      userId === (opts.testOwner ?? USER) && workflowId === WF ? { workflow_id: WF, trigger_type: "twitch.raid", config: {}, version: 5 } : null,
+      userId === (opts.testOwner ?? USER) && workflowId === WF
+        ? opts.testChatConfig
+          ? { workflow_id: WF, trigger_type: "twitch.chat_message", config: opts.testChatConfig, version: 5 }
+          : { workflow_id: WF, trigger_type: "twitch.raid", config: {}, version: 5 }
+        : null,
     audienceLookups: () => ({ followedAt: async () => null, subTier: async () => null }),
     passCooldown: async () => opts.cooldownOpen ?? true,
     definition: async () => raidFlow,
@@ -123,6 +128,12 @@ describe("intake", () => {
     const other = harness({ testOwner: "44444444-4444-4444-8444-444444444444" });
     expect((await other.intake.handle({ ...raidJob, test: true, workflowId: WF })).started).toEqual([]);
     expect((await other.intake.handle({ ...raidJob, test: true })).started).toEqual([]);
+  });
+
+  test("a test run ignores the trigger's own filters, so Try it always runs", async () => {
+    const h = harness({ testChatConfig: { command: "!other" } });
+    const out = await h.intake.handle({ event: twitchChatMessage.sample, userId: USER, chainDepth: 0, test: true, workflowId: WF });
+    expect(out.started.length).toBe(1);
   });
 
   test("no matching workflow, nothing happens", async () => {

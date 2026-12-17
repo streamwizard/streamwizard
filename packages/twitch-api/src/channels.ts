@@ -17,7 +17,23 @@ export interface ChannelInformation {
   tags: string[];
 }
 
+/** The subset of a custom channel point reward we use. */
+export interface CustomReward {
+  id: string;
+  title: string;
+  cost: number;
+  is_enabled: boolean;
+}
+
 export class TwitchChannelsClient extends TwitchApiBaseClient {
+  /** The channel's own channel point rewards. Requires `channel:read:redemptions`. */
+  async getCustomRewards(): Promise<CustomReward[]> {
+    const response = await this.clientApi().get<{ data: CustomReward[] }>("/channel_points/custom_rewards", {
+      params: { broadcaster_id: this.broadcaster_id },
+    });
+    return response.data.data;
+  }
+
   /** Update the broadcaster's channel title and/or game. Requires `channel:manage:broadcast` scope. */
   async updateChannelInfo(broadcasterId: string, params: UpdateChannelParams): Promise<void> {
     await this.clientApi().patch("/channels", params, {

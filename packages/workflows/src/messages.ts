@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NeutralEventSchema } from "./events/types";
+import { type NeutralEvent, NeutralEventSchema } from "./events/types";
 
 /**
  * Messages that travel through ws-server between the dashboard and the
@@ -59,4 +59,35 @@ export type WorkflowRunMessage = z.infer<typeof WorkflowRunMessageSchema>;
 /** Event ids for runs started from the dashboard, so they never collide with a real Twitch message id. */
 export function dashboardEventId(source: WorkflowTestMessage["source"]): string {
   return `${source}-${crypto.randomUUID()}`;
+}
+
+/**
+ * The event a "Try it" run starts from: the trigger's sample with a fresh id,
+ * the streamer's own channel, and the streamer standing in for the viewer, so
+ * clip and user lookups hit a real account. A chat trigger's sample says its
+ * command; a redemption's sample names its reward.
+ */
+export function tryItEvent(
+  sample: NeutralEvent,
+  triggerConfig: Record<string, unknown>,
+  streamer: { id: string; login: string; name: string },
+  now: Date = new Date(),
+): NeutralEvent {
+  const head = { id: dashboardEventId("try_it"), broadcasterId: streamer.id, occurredAt: now.toISOString() };
+  switch (sample.type) {
+    case "stream.raid":
+      return { ...sample, ...head, data: { ...sample.data, from: streamer } };
+    case "stream.chat_message": {
+      const command = typeof triggerConfig.command === "string" && triggerConfig.command ? triggerConfig.command : sample.data.text;
+      return { ...sample, ...head, data: { ...sample.data, user: streamer, text: command } };
+    }
+    case "stream.redemption": {
+      const rewardId = typeof triggerConfig.rewardId === "string" && triggerConfig.rewardId ? triggerConfig.rewardId : sample.data.reward.id;
+      return { ...sample, ...head, data: { ...sample.data, user: streamer, reward: { ...sample.data.reward, id: rewardId } } };
+    }
+    default:
+      return "user" in sample.data && sample.data.user
+        ? ({ ...sample, ...head, data: { ...sample.data, user: streamer } } as NeutralEvent)
+        : { ...sample, ...head };
+  }
 }
