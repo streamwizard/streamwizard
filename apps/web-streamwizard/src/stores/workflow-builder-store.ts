@@ -21,6 +21,8 @@ type WorkflowBuilderState = {
   sheetOpen: boolean;
   /** A step type being dragged from the sheet: the "+" slots grow to take it. */
   dragging: string | null;
+  /** The "+" a drag would land on right now (the nearest within reach). */
+  dropAt: InsertPoint | null;
   past: WorkflowDefinition[];
   load(name: string, definition: WorkflowDefinition): void;
   setName(name: string): void;
@@ -29,6 +31,7 @@ type WorkflowBuilderState = {
   openPicker(target: PickerTarget | null): void;
   setSheetOpen(open: boolean): void;
   setDragging(type: string | null): void;
+  setDropAt(at: InsertPoint | null): void;
   /** Adds a step where the sheet is aimed, or at the end of the main line. */
   pick(type: string): void;
   /** Adds a step at a "+" (a drop on the canvas). */
@@ -58,13 +61,18 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     picker: null,
     sheetOpen: false,
     dragging: null,
+    dropAt: null,
     past: [],
     load: (name, definition) => set({ name, definition, dirty: false, selectedId: null, picker: null, sheetOpen: false, past: [] }),
     setName: (name) => set({ name, dirty: true }),
     select: (selectedId) => set({ selectedId }),
     openPicker: (picker) => set({ picker, sheetOpen: picker !== null }),
     setSheetOpen: (sheetOpen) => set(sheetOpen ? { sheetOpen } : { sheetOpen, picker: null }),
-    setDragging: (dragging) => set({ dragging }),
+    setDragging: (dragging) => set(dragging ? { dragging } : { dragging, dropAt: null }),
+    setDropAt: (dropAt) => {
+      const current = get().dropAt;
+      if (current?.from !== dropAt?.from || current?.kind !== dropAt?.kind) set({ dropAt });
+    },
     pick: (type) => {
       const { picker, definition, insertAt } = get();
       const hasTrigger = definition.nodes.some((n) => getStep(n.type)?.kind === "trigger");

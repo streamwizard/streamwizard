@@ -1,49 +1,98 @@
 "use client";
 
-import { Background, Controls, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import { Background, Controls, ReactFlow, ReactFlowProvider, useReactFlow, useStore } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useEffect, useMemo } from "react";
+import { type DragEvent, useEffect, useMemo, useRef } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { AddNode } from "./add-node";
+import { dropSlots, nearestSlot } from "./drop-slots";
 import { InsertEdge, PlainEdge } from "./insert-edge";
 import { layoutWorkflow } from "./layout";
 import { StepNode } from "./step-node";
+import { STEP_DRAG_TYPE } from "./use-step-drop";
 
 const NODE_TYPES = { step: StepNode, add: AddNode };
 const EDGE_TYPES = { insert: InsertEdge, plain: PlainEdge };
 
+const carriesStep = (e: DragEvent) => e.dataTransfer.types.includes(STEP_DRAG_TYPE);
+
 function Canvas() {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const select = useWorkflowBuilderStore((s) => s.select);
+  const insertAt = useWorkflowBuilderStore((s) => s.insertAt);
+  const setDropAt = useWorkflowBuilderStore((s) => s.setDropAt);
+  const setDragging = useWorkflowBuilderStore((s) => s.setDragging);
   const { nodes, edges } = useMemo(() => layoutWorkflow(definition), [definition]);
-  const { fitView } = useReactFlow();
+  const slots = useMemo(() => dropSlots(nodes, edges), [nodes, edges]);
+  const { screenToFlowPosition, getViewport, setCenter } = useReactFlow();
+  const size = { width: useStore((s) => s.width), height: useStore((s) => s.height) };
 
-  // Refit when the shape changes, so a new branch never lands off screen.
-  const shape = `${definition.nodes.length}:${definition.edges.length}`;
+  // The view stays where the streamer put it. It only moves when a step just
+  // added would be off screen, and then without zooming. (Refitting on every
+  // change made the canvas jump on each insert, like it was being dragged.)
+  const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const id = requestAnimationFrame(() => fitView({ padding: 0.2, maxZoom: 1, duration: 200 }));
-    return () => cancelAnimationFrame(id);
-  }, [shape, fitView]);
+    const ids = new Set(nodes.filter((n) => n.type === "step").map((n) => n.id));
+    const before = seen.current;
+    seen.current = ids;
+    if (!before) return;
+    const added = nodes.find((n) => n.type === "step" && !before.has(n.id));
+    if (!added || !size.width || !size.height) return;
+    const { x, y, zoom } = getViewport();
+    const cx = added.position.x + (added.width ?? 0) / 2;
+    const cy = added.position.y + (added.height ?? 0) / 2;
+    const sx = cx * zoom + x;
+    const sy = cy * zoom + y;
+    if (sx < 0 || sy < 0 || sx > size.width || sy > size.height) setCenter(cx, cy, { zoom, duration: 200 });
+  }, [nodes, getViewport, setCenter, size.width, size.height]);
+
+  const slotAt = (e: DragEvent) => nearestSlot(slots, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={NODE_TYPES}
-      edgeTypes={EDGE_TYPES}
-      nodesDraggable={false}
-      nodesConnectable={false}
-      elementsSelectable={false}
-      onPaneClick={() => select(null)}
-      fitView
-      fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
-      minZoom={0.3}
-      maxZoom={1.5}
-      proOptions={{ hideAttribution: true }}
+    // Drops are handled here for the whole canvas: a step dragged from the
+    // sheet lands on the nearest "+" within reach, not only on the "+" itself.
+    <div
+      className="h-full w-full"
+      onDragOver={(e) => {
+        if (!carriesStep(e)) return;
+        e.preventDefault();
+        const slot = slotAt(e);
+        e.dataTransfer.dropEffect = slot ? "copy" : "none";
+        setDropAt(slot?.at ?? null);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
+      }}
+      onDrop={(e) => {
+        if (!carriesStep(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const type = e.dataTransfer.getData(STEP_DRAG_TYPE);
+        const slot = slotAt(e);
+        setDropAt(null);
+        setDragging(null);
+        if (type && slot) insertAt(slot.at, type);
+      }}
     >
-      <Background gap={20} size={1} />
-      <Controls showInteractive={false} />
-    </ReactFlow>
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable={false}
+        onPaneClick={() => select(null)}
+        fitView
+        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+        minZoom={0.3}
+        maxZoom={1.5}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background gap={20} size={1} />
+        <Controls showInteractive={false} />
+      </ReactFlow>
+    </div>
   );
 }
 
