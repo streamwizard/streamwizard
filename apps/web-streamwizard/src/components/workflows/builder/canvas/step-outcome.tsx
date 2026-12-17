@@ -2,9 +2,7 @@
 
 import { Badge, cn, useNow } from "@repo/ui";
 import { CircleCheck, CircleMinus, CircleX, RotateCw, Timer } from "lucide-react";
-import { useState } from "react";
 import { type CardOutcomeEntry, formatCountdown, waitSecondsLeft } from "@/lib/workflows/try-it-outcomes";
-import { OutcomeDetails } from "./outcome-details";
 
 /** The status at the right of a card during Try it: a check, a skip or fail mark, or a Wait's countdown. */
 export function StepOutcomeMark({ entry, waitSeconds }: { entry: CardOutcomeEntry; waitSeconds?: number }) {
@@ -19,10 +17,20 @@ export function StepOutcomeMark({ entry, waitSeconds }: { entry: CardOutcomeEntr
       </Badge>
     );
   }
-  const Icon = { ok: CircleCheck, failed: CircleX, skipped: CircleMinus, rescheduled: RotateCw }[entry.outcome];
-  const tone = { ok: "text-emerald-500", failed: "text-red-500", skipped: "text-amber-500", rescheduled: "text-amber-500" }[entry.outcome];
-  const label = { ok: "Done", failed: "Failed", skipped: "Skipped", rescheduled: "Trying again soon" }[entry.outcome];
-  return <Icon className={cn("h-5 w-5 shrink-0", tone)} aria-label={label} />;
+  return <OutcomeIcon outcome={entry.outcome} />;
+}
+
+const OUTCOME_ICON = {
+  ok: { Icon: CircleCheck, tone: "text-emerald-500", label: "Done" },
+  failed: { Icon: CircleX, tone: "text-red-500", label: "Failed" },
+  skipped: { Icon: CircleMinus, tone: "text-amber-500", label: "Skipped" },
+  rescheduled: { Icon: RotateCw, tone: "text-amber-500", label: "Trying again soon" },
+} as const;
+
+/** A finished step's outcome as an icon: a check, a cross, a skip or retry mark. */
+export function OutcomeIcon({ outcome, className }: { outcome: string; className?: string }) {
+  const mark = OUTCOME_ICON[outcome as keyof typeof OUTCOME_ICON] ?? OUTCOME_ICON.skipped;
+  return <mark.Icon className={cn("h-5 w-5 shrink-0", mark.tone, className)} aria-label={mark.label} />;
 }
 
 const BUBBLE: Record<string, { title: string; className: string } | undefined> = {
@@ -36,22 +44,20 @@ export function showsOutcomeBubble(entry: CardOutcomeEntry | undefined): boolean
   return !!entry && (BUBBLE[entry.outcome] !== undefined || (entry.outcome === "ok" && !!entry.message));
 }
 
-type StepOutcomeBubbleProps = { entry: CardOutcomeEntry; besideRemove: boolean; stepName: string; stepHelp?: string };
+type StepOutcomeBubbleProps = { entry: CardOutcomeEntry; besideRemove: boolean; onOpen(): void };
 
 /**
  * A note beside the card when the step didn't just work (failed, skipped,
  * retrying), or when it says what it chose ("Took path: Big raid"). It sits
- * to the right so it never covers the lines between steps. A click opens the details.
+ * to the right so it never covers the lines between steps. A click opens the step details window.
  */
-export function StepOutcomeBubble({ entry, besideRemove, stepName, stepHelp }: StepOutcomeBubbleProps) {
-  const [open, setOpen] = useState(false);
+export function StepOutcomeBubble({ entry, besideRemove, onOpen }: StepOutcomeBubbleProps) {
   if (!showsOutcomeBubble(entry)) return null;
   const tone = BUBBLE[entry.outcome];
   const message = entry.message ?? (entry.outcome === "failed" ? "This step didn't work." : null);
 
   return (
-    <>
-      <button
+    <button
         type="button"
         // nodrag/nopan: a click here opens the details instead of moving the canvas.
         className={cn(
@@ -61,7 +67,7 @@ export function StepOutcomeBubble({ entry, besideRemove, stepName, stepHelp }: S
         )}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen(true);
+          onOpen();
         }}
       >
         {tone && (
@@ -74,8 +80,6 @@ export function StepOutcomeBubble({ entry, besideRemove, stepName, stepHelp }: S
         <p className="mt-1 text-[11px] underline opacity-70" data-record="true">
           More info
         </p>
-      </button>
-      <OutcomeDetails entry={entry} stepName={stepName} stepHelp={stepHelp} open={open} onOpenChange={setOpen} />
-    </>
+    </button>
   );
 }

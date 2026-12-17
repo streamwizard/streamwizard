@@ -47,6 +47,12 @@ type WorkflowBuilderState = {
   insertAt(at: InsertPoint, type: string): void;
   remove(id: string): void;
   setConfig(id: string, config: Record<string, unknown>): void;
+  /** The step whose details window is open, or null. */
+  detailsFor: string | null;
+  openDetails(id: string | null): void;
+  /** Goes up on every run message, so an open details window reloads its runs. */
+  runTick: number;
+  bumpRunTick(): void;
   /** Names a step; empty clears the name. */
   rename(id: string, label: string): void;
   undo(): void;
@@ -78,12 +84,16 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     selectedId: null,
     picker: null,
     showHistory: false,
+    detailsFor: null,
+    runTick: 0,
     dragging: null,
     dropAt: null,
     past: [],
     load: (name, definition) =>
-      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, past: [] }),
+      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, detailsFor: null, past: [] }),
     setName: (name) => apply(get().definition, { name }),
+    openDetails: (detailsFor) => set({ detailsFor }),
+    bumpRunTick: () => set((s) => ({ runTick: s.runTick + 1 })),
     select: (selectedId) => set({ selectedId }),
     openPicker: (picker) => set(picker ? { picker, selectedId: null, showHistory: false } : { picker }),
     setShowHistory: (showHistory) => set(showHistory ? { showHistory, selectedId: null } : { showHistory }),

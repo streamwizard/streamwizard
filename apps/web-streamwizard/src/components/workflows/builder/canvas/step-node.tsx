@@ -28,6 +28,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === data.nodeId));
   const selected = useWorkflowBuilderStore((s) => s.selectedId === data.nodeId);
   const select = useWorkflowBuilderStore((s) => s.select);
+  const openDetails = useWorkflowBuilderStore((s) => s.openDetails);
   const { issuesByNode, missingScopeNodes, outcomes } = useBuilderStatus();
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const labels = useMemo(() => new Map(listVariables(definition).map((v) => [v.path, v.label])), [definition]);
@@ -86,8 +87,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
         <StepOutcomeBubble
           entry={outcome}
           besideRemove={selected && !isTrigger}
-          stepName={node.label ?? step?.label ?? "This step"}
-          stepHelp={step?.help}
+          onOpen={() => openDetails(node.id)}
         />
       )}
       {selected && !isTrigger && (

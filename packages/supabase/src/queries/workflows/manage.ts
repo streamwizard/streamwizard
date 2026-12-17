@@ -116,3 +116,41 @@ export async function getRunForReplay(client: DBClient, userId: string, runId: s
   if (error) throw new Error(`Couldn't load workflow run: ${error.message}`);
   return data ? { workflowId: data.workflow_id, event: data.trigger_event } : null;
 }
+
+/** One run as one step saw it: the trigger's runs carry their event, a step's runs its log rows. */
+export type StepRunRow = {
+  id: string;
+  is_test: boolean;
+  status: string;
+  started_at: string;
+  trigger_event?: unknown;
+  workflow_run_steps?: { seq: number; outcome: string; message: string | null; detail: unknown; at: string }[];
+};
+
+/**
+ * The newest runs of a workflow that reached one step, for the step details
+ * window: the trigger's runs with their event (every run starts there), a
+ * step's runs with only its own log rows.
+ */
+export async function listStepRuns(
+  client: DBClient,
+  userId: string,
+  workflowId: string,
+  step: { nodeId: string; isTrigger: boolean },
+  limit = 20,
+): Promise<StepRunRow[]> {
+  const base = client.from("workflow_runs");
+  const query = step.isTrigger
+    ? base.select("id, is_test, status, started_at, trigger_event")
+    : base
+        .select("id, is_test, status, started_at, workflow_run_steps!inner(seq, outcome, message, detail, at)")
+        .eq("workflow_run_steps.node_id", step.nodeId)
+        .order("seq", { referencedTable: "workflow_run_steps", ascending: true });
+  const { data, error } = await query
+    .eq("workflow_id", workflowId)
+    .eq("user_id", userId)
+    .order("started_at", { ascending: false })
+    .limit(Math.min(Math.max(limit, 1), 50));
+  if (error) throw new Error(`Couldn't load this step's runs: ${error.message}`);
+  return data as StepRunRow[];
+}

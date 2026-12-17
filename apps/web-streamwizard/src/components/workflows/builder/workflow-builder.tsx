@@ -19,6 +19,7 @@ import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-ban
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { coalesce } from "@/lib/workflows/coalesce";
 import { applyRunMessage } from "@/lib/workflows/try-it-outcomes";
+import { StepDetailsDialog } from "./step-details/step-details-dialog";
 import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
@@ -101,6 +102,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     useCallback(
       (message: WorkflowRunMessage) => {
         refreshHistory.call();
+        useWorkflowBuilderStore.getState().bumpRunTick();
         // The cards and the failure toast are for the streamer's own Try it.
         if (!message.test) return;
         const isWait = (nodeId: string) =>
@@ -246,6 +248,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
             )}
           </div>
         </div>
+        <StepDetailsDialog workflowId={workflowId} />
         <TryItConfirm
           actions={confirming?.actions ?? null}
           onCancel={() => setConfirming(null)}

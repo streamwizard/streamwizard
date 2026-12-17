@@ -56,7 +56,7 @@ function harness(
   } = {},
 ) {
   const notified: string[] = [];
-  const logs: { seq: number; nodeId: string; outcome: string; message: string | null }[] = [];
+  const logs: { seq: number; nodeId: string; outcome: string; message: string | null; detail?: unknown }[] = [];
   const finished: { status: string; error: string | null }[] = [];
   const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
   const handler: BoundHandler = { type: "test.act", run: opts.result ?? (async () => ({ ok: true, outputs: { id: "x" } })) };
@@ -68,7 +68,7 @@ function harness(
     handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,
     logStep: async (line) => {
-      logs.push({ seq: line.seq, nodeId: line.nodeId, outcome: line.outcome, message: line.message });
+      logs.push({ seq: line.seq, nodeId: line.nodeId, outcome: line.outcome, message: line.message, ...(line.detail ? { detail: line.detail } : {}) });
     },
     finishRun: async (_id, status, error) => {
       finished.push({ status, error });
@@ -157,7 +157,8 @@ describe("executor", () => {
   test("an action logs, passes its outputs on and queues the next step", async () => {
     const h = harness();
     await h.executor.run(job("act", 2), false);
-    expect(h.logs).toEqual([{ seq: 2, nodeId: "act", outcome: "ok", message: "Do nothing" }]);
+    // The log row keeps what it returned, for the step details window.
+    expect(h.logs).toEqual([{ seq: 2, nodeId: "act", outcome: "ok", message: "Do nothing", detail: { outputs: { id: "x" } } }]);
     expect(h.queued[0]?.job).toMatchObject({ nodeId: "wait", seq: 3, outputs: { act: { id: "x" } } });
   });
 

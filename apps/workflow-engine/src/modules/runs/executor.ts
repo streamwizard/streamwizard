@@ -8,9 +8,10 @@ import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import { stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
-import type { BoundHandler, StepResult, StepServices } from "@/modules/steps/types";
+import type { BoundHandler, StepOutputValues, StepResult, StepServices } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
+import { type StepRunDetail, stepRunDetail } from "@repo/workflows/run-detail";
 
 /**
  * Runs one step of one run. Each step is its own queue job: the executor
@@ -33,6 +34,8 @@ type ExecutorDeps = {
     stepType: string;
     outcome: WorkflowStepOutcome;
     message: string | null;
+    /** The values it gave later steps and its explanation code (`@repo/workflows/run-detail`). */
+    detail: StepRunDetail | null;
   }): Promise<void>;
   finishRun(runId: string, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<void>;
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
@@ -96,8 +99,9 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "failed", "This run took more steps than your plan allows.");
     }
 
-    const log = async (outcome: WorkflowStepOutcome, message: string | null, note?: OutcomeNote) => {
-      await deps.logStep({ runId: job.runId, seq: job.seq, nodeId: node.id, stepType: node.type, outcome, message });
+    const log = async (outcome: WorkflowStepOutcome, message: string | null, note?: OutcomeNote, outputs?: StepOutputValues) => {
+      const detail = stepRunDetail(outputs, note);
+      await deps.logStep({ runId: job.runId, seq: job.seq, nodeId: node.id, stepType: node.type, outcome, message, detail });
       deps.notify(job.userId, {
         kind: "step",
         runId: job.runId,
@@ -192,7 +196,7 @@ export function createExecutor(deps: ExecutorDeps) {
       await log("skipped", result.skip, result.note);
       return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
     }
-    await log("ok", result.message ?? step.label);
+    await log("ok", result.message ?? step.label, undefined, result.outputs);
     const outputs = result.outputs ? { ...job.outputs, [node.id]: result.outputs } : job.outputs;
     return advance(job, nextNodeId(definition, node.id, "next"), outputs);
   }

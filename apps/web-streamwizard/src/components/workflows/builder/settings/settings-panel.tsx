@@ -4,7 +4,7 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import type { FieldDef, StepDef } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label } from "@repo/ui";
 import { STEP_LABEL_MAX } from "@repo/workflows/definition/schema";
-import { ArrowLeft, ChevronDown, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Info, Trash2 } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../../step-icon";
 import { useBuilderStatus } from "../builder-status";
@@ -34,6 +34,7 @@ export function SettingsPanel() {
   const select = useWorkflowBuilderStore((s) => s.select);
   const setConfig = useWorkflowBuilderStore((s) => s.setConfig);
   const rename = useWorkflowBuilderStore((s) => s.rename);
+  const openDetails = useWorkflowBuilderStore((s) => s.openDetails);
   const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
   const { issuesByNode } = useBuilderStatus();
 
@@ -85,6 +86,9 @@ export function SettingsPanel() {
             </p>
           )}
         </div>
+        <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => openDetails(node.id)}>
+          <Info className="h-4 w-4" /> Details
+        </Button>
       </div>
 
       <div className="flex-1 space-y-5 overflow-y-auto p-4">

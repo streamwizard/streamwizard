@@ -46,6 +46,14 @@
       "types": "./src/try-it.ts",
       "default": "./src/try-it.ts"
     },
+    "./lib/path": {
+      "types": "./src/lib/path.ts",
+      "default": "./src/lib/path.ts"
+    },
+    "./run-detail": {
+      "types": "./src/run-detail.ts",
+      "default": "./src/run-detail.ts"
+    },
     "./outcome-notes": {
       "types": "./src/outcome-notes.ts",
       "default": "./src/outcome-notes.ts"

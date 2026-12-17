@@ -9,7 +9,8 @@ import type { RunHistoryItem } from "@/lib/workflows/history";
 
 type RunHistoryProps = { runs: RunHistoryItem[]; retentionDays: number };
 
-const STATUS: Record<string, { label: string; className: string }> = {
+/** A run's status as a badge, shared with the step details window. */
+export const RUN_STATUS: Record<string, { label: string; className: string }> = {
   succeeded: { label: "Done", className: "bg-emerald-500/10 text-emerald-600" },
   failed: { label: "Failed", className: "bg-red-500/10 text-red-600" },
   skipped: { label: "Skipped", className: "bg-amber-500/10 text-amber-600" },
@@ -19,11 +20,11 @@ const STATUS: Record<string, { label: string; className: string }> = {
 
 const OUTCOME: Record<string, string> = { ok: "done", skipped: "skipped", failed: "failed", rescheduled: "waiting", waiting: "waiting" };
 
-const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+export const RUN_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function RunRow({ run }: { run: RunHistoryItem }) {
   const [pending, startTransition] = useTransition();
-  const status = STATUS[run.status] ?? { label: run.status, className: "bg-muted" };
+  const status = RUN_STATUS[run.status] ?? { label: run.status, className: "bg-muted" };
 
   function replay() {
     startTransition(async () => {
@@ -40,7 +41,7 @@ function RunRow({ run }: { run: RunHistoryItem }) {
           <ChevronRight className="h-4 w-4 shrink-0 transition-transform [[data-state=open]_&]:rotate-90" />
           <div className="min-w-0">
             <p className="truncate text-sm">{run.what}</p>
-            <p className="text-muted-foreground text-xs">{TIME.format(new Date(run.startedAt))}</p>
+            <p className="text-muted-foreground text-xs">{RUN_TIME.format(new Date(run.startedAt))}</p>
           </div>
         </CollapsibleTrigger>
         {run.isTest && <Badge variant="outline">Test</Badge>}

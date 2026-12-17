@@ -1,0 +1,156 @@
+"use client";
+
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ScrollArea, Spinner } from "@repo/ui";
+import { getStep } from "@repo/workflows/catalog/registry";
+import { usesOfStep } from "@repo/workflows/definition/usage";
+import { listVariables } from "@repo/workflows/definition/variables";
+import { ArrowRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getStepRuns } from "@/actions/workflows/step-runs";
+import type { StepRunEntry } from "@/lib/workflows/step-runs";
+import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { StepIcon } from "../../step-icon";
+import { StepRunsList } from "./step-runs-list";
+
+const TYPE_WORDS = { string: "text", number: "number", boolean: "yes or no" } as const;
+
+/** Waits this long after a run message before reloading, so a burst of steps is one fetch. */
+const RELOAD_DELAY_MS = 600;
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase" data-record="true">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * One step, in full: the values it gives later steps, which steps use them,
+ * and every recent run (test and live) with what it did and gave that time.
+ * Reloads its runs while open as run messages arrive.
+ */
+export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
+  const nodeId = useWorkflowBuilderStore((s) => s.detailsFor);
+  const openDetails = useWorkflowBuilderStore((s) => s.openDetails);
+  const select = useWorkflowBuilderStore((s) => s.select);
+  const definition = useWorkflowBuilderStore((s) => s.definition);
+  const runTick = useWorkflowBuilderStore((s) => s.runTick);
+  const [runs, setRuns] = useState<StepRunEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const loadedFor = useRef<string | null>(null);
+
+  const node = definition.nodes.find((n) => n.id === nodeId);
+  const step = node ? getStep(node.type) : undefined;
+  const gives = useMemo(() => listVariables(definition).filter((v) => v.nodeId === nodeId && !v.hidden), [definition, nodeId]);
+  const usedBy = useMemo(() => (nodeId ? usesOfStep(definition, nodeId) : []), [definition, nodeId]);
+
+  useEffect(() => {
+    if (!nodeId) {
+      loadedFor.current = null;
+      setRuns(null);
+      setError(null);
+      return;
+    }
+    let live = true;
+    // The first load is at once; reloads after a run message wait for the burst to settle.
+    const delay = loadedFor.current === nodeId ? RELOAD_DELAY_MS : 0;
+    loadedFor.current = nodeId;
+    const timer = setTimeout(
+      async () => {
+        const result = await getStepRuns(workflowId, nodeId);
+        if (!live) return;
+        setRuns(result.runs);
+        setError(result.error);
+      },
+      delay,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // runTick is only a reason to reload.
+  }, [workflowId, nodeId, runTick]);
+
+  const name = node?.label ?? step?.label ?? "This step";
+
+  return (
+    <Dialog open={nodeId !== null && node !== undefined} onOpenChange={(open) => !open && openDetails(null)}>
+      <DialogContent className="flex max-h-[85vh] max-w-xl flex-col gap-4">
+        <DialogHeader className="flex-row items-center gap-3 space-y-0">
+          <div className="bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+            <StepIcon name={step?.icon ?? ""} className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <DialogTitle className="truncate">{name}</DialogTitle>
+            <DialogDescription data-record="true">{step?.label ?? "Step details"}</DialogDescription>
+          </div>
+        </DialogHeader>
+
+        <ScrollArea className="min-h-0 flex-1 pr-3">
+          <div className="space-y-5">
+            <Section title="Gives to other steps">
+              {gives.length === 0 ? (
+                <p className="text-muted-foreground text-sm" data-record="true">
+                  This step doesn't give values to other steps.
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-1.5">
+                  {gives.map((v) => (
+                    <li key={v.path} className="bg-muted rounded-md px-2 py-1 text-xs" data-record="true">
+                      {v.label} <span className="text-muted-foreground">· {TYPE_WORDS[v.type]}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+
+            <Section title="Used by">
+              {usedBy.length === 0 ? (
+                <p className="text-muted-foreground text-sm" data-record="true">
+                  {gives.length === 0 ? "Nothing to use." : "No step uses these values yet. Type @ in a later step to add one."}
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {usedBy.map((use) => (
+                    <li key={`${use.nodeId}:${use.setting}:${use.path}`}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-auto w-full justify-start gap-2 px-2 py-1.5 text-left text-sm font-normal"
+                        onClick={() => {
+                          openDetails(null);
+                          select(use.nodeId);
+                        }}
+                      >
+                        <span className="font-medium">{use.stepName}</span>
+                        <ArrowRight className="text-muted-foreground h-3 w-3 shrink-0" />
+                        <span className="text-muted-foreground truncate">
+                          {use.setting} uses {use.valueLabel}
+                        </span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+
+            <Section title="Runs">
+              {error ? (
+                <p className="text-sm text-red-600">{error}</p>
+              ) : runs === null ? (
+                <Spinner className="h-4 w-4" />
+              ) : (
+                <StepRunsList runs={runs} />
+              )}
+            </Section>
+          </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}
