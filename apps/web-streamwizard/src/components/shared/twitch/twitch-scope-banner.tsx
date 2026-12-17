@@ -36,6 +36,18 @@ export const TWITCH_SCOPE_COPY: Record<TwitchScopeFeature, { title: string; body
     title: "Raids need one more Twitch permission",
     body: "A workflow can only start or cancel a raid from your channel with your say-so. StreamWizard only raids who your workflows say.",
   },
+  workflow_chat_settings: {
+    title: "Chat modes need one more Twitch permission",
+    body: "A workflow can only change your chat modes (slow, followers-only, subs-only, emote-only) or shield mode with your say-so. StreamWizard only changes what your workflows say.",
+  },
+  workflow_chat_cleanup: {
+    title: "Deleting and warning need one more Twitch permission",
+    body: "A workflow can only delete a chat message or warn a chatter with your say-so. StreamWizard only does it when your workflows say.",
+  },
+  workflow_vips: {
+    title: "VIPs need one more Twitch permission",
+    body: "A workflow can only add or remove a VIP with your say-so. StreamWizard only changes the VIPs your workflows say.",
+  },
   workflow_timeouts: {
     title: "Timeouts need one more Twitch permission",
     body: "A workflow can only time out a viewer with your say-so. Twitch's screen calls this managing bans; StreamWizard only times out who your workflows say, for as long as they say.",

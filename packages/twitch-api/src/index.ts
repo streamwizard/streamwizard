@@ -8,7 +8,7 @@ export type { CreatorGoal, CreatorGoalType } from "./goals";
 export type { AdSchedule } from "./ads";
 export type { HelixPoll, HelixPollChoice, HelixPollStatus } from "./polls";
 export type { HelixPrediction, HelixPredictionOutcome, HelixPredictionStatus } from "./predictions";
-export type { HelixBan } from "./moderation";
+export type { ChatSettingsUpdate, HelixBan } from "./moderation";
 export type {
   Conduit,
   ConduitShard,

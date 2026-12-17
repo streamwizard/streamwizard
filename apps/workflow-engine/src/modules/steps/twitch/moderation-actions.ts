@@ -1,0 +1,92 @@
+import { twitchChatMode, twitchDeleteMessage, twitchShieldMode, twitchVip, twitchWarn } from "@repo/workflows/catalog/twitch-moderation";
+import type { ChatSettingsUpdate } from "@repo/twitch-api";
+import { defineHandler } from "../types";
+import { helixStatus, twitchFailure } from "./errors";
+import { stepText } from "./text";
+
+/** The chat settings one mode change sends. */
+export function chatModeSettings(config: { mode: string; state: "on" | "off"; slowSeconds: number; followMinutes: number }): ChatSettingsUpdate {
+  const on = config.state === "on";
+  switch (config.mode) {
+    case "slow":
+      return { slow_mode: on, ...(on ? { slow_mode_wait_time: config.slowSeconds } : {}) };
+    case "followers":
+      return { follower_mode: on, ...(on ? { follower_mode_duration: config.followMinutes } : {}) };
+    case "subscribers":
+      return { subscriber_mode: on };
+    case "emotes":
+      return { emote_mode: on };
+    default:
+      return { unique_chat_mode: on };
+  }
+}
+
+/** A Twitch user id from a person field, or null. */
+function personId(template: string, scope: Parameters<typeof stepText>[1]): string | null {
+  const id = stepText(template, scope, false, 50);
+  return /^\d{1,20}$/.test(id) ? id : null;
+}
+
+export const chatModeHandler = defineHandler(twitchChatMode, async ({ config, ctx, services }) => {
+  try {
+    await services.twitch(ctx.broadcasterId).moderation.updateChatSettings(chatModeSettings(config));
+  } catch (error) {
+    return twitchFailure(error, "Chat mode change");
+  }
+  return { ok: true, message: "Changed the chat mode" };
+});
+
+export const shieldModeHandler = defineHandler(twitchShieldMode, async ({ config, ctx, services }) => {
+  try {
+    await services.twitch(ctx.broadcasterId).moderation.setShieldMode(config.state === "on");
+  } catch (error) {
+    return twitchFailure(error, "Shield mode");
+  }
+  return { ok: true, message: `Shield mode ${config.state}` };
+});
+
+export const deleteMessageHandler = defineHandler(twitchDeleteMessage, async ({ scope, ctx, services }) => {
+  const event = scope.event as { messageId?: unknown; user?: { id?: unknown } } | null;
+  const messageId = typeof event?.messageId === "string" ? event.messageId : "";
+  if (!messageId) return { skip: "There was no chat message to delete: this only works with a chat trigger." };
+  if (event?.user?.id === ctx.broadcasterId) return { skip: "Your own messages aren't deleted." };
+  try {
+    await services.twitch(ctx.broadcasterId).moderation.deleteChatMessage(messageId);
+  } catch (error) {
+    // 400: a mod's message, or one too old to delete. 404: already gone.
+    const status = helixStatus(error);
+    if (status === 400 || status === 404) return { skip: "Twitch couldn't delete that message (a mod's, too old or already gone)." };
+    return twitchFailure(error, "Message delete");
+  }
+  return { ok: true, message: "Deleted the chat message" };
+});
+
+export const warnHandler = defineHandler(twitchWarn, async ({ config, scope, ctx, services }) => {
+  const userId = personId(config.userId, scope);
+  if (!userId) return { skip: "There was nobody to warn." };
+  if (userId === ctx.broadcasterId) return { skip: "You can't warn yourself." };
+  const reason = stepText(config.reason, scope, false, 500);
+  try {
+    await services.twitch(ctx.broadcasterId).moderation.warnUser({ userId, reason: reason || "Please follow the chat rules." });
+  } catch (error) {
+    return twitchFailure(error, "Warning");
+  }
+  return { ok: true, message: "Warned them" };
+});
+
+export const vipHandler = defineHandler(twitchVip, async ({ config, scope, ctx, services }) => {
+  const userId = personId(config.userId, scope);
+  if (!userId) return { skip: "There was nobody to change." };
+  if (userId === ctx.broadcasterId) return { skip: "You're the broadcaster, not a VIP." };
+  const add = config.state === "add";
+  try {
+    await services.twitch(ctx.broadcasterId).moderation.setVip(userId, add);
+  } catch (error) {
+    const status = helixStatus(error);
+    // 422: already a VIP (add) or not one (remove). 409: the channel has no VIP spots left.
+    if (status === 422) return { skip: add ? "They're already a VIP." : "They weren't a VIP." };
+    if (status === 409) return { skip: "Your channel has no VIP spots left." };
+    return twitchFailure(error, "VIP change");
+  }
+  return { ok: true, message: add ? "Made them a VIP" : "Took VIP away" };
+});

@@ -79,6 +79,12 @@ export const TWITCH_SCOPE_SETS = {
   workflow_timeouts: ["moderator:manage:banned_users"],
   // Start Raid and Cancel Raid.
   workflow_raids: ["channel:manage:raids"],
+  // Chat modes (slow, followers, subs, emotes, unique) and shield mode.
+  workflow_chat_settings: ["moderator:manage:chat_settings", "moderator:manage:shield_mode"],
+  // Delete a chat message, warn a chatter.
+  workflow_chat_cleanup: ["moderator:manage:chat_messages", "moderator:manage:warnings"],
+  // Add or remove a VIP.
+  workflow_vips: ["channel:manage:vips"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TwitchScopeFeature = Exclude<keyof typeof TWITCH_SCOPE_SETS, "base">;
@@ -100,6 +106,9 @@ export const TWITCH_SCOPE_FEATURE_PRODUCTS: Record<TwitchScopeFeature, string | 
   workflow_predictions: null,
   workflow_timeouts: null,
   workflow_raids: null,
+  workflow_chat_settings: null,
+  workflow_chat_cleanup: null,
+  workflow_vips: null,
 };
 
 export const TWITCH_SCOPE_FEATURES = Object.keys(TWITCH_SCOPE_FEATURE_PRODUCTS) as TwitchScopeFeature[];

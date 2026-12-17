@@ -1,0 +1,124 @@
+import { z } from "zod";
+import { defineAction, type StepDef } from "./types";
+
+/**
+ * Chat moderation steps. Each its own Helix endpoint, each behind an
+ * on-demand scope set (workflow_chat_settings, workflow_chat_cleanup,
+ * workflow_vips) asked for only when a workflow uses it.
+ */
+
+export const CHAT_MODES = [
+  { value: "slow", label: "Slow mode" },
+  { value: "followers", label: "Followers-only" },
+  { value: "subscribers", label: "Subscribers-only" },
+  { value: "emotes", label: "Emote-only" },
+  { value: "unique", label: "Unique messages only" },
+] as const;
+type ChatMode = (typeof CHAT_MODES)[number]["value"];
+
+const ON_OFF = [
+  { value: "on", label: "Turn on" },
+  { value: "off", label: "Turn off" },
+] as const;
+
+export const twitchChatMode = defineAction({
+  type: "twitch.chat_mode",
+  kind: "action",
+  provider: "twitch",
+  label: "Change a chat mode",
+  icon: "message-square-lock",
+  help: "Turn slow mode, followers-only, subs-only, emote-only or unique messages on or off.",
+  config: z.object({
+    mode: z.enum(CHAT_MODES.map((m) => m.value) as [ChatMode, ...ChatMode[]]),
+    state: z.enum(["on", "off"]).default("on"),
+    /** Slow mode: seconds between messages, 3 to 120. */
+    slowSeconds: z.number().int().min(3).max(120).default(30),
+    /** Followers-only: minutes someone must have followed, 0 to 3 months. */
+    followMinutes: z.number().int().min(0).max(129_600).default(0),
+  }),
+  fields: [
+    { key: "mode", label: "Mode", input: "select", options: CHAT_MODES },
+    { key: "state", label: "On or off", input: "select", options: ON_OFF },
+    { key: "slowSeconds", label: "Slow mode: seconds between messages", input: "number", advanced: true },
+    { key: "followMinutes", label: "Followers-only: followed for at least (minutes)", input: "number", advanced: true },
+  ],
+  initialConfig: { mode: "slow", state: "on" },
+  requires: { scopes: ["moderator:manage:chat_settings"] },
+  summary: (c) => `${CHAT_MODES.find((m) => m.value === c.mode)?.label ?? "Chat mode"} ${c.state}`,
+});
+
+export const twitchShieldMode = defineAction({
+  type: "twitch.shield_mode",
+  kind: "action",
+  provider: "twitch",
+  label: "Shield mode",
+  icon: "shield",
+  help: "Turn Twitch's shield mode on or off, with the settings you picked for it on Twitch.",
+  config: z.object({ state: z.enum(["on", "off"]).default("on") }),
+  fields: [{ key: "state", label: "On or off", input: "select", options: ON_OFF }],
+  initialConfig: { state: "on" },
+  requires: { scopes: ["moderator:manage:shield_mode"] },
+  summary: (c) => `Shield mode ${c.state}`,
+});
+
+export const twitchDeleteMessage = defineAction({
+  type: "twitch.delete_message",
+  kind: "action",
+  provider: "twitch",
+  label: "Delete the chat message",
+  icon: "message-square-x",
+  help: "Delete the chat message that started this workflow. Only works with a chat trigger, and never on your own or a mod's message.",
+  config: z.object({}),
+  fields: [],
+  requires: { scopes: ["moderator:manage:chat_messages"] },
+  summary: () => "Delete the chat message",
+});
+
+export const twitchWarn = defineAction({
+  type: "twitch.warn",
+  kind: "action",
+  provider: "twitch",
+  label: "Warn a chatter",
+  icon: "triangle-alert",
+  help: "Send someone Twitch's warning. They must accept it before they can chat again.",
+  config: z.object({
+    userId: z.string().trim().min(1).max(200),
+    reason: z.string().trim().min(1).max(500),
+  }),
+  fields: [
+    { key: "userId", label: "Who", input: "user" },
+    { key: "reason", label: "Reason", input: "template", help: "They see this." },
+  ],
+  requires: { scopes: ["moderator:manage:warnings"] },
+  summary: (c) => `Warn: ${c.reason}`,
+});
+
+export const twitchVip = defineAction({
+  type: "twitch.vip",
+  kind: "action",
+  provider: "twitch",
+  label: "Add or remove a VIP",
+  icon: "gem",
+  help: "Make someone a VIP, or take it away. Twitch limits how many VIPs a channel has.",
+  config: z.object({
+    userId: z.string().trim().min(1).max(200),
+    state: z.enum(["add", "remove"]).default("add"),
+  }),
+  fields: [
+    { key: "userId", label: "Who", input: "user" },
+    {
+      key: "state",
+      label: "Add or remove",
+      input: "select",
+      options: [
+        { value: "add", label: "Make them a VIP" },
+        { value: "remove", label: "Take VIP away" },
+      ],
+    },
+  ],
+  initialConfig: { state: "add" },
+  requires: { scopes: ["channel:manage:vips"] },
+  summary: (c) => (c.state === "add" ? "Make them a VIP" : "Take VIP away"),
+});
+
+export const TWITCH_MODERATION_STEPS: readonly StepDef[] = [twitchChatMode, twitchShieldMode, twitchDeleteMessage, twitchWarn, twitchVip];
