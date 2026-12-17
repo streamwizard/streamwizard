@@ -26,6 +26,8 @@ type Opts = {
   cooldownOpen?: boolean;
   testOwner?: string;
   testChatConfig?: Json;
+  /** Set: the revision fails the engine's check with this problem. */
+  invalid?: string;
 };
 
 function harness(opts: Opts = {}) {
@@ -53,7 +55,7 @@ function harness(opts: Opts = {}) {
         : null,
     audienceLookups: () => ({ followedAt: async () => null, subTier: async () => null }),
     passCooldown: async () => opts.cooldownOpen ?? true,
-    definition: async () => raidFlow,
+    definition: async () => (opts.invalid ? { ok: false, problem: opts.invalid } : { ok: true, definition: raidFlow }),
     maxRunsPerMinute: async () => 30,
     allowRun: async () => opts.allow ?? true,
     startRun: async (run) => {
@@ -106,6 +108,13 @@ describe("intake", () => {
     expect((await deep.intake.handle(chatJob)).skipped).toEqual([{ workflowId: WF, reason: "chain_too_deep" }]);
     expect(deep.runs[0]?.finished).toEqual({ status: "skipped", error: "Skipped: this looked like a loop between chat bots." });
     expect(deep.queued).toEqual([]);
+  });
+
+  test("a revision the engine's check refuses never runs; the history says why", async () => {
+    const h = harness({ invalid: "This workflow needs fixing before it can run." });
+    expect((await h.intake.handle(raidJob)).skipped).toEqual([{ workflowId: WF, reason: "definition_invalid" }]);
+    expect(h.runs[0]?.finished).toEqual({ status: "failed", error: "This workflow needs fixing before it can run." });
+    expect(h.queued).toEqual([]);
   });
 
   test("who can use this and cooldowns drop the run without a history line", async () => {

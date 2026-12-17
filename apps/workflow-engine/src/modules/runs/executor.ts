@@ -3,7 +3,7 @@ import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
 import { findNode, nextNodeId } from "@repo/workflows/definition/graph";
-import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import type { CheckedDefinition } from "@/modules/definitions/checked";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import { stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
@@ -23,7 +23,8 @@ import { type StepRunDetail, stepRunDetail } from "@repo/workflows/run-detail";
 
 type ExecutorDeps = {
   workflow(workflowId: string): Promise<WorkflowRunInfo | null>;
-  definition(workflowId: string, version: number): Promise<WorkflowDefinition | null>;
+  /** The revision, validated against the owner's plan (definitions/checked), or null when it's gone. */
+  definition(workflowId: string, version: number, userId: string): Promise<CheckedDefinition | null>;
   handler(type: string): BoundHandler | undefined;
   /** The owner's plan step cap, also the cap on steps one run may take. */
   maxSteps(userId: string): Promise<number>;
@@ -90,7 +91,9 @@ export function createExecutor(deps: ExecutorDeps) {
     if (!workflow) return finish(job, "cancelled", "This workflow was deleted.");
     if (!workflow.enabled && !job.test) return finish(job, "cancelled", "This workflow was switched off.");
 
-    const definition = await deps.definition(job.workflowId, job.version);
+    const checked = await deps.definition(job.workflowId, job.version, job.userId);
+    if (checked && !checked.ok) return finish(job, "failed", checked.problem);
+    const definition = checked?.definition;
     const node = definition ? findNode(definition, job.nodeId) : undefined;
     const step = node ? getStep(node.type) : undefined;
     if (!definition || !node || !step) return finish(job, "failed", "This workflow changed while it was running.");

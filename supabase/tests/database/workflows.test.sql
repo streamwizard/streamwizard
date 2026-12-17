@@ -1,11 +1,11 @@
--- Workflows (20261217120000): owners edit their own workflows and read their
+-- Workflows (20261217120000, 20261217190000): owners edit their own workflows and read their
 -- own run history; only the engine (service role) writes runs, steps and
 -- waits; admins read for support; revisions are immutable; limits come from
 -- the plan; retention follows each owner's plan.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(44);
+SELECT plan(46);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('51700000-0000-4000-8000-0000000000a1', 'wf-a@test.local', '{"provider":"email"}', '{}'),
@@ -171,6 +171,14 @@ RESET ROLE;
 SELECT is_empty(
   $$SELECT 1 FROM public.workflow_run_steps WHERE run_id = '51700000-0000-4000-8000-00000000a0a1'$$,
   'a purged run takes its step log with it');
+
+-- The plan's workflow count is enforced by the database (20261217190000) ----------------------
+SELECT lives_ok(
+  $$INSERT INTO public.workflows (user_id, name) SELECT '51700000-0000-4000-8000-0000000000a1', 'Filler ' || n FROM generate_series(1, 4) n$$,
+  'a free user fills up to 5 workflows');
+SELECT throws_ok(
+  $$INSERT INTO public.workflows (user_id, name) VALUES ('51700000-0000-4000-8000-0000000000a1', 'One too many')$$,
+  '23514', 'workflow limit reached', 'a sixth workflow on the free plan is refused, however it is written');
 
 -- Deleting the account deletes everything ------------------------------------------------------
 DELETE FROM auth.users WHERE id = '51700000-0000-4000-8000-0000000000a1';

@@ -64,7 +64,7 @@ function harness(
   const def = { ...definition, nodes: definition.nodes.map((n) => (n.type === "test.act" ? { ...n, type: opts.actType ?? "flow.noop", config: opts.actType ? { userId: "1" } : {} } : n)) };
   const executor = createExecutor({
     workflow: async () => ({ id: IDS.workflow, user_id: IDS.user, enabled: opts.enabled ?? true, current_version: 1 }),
-    definition: async () => opts.definition ?? def,
+    definition: async () => ({ ok: true, definition: opts.definition ?? def }),
     handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,
     logStep: async (line) => {

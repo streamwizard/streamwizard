@@ -26,6 +26,7 @@ import { createRateLimits } from "@/modules/limits/rate";
 import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintenance/jobs";
 import { createExecutor } from "@/modules/runs/executor";
 import { createStepsWorker } from "@/modules/runs/worker";
+import { createCheckedDefinitions } from "@/modules/definitions/checked";
 import { getHandler } from "@/modules/steps/registry";
 import type { OverlayDelivery } from "@/modules/steps/types";
 
@@ -53,12 +54,17 @@ export function createApp() {
     await queues.steps.add("step", job, { jobId: opts.jobId, delay: opts.delayMs });
   };
 
+  const checkedDefinition = createCheckedDefinitions({
+    revision: (id, version) => cache.definition(id, version),
+    limits: (userId) => limits.forUser(userId),
+  });
+
   const intake = createIntake({
     isOwnMessage: (id) => rate.isOwnMessage(id),
     chainDepthFor: (broadcasterId, chatterId, depth) => rate.chainDepthFor(broadcasterId, chatterId, depth),
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
     testTrigger: (userId, workflowId) => getWorkflowTriggerForTest(supabase, userId, workflowId),
-    definition: (id, version) => cache.definition(id, version),
+    definition: checkedDefinition,
     audienceLookups: createAudienceLookups(twitch),
     passCooldown: (workflowId, chatterId, cooldown) => rate.passCooldown(workflowId, chatterId, cooldown),
     maxRunsPerMinute: async (userId) => (await limits.forUser(userId)).max_runs_per_minute,
@@ -82,7 +88,7 @@ export function createApp() {
 
   const executor = createExecutor({
     workflow: (id) => cache.workflow(id),
-    definition: (id, version) => cache.definition(id, version),
+    definition: checkedDefinition,
     handler: getHandler,
     maxSteps: async (userId) => (await limits.forUser(userId)).max_steps_per_workflow,
     logStep: (line) => logWorkflowRunStep(supabase, line),

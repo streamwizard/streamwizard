@@ -2,7 +2,7 @@ import { type AudienceLookups, checkAudience } from "@repo/workflows/audience/ch
 import type { Cooldown } from "@repo/workflows/audience/schema";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { nextNodeId } from "@repo/workflows/definition/graph";
-import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
@@ -24,7 +24,7 @@ type RunRow = {
   triggerEvent: Json;
   isTest: boolean;
   chainDepth: number;
-  finished?: { status: "skipped" | "succeeded"; error: string | null };
+  finished?: { status: "skipped" | "succeeded" | "failed"; error: string | null };
 };
 
 type IntakeDeps = {
@@ -34,7 +34,8 @@ type IntakeDeps = {
   triggers(userId: string, eventType: string): Promise<ActiveWorkflowTrigger[]>;
   /** One workflow's trigger for a test run, switched on or not. Null when it isn't this user's or has none. */
   testTrigger(userId: string, workflowId: string): Promise<ActiveWorkflowTrigger | null>;
-  definition(workflowId: string, version: number): Promise<WorkflowDefinition | null>;
+  /** The revision, validated against the owner's plan (definitions/checked), or null when it's gone. */
+  definition(workflowId: string, version: number, userId: string): Promise<CheckedDefinition | null>;
   audienceLookups(broadcasterId: string): AudienceLookups;
   passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown): Promise<boolean>;
   maxRunsPerMinute(userId: string): Promise<number>;
@@ -107,12 +108,9 @@ export function createIntake(deps: IntakeDeps) {
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "not_allowed" });
         continue;
       }
-      const definition = await deps.definition(trigger.workflow_id, trigger.version);
+      const checked = await deps.definition(trigger.workflow_id, trigger.version, job.userId);
+      const definition = checked?.ok ? checked.definition : null;
       const triggerNode = definition?.nodes.find((n) => getStep(n.type)?.kind === "trigger");
-      if (!definition || !triggerNode) {
-        result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_missing" });
-        continue;
-      }
       const run: RunRow = {
         id: deps.runId(trigger.workflow_id, eventId),
         workflowId: trigger.workflow_id,
@@ -122,6 +120,11 @@ export function createIntake(deps: IntakeDeps) {
         isTest: job.test,
         chainDepth: depth,
       };
+
+      if (!checked || (checked.ok && !triggerNode)) {
+        result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_missing" });
+        continue;
+      }
 
       if (depth > MAX_CHAIN_DEPTH) {
         await deps.startRun({ ...run, finished: { status: "skipped", error: LOOP_MESSAGE } });
@@ -137,6 +140,14 @@ export function createIntake(deps: IntakeDeps) {
         continue;
       }
 
+      // A revision the validator refuses never runs; the history says why. After the loop
+      // and rate checks, so a broken workflow on busy chat stays within the run limit.
+      if (!checked.ok || !definition || !triggerNode) {
+        const problem = checked.ok ? "This workflow has no trigger." : checked.problem;
+        await deps.startRun({ ...run, finished: { status: "failed", error: problem } });
+        result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_invalid" });
+        continue;
+      }
       const first = nextNodeId(definition, triggerNode.id, "next");
       const created = await deps.startRun(first === null ? { ...run, finished: { status: "succeeded", error: null } } : run);
       if (!created) {
