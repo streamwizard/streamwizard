@@ -49,6 +49,19 @@ describe("previewTryIt", () => {
   });
 });
 
+test("a poll shows its question untagged and its choices in a row", () => {
+  const def = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "twitch.poll", {
+    title: "Welcome {{ event.from.name }}?",
+    choices: ["Yes", "No"],
+    seconds: 60,
+  }).definition;
+  expect(previewTryIt(def, twitchRaid, raid)[0]?.details).toEqual([
+    { label: "Question", value: "Welcome StreamwizardBot?" },
+    { label: "Choices", value: "Yes, No" },
+    { label: "How long", value: "1 minute" },
+  ]);
+});
+
 describe("typed people", () => {
   test("a typed name of someone with a Twitch id is looked up; blank names and plain text are not", () => {
     expect(typedPeople(twitchRaid, { "from.name": " StreamwizardBot ", viewers: 3 })).toEqual([{ prefix: "from", name: "StreamwizardBot" }]);

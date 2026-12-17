@@ -7,7 +7,8 @@ import { defineAction, defineCondition, type StepDef } from "./types";
 /** Longest single wait. Delays live in Redis only, so they stay short in v1. */
 export const MAX_WAIT_SECONDS = 24 * 60 * 60;
 
-function formatSeconds(seconds: number): string {
+/** "90 seconds", "5 minutes", "1 hour": a time in the largest whole unit. */
+export function formatSeconds(seconds: number): string {
   if (seconds % 3600 === 0) return `${seconds / 3600} hour${seconds === 3600 ? "" : "s"}`;
   if (seconds % 60 === 0) return `${seconds / 60} minute${seconds === 60 ? "" : "s"}`;
   return `${seconds} second${seconds === 1 ? "" : "s"}`;

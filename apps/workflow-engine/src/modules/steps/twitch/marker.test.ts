@@ -1,28 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { TwitchApi } from "@repo/twitch-api";
-import { twitchRaid } from "@repo/workflows/catalog/twitch";
-import type { StepContext, StepServices } from "../types";
 import { markerHandler } from "./marker";
+import { ctx, httpError, scope, servicesWith } from "./test-kit";
 
-const ctx: StepContext = {
-  userId: "33333333-3333-4333-8333-333333333333",
-  broadcasterId: "12345",
-  runId: "11111111-1111-4111-8111-111111111111",
-  seq: 2,
-  idempotencyKey: "x",
-  test: false,
-  chainDepth: 0,
-};
-const scope = { event: twitchRaid.sample.data, steps: {} };
-
-function httpError(status: number): Error {
-  return Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status } });
-}
-
-function services(createMarker: () => Promise<unknown>): StepServices {
-  const twitch = { markers: { createMarker } } as unknown as TwitchApi;
-  return { twitch: () => twitch, rememberSentMessage: async () => {}, overlay: { isPlayer: async () => true, send: async () => "delivered" } };
-}
+const services = (createMarker: () => Promise<unknown>) => servicesWith({ markers: { createMarker } });
 
 describe("marker step", () => {
   test("offline (Helix 404) is a skip that says why, not a failure", async () => {

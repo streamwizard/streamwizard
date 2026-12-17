@@ -26,7 +26,8 @@ export type FieldInput =
   | "cooldown" // global and per-user cooldown seconds
   | "overlay_player" // picks a Workflow player overlay element (overlay_items.id)
   | "reward" // picks one of the channel's channel point rewards
-  | "paths"; // "Choose a path": named paths, each with a condition; checked like "condition"
+  | "paths" // "Choose a path": named paths, each with a condition; checked like "condition"
+  | "choices"; // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
 
 export type FieldDef = {
   key: string;
@@ -37,6 +38,8 @@ export type FieldDef = {
   /** Hidden behind "More options". */
   advanced?: boolean;
   options?: readonly { value: string; label: string }[];
+  /** Text the engine prefixes with "[test] " in a Try it run (chat it posts); the Try it preview shows the same. */
+  testTagged?: boolean;
   /** Lowest and highest value a number or duration field accepts. */
   min?: number;
   max?: number;

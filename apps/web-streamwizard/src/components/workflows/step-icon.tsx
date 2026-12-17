@@ -1,5 +1,7 @@
 import {
+  Ban,
   Bookmark,
+  ChartBar,
   CircleDashed,
   CircleStop,
   Clapperboard,
@@ -14,17 +16,21 @@ import {
   Megaphone,
   MessageCircle,
   MessageSquare,
+  Pencil,
   Sparkles,
   Split,
   Star,
   Swords,
   Timer,
+  Trophy,
   Workflow,
 } from "lucide-react";
 
 /** The lucide icon names the step catalog and templates use. Unknown names fall back to a generic icon. */
 const ICONS: Record<string, LucideIcon> = {
+  ban: Ban,
   bookmark: Bookmark,
+  "chart-bar": ChartBar,
   "circle-dashed": CircleDashed,
   "circle-stop": CircleStop,
   clapperboard: Clapperboard,
@@ -37,12 +43,14 @@ const ICONS: Record<string, LucideIcon> = {
   megaphone: Megaphone,
   "message-circle": MessageCircle,
   "message-square": MessageSquare,
+  pencil: Pencil,
   sparkles: Sparkles,
   split: Split,
   "git-branch": GitBranch,
   star: Star,
   swords: Swords,
   timer: Timer,
+  trophy: Trophy,
 };
 
 export function StepIcon({ name, className }: { name: string; className?: string }) {

@@ -15,13 +15,27 @@ function unitSeconds(unit: DurationUnit): number {
   return UNITS.find((u) => u.value === unit)?.seconds ?? 1;
 }
 
+/** The stops inside a field's range (a poll runs 15 sec to 30 min), so the slider never offers a time the step refuses. */
+export function stopsWithin(min: number, max: number): number[] {
+  const inside = SLIDER_STOPS.filter((s) => s >= min && s <= max);
+  return inside.length > 0 ? inside : [min];
+}
+
 /** The slider position closest to a number of seconds; past the last stop it sits at the end. */
-export function nearestStop(seconds: number): number {
+export function nearestStop(seconds: number, stops: readonly number[] = SLIDER_STOPS): number {
   let best = 0;
-  for (let i = 1; i < SLIDER_STOPS.length; i++) {
-    if (Math.abs(SLIDER_STOPS[i] - seconds) < Math.abs(SLIDER_STOPS[best] - seconds)) best = i;
+  for (let i = 1; i < stops.length; i++) {
+    if (Math.abs((stops[i] ?? 0) - seconds) < Math.abs((stops[best] ?? 0) - seconds)) best = i;
   }
   return best;
+}
+
+/** The labels under the slider: its two ends and the round times between them. */
+export function sliderTicks(stops: readonly number[]): number[] {
+  const first = stops[0] ?? 1;
+  const last = stops[stops.length - 1] ?? first;
+  const between = [60, 600, 3600].filter((s) => s > first * 2 && s < last / 2);
+  return [first, ...between, ...(last > first ? [last] : [])];
 }
 
 /** The largest unit that shows the time as a whole number: 120 is 2 min, 90 stays 90 sec. */

@@ -5,6 +5,10 @@ import { announcementHandler } from "./twitch/announcement";
 import { markerHandler } from "./twitch/marker";
 import { sendChatHandler } from "./twitch/send-chat";
 import { shoutoutHandler } from "./twitch/shoutout";
+import { channelInfoHandler } from "./twitch/channel-info";
+import { pollHandler } from "./twitch/poll";
+import { predictionHandler } from "./twitch/prediction";
+import { timeoutHandler } from "./twitch/timeout";
 import type { BoundHandler } from "./types";
 
 /**
@@ -18,6 +22,10 @@ const HANDLERS: readonly BoundHandler[] = [
   announcementHandler,
   shoutoutHandler,
   markerHandler,
+  pollHandler,
+  predictionHandler,
+  timeoutHandler,
+  channelInfoHandler,
   playClipHandler,
   showMessageHandler,
 ];

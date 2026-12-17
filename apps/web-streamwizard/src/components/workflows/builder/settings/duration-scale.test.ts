@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bestUnit, describeSeconds, inUnit, nearestStop, SLIDER_STOPS, toSeconds } from "./duration-scale";
+import { bestUnit, describeSeconds, inUnit, nearestStop, SLIDER_STOPS, sliderTicks, stopsWithin, toSeconds } from "./duration-scale";
 
 describe("duration scale", () => {
   test("snaps to the closest stop and pins past the end", () => {
@@ -33,5 +33,15 @@ describe("duration scale", () => {
     expect(describeSeconds(45)).toBe("45 sec");
     expect(describeSeconds(125)).toBe("2 min 5 sec");
     expect(describeSeconds(5400)).toBe("1 hr 30 min");
+  });
+});
+
+describe("slider range", () => {
+  test("a field's range keeps only the stops inside it, with its ends and round times as labels", () => {
+    const poll = stopsWithin(15, 1800);
+    expect(poll[0]).toBe(15);
+    expect(poll.at(-1)).toBe(1800);
+    expect(sliderTicks(poll)).toEqual([15, 60, 600, 1800]);
+    expect(sliderTicks(stopsWithin(1, 86_400))).toEqual([1, 60, 600, 3600]);
   });
 });

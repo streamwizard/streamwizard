@@ -1,3 +1,4 @@
+import { formatSeconds } from "./catalog/flow";
 import { getStep } from "./catalog/registry";
 import type { FieldDef, TriggerDef } from "./catalog/types";
 import { evaluateCondition, type Condition } from "./conditions/evaluate";
@@ -31,14 +32,14 @@ function personName(value: string, event: NeutralEvent): string {
   return typeof name === "string" && name ? name : "Someone from the event";
 }
 
-function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: NeutralEvent, chat: boolean): string | null {
+function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: NeutralEvent): string | null {
   if (raw === undefined || raw === null || raw === "") return null;
   switch (field.input) {
     case "template": {
       if (typeof raw !== "string") return null;
       try {
         const text = resolveTemplate(raw, scope);
-        return chat ? `${TEST_CHAT_TAG}${text}` : text;
+        return field.testTagged ? `${TEST_CHAT_TAG}${text}` : text;
       } catch (error) {
         if (error instanceof UnknownVariableError) return LATER;
         throw error;
@@ -52,9 +53,12 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
       return raw === true ? "Yes" : "No";
     case "overlay_player":
       return "Your Workflow player";
+    case "choices":
+      return Array.isArray(raw) ? raw.join(", ") : null;
+    case "duration_seconds":
+      return typeof raw === "number" ? formatSeconds(raw) : null;
     case "text":
     case "number":
-    case "duration_seconds":
       return String(raw);
     default:
       return null;
@@ -87,9 +91,8 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
       continue;
     }
     if (step.provider !== "flow") {
-      const chat = step.provider === "twitch";
       const details = step.fields.flatMap((field) => {
-        const value = fieldText(field, config[field.key], scope, event, chat);
+        const value = fieldText(field, config[field.key], scope, event);
         return value === null ? [] : [{ label: field.label, value }];
       });
       actions.push({ nodeId: node.id, step: node.label ?? step.label, details });

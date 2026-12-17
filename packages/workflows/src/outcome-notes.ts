@@ -14,6 +14,13 @@ export const OUTCOME_NOTES = {
       "Nothing else in the workflow is affected: the run carried on with the next step.",
     ],
   },
+  twitch_affiliate: {
+    title: "Polls and predictions need Affiliate or Partner",
+    body: [
+      "Twitch only lets Affiliate and Partner channels run polls and predictions, so it said no to this one.",
+      "Once your channel is an Affiliate, this step works without changing anything.",
+    ],
+  },
   reconnect_twitch: {
     title: "Twitch needs one more permission",
     body: [

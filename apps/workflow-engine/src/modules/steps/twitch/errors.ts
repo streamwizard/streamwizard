@@ -1,6 +1,11 @@
 import { describeError, isHttpClientError } from "@repo/sentry/safe-error";
 import { StepError, type StepResult } from "../types";
 
+/** The HTTP status of a Helix failure, or undefined for anything else (network, our own bug). */
+export function helixStatus(error: unknown): number | undefined {
+  return isHttpClientError(error) ? (error as { response?: { status?: number } }).response?.status : undefined;
+}
+
 /**
  * Turns a Helix failure into a step outcome. 429 (rate limit, shoutout
  * cooldown) waits for the reset Twitch names; 401/403 means the streamer must

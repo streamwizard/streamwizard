@@ -1,8 +1,8 @@
 "use client";
 
 import { Input, Slider, ToggleGroup, ToggleGroupItem } from "@repo/ui";
-import { useState } from "react";
-import { bestUnit, type DurationUnit, describeSeconds, inUnit, nearestStop, SLIDER_STOPS, toSeconds, UNITS } from "./duration-scale";
+import { useMemo, useState } from "react";
+import { bestUnit, type DurationUnit, describeSeconds, inUnit, nearestStop, sliderTicks, stopsWithin, toSeconds, UNITS } from "./duration-scale";
 
 type DurationFieldProps = {
   id: string;
@@ -12,14 +12,6 @@ type DurationFieldProps = {
   onChange(value: number | undefined): void;
 };
 
-const TICKS = [
-  { label: "1 sec", seconds: 1 },
-  { label: "1 min", seconds: 60 },
-  { label: "10 min", seconds: 600 },
-  { label: "1 hr", seconds: 3600 },
-] as const;
-const LAST_STOP = SLIDER_STOPS[SLIDER_STOPS.length - 1];
-
 /** A time in seconds: drag the slider for the usual times, or type any amount up to `max`. */
 export function DurationField({ id, value, min = 1, max, onChange }: DurationFieldProps) {
   const seconds = typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -27,9 +19,12 @@ export function DurationField({ id, value, min = 1, max, onChange }: DurationFie
   // What's in the box while typing, so "1." or an empty box isn't overwritten mid-edit.
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (seconds === undefined ? "" : String(inUnit(seconds, unit)));
+  const stops = useMemo(() => stopsWithin(min, max), [min, max]);
+  const ticks = useMemo(() => sliderTicks(stops), [stops]);
+  const lastStop = stops[stops.length - 1] ?? max;
 
   const setFromSlider = (index: number) => {
-    const next = SLIDER_STOPS[index];
+    const next = stops[index] ?? min;
     setDraft(null);
     setUnit(bestUnit(next));
     onChange(next);
@@ -77,23 +72,23 @@ export function DurationField({ id, value, min = 1, max, onChange }: DurationFie
       <div className="space-y-1.5">
         <Slider
           min={0}
-          max={SLIDER_STOPS.length - 1}
+          max={Math.max(stops.length - 1, 1)}
           step={1}
-          value={[nearestStop(seconds ?? min)]}
-          onValueChange={([index]) => setFromSlider(index)}
-          aria-label="Wait time"
+          value={[nearestStop(seconds ?? min, stops)]}
+          onValueChange={([index]) => setFromSlider(index ?? 0)}
+          aria-label="Time"
         />
         <div className="text-muted-foreground relative h-4 text-[11px]">
-          {TICKS.map((tick, i) => (
+          {ticks.map((tick, i) => (
             <span
-              key={tick.label}
+              key={tick}
               className="absolute whitespace-nowrap"
               style={{
-                left: `${(nearestStop(tick.seconds) / (SLIDER_STOPS.length - 1)) * 100}%`,
-                transform: i === 0 ? undefined : i === TICKS.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
+                left: `${(nearestStop(tick, stops) / Math.max(stops.length - 1, 1)) * 100}%`,
+                transform: i === 0 ? undefined : i === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
               }}
             >
-              {tick.label}
+              {describeSeconds(tick)}
             </span>
           ))}
         </div>
@@ -101,10 +96,10 @@ export function DurationField({ id, value, min = 1, max, onChange }: DurationFie
 
       <p className="text-muted-foreground text-xs">
         {seconds === undefined
-          ? `Pick a time, or type any time up to ${describeSeconds(max)}.`
-          : seconds > LAST_STOP
-            ? `Waits ${describeSeconds(seconds)}. Longer than the slider goes, that's fine up to ${describeSeconds(max)}.`
-            : `Waits ${describeSeconds(seconds)}.`}
+          ? `Pick a time, or type any time from ${describeSeconds(min)} to ${describeSeconds(max)}.`
+          : seconds > lastStop
+            ? `${describeSeconds(seconds)}. Longer than the slider goes, that's fine up to ${describeSeconds(max)}.`
+            : `${describeSeconds(seconds)}.`}
       </p>
     </div>
   );

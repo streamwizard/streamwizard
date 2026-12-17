@@ -9,6 +9,7 @@ import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
 import { AudienceField } from "./audience-field";
+import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
 import { DurationField } from "./duration-field";
@@ -110,6 +111,8 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
       return <Switch id={id} checked={value === true} onCheckedChange={onChange} />;
     case "select":
       return <OptionPicker id={id} value={asText(value)} options={field.options ?? []} onChange={onChange} />;
+    case "choices":
+      return <ChoicesField id={id} value={value} min={field.min ?? 2} max={field.max ?? 5} onChange={onChange} />;
     case "paths":
       return <PathsField id={id} value={value} onChange={onChange} />;
     case "condition":
