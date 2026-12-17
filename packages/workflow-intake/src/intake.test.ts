@@ -21,11 +21,11 @@ function harness(types: string[], userId: string | null = USER) {
     queue: async (job, jobId) => void queued.push({ job, jobId }),
   });
   const send = (subscriptionType: string, event: unknown = raid) =>
-    intake.handle({ subscriptionType, messageId: "m-1", timestamp: "2026-12-17T20:00:00Z", broadcasterId: "100", event });
-  return { send, queued };
+    intake.handleTwitch({ subscriptionType, messageId: "m-1", timestamp: "2026-12-17T20:00:00Z", broadcasterId: "100", event });
+  return { send, queued, intake };
 }
 
-describe("workflow intake (bot)", () => {
+describe("workflow intake", () => {
   test("queues an event a workflow listens to, with the dedupe job id", async () => {
     const h = harness(["stream.raid"]);
     expect(await h.send("channel.raid")).toBe(true);
@@ -40,5 +40,20 @@ describe("workflow intake (bot)", () => {
 
   test("a malformed payload throws instead of starting a run with half the data", async () => {
     await expect(harness(["stream.raid"]).send("channel.raid", { viewers: "lots" })).rejects.toThrow();
+  });
+
+  test("a neutral event from rest-api is queued for its channel's owner when a workflow listens", async () => {
+    const online = {
+      type: "stream.online" as const,
+      provider: "twitch" as const,
+      id: "online-s1",
+      broadcasterId: "100",
+      occurredAt: "2026-12-17T20:00:00Z",
+      data: { streamId: "s1", title: "Hi", category: "Just Chatting", startedAt: "2026-12-17T20:00:00Z" },
+    };
+    const listening = harness(["stream.online"]);
+    expect(await listening.intake.submit(online)).toBe(true);
+    expect(listening.queued[0]?.job).toMatchObject({ userId: USER, event: { type: "stream.online" } });
+    expect(await harness(["stream.raid"]).intake.submit(online)).toBe(false);
   });
 });

@@ -13,6 +13,7 @@ import { postGoLive } from "@/modules/discord-live/posts";
 import { grantLiveRole } from "@/modules/discord-live/role";
 import { resolveLiveTarget } from "@/modules/discord-live/target";
 import { wentOfflineSince } from "@/modules/streams/offline-marker";
+import { streamWentLive } from "@/modules/workflows/intake";
 
 /**
  * Waits between Helix lookups. EventSub can fire before /streams lists the
@@ -115,6 +116,9 @@ export const handleStreamOnline = async (
 
   // Start polling viewer counts for this stream
   viewerCountPoller.startPolling(stream.user_id, stream.id, videoId);
+
+  // The streamer's "I go live" workflows. Never throws, nothing waits on it.
+  void streamWentLive(stream);
 
   // Go-live post and live role in the StreamWizard Discord. One lookup of the
   // guild settings and the linked account feeds both. None of it throws and

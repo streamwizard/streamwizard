@@ -14,6 +14,7 @@ import { findVideoIdForStream } from "@/modules/streams/stream-video";
 import { markStreamOffline } from "@/modules/streams/offline-marker";
 import { endGoLive } from "@/modules/discord-live/posts";
 import { revokeLiveRole } from "@/modules/discord-live/role";
+import { streamWentOffline } from "@/modules/workflows/intake";
 
 export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: TwitchApi) => {
   // First, so a stream.online still waiting on Helix sees it and backs off.
@@ -30,6 +31,8 @@ export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: 
   // waits on them.
   void endGoLive(event.broadcaster_user_id);
   void revokeLiveRole(event.broadcaster_user_id);
+  // The streamer's "I go offline" workflows. Never throws, nothing waits on it.
+  void streamWentOffline(event.broadcaster_user_id, streamId);
 
   // Log the offline event while broadcaster_live_status still says live: the
   // logger stamps the row with the live stream_id and offset, and refuses

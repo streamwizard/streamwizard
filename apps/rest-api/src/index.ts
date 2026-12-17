@@ -15,6 +15,7 @@ import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
+import { workflowIntake } from "@/modules/workflows/intake";
 
 initMetrics(BUCKETS.restApi);
 
@@ -38,6 +39,7 @@ const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
   await socialStatsSync?.stop();
+  await workflowIntake?.close();
   await flushTracking();
   await flushSentry();
   process.exit(0);

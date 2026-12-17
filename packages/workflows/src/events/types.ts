@@ -109,6 +109,19 @@ export const ChatMessageEventSchema = envelope(
   }),
 );
 
+export const StreamOnlineEventSchema = envelope(
+  "stream.online",
+  z.object({
+    /** Twitch's own id for this stream. */
+    streamId: z.string(),
+    title: z.string(),
+    category: z.string(),
+    startedAt: z.string(),
+  }),
+);
+
+export const StreamOfflineEventSchema = envelope("stream.offline", z.object({}));
+
 /** A chat message's "!command" (first word, when it starts with "!") and the text after it. */
 export function splitChatCommand(text: string): { command: string; args: string } {
   const trimmed = text.trim();
@@ -124,6 +137,8 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   CheerEventSchema,
   RedemptionEventSchema,
   ChatMessageEventSchema,
+  StreamOnlineEventSchema,
+  StreamOfflineEventSchema,
 ]);
 
 export type NeutralEvent = z.infer<typeof NeutralEventSchema>;

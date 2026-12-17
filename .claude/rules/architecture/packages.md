@@ -38,6 +38,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/posthog`, `@repo/metrics` | Product analytics; metrics. |
 | `@repo/logger` | Stream-event logger only (`streamEventsLogger`), not a general logger. |
 | `@repo/service-token`, `@repo/node-token` | Per-service Ed25519 tokens and `Authorization: Bearer` parsing (`/bearer`); OBS/ingest node tokens. |
+| `@repo/workflow-intake` | Handing events to the workflow engine's `workflow-events` queue (the bot's EventSub notifications, rest-api's stream online/offline). |
 | `@repo/ttl-cache` | The in-process TTL cache (`TtlCache`) and `MissLimiter`. Every cache, cooldown and fixed-window counter (see [caching.md](caching.md)). |
 | `@repo/workflows` | Workflow step catalog, definition schema and validator, neutral events, conditions, variables, queue contracts ([workflows.md](workflows.md)). |
 | `@repo/user-state` | Per-user widget state service. |

@@ -9,7 +9,7 @@ import { streamEventsLogger } from "@repo/logger";
 import { broadcastOverlayEvent } from "../functions/broadcastOverlayEvent";
 import { recordStreamLabels } from "../functions/recordStreamLabels";
 import { trackEventSubReceived } from "@repo/metrics";
-import type { TwitchNotificationInput } from "../modules/workflows/intake";
+import type { TwitchNotificationInput } from "@repo/workflow-intake/intake";
 
 /**
  * Context passed to all event handlers in smp-bridge

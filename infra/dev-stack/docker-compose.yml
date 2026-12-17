@@ -68,9 +68,12 @@ services:
       context: ../..
       dockerfile: apps/rest-api/Dockerfile
     image: sw-dev/rest-api
+    depends_on: [net, workflow-redis]
     env_file: .secrets/dev_rest_api.env
     environment:
       <<: *influx
+      # Hands stream.online / stream.offline to the workflow engine's queue.
+      REDIS_URL: redis://workflow-redis:6379
     command: ["bun", "run", "start"]
 
   ws-server:

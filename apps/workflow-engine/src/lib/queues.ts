@@ -1,5 +1,5 @@
 import { type ConnectionOptions, Queue } from "bullmq";
-import { QUEUES } from "@repo/workflows/queues";
+import { EVENT_JOB_OPTIONS, QUEUES } from "@repo/workflows/queues";
 
 /**
  * The engine's queues and their job defaults. Completed event jobs are kept a
@@ -7,15 +7,7 @@ import { QUEUES } from "@repo/workflows/queues";
  * the deterministic run id catches anything older.
  */
 export function createQueues(connection: ConnectionOptions) {
-  const events = new Queue(QUEUES.events, {
-    connection,
-    defaultJobOptions: {
-      attempts: 3,
-      backoff: { type: "exponential", delay: 2000 },
-      removeOnComplete: { age: 24 * 3600, count: 50_000 },
-      removeOnFail: { age: 7 * 24 * 3600 },
-    },
-  });
+  const events = new Queue(QUEUES.events, { connection, defaultJobOptions: EVENT_JOB_OPTIONS });
   const steps = new Queue(QUEUES.steps, {
     connection,
     defaultJobOptions: {

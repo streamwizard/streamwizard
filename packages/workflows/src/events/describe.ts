@@ -27,5 +27,9 @@ export function describeEvent(event: NeutralEvent): string {
       return `${event.data.user.name} redeemed ${event.data.reward.title}`;
     case "stream.chat_message":
       return `${event.data.user.name} in chat: ${event.data.text.slice(0, 80)}`;
+    case "stream.online":
+      return event.data.category ? `You went live in ${event.data.category}` : "You went live";
+    case "stream.offline":
+      return "You went offline";
   }
 }
