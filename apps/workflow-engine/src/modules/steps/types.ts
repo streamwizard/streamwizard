@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
 import type { TemplateScope } from "@repo/workflows/variables/resolve";
@@ -22,11 +23,22 @@ export type StepContext = {
   idempotencyKey: string;
   /** "Try it": chat output is tagged [test]. */
   test: boolean;
+  /** How deep in a chain of bots answering each other this run is (loop guard). */
+  chainDepth: number;
 };
+
+/** What happened to an overlay command. */
+export type OverlayDelivery = "delivered" | "not_open" | "unavailable";
 
 export type StepServices = {
   twitch(broadcasterId: string): TwitchApi;
-  rememberSentMessage(messageId: string): Promise<void>;
+  /** Loop guard: our own message can't trigger a workflow, and replies to it count one chain level deeper. */
+  rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number): Promise<void>;
+  overlay: {
+    /** A visible Workflow player in one of the user's overlays. */
+    isPlayer(userId: string, itemId: string): Promise<boolean>;
+    send(userId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery>;
+  };
 };
 
 export type StepInput<C> = {

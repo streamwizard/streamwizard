@@ -14,9 +14,14 @@ function memoryStore(): CounterStore & { ttl: Map<string, number> } {
     async expire(key, seconds) {
       ttl.set(key, seconds);
     },
-    async set(key, value, _ex, seconds) {
+    async set(key, value, ...options) {
+      if (options.includes("NX") && values.has(key)) return null;
       values.set(key, value);
-      ttl.set(key, seconds);
+      ttl.set(key, Number(options[options.indexOf("EX") + 1]));
+      return "OK";
+    },
+    async get(key) {
+      return values.get(key) ?? null;
     },
     async exists(key) {
       return values.has(key);
@@ -42,8 +47,28 @@ describe("rate limits", () => {
     const store = memoryStore();
     const limits = createRateLimits(store);
     expect(await limits.isOwnMessage("m1")).toBe(false);
-    await limits.rememberSentMessage("m1");
+    await limits.rememberSentMessage("m1", "b1", 1);
     expect(await limits.isOwnMessage("m1")).toBe(true);
     expect(store.ttl.get("wf:sent:m1")).toBe(300);
+  });
+
+  test("chat right after our send counts one level deeper", async () => {
+    const limits = createRateLimits(memoryStore());
+    expect(await limits.chainDepthFor("b1", 0)).toBe(0);
+    await limits.rememberSentMessage("m1", "b1", 2);
+    expect(await limits.chainDepthFor("b1", 0)).toBe(3);
+    expect(await limits.chainDepthFor("b2", 0)).toBe(0);
+  });
+
+  test("cooldowns: global and per person", async () => {
+    const limits = createRateLimits(memoryStore());
+    const cd = { globalSeconds: 0, userSeconds: 60 };
+    expect(await limits.passCooldown("w", "u1", cd)).toBe(true);
+    expect(await limits.passCooldown("w", "u1", cd)).toBe(false);
+    expect(await limits.passCooldown("w", "u2", cd)).toBe(true);
+    const global = { globalSeconds: 30, userSeconds: 0 };
+    expect(await limits.passCooldown("g", "u1", global)).toBe(true);
+    expect(await limits.passCooldown("g", "u2", global)).toBe(false);
+    expect(await limits.passCooldown("free", "u1", { globalSeconds: 0, userSeconds: 0 })).toBe(true);
   });
 });

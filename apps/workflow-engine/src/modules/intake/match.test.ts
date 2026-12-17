@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { twitchChatMessage, twitchRaid, twitchRedemption } from "@repo/workflows/catalog/twitch";
+import { twitchChatMessage, twitchRaid, twitchRedemption, twitchSubscribe } from "@repo/workflows/catalog/twitch";
 import type { NeutralEvent } from "@repo/workflows/events/types";
-import { triggerMatches } from "./match";
+import { chatRules, triggerMatches } from "./match";
 
 const raid = twitchRaid.sample;
 const chat = (text: string) => ({ ...twitchChatMessage.sample, data: { ...twitchChatMessage.sample.data, text } }) as NeutralEvent;
@@ -34,5 +34,17 @@ describe("triggerMatches", () => {
 
   test("a stored config that no longer parses never matches", () => {
     expect(triggerMatches({ trigger_type: "twitch.chat_message", config: { command: "no bang" } }, chat("no bang"))).toBe(false);
+  });
+
+  test("gifted subs only when switched on", () => {
+    const gifted = { ...twitchSubscribe.sample, data: { ...twitchSubscribe.sample.data, isGift: true } } as NeutralEvent;
+    expect(triggerMatches({ trigger_type: "twitch.subscribe", config: {} }, gifted)).toBe(false);
+    expect(triggerMatches({ trigger_type: "twitch.subscribe", config: { includeGifted: true } }, gifted)).toBe(true);
+    expect(triggerMatches({ trigger_type: "twitch.subscribe", config: {} }, twitchSubscribe.sample)).toBe(true);
+  });
+
+  test("chat rules come with defaults; other triggers have none", () => {
+    expect(chatRules({ trigger_type: "twitch.chat_message", config: {} }, chat("hi"))?.who.roles).toEqual(["everyone"]);
+    expect(chatRules({ trigger_type: "twitch.raid", config: {} }, raid)).toBeNull();
   });
 });

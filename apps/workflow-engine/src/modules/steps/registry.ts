@@ -1,4 +1,6 @@
 import { noopHandler } from "./flow/noop";
+import { playClipHandler } from "./overlay/play-clip";
+import { showMessageHandler } from "./overlay/show-message";
 import { announcementHandler } from "./twitch/announcement";
 import { markerHandler } from "./twitch/marker";
 import { sendChatHandler } from "./twitch/send-chat";
@@ -10,7 +12,15 @@ import type { BoundHandler } from "./types";
  * not here: the executor handles them itself (they decide where the run goes,
  * they don't do anything outside).
  */
-const HANDLERS: readonly BoundHandler[] = [noopHandler, sendChatHandler, announcementHandler, shoutoutHandler, markerHandler];
+const HANDLERS: readonly BoundHandler[] = [
+  noopHandler,
+  sendChatHandler,
+  announcementHandler,
+  shoutoutHandler,
+  markerHandler,
+  playClipHandler,
+  showMessageHandler,
+];
 
 const BY_TYPE = new Map(HANDLERS.map((h) => [h.type, h]));
 

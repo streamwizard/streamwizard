@@ -1,11 +1,22 @@
 import { Hono } from "hono";
+import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import { serviceAuthHeader } from "@repo/service-token";
 import { supabase } from "@repo/supabase";
+import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
+import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
+import { getWorkflowTriggerForTest } from "@repo/supabase/queries/workflows/triggers";
 import { failOrphanedWorkflowRuns, finishWorkflowRun, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
 import { TwitchApi } from "@repo/twitch-api";
+import { TtlCache } from "@repo/ttl-cache";
+import { broadcastToUser } from "@repo/ws-client";
+import { WORKFLOW_MESSAGE_TYPES, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { RUN_ID_NAMESPACE } from "@repo/workflows/queues";
 import { env } from "@/lib/env";
 import { createQueues } from "@/lib/queues";
 import { bullConnection, createCommandClient } from "@/lib/redis";
+import { createAudienceLookups } from "@/modules/audience/lookups";
+import { createControl } from "@/modules/control/control";
+import { createControlSocket } from "@/modules/control/socket";
 import { createDefinitionCache } from "@/modules/definitions/cache";
 import { healthRoutes } from "@/modules/health/routes";
 import { createIntake } from "@/modules/intake/intake";
@@ -16,11 +27,12 @@ import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintena
 import { createExecutor } from "@/modules/runs/executor";
 import { createStepsWorker } from "@/modules/runs/worker";
 import { getHandler } from "@/modules/steps/registry";
+import type { OverlayDelivery } from "@/modules/steps/types";
 
 /**
  * Wires the engine without starting anything: queues, the intake, steps and
- * maintenance workers, and the HTTP app. index.ts starts and stops what this
- * returns.
+ * maintenance workers, the ws-server control socket and the HTTP app.
+ * index.ts starts and stops what this returns.
  */
 export function createApp() {
   const connection = bullConnection(env.REDIS_URL);
@@ -29,6 +41,13 @@ export function createApp() {
   const rate = createRateLimits(redis);
   const cache = createDefinitionCache(supabase);
   const limits = createPlanLimits(supabase);
+  const twitch = (broadcasterId: string) => new TwitchApi(broadcasterId);
+  const ws = { wsServerUrl: env.WS_SERVER_URL };
+
+  // Token scopes change only when the streamer reconnects Twitch.
+  const scopes = new TtlCache<string[]>({ ttlMs: 60_000, maxEntries: 5000 });
+  const grantedScopes = async (userId: string) =>
+    scopes.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_scopes ?? null);
 
   const enqueue = async (job: Parameters<typeof queues.steps.add>[1], opts: { jobId: string; delayMs: number }) => {
     await queues.steps.add("step", job, { jobId: opts.jobId, delay: opts.delayMs });
@@ -36,14 +55,30 @@ export function createApp() {
 
   const intake = createIntake({
     isOwnMessage: (id) => rate.isOwnMessage(id),
+    chainDepthFor: (broadcasterId, depth) => rate.chainDepthFor(broadcasterId, depth),
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
+    testTrigger: (userId, workflowId) => getWorkflowTriggerForTest(supabase, userId, workflowId),
     definition: (id, version) => cache.definition(id, version),
+    audienceLookups: createAudienceLookups(twitch),
+    passCooldown: (workflowId, chatterId, cooldown) => rate.passCooldown(workflowId, chatterId, cooldown),
     maxRunsPerMinute: async (userId) => (await limits.forUser(userId)).max_runs_per_minute,
     allowRun: (userId, max) => rate.allowRun(userId, max),
     startRun: (run) => startWorkflowRun(supabase, run),
     enqueue,
     runId: (workflowId, eventJobId) => Bun.randomUUIDv5(`${workflowId}:${eventJobId}`, RUN_ID_NAMESPACE),
   });
+
+  async function sendToOverlay(userId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery> {
+    const result = await broadcastToUser(userId, WORKFLOW_OVERLAY_EVENT, command, ws);
+    if (!result.ok) return "unavailable";
+    return result.delivered === false ? "not_open" : "delivered";
+  }
+
+  // Progress goes to the builder of a "Try it" run only; history pages read the tables.
+  function notify(userId: string, message: WorkflowRunMessage): void {
+    if (!message.test) return;
+    void broadcastToUser(userId, WORKFLOW_MESSAGE_TYPES.run, message, ws);
+  }
 
   const executor = createExecutor({
     workflow: (id) => cache.workflow(id),
@@ -53,11 +88,25 @@ export function createApp() {
     logStep: (line) => logWorkflowRunStep(supabase, line),
     finishRun: (runId, status, error) => finishWorkflowRun(supabase, runId, status, error),
     enqueue,
+    grantedScopes,
+    notify,
     services: {
-      twitch: (broadcasterId) => new TwitchApi(broadcasterId),
-      rememberSentMessage: (id) => rate.rememberSentMessage(id),
+      twitch,
+      rememberSentMessage: (id, broadcasterId, depth) => rate.rememberSentMessage(id, broadcasterId, depth),
+      overlay: {
+        isPlayer: (userId, itemId) => isUsableWorkflowPlayer(supabase, userId, itemId),
+        send: sendToOverlay,
+      },
     },
   });
+
+  const control = createControl({
+    queueEvent: async (job, jobId) => {
+      await queues.events.add("event", job, { jobId });
+    },
+    forget: (userId, workflowId) => cache.forget(userId, workflowId),
+  });
+  const controlSocket = env.WS_SERVER_URL ? createControlSocket(env.WS_SERVER_URL, () => serviceAuthHeader("consumer"), control) : null;
 
   const workers = [
     createIntakeWorker(intake, connection, env.WORKER_CONCURRENCY),
@@ -83,9 +132,11 @@ export function createApp() {
       // run() resolves only when the worker closes.
       void worker.run();
     }
+    controlSocket?.connect();
   }
 
   async function stop(): Promise<void> {
+    controlSocket?.disconnect();
     // close() waits for the jobs in progress to finish.
     await Promise.all(workers.map((w) => w.close()));
     await Promise.all([queues.events.close(), queues.steps.close(), queues.maintenance.close()]);

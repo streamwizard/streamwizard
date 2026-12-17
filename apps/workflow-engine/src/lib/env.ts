@@ -1,3 +1,4 @@
+import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk"
 import { z } from "zod"
 
 const schema = z.object({
@@ -21,6 +22,13 @@ const schema = z.object({
   // Twitch app credentials (@repo/twitch-api: chat, shoutouts, announcements, markers)
   TWITCH_CLIENT_ID: z.string().min(1),
   TWITCH_CLIENT_SECRET: z.string().min(1),
+
+  // ws-server: overlay commands and Try it progress go out through
+  // /internal/broadcast; Try it requests and "workflow changed" pushes come in
+  // on a consumer socket. Without both, overlay steps are skipped and Try it is off.
+  WS_SERVER_URL: z.url({ protocol: /^(wss?|https?)$/ }).optional(),
+  // Ed25519 private JWK with svc "workflow-engine" (@repo/service-token reads it). Secret.
+  WS_SERVICE_SIGNING_JWK: z.string().min(1).refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR).optional(),
 
   // Jobs one worker process runs at once, per queue.
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(200).default(20),

@@ -1,18 +1,35 @@
+import type { Audience, Cooldown } from "@repo/workflows/audience/schema";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 
+type StoredTrigger = { trigger_type: string; config: unknown };
+
+type TriggerConfig = {
+  command?: string;
+  rewardId?: string;
+  includeGifted?: boolean;
+  who?: Audience;
+  cooldown?: Cooldown;
+  filter?: Condition;
+};
+
+function parseConfig(trigger: StoredTrigger, event: NeutralEvent): TriggerConfig | null {
+  const step = getStep(trigger.trigger_type);
+  if (!step || step.kind !== "trigger" || step.event !== event.type) return null;
+  const parsed = step.config.safeParse(trigger.config);
+  return parsed.success ? (parsed.data as TriggerConfig) : null;
+}
+
 /**
  * Does a saved trigger want this event? Pure: the trigger's type must listen
- * to the event, then its own settings (command, reward, filter) must agree.
- * A trigger whose stored config no longer parses never matches.
+ * to the event, then its own settings (command, reward, gifted subs, filter)
+ * must agree. A trigger whose stored config no longer parses never matches.
+ * "Who can use this?" and cooldowns need lookups and state: see `chatRules`.
  */
-export function triggerMatches(trigger: { trigger_type: string; config: unknown }, event: NeutralEvent): boolean {
-  const step = getStep(trigger.trigger_type);
-  if (!step || step.kind !== "trigger" || step.event !== event.type) return false;
-  const parsed = step.config.safeParse(trigger.config);
-  if (!parsed.success) return false;
-  const config = parsed.data as { command?: string; rewardId?: string; filter?: Condition };
+export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boolean {
+  const config = parseConfig(trigger, event);
+  if (!config) return false;
 
   if (config.command !== undefined) {
     if (event.type !== "stream.chat_message") return false;
@@ -22,6 +39,13 @@ export function triggerMatches(trigger: { trigger_type: string; config: unknown 
   if (config.rewardId !== undefined) {
     if (event.type !== "stream.redemption" || event.data.reward.id !== config.rewardId) return false;
   }
+  if (event.type === "stream.subscribe" && event.data.isGift && !config.includeGifted) return false;
   if (config.filter && !evaluateCondition(config.filter, { event: event.data })) return false;
   return true;
+}
+
+/** The chat trigger's audience and cooldown, or null for triggers without them. */
+export function chatRules(trigger: StoredTrigger, event: NeutralEvent): { who: Audience; cooldown: Cooldown } | null {
+  const config = parseConfig(trigger, event);
+  return config?.who && config.cooldown ? { who: config.who, cooldown: config.cooldown } : null;
 }

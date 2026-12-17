@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import { type EventJob, type StepJob, stepJobId } from "@repo/workflows/queues";
+import type { Json } from "@repo/supabase";
 import { createIntake } from "./intake";
 
 const USER = "33333333-3333-4333-8333-333333333333";
@@ -16,15 +17,37 @@ const raidFlow = readDefinition({
   edges: [{ from: "t", to: "n", kind: "next" }],
 });
 
-function harness(opts: { allow?: boolean; exists?: boolean; own?: boolean } = {}) {
+type Opts = {
+  allow?: boolean;
+  exists?: boolean;
+  own?: boolean;
+  lastSendDepth?: number;
+  chatConfig?: Json;
+  cooldownOpen?: boolean;
+  testOwner?: string;
+};
+
+function harness(opts: Opts = {}) {
   const runs: { id: string; finished?: unknown }[] = [];
   const queued: { job: StepJob; jobId: string }[] = [];
   const intake = createIntake({
     isOwnMessage: async () => opts.own ?? false,
+    chainDepthFor: async (_b, depth) => (opts.lastSendDepth === undefined ? depth : Math.max(depth, opts.lastSendDepth + 1)),
     triggers: async (_u, type) =>
       type === "stream.raid" || type === "stream.chat_message"
-        ? [{ workflow_id: WF, trigger_type: type === "stream.raid" ? "twitch.raid" : "twitch.chat_message", config: {}, version: 3 }]
+        ? [
+            {
+              workflow_id: WF,
+              trigger_type: type === "stream.raid" ? "twitch.raid" : "twitch.chat_message",
+              config: type === "stream.raid" ? {} : (opts.chatConfig ?? {}),
+              version: 3,
+            },
+          ]
         : [],
+    testTrigger: async (userId, workflowId) =>
+      userId === (opts.testOwner ?? USER) && workflowId === WF ? { workflow_id: WF, trigger_type: "twitch.raid", config: {}, version: 5 } : null,
+    audienceLookups: () => ({ followedAt: async () => null, subTier: async () => null }),
+    passCooldown: async () => opts.cooldownOpen ?? true,
     definition: async () => raidFlow,
     maxRunsPerMinute: async () => 30,
     allowRun: async () => opts.allow ?? true,
@@ -63,11 +86,43 @@ describe("intake", () => {
     expect(h.queued).toEqual([]);
   });
 
-  test("loop guard: our own chat messages and deep chains are ignored", async () => {
+  test("loop guard: our own chat messages are ignored", async () => {
     const own = harness({ own: true });
     expect((await own.intake.handle({ ...raidJob, event: twitchChatMessage.sample })).ignored).toBe("own_message");
-    const deep = harness();
-    expect((await deep.intake.handle({ ...raidJob, chainDepth: 4 })).ignored).toBe("chain_too_deep");
+  });
+
+  test("loop guard: chat right after our own send counts deeper; past the limit the run is skipped with one line", async () => {
+    const chatJob = { ...raidJob, event: twitchChatMessage.sample };
+    const ok = harness({ lastSendDepth: 2 });
+    await ok.intake.handle(chatJob);
+    expect(ok.queued[0]?.job.chainDepth).toBe(3);
+
+    const deep = harness({ lastSendDepth: 3 });
+    expect((await deep.intake.handle(chatJob)).skipped).toEqual([{ workflowId: WF, reason: "chain_too_deep" }]);
+    expect(deep.runs[0]?.finished).toEqual({ status: "skipped", error: "Skipped: this looked like a loop between chat bots." });
+    expect(deep.queued).toEqual([]);
+  });
+
+  test("who can use this and cooldowns drop the run without a history line", async () => {
+    const chatJob = { ...raidJob, event: twitchChatMessage.sample };
+    const mods = harness({ chatConfig: { who: { roles: ["moderator"] } } });
+    expect((await mods.intake.handle(chatJob)).skipped).toEqual([{ workflowId: WF, reason: "not_allowed" }]);
+    expect(mods.runs).toEqual([]);
+
+    const cooling = harness({ cooldownOpen: false });
+    expect((await cooling.intake.handle(chatJob)).started).toEqual([]);
+    expect(cooling.runs).toEqual([]);
+  });
+
+  test("a test run starts only the named workflow, on or off, and only for its owner", async () => {
+    const h = harness();
+    const out = await h.intake.handle({ ...raidJob, test: true, workflowId: WF });
+    expect(out.started.length).toBe(1);
+    expect(h.queued[0]?.job).toMatchObject({ test: true, version: 5 });
+
+    const other = harness({ testOwner: "44444444-4444-4444-8444-444444444444" });
+    expect((await other.intake.handle({ ...raidJob, test: true, workflowId: WF })).started).toEqual([]);
+    expect((await other.intake.handle({ ...raidJob, test: true })).started).toEqual([]);
   });
 
   test("no matching workflow, nothing happens", async () => {

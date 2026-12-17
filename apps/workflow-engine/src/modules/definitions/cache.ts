@@ -9,9 +9,9 @@ import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 /**
  * Cached reads of what the engine runs. Revisions never change, so they stay
  * warm for an hour. Workflow on/off state and trigger lists change on save;
- * 30 seconds bounds how long an edit takes to apply.
+ * 30 seconds bounds how long an edit takes to apply when the dashboard's
+ * "workflow changed" push is missed; normally `forget` clears them at once.
  */
-// TODO(SW-555): clear the trigger and workflow caches on save (ws-server push) instead of waiting out the TTL.
 export function createDefinitionCache(client: DBClient) {
   const revisions = new TtlCache<WorkflowDefinition>({ ttlMs: 60 * 60_000, negativeTtlMs: 30_000, maxEntries: 2000 });
   const workflows = new TtlCache<WorkflowRunInfo>({ ttlMs: 30_000, maxEntries: 5000 });
@@ -29,6 +29,11 @@ export function createDefinitionCache(client: DBClient) {
     },
     async triggers(userId: string, eventType: string): Promise<ActiveWorkflowTrigger[]> {
       return (await triggers.fetch(`${userId}:${eventType}`, () => listActiveTriggers(client, userId, eventType))) ?? [];
+    },
+    /** A workflow was saved, switched or deleted: re-read it and its owner's trigger lists on next use. */
+    forget(userId: string, workflowId: string): void {
+      workflows.delete(workflowId);
+      triggers.deleteWhere((key) => key.startsWith(`${userId}:`));
     },
   };
 }
