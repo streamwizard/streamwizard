@@ -55,20 +55,17 @@ function byGroup(options: readonly PickerOption[]): [string | undefined, PickerO
 export function OptionItems({
   options,
   selected,
-  heading,
   onSelect,
   itemValue = (option) => option.value,
 }: {
   options: readonly PickerOption[];
   selected?: string;
-  /** A heading for options without a group. */
-  heading?: string;
   onSelect(value: string): void;
   itemValue?(option: PickerOption, index: number): string;
 }) {
   let index = 0;
   return byGroup(options).map(([group, items]) => (
-    <CommandGroup key={group ?? ""} heading={group ?? heading}>
+    <CommandGroup key={group ?? ""} heading={group}>
       {items.map((option) => {
         const key = itemValue(option, index++);
         return (

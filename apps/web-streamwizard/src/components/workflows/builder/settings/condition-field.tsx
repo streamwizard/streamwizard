@@ -1,11 +1,12 @@
 "use client";
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
-import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
+import { listVariables, pickableVariables, variablesBefore, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { type ConditionGroups, fromGroups, toGroups } from "./condition-groups";
 import { OptionPicker } from "./option-picker";
 
@@ -69,6 +70,14 @@ function LeafRow({
   onChange(leaf: ConditionLeaf): void;
   onRemove(): void;
 }) {
+  const definition = useWorkflowBuilderStore((s) => s.definition);
+  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
+  // The values this check can read: the trigger's and those of the steps before it (the chosen one stays listed).
+  const offered = useMemo(() => {
+    const before = selectedId ? variablesBefore(definition, selectedId) : variables;
+    const current = variables.find((v) => v.path === leaf.field);
+    return current && !before.some((v) => v.path === current.path) ? [...before, current] : before;
+  }, [definition, selectedId, variables, leaf.field]);
   const variable = variables.find((v) => v.path === leaf.field);
   const type = variable?.type ?? "string";
   const ops = OPS_BY_TYPE[type];
@@ -83,7 +92,7 @@ function LeafRow({
           className="flex-1"
           value={leaf.field}
           placeholder="Pick a value"
-          options={pickableVariables(variables, leaf.field).map((v) => ({ value: v.path, label: v.label, group: v.source }))}
+          options={groupedValueOptions(pickableVariables(offered, leaf.field), definition)}
           onChange={(field) => {
             const next = variables.find((v) => v.path === field);
             const op = OPS_BY_TYPE[next?.type ?? "string"][0] ?? "eq";
