@@ -24,6 +24,7 @@ Workflows let a streamer chain a trigger, conditions and actions ("on a raid ove
 | `supabase/migrations/*_workflows.sql` | `workflows`, `workflow_revisions`, `workflow_triggers`, `workflow_runs`, `workflow_run_steps`, `workflow_waits`, `workflow_templates`, `workflow_resource_refs`, `workflow_plan_limits` |
 | `@repo/supabase/queries/workflows/*` | Every read and write of those tables |
 | web-streamwizard `/dashboard/workflows` | The list, the template gallery and the builder (`components/workflows/`, `actions/workflows/`, `lib/workflows/persist.ts`) |
+| web-admin `/users/[id]/workflows` | Support view: a streamer's workflows and their runs with the full step log (`queries/workflows/support`). Read only |
 
 ## Rules
 
