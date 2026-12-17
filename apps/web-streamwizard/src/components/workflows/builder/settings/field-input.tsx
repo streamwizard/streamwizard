@@ -3,12 +3,16 @@
 import type { FieldDef } from "@repo/workflows/catalog/types";
 import type { Condition } from "@repo/workflows/conditions/evaluate";
 import { Input, NativeSelect, NativeSelectOption, Switch } from "@repo/ui";
+import { listVariables } from "@repo/workflows/definition/variables";
 import Link from "next/link";
+import { useMemo } from "react";
+import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
 import { AudienceField } from "./audience-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
 import { TemplateField } from "./template-field";
+import { singleValuePath, valueToken } from "./template-segments";
 
 type FieldInputProps = {
   id: string;
@@ -69,11 +73,33 @@ function RewardSelect({ id, value, onChange }: { id: string; value: unknown; onC
   );
 }
 
+/** A person from the event (the raider, the gifter), stored as "{{ event.from.id }}". */
+function PersonSelect({ id, value, placeholder, onChange }: { id: string; value: unknown; placeholder?: string; onChange(value: string): void }) {
+  const definition = useWorkflowBuilderStore((s) => s.definition);
+  const people = useMemo(() => listVariables(definition).filter((v) => v.person), [definition]);
+  const text = asText(value);
+  const path = singleValuePath(text);
+  const known = path !== null && people.some((p) => p.path === path);
+  return (
+    <NativeSelect id={id} value={known ? path : text} onChange={(e) => onChange(e.target.value && valueToken(e.target.value))}>
+      <NativeSelectOption value="">{placeholder ?? "Pick who"}</NativeSelectOption>
+      {people.map((person) => (
+        <NativeSelectOption key={person.path} value={person.path}>
+          The {person.person?.toLowerCase()}
+        </NativeSelectOption>
+      ))}
+      {text && !known && <NativeSelectOption value={text}>Not a person from this event, pick again</NativeSelectOption>}
+    </NativeSelect>
+  );
+}
+
 /** One setting in the side panel, drawn by its catalog input type. */
 export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
   switch (field.input) {
     case "template":
       return <TemplateField id={id} value={asText(value)} placeholder={field.placeholder} onChange={onChange} />;
+    case "user":
+      return <PersonSelect id={id} value={value} placeholder={field.placeholder} onChange={onChange} />;
     case "text":
       return <Input id={id} value={asText(value)} placeholder={field.placeholder} onChange={(e) => onChange(e.target.value)} />;
     case "number":

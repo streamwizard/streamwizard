@@ -15,6 +15,7 @@ export type StepKind = "trigger" | "condition" | "action";
 export type FieldInput =
   | "text"
   | "template" // text with variable chips; checked against the variables in scope on save
+  | "user" // picks a person from the event (an output with `person`), stored as "{{ event.from.id }}"; checked like a template
   | "number"
   | "boolean"
   | "select"
@@ -42,6 +43,8 @@ export type OutputDef = {
   key: string;
   label: string;
   type: "string" | "number" | "boolean";
+  /** Set on a Twitch user id: who it is ("Raider"), so "user" fields can offer it. */
+  person?: string;
 };
 
 type StepBase<C extends z.ZodType> = {
