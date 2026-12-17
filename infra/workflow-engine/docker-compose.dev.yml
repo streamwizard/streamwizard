@@ -8,10 +8,12 @@
 #     docker compose -f docker-compose.dev.yml run --rm send-test-event \
 #     --user <local user uuid> --broadcaster <twitch id>
 #
-# Doppler only supplies the Twitch and token-encryption secrets and the local
-# Supabase secret key (without them the engine stops at boot and names the
-# missing variable). Every address below points at this stack or the host, so
-# nothing reaches staging, production or the shared InfluxDB.
+# Doppler supplies the Twitch and token-encryption secrets, the local Supabase
+# secret key and WF_SUPABASE_URL (how the container reaches local Supabase on
+# the host; set in the root `dev` config, so every dev config inherits it).
+# Without them the engine stops at boot and names the missing variable. Every
+# other address points at this stack, so nothing reaches staging, production
+# or the shared InfluxDB.
 #
 # The engine runs from source (the repo is mounted, `bun --hot`), so edits in
 # apps/workflow-engine and packages/* reload without a rebuild. Run
@@ -34,8 +36,8 @@ x-engine: &engine
     NODE_ENV: development
     PORT: "8040"
     REDIS_URL: redis://workflow-redis:6379
-    # Local Supabase on the host. Override when it runs on other ports, e.g.
-    # WF_SUPABASE_URL=http://host.docker.internal:64321
+    # Local Supabase on the host, from Doppler (WF_SUPABASE_URL). The default
+    # is the standard local Supabase port.
     SUPABASE_URL: ${WF_SUPABASE_URL:-http://host.docker.internal:54321}
     SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
     TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}

@@ -59,8 +59,9 @@ src/
 `infra/workflow-engine/docker-compose.dev.yml` runs Redis, a local InfluxDB
 (org `streamwizard-dev`, bucket `workflow-engine`) and the engine from source
 with hot reload. Supabase stays the local Supabase on the host. Secrets come
-from Doppler; the file's header has the commands. Set `WF_SUPABASE_URL` when
-local Supabase is not on port 54321. Published on 127.0.0.1: engine 8040,
+from Doppler, including `WF_SUPABASE_URL` (root `dev` config: how the
+container reaches local Supabase on the host); the file's header has the
+commands. Published on 127.0.0.1: engine 8040,
 Redis 6381, InfluxDB 8087, RedisInsight 5540 (`--profile tools`).
 
 ### Test event
