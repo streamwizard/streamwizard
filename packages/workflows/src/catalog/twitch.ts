@@ -288,7 +288,7 @@ export const twitchMarker = defineAction({
   provider: "twitch",
   label: "Add stream marker",
   icon: "bookmark",
-  help: "Mark this moment in your VOD so you can find it later.",
+  help: "Mark this moment in your VOD so you can find it later. Only works while you're live.",
   config: z.object({ description: z.string().trim().max(140).default("") }),
   fields: [{ key: "description", label: "Description", input: "template", advanced: true }],
   requires: { scopes: ["channel:manage:broadcast"] },
