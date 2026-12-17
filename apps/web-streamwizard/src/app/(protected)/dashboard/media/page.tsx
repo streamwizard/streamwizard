@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@repo/supabase/next/server";
 import { listAssets } from "@/actions/media/assets";
-import { MediaLibrary } from "@/components/media/media-library";
+import { MediaLibrary } from "@/components/shared/media/media-library";
 
 export default async function MediaPage() {
   const supabase = await createClient();

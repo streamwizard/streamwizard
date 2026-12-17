@@ -9,7 +9,7 @@ import {
   uploadedFontRef,
 } from "@repo/ui/overlay";
 import { listAssets } from "@/actions/media/assets";
-import { AssetPickerDialog } from "@/components/media/asset-picker-dialog";
+import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
 import { Button } from "@repo/ui";
 import {
   Command,
