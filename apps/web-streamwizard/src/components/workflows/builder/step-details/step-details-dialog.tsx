@@ -8,6 +8,7 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getStepRuns } from "@/actions/workflows/step-runs";
 import type { StepRunEntry } from "@/lib/workflows/step-runs";
+import { useContentHeight } from "@/hooks/workflows/use-content-height";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../../step-icon";
 import { StepRunsList } from "./step-runs-list";
@@ -60,6 +61,7 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const loadedFor = useRef<string | null>(null);
+  const content = useContentHeight();
 
   const node = definition.nodes.find((n) => n.id === nodeId);
   const step = node ? getStep(node.type) : undefined;
@@ -117,9 +119,13 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
           </div>
         </DialogHeader>
 
-        {/* Native scroll: the dialog has no fixed height, so the list scrolls inside its max height. */}
-        <div className="-mr-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-3">
-          <div className="space-y-5">
+        {/* Native scroll inside the dialog's max height. Its height follows the content, animated, so the
+            dialog grows smoothly when the runs arrive; past the max height flex shrinks it and it scrolls. */}
+        <div
+          className="-mr-3 min-h-0 overflow-y-auto overscroll-contain pr-3 transition-[height] duration-300 ease-out motion-reduce:transition-none"
+          style={{ height: content.height }}
+        >
+          <div ref={content.ref} className="space-y-5">
             <Section title="Gives to other steps">
               {gives.length === 0 ? (
                 <p className="text-muted-foreground text-sm" data-record="true">
