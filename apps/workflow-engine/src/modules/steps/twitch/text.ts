@@ -1,3 +1,4 @@
+import { TEST_CHAT_TAG } from "@repo/workflows/try-it-preview";
 import { resolveTemplate, type TemplateScope, UnknownVariableError } from "@repo/workflows/variables/resolve";
 import { StepError } from "../types";
 
@@ -5,12 +6,12 @@ import { StepError } from "../types";
 export function stepText(template: string, scope: TemplateScope, test: boolean, maxLength = 500): string {
   let text: string;
   try {
-    text = resolveTemplate(template, scope, { maxLength: test ? maxLength - 7 : maxLength });
+    text = resolveTemplate(template, scope, { maxLength: test ? maxLength - TEST_CHAT_TAG.length : maxLength });
   } catch (error) {
     if (error instanceof UnknownVariableError) {
       throw new StepError("A value used in this step isn't available for this event.", false, { cause: error });
     }
     throw error;
   }
-  return test ? `[test] ${text}` : text;
+  return test ? `${TEST_CHAT_TAG}${text}` : text;
 }

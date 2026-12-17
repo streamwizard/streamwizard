@@ -76,7 +76,7 @@ export function TryItButton({ disabled, onRun }: TryItButtonProps) {
       <PopoverContent align="end" className="w-80 space-y-3" collisionPadding={8}>
         <div className="space-y-1">
           <p className="text-sm font-medium">Try it with these values</p>
-          <p className="text-muted-foreground text-xs">Change any of them to test a path. "You" is your own Twitch account. Chat messages go out for real, tagged [test].</p>
+          <p className="text-muted-foreground text-xs">Change any of them to test a path. "You" is your own Twitch account; type a name to use that real Twitch account. Actions are real, chat messages are tagged [test].</p>
         </div>
         {fields.map((field) => (
           <div key={field.key} className="space-y-1">

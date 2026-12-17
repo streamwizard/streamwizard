@@ -6,18 +6,20 @@ import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { validateDefinition } from "@repo/workflows/definition/validate";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import type { TryItValues } from "@repo/workflows/try-it";
+import type { PreviewAction } from "@repo/workflows/try-it-preview";
 import { Alert, AlertDescription, AlertTitle } from "@repo/ui";
 import { KeyRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setWorkflowEnabled } from "@/actions/workflows/manage";
-import { tryWorkflow } from "@/actions/workflows/run";
+import { previewTryWorkflow, tryWorkflow } from "@/actions/workflows/run";
 import { saveWorkflow } from "@/actions/workflows/save";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { coalesce } from "@/lib/workflows/coalesce";
 import { applyRunMessage } from "@/lib/workflows/try-it-outcomes";
+import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
 import { BuilderHeader } from "./builder-header";
@@ -170,13 +172,23 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       else setEnabled(next);
     });
 
+  // The first Try it of a session shows what it will really do and waits for an OK.
+  const [confirming, setConfirming] = useState<{ values: TryItValues; actions: PreviewAction[] } | null>(null);
+
+  const runTest = async (values: TryItValues) => {
+    setOutcomes(new Map());
+    const { error } = await tryWorkflow(workflowId, values);
+    if (error) toast.error(error);
+    else toast.success("Running it now. Its actions are real; chat messages are tagged [test].");
+  };
+
   const onTry = (values: TryItValues) =>
     startTransition(async () => {
       if (dirty && !(await save(enabled))) return;
-      setOutcomes(new Map());
-      const { error } = await tryWorkflow(workflowId, values);
+      if (tryItWarningSeen()) return await runTest(values);
+      const { actions, error } = await previewTryWorkflow(workflowId, values);
       if (error) toast.error(error);
-      else toast.success("Running it now with you as the viewer. Chat messages go out for real, tagged [test].");
+      else setConfirming({ values, actions });
     });
 
   return (
@@ -234,6 +246,15 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
             )}
           </div>
         </div>
+        <TryItConfirm
+          actions={confirming?.actions ?? null}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            const values = confirming?.values;
+            setConfirming(null);
+            if (values) startTransition(() => runTest(values));
+          }}
+        />
       </BuilderStatusContext.Provider>
     </BuilderOptionsContext.Provider>
   );

@@ -6,9 +6,14 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import { NeutralEventSchema } from "@repo/workflows/events/types";
 import { dashboardEventId, tryItEvent } from "@repo/workflows/messages";
-import { applySampleValues, TryItValuesSchema } from "@repo/workflows/try-it";
+import { TwitchApi } from "@repo/twitch-api";
+import type { TriggerDef } from "@repo/workflows/catalog/types";
+import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import type { NeutralEvent } from "@repo/workflows/events/types";
+import { applySampleValues, type TryItValues, TryItValuesSchema } from "@repo/workflows/try-it";
+import { type PreviewAction, previewTryIt, typedPeople, withTwitchUser } from "@repo/workflows/try-it-preview";
 import { ActionError, toActionError } from "@/lib/action-error";
-import { tryAuthContext } from "@/lib/auth";
+import { type AuthContext, tryAuthContext } from "@/lib/auth";
 import { requestTestRun } from "@/lib/workflows/persist";
 
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
@@ -21,30 +26,81 @@ function streamerRef(ctx: { broadcasterId: string; user: { user_metadata?: Recor
   return { id: ctx.broadcasterId, login: login.slice(0, 50), name: name.slice(0, 50) };
 }
 
+const TWITCH_LOGIN = /^[a-z0-9_]{1,25}$/;
+
+/** A typed name as the real Twitch account, so a test shouts out, clips and greets that channel. */
+async function twitchAccount(name: string): Promise<{ id: string; login: string; name: string }> {
+  const login = name.toLowerCase().replace(/\s+/g, "");
+  if (!TWITCH_LOGIN.test(login)) throw new ActionError(`"${name}" isn't a Twitch username.`);
+  const user = await new TwitchApi().search.lookupUserByLogin(login);
+  if (!user) throw new ActionError(`There's no Twitch account called ${name}.`);
+  return { id: user.id, login: user.login, name: user.display_name };
+}
+
+type TestRun = { definition: WorkflowDefinition; trigger: TriggerDef; event: NeutralEvent };
+
+/**
+ * The event a Try it runs on: the trigger's sample with the streamer standing
+ * in for the viewer, their edited values in place, and every typed name
+ * swapped for that real Twitch account.
+ */
+async function testRun(ctx: AuthContext, workflowId: string, values: TryItValues): Promise<TestRun> {
+  const workflow = await getWorkflowForEdit(ctx.supabase, ctx.user.id, workflowId);
+  if (!workflow?.definition) throw new ActionError("Save this workflow before trying it.");
+  const definition = readDefinition(workflow.definition);
+  const triggerNode = definition.nodes.find((node) => getStep(node.type)?.kind === "trigger");
+  const trigger = triggerNode ? getStep(triggerNode.type) : undefined;
+  if (!triggerNode || trigger?.kind !== "trigger") throw new ActionError("Pick what starts this workflow first.");
+
+  const sample = tryItEvent(trigger.sample, triggerNode.config, streamerRef(ctx));
+  const edited = applySampleValues(trigger, sample, values);
+  if (!edited.ok) throw new ActionError(edited.message);
+  let event = edited.event;
+  for (const person of typedPeople(trigger, values)) {
+    event = withTwitchUser(event, person.prefix, await twitchAccount(person.name));
+  }
+  return { definition, trigger, event };
+}
+
+function parseTryArgs(workflowId: string, testValues: unknown): { id: string; values: TryItValues } | { error: string } {
+  const parsed = guidSchema.safeParse(workflowId);
+  if (!parsed.success) return { error: "That workflow doesn't exist." };
+  const values = TryItValuesSchema.safeParse(testValues);
+  if (!values.success) return { error: "One of the test values isn't valid. Check them and try again." };
+  return { id: parsed.data, values: values.data };
+}
+
+/** What a Try it with these values will really do, for the warning before the first test of a session. */
+export async function previewTryWorkflow(
+  workflowId: string,
+  testValues: unknown = {},
+): Promise<{ actions: PreviewAction[]; error: string | null }> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { actions: [], error: SIGNED_OUT };
+  const args = parseTryArgs(workflowId, testValues);
+  if ("error" in args) return { actions: [], error: args.error };
+  try {
+    const { definition, trigger, event } = await testRun(ctx, args.id, args.values);
+    return { actions: previewTryIt(definition, trigger, event), error: null };
+  } catch (error) {
+    return { actions: [], error: toActionError(error, "workflows.try_preview", "Couldn't check this test. Try again in a minute.") };
+  }
+}
+
 /**
  * "Try it": runs the saved version now on a sample event, with the streamer's
- * own test values in it when given. Chat messages go out for real, tagged [test].
+ * own test values in it when given. A typed name is that real Twitch account.
+ * Its actions are real; chat messages are tagged [test].
  */
 export async function tryWorkflow(workflowId: string, testValues: unknown = {}): Promise<{ success: boolean; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
-  const parsed = guidSchema.safeParse(workflowId);
-  if (!parsed.success) return { success: false, error: "That workflow doesn't exist." };
-  const values = TryItValuesSchema.safeParse(testValues);
-  if (!values.success) return { success: false, error: "One of the test values isn't valid. Check them and try again." };
+  const args = parseTryArgs(workflowId, testValues);
+  if ("error" in args) return { success: false, error: args.error };
 
   try {
-    const workflow = await getWorkflowForEdit(ctx.supabase, ctx.user.id, parsed.data);
-    if (!workflow?.definition) throw new ActionError("Save this workflow before trying it.");
-    const definition = readDefinition(workflow.definition);
-    const triggerNode = definition.nodes.find((node) => getStep(node.type)?.kind === "trigger");
-    const trigger = triggerNode ? getStep(triggerNode.type) : undefined;
-    if (!triggerNode || trigger?.kind !== "trigger") throw new ActionError("Pick what starts this workflow first.");
-
-    const sample = tryItEvent(trigger.sample, triggerNode.config, streamerRef(ctx));
-    const edited = applySampleValues(trigger, sample, values.data);
-    if (!edited.ok) throw new ActionError(edited.message);
-    await requestTestRun(ctx.user.id, { workflowId: parsed.data, event: edited.event, source: "try_it" });
+    const { event } = await testRun(ctx, args.id, args.values);
+    await requestTestRun(ctx.user.id, { workflowId: args.id, event, source: "try_it" });
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.try", "Couldn't start the test. Try again in a minute.") };

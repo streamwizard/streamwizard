@@ -45,6 +45,10 @@
     "./try-it": {
       "types": "./src/try-it.ts",
       "default": "./src/try-it.ts"
+    },
+    "./try-it-preview": {
+      "types": "./src/try-it-preview.ts",
+      "default": "./src/try-it-preview.ts"
     }
   },
   "scripts": {
