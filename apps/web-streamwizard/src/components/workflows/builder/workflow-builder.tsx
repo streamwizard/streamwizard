@@ -17,6 +17,7 @@ import { saveWorkflow } from "@/actions/workflows/save";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { coalesce } from "@/lib/workflows/coalesce";
+import { applyRunMessage } from "@/lib/workflows/try-it-outcomes";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
 import { BuilderHeader } from "./builder-header";
@@ -100,9 +101,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         refreshHistory.call();
         // The cards and the failure toast are for the streamer's own Try it.
         if (!message.test) return;
-        if (message.kind === "step") {
-          setOutcomes((prev) => new Map(prev).set(message.nodeId, { outcome: message.outcome, message: message.message }));
-        } else if (message.status === "failed") {
+        const isWait = (nodeId: string) =>
+          useWorkflowBuilderStore.getState().definition.nodes.find((n) => n.id === nodeId)?.type === "flow.wait";
+        setOutcomes((prev) => applyRunMessage(prev, message, isWait));
+        if (message.kind === "finished" && message.status === "failed") {
           toast.error(message.error ?? "The run failed. Check the red step.");
         }
       },

@@ -1,14 +1,13 @@
 "use client";
 
 import { createContext, useContext } from "react";
-
-export type StepOutcome = "ok" | "skipped" | "failed" | "rescheduled";
+import type { CardOutcomes } from "@/lib/workflows/try-it-outcomes";
 
 /** What the canvas shows on top of each card: problems, missing Twitch permissions and the last Try it. */
 export type BuilderStatus = {
   issuesByNode: ReadonlyMap<string, string[]>;
   missingScopeNodes: ReadonlySet<string>;
-  outcomes: ReadonlyMap<string, { outcome: StepOutcome; message: string | null }>;
+  outcomes: CardOutcomes;
 };
 
 const EMPTY: BuilderStatus = { issuesByNode: new Map(), missingScopeNodes: new Set(), outcomes: new Map() };

@@ -22,6 +22,7 @@ export type RunHistoryItem = {
 export function toRunHistory(rows: RunRow[]): RunHistoryItem[] {
   return rows.map((row) => {
     const event = NeutralEventSchema.safeParse(row.trigger_event);
+    const lastSeq = Math.max(...row.workflow_run_steps.map((step) => step.seq));
     return {
       id: row.id,
       status: row.status,
@@ -32,7 +33,8 @@ export function toRunHistory(rows: RunRow[]): RunHistoryItem[] {
       steps: row.workflow_run_steps.map((step) => ({
         seq: step.seq,
         label: getStep(step.step_type)?.label ?? "A removed step",
-        outcome: step.outcome,
+        // A Wait is logged as it starts: while the run is still on it, it is waiting, not done.
+        outcome: row.status === "running" && step.seq === lastSeq && step.step_type === "flow.wait" ? "waiting" : step.outcome,
         message: step.message,
       })),
     };
