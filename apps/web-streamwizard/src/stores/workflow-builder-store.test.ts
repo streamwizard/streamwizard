@@ -22,7 +22,7 @@ describe("dirty follows what was saved", () => {
     expect(store().dirty).toBe(false);
 
     store().insertAt({ from: "trigger", kind: "next" }, "flow.wait");
-    store().markSaved();
+    store().markSaved({ name: store().name, definition: store().definition });
     expect(store().dirty).toBe(false);
     store().undo();
     expect(store().dirty).toBe(true);
@@ -73,4 +73,16 @@ test("moving a card is one undo step and keeps it selected", () => {
   expect(store().definition.edges).toContainEqual({ from: wait, to: chat, kind: "next" });
   store().undo();
   expect(store().definition).toEqual(before);
+});
+
+test("an edit made while a save is on its way stays unsaved", () => {
+  store().load("Raid", definitionWithTrigger("twitch.raid"));
+  store().insertAt({ from: "trigger", kind: "next" }, "flow.wait");
+  const sent = { name: store().name, definition: store().definition };
+  // The streamer keeps typing before the save returns.
+  store().setName("Raid thanks");
+  store().markSaved(sent);
+  expect(store().dirty).toBe(true);
+  store().setName("Raid");
+  expect(store().dirty).toBe(false);
 });

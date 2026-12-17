@@ -61,7 +61,8 @@ type WorkflowBuilderState = {
   /** Names a step; empty clears the name. */
   rename(id: string, label: string): void;
   undo(): void;
-  markSaved(): void;
+  /** What was sent to the save is now the saved baseline; edits made while it ran stay unsaved. */
+  markSaved(sent: { name: string; definition: WorkflowDefinition }): void;
 };
 
 /**
@@ -161,9 +162,9 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const aimed = picker?.mode === "step" && !previous.nodes.some((n) => n.id === picker.at.from) ? null : picker;
       apply(previous, { past: past.slice(0, -1), selectedId: keep ? selectedId : null, picker: aimed });
     },
-    markSaved: () => {
+    markSaved: (sent) => {
       const { name, definition } = get();
-      set({ saved: { name, definition }, dirty: false });
+      set({ saved: sent, dirty: differsFromSaved(sent, name, definition) });
     },
   };
 });

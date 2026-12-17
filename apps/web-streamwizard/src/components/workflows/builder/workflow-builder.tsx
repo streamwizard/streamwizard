@@ -145,12 +145,14 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
 
   /** Saves the current edits. Returns false when the save failed (the toast says why). */
   async function save(wantEnabled: boolean): Promise<boolean> {
-    const { data, error } = await saveWorkflow({ workflowId, name: currentName, definition: current, enabled: wantEnabled });
+    // What was sent becomes the saved baseline, not what the store holds when the save returns.
+    const sent = { name: currentName, definition: current };
+    const { data, error } = await saveWorkflow({ workflowId, ...sent, enabled: wantEnabled });
     if (!data) {
       toast.error(error ?? "Couldn't save your workflow. Try again in a minute.");
       return false;
     }
-    markSaved();
+    markSaved(sent);
     setEnabled(data.enabled);
     if (wantEnabled && !data.enabled) {
       toast.warning(data.issues[0]?.message ?? "Reconnect Twitch so every step can run, then switch it on.", {
