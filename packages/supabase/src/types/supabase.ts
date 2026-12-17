@@ -5745,6 +5745,7 @@ export type Database = {
           p_schema_version: number
           p_trigger_config: Json
           p_trigger_type: string
+          p_user_id?: string
           p_workflow_id: string
         }
         Returns: {

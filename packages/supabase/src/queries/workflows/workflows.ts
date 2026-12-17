@@ -25,6 +25,8 @@ export async function saveWorkflowVersion(
   client: DBClient,
   input: {
     workflowId: string | null;
+    /** Only for a service-role client (the engine's local test script); a signed-in caller saves as themselves. */
+    userId?: string;
     name: string;
     enabled: boolean;
     definition: Json;
@@ -44,6 +46,7 @@ export async function saveWorkflowVersion(
       p_event_type: input.trigger.eventType,
       p_trigger_type: input.trigger.triggerType,
       p_trigger_config: input.trigger.config,
+      ...(input.userId ? { p_user_id: input.userId } : {}),
     })
     .single();
   if (error) throw new Error(`Couldn't save workflow: ${error.message}`);

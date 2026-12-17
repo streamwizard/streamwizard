@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(50);
+SELECT plan(51);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('51700000-0000-4000-8000-0000000000a1', 'wf-a@test.local', '{"provider":"email"}', '{}'),
@@ -190,11 +190,17 @@ SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000a1"
 SELECT throws_ok(
   $$SELECT * FROM public.save_workflow_version((SELECT workflow_id FROM saved), 'Mine now', true, '{"schemaVersion":1}', 1, 'twitch', 'stream.raid', 'twitch.raid', '{}')$$,
   'P0002', 'workflow not found', 'nobody saves a version of someone else''s workflow');
+-- In its own statement: a query can't see rows the function it calls inserts.
+CREATE TEMP TABLE sneaky ON COMMIT DROP AS
+  SELECT * FROM public.save_workflow_version(NULL, 'Sneaky', false, '{"schemaVersion":1}', 1, 'twitch', 'stream.raid', 'twitch.raid', '{}', '51700000-0000-4000-8000-0000000000b1');
+SELECT results_eq(
+  $$SELECT w.user_id FROM sneaky s JOIN public.workflows w ON w.id = s.workflow_id$$,
+  $$VALUES ('51700000-0000-4000-8000-0000000000a1'::uuid)$$, 'a signed-in caller always saves as themselves, whatever p_user_id says');
 RESET ROLE;
 
 -- The plan's workflow count is enforced by the database (20261217190000) ----------------------
 SELECT lives_ok(
-  $$INSERT INTO public.workflows (user_id, name) SELECT '51700000-0000-4000-8000-0000000000a1', 'Filler ' || n FROM generate_series(1, 4) n$$,
+  $$INSERT INTO public.workflows (user_id, name) SELECT '51700000-0000-4000-8000-0000000000a1', 'Filler ' || n FROM generate_series(1, 3) n$$,
   'a free user fills up to 5 workflows');
 SELECT throws_ok(
   $$INSERT INTO public.workflows (user_id, name) VALUES ('51700000-0000-4000-8000-0000000000a1', 'One too many')$$,

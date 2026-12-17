@@ -3,6 +3,10 @@
 -- failure part way left the new trigger pointing at the old version, or an
 -- empty workflow that counted toward the plan. This runs them together, as
 -- the caller (SECURITY INVOKER), so RLS still limits it to their own rows.
+-- p_user_id is only read for the service role (the engine's local test script);
+-- a signed-in caller always saves as themselves.
+
+DROP FUNCTION IF EXISTS public.save_workflow_version(uuid, text, boolean, jsonb, integer, text, text, text, jsonb);
 
 CREATE OR REPLACE FUNCTION public.save_workflow_version(
   p_workflow_id uuid,
@@ -13,7 +17,8 @@ CREATE OR REPLACE FUNCTION public.save_workflow_version(
   p_provider text,
   p_event_type text,
   p_trigger_type text,
-  p_trigger_config jsonb
+  p_trigger_config jsonb,
+  p_user_id uuid DEFAULT NULL
 )
 RETURNS TABLE (workflow_id uuid, version integer)
 LANGUAGE plpgsql
@@ -21,7 +26,7 @@ SECURITY INVOKER
 SET search_path = ''
 AS $$
 DECLARE
-  v_user uuid := auth.uid();
+  v_user uuid := coalesce(auth.uid(), CASE WHEN auth.role() = 'service_role' THEN p_user_id END);
   v_workflow uuid := p_workflow_id;
   v_version integer;
 BEGIN
@@ -55,5 +60,5 @@ BEGIN
   RETURN QUERY SELECT v_workflow, v_version;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.save_workflow_version(uuid, text, boolean, jsonb, integer, text, text, text, jsonb) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.save_workflow_version(uuid, text, boolean, jsonb, integer, text, text, text, jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.save_workflow_version(uuid, text, boolean, jsonb, integer, text, text, text, jsonb, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_workflow_version(uuid, text, boolean, jsonb, integer, text, text, text, jsonb, uuid) TO authenticated, service_role;
