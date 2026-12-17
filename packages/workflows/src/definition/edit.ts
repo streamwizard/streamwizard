@@ -1,15 +1,17 @@
 import { getStep } from "../catalog/registry";
+import { branchesOf, END_STEP, isBranching, keptBranch } from "./graph";
 import { DEFINITION_SCHEMA_VERSION, type EdgeKind, type WorkflowDefinition, type WorkflowNode } from "./schema";
 
 /**
  * The builder's edits, as pure functions from one definition to the next.
  * A workflow is a tree under its trigger: every step has one way in, actions
- * have one way on (`next`), conditions two (`yes`, `no`), and a branch stops
- * at its last step or at End. The canvas places a "+" on every edge and
- * under every branch tail; each "+" is an `InsertPoint`.
+ * have one way on (`next`), branching steps one per branch (`yes`/`no`, a
+ * path each and `otherwise`), and a branch stops at its last step or at End.
+ * The canvas places a "+" on every edge and under every branch tail; each "+"
+ * is an `InsertPoint`.
  */
 
-export const END_STEP = "flow.end";
+export { END_STEP };
 
 /** Where a new step goes: after `from`, on its `kind` way out. */
 export type InsertPoint = { from: string; kind: EdgeKind };
@@ -34,32 +36,34 @@ export function definitionWithTrigger(type: string, config: Record<string, unkno
 
 /**
  * Puts a step at an insert point. What was there before moves below it: on
- * `next` for an action, on `yes` for a condition (whose `no` ends at a new
- * End, so both branches exist from the start).
+ * `next` for an action; for a branching step on its kept branch (Yes,
+ * Otherwise) while every other branch ends at a new End, so all branches
+ * exist from the start.
  */
 export function insertStep(
   def: WorkflowDefinition,
   at: InsertPoint,
   type: string,
-  config: Record<string, unknown> = {},
+  config?: Record<string, unknown>,
 ): { definition: WorkflowDefinition; nodeId: string } {
-  const node = makeNode(def, type, config);
+  const node = makeNode(def, type, config ?? getStep(type)?.initialConfig ?? {});
   const nodes = [...def.nodes, node];
   const existing = def.edges.find((edge) => edge.from === at.from && edge.kind === at.kind);
   const edges = def.edges.filter((edge) => edge !== existing);
   edges.push({ from: at.from, to: node.id, kind: at.kind });
 
-  if (getStep(type)?.kind === "condition") {
-    const withNode = { ...def, nodes };
-    let yesTo = existing?.to;
-    if (!yesTo) {
-      const end = makeNode(withNode, END_STEP);
+  if (isBranching(node)) {
+    const branches = branchesOf(node);
+    const kept = existing ? keptBranch(branches) : undefined;
+    for (const branch of branches) {
+      if (branch.kind === kept && existing) {
+        edges.push({ from: node.id, to: existing.to, kind: branch.kind });
+        continue;
+      }
+      const end = makeNode({ ...def, nodes }, END_STEP);
       nodes.push(end);
-      yesTo = end.id;
+      edges.push({ from: node.id, to: end.id, kind: branch.kind });
     }
-    const noEnd = makeNode({ ...def, nodes }, END_STEP);
-    nodes.push(noEnd);
-    edges.push({ from: node.id, to: yesTo, kind: "yes" }, { from: node.id, to: noEnd.id, kind: "no" });
   } else if (existing && type !== END_STEP) {
     edges.push({ from: node.id, to: existing.to, kind: "next" });
   } else if (existing) {
@@ -94,24 +98,21 @@ function removeSubtree(def: WorkflowDefinition, rootId: string): WorkflowDefinit
 }
 
 /**
- * Removes a step. An action's next step moves up into its place. A condition
- * keeps its Yes branch and drops everything under No. The trigger can't be
- * removed, only changed.
+ * Removes a step. An action's next step moves up into its place. A branching
+ * step keeps its kept branch (Yes, Otherwise) and drops everything under the
+ * others. The trigger can't be removed, only changed.
  */
 export function removeStep(def: WorkflowDefinition, id: string): WorkflowDefinition {
   const node = def.nodes.find((n) => n.id === id);
   const step = node ? getStep(node.type) : undefined;
   if (!node || step?.kind === "trigger") return def;
 
+  const kept = isBranching(node) ? keptBranch(branchesOf(node)) : "next";
   let next: WorkflowDefinition = def;
-  let followingId: string | undefined;
-  if (step?.kind === "condition") {
-    const no = def.edges.find((e) => e.from === id && e.kind === "no");
-    if (no) next = removeSubtree(next, no.to);
-    followingId = next.edges.find((e) => e.from === id && e.kind === "yes")?.to;
-  } else {
-    followingId = def.edges.find((e) => e.from === id && e.kind === "next")?.to;
+  for (const edge of def.edges) {
+    if (edge.from === id && edge.kind !== kept) next = removeSubtree(next, edge.to);
   }
+  const followingId = next.edges.find((e) => e.from === id && e.kind === kept)?.to;
 
   const incoming = next.edges.find((e) => e.to === id);
   const edges = next.edges
@@ -127,18 +128,32 @@ export function setTrigger(def: WorkflowDefinition, type: string): WorkflowDefin
   return { ...def, nodes: def.nodes.map((n) => (n.id === current.id ? { ...n, type, config: {} } : n)) };
 }
 
+/**
+ * Saves a step's settings. When they decide its branches ("Choose a path"),
+ * the edges follow: a new path starts at a new End, and a removed path takes
+ * its steps with it.
+ */
 export function updateStepConfig(def: WorkflowDefinition, id: string, config: Record<string, unknown>): WorkflowDefinition {
-  return { ...def, nodes: def.nodes.map((n) => (n.id === id ? { ...n, config } : n)) };
+  let next: WorkflowDefinition = { ...def, nodes: def.nodes.map((n) => (n.id === id ? { ...n, config } : n)) };
+  const node = next.nodes.find((n) => n.id === id);
+  if (!node || !isBranching(node)) return next;
+
+  const kinds = new Set(branchesOf(node).map((branch) => branch.kind));
+  for (const edge of next.edges) {
+    if (edge.from === id && !kinds.has(edge.kind)) next = removeSubtree(next, edge.to);
+  }
+  const edges = next.edges.filter((edge) => edge.from !== id || kinds.has(edge.kind));
+  const nodes = [...next.nodes];
+  for (const kind of kinds) {
+    if (edges.some((edge) => edge.from === id && edge.kind === kind)) continue;
+    const end = makeNode({ ...next, nodes }, END_STEP);
+    nodes.push(end);
+    edges.push({ from: id, to: end.id, kind });
+  }
+  return { ...next, nodes, edges };
 }
 
 /** Every place a "+" goes: each edge, and under each step that has a free way out. */
 export function insertPoints(def: WorkflowDefinition): InsertPoint[] {
-  const points: InsertPoint[] = [];
-  for (const node of def.nodes) {
-    const step = getStep(node.type);
-    if (node.type === END_STEP) continue;
-    const kinds: EdgeKind[] = step?.kind === "condition" ? ["yes", "no"] : ["next"];
-    for (const kind of kinds) points.push({ from: node.id, kind });
-  }
-  return points;
+  return def.nodes.flatMap((node) => branchesOf(node).map((branch) => ({ from: node.id, kind: branch.kind })));
 }

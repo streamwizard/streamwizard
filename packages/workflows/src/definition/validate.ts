@@ -2,7 +2,7 @@ import { getStep } from "../catalog/registry";
 import type { StepDef, TriggerDef } from "../catalog/types";
 import { conditionFields, type Condition } from "../conditions/evaluate";
 import { templatePaths } from "../variables/resolve";
-import { isCountedStep } from "./graph";
+import { branchesOf, isBranching, isCountedStep } from "./graph";
 import { type WorkflowDefinition, WorkflowDefinitionSchema } from "./schema";
 import { listVariables } from "./variables";
 
@@ -51,15 +51,13 @@ function variablesUsed(step: StepDef, config: Record<string, unknown>): string[]
     const value = config[field.key];
     if ((field.input === "template" || field.input === "user") && typeof value === "string") used.push(...templatePaths(value));
     if (field.input === "condition" && value) used.push(...conditionFields(value as Condition));
+    if (field.input === "paths" && Array.isArray(value)) {
+      for (const path of value as { when?: Condition }[]) if (path.when) used.push(...conditionFields(path.when));
+    }
   }
   // A trigger's own filter is not a panel field but reads the same variables.
   if (step.kind === "trigger" && config.filter) used.push(...conditionFields(config.filter as Condition));
   return used;
-}
-
-function edgeKindsFor(step: StepDef | undefined, nodeType: string): readonly string[] {
-  if (nodeType === "flow.end") return [];
-  return step?.kind === "condition" ? ["yes", "no"] : ["next"];
 }
 
 function hasCycle(def: WorkflowDefinition): boolean {
@@ -150,7 +148,7 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     if (steps.get(to.id)?.kind === "trigger") {
       issues.push({ code: "bad_edge", message: "Nothing can lead back to the start.", nodeId: from.id });
     }
-    if (!edgeKindsFor(steps.get(from.id), from.type).includes(edge.kind)) {
+    if (!branchesOf(from).some((branch) => branch.kind === edge.kind)) {
       issues.push({ code: "bad_edge", message: "This step has a connection it can't have.", nodeId: from.id });
     }
     const key = `${edge.from}|${edge.kind}`;
@@ -159,10 +157,10 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
   }
 
   for (const node of nodes) {
-    if (steps.get(node.id)?.kind !== "condition") continue;
-    for (const kind of ["yes", "no"] as const) {
-      if (!def.edges.some((e) => e.from === node.id && e.kind === kind)) {
-        issues.push({ code: "missing_branch", message: `Add a step for "${kind === "yes" ? "Yes" : "No"}", or End.`, nodeId: node.id });
+    if (!isBranching(node)) continue;
+    for (const branch of branchesOf(node)) {
+      if (!def.edges.some((e) => e.from === node.id && e.kind === branch.kind)) {
+        issues.push({ code: "missing_branch", message: `Add a step for "${branch.label}", or End.`, nodeId: node.id });
       }
     }
   }

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { TwitchScope } from "@repo/schemas/twitch-scopes";
+import type { EdgeKind } from "../definition/schema";
 import type { NeutralEvent, NeutralEventType } from "../events/types";
 
 /**
@@ -24,7 +25,8 @@ export type FieldInput =
   | "audience" // "Who can use this?" (audience/schema.ts)
   | "cooldown" // global and per-user cooldown seconds
   | "overlay_player" // picks a Workflow player overlay element (overlay_items.id)
-  | "reward"; // picks one of the channel's channel point rewards
+  | "reward" // picks one of the channel's channel point rewards
+  | "paths"; // "Choose a path": named paths, each with a condition; checked like "condition"
 
 export type FieldDef = {
   key: string;
@@ -61,7 +63,17 @@ type StepBase<C extends z.ZodType> = {
   summary(config: z.infer<C>): string;
   /** Not offered in the picker (internal and test steps). */
   hidden?: boolean;
+  /** The settings a new step starts with, when its branches depend on them ("Choose a path" starts with one path). */
+  initialConfig?: Record<string, unknown>;
+  /**
+   * The ways out of a step that branches by its settings, in canvas order. Reads
+   * the raw stored config, which may be half filled in. Without it: `next`, or
+   * Yes and No for a condition (graph.ts `branchesOf`).
+   */
+  branches?(config: Record<string, unknown>): readonly StepBranch[];
 };
+
+export type StepBranch = { kind: EdgeKind; label: string | null };
 
 export type TriggerDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   kind: "trigger";

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { ConditionSchema } from "../conditions/evaluate";
+import { OTHERWISE_LABEL, PathsSchema, storedPaths } from "../conditions/paths";
+import { pathEdgeKind } from "../definition/schema";
 import { defineAction, defineCondition, type StepDef } from "./types";
 
 /** Longest single wait. Delays live in Redis only, so they stay short in v1. */
@@ -21,6 +23,23 @@ export const flowCondition = defineCondition({
   config: z.object({ when: ConditionSchema }),
   fields: [{ key: "when", label: "Continue down Yes when", input: "condition" }],
   summary: () => "Check a condition",
+});
+
+export const flowChoosePath = defineCondition({
+  type: "flow.choose_path",
+  kind: "condition",
+  provider: "flow",
+  label: "Choose a path",
+  icon: "git-branch",
+  help: "Up to 5 paths, checked from the top: the first that matches is taken, Otherwise catches the rest.",
+  config: z.object({ paths: PathsSchema }),
+  fields: [{ key: "paths", label: "Paths", input: "paths" }],
+  initialConfig: { paths: [{ id: "p1", name: "Path 1", when: { all: [] } }] },
+  branches: (config) => [
+    ...storedPaths(config).map((path) => ({ kind: pathEdgeKind(path.id), label: path.name || "Unnamed path" })),
+    { kind: "otherwise" as const, label: OTHERWISE_LABEL },
+  ],
+  summary: (c) => `${c.paths.map((p) => p.name).join(", ")} or ${OTHERWISE_LABEL.toLowerCase()}`,
 });
 
 export const flowWait = defineAction({
@@ -61,4 +80,4 @@ export const flowNoop = defineAction({
   hidden: true,
 });
 
-export const FLOW_STEPS: readonly StepDef[] = [flowCondition, flowWait, flowEnd, flowNoop];
+export const FLOW_STEPS: readonly StepDef[] = [flowCondition, flowChoosePath, flowWait, flowEnd, flowNoop];

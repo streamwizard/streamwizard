@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { definitionWithTrigger, insertPoints, insertStep, removeStep, setTrigger } from "./edit";
+import { definitionWithTrigger, insertPoints, insertStep, removeStep, setTrigger, updateStepConfig } from "./edit";
 import { validateDefinition } from "./validate";
 
 const LIMITS = { maxSteps: 20 };
@@ -78,6 +78,78 @@ test("setTrigger swaps the start and keeps the steps", () => {
   const d = setTrigger(def, "twitch.follow");
   expect(d.nodes[0]).toEqual({ id: "trigger", type: "twitch.follow", config: {} });
   expect(d.edges).toEqual(def.edges);
+});
+
+describe("Choose a path", () => {
+  const atLeast = (n: number) => ({ all: [{ field: "event.viewers", op: "gte", value: n }] });
+  const twoPaths = {
+    paths: [
+      { id: "p1", name: "50+", when: atLeast(50) },
+      { id: "p2", name: "10+", when: atLeast(10) },
+    ],
+  };
+
+  function withChooser() {
+    const { def, chatId, waitId } = chain();
+    const chooser = insertStep(def, { from: chatId, kind: "next" }, "flow.choose_path", twoPaths);
+    return { def: chooser.definition, chooserId: chooser.nodeId, chatId, waitId };
+  }
+
+  test("what followed moves under Otherwise and every path starts at End", () => {
+    const { def, chooserId, waitId } = withChooser();
+    expect(def.edges).toContainEqual({ from: chooserId, to: waitId, kind: "otherwise" });
+    for (const kind of ["path:p1", "path:p2"]) {
+      const edge = def.edges.find((e) => e.from === chooserId && e.kind === kind);
+      expect(def.nodes.find((n) => n.id === edge?.to)?.type).toBe("flow.end");
+    }
+    expect(validateDefinition(def, LIMITS).issues).toEqual([]);
+  });
+
+  test("a new step starts with one path, to be filled in", () => {
+    const { def, chatId } = chain();
+    const chooser = insertStep(def, { from: chatId, kind: "next" }, "flow.choose_path");
+    const kinds = chooser.definition.edges.filter((e) => e.from === chooser.nodeId).map((e) => e.kind);
+    expect(kinds.sort()).toEqual(["otherwise", "path:p1"]);
+    expect(validateDefinition(chooser.definition, LIMITS).issues.map((i) => i.code)).toEqual(["invalid_config"]);
+  });
+
+  test("adding and removing a path adds and removes its branch; reordering keeps them", () => {
+    const { def, chooserId } = withChooser();
+    const under = insertStep(def, { from: chooserId, kind: "path:p2" }, "twitch.send_chat", chat);
+    const added = updateStepConfig(under.definition, chooserId, {
+      paths: [...twoPaths.paths, { id: "p3", name: "1+", when: atLeast(1) }],
+    });
+    expect(added.edges.some((e) => e.from === chooserId && e.kind === "path:p3")).toBe(true);
+    expect(validateDefinition(added, LIMITS).issues).toEqual([]);
+
+    const reordered = updateStepConfig(added, chooserId, { paths: [...twoPaths.paths].reverse() });
+    expect(reordered.edges).toContainEqual({ from: chooserId, to: under.nodeId, kind: "path:p2" });
+    expect(reordered.nodes.some((n) => n.id === under.nodeId)).toBe(true);
+
+    const removed = updateStepConfig(reordered, chooserId, { paths: [twoPaths.paths[0]] });
+    expect(removed.nodes.some((n) => n.id === under.nodeId)).toBe(false);
+    expect(validateDefinition(removed, LIMITS).issues).toEqual([]);
+  });
+
+  test("removing it keeps Otherwise and drops the paths", () => {
+    const { def, chooserId, chatId, waitId } = withChooser();
+    const d = removeStep(def, chooserId);
+    expect(d.edges).toContainEqual({ from: chatId, to: waitId, kind: "next" });
+    expect(d.nodes.some((n) => n.type === "flow.end")).toBe(false);
+  });
+
+  test("an edge for a path that isn't there, or a missing path edge, fails validation", () => {
+    const { def, chooserId } = withChooser();
+    const stray = { ...def, edges: [...def.edges, { from: chooserId, to: "trigger", kind: "path:p9" as const }] };
+    expect(validateDefinition(stray, LIMITS).issues.map((i) => i.code)).toContain("bad_edge");
+    const missing = { ...def, edges: def.edges.filter((e) => e.kind !== "path:p1") };
+    expect(validateDefinition(missing, LIMITS).issues.find((i) => i.code === "missing_branch")?.message).toBe('Add a step for "50+", or End.');
+  });
+
+  test("insertPoints: one per path and Otherwise", () => {
+    const { def, chooserId } = withChooser();
+    expect(insertPoints(def).filter((p) => p.from === chooserId).map((p) => p.kind)).toEqual(["path:p1", "path:p2", "otherwise"]);
+  });
 });
 
 test("insertPoints: one per way out, none under End", () => {

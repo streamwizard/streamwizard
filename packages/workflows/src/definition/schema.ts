@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * The stored definition: a small graph. Nodes hold a step type and its config;
- * edges are labelled `next` (actions, trigger), `yes` / `no` (conditions).
+ * edges are labelled by the way out they take (EdgeKind below).
  * The React Flow canvas, positions and layout are computed from this, never
  * stored.
  */
@@ -21,8 +21,25 @@ export const WorkflowNodeSchema = z.object({
 });
 export type WorkflowNode = z.infer<typeof WorkflowNodeSchema>;
 
-export const EdgeKindSchema = z.enum(["next", "yes", "no"]);
-export type EdgeKind = z.infer<typeof EdgeKindSchema>;
+/** A "Choose a path" path id: short, stable while the path is renamed or moved. */
+export const PATH_ID_PATTERN = /^[A-Za-z0-9_-]{1,20}$/;
+
+/**
+ * The way out of a step an edge takes: `next` (actions, trigger), `yes` /
+ * `no` ("Only if"), `path:<id>` and `otherwise` ("Choose a path").
+ */
+export type EdgeKind = "next" | "yes" | "no" | "otherwise" | `path:${string}`;
+
+export function isEdgeKind(value: unknown): value is EdgeKind {
+  if (value === "next" || value === "yes" || value === "no" || value === "otherwise") return true;
+  return typeof value === "string" && value.startsWith("path:") && PATH_ID_PATTERN.test(value.slice(5));
+}
+
+export const EdgeKindSchema = z.custom<EdgeKind>(isEdgeKind, { message: "Unknown connection type" });
+
+export function pathEdgeKind(pathId: string): EdgeKind {
+  return `path:${pathId}`;
+}
 
 export const WorkflowEdgeSchema = z.object({
   from: NodeIdSchema,
