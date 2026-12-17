@@ -50,7 +50,7 @@ export const flowWait = defineAction({
   icon: "timer",
   help: "Pause before the next step.",
   config: z.object({ seconds: z.number().int().min(1).max(MAX_WAIT_SECONDS) }),
-  fields: [{ key: "seconds", label: "How long", input: "duration_seconds" }],
+  fields: [{ key: "seconds", label: "How long", input: "duration_seconds", min: 1, max: MAX_WAIT_SECONDS }],
   summary: (c) => `Wait ${formatSeconds(c.seconds)}`,
 });
 

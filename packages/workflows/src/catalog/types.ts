@@ -37,6 +37,9 @@ export type FieldDef = {
   /** Hidden behind "More options". */
   advanced?: boolean;
   options?: readonly { value: string; label: string }[];
+  /** Lowest and highest value a number or duration field accepts. */
+  min?: number;
+  max?: number;
 };
 
 /** A value later steps can insert as a chip. */

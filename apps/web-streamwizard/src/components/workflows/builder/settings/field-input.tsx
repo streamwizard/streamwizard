@@ -11,6 +11,7 @@ import { useBuilderOptions } from "../builder-options";
 import { AudienceField } from "./audience-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
+import { DurationField } from "./duration-field";
 import { OptionPicker } from "./option-picker";
 import { PathsField } from "./paths-field";
 import { TemplateField } from "./template-field";
@@ -104,12 +105,7 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
     case "number":
       return <Input id={id} type="number" value={asText(value)} placeholder={field.placeholder} onChange={(e) => onChange(asNumber(e.target.value))} />;
     case "duration_seconds":
-      return (
-        <div className="flex items-center gap-2">
-          <Input id={id} type="number" min={0} className="w-28" value={asText(value)} onChange={(e) => onChange(asNumber(e.target.value))} />
-          <span className="text-muted-foreground text-sm">seconds</span>
-        </div>
-      );
+      return <DurationField key={id} id={id} value={value} min={field.min} max={field.max ?? 86_400} onChange={onChange} />;
     case "boolean":
       return <Switch id={id} checked={value === true} onCheckedChange={onChange} />;
     case "select":
