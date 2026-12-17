@@ -1,0 +1,112 @@
+"use client";
+
+import { getStep } from "@repo/workflows/catalog/registry";
+import type { FieldDef } from "@repo/workflows/catalog/types";
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Label } from "@repo/ui";
+import { ChevronDown, Trash2, X } from "lucide-react";
+import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { StepIcon } from "../../step-icon";
+import { useBuilderStatus } from "../builder-status";
+import { FieldInput } from "./field-input";
+
+function withValue(config: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> {
+  const next = { ...config };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
+  return next;
+}
+
+/** The side panel for the selected step: its settings, what's wrong with it, and remove. */
+export function SettingsPanel() {
+  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
+  const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === s.selectedId));
+  const select = useWorkflowBuilderStore((s) => s.select);
+  const setConfig = useWorkflowBuilderStore((s) => s.setConfig);
+  const remove = useWorkflowBuilderStore((s) => s.remove);
+  const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
+  const { issuesByNode } = useBuilderStatus();
+
+  if (!selectedId || !node) return null;
+  const step = getStep(node.type);
+  const config = node.config ?? {};
+  const issues = issuesByNode.get(node.id) ?? [];
+  const isTrigger = step?.kind === "trigger";
+
+  const renderField = (field: FieldDef) => {
+    const id = `${node.id}-${field.key}`;
+    return (
+      <div key={field.key} className="space-y-1.5">
+        <Label htmlFor={id} data-record="true">
+          {field.label}
+        </Label>
+        <FieldInput id={id} field={field} value={config[field.key]} onChange={(value) => setConfig(node.id, withValue(config, field.key, value))} />
+        {field.help && (
+          <p className="text-muted-foreground text-xs" data-record="true">
+            {field.help}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const fields = step?.fields ?? [];
+  const basic = fields.filter((f) => !f.advanced);
+  const advanced = fields.filter((f) => f.advanced);
+
+  return (
+    <aside className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
+      <div className="flex items-start gap-3 border-b p-4">
+        <div className="bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+          <StepIcon name={step?.icon ?? ""} className="h-4 w-4" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-medium" data-record="true">
+            {step?.label ?? "Unknown step"}
+          </p>
+          {step?.help && (
+            <p className="text-muted-foreground text-xs" data-record="true">
+              {step.help}
+            </p>
+          )}
+        </div>
+        <Button type="button" variant="ghost" size="icon" onClick={() => select(null)} aria-label="Close">
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <div className="flex-1 space-y-5 overflow-y-auto p-4">
+        {issues.length > 0 && (
+          <ul className="space-y-1 rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-sm text-red-600">
+            {issues.map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+          </ul>
+        )}
+        {basic.map(renderField)}
+        {basic.length === 0 && advanced.length === 0 && !isTrigger && (
+          <p className="text-muted-foreground text-sm">This step has nothing to set.</p>
+        )}
+        {advanced.length > 0 && (
+          <Collapsible>
+            <CollapsibleTrigger className="text-muted-foreground flex items-center gap-1 text-sm">
+              <ChevronDown className="h-4 w-4" /> More options
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-4 space-y-5">{advanced.map(renderField)}</CollapsibleContent>
+          </Collapsible>
+        )}
+      </div>
+
+      <div className="border-t p-4">
+        {isTrigger ? (
+          <Button type="button" variant="outline" className="w-full" onClick={() => openPicker({ mode: "trigger" })}>
+            Change what starts it
+          </Button>
+        ) : (
+          <Button type="button" variant="ghost" className="w-full text-red-600" onClick={() => remove(node.id)}>
+            <Trash2 className="h-4 w-4" /> Remove this step
+          </Button>
+        )}
+      </div>
+    </aside>
+  );
+}

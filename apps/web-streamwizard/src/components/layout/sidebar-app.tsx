@@ -15,7 +15,7 @@ import {
 import { discordInviteLink, docsLink } from "@/lib/constant";
 import { Database } from "@repo/supabase";
 import { User } from "@supabase/supabase-js";
-import { BarChart2, BookOpen, Cloud, FileVideoCamera, FolderOpen, Layers, Radio } from "lucide-react";
+import { BarChart2, BookOpen, Cloud, FileVideoCamera, FolderOpen, Layers, Radio, Workflow } from "lucide-react";
 import { StreamWizardLogo } from "@/components/shared/streamwizard-logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -145,6 +145,21 @@ export function AppSidebar({
                 </SidebarMenuButton>
               </SidebarMenuItem>
 
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel data-record="true">Automation</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname.startsWith("/dashboard/workflows")}>
+                  <Link data-record="true" href="/dashboard/workflows" onClick={closeMobile}>
+                    <Workflow className="mr-2 h-4 w-4" />
+                    Workflows
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

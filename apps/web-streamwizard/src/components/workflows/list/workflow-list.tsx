@@ -1,0 +1,89 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  Card,
+  Switch,
+} from "@repo/ui";
+import type { WorkflowListItem } from "@repo/supabase/queries/workflows/manage";
+import { getStep } from "@repo/workflows/catalog/registry";
+import { deleteWorkflow, setWorkflowEnabled } from "@/actions/workflows/manage";
+import { StepIcon } from "@/components/workflows/step-icon";
+import { stepSummary } from "@/components/workflows/step-summary";
+
+function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
+  const [enabled, setEnabled] = useState(workflow.enabled);
+  const [pending, startTransition] = useTransition();
+  const [confirming, setConfirming] = useState(false);
+  const trigger = workflow.triggerType ? getStep(workflow.triggerType) : undefined;
+
+  function toggle(next: boolean) {
+    setEnabled(next);
+    startTransition(async () => {
+      const { error } = await setWorkflowEnabled(workflow.id, next);
+      if (error) {
+        setEnabled(!next);
+        toast.error(error);
+      }
+    });
+  }
+
+  function remove() {
+    startTransition(async () => {
+      const { error } = await deleteWorkflow(workflow.id);
+      if (error) toast.error(error);
+      setConfirming(false);
+    });
+  }
+
+  return (
+    <Card className="flex flex-row items-center gap-4 p-4">
+      <div className="bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
+        <StepIcon name={trigger?.icon ?? ""} className="h-5 w-5" />
+      </div>
+      <Link href={`/dashboard/workflows/${workflow.id}`} className="min-w-0 flex-1">
+        <p className="truncate font-medium">{workflow.name}</p>
+        <p className="text-muted-foreground truncate text-sm">{workflow.triggerType ? stepSummary(workflow.triggerType, workflow.triggerConfig) : "Pick what starts it"}</p>
+      </Link>
+      <Switch checked={enabled} disabled={pending} onCheckedChange={toggle} aria-label={enabled ? "Switch off" : "Switch on"} />
+      <Button variant="ghost" size="icon" disabled={pending} onClick={() => setConfirming(true)} aria-label="Delete workflow">
+        <Trash2 className="h-4 w-4" />
+      </Button>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this workflow?</AlertDialogTitle>
+            <AlertDialogDescription>It stops right away, and its history goes with it. This can't be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction onClick={remove}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Card>
+  );
+}
+
+/** "My workflows": each row opens the builder and has its own on/off switch. */
+export function WorkflowList({ workflows }: { workflows: WorkflowListItem[] }) {
+  return (
+    <div className="space-y-2">
+      {workflows.map((workflow) => (
+        <WorkflowRow key={workflow.id} workflow={workflow} />
+      ))}
+    </div>
+  );
+}
