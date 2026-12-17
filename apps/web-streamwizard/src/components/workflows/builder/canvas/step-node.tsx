@@ -13,13 +13,14 @@ import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
 import { ValueText } from "../settings/value-pill";
 import type { FlowNode } from "./layout";
+import { StepOutcomeBubble, StepOutcomeMark } from "./step-outcome";
 
 const OUTCOME_RING: Record<string, string> = {
   ok: "ring-2 ring-emerald-500",
   failed: "ring-2 ring-red-500",
   skipped: "ring-2 ring-amber-500",
   rescheduled: "ring-2 ring-amber-500",
-  waiting: "ring-2 ring-blue-500 animate-pulse",
+  waiting: "ring-2 ring-blue-500",
 };
 
 /** One step as a card: icon, name, a one-line summary, and a red dot when something needs fixing. */
@@ -73,11 +74,15 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
             </p>
           )}
         </div>
+        {outcome && (
+          <StepOutcomeMark entry={outcome} waitSeconds={node.type === "flow.wait" ? Number(node.config.seconds) || undefined : undefined} />
+        )}
         {hasIssue && (
           <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-500" aria-label="Needs a fix" />
         )}
         <Handle type="source" position={Position.Bottom} className="!opacity-0" isConnectable={false} />
       </button>
+      {outcome && <StepOutcomeBubble entry={outcome} besideRemove={selected && !isTrigger} />}
       {selected && !isTrigger && (
         <button
           type="button"

@@ -1,0 +1,60 @@
+"use client";
+
+import { Badge, cn, useNow } from "@repo/ui";
+import { CircleCheck, CircleMinus, CircleX, RotateCw, Timer } from "lucide-react";
+import { type CardOutcomeEntry, formatCountdown, waitSecondsLeft } from "@/lib/workflows/try-it-outcomes";
+
+/** The status at the right of a card during Try it: a check, a skip or fail mark, or a Wait's countdown. */
+export function StepOutcomeMark({ entry, waitSeconds }: { entry: CardOutcomeEntry; waitSeconds?: number }) {
+  const counting = entry.outcome === "waiting" && waitSeconds !== undefined;
+  const now = useNow(counting);
+
+  if (entry.outcome === "waiting") {
+    return (
+      <Badge variant="secondary" className="shrink-0 gap-1 bg-blue-500/15 font-mono text-blue-500 tabular-nums">
+        <Timer className="h-3 w-3" />
+        {counting ? formatCountdown(waitSecondsLeft(waitSeconds, entry.at, now)) : "Waiting"}
+      </Badge>
+    );
+  }
+  const Icon = { ok: CircleCheck, failed: CircleX, skipped: CircleMinus, rescheduled: RotateCw }[entry.outcome];
+  const tone = { ok: "text-emerald-500", failed: "text-red-500", skipped: "text-amber-500", rescheduled: "text-amber-500" }[entry.outcome];
+  const label = { ok: "Done", failed: "Failed", skipped: "Skipped", rescheduled: "Trying again soon" }[entry.outcome];
+  return <Icon className={cn("h-5 w-5 shrink-0", tone)} aria-label={label} />;
+}
+
+const BUBBLE: Record<string, { title: string; className: string } | undefined> = {
+  failed: { title: "Failed", className: "border-red-500/50 bg-red-950/90 text-red-100" },
+  skipped: { title: "Skipped", className: "border-amber-500/50 bg-amber-950/90 text-amber-100" },
+  rescheduled: { title: "Trying again soon", className: "border-amber-500/50 bg-amber-950/90 text-amber-100" },
+};
+
+/**
+ * A note beside the card when the step didn't just work (failed, skipped,
+ * retrying), or when it says what it chose ("Took path: Big raid"). It sits
+ * to the right so it never covers the lines between steps.
+ */
+export function StepOutcomeBubble({ entry, besideRemove }: { entry: CardOutcomeEntry; besideRemove: boolean }) {
+  const tone = BUBBLE[entry.outcome];
+  const message = entry.message ?? (entry.outcome === "failed" ? "This step didn't work." : null);
+  if (!tone && !(entry.outcome === "ok" && message)) return null;
+
+  return (
+    <div
+      role={entry.outcome === "failed" ? "alert" : "status"}
+      className={cn(
+        "absolute top-1/2 left-full z-10 w-56 -translate-y-1/2 rounded-lg border px-3 py-2 text-xs shadow-lg",
+        besideRemove ? "ml-14" : "ml-3",
+        tone?.className ?? "bg-popover text-popover-foreground",
+      )}
+    >
+      {tone && (
+        <p className="font-medium" data-record="true">
+          {tone.title}
+        </p>
+      )}
+      {/* Engine text can carry the streamer's own words (path names), so replay masks it. */}
+      {message && <p className="line-clamp-3 opacity-90">{message}</p>}
+    </div>
+  );
+}
