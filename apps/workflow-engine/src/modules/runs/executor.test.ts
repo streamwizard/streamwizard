@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import type { StepResults } from "./step-results";
 import type { StepJob } from "@repo/workflows/queues";
 import type { BoundHandler, StepResult } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
@@ -53,9 +54,13 @@ function harness(
     scopes?: string[];
     actType?: string;
     definition?: WorkflowDefinition;
+    stepResults?: StepResults;
+    /** The first step log write fails (a Supabase blip after the handler ran). */
+    failFirstLog?: boolean;
   } = {},
 ) {
   const notified: string[] = [];
+  let failedOnce = false;
   const logs: { seq: number; nodeId: string; outcome: string; message: string | null; detail?: unknown }[] = [];
   const finished: { status: string; error: string | null }[] = [];
   const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
@@ -65,9 +70,14 @@ function harness(
   const executor = createExecutor({
     workflow: async () => ({ id: IDS.workflow, user_id: IDS.user, enabled: opts.enabled ?? true, current_version: 1 }),
     definition: async () => ({ ok: true, definition: opts.definition ?? def }),
+    stepResults: opts.stepResults ?? { get: async () => null, save: async () => {} },
     handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,
     logStep: async (line) => {
+      if (opts.failFirstLog && logs.length === 0 && !failedOnce) {
+        failedOnce = true;
+        throw new Error("db blip");
+      }
       logs.push({ seq: line.seq, nodeId: line.nodeId, outcome: line.outcome, message: line.message, ...(line.detail ? { detail: line.detail } : {}) });
     },
     finishRun: async (_id, status, error) => {
@@ -211,5 +221,19 @@ describe("executor", () => {
     const long = harness({ maxSteps: 2 });
     await long.executor.run(job("act", 3), false);
     expect(long.finished[0]).toEqual({ status: "failed", error: "This run took more steps than your plan allows." });
+  });
+
+  test("a retry after the step's log failed reuses the result instead of running the step again", async () => {
+    const stored = new Map<string, unknown>();
+    const stepResults: StepResults = {
+      get: async (runId, seq) => (stored.get(`${runId}:${seq}`) as never) ?? null,
+      save: async (runId, seq, result) => void stored.set(`${runId}:${seq}`, result),
+    };
+    let calls = 0;
+    const h = harness({ stepResults, failFirstLog: true, result: async () => (calls++, { ok: true, outputs: { id: "x" } }) });
+    await expect(h.executor.run(job("act", 2), false)).rejects.toThrow("db blip");
+    await h.executor.run(job("act", 2), false);
+    expect(calls).toBe(1);
+    expect(h.logs).toEqual([{ seq: 2, nodeId: "act", outcome: "ok", message: "Do nothing", detail: { outputs: { id: "x" } } }]);
   });
 });

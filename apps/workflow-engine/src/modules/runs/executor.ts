@@ -10,6 +10,7 @@ import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
 import type { BoundHandler, StepOutputValues, StepResult, StepServices } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
+import type { StepResults } from "./step-results";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import { type StepRunDetail, stepRunDetail } from "@repo/workflows/run-detail";
 
@@ -28,6 +29,8 @@ type ExecutorDeps = {
   handler(type: string): BoundHandler | undefined;
   /** The owner's plan step cap, also the cap on steps one run may take. */
   maxSteps(userId: string): Promise<number>;
+  /** What a step's handler did, kept so a retried job doesn't run it twice (runs/step-results). */
+  stepResults: StepResults;
   logStep(line: {
     runId: string;
     seq: number;
@@ -159,9 +162,10 @@ export function createExecutor(deps: ExecutorDeps) {
       return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
     }
 
-    let result: StepResult;
+    // A retry after the handler already ran (the bookkeeping below failed) reuses its result.
+    let result: StepResult | null = await deps.stepResults.get(job.runId, job.seq);
     try {
-      result = await handler.run({
+      result ??= await handler.run({
         config: config.data,
         scope,
         ctx: {
@@ -188,6 +192,7 @@ export function createExecutor(deps: ExecutorDeps) {
       return { kind: "finished", status: "failed", error: message, unexpected: expected ? undefined : error };
     }
 
+    if (!("retryAt" in result)) await deps.stepResults.save(job.runId, job.seq, result);
     if ("retryAt" in result) {
       await log("rescheduled", result.reason);
       // Same node again, as the next seq (each seq is one log line and one job id).

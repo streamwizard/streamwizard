@@ -27,6 +27,7 @@ import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintena
 import { createExecutor } from "@/modules/runs/executor";
 import { createStepsWorker } from "@/modules/runs/worker";
 import { createCheckedDefinitions } from "@/modules/definitions/checked";
+import { createStepResults } from "@/modules/runs/step-results";
 import { getHandler } from "@/modules/steps/registry";
 import type { OverlayDelivery } from "@/modules/steps/types";
 
@@ -40,6 +41,7 @@ export function createApp() {
   const queues = createQueues(connection);
   const redis = createCommandClient(env.REDIS_URL);
   const rate = createRateLimits(redis);
+  const stepResults = createStepResults(redis);
   const cache = createDefinitionCache(supabase);
   const limits = createPlanLimits(supabase);
   const twitch = (broadcasterId: string) => new TwitchApi(broadcasterId);
@@ -90,6 +92,7 @@ export function createApp() {
     workflow: (id) => cache.workflow(id),
     definition: checkedDefinition,
     handler: getHandler,
+    stepResults,
     maxSteps: async (userId) => (await limits.forUser(userId)).max_steps_per_workflow,
     logStep: (line) => logWorkflowRunStep(supabase, line),
     finishRun: (runId, status, error) => finishWorkflowRun(supabase, runId, status, error),
