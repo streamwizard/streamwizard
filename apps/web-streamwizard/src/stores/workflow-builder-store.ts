@@ -74,7 +74,10 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const { past } = get();
       const previous = past.at(-1);
       if (!previous) return;
-      set({ definition: previous, past: past.slice(0, -1), dirty: true, selectedId: null });
+      // The open panel stays open when its step is still there (undoing a removed path).
+      const { selectedId } = get();
+      const keep = selectedId !== null && previous.nodes.some((n) => n.id === selectedId);
+      set({ definition: previous, past: past.slice(0, -1), dirty: true, selectedId: keep ? selectedId : null });
     },
     markSaved: () => set({ dirty: false }),
   };

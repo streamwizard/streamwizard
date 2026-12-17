@@ -66,8 +66,9 @@ export function layoutWorkflow(def: WorkflowDefinition): { nodes: FlowNode[]; ed
   graph.setGraph({ rankdir: "TB", nodesep: 48, ranksep: 56 });
   graph.setDefaultEdgeLabel(() => ({}));
   for (const node of nodes) graph.setNode(node.id, { width: node.width, height: node.height });
-  // Branches in their own order (Yes before No, paths before Otherwise) keep them left to right.
-  const sorted = [...edges].sort((a, b) => a.source.localeCompare(b.source) || orderOf(a) - orderOf(b));
+  // dagre puts the edge it gets last on the left, so branches go in back to
+  // front: Yes left of No, paths left to right in the order they're checked, Otherwise last.
+  const sorted = [...edges].sort((a, b) => a.source.localeCompare(b.source) || orderOf(b) - orderOf(a));
   for (const edge of sorted) graph.setEdge(edge.source, edge.target);
   dagre.layout(graph);
 
