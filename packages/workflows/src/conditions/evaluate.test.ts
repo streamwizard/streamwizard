@@ -1,0 +1,70 @@
+import { describe, expect, test } from "bun:test";
+import { type Condition, ConditionSchema, conditionFields, evaluateCondition } from "./evaluate";
+
+const scope = {
+  event: { from: { name: "RaiderOne", login: "raiderone" }, viewers: 42, message: "Hello THERE", anon: null },
+  steps: { send: { messageId: "m1" } },
+};
+
+const leaf = (field: string, op: string, value?: unknown) => ConditionSchema.parse({ field, op, value });
+
+describe("evaluateCondition", () => {
+  test("numbers compare numerically", () => {
+    expect(evaluateCondition(leaf("event.viewers", "gte", 10), scope)).toBe(true);
+    expect(evaluateCondition(leaf("event.viewers", "lt", 10), scope)).toBe(false);
+    expect(evaluateCondition(leaf("event.viewers", "eq", "42"), scope)).toBe(true);
+  });
+
+  test("text compares without case", () => {
+    expect(evaluateCondition(leaf("event.from.login", "eq", "RAIDERONE"), scope)).toBe(true);
+    expect(evaluateCondition(leaf("event.message", "contains", "there"), scope)).toBe(true);
+    expect(evaluateCondition(leaf("event.message", "starts_with", "hello"), scope)).toBe(true);
+    expect(evaluateCondition(leaf("event.message", "ends_with", "hello"), scope)).toBe(false);
+    expect(evaluateCondition(leaf("event.from.login", "in", ["a", "RaiderOne"]), scope)).toBe(true);
+    expect(evaluateCondition(leaf("event.from.login", "not_in", ["a", "b"]), scope)).toBe(true);
+  });
+
+  test("a missing or null value only matches not_exists", () => {
+    expect(evaluateCondition(leaf("event.nope", "neq", "x"), scope)).toBe(false);
+    expect(evaluateCondition(leaf("event.anon", "eq", "x"), scope)).toBe(false);
+    expect(evaluateCondition(leaf("event.anon", "not_exists"), scope)).toBe(true);
+    expect(evaluateCondition(leaf("steps.send.messageId", "exists"), scope)).toBe(true);
+  });
+
+  test("a number op on text never matches", () => {
+    expect(evaluateCondition(leaf("event.message", "gt", 1), scope)).toBe(false);
+  });
+
+  test("groups: all, any, not", () => {
+    const c = ConditionSchema.parse({
+      all: [
+        { field: "event.viewers", op: "gte", value: 10 },
+        { not: { field: "event.from.login", op: "in", value: ["spambot"] } },
+        { any: [{ field: "event.viewers", op: "gt", value: 1000 }, { field: "event.message", op: "contains", value: "hello" }] },
+      ],
+    });
+    expect(evaluateCondition(c, scope)).toBe(true);
+  });
+
+  test("paths never reach the prototype chain", () => {
+    expect(evaluateCondition(leaf("event.constructor", "exists"), scope)).toBe(false);
+    expect(evaluateCondition(leaf("event.__proto__", "exists"), scope)).toBe(false);
+  });
+});
+
+describe("ConditionSchema", () => {
+  test("rejects unknown roots, ops and oversized trees", () => {
+    expect(ConditionSchema.safeParse({ field: "process.env", op: "eq", value: 1 }).success).toBe(false);
+    expect(ConditionSchema.safeParse({ field: "event.x", op: "matches", value: ".*" }).success).toBe(false);
+    const wide = { any: Array.from({ length: 60 }, () => ({ field: "event.x", op: "exists" })) };
+    expect(ConditionSchema.safeParse(wide).success).toBe(false);
+    let deep: Condition = { field: "event.x", op: "exists" };
+    for (let i = 0; i < 6; i++) deep = { not: deep };
+    expect(ConditionSchema.safeParse(deep).success).toBe(false);
+  });
+
+  test("conditionFields lists every path", () => {
+    const c = ConditionSchema.parse({ all: [{ field: "event.a", op: "exists" }, { not: { field: "steps.x.y", op: "exists" } }] });
+    expect(conditionFields(c)).toEqual(["event.a", "steps.x.y"]);
+  });
+});

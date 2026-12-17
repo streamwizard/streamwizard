@@ -1,0 +1,124 @@
+import { z } from "zod";
+
+/**
+ * Provider-neutral events. A trigger listens to one of these, never to a raw
+ * Twitch payload, so Kick and YouTube can later map into the same shapes and a
+ * "Raid received" workflow fires for every platform.
+ *
+ * The envelope carries where the event came from (`provider`), the provider's
+ * own message id (`id`, used for dedupe), the channel it belongs to
+ * (`broadcasterId`) and the event `data` that triggers expose as variables.
+ */
+
+export const ProviderSchema = z.enum(["twitch"]);
+export type Provider = z.infer<typeof ProviderSchema>;
+
+export const UserRefSchema = z.object({
+  id: z.string().min(1),
+  login: z.string(),
+  name: z.string(),
+});
+export type UserRef = z.infer<typeof UserRefSchema>;
+
+export const SubTierSchema = z.enum(["1", "2", "3"]);
+export type SubTier = z.infer<typeof SubTierSchema>;
+
+export const ChatBadgeSchema = z.object({
+  setId: z.string(),
+  id: z.string(),
+  info: z.string(),
+});
+
+function envelope<T extends string, D extends z.ZodObject>(type: T, data: D) {
+  return z.object({
+    type: z.literal(type),
+    provider: ProviderSchema,
+    id: z.string().min(1).max(200),
+    broadcasterId: z.string().min(1),
+    occurredAt: z.string().min(1),
+    data,
+  });
+}
+
+export const RaidEventSchema = envelope(
+  "stream.raid",
+  z.object({ from: UserRefSchema, viewers: z.number().int().min(0) }),
+);
+
+export const FollowEventSchema = envelope("stream.follow", z.object({ user: UserRefSchema }));
+
+export const SubscribeEventSchema = envelope(
+  "stream.subscribe",
+  z.object({
+    user: UserRefSchema,
+    tier: SubTierSchema,
+    isGift: z.boolean(),
+    isResub: z.boolean(),
+    /** Cumulative months; 1 for a new sub. */
+    months: z.number().int().min(0),
+    /** The resub message, empty when there is none. */
+    message: z.string(),
+  }),
+);
+
+export const GiftSubEventSchema = envelope(
+  "stream.gift_sub",
+  z.object({
+    /** Null when the gifter is anonymous. */
+    gifter: UserRefSchema.nullable(),
+    tier: SubTierSchema,
+    count: z.number().int().min(1),
+    cumulativeTotal: z.number().int().nullable(),
+  }),
+);
+
+export const CheerEventSchema = envelope(
+  "stream.cheer",
+  z.object({
+    /** Null when the cheer is anonymous. */
+    user: UserRefSchema.nullable(),
+    bits: z.number().int().min(1),
+    message: z.string(),
+  }),
+);
+
+export const RedemptionEventSchema = envelope(
+  "stream.redemption",
+  z.object({
+    user: UserRefSchema,
+    redemptionId: z.string(),
+    reward: z.object({ id: z.string(), title: z.string(), cost: z.number().int() }),
+    input: z.string(),
+  }),
+);
+
+export const ChatMessageEventSchema = envelope(
+  "stream.chat_message",
+  z.object({
+    user: UserRefSchema,
+    messageId: z.string(),
+    text: z.string(),
+    badges: z.array(ChatBadgeSchema),
+    isReply: z.boolean(),
+    /** Set when the message came from another channel in a shared chat session. */
+    sourceBroadcasterId: z.string().nullable(),
+  }),
+);
+
+export const NeutralEventSchema = z.discriminatedUnion("type", [
+  RaidEventSchema,
+  FollowEventSchema,
+  SubscribeEventSchema,
+  GiftSubEventSchema,
+  CheerEventSchema,
+  RedemptionEventSchema,
+  ChatMessageEventSchema,
+]);
+
+export type NeutralEvent = z.infer<typeof NeutralEventSchema>;
+export type NeutralEventType = NeutralEvent["type"];
+export type NeutralEventOf<T extends NeutralEventType> = Extract<NeutralEvent, { type: T }>;
+
+export const NEUTRAL_EVENT_TYPES = NeutralEventSchema.options.map(
+  (option) => option.shape.type.value,
+) as readonly NeutralEventType[];

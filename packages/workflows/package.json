@@ -1,0 +1,48 @@
+{
+  "name": "@repo/workflows",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./catalog/*": {
+      "types": "./src/catalog/*.ts",
+      "default": "./src/catalog/*.ts"
+    },
+    "./definition/*": {
+      "types": "./src/definition/*.ts",
+      "default": "./src/definition/*.ts"
+    },
+    "./events/*": {
+      "types": "./src/events/*.ts",
+      "default": "./src/events/*.ts"
+    },
+    "./conditions/*": {
+      "types": "./src/conditions/*.ts",
+      "default": "./src/conditions/*.ts"
+    },
+    "./variables/*": {
+      "types": "./src/variables/*.ts",
+      "default": "./src/variables/*.ts"
+    },
+    "./queues": {
+      "types": "./src/queues.ts",
+      "default": "./src/queues.ts"
+    }
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@repo/schemas": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/bun": "^1.3.6",
+    "@types/node": "^25.0.8",
+    "typescript": "^5.9.2"
+  }
+}

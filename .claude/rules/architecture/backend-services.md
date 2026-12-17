@@ -6,6 +6,7 @@ paths:
   - "apps/discord-bot/**"
   - "apps/obs-auto-switcher/**"
   - "apps/alert-worker/**"
+  - "apps/workflow-engine/**"
 ---
 
 # Backend services
@@ -16,7 +17,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 ### Service folder layout (all Bun apps)
 
-Every Bun service (rest-api, ws-server, streamwizard-bot, discord-bot, obs-auto-switcher, alert-worker) is organized **by domain first, then by layer inside each domain**. This follows [Node.js Best Practices 1.1 and 1.2](https://github.com/goldbergyoni/nodebestpractices#1-project-architecture-practices) and [Hono's best practices](https://hono.dev/guides/best-practices):
+Every Bun service (rest-api, ws-server, streamwizard-bot, discord-bot, obs-auto-switcher, alert-worker, workflow-engine) is organized **by domain first, then by layer inside each domain**. This follows [Node.js Best Practices 1.1 and 1.2](https://github.com/goldbergyoni/nodebestpractices#1-project-architecture-practices) and [Hono's best practices](https://hono.dev/guides/best-practices):
 
 ```
 src/

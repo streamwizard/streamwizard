@@ -1,0 +1,281 @@
+import { z } from "zod";
+import { ConditionSchema } from "../conditions/evaluate";
+import { defineAction, defineTrigger, type OutputDef, type StepDef } from "./types";
+
+/**
+ * Twitch triggers and actions. Every Twitch feature is its own action on its
+ * own Helix endpoint, never a `/command` typed into chat.
+ */
+
+const SAMPLE_HEAD = {
+  provider: "twitch" as const,
+  id: "sample",
+  broadcasterId: "12345",
+  occurredAt: "2026-12-17T20:00:00.000Z",
+};
+const SAMPLE_USER = { id: "67890", login: "sampleviewer", name: "SampleViewer" };
+
+/** Every trigger can narrow itself further with the same condition tree as "Only if". */
+const filter = ConditionSchema.optional();
+
+function userOutputs(prefix: string, label: string): OutputDef[] {
+  return [
+    { key: `${prefix}.name`, label: `${label}'s name`, type: "string" },
+    { key: `${prefix}.login`, label: `${label}'s username`, type: "string" },
+    { key: `${prefix}.id`, label: `${label}'s Twitch id`, type: "string" },
+  ];
+}
+
+export const twitchRaid = defineTrigger({
+  type: "twitch.raid",
+  kind: "trigger",
+  provider: "twitch",
+  event: "stream.raid",
+  label: "Someone raids me",
+  icon: "swords",
+  help: "Runs when another channel raids yours.",
+  config: z.object({ filter }),
+  fields: [],
+  outputs: [...userOutputs("from", "Raider"), { key: "viewers", label: "Viewer count", type: "number" }],
+  sample: { ...SAMPLE_HEAD, type: "stream.raid", data: { from: SAMPLE_USER, viewers: 42 } },
+  summary: () => "When someone raids me",
+});
+
+export const twitchFollow = defineTrigger({
+  type: "twitch.follow",
+  kind: "trigger",
+  provider: "twitch",
+  event: "stream.follow",
+  label: "Someone follows me",
+  icon: "heart",
+  help: "Runs when someone follows your channel.",
+  config: z.object({ filter }),
+  fields: [],
+  outputs: userOutputs("user", "Follower"),
+  sample: { ...SAMPLE_HEAD, type: "stream.follow", data: { user: SAMPLE_USER } },
+  summary: () => "When someone follows me",
+});
+
+export const twitchSubscribe = defineTrigger({
+  type: "twitch.subscribe",
+  kind: "trigger",
+  provider: "twitch",
+  event: "stream.subscribe",
+  label: "Someone subscribes",
+  icon: "star",
+  help: "Runs on a new sub, a resub, or a gifted sub someone receives.",
+  config: z.object({ filter }),
+  fields: [],
+  outputs: [
+    ...userOutputs("user", "Subscriber"),
+    { key: "tier", label: "Tier", type: "string" },
+    { key: "months", label: "Months subscribed", type: "number" },
+    { key: "message", label: "Resub message", type: "string" },
+    { key: "isGift", label: "Was gifted", type: "boolean" },
+    { key: "isResub", label: "Is a resub", type: "boolean" },
+  ],
+  sample: {
+    ...SAMPLE_HEAD,
+    type: "stream.subscribe",
+    data: { user: SAMPLE_USER, tier: "1", isGift: false, isResub: true, months: 6, message: "Half a year!" },
+  },
+  summary: () => "When someone subscribes",
+});
+
+export const twitchGiftSub = defineTrigger({
+  type: "twitch.gift_sub",
+  kind: "trigger",
+  provider: "twitch",
+  event: "stream.gift_sub",
+  label: "Someone gifts subs",
+  icon: "gift",
+  help: "Runs once per gift, however many subs it holds.",
+  config: z.object({ filter }),
+  fields: [],
+  outputs: [
+    ...userOutputs("gifter", "Gifter"),
+    { key: "count", label: "Number of subs", type: "number" },
+    { key: "tier", label: "Tier", type: "string" },
+    { key: "cumulativeTotal", label: "Total subs gifted", type: "number" },
+  ],
+  sample: {
+    ...SAMPLE_HEAD,
+    type: "stream.gift_sub",
+    data: { gifter: SAMPLE_USER, tier: "1", count: 5, cumulativeTotal: 25 },
+  },
+  summary: () => "When someone gifts subs",
+});
+
+export const twitchCheer = defineTrigger({
+  type: "twitch.cheer",
+  kind: "trigger",
+  provider: "twitch",
+  event: "stream.cheer",
+  label: "Someone cheers bits",
+  icon: "gem",
+  help: "Runs when someone cheers bits in your chat.",
+  config: z.object({ filter }),
+  fields: [],
+  outputs: [
+    ...userOutputs("user", "Cheerer"),
+    { key: "bits", label: "Bits", type: "number" },
+    { key: "message", label: "Cheer message", type: "string" },
+  ],
+  sample: { ...SAMPLE_HEAD, type: "stream.cheer", data: { user: SAMPLE_USER, bits: 500, message: "Cheer500 gg" } },
+  summary: () => "When someone cheers bits",
+});
+
+export const twitchRedemption = defineTrigger({
+  type: "twitch.redemption",
+  kind: "trigger",
+  provider: "twitch",
+  event: "stream.redemption",
+  label: "Someone redeems a reward",
+  icon: "sparkles",
+  help: "Runs when someone redeems one of your channel point rewards.",
+  config: z.object({ rewardId: z.string().min(1).max(100).optional(), filter }),
+  fields: [{ key: "rewardId", label: "Which reward", input: "select", help: "Leave empty for any reward." }],
+  outputs: [
+    ...userOutputs("user", "Viewer"),
+    { key: "reward.title", label: "Reward name", type: "string" },
+    { key: "reward.cost", label: "Reward cost", type: "number" },
+    { key: "input", label: "Viewer's text", type: "string" },
+  ],
+  sample: {
+    ...SAMPLE_HEAD,
+    type: "stream.redemption",
+    data: {
+      user: SAMPLE_USER,
+      redemptionId: "sample-redemption",
+      reward: { id: "sample-reward", title: "Hydrate!", cost: 500 },
+      input: "",
+    },
+  },
+  summary: (c) => (c.rewardId ? "When someone redeems this reward" : "When someone redeems any reward"),
+});
+
+// TODO(SW-555): add the "Who can use this?" user level filter and per-command cooldowns (plan section 7a).
+export const twitchChatMessage = defineTrigger({
+  type: "twitch.chat_message",
+  kind: "trigger",
+  provider: "twitch",
+  event: "stream.chat_message",
+  label: "Chat command or message",
+  icon: "message-square",
+  help: "Runs on a chat command like !hype, or on any chat message.",
+  config: z.object({
+    /** "!hype": the message's first word must match (any case). Empty = every message. */
+    command: z
+      .string()
+      .regex(/^![A-Za-z0-9_]{1,30}$/)
+      .optional(),
+    filter,
+  }),
+  fields: [{ key: "command", label: "Command", input: "text", placeholder: "!hype" }],
+  outputs: [
+    ...userOutputs("user", "Chatter"),
+    { key: "text", label: "Message text", type: "string" },
+  ],
+  sample: {
+    ...SAMPLE_HEAD,
+    type: "stream.chat_message",
+    data: {
+      user: SAMPLE_USER,
+      messageId: "sample-message",
+      text: "!hype",
+      badges: [],
+      isReply: false,
+      sourceBroadcasterId: null,
+    },
+  },
+  summary: (c) => (c.command ? `When someone types ${c.command}` : "When someone chats"),
+});
+
+/** Chat text field: a template, capped at Twitch's 500 characters. */
+const chatText = z.string().trim().min(1).max(500);
+
+export const twitchSendChat = defineAction({
+  type: "twitch.send_chat",
+  kind: "action",
+  provider: "twitch",
+  label: "Send chat message",
+  icon: "message-circle",
+  help: "Post a message in your chat.",
+  config: z.object({
+    message: chatText,
+    /** "bot" = the StreamWizard bot; "broadcaster" = your own account (needs user:write:chat). */
+    sendAs: z.enum(["bot", "broadcaster"]).default("bot"),
+  }),
+  fields: [
+    { key: "message", label: "Message", input: "template" },
+    {
+      key: "sendAs",
+      label: "Send as",
+      input: "select",
+      advanced: true,
+      options: [
+        { value: "bot", label: "StreamWizard bot" },
+        { value: "broadcaster", label: "My own account" },
+      ],
+    },
+  ],
+  outputs: [{ key: "messageId", label: "Sent message id", type: "string" }],
+  requires: { scopes: ["user:write:chat"] },
+  summary: (c) => `Send chat message: ${c.message}`,
+});
+
+export const twitchAnnouncement = defineAction({
+  type: "twitch.announcement",
+  kind: "action",
+  provider: "twitch",
+  label: "Send announcement",
+  icon: "megaphone",
+  help: "Post a highlighted announcement in your chat.",
+  config: z.object({ message: chatText }),
+  fields: [{ key: "message", label: "Announcement", input: "template" }],
+  requires: { scopes: ["moderator:manage:announcements"] },
+  summary: (c) => `Announce: ${c.message}`,
+});
+
+export const twitchShoutout = defineAction({
+  type: "twitch.shoutout",
+  kind: "action",
+  provider: "twitch",
+  label: "Give a shoutout",
+  icon: "hand-heart",
+  help: "Twitch's own shoutout. Twitch allows one every 2 minutes, and the same channel once an hour; we wait for the next free slot.",
+  config: z.object({
+    /** Template that resolves to a Twitch user id, e.g. the raider's id. */
+    userId: z.string().trim().min(1).max(200),
+  }),
+  fields: [{ key: "userId", label: "Who", input: "template" }],
+  requires: { scopes: ["moderator:manage:shoutouts"] },
+  summary: () => "Give a shoutout",
+});
+
+export const twitchMarker = defineAction({
+  type: "twitch.marker",
+  kind: "action",
+  provider: "twitch",
+  label: "Add stream marker",
+  icon: "bookmark",
+  help: "Mark this moment in your VOD so you can find it later.",
+  config: z.object({ description: z.string().trim().max(140).default("") }),
+  fields: [{ key: "description", label: "Description", input: "template", advanced: true }],
+  requires: { scopes: ["channel:manage:broadcast"] },
+  summary: () => "Add a stream marker",
+});
+
+export const TWITCH_STEPS: readonly StepDef[] = [
+  twitchRaid,
+  twitchFollow,
+  twitchSubscribe,
+  twitchGiftSub,
+  twitchCheer,
+  twitchRedemption,
+  twitchChatMessage,
+  twitchSendChat,
+  twitchAnnouncement,
+  twitchShoutout,
+  twitchMarker,
+];

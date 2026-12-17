@@ -1,0 +1,46 @@
+import { describe, expect, test } from "bun:test";
+import { resolveTemplate, templatePaths, UnknownVariableError } from "./resolve";
+
+const scope = {
+  event: { from: { name: "RaiderOne", id: "42" }, viewers: 12, gifter: null, text: "line1\nline2" },
+  steps: { send: { messageId: "abc" } },
+};
+
+describe("resolveTemplate", () => {
+  test("replaces event and step values", () => {
+    expect(resolveTemplate("Thanks {{ event.from.name }} for {{event.viewers}}!", scope)).toBe("Thanks RaiderOne for 12!");
+    expect(resolveTemplate("id {{ steps.send.messageId }}", scope)).toBe("id abc");
+  });
+
+  test("an empty value uses the fallback, or disappears cleanly", () => {
+    expect(resolveTemplate('Thanks {{ event.gifter | "someone" }}!', scope)).toBe("Thanks someone!");
+    expect(resolveTemplate("Thanks {{ event.gifter }} !", scope)).toBe("Thanks!");
+    expect(resolveTemplate("a {{ event.gifter }} b", scope)).toBe("a b");
+  });
+
+  test("an unknown variable throws", () => {
+    expect(() => resolveTemplate("{{ event.nope }}", scope)).toThrow(UnknownVariableError);
+    expect(() => resolveTemplate("{{ steps.other.x }}", scope)).toThrow(UnknownVariableError);
+    expect(() => resolveTemplate("{{ global.nope }}", scope)).toThrow(UnknownVariableError);
+    expect(() => resolveTemplate("{{ event.from }}", scope)).toThrow(UnknownVariableError);
+    expect(() => resolveTemplate("{{ event.constructor }}", scope)).toThrow(UnknownVariableError);
+  });
+
+  test("values are plain text with a length cap", () => {
+    expect(resolveTemplate("{{ event.text }}", scope)).toBe("line1 line2");
+    const long = { event: { name: "x".repeat(300) } };
+    expect(resolveTemplate("{{ event.name }}", long)).toHaveLength(200);
+    expect(resolveTemplate("{{ event.name }}{{ event.name }}{{ event.name }}", long, { maxLength: 500 })).toHaveLength(500);
+  });
+
+  test("global values", () => {
+    const now = () => new Date("2026-12-17T20:05:00Z");
+    const opts = { now, random: () => 0.5, timeZone: "Europe/Amsterdam" };
+    expect(resolveTemplate("{{ global.random_number }}", scope, opts)).toBe("51");
+    expect(resolveTemplate("{{ global.date }} {{ global.time }} {{ global.weekday }}", scope, opts)).toBe("2026-12-17 21:05 Thursday");
+  });
+
+  test("templatePaths lists the variables", () => {
+    expect(templatePaths('Hi {{ event.from.name | "you" }} {{global.date}}')).toEqual(["event.from.name", "global.date"]);
+  });
+});

@@ -1,0 +1,72 @@
+import { z } from "zod";
+import { type NeutralEvent, NeutralEventSchema } from "./events/types";
+
+/**
+ * BullMQ queue names and job payloads, shared by the producers (bot, later
+ * discord-bot and the ws-server consumer) and the workflow engine. Every job
+ * is parsed with these schemas on the way in.
+ */
+
+export const QUEUES = {
+  /** Neutral events from the bots → intake worker. */
+  events: "workflow-events",
+  /** One job per step of a run → runs worker. */
+  steps: "workflow-steps",
+  /** Repeatable housekeeping (retention, orphan check). */
+  maintenance: "workflow-maintenance",
+} as const;
+
+/** A run started by a message within seconds of our own send counts one level deeper; deeper than this is skipped. */
+export const MAX_CHAIN_DEPTH = 3;
+
+/** Namespace for run ids: uuidv5(namespace, `${workflowId}:${eventJobId}`), so a duplicate event never starts a second run. */
+export const RUN_ID_NAMESPACE = "6f1f7b2a-3c0e-4f43-9a51-6a3f0c1d2e7b";
+
+const uuid = z.guid();
+
+export const EventJobSchema = z.object({
+  event: NeutralEventSchema,
+  /** The StreamWizard user who owns the broadcaster. */
+  userId: uuid,
+  chainDepth: z.number().int().min(0).max(10).default(0),
+  /** "Try it": runs only `workflowId`, chat messages tagged [test]. */
+  test: z.boolean().default(false),
+  workflowId: uuid.optional(),
+});
+export type EventJob = z.infer<typeof EventJobSchema>;
+
+/** Values earlier steps produced, keyed by node id. Kept small: they travel in every step job. */
+export const StepOutputsSchema = z
+  .record(z.string().max(40), z.record(z.string().max(60), z.union([z.string().max(1000), z.number(), z.boolean(), z.null()])))
+  .refine((outputs) => Object.keys(outputs).length <= 100);
+export type StepOutputs = z.infer<typeof StepOutputsSchema>;
+
+export const StepJobSchema = z.object({
+  runId: uuid,
+  workflowId: uuid,
+  userId: uuid,
+  /** The revision the run started on; edits apply from the next trigger. */
+  version: z.number().int().min(1),
+  nodeId: z.string().min(1).max(40),
+  /** 1 for the first step after the trigger. */
+  seq: z.number().int().min(1).max(200),
+  chainDepth: z.number().int().min(0).max(10),
+  test: z.boolean(),
+  event: NeutralEventSchema,
+  outputs: StepOutputsSchema,
+});
+export type StepJob = z.infer<typeof StepJobSchema>;
+
+/** BullMQ custom ids can't contain ":" and must not be plain integers. */
+function safeId(...parts: (string | number)[]): string {
+  return parts.map((part) => String(part).replace(/[^A-Za-z0-9_-]/g, "-")).join("_");
+}
+
+/** Dedupe key for an event: a redelivered EventSub message gets the same id and BullMQ drops it. */
+export function eventJobId(event: Pick<NeutralEvent, "provider" | "id">): string {
+  return safeId("evt", event.provider, event.id);
+}
+
+export function stepJobId(runId: string, seq: number): string {
+  return safeId("step", runId, seq);
+}

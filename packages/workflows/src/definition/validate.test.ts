@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test";
+import { nextNodeId } from "./graph";
+import { readDefinition } from "./migrate";
+import { type ValidationLimits, validateDefinition } from "./validate";
+
+const limits = { maxSteps: 20 };
+
+/** Raid → if viewers >= 10 → yes: chat + shoutout / no: chat. */
+function raidWelcome() {
+  return {
+    schemaVersion: 1,
+    nodes: [
+      { id: "t", type: "twitch.raid", config: {} },
+      { id: "c", type: "flow.condition", config: { when: { field: "event.viewers", op: "gte", value: 10 } } },
+      { id: "chat-big", type: "twitch.send_chat", config: { message: "Thanks {{ event.from.name }} for {{ event.viewers }}!" } },
+      { id: "so", type: "twitch.shoutout", config: { userId: "{{ event.from.id }}" } },
+      { id: "chat-small", type: "twitch.send_chat", config: { message: 'Thanks {{ event.from.name | "friend" }}' } },
+      { id: "end", type: "flow.end", config: {} },
+    ],
+    edges: [
+      { from: "t", to: "c", kind: "next" },
+      { from: "c", to: "chat-big", kind: "yes" },
+      { from: "chat-big", to: "so", kind: "next" },
+      { from: "so", to: "end", kind: "next" },
+      { from: "c", to: "chat-small", kind: "no" },
+      { from: "chat-small", to: "end", kind: "next" },
+    ],
+  };
+}
+
+function codes(raw: unknown, l: ValidationLimits = limits) {
+  return validateDefinition(raw, l).issues.map((i) => i.code);
+}
+
+describe("validateDefinition", () => {
+  test("a valid workflow passes, with defaults applied and the trigger extracted", () => {
+    const result = validateDefinition(raidWelcome(), limits);
+    expect(result.issues).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.stepCount).toBe(4);
+    expect(result.trigger).toEqual({ nodeId: "t", type: "twitch.raid", event: "stream.raid", config: {} });
+    expect(result.definition?.nodes.find((n) => n.id === "chat-big")?.config.sendAs).toBe("bot");
+  });
+
+  test("bad shape", () => {
+    expect(codes({ schemaVersion: 2, nodes: [], edges: [] })).toEqual(["invalid_shape"]);
+  });
+
+  test("exactly one trigger", () => {
+    const def = raidWelcome();
+    def.nodes.push({ id: "t2", type: "twitch.follow", config: {} });
+    expect(codes(def)).toContain("trigger_count");
+    const none = raidWelcome();
+    none.nodes = none.nodes.filter((n) => n.id !== "t");
+    none.edges = none.edges.filter((e) => e.from !== "t");
+    expect(codes(none)).toContain("trigger_count");
+  });
+
+  test("unknown step, bad config and plan-restricted steps", () => {
+    const def = raidWelcome();
+    def.nodes.push({ id: "x", type: "twitch.nope", config: {} });
+    def.edges.push({ from: "chat-small", to: "x", kind: "next" });
+    expect(codes(def)).toContain("unknown_step");
+    const bad = raidWelcome();
+    (bad.nodes[2] as { config: unknown }).config = { message: "" };
+    expect(codes(bad)).toContain("invalid_config");
+    expect(codes(raidWelcome(), { maxSteps: 20, allowedStepTypes: ["twitch.raid", "flow.condition", "flow.end", "twitch.send_chat"] })).toContain(
+      "step_not_allowed",
+    );
+  });
+
+  test("conditions need both branches; actions only next", () => {
+    const def = raidWelcome();
+    def.edges = def.edges.filter((e) => e.kind !== "no");
+    expect(codes(def)).toContain("missing_branch");
+    const wrong = raidWelcome();
+    wrong.edges.push({ from: "so", to: "chat-small", kind: "yes" });
+    expect(codes(wrong)).toContain("bad_edge");
+    const twice = raidWelcome();
+    twice.edges.push({ from: "chat-big", to: "chat-small", kind: "next" });
+    expect(codes(twice)).toContain("bad_edge");
+  });
+
+  test("no edges into the trigger, no loops, nothing unreachable", () => {
+    const back = raidWelcome();
+    back.edges = back.edges.filter((e) => !(e.from === "so"));
+    back.edges.push({ from: "so", to: "t", kind: "next" });
+    expect(codes(back)).toContain("bad_edge");
+    const loop = raidWelcome();
+    loop.edges = loop.edges.filter((e) => !(e.from === "so"));
+    loop.edges.push({ from: "so", to: "c", kind: "next" });
+    expect(codes(loop)).toContain("cycle");
+    const orphan = raidWelcome();
+    orphan.nodes.push({ id: "lonely", type: "flow.noop", config: {} });
+    expect(codes(orphan)).toContain("unreachable");
+  });
+
+  test("step limit counts every node except the trigger and End", () => {
+    expect(codes(raidWelcome(), { maxSteps: 4 })).toEqual([]);
+    expect(codes(raidWelcome(), { maxSteps: 3 })).toContain("too_many_steps");
+  });
+
+  test("variables must exist: trigger outputs, earlier step outputs, globals", () => {
+    const def = raidWelcome();
+    (def.nodes[2] as { config: unknown }).config = { message: "Hi {{ event.user.name }}" };
+    expect(codes(def)).toContain("unknown_variable");
+    const ok = raidWelcome();
+    (ok.nodes[4] as { config: unknown }).config = { message: "{{ steps.chat-big.messageId }} {{ global.time }}" };
+    expect(codes(ok)).toEqual([]);
+    const cond = raidWelcome();
+    (cond.nodes[1] as { config: unknown }).config = { when: { field: "event.bits", op: "gt", value: 1 } };
+    expect(codes(cond)).toContain("unknown_variable");
+  });
+
+  test("readDefinition and nextNodeId", () => {
+    const def = readDefinition(raidWelcome());
+    expect(nextNodeId(def, "c", "yes")).toBe("chat-big");
+    expect(nextNodeId(def, "end", "next")).toBeNull();
+    expect(() => readDefinition({ nodes: [] })).toThrow();
+  });
+});

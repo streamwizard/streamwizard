@@ -15,6 +15,7 @@ export {
   type EventSubShardHeartbeat,
 } from "./eventsub-metrics";
 export { trackAutoSwitcherEvent } from "./auto-switcher-metrics";
+export { trackWorkflowJob, type WorkflowJobOutcome } from "./workflow-metrics";
 export { trackBackupPoll, type BackupPollMetrics } from "./backup-metrics";
 
 // Query (read) exports — server-only, InfluxDB read path

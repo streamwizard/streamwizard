@@ -49,6 +49,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | SQL migrations, RLS policies, SQL functions, pgTAP tests | [.claude/rules/architecture/database-migrations.md](.claude/rules/architecture/database-migrations.md) |
 | error handling, Sentry, logging, error messages | [.claude/rules/architecture/errors-and-logging.md](.claude/rules/architecture/errors-and-logging.md) |
 | anything behind a plan or product | [.claude/rules/architecture/paid-features.md](.claude/rules/architecture/paid-features.md) |
+| workflows: the step catalog, the engine, workflow tables | [.claude/rules/architecture/workflows.md](.claude/rules/architecture/workflows.md) |
 | tests | [.claude/rules/architecture/testing.md](.claude/rules/architecture/testing.md) |
 | branches, commits, PRs, Jira (always loaded) | [.claude/rules/architecture/git-and-prs.md](.claude/rules/architecture/git-and-prs.md) |
 | queries, polling, page data loading, bundle size | [.claude/rules/architecture/performance.md](.claude/rules/architecture/performance.md) |
@@ -71,6 +72,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | `apps/discord-bot` | Discord bot: commands, events, tickets, voice, logs, plus an internal HTTP API. | Bun, discord.js, Hono |
 | `apps/obs-auto-switcher` | Watches stream/OBS health and switches scenes. | Bun |
 | `apps/alert-worker` | Evaluates alert rules and sends notifications. | Bun, `@repo/alerting` |
+| `apps/workflow-engine` | Runs streamers' workflows: event intake, step execution, retention. | Bun, BullMQ (Redis), `@repo/workflows` |
 | `apps/docs` | User and operator docs. | Mintlify |
 
 Each app has a `README.md` with app-specific detail. `bun run dev:main` starts web-streamwizard, ws-server, web-admin, streamwizard-bot and web-overlay. App `dev` scripts run under Doppler (`doppler run --config dev_<app>`).

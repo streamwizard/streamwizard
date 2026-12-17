@@ -1,0 +1,25 @@
+import type { NeutralEventType } from "../events/types";
+import { FLOW_STEPS } from "./flow";
+import { TWITCH_STEPS } from "./twitch";
+import type { StepDef, StepKind, StepProvider, TriggerDef } from "./types";
+
+const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...FLOW_STEPS];
+const BY_TYPE = new Map(ALL_STEPS.map((step) => [step.type, step]));
+
+export function getStep(type: string): StepDef | undefined {
+  return BY_TYPE.get(type);
+}
+
+export function listSteps(filter: { provider?: StepProvider; kind?: StepKind; includeHidden?: boolean } = {}): StepDef[] {
+  return ALL_STEPS.filter(
+    (step) =>
+      (filter.provider === undefined || step.provider === filter.provider) &&
+      (filter.kind === undefined || step.kind === filter.kind) &&
+      (filter.includeHidden || !step.hidden),
+  );
+}
+
+/** Trigger types that listen to one neutral event. */
+export function triggersForEvent(event: NeutralEventType): TriggerDef[] {
+  return ALL_STEPS.filter((step): step is TriggerDef => step.kind === "trigger" && step.event === event);
+}

@@ -4967,6 +4967,371 @@ export type Database = {
           },
         ]
       }
+      // workflow_* tables (SW-554): hand-added from the local migration; the Supabase
+      // CLI images could not be pulled when this was written. Regenerate with gen-types.
+      workflow_plan_limits: {
+        Row: {
+          allowed_step_types: string[] | null
+          history_retention_days: number
+          id: string
+          max_runs_per_minute: number
+          max_steps_per_workflow: number
+          max_workflows: number
+          plan_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          allowed_step_types?: string[] | null
+          history_retention_days: number
+          id: string
+          max_runs_per_minute: number
+          max_steps_per_workflow: number
+          max_workflows: number
+          plan_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          allowed_step_types?: string[] | null
+          history_retention_days?: number
+          id?: string
+          max_runs_per_minute?: number
+          max_steps_per_workflow?: number
+          max_workflows?: number
+          plan_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_plan_limits_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: true
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_resource_refs: {
+        Row: {
+          kind: string
+          ref_id: string
+          workflow_id: string
+        }
+        Insert: {
+          kind: string
+          ref_id: string
+          workflow_id: string
+        }
+        Update: {
+          kind?: string
+          ref_id?: string
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_resource_refs_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_revisions: {
+        Row: {
+          created_at: string
+          definition: Json
+          schema_version: number
+          version: number
+          workflow_id: string
+        }
+        Insert: {
+          created_at?: string
+          definition: Json
+          schema_version?: number
+          version: number
+          workflow_id: string
+        }
+        Update: {
+          created_at?: string
+          definition?: Json
+          schema_version?: number
+          version?: number
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_revisions_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_run_steps: {
+        Row: {
+          at: string
+          detail: Json | null
+          id: number
+          message: string | null
+          node_id: string
+          outcome: string
+          run_id: string
+          seq: number
+          step_type: string
+        }
+        Insert: {
+          at?: string
+          detail?: Json | null
+          id?: never
+          message?: string | null
+          node_id: string
+          outcome: string
+          run_id: string
+          seq: number
+          step_type: string
+        }
+        Update: {
+          at?: string
+          detail?: Json | null
+          id?: never
+          message?: string | null
+          node_id?: string
+          outcome?: string
+          run_id?: string
+          seq?: number
+          step_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_run_steps_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_runs: {
+        Row: {
+          chain_depth: number
+          error: string | null
+          finished_at: string | null
+          id: string
+          is_test: boolean
+          started_at: string
+          status: string
+          trigger_event: Json
+          user_id: string
+          version: number
+          workflow_id: string
+        }
+        Insert: {
+          chain_depth?: number
+          error?: string | null
+          finished_at?: string | null
+          id: string
+          is_test?: boolean
+          started_at?: string
+          status?: string
+          trigger_event: Json
+          user_id: string
+          version: number
+          workflow_id: string
+        }
+        Update: {
+          chain_depth?: number
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          is_test?: boolean
+          started_at?: string
+          status?: string
+          trigger_event?: Json
+          user_id?: string
+          version?: number
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_runs_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_templates: {
+        Row: {
+          created_at: string
+          definition: Json
+          description: string
+          icon: string
+          id: string
+          is_public: boolean
+          name: string
+          slug: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          definition: Json
+          description?: string
+          icon?: string
+          id?: string
+          is_public?: boolean
+          name: string
+          slug: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          definition?: Json
+          description?: string
+          icon?: string
+          id?: string
+          is_public?: boolean
+          name?: string
+          slug?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      workflow_triggers: {
+        Row: {
+          config: Json
+          event_type: string
+          provider: string
+          trigger_type: string
+          updated_at: string
+          user_id: string
+          workflow_id: string
+        }
+        Insert: {
+          config?: Json
+          event_type: string
+          provider: string
+          trigger_type: string
+          updated_at?: string
+          user_id: string
+          workflow_id: string
+        }
+        Update: {
+          config?: Json
+          event_type?: string
+          provider?: string
+          trigger_type?: string
+          updated_at?: string
+          user_id?: string
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_triggers_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: true
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_waits: {
+        Row: {
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          match: Json
+          node_id: string
+          run_id: string
+          topic: string
+          user_id: string
+        }
+        Insert: {
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          match?: Json
+          node_id: string
+          run_id: string
+          topic: string
+          user_id: string
+        }
+        Update: {
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          match?: Json
+          node_id?: string
+          run_id?: string
+          topic?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_waits_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflows: {
+        Row: {
+          created_at: string
+          current_version: number | null
+          enabled: boolean
+          id: string
+          name: string
+          template_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          current_version?: number | null
+          enabled?: boolean
+          id?: string
+          name: string
+          template_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          current_version?: number | null
+          enabled?: boolean
+          id?: string
+          name?: string
+          template_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflows_current_revision_fkey"
+            columns: ["id", "current_version"]
+            isOneToOne: false
+            referencedRelation: "workflow_revisions"
+            referencedColumns: ["workflow_id", "version"]
+          },
+          {
+            foreignKeyName: "workflows_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+
     }
     Views: {
       [_ in never]: never
@@ -5368,6 +5733,27 @@ export type Database = {
         }[]
       }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
+      fail_orphaned_workflow_runs: { Args: { p_older_than?: unknown }; Returns: number }
+      purge_expired_workflow_runs: { Args: { p_limit?: number }; Returns: number }
+      workflow_limits_for_user: {
+        Args: { p_user_id: string }
+        Returns: {
+          allowed_step_types: string[] | null
+          history_retention_days: number
+          id: string
+          max_runs_per_minute: number
+          max_steps_per_workflow: number
+          max_workflows: number
+          plan_id: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "workflow_plan_limits"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       clip_sync_status: "completed" | "failed" | "syncing"

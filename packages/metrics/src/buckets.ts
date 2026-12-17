@@ -7,6 +7,7 @@ export const BUCKETS = {
   wsServer: "ws-server",
   bot: "bot",
   autoSwitcher: "auto-switcher",
+  workflowEngine: "workflow-engine",
   ingestNodes: "ingest-nodes",
   obsNodes: "obs-nodes",
   supabasePlatform: "supabase-platform",
@@ -43,7 +44,7 @@ export function orgHasBucket(bucket: Bucket, org: string | undefined = process.e
 
 // Services that share a package writer (twitch-api, supabase) all write the
 // same measurement into their own bucket, so readers union these.
-const APP_BUCKETS: Bucket[] = [BUCKETS.restApi, BUCKETS.wsServer, BUCKETS.bot, BUCKETS.autoSwitcher];
+const APP_BUCKETS: Bucket[] = [BUCKETS.restApi, BUCKETS.wsServer, BUCKETS.bot, BUCKETS.autoSwitcher, BUCKETS.workflowEngine];
 
 /** Which buckets hold each measurement. Readers build their Flux source from this. */
 export const MEASUREMENT_BUCKETS = {
@@ -60,6 +61,7 @@ export const MEASUREMENT_BUCKETS = {
   ws_message_drop: [BUCKETS.wsServer],
   ws_room: [BUCKETS.wsServer],
   auto_switcher: [BUCKETS.autoSwitcher],
+  workflow_job: [BUCKETS.workflowEngine],
   host_system: [BUCKETS.ingestNodes],
   ingest_stream: [BUCKETS.ingestNodes],
   obs_node: [BUCKETS.obsNodes],
