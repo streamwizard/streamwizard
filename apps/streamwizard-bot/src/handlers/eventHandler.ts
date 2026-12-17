@@ -9,6 +9,7 @@ import { streamEventsLogger } from "@repo/logger";
 import { broadcastOverlayEvent } from "../functions/broadcastOverlayEvent";
 import { recordStreamLabels } from "../functions/recordStreamLabels";
 import { trackEventSubReceived } from "@repo/metrics";
+import type { TwitchNotificationInput } from "../modules/workflows/intake";
 
 /**
  * Context passed to all event handlers in smp-bridge
@@ -39,6 +40,12 @@ const allowSchemaReport = createReportThrottle({ intervalMs: Number.POSITIVE_INF
  */
 export class HandlerRegistry {
   private twitchHandlers = new Map<string, InternalHandler>();
+  /** Queues events for workflows; set by index.ts when the workflow intake is on. Must not throw. */
+  private workflowSink: ((n: TwitchNotificationInput) => Promise<void>) | null = null;
+
+  setWorkflowSink(sink: (n: TwitchNotificationInput) => Promise<void>): void {
+    this.workflowSink = sink;
+  }
 
   constructor() {
     registerTwitchHandlers(this);
@@ -123,6 +130,15 @@ export class HandlerRegistry {
         reportError(error, "eventsub: overlay broadcast", { type: eventType, broadcasterId });
       }
     });
+    // Workflows run in their own engine; this only queues the event (and never throws).
+    await this.workflowSink?.({
+      subscriptionType: eventType,
+      messageId: data.metadata.message_id,
+      timestamp: data.metadata.message_timestamp,
+      broadcasterId,
+      event: data.payload.event,
+    });
+
     const twitchApi = new TwitchApi(broadcasterId);
 
     const context: HandlerContext = {

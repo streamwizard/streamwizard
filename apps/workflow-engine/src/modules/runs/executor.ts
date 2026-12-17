@@ -1,7 +1,9 @@
 import { getStep } from "@repo/workflows/catalog/registry";
+import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import { stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
@@ -32,6 +34,10 @@ type ExecutorDeps = {
   }): Promise<void>;
   finishRun(runId: string, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<void>;
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
+  /** The scopes on the owner's Twitch token (null: recorded before scopes were tracked). */
+  grantedScopes(userId: string): Promise<readonly string[] | null>;
+  /** Live progress for the builder ("Try it") and history. Best effort: must not throw. */
+  notify(userId: string, message: WorkflowRunMessage): void;
   services: StepServices;
   now?: () => number;
 };
@@ -53,8 +59,13 @@ function delayUntil(at: Date, now: number): number {
 export function createExecutor(deps: ExecutorDeps) {
   const now = deps.now ?? Date.now;
 
-  async function finish(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<StepOutcome> {
+  async function closeRun(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<void> {
     await deps.finishRun(job.runId, status, error);
+    deps.notify(job.userId, { kind: "finished", runId: job.runId, workflowId: job.workflowId, test: job.test, status, error });
+  }
+
+  async function finish(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<StepOutcome> {
+    await closeRun(job, status, error);
     return { kind: "finished", status, error };
   }
 
@@ -83,8 +94,10 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "failed", "This run took more steps than your plan allows.");
     }
 
-    const log = (outcome: WorkflowStepOutcome, message: string | null) =>
-      deps.logStep({ runId: job.runId, seq: job.seq, nodeId: node.id, stepType: node.type, outcome, message });
+    const log = async (outcome: WorkflowStepOutcome, message: string | null) => {
+      await deps.logStep({ runId: job.runId, seq: job.seq, nodeId: node.id, stepType: node.type, outcome, message });
+      deps.notify(job.userId, { kind: "step", runId: job.runId, workflowId: job.workflowId, test: job.test, seq: job.seq, nodeId: node.id, outcome, message });
+    };
     const scope = { event: job.event.data, steps: job.outputs };
 
     const config = step.config.safeParse(node.config);
@@ -114,6 +127,12 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "failed", `"${step.label}" can't run right now.`);
     }
 
+    // Scopes are checked on save too, but a token can lose one after that.
+    if (missingScopesForStep(node.type, await deps.grantedScopes(job.userId)).length > 0) {
+      await log("skipped", "Reconnect Twitch to use this step.");
+      return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
+    }
+
     let result: StepResult;
     try {
       result = await handler.run({
@@ -126,6 +145,7 @@ export function createExecutor(deps: ExecutorDeps) {
           seq: job.seq,
           idempotencyKey: `${job.runId}:${job.seq}`,
           test: job.test,
+          chainDepth: job.chainDepth,
         },
         services: deps.services,
       });
@@ -135,7 +155,7 @@ export function createExecutor(deps: ExecutorDeps) {
       if (retryable && !lastAttempt) throw error;
       const message = stepError?.userMessage ?? `"${step.label}" failed.`;
       await log("failed", message);
-      await deps.finishRun(job.runId, "failed", message);
+      await closeRun(job, "failed", message);
       // A non-retryable StepError is an expected outcome (reconnect Twitch, refused); anything else gets reported.
       const expected = stepError !== null && !stepError.retryable;
       return { kind: "finished", status: "failed", error: message, unexpected: expected ? undefined : error };

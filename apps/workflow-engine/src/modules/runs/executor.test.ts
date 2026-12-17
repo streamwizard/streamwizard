@@ -44,17 +44,18 @@ function job(nodeId: string, seq = 1, viewers = 42): StepJob {
   };
 }
 
-function harness(opts: { result?: () => Promise<StepResult>; enabled?: boolean; maxSteps?: number } = {}) {
+function harness(opts: { result?: () => Promise<StepResult>; enabled?: boolean; maxSteps?: number; scopes?: string[]; actType?: string } = {}) {
+  const notified: string[] = [];
   const logs: { seq: number; nodeId: string; outcome: string; message: string | null }[] = [];
   const finished: { status: string; error: string | null }[] = [];
   const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
   const handler: BoundHandler = { type: "test.act", run: opts.result ?? (async () => ({ ok: true, outputs: { id: "x" } })) };
   // "test.act" isn't a catalog step; stand in for one by reusing flow.noop's catalog entry.
-  const def = { ...definition, nodes: definition.nodes.map((n) => (n.type === "test.act" ? { ...n, type: "flow.noop" } : n)) };
+  const def = { ...definition, nodes: definition.nodes.map((n) => (n.type === "test.act" ? { ...n, type: opts.actType ?? "flow.noop", config: opts.actType ? { userId: "1" } : {} } : n)) };
   const executor = createExecutor({
     workflow: async () => ({ id: IDS.workflow, user_id: IDS.user, enabled: opts.enabled ?? true, current_version: 1 }),
     definition: async () => def,
-    handler: (type) => (type === "flow.noop" ? handler : undefined),
+    handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,
     logStep: async (line) => {
       logs.push({ seq: line.seq, nodeId: line.nodeId, outcome: line.outcome, message: line.message });
@@ -65,13 +66,38 @@ function harness(opts: { result?: () => Promise<StepResult>; enabled?: boolean; 
     enqueue: async (j, o) => {
       queued.push({ job: j, ...o });
     },
-    services: { twitch: () => { throw new Error("no twitch in tests"); }, rememberSentMessage: async () => {} },
+    grantedScopes: async () => opts.scopes ?? null,
+    notify: (_userId, message) => {
+      notified.push(message.kind);
+    },
+    services: {
+      twitch: () => {
+        throw new Error("no twitch in tests");
+      },
+      rememberSentMessage: async () => {},
+      overlay: { isPlayer: async () => true, send: async () => "delivered" },
+    },
     now: () => Date.parse("2026-12-17T20:00:00Z"),
   });
-  return { executor, logs, finished, queued };
+  return { executor, logs, finished, queued, notified };
 }
 
 describe("executor", () => {
+  test("a step whose Twitch scope is missing is skipped and the run goes on", async () => {
+    const h = harness({ actType: "twitch.shoutout", scopes: ["user:write:chat"] });
+    expect(await h.executor.run(job("act", 2), false)).toEqual({ kind: "next", nodeId: "wait", delayMs: 0 });
+    expect(h.logs[0]).toMatchObject({ outcome: "skipped", message: "Reconnect Twitch to use this step." });
+    const ok = harness({ actType: "twitch.shoutout", scopes: ["moderator:manage:shoutouts"] });
+    await ok.executor.run(job("act", 2), false);
+    expect(ok.logs[0]?.outcome).toBe("ok");
+  });
+
+  test("progress is pushed for every logged step and the end of the run", async () => {
+    const h = harness();
+    await h.executor.run(job("end", 3), false);
+    expect(h.notified).toEqual(["step", "finished"]);
+  });
+
   test("a condition follows yes or no", async () => {
     const yes = harness();
     expect(await yes.executor.run(job("c", 1, 42), false)).toEqual({ kind: "next", nodeId: "act", delayMs: 0 });

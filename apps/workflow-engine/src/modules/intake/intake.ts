@@ -1,35 +1,46 @@
+import { type AudienceLookups, checkAudience } from "@repo/workflows/audience/check";
+import type { Cooldown } from "@repo/workflows/audience/schema";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { nextNodeId } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
-import { triggerMatches } from "./match";
+import { chatRules, triggerMatches } from "./match";
 
 /**
  * Turns one neutral event into runs: finds the streamer's switched-on
- * workflows that listen to it, applies the loop guard and the per-minute cap,
- * writes each run's summary row and queues its first step. Dependencies are
- * injected so this is tested without Redis or Supabase.
+ * workflows that listen to it (or the one workflow a "Try it" names, on or
+ * off), applies "who can use this", cooldowns, the loop guard and the
+ * per-minute cap, writes each run's summary row and queues its first step.
+ * Dependencies are injected so this is tested without Redis or Supabase.
  */
+
+type RunRow = {
+  id: string;
+  workflowId: string;
+  userId: string;
+  version: number;
+  triggerEvent: Json;
+  isTest: boolean;
+  chainDepth: number;
+  finished?: { status: "skipped" | "succeeded"; error: string | null };
+};
 
 type IntakeDeps = {
   isOwnMessage(messageId: string): Promise<boolean>;
+  /** Chain depth of a chat message arriving now, given the depth it came with. */
+  chainDepthFor(broadcasterId: string, depth: number): Promise<number>;
   triggers(userId: string, eventType: string): Promise<ActiveWorkflowTrigger[]>;
+  /** One workflow's trigger for a test run, switched on or not. Null when it isn't this user's or has none. */
+  testTrigger(userId: string, workflowId: string): Promise<ActiveWorkflowTrigger | null>;
   definition(workflowId: string, version: number): Promise<WorkflowDefinition | null>;
+  audienceLookups(broadcasterId: string): AudienceLookups;
+  passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown): Promise<boolean>;
   maxRunsPerMinute(userId: string): Promise<number>;
   allowRun(userId: string, maxPerMinute: number): Promise<boolean>;
   /** Writes the run row; false when it already exists (a duplicate event). */
-  startRun(run: {
-    id: string;
-    workflowId: string;
-    userId: string;
-    version: number;
-    triggerEvent: Json;
-    isTest: boolean;
-    chainDepth: number;
-    finished?: { status: "skipped" | "succeeded"; error: string | null };
-  }): Promise<boolean>;
+  startRun(run: RunRow): Promise<boolean>;
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
   /** Deterministic run id: uuidv5 of the workflow and the event's job id. */
   runId(workflowId: string, eventJobId: string): string;
@@ -39,46 +50,81 @@ export type IntakeResult = {
   started: string[];
   skipped: { workflowId: string; reason: string }[];
   /** Set when the whole event was dropped before matching. */
-  ignored?: "own_message" | "chain_too_deep";
+  ignored?: "own_message";
 };
 
+const LOOP_MESSAGE = "Skipped: this looked like a loop between chat bots.";
+
 export function createIntake(deps: IntakeDeps) {
+  async function candidates(job: EventJob): Promise<ActiveWorkflowTrigger[]> {
+    if (job.test) {
+      if (!job.workflowId) return [];
+      const trigger = await deps.testTrigger(job.userId, job.workflowId);
+      return trigger ? [trigger] : [];
+    }
+    const all = await deps.triggers(job.userId, job.event.type);
+    return job.workflowId ? all.filter((t) => t.workflow_id === job.workflowId) : all;
+  }
+
+  /** "Who can use this?" and the cooldown. Not applied to test runs: their chatter is a sample. */
+  async function chatAllowed(job: EventJob, trigger: ActiveWorkflowTrigger): Promise<boolean> {
+    const { event } = job;
+    if (job.test || event.type !== "stream.chat_message") return true;
+    const rules = chatRules(trigger, event);
+    if (!rules) return true;
+    const decision = await checkAudience(rules.who, event, deps.audienceLookups(event.broadcasterId));
+    if (!decision.allowed) return false;
+    return deps.passCooldown(trigger.workflow_id, event.data.user.id, rules.cooldown);
+  }
+
   async function handle(job: EventJob): Promise<IntakeResult> {
     const result: IntakeResult = { started: [], skipped: [] };
     const { event } = job;
 
-    if (job.chainDepth > MAX_CHAIN_DEPTH) return { ...result, ignored: "chain_too_deep" };
     // Our own chat message must not start a workflow (that's how loops begin).
+    // Anyone else's, the broadcaster's included, may.
     if (event.type === "stream.chat_message" && (await deps.isOwnMessage(event.data.messageId))) {
       return { ...result, ignored: "own_message" };
     }
 
-    // TODO(SW-555): "Try it" must also run a workflow that is still switched off.
-    const triggers = (await deps.triggers(job.userId, event.type)).filter(
-      (t) => (!job.workflowId || t.workflow_id === job.workflowId) && triggerMatches(t, event),
-    );
+    const triggers = (await candidates(job)).filter((t) => triggerMatches(t, event));
     if (triggers.length === 0) return result;
 
+    const depth =
+      event.type === "stream.chat_message" && !job.test
+        ? Math.min(10, await deps.chainDepthFor(event.broadcasterId, job.chainDepth))
+        : job.chainDepth;
     const maxPerMinute = await deps.maxRunsPerMinute(job.userId);
     const eventId = eventJobId(event);
 
     for (const trigger of triggers) {
+      if (!(await chatAllowed(job, trigger))) {
+        // A viewer who may not use a command, or a command on cooldown, is
+        // normal chat traffic: no history line for it.
+        result.skipped.push({ workflowId: trigger.workflow_id, reason: "not_allowed" });
+        continue;
+      }
       const definition = await deps.definition(trigger.workflow_id, trigger.version);
       const triggerNode = definition?.nodes.find((n) => getStep(n.type)?.kind === "trigger");
       if (!definition || !triggerNode) {
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_missing" });
         continue;
       }
-      const run = {
+      const run: RunRow = {
         id: deps.runId(trigger.workflow_id, eventId),
         workflowId: trigger.workflow_id,
         userId: job.userId,
         version: trigger.version,
         triggerEvent: event as unknown as Json,
         isTest: job.test,
-        chainDepth: job.chainDepth,
+        chainDepth: depth,
       };
 
+      if (depth > MAX_CHAIN_DEPTH) {
+        await deps.startRun({ ...run, finished: { status: "skipped", error: LOOP_MESSAGE } });
+        result.skipped.push({ workflowId: trigger.workflow_id, reason: "chain_too_deep" });
+        continue;
+      }
       if (!(await deps.allowRun(job.userId, maxPerMinute))) {
         await deps.startRun({
           ...run,
@@ -103,7 +149,7 @@ export function createIntake(deps: IntakeDeps) {
             version: run.version,
             nodeId: first,
             seq: 1,
-            chainDepth: job.chainDepth,
+            chainDepth: depth,
             test: job.test,
             event,
             outputs: {},

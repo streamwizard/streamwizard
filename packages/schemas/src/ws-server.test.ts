@@ -6,6 +6,7 @@ import {
   ingestNodeMessageSchema,
   ingestSessionEndedPayloadSchema,
   ingestSessionRegistrationSchema,
+  parseConsumerFrame,
   revokeRequestSchema,
 } from "./ws-server";
 
@@ -101,6 +102,22 @@ describe("consumer frames", () => {
     const frame = { userId: ID, type: "streamwizard.ingest_session_ended", payload: { session_id: ID }, ts: 1 };
     expect(consumerMessageSchema.parse(frame)).toEqual(frame);
     expect(consumerMessageSchema.safeParse({ type: "x", payload: {} }).success).toBe(false);
+  });
+
+  test("parseConsumerFrame parses the payload with the schema for its type", () => {
+    const schemas = { "streamwizard.ingest_session_ended": ingestSessionEndedPayloadSchema };
+    const raw = (type: string, payload: unknown) => JSON.stringify({ userId: ID, type, payload });
+    expect(parseConsumerFrame(raw("streamwizard.ingest_session_ended", { session_id: ID }), schemas)).toEqual({
+      ok: true,
+      event: { type: "streamwizard.ingest_session_ended", userId: ID, payload: { session_id: ID } },
+    });
+    expect(parseConsumerFrame(raw("streamwizard.ingest_session_ended", { session_id: 1 }), schemas)).toEqual({
+      ok: false,
+      reason: "streamwizard.ingest_session_ended",
+    });
+    expect(parseConsumerFrame(raw("constructor", {}), schemas)).toEqual({ ok: true, event: null });
+    expect(parseConsumerFrame("{", schemas)).toEqual({ ok: false, reason: "invalid_json" });
+    expect(parseConsumerFrame("{}", schemas)).toEqual({ ok: false, reason: "invalid_envelope" });
   });
 
   test("session ended needs a session UUID", () => {

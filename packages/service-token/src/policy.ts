@@ -32,6 +32,9 @@ export const SERVICE_POLICY = {
   "web-overlay": ["broadcast"],
   "obs-auto-switcher": ["consumer", "bot"],
   "streamwizard-bot": ["bot"],
+  // Overlay commands and run progress into a user's room; the consumer feed
+  // carries the dashboard's "Try it" and "workflow changed" messages.
+  "workflow-engine": ["broadcast", "consumer"],
 } as const satisfies Record<string, readonly ServiceScope[]>;
 export type ServiceName = keyof typeof SERVICE_POLICY;
 export const SERVICE_NAMES = Object.keys(SERVICE_POLICY) as ServiceName[];

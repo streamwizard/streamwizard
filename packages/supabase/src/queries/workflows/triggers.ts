@@ -33,3 +33,39 @@ export async function listActiveTriggers(
       : [{ workflow_id: row.workflow_id, trigger_type: row.trigger_type, config: row.config, version: row.workflows.current_version }],
   );
 }
+
+/**
+ * One workflow's trigger for a "Try it" or replay run, switched on or not,
+ * on its current version. Null when the workflow isn't this user's, has no
+ * saved version, or has no trigger yet.
+ */
+export async function getWorkflowTriggerForTest(
+  client: DBClient,
+  userId: string,
+  workflowId: string,
+): Promise<ActiveWorkflowTrigger | null> {
+  const { data, error } = await client
+    .from("workflow_triggers")
+    .select("workflow_id, trigger_type, config, workflows!inner(user_id, current_version)")
+    .eq("workflow_id", workflowId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load workflow trigger: ${error.message}`);
+  if (!data || data.workflows.user_id !== userId || data.workflows.current_version === null) return null;
+  return { workflow_id: data.workflow_id, trigger_type: data.trigger_type, config: data.config, version: data.workflows.current_version };
+}
+
+/**
+ * The neutral event types one user has a switched-on workflow for. The bot
+ * reads it (cached) to queue only the events some workflow listens to.
+ */
+export async function listActiveWorkflowEventTypes(client: DBClient, userId: string): Promise<string[]> {
+  const { data, error } = await client
+    .from("workflow_triggers")
+    .select("event_type, workflows!inner(enabled)")
+    .eq("user_id", userId)
+    .eq("workflows.enabled", true)
+    .limit(200);
+  if (error) throw new Error(`Couldn't load workflow event types: ${error.message}`);
+  return [...new Set(data.map((row) => row.event_type))];
+}

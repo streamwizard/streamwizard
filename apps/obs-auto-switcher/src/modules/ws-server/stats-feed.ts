@@ -1,7 +1,12 @@
 import type { z } from "zod";
 import { autoSwitcherConfigSchema } from "@repo/schemas/auto-switcher/auto-switcher";
 import { IngestStatsPayloadSchema, type IngestStatsPayload } from "@repo/schemas/streamwizard-events";
-import { consumerMessageSchema, ingestSessionEndedPayloadSchema, type IngestSessionEndedPayload } from "@repo/schemas/ws-server";
+import {
+  type ConsumerEventOf,
+  ingestSessionEndedPayloadSchema,
+  type IngestSessionEndedPayload,
+  parseConsumerFrame as parseFrame,
+} from "@repo/schemas/ws-server";
 import { trackAutoSwitcherEvent } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
@@ -18,51 +23,24 @@ export interface StatsFeedHandlers {
   onSessionEnded?: (userId: string, payload: IngestSessionEndedPayload) => void;
 }
 
-/** A consumer frame, parsed. What each handler gets is parsed too, so nothing
- *  that drives a scene switch is a cast. */
-export type ConsumerEvent =
-  | { type: "streamwizard.ingest_stats"; userId: string; payload: IngestStatsPayload }
-  | { type: "streamwizard.auto_switcher_config"; userId: string; payload: ConfigPush }
-  | { type: "streamwizard.ingest_session_ended"; userId: string; payload: IngestSessionEndedPayload };
-
-export type ParsedConsumerFrame = { ok: true; event: ConsumerEvent | null } | { ok: false; reason: string };
-
-/**
- * Parses one frame from ws-server's consumer feed. `event: null` is a valid
- * frame of a type this service doesn't handle; `ok: false` is a malformed one
- * (the reason is a short label, never the frame).
- */
 // Stats arrive about once a second per live user, so a handler that breaks on
 // one message breaks on every one after it: report each reason once an hour.
 const allowReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
-export function parseConsumerFrame(raw: string): ParsedConsumerFrame {
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return { ok: false, reason: "invalid_json" };
-  }
-  const envelope = consumerMessageSchema.safeParse(json);
-  if (!envelope.success) return { ok: false, reason: "invalid_envelope" };
-  const { userId, type, payload } = envelope.data;
+/** The payload schema of each frame type this service handles. What each
+ *  handler gets is parsed, so nothing that drives a scene switch is a cast. */
+const FRAME_SCHEMAS = {
+  "streamwizard.ingest_stats": IngestStatsPayloadSchema,
+  "streamwizard.auto_switcher_config": configPushSchema,
+  "streamwizard.ingest_session_ended": ingestSessionEndedPayloadSchema,
+};
 
-  switch (type) {
-    case "streamwizard.ingest_stats": {
-      const parsed = IngestStatsPayloadSchema.safeParse(payload);
-      return parsed.success ? { ok: true, event: { type, userId, payload: parsed.data } } : { ok: false, reason: type };
-    }
-    case "streamwizard.auto_switcher_config": {
-      const parsed = configPushSchema.safeParse(payload);
-      return parsed.success ? { ok: true, event: { type, userId, payload: parsed.data } } : { ok: false, reason: type };
-    }
-    case "streamwizard.ingest_session_ended": {
-      const parsed = ingestSessionEndedPayloadSchema.safeParse(payload);
-      return parsed.success ? { ok: true, event: { type, userId, payload: parsed.data } } : { ok: false, reason: type };
-    }
-    default:
-      return { ok: true, event: null };
-  }
+/** A consumer frame, parsed. */
+export type ConsumerEvent = ConsumerEventOf<typeof FRAME_SCHEMAS>;
+
+/** Parses one frame from ws-server's consumer feed (see `parseConsumerFrame` in @repo/schemas/ws-server). */
+export function parseConsumerFrame(raw: string) {
+  return parseFrame(raw, FRAME_SCHEMAS);
 }
 
 export type { AuthHeaderProvider };

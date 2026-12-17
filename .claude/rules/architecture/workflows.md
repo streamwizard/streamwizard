@@ -3,6 +3,7 @@ paths:
   - "packages/workflows/**"
   - "apps/workflow-engine/**"
   - "packages/supabase/src/queries/workflows/**"
+  - "apps/streamwizard-bot/src/modules/workflows/**"
   - "supabase/migrations/*workflow*"
 ---
 
@@ -31,4 +32,10 @@ Workflows let a streamer chain a trigger, conditions and actions ("on a raid ove
 - **User text in templates goes through `resolveTemplate`**, which strips control characters and caps lengths. Messages the engine posts in test runs carry the `[test]` prefix.
 - **What a streamer sees in run history is a `StepError` user message or a fixed sentence**, never a Helix or Supabase error. Unexpected errors go to Sentry with `reportError` (tags `<area>.<action>`, like `steps.run`), ids in the context only.
 - **Redis must keep every key:** AOF on, `maxmemory-policy noeviction`, private network, password (`infra/workflow-engine/docker-compose.yml`).
+- **The bot is the producer for Twitch.** It hands every EventSub notification that some active workflow listens for to the `workflow-events` queue (`apps/streamwizard-bot/src/modules/workflows/`), and never throws into the event handler when Redis is down.
+- **The web app talks to the engine only through ws-server:** `workflow.test` (Try it, replay) and `workflow.changed` (a save) go to `/internal/broadcast`, the engine reads them on its consumer socket (`modules/control/`) and checks the workflow belongs to that user. Test-run progress comes back as `workflow.run` to the user's room. The schemas live in `@repo/workflows/messages`.
+- **Overlay steps target one Workflow player item** (`overlayItemId`, listed in the action's `overlayItemKeys`) and send `workflow.overlay` (`@repo/schemas/workflow-overlay`) to the user's room. The player queues commands; the engine never waits for playback beyond the step's own duration.
+- **Chat triggers carry an audience and a cooldown** (`@repo/workflows/audience`). Badge facts are checked first; Helix lookups only run when a rule needs them and are cached.
+- **Scopes:** a step's Twitch scopes come from the catalog (`catalog/scopes.ts`). The editor shows "Reconnect Twitch" and keeps the workflow off while one is missing; the engine checks again at run time and skips the step.
+- **Templates live in code** (`templates/templates.ts`), built from the catalog and validated in tests.
 - **Retention runs in the engine** (`workflow-retention` job scheduler), in batches through `purge_expired_workflow_runs`. Don't add a `pg_cron` job for it.

@@ -15,6 +15,7 @@ describe("step catalog", () => {
     for (const step of all) {
       const shape = (step.config as unknown as { shape: Record<string, unknown> }).shape;
       for (const field of step.fields) expect(Object.keys(shape)).toContain(field.key);
+      if (step.kind === "action") for (const key of step.overlayItemKeys ?? []) expect(Object.keys(shape)).toContain(key);
     }
   });
 
