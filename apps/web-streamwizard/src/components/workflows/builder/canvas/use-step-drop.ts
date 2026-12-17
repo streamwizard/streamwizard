@@ -1,45 +1,27 @@
 "use client";
 
+import { cn } from "@repo/ui";
 import type { InsertPoint } from "@repo/workflows/definition/edit";
-import { type DragEvent, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { sameSlot } from "./drop-slots";
 
 /** The drag data a step from the sheet carries: its catalog type. */
 export const STEP_DRAG_TYPE = "application/x-streamwizard-step";
 
-const carriesStep = (e: DragEvent) => e.dataTransfer.types.includes(STEP_DRAG_TYPE);
-
 /**
- * Makes a "+" a drop target for steps dragged from the sheet: `over` while one
- * hovers it, and a drop inserts the step there, like a click on the sheet.
+ * How a "+" looks: normal; bigger while a step is dragged; filled when the
+ * sheet is aimed at it or a drag would land on it. The canvas itself takes
+ * the drop (workflow-canvas.tsx) and picks the nearest "+".
  */
-export function useStepDrop(at: InsertPoint) {
-  const insertAt = useWorkflowBuilderStore((s) => s.insertAt);
+export function useSlotLook(at: InsertPoint, base: string, idle: string): string {
   const dragging = useWorkflowBuilderStore((s) => s.dragging !== null);
-  const setDragging = useWorkflowBuilderStore((s) => s.setDragging);
-  const [over, setOver] = useState(false);
-
-  return {
-    dragging,
-    over,
-    dropProps: {
-      onDragEnter: (e: DragEvent) => {
-        if (carriesStep(e)) setOver(true);
-      },
-      onDragOver: (e: DragEvent) => {
-        if (!carriesStep(e)) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "copy";
-      },
-      onDragLeave: () => setOver(false),
-      onDrop: (e: DragEvent) => {
-        setOver(false);
-        const type = e.dataTransfer.getData(STEP_DRAG_TYPE);
-        if (!type) return;
-        e.preventDefault();
-        setDragging(null);
-        insertAt(at, type);
-      },
-    },
-  };
+  const active = useWorkflowBuilderStore(
+    (s) => sameSlot(s.dropAt, at) || (s.dropAt === null && s.picker?.mode === "step" && sameSlot(s.picker.at, at)),
+  );
+  return cn(
+    "nodrag nopan bg-background hover:border-primary hover:text-primary flex items-center justify-center rounded-full border transition-all",
+    base,
+    dragging ? "h-12 w-12 border-2 border-dashed border-primary/60" : idle,
+    active && "border-primary bg-primary text-primary-foreground hover:text-primary-foreground border-solid",
+  );
 }
