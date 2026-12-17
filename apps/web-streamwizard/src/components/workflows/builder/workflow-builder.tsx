@@ -24,7 +24,7 @@ import { type BuilderStatus, BuilderStatusContext } from "./builder-status";
 import { WorkflowCanvas } from "./canvas/workflow-canvas";
 import { SettingsPanel } from "./settings/settings-panel";
 import { removeStepWithUndo } from "./remove-step";
-import { StepSheet } from "./step-sheet";
+import { StepsPanel } from "./steps-panel";
 
 type WorkflowBuilderProps = {
   workflowId: string;
@@ -59,7 +59,9 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const [outcomes, setOutcomes] = useState<BuilderStatus["outcomes"]>(new Map());
   const [busy, startTransition] = useTransition();
 
-  const [showHistory, setShowHistory] = useState(false);
+  const showHistory = useWorkflowBuilderStore((s) => s.showHistory);
+  const aiming = useWorkflowBuilderStore((s) => s.picker !== null);
+  const setShowHistory = useWorkflowBuilderStore((s) => s.setShowHistory);
   const loadedId = useRef<string | null>(null);
 
   // Load once per workflow. A refresh after saving brings the same definition
@@ -114,6 +116,9 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
         e.preventDefault();
         undo();
+      } else if (e.key === "Escape") {
+        // Back to the step list.
+        select(null);
       } else if (e.key === "Delete" || e.key === "Backspace") {
         const { selectedId: id } = useWorkflowBuilderStore.getState();
         if (!id) return;
@@ -130,7 +135,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("beforeunload", onLeave);
     };
-  }, [undo]);
+  }, [undo, select]);
 
   /** Saves the current edits. Returns false when the save failed (the toast says why). */
   async function save(wantEnabled: boolean): Promise<boolean> {
@@ -185,10 +190,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
             onToggle={onToggle}
             onTry={onTry}
             showHistory={showHistory}
-            onToggleHistory={() => {
-              select(null);
-              setShowHistory((v) => !v);
-            }}
+            onToggleHistory={() => setShowHistory(!showHistory)}
           />
           {(reconnect || generalIssues.length > 0) && (
             <div className="space-y-2 border-b p-3">
@@ -213,19 +215,22 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
             <div className="min-w-0 flex-1">
               <WorkflowCanvas />
             </div>
+            {/* One panel on the right: a step's settings, the run history, or else the step list. */}
             {selectedId ? (
               <div className="bg-background absolute inset-0 md:static md:inset-auto">
                 <SettingsPanel />
               </div>
+            ) : showHistory ? (
+              <aside className="bg-background absolute inset-0 overflow-y-auto p-4 md:static md:inset-auto md:w-[400px] md:border-l">
+                {history}
+              </aside>
             ) : (
-              showHistory && (
-                <aside className="bg-background absolute inset-0 overflow-y-auto p-4 md:static md:inset-auto md:w-[400px] md:border-l">
-                  {history}
-                </aside>
-              )
+              // On a phone the canvas keeps the screen until a "+" asks for the list.
+              <div className={aiming ? "bg-background absolute inset-0 md:static md:inset-auto" : "hidden md:block"}>
+                <StepsPanel />
+              </div>
             )}
           </div>
-          <StepSheet />
         </div>
       </BuilderStatusContext.Provider>
     </BuilderOptionsContext.Provider>
