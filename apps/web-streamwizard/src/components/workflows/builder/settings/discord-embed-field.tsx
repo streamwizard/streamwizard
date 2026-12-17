@@ -4,6 +4,7 @@ import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Lab
 import { type DiscordEmbedConfig, DiscordEmbedSchema } from "@repo/workflows/catalog/discord";
 import { ChevronDown, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { ImageLinkField } from "./image-link-field";
 import { TemplateField } from "./template-field";
 
 type DiscordEmbedFieldProps = {
@@ -49,9 +50,15 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
   const set = (patch: Partial<DiscordEmbedConfig>) => onChange({ ...embed, ...patch });
   const setField = (index: number, patch: Partial<DiscordEmbedConfig["fields"][number]>) =>
     set({ fields: embed.fields.map((field, i) => (i === index ? { ...field, ...patch } : field)) });
-  const text = (key: "title" | "url" | "description" | "authorName" | "authorIconUrl" | "thumbnailUrl" | "imageUrl" | "footer", label: string, placeholder?: string) => (
+  const text = (key: "title" | "url" | "description" | "authorName" | "footer", label: string, placeholder?: string) => (
     <Row id={`${id}-${key}`} label={label}>
       <TemplateField id={`${id}-${key}`} value={embed[key]} placeholder={placeholder} onChange={(next) => set({ [key]: next })} />
+    </Row>
+  );
+
+  const picture = (key: "authorIconUrl" | "thumbnailUrl" | "imageUrl", label: string) => (
+    <Row id={`${id}-${key}`} label={label}>
+      <ImageLinkField id={`${id}-${key}`} value={embed[key]} template onChange={(next) => set({ [key]: next })} />
     </Row>
   );
 
@@ -116,9 +123,9 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
         </CollapsibleTrigger>
         <CollapsibleContent className="mt-3 space-y-3">
           {text("authorName", "Author")}
-          {text("authorIconUrl", "Author icon link", "https://…")}
-          {text("thumbnailUrl", "Small picture link (top right)", "https://…")}
-          {text("imageUrl", "Big picture link", "https://…")}
+          {picture("authorIconUrl", "Author icon")}
+          {picture("thumbnailUrl", "Small picture (top right)")}
+          {picture("imageUrl", "Big picture")}
         </CollapsibleContent>
       </Collapsible>
 

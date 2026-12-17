@@ -56,7 +56,7 @@ function variablesUsed(step: StepDef, config: Record<string, unknown>): string[]
   const used: string[] = [];
   for (const field of step.fields) {
     const value = config[field.key];
-    if ((field.input === "template" || field.input === "user") && typeof value === "string") used.push(...templatePaths(value));
+    if ((field.input === "template" || field.input === "user" || field.input === "image_template") && typeof value === "string") used.push(...templatePaths(value));
     if (field.input === "condition" && value) used.push(...conditionFields(value as Condition));
     // Every text in an embed is a template.
     if (field.input === "discord_embed" && value && typeof value === "object") used.push(...templatePathsDeep(value));

@@ -28,6 +28,8 @@ export type FieldInput =
   | "reward" // picks one of the channel's channel point rewards
   | "paths" // "Choose a path": named paths, each with a condition; checked like "condition"
   | "random_paths" // "Random split": named paths with weights
+  | "image" // a picture's https link: typed, or picked from the streamer's media library
+  | "image_template" // the same, and it takes values (@); checked like a template
   | "discord_embed" // "Post to Discord": an optional embed, every text a template (catalog/discord.ts)
   | "schedule" // "On a schedule": days, time and timezone in one value (schedule/schedule.ts)
   | "choices"; // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
