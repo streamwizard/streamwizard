@@ -1,7 +1,7 @@
 "use client";
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
-import { listVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
+import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
 import { useMemo } from "react";
@@ -81,7 +81,7 @@ function LeafRow({
           className="flex-1"
           value={leaf.field}
           placeholder="Pick a value"
-          options={variables.map((v) => ({ value: v.path, label: v.label, group: v.source }))}
+          options={pickableVariables(variables, leaf.field).map((v) => ({ value: v.path, label: v.label, group: v.source }))}
           onChange={(field) => {
             const next = variables.find((v) => v.path === field);
             const op = OPS_BY_TYPE[next?.type ?? "string"][0] ?? "eq";
@@ -145,7 +145,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
   }
 
   const update = (next: ConditionGroups) => onChange(fromGroups(next));
-  const first = variables[0];
+  const first = pickableVariables(variables)[0];
   const newCheck = (): ConditionLeaf | null => {
     if (!first) return null;
     const op = OPS_BY_TYPE[first.type][0] ?? "eq";

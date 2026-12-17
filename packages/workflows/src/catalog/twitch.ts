@@ -22,8 +22,8 @@ const filter = ConditionSchema.optional();
 function userOutputs(prefix: string, label: string): OutputDef[] {
   return [
     { key: `${prefix}.name`, label: `${label}'s name`, type: "string" },
-    { key: `${prefix}.login`, label: `${label}'s username`, type: "string" },
-    { key: `${prefix}.id`, label: `${label}'s Twitch id`, type: "string", person: label },
+    { key: `${prefix}.login`, label: `${label}'s username`, type: "string", hidden: true },
+    { key: `${prefix}.id`, label: `${label}'s Twitch id`, type: "string", person: label, hidden: true },
   ];
 }
 

@@ -11,6 +11,8 @@ export type WorkflowVariable = {
   source: string;
   /** Set when the value is a Twitch user id: who it is ("Raider"), for "user" fields. */
   person?: string;
+  /** Left out of the value pickers, still valid where it's used (OutputDef.hidden). */
+  hidden?: boolean;
 };
 
 const GLOBAL_LABELS: Record<(typeof GLOBAL_VARIABLES)[number], string> = {
@@ -32,12 +34,17 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
     if (!step || step.kind === "condition") continue;
     const prefix = step.kind === "trigger" ? "event" : `steps.${node.id}`;
     for (const output of step.outputs ?? []) {
-      const person = output.person ? { person: output.person } : {};
-      variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: step.label, ...person });
+      const extra = { ...(output.person ? { person: output.person } : {}), ...(output.hidden ? { hidden: true } : {}) };
+      variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: step.label, ...extra });
     }
   }
   for (const name of GLOBAL_VARIABLES) {
     variables.push({ path: `global.${name}`, label: GLOBAL_LABELS[name], type: name === "random_number" ? "number" : "string", source: "Always" });
   }
   return variables;
+}
+
+/** The values the pickers offer: everything but hidden ones, plus `keep` (the value already chosen) so it still shows. */
+export function pickableVariables(variables: readonly WorkflowVariable[], keep?: string): WorkflowVariable[] {
+  return variables.filter((variable) => !variable.hidden || variable.path === keep);
 }
