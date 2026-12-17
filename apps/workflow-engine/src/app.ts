@@ -74,9 +74,9 @@ export function createApp() {
     return result.delivered === false ? "not_open" : "delivered";
   }
 
-  // Progress goes to the builder of a "Try it" run only; history pages read the tables.
+  // Every run's progress goes to the streamer's room: the builder lights its
+  // cards for "Try it" runs, and an open history refreshes for real runs too.
   function notify(userId: string, message: WorkflowRunMessage): void {
-    if (!message.test) return;
     void broadcastToUser(userId, WORKFLOW_MESSAGE_TYPES.run, message, ws);
   }
 
