@@ -9,7 +9,7 @@ const chat = { message: "hi", sendAs: "bot" };
 describe("groupSteps and filterSteps", () => {
   test("one group per provider, in catalog order", () => {
     const groups = groupSteps(actions).map((group) => group.label);
-    expect(groups).toEqual(["Twitch", "Discord", "Overlay", "Flow"]);
+    expect(groups).toEqual(["Twitch", "Discord", "StreamWizard", "Flow"]);
   });
 
   test("within a provider, steps sit under their category in a fixed order", () => {

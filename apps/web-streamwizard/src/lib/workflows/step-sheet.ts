@@ -13,7 +13,8 @@ import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   twitch: "Twitch",
   discord: "Discord",
-  overlay: "Overlay",
+  // Overlay steps act on StreamWizard's own overlays; the list names the product, the category the part of it.
+  overlay: "StreamWizard",
   flow: "Flow",
 };
 
@@ -27,6 +28,7 @@ const CATEGORY_ORDER = [
   "Rewards",
   "Ads",
   "Viewers",
+  "Overlay",
   "Checks and paths",
   "Timing",
   "Time",
