@@ -54,6 +54,15 @@ src/
 - `bun run dev` runs under Doppler config `dev_workflow_engine`.
 - Several replicas can run side by side: every job is claimed by one worker.
 
+### Local test stack
+
+`infra/workflow-engine/docker-compose.dev.yml` runs Redis, a local InfluxDB
+(org `streamwizard-dev`, bucket `workflow-engine`) and the engine from source
+with hot reload. Supabase stays the local Supabase on the host. Secrets come
+from Doppler; the file's header has the commands. Set `WF_SUPABASE_URL` when
+local Supabase is not on port 54321. Published on 127.0.0.1: engine 8040,
+Redis 6381, InfluxDB 8087, RedisInsight 5540 (`--profile tools`).
+
 ### Test event
 
 `bun run send-test-event -- --user <user uuid> --broadcaster <twitch id>`
