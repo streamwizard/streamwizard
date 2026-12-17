@@ -19,7 +19,11 @@ export type FieldInput =
   | "boolean"
   | "select"
   | "duration_seconds"
-  | "condition";
+  | "condition"
+  | "audience" // "Who can use this?" (audience/schema.ts)
+  | "cooldown" // global and per-user cooldown seconds
+  | "overlay_player" // picks a Workflow player overlay element (overlay_items.id)
+  | "reward"; // picks one of the channel's channel point rewards
 
 export type FieldDef = {
   key: string;
@@ -72,6 +76,8 @@ export type ActionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   kind: "action";
   outputs?: readonly OutputDef[];
   requires?: { scopes?: readonly TwitchScope[]; product?: string };
+  /** Config keys that point at an overlay element; saved to workflow_resource_refs. */
+  overlayItemKeys?: readonly string[];
 };
 
 export type StepDef = TriggerDef | ConditionDef | ActionDef;

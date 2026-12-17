@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AudienceSchema, CooldownSchema } from "../audience/schema";
 import { ConditionSchema } from "../conditions/evaluate";
 import { defineAction, defineTrigger, type OutputDef, type StepDef } from "./types";
 
@@ -63,9 +64,21 @@ export const twitchSubscribe = defineTrigger({
   event: "stream.subscribe",
   label: "Someone subscribes",
   icon: "star",
-  help: "Runs on a new sub, a resub, or a gifted sub someone receives.",
-  config: z.object({ filter }),
-  fields: [],
+  help: "Runs on a new sub or a resub. Gifted subs count too when you switch that on.",
+  config: z.object({
+    /** Also run for each sub someone receives as a gift (a gift of 5 runs it 5 times). */
+    includeGifted: z.boolean().default(false),
+    filter,
+  }),
+  fields: [
+    {
+      key: "includeGifted",
+      label: "Also for gifted subs",
+      input: "boolean",
+      help: "Runs once per gifted sub. Use \"Someone gifts subs\" to run once per gift.",
+      advanced: true,
+    },
+  ],
   outputs: [
     ...userOutputs("user", "Subscriber"),
     { key: "tier", label: "Tier", type: "string" },
@@ -134,7 +147,7 @@ export const twitchRedemption = defineTrigger({
   icon: "sparkles",
   help: "Runs when someone redeems one of your channel point rewards.",
   config: z.object({ rewardId: z.string().min(1).max(100).optional(), filter }),
-  fields: [{ key: "rewardId", label: "Which reward", input: "select", help: "Leave empty for any reward." }],
+  fields: [{ key: "rewardId", label: "Which reward", input: "reward", help: "Leave empty for any reward." }],
   outputs: [
     ...userOutputs("user", "Viewer"),
     { key: "reward.title", label: "Reward name", type: "string" },
@@ -154,7 +167,6 @@ export const twitchRedemption = defineTrigger({
   summary: (c) => (c.rewardId ? "When someone redeems this reward" : "When someone redeems any reward"),
 });
 
-// TODO(SW-555): add the "Who can use this?" user level filter and per-command cooldowns (plan section 7a).
 export const twitchChatMessage = defineTrigger({
   type: "twitch.chat_message",
   kind: "trigger",
@@ -169,9 +181,15 @@ export const twitchChatMessage = defineTrigger({
       .string()
       .regex(/^![A-Za-z0-9_]{1,30}$/)
       .optional(),
+    who: AudienceSchema.default(AudienceSchema.parse({})),
+    cooldown: CooldownSchema.default(CooldownSchema.parse({})),
     filter,
   }),
-  fields: [{ key: "command", label: "Command", input: "text", placeholder: "!hype" }],
+  fields: [
+    { key: "command", label: "Command", input: "text", placeholder: "!hype", help: "Leave empty to run on every chat message." },
+    { key: "who", label: "Who can use this?", input: "audience" },
+    { key: "cooldown", label: "Cooldown", input: "cooldown", advanced: true },
+  ],
   outputs: [
     ...userOutputs("user", "Chatter"),
     { key: "text", label: "Message text", type: "string" },

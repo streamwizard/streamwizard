@@ -1,0 +1,29 @@
+import { describe, expect, test } from "bun:test";
+import { validateDefinition } from "../definition/validate";
+import { getTemplate, WORKFLOW_TEMPLATES } from "./templates";
+
+const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
+
+describe("workflow templates", () => {
+  test("slugs are unique", () => {
+    expect(new Set(WORKFLOW_TEMPLATES.map((t) => t.slug)).size).toBe(WORKFLOW_TEMPLATES.length);
+    expect(getTemplate("thank-raiders")?.name).toBe("Thank raiders");
+  });
+
+  test("every template is valid once it has a player", () => {
+    for (const template of WORKFLOW_TEMPLATES) {
+      const result = validateDefinition(template.build({ overlayItemId: PLAYER }), { maxSteps: 20 });
+      expect({ slug: template.slug, issues: result.issues }).toEqual({ slug: template.slug, issues: [] });
+    }
+  });
+
+  test("without a player, only the overlay steps need a setting", () => {
+    for (const template of WORKFLOW_TEMPLATES) {
+      const def = template.build({ overlayItemId: null });
+      const result = validateDefinition(def, { maxSteps: 20 });
+      const flagged = result.issues.map((i) => def.nodes.find((n) => n.id === i.nodeId)?.type);
+      expect(result.ok).toBe(!template.needsOverlayPlayer);
+      for (const type of flagged) expect(type?.startsWith("overlay.")).toBe(true);
+    }
+  });
+});

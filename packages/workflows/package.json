@@ -29,6 +29,18 @@
     "./queues": {
       "types": "./src/queues.ts",
       "default": "./src/queues.ts"
+    },
+    "./audience/*": {
+      "types": "./src/audience/*.ts",
+      "default": "./src/audience/*.ts"
+    },
+    "./templates/*": {
+      "types": "./src/templates/*.ts",
+      "default": "./src/templates/*.ts"
+    },
+    "./messages": {
+      "types": "./src/messages.ts",
+      "default": "./src/messages.ts"
     }
   },
   "scripts": {

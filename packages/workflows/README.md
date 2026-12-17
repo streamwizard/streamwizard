@@ -12,7 +12,11 @@ build and save them. Pure TypeScript: no database, network or environment.
 |--------|---------------|
 | `@repo/workflows/catalog/registry` | `getStep`, `listSteps`, `triggersForEvent`: every trigger, condition and action |
 | `@repo/workflows/catalog/types` | `TriggerDef`, `ConditionDef`, `ActionDef`, field and output definitions |
-| `@repo/workflows/catalog/twitch`, `/catalog/flow` | The Twitch triggers and actions; the flow steps (condition, wait, end, no-op) |
+| `@repo/workflows/catalog/twitch`, `/catalog/flow`, `/catalog/overlay` | The Twitch triggers and actions; the flow steps (condition, wait, end, no-op); the Workflow player actions |
+| `@repo/workflows/catalog/scopes` | Which Twitch scopes a step needs and which nodes miss one |
+| `@repo/workflows/audience/schema`, `/audience/check` | "Who can use this" and cooldown rules for chat triggers, and `checkAudience` |
+| `@repo/workflows/templates/templates` | The starter templates the editor offers |
+| `@repo/workflows/messages` | The ws-server messages between the web app and the engine: `workflow.test`, `workflow.changed`, `workflow.run` |
 | `@repo/workflows/definition/schema` | The saved definition: nodes and edges, schema version, node limit |
 | `@repo/workflows/definition/validate` | `validateDefinition(raw, limits)`: the one check run on save and on run |
 | `@repo/workflows/definition/graph` | Walking a definition: `findNode`, `nextNodeId`, `isCountedStep` |
