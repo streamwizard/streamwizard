@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type NeutralEvent, NeutralEventSchema } from "./events/types";
+import { type NeutralEvent, NeutralEventSchema, splitChatCommand } from "./events/types";
 
 /**
  * Messages that travel through ws-server between the dashboard and the
@@ -79,7 +79,7 @@ export function tryItEvent(
       return { ...sample, ...head, data: { ...sample.data, from: streamer } };
     case "stream.chat_message": {
       const command = typeof triggerConfig.command === "string" && triggerConfig.command ? triggerConfig.command : sample.data.text;
-      return { ...sample, ...head, data: { ...sample.data, user: streamer, text: command } };
+      return { ...sample, ...head, data: { ...sample.data, user: streamer, text: command, ...splitChatCommand(command) } };
     }
     case "stream.redemption": {
       const rewardId = typeof triggerConfig.rewardId === "string" && triggerConfig.rewardId ? triggerConfig.rewardId : sample.data.reward.id;

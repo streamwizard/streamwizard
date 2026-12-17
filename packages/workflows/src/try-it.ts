@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { OutputDef, TriggerDef } from "./catalog/types";
-import { type NeutralEvent, NeutralEventSchema } from "./events/types";
+import { type NeutralEvent, NeutralEventSchema, splitChatCommand } from "./events/types";
 import { readPath } from "./lib/path";
 
 /**
@@ -71,6 +71,11 @@ export function applySampleValues(
     if (key.endsWith(".name") && typeof value === "string") {
       setPath(data, `${key.slice(0, -5)}.login`, value.toLowerCase().replace(/\s+/g, ""));
     }
+  }
+  // A chat message's text, command and the text after it stay one message.
+  if (event.type === "stream.chat_message") {
+    if ("text" in values) Object.assign(data, splitChatCommand(String(data.text)));
+    else if ("command" in values || "args" in values) data.text = `${data.command} ${data.args}`.trim();
   }
   const parsed = NeutralEventSchema.safeParse({ ...event, data });
   if (!parsed.success) return { ok: false, message: "One of the test values doesn't fit this event, like a tier other than 1, 2 or 3." };

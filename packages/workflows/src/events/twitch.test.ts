@@ -109,6 +109,8 @@ describe("mapTwitchEvent", () => {
       user: { id: "200", login: "viewer", name: "Viewer" },
       messageId: "chat-1",
       text: "!hype now",
+      command: "!hype",
+      args: "now",
       badges: [{ setId: "moderator", id: "1", info: "" }],
       isReply: false,
       sourceBroadcasterId: null,

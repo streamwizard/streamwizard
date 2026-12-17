@@ -7,8 +7,12 @@ export type WorkflowVariable = {
   path: string;
   label: string;
   type: "string" | "number" | "boolean";
-  /** Who it comes from, for grouping chips: the trigger, a step label or "Always". */
+  /** Who it comes from, in words: the trigger, a step label or "Always". */
   source: string;
+  /** The step it comes from; built-in values have none and a `category` instead. */
+  nodeId?: string;
+  /** For built-in values: which group the pickers list it under (GLOBAL_CATEGORY_LABELS). */
+  category?: GlobalCategory;
   /** Set when the value is a Twitch user id: who it is ("Raider"), for "user" fields. */
   person?: string;
   /** Left out of the value pickers, still valid where it's used (OutputDef.hidden). */
@@ -22,6 +26,21 @@ const GLOBAL_LABELS: Record<(typeof GLOBAL_VARIABLES)[number], string> = {
   date: "Today's date",
   time: "Current time",
   weekday: "Day of the week",
+};
+
+export type GlobalCategory = "time" | "random";
+
+/** The built-in values' groups, in the order the pickers show them. */
+export const GLOBAL_CATEGORY_LABELS: Record<GlobalCategory, string> = {
+  time: "Time and date",
+  random: "Random",
+};
+
+const GLOBAL_CATEGORY: Record<(typeof GLOBAL_VARIABLES)[number], GlobalCategory> = {
+  random_number: "random",
+  date: "time",
+  time: "time",
+  weekday: "time",
 };
 
 /**
@@ -41,13 +60,29 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
         ...(output.hidden ? { hidden: true } : {}),
         ...(output.options ? { options: output.options } : {}),
       };
-      variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: step.label, ...extra });
+      variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: step.label, nodeId: node.id, ...extra });
     }
   }
   for (const name of GLOBAL_VARIABLES) {
-    variables.push({ path: `global.${name}`, label: GLOBAL_LABELS[name], type: name === "random_number" ? "number" : "string", source: "Always" });
+    const type = name === "random_number" ? "number" : "string";
+    variables.push({ path: `global.${name}`, label: GLOBAL_LABELS[name], type, source: "Always", category: GLOBAL_CATEGORY[name] });
   }
   return variables;
+}
+
+/**
+ * The values a step can use when it runs: the built-in ones and those of the
+ * steps before it on its way from the trigger, not its own or later ones.
+ */
+export function variablesBefore(def: WorkflowDefinition, nodeId: string): WorkflowVariable[] {
+  const earlier = new Set<string>();
+  let current = def.edges.find((edge) => edge.to === nodeId)?.from;
+  while (current && !earlier.has(current)) {
+    earlier.add(current);
+    const from: string = current;
+    current = def.edges.find((edge) => edge.to === from)?.from;
+  }
+  return listVariables(def).filter((variable) => variable.nodeId === undefined || earlier.has(variable.nodeId));
 }
 
 /** The values the pickers offer: everything but hidden ones, plus `keep` (the value already chosen) so it still shows. */

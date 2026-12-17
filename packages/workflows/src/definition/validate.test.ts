@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { nextNodeId } from "./graph";
 import { readDefinition } from "./migrate";
 import { type ValidationLimits, validateDefinition } from "./validate";
-import { listVariables, pickableVariables } from "./variables";
+import { listVariables, pickableVariables, variablesBefore } from "./variables";
 
 const limits = { maxSteps: 20 };
 
@@ -122,8 +122,18 @@ describe("validateDefinition", () => {
   test("the people a person field can pick are the trigger's user ids", () => {
     const people = listVariables(readDefinition(raidWelcome())).filter((v) => v.person);
     expect(people).toEqual([
-      { path: "event.from.id", label: "Raider's Twitch id", type: "string", source: "Someone raids me", person: "Raider", hidden: true },
+      { path: "event.from.id", label: "Raider's Twitch id", type: "string", source: "Someone raids me", nodeId: "t", person: "Raider", hidden: true },
     ]);
+  });
+
+  test("a step is offered the values of the steps before it, not its own or later ones", () => {
+    const def = readDefinition(raidWelcome());
+    const paths = (id: string) => variablesBefore(def, id).map((v) => v.path);
+    expect(paths("so")).toContain("steps.chat-big.messageId");
+    expect(paths("chat-big")).not.toContain("steps.chat-big.messageId");
+    expect(paths("chat-small")).not.toContain("steps.chat-big.messageId");
+    expect(paths("chat-small")).toContain("event.from.name");
+    expect(paths("chat-small")).toContain("global.date");
   });
 
   test("pickers leave out usernames and ids, but a workflow that uses them still validates", () => {

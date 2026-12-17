@@ -1,6 +1,7 @@
 "use client";
 
-import { listVariables, pickableVariables } from "@repo/workflows/definition/variables";
+import { listVariables, pickableVariables, variablesBefore } from "@repo/workflows/definition/variables";
+import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { Button, Command, CommandEmpty, CommandList, Popover, PopoverAnchor, PopoverContent } from "@repo/ui";
 import { AtSign } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -25,14 +26,21 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const variables = useMemo(() => listVariables(definition), [definition]);
   const labels = useMemo(() => new Map(variables.map((v) => [v.path, v.label])), [variables]);
+  // The list offers what this step can use: the trigger's values and those of the steps before it.
+  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
+  const offered = useMemo(() => (selectedId ? variablesBefore(definition, selectedId) : variables), [definition, selectedId, variables]);
   const editor = useRef<TemplateEditorHandle>(null);
   const [mention, setMention] = useState<MentionState>(null);
   const [active, setActive] = useState<string>("");
 
-  const matches = useMemo(() => (mention ? rankValues(pickableVariables(variables), mention.query) : []), [variables, mention]);
+  // The matches, grouped by the step they come from, in the order the list shows them (so the arrows follow it).
+  const matches = useMemo(
+    () => (mention ? groupedValueOptions(rankValues(pickableVariables(offered), mention.query), definition) : []),
+    [offered, mention, definition],
+  );
   // Nothing matches: the "@" is just text (a chat "@someone"), so the list stays shut.
   const open = mention !== null && matches.length > 0;
-  const activePath = matches.some((m) => m.path === active) ? active : (matches[0]?.path ?? "");
+  const activePath = matches.some((m) => m.value === active) ? active : (matches[0]?.value ?? "");
 
   function onMention(next: MentionState) {
     setMention(next);
@@ -45,10 +53,10 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
 
   function onMentionKey(key: string): boolean {
     if (!open) return false;
-    const index = matches.findIndex((m) => m.path === activePath);
+    const index = matches.findIndex((m) => m.value === activePath);
     if (key === "ArrowDown" || key === "ArrowUp") {
       const step = key === "ArrowDown" ? 1 : -1;
-      setActive(matches[(index + step + matches.length) % matches.length]?.path ?? "");
+      setActive(matches[(index + step + matches.length) % matches.length]?.value ?? "");
       return true;
     }
     if (key === "Enter" || key === "Tab") {
@@ -106,11 +114,7 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
         <Command shouldFilter={false} value={activePath} onValueChange={setActive}>
           <CommandList>
             <CommandEmpty>Nothing matches that.</CommandEmpty>
-            <OptionItems
-              options={matches.map((variable) => ({ value: variable.path, label: variable.label, detail: variable.source }))}
-              heading={mention?.query ? `Values matching "${mention.query}"` : "Values"}
-              onSelect={pick}
-            />
+            <OptionItems options={matches} onSelect={pick} />
           </CommandList>
         </Command>
       </PopoverContent>

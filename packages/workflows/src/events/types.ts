@@ -98,12 +98,23 @@ export const ChatMessageEventSchema = envelope(
     user: UserRefSchema,
     messageId: z.string(),
     text: z.string(),
+    /** The "!command" the message starts with, or "" (splitChatCommand). Stored events from before have none. */
+    command: z.string().default(""),
+    /** The text after the command: "!so jochemwhite" gives "jochemwhite". */
+    args: z.string().default(""),
     badges: z.array(ChatBadgeSchema),
     isReply: z.boolean(),
     /** Set when the message came from another channel in a shared chat session. */
     sourceBroadcasterId: z.string().nullable(),
   }),
 );
+
+/** A chat message's "!command" (first word, when it starts with "!") and the text after it. */
+export function splitChatCommand(text: string): { command: string; args: string } {
+  const trimmed = text.trim();
+  const match = /^(![^\s]+)\s*([\s\S]*)$/.exec(trimmed);
+  return match ? { command: match[1] ?? "", args: (match[2] ?? "").trim() } : { command: "", args: "" };
+}
 
 export const NeutralEventSchema = z.discriminatedUnion("type", [
   RaidEventSchema,

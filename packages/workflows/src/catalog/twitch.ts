@@ -198,6 +198,8 @@ export const twitchChatMessage = defineTrigger({
   ],
   outputs: [
     ...userOutputs("user", "Chatter"),
+    { key: "command", label: "Command", type: "string" },
+    { key: "args", label: "Text after the command", type: "string" },
     { key: "text", label: "Message text", type: "string" },
   ],
   sample: {
@@ -207,6 +209,8 @@ export const twitchChatMessage = defineTrigger({
       user: SAMPLE_USER,
       messageId: "sample-message",
       text: "!hype",
+      command: "!hype",
+      args: "",
       badges: [],
       isReply: false,
       sourceBroadcasterId: null,

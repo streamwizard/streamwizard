@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { twitchGiftSub, twitchRaid } from "./catalog/twitch";
+import { twitchChatMessage, twitchGiftSub, twitchRaid } from "./catalog/twitch";
+import { splitChatCommand } from "./events/types";
 import { tryItEvent } from "./messages";
 import { applySampleValues, sampleValues, TryItValuesSchema } from "./try-it";
 
@@ -37,6 +38,16 @@ describe("applySampleValues", () => {
     expect(refuse({ nope: "x" })).toBe(false);
     expect(refuse({ count: "50" })).toBe(false);
     expect(refuse({ tier: "4" })).toBe(false);
+  });
+
+  test("a chat message's command, the text after it and the whole text stay one message", () => {
+    const base = tryItEvent(twitchChatMessage.sample, { command: "!so" }, streamer);
+    expect(base.data).toMatchObject({ text: "!so", command: "!so", args: "" });
+    const withArgs = applySampleValues(twitchChatMessage, base, { args: "jochemwhite" });
+    expect(withArgs.ok && withArgs.event.data).toMatchObject({ text: "!so jochemwhite", command: "!so", args: "jochemwhite" });
+    const typed = applySampleValues(twitchChatMessage, base, { text: "!hype go go" });
+    expect(typed.ok && typed.event.data).toMatchObject({ command: "!hype", args: "go go" });
+    expect(splitChatCommand("hello there")).toEqual({ command: "", args: "" });
   });
 
   test("the wire schema caps text length and the number of values", () => {
