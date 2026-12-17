@@ -15,6 +15,7 @@ const ctx: StepContext = {
   idempotencyKey: "x",
   test: false,
   chainDepth: 0,
+  chatterId: null,
 };
 const scope = { event: twitchRaid.sample.data, steps: {} };
 

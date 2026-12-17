@@ -17,6 +17,6 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
     throw new StepError(`Twitch didn't send the message${result?.drop_reason ? `: ${result.drop_reason.message}` : "."}`, false);
   }
   // Our own message must not trigger a workflow again (loop guard).
-  await services.rememberSentMessage(result.message_id, ctx.broadcasterId, ctx.chainDepth);
+  await services.rememberSentMessage(result.message_id, ctx.broadcasterId, ctx.chainDepth, ctx.chatterId);
   return { ok: true, message: "Sent a chat message", outputs: { messageId: result.message_id } };
 });

@@ -30,7 +30,7 @@ type RunRow = {
 type IntakeDeps = {
   isOwnMessage(messageId: string): Promise<boolean>;
   /** Chain depth of a chat message arriving now, given the depth it came with. */
-  chainDepthFor(broadcasterId: string, depth: number): Promise<number>;
+  chainDepthFor(broadcasterId: string, chatterId: string, depth: number): Promise<number>;
   triggers(userId: string, eventType: string): Promise<ActiveWorkflowTrigger[]>;
   /** One workflow's trigger for a test run, switched on or not. Null when it isn't this user's or has none. */
   testTrigger(userId: string, workflowId: string): Promise<ActiveWorkflowTrigger | null>;
@@ -95,7 +95,7 @@ export function createIntake(deps: IntakeDeps) {
 
     const depth =
       event.type === "stream.chat_message" && !job.test
-        ? Math.min(10, await deps.chainDepthFor(event.broadcasterId, job.chainDepth))
+        ? Math.min(10, await deps.chainDepthFor(event.broadcasterId, event.data.user.id, job.chainDepth))
         : job.chainDepth;
     const maxPerMinute = await deps.maxRunsPerMinute(job.userId);
     const eventId = eventJobId(event);

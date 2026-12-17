@@ -55,7 +55,7 @@ export function createApp() {
 
   const intake = createIntake({
     isOwnMessage: (id) => rate.isOwnMessage(id),
-    chainDepthFor: (broadcasterId, depth) => rate.chainDepthFor(broadcasterId, depth),
+    chainDepthFor: (broadcasterId, chatterId, depth) => rate.chainDepthFor(broadcasterId, chatterId, depth),
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
     testTrigger: (userId, workflowId) => getWorkflowTriggerForTest(supabase, userId, workflowId),
     definition: (id, version) => cache.definition(id, version),
@@ -92,7 +92,7 @@ export function createApp() {
     notify,
     services: {
       twitch,
-      rememberSentMessage: (id, broadcasterId, depth) => rate.rememberSentMessage(id, broadcasterId, depth),
+      rememberSentMessage: (id, broadcasterId, depth, chatterId) => rate.rememberSentMessage(id, broadcasterId, depth, chatterId),
       overlay: {
         isPlayer: (userId, itemId) => isUsableWorkflowPlayer(supabase, userId, itemId),
         send: sendToOverlay,

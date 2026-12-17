@@ -47,17 +47,19 @@ describe("rate limits", () => {
     const store = memoryStore();
     const limits = createRateLimits(store);
     expect(await limits.isOwnMessage("m1")).toBe(false);
-    await limits.rememberSentMessage("m1", "b1", 1);
+    await limits.rememberSentMessage("m1", "b1", 1, null);
     expect(await limits.isOwnMessage("m1")).toBe(true);
     expect(store.ttl.get("wf:sent:m1")).toBe(300);
   });
 
-  test("chat right after our send counts one level deeper", async () => {
+  test("the same chatter right after our answer to them counts one level deeper; others don't", async () => {
     const limits = createRateLimits(memoryStore());
-    expect(await limits.chainDepthFor("b1", 0)).toBe(0);
-    await limits.rememberSentMessage("m1", "b1", 2);
-    expect(await limits.chainDepthFor("b1", 0)).toBe(3);
-    expect(await limits.chainDepthFor("b2", 0)).toBe(0);
+    expect(await limits.chainDepthFor("b1", "bot", 0)).toBe(0);
+    await limits.rememberSentMessage("m1", "b1", 2, "bot");
+    expect(await limits.chainDepthFor("b1", "bot", 0)).toBe(3);
+    // A crowd typing the command after our answer isn't a loop.
+    expect(await limits.chainDepthFor("b1", "viewer", 0)).toBe(0);
+    expect(await limits.chainDepthFor("b2", "bot", 0)).toBe(0);
   });
 
   test("cooldowns: global and per person", async () => {

@@ -14,6 +14,7 @@ export const ctx: StepContext = {
   idempotencyKey: "x",
   test: false,
   chainDepth: 0,
+  chatterId: null,
 };
 
 /** A raid by user 67890 ("SampleViewer"). */

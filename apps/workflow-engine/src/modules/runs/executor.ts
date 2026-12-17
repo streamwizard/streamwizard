@@ -169,6 +169,7 @@ export function createExecutor(deps: ExecutorDeps) {
           idempotencyKey: `${job.runId}:${job.seq}`,
           test: job.test,
           chainDepth: job.chainDepth,
+          chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
         },
         services: deps.services,
       });

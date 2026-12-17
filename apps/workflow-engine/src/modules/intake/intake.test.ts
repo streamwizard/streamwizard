@@ -33,7 +33,7 @@ function harness(opts: Opts = {}) {
   const queued: { job: StepJob; jobId: string }[] = [];
   const intake = createIntake({
     isOwnMessage: async () => opts.own ?? false,
-    chainDepthFor: async (_b, depth) => (opts.lastSendDepth === undefined ? depth : Math.max(depth, opts.lastSendDepth + 1)),
+    chainDepthFor: async (_b, _chatter, depth) => (opts.lastSendDepth === undefined ? depth : Math.max(depth, opts.lastSendDepth + 1)),
     triggers: async (_u, type) =>
       type === "stream.raid" || type === "stream.chat_message"
         ? [

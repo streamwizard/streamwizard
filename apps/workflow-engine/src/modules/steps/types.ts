@@ -26,6 +26,8 @@ export type StepContext = {
   test: boolean;
   /** How deep in a chain of bots answering each other this run is (loop guard). */
   chainDepth: number;
+  /** Who started the run in chat, when a chat message did (loop guard, per chatter). */
+  chatterId: string | null;
 };
 
 /** What happened to an overlay command. */
@@ -34,7 +36,7 @@ export type OverlayDelivery = "delivered" | "not_open" | "unavailable";
 export type StepServices = {
   twitch(broadcasterId: string): TwitchApi;
   /** Loop guard: our own message can't trigger a workflow, and replies to it count one chain level deeper. */
-  rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number): Promise<void>;
+  rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null): Promise<void>;
   overlay: {
     /** A visible Workflow player in one of the user's overlays. */
     isPlayer(userId: string, itemId: string): Promise<boolean>;

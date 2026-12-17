@@ -18,8 +18,9 @@ export type CounterStore = {
 /** How long we remember a message we sent, to ignore it as a trigger. */
 const SENT_MESSAGE_TTL_SECONDS = 5 * 60;
 /**
- * A chat message within this many seconds of our own send in the same
- * channel counts one level deeper in a chain (another bot answering us).
+ * A chat message within this many seconds of our own answer to the same
+ * chatter counts one level deeper in a chain (another bot answering us). Per
+ * chatter, so a crowd typing a command isn't mistaken for a loop.
  */
 const CHAIN_WINDOW_SECONDS = 5;
 
@@ -47,18 +48,19 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
      * (loop guard), and chat in this channel for the next few seconds counts
      * one level deeper than the run that sent it.
      */
-    async rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number): Promise<void> {
+    /** `chatterId`: who started the run that sent it (null when no chatter did, like a raid). */
+    async rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null): Promise<void> {
       await store.set(`wf:sent:${messageId}`, "1", "EX", String(SENT_MESSAGE_TTL_SECONDS));
-      await store.set(`wf:lastsend:${broadcasterId}`, String(chainDepth), "EX", String(CHAIN_WINDOW_SECONDS));
+      if (chatterId) await store.set(`wf:lastsend:${broadcasterId}:${chatterId}`, String(chainDepth), "EX", String(CHAIN_WINDOW_SECONDS));
     },
 
     async isOwnMessage(messageId: string): Promise<boolean> {
       return store.exists(`wf:sent:${messageId}`);
     },
 
-    /** Chain depth for a chat message arriving now: one deeper than our last send here, if it was recent. */
-    async chainDepthFor(broadcasterId: string, depth: number): Promise<number> {
-      const last = await store.get(`wf:lastsend:${broadcasterId}`);
+    /** Chain depth for a chat message from `chatterId` arriving now: one deeper than our last answer to them, if it was recent. */
+    async chainDepthFor(broadcasterId: string, chatterId: string, depth: number): Promise<number> {
+      const last = await store.get(`wf:lastsend:${broadcasterId}:${chatterId}`);
       const lastDepth = last === null ? Number.NaN : Number(last);
       return Number.isInteger(lastDepth) ? Math.max(depth, lastDepth + 1) : depth;
     },
