@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Spinner } from "@repo/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Skeleton, Spinner } from "@repo/ui";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { usesOfStep } from "@repo/workflows/definition/usage";
 import { listVariables } from "@repo/workflows/definition/variables";
@@ -17,14 +17,31 @@ const TYPE_WORDS = { string: "text", number: "number", boolean: "yes or no" } as
 /** Waits this long after a run message before reloading, so a burst of steps is one fetch. */
 const RELOAD_DELAY_MS = 600;
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, busy, children }: { title: string; busy?: boolean; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase" data-record="true">
+      <h3 className="text-muted-foreground flex items-center gap-2 text-xs font-medium tracking-wide uppercase" data-record="true">
         {title}
+        {busy && <Spinner className="h-3 w-3" aria-label="Loading" />}
       </h3>
       {children}
     </section>
+  );
+}
+
+/** Stand-in rows shaped like the runs list while it loads. */
+function RunsSkeleton() {
+  return (
+    <div className="divide-y rounded-lg border" aria-busy="true" aria-label="Loading runs">
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="flex items-center gap-2 px-3 py-3">
+          <Skeleton className="h-4 w-4 rounded-full" />
+          <Skeleton className="h-5 w-10" />
+          <Skeleton className="h-3 w-32" />
+          <Skeleton className="ml-auto h-5 w-20" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -41,6 +58,7 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
   const runTick = useWorkflowBuilderStore((s) => s.runTick);
   const [runs, setRuns] = useState<StepRunEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const loadedFor = useRef<string | null>(null);
 
   const node = definition.nodes.find((n) => n.id === nodeId);
@@ -57,20 +75,29 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
     }
     let live = true;
     // The first load is at once; reloads after a run message wait for the burst to settle.
-    const delay = loadedFor.current === nodeId ? RELOAD_DELAY_MS : 0;
+    const reload = loadedFor.current === nodeId;
+    const delay = reload ? RELOAD_DELAY_MS : 0;
+    // Another step's runs must not show under this one while its own load.
+    if (!reload) {
+      setRuns(null);
+      setError(null);
+    }
     loadedFor.current = nodeId;
     const timer = setTimeout(
       async () => {
+        setLoading(true);
         const result = await getStepRuns(workflowId, nodeId);
         if (!live) return;
         setRuns(result.runs);
         setError(result.error);
+        setLoading(false);
       },
       delay,
     );
     return () => {
       live = false;
       clearTimeout(timer);
+      setLoading(false);
     };
     // runTick is only a reason to reload.
   }, [workflowId, nodeId, runTick]);
@@ -140,11 +167,12 @@ export function StepDetailsDialog({ workflowId }: { workflowId: string }) {
               )}
             </Section>
 
-            <Section title="Runs">
+            {/* First load: placeholder rows. A reload keeps the list and spins by the title. */}
+            <Section title="Runs" busy={loading && runs !== null}>
               {error ? (
                 <p className="text-sm text-red-600">{error}</p>
               ) : runs === null ? (
-                <Spinner className="h-4 w-4" />
+                <RunsSkeleton />
               ) : (
                 <StepRunsList runs={runs} />
               )}
