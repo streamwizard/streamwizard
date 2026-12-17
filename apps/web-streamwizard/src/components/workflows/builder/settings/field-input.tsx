@@ -15,6 +15,7 @@ import { CooldownField } from "./cooldown-field";
 import { DurationField } from "./duration-field";
 import { OptionPicker } from "./option-picker";
 import { PathsField } from "./paths-field";
+import { RandomPathsField } from "./random-paths-field";
 import { TemplateField } from "./template-field";
 import { singleValuePath, valueToken } from "./template-segments";
 
@@ -113,6 +114,8 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
       return <OptionPicker id={id} value={asText(value)} options={field.options ?? []} onChange={onChange} />;
     case "choices":
       return <ChoicesField id={id} value={value} min={field.min ?? 2} max={field.max ?? 5} onChange={onChange} />;
+    case "random_paths":
+      return <RandomPathsField id={id} value={value} onChange={onChange} />;
     case "paths":
       return <PathsField id={id} value={value} onChange={onChange} />;
     case "condition":

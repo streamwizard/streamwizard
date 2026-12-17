@@ -2,6 +2,7 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
+import { pickRandomPath, type RandomPath, seededFraction } from "@repo/workflows/conditions/random-split";
 import { globalScope } from "@repo/workflows/variables/resolve";
 import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
@@ -146,6 +147,12 @@ export function createExecutor(deps: ExecutorDeps) {
       // The scope is the job's own event and earlier outputs, so a retry of this job picks the same path.
       const path = choosePath((config.data as { paths: WorkflowPath[] }).paths, { ...scope, ...globalScope() });
       await log("ok", `Took path: ${path.label}`);
+      return advance(job, nextNodeId(definition, node.id, path.kind), job.outputs);
+    }
+    if (node.type === "flow.random_split") {
+      // Seeded by run and step, so a retry of this job takes the same path.
+      const path = pickRandomPath((config.data as { paths: RandomPath[] }).paths, seededFraction(`${job.runId}:${job.seq}`));
+      await log("ok", `Took path: ${path.label} (at random)`);
       return advance(job, nextNodeId(definition, node.id, path.kind), job.outputs);
     }
     if (node.type === "flow.wait") {

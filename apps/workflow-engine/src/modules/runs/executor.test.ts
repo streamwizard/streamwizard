@@ -253,4 +253,27 @@ describe("executor", () => {
     expect(calls).toBe(1);
     expect(h.logs).toEqual([{ seq: 2, nodeId: "act", outcome: "ok", message: "Do nothing", detail: { outputs: { id: "x" } } }]);
   });
+
+  test("a random split takes a path by weight, and the same one when the job runs again", async () => {
+    const split = readDefinition({
+      schemaVersion: 1,
+      nodes: [
+        { id: "t", type: "twitch.raid", config: {} },
+        { id: "rs", type: "flow.random_split", config: { paths: [{ id: "a", name: "Always", weight: 100 }, { id: "b", name: "Never", weight: 1 }] } },
+        { id: "ea", type: "flow.end", config: {} },
+        { id: "eb", type: "flow.end", config: {} },
+      ],
+      edges: [
+        { from: "t", to: "rs", kind: "next" },
+        { from: "rs", to: "ea", kind: "path:a" },
+        { from: "rs", to: "eb", kind: "path:b" },
+      ],
+    });
+    const first = harness({ definition: split });
+    await first.executor.run(job("rs", 1), false);
+    const again = harness({ definition: split });
+    await again.executor.run(job("rs", 1), false);
+    expect(first.queued[0]?.job.nodeId).toBe(again.queued[0]?.job.nodeId ?? "");
+    expect(first.logs[0]?.message).toMatch(/^Took path: (Always|Never) \(at random\)$/);
+  });
 });

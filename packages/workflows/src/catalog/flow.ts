@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ConditionSchema } from "../conditions/evaluate";
 import { OTHERWISE_LABEL, PathsSchema, storedPaths } from "../conditions/paths";
+import { pathShares, RandomPathsSchema, storedRandomPaths } from "../conditions/random-split";
 import { pathEdgeKind } from "../definition/schema";
 import { defineAction, defineCondition, type StepDef } from "./types";
 
@@ -43,6 +44,29 @@ export const flowChoosePath = defineCondition({
   summary: (c) => `${c.paths.map((p) => p.name).join(", ")} or ${OTHERWISE_LABEL.toLowerCase()}`,
 });
 
+export const flowRandomSplit = defineCondition({
+  type: "flow.random_split",
+  kind: "condition",
+  provider: "flow",
+  label: "Random split",
+  icon: "shuffle",
+  help: "Take one of 2 to 5 paths at random. A bigger weight is taken more often.",
+  config: z.object({ paths: RandomPathsSchema }),
+  fields: [{ key: "paths", label: "Paths", input: "random_paths" }],
+  initialConfig: {
+    paths: [
+      { id: "p1", name: "Path A", weight: 50 },
+      { id: "p2", name: "Path B", weight: 50 },
+    ],
+  },
+  branches: (config) => {
+    const paths = storedRandomPaths(config);
+    const shares = pathShares(paths);
+    return paths.map((path, i) => ({ kind: pathEdgeKind(path.id), label: `${path.name || "Unnamed path"} · ${shares[i]}%` }));
+  },
+  summary: (c) => `Random: ${c.paths.map((p) => p.name).join(" or ")}`,
+});
+
 export const flowWait = defineAction({
   type: "flow.wait",
   kind: "action",
@@ -81,4 +105,4 @@ export const flowNoop = defineAction({
   hidden: true,
 });
 
-export const FLOW_STEPS: readonly StepDef[] = [flowCondition, flowChoosePath, flowWait, flowEnd, flowNoop];
+export const FLOW_STEPS: readonly StepDef[] = [flowCondition, flowChoosePath, flowRandomSplit, flowWait, flowEnd, flowNoop];

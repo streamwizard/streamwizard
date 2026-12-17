@@ -13,7 +13,7 @@ describe("groupSteps and filterSteps", () => {
   });
 
   test("every word must match the name, description or group", () => {
-    expect(filterSteps(actions, "path").map((s) => s.type)).toEqual(["flow.choose_path"]);
+    expect(filterSteps(actions, "path").map((s) => s.type)).toEqual(["flow.choose_path", "flow.random_split"]);
     expect(filterSteps(actions, "chat send").map((s) => s.type)).toContain("twitch.send_chat");
     // The group name counts too: "flow" finds Wait, whose own words don't say it.
     expect(filterSteps(actions, "flow").map((s) => s.type)).toContain("flow.wait");

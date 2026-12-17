@@ -3,6 +3,7 @@ import { getStep } from "./catalog/registry";
 import type { FieldDef, TriggerDef } from "./catalog/types";
 import { evaluateCondition, type Condition } from "./conditions/evaluate";
 import { choosePath, type WorkflowPath } from "./conditions/paths";
+import { pickRandomPath, type RandomPath } from "./conditions/random-split";
 import { findNode, nextNodeId } from "./definition/graph";
 import type { WorkflowDefinition } from "./definition/schema";
 import type { NeutralEvent } from "./events/types";
@@ -84,6 +85,11 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
 
     if (node.type === "flow.condition") {
       id = nextNodeId(definition, id, evaluateCondition(config.when as Condition, { ...scope, ...globalScope() }) ? "yes" : "no");
+      continue;
+    }
+    if (node.type === "flow.random_split") {
+      // The real run draws its own path; the preview shows one possible draw.
+      id = nextNodeId(definition, id, pickRandomPath(config.paths as RandomPath[], Math.random()).kind);
       continue;
     }
     if (node.type === "flow.choose_path") {
