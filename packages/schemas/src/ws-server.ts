@@ -147,6 +147,35 @@ export const consumerMessageSchema = z.object({
   ts: z.number().optional(),
 });
 
+/** One consumer frame, its payload parsed by the schema for its type. */
+export type ConsumerEventOf<M extends Record<string, z.ZodType>> = {
+  [K in keyof M & string]: { type: K; userId: string; payload: z.infer<M[K]> };
+}[keyof M & string];
+
+/**
+ * Parses one raw consumer frame and its payload with `schemas[type]`.
+ * `event: null` is a valid frame of a type the caller doesn't handle; `ok:
+ * false` is a malformed one (the reason is a short label, never the frame).
+ */
+export function parseConsumerFrame<M extends Record<string, z.ZodType>>(
+  raw: string,
+  schemas: M,
+): { ok: true; event: ConsumerEventOf<M> | null } | { ok: false; reason: string } {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: "invalid_json" };
+  }
+  const envelope = consumerMessageSchema.safeParse(json);
+  if (!envelope.success) return { ok: false, reason: "invalid_envelope" };
+  const { userId, type, payload } = envelope.data;
+  if (!Object.hasOwn(schemas, type)) return { ok: true, event: null };
+  const parsed = (schemas[type] as z.ZodType).safeParse(payload);
+  if (!parsed.success) return { ok: false, reason: type };
+  return { ok: true, event: { type, userId, payload: parsed.data } as ConsumerEventOf<M> };
+}
+
 /** streamwizard.ingest_session_ended, sent by rest-api when a node ends a session. */
 export const ingestSessionEndedPayloadSchema = z.object({
   session_id: z.uuid(),

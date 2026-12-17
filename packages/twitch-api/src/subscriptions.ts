@@ -35,6 +35,18 @@ export class TwitchSubscriptionsClient extends TwitchApiBaseClient {
     return response.data;
   }
 
+  /**
+   * The tier ("1000", "2000", "3000") of one viewer's sub to this channel, or
+   * null when they aren't subscribed. Get Broadcaster Subscriptions filtered
+   * to one user, with the broadcaster's token (channel:read:subscriptions).
+   */
+  async getViewerSubscriptionTier(userId: string): Promise<string | null> {
+    const response = await this.clientApi().get<{ data: Pick<Subscription, "tier">[] }>("/subscriptions", {
+      params: { broadcaster_id: this.broadcaster_id, user_id: userId },
+    });
+    return response.data.data[0]?.tier ?? null;
+  }
+
   async getSubscriptionByUserId(broadcasterId: string, userId: string): Promise<Subscription> {
     const response = await this.clientApi().get("/subscriptions/user", {
       params: { broadcaster_id: broadcasterId, user_id: userId },
