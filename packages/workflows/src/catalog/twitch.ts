@@ -217,6 +217,7 @@ export const twitchChatMessage = defineTrigger({
     },
   },
   summary: (c) => (c.command ? `When someone types ${c.command}` : "When someone chats"),
+  whenText: (c) => c.command,
 });
 
 /** Chat text field: a template, capped at Twitch's 500 characters. */

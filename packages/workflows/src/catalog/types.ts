@@ -72,6 +72,8 @@ type StepBase<C extends z.ZodType> = {
   fields: readonly FieldDef[];
   /** One line on the node card, in plain words. Method syntax so defs with specific configs fit StepDef. */
   summary(config: z.infer<C>): string;
+  /** Short text after "When" on a trigger's card ("When !hype"). Undefined shows just "When". */
+  whenText?(config: z.infer<C>): string | undefined;
   /** Not offered in the picker (internal and test steps). */
   hidden?: boolean;
   /** The settings a new step starts with, when its branches depend on them ("Choose a path" starts with one path). */

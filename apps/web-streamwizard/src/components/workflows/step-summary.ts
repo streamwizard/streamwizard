@@ -7,3 +7,10 @@ export function stepSummary(type: string, config: unknown): string {
   const parsed = step.config.safeParse(config ?? {});
   return parsed.success ? step.summary(parsed.data as never) : step.label;
 }
+
+/** The text a trigger's card shows after "When" ("!hype"), or undefined. It is the streamer's own text. */
+export function triggerWhenText(type: string, config: unknown): string | undefined {
+  const step = getStep(type);
+  const parsed = step?.config.safeParse(config ?? {});
+  return parsed?.success ? step?.whenText?.(parsed.data as never) : undefined;
+}

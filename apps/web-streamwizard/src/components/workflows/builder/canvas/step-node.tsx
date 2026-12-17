@@ -8,7 +8,7 @@ import { listVariables } from "@repo/workflows/definition/variables";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "@/components/workflows/step-icon";
-import { stepSummary } from "@/components/workflows/step-summary";
+import { stepSummary, triggerWhenText } from "@/components/workflows/step-summary";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
 import { ValueText } from "../settings/value-pill";
@@ -36,6 +36,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
   const isTrigger = step?.kind === "trigger";
   const hasIssue = (issuesByNode.get(node.id)?.length ?? 0) > 0;
   const outcome = outcomes.get(node.id);
+  const whenText = isTrigger ? triggerWhenText(node.type, node.config) : undefined;
 
   return (
     <div className="relative">
@@ -58,8 +59,10 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
           <StepIcon name={step?.icon ?? ""} className="h-4 w-4" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-muted-foreground text-xs" data-record="true">
-            {isTrigger ? "When" : (step?.label ?? "Unknown step")}
+          <p className="text-muted-foreground truncate text-xs">
+            <span data-record="true">{isTrigger ? "When" : (step?.label ?? "Unknown step")}</span>
+            {/* Its own element: the command is typed by the streamer, so replay masks it. */}
+            {whenText && <span className="text-foreground/80 font-medium"> {whenText}</span>}
           </p>
           <p className="truncate text-sm font-medium">
             <ValueText text={stepSummary(node.type, node.config)} labels={labels} />
