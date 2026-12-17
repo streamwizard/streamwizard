@@ -10,7 +10,6 @@ import {
   CommandItem,
   CommandList,
   Popover,
-  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@repo/ui";
@@ -41,27 +40,23 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
   const editor = useRef<TemplateEditorHandle>(null);
 
   function insert(path: string) {
+    // Right away, so the editor has focus again before the list fades out and no keystroke lands in it.
+    editor.current?.insertValue(path);
     setOpen(false);
-    // After the popover hands focus back, so the chip lands at the caret.
-    requestAnimationFrame(() => editor.current?.insertValue(path));
   }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <div className="space-y-1.5">
-        <PopoverAnchor asChild>
-          <div>
-            <TemplateEditor
-              ref={editor}
-              id={id}
-              value={value}
-              placeholder={placeholder}
-              labels={labels}
-              onChange={onChange}
-              onRequestValue={() => setOpen(true)}
-            />
-          </div>
-        </PopoverAnchor>
+        <TemplateEditor
+          ref={editor}
+          id={id}
+          value={value}
+          placeholder={placeholder}
+          labels={labels}
+          onChange={onChange}
+          onRequestValue={() => setOpen(true)}
+        />
         <div className="flex justify-between gap-2">
           <p className="text-muted-foreground text-xs">Type {"{"} or use Insert value to add a value.</p>
           <PopoverTrigger asChild>
@@ -71,7 +66,7 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
           </PopoverTrigger>
         </div>
       </div>
-      <PopoverContent className="w-72 p-0" align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent className="w-72 p-0" align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
         <Command>
           <CommandInput placeholder="Search values" />
           <CommandList>
