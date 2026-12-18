@@ -69,6 +69,7 @@ export default async function UserLayout({ children, params }: { children: React
             { href: `${base}/tickets`, label: "Tickets" },
             { href: `${base}/discord`, label: "Discord" },
             { href: `${base}/activity`, label: "Activity" },
+            { href: `${base}/live-diagnostics`, label: "Live diagnostics" },
           ]}
         />
 
