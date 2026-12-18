@@ -422,7 +422,7 @@ describe("POST /api/live/diagnostics", () => {
   });
 
   it("stores exactly 3 of 5 parallel uploads", async () => {
-    const statuses = await Promise.all(Array.from({ length: 5 }, () => post(form([INFO])).then((r) => r.status)));
+    const statuses = await Promise.all(Array.from({ length: 5 }, async () => (await post(form([INFO]))).status));
     expect(statuses.sort()).toEqual([201, 201, 201, 429, 429]);
     expect(rows).toHaveLength(3);
     expect(objects.size).toBe(3);
