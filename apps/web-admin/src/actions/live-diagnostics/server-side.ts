@@ -6,11 +6,12 @@ import { BAD_INPUT, toDataError, type DataResult } from "@/lib/actions/action-er
 import { FORBIDDEN, tryAdminContext, type AdminContext } from "@/lib/auth/admin-context";
 import { env } from "@/lib/env";
 import { fetchObsLog, OBS_LOG_NAME } from "@/lib/live-diagnostics/obs-logs";
-import { loadServerSide, type BundleTimes, type ServerSideData } from "@/lib/live-diagnostics/server-side";
+import { loadServerLogs, type BundleTimes, type ServerLogsData } from "@/lib/live-diagnostics/server-side";
 import { tailText } from "@/lib/live-diagnostics/view-text";
 
-// The "Server side" of one Live diagnostics bundle (SWIRL-498), loaded when
-// staff open it, and one Cloud OBS log of its user. Admin only; the user and
+// The server logs of one Live diagnostics bundle (SWIRL-498, SWIRL-506):
+// Loki lines and the Cloud OBS log list, loaded when staff open the Server
+// logs tab, and one Cloud OBS log of its user. Admin only; the user and
 // instance always come from the bundle, never from the browser.
 
 const REF = z.string().regex(/^SWD-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
@@ -31,7 +32,7 @@ async function bundleTimes(ctx: AdminContext, ref: string): Promise<BundleTimes 
   return { user_id, created_at, files: files.map((f) => ({ from_ms: f.from_ms ?? null, to_ms: f.to_ms ?? null })) };
 }
 
-export async function getServerSideAction(ref: string): Promise<DataResult<ServerSideData>> {
+export async function getServerLogsAction(ref: string): Promise<DataResult<ServerLogsData>> {
   const ctx = await tryAdminContext();
   if (!ctx) return { data: null, error: FORBIDDEN };
   const parsed = REF.safeParse(ref);
@@ -39,9 +40,9 @@ export async function getServerSideAction(ref: string): Promise<DataResult<Serve
   try {
     const bundle = await bundleTimes(ctx, parsed.data);
     if (!bundle) return { data: null, error: GONE };
-    return { data: await loadServerSide(ctx, bundle, env.LOKI_URL), error: null };
+    return { data: await loadServerLogs(ctx, bundle, env.LOKI_URL), error: null };
   } catch (error) {
-    return toDataError(error, "live-diagnostics: server side", "Couldn't load the server side. Try again.");
+    return toDataError(error, "live-diagnostics: server logs", "Couldn't load the server logs. Try again.");
   }
 }
 

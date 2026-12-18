@@ -43,7 +43,7 @@ export function TimelineRow({ item }: { item: TimelineItem }) {
   );
 }
 
-export function Timeline({ items }: { items: TimelineItem[] }) {
+export function Timeline({ items, notes = [] }: { items: TimelineItem[]; notes?: string[] }) {
   const [active, setActive] = useState<Set<TimelineFilter>>(() => defaultFilters(items));
   const counts = useMemo(() => filterCounts(items), [items]);
   const shown = useMemo(() => filterTimeline(items, active), [items, active]);
@@ -78,6 +78,11 @@ export function Timeline({ items }: { items: TimelineItem[] }) {
         {active.size === 0 ? `All ${items.length} events` : `${shown.length} of ${items.length} events`}, newest last. Phone times are placed from the
         phone&apos;s clock, so they can be a few seconds off.
       </p>
+      {notes.map((note) => (
+        <p key={note} className="text-xs text-muted-foreground">
+          {note}
+        </p>
+      ))}
       {shown.length === 0 ? (
         <p className="text-sm text-muted-foreground">No events here.</p>
       ) : (

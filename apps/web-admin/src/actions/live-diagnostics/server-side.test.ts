@@ -185,7 +185,21 @@ afterAll(() => {
   admin = true;
 });
 
-const { downloadObsLogAction, getServerSideAction, viewObsLogAction } = await import("./server-side");
+const { downloadObsLogAction, getServerLogsAction, viewObsLogAction } = await import("./server-side");
+const { loadServerSide } = await import("@/lib/live-diagnostics/server-side");
+
+/**
+ * The whole server side as the bundle page gets it (SWIRL-506): the core on
+ * the page (after the page's admin check), the logs from the action when the
+ * Server logs tab opens. The action's admin and ref checks come first.
+ */
+async function getServerSideAction(ref: string) {
+  const logs = await getServerLogsAction(ref);
+  if (!logs.data) return { data: null, error: logs.error };
+  const bundle = tables.live_diagnostics![0] as unknown as Parameters<typeof loadServerSide>[1];
+  const core = await loadServerSide({ userId: "admin-user", adminClient: fakeClient() as never }, bundle);
+  return { data: { ...core, ...logs.data }, error: null };
+}
 const { viewBundleFileAction } = await import("./download");
 const { fetchObsLog, MAX_LOG_BYTES, MAX_OBS_LINE } = await import("@/lib/live-diagnostics/obs-logs");
 const { LINE_CUT } = await import("@repo/schemas/redact");
@@ -221,7 +235,7 @@ const noSecret = (text: string) => {
   for (const secret of SECRETS) expect(text).not.toContain(secret);
 };
 
-describe("getServerSideAction", () => {
+describe("server side: page core and getServerLogsAction", () => {
   test("no secret and no IP anywhere in the section", async () => {
     const res = await getServerSideAction(REF);
     expect(res.error).toBeNull();

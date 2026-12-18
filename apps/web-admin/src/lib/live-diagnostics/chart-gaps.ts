@@ -55,3 +55,10 @@ export function dataDomain(
   const pad = Math.max((to - from) * 0.03, WINDOW_MS);
   return [Math.max(range[0], from - pad), Math.min(range[1], to + pad)];
 }
+
+/** What every chart of a bundle shares: the x-domain, feed periods and switches. */
+export interface ChartMarks {
+  domain: [number, number];
+  feed: { state: "down" | "degraded"; fromMs: number; toMs: number }[];
+  switches: { timeMs: number; title: string; problem: boolean }[];
+}

@@ -3,8 +3,8 @@
 import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import type { LiveWindowRow } from "@repo/metrics";
 import { AXIS_TICK, CHART_TOOLTIP_STYLE, ChartCard, chartColor, LEGEND_WRAPPER_STYLE } from "@/components/shared/charts/chart-kit";
-import { WINDOW_MS, withGaps } from "@/lib/live-diagnostics/chart-gaps";
-import type { FeedPeriod, SwitchMark } from "@/lib/live-diagnostics/summary";
+import { WINDOW_MS, withGaps, type ChartMarks } from "@/lib/live-diagnostics/chart-gaps";
+import type { SwitchMark } from "@/lib/live-diagnostics/summary";
 import { formatTime } from "@/lib/utils";
 
 // The bundle's 10 s windows as a few small line charts on one shared time
@@ -14,19 +14,15 @@ import { formatTime } from "@/lib/utils";
 // is told apart by colour alone.
 
 const DASHES = ["0", "6 3", "2 3", "8 3 2 3"] as const;
-const SWITCH_DASH = "1 3";
-/** A series that never has a value: it only puts "Switch" in the legend. */
-const SWITCH_KEY = "__switch";
+// Switches differ by dash and width, not only colour: fine thin and dotted, a problem thicker and dashed.
+const SWITCH_LINE = { dash: "1 3", width: 1 };
+const SWITCH_PROBLEM_LINE = { dash: "5 3", width: 2 };
+/** Series that never have a value: they only put the switch lines in the legend. */
+const SWITCH_KEYS = ["__switch", "__switch_problem"];
 
 interface Series {
   key: string;
   label: string;
-}
-
-export interface ChartMarks {
-  domain: [number, number];
-  feed: FeedPeriod[];
-  switches: SwitchMark[];
 }
 
 const tick = (t: number) => formatTime(new Date(t).toISOString());
@@ -45,7 +41,7 @@ interface TooltipProps {
 function ChartTooltip({ active, label, payload, format, switches }: TooltipProps & { format: (v: number) => string; switches: SwitchMark[] }) {
   const t = Number(label);
   if (!active || !Number.isFinite(t)) return null;
-  const values = (payload ?? []).filter((p) => p.dataKey !== SWITCH_KEY && typeof p.value === "number");
+  const values = (payload ?? []).filter((p) => !SWITCH_KEYS.includes(String(p.dataKey)) && typeof p.value === "number");
   const near = switches.filter((m) => Math.abs(m.timeMs - t) <= WINDOW_MS);
   if (values.length === 0 && near.length === 0) return null;
   return (
@@ -110,8 +106,8 @@ function WindowChart({
             x={m.timeMs}
             ifOverflow="hidden"
             stroke={m.problem ? "var(--destructive)" : "var(--muted-foreground)"}
-            strokeWidth={1}
-            strokeDasharray={SWITCH_DASH}
+            strokeWidth={(m.problem ? SWITCH_PROBLEM_LINE : SWITCH_LINE).width}
+            strokeDasharray={(m.problem ? SWITCH_PROBLEM_LINE : SWITCH_LINE).dash}
           />
         ))}
         {shown.map((s, i) => (
@@ -128,18 +124,22 @@ function WindowChart({
             isAnimationActive={false}
           />
         ))}
-        {marks.switches.length > 0 && (
-          <Line
-            dataKey={SWITCH_KEY}
-            name="Switch"
-            legendType="plainline"
-            stroke="var(--muted-foreground)"
-            strokeWidth={1}
-            strokeDasharray={SWITCH_DASH}
-            dot={false}
-            activeDot={false}
-            isAnimationActive={false}
-          />
+        {[false, true].map(
+          (problem) =>
+            marks.switches.some((m) => m.problem === problem) && (
+              <Line
+                key={SWITCH_KEYS[Number(problem)]}
+                dataKey={SWITCH_KEYS[Number(problem)]}
+                name={problem ? "Switch problem" : "Switch"}
+                legendType="plainline"
+                stroke={problem ? "var(--destructive)" : "var(--muted-foreground)"}
+                strokeWidth={(problem ? SWITCH_PROBLEM_LINE : SWITCH_LINE).width}
+                strokeDasharray={(problem ? SWITCH_PROBLEM_LINE : SWITCH_LINE).dash}
+                dot={false}
+                activeDot={false}
+                isAnimationActive={false}
+              />
+            ),
         )}
       </LineChart>
     </ChartCard>

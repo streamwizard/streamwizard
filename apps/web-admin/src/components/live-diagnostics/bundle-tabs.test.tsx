@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildSummary } from "@/lib/live-diagnostics/summary";
 import { buildTimeline } from "@/lib/live-diagnostics/timeline";
-import { BundleTabs } from "./bundle-tabs";
+import { BundleSummary, BundleTabs } from "./bundle-tabs";
 import { LogLines, viewText } from "./server-side-lists";
 import { Timeline } from "./timeline";
 
@@ -20,25 +20,41 @@ const timeline = buildTimeline(events, phone);
 describe("bundle tabs", () => {
   test("summary tab: counts in words, newest problems, short ids", () => {
     const html = renderToStaticMarkup(
-      <BundleTabs
-        diagnosticsRef="SWD-7K3M-Q9XA"
-        files={[]}
+      <BundleSummary
         server={null}
-        summary={buildSummary({ events, feed: [], phone, appCrashes: 0 })}
+        summary={buildSummary({ server: { tagCounts: { "switch:skipped": 1 }, feed: [] }, phone, appCrashes: 0 })}
         timeline={timeline}
-        marks={null}
-        unreadPhoneFiles={[]}
-        userId="4f1b6a52-6a43-4b8e-9d0e-000000000001"
+        unreadPhoneFiles={["event log"]}
       />,
     );
     expect(html).toContain("1 switch skipped");
-    expect(html).toContain("No app crashes");
+    expect(html).toContain("No app crashes during this time");
     expect(html).toContain("Couldn&#x27;t load what the servers stored");
+    expect(html).toContain("Couldn&#x27;t read the phone&#x27;s event log");
     expect(html).toContain("&lt;b&gt;closed&lt;/b&gt;");
     expect(html).toContain(`title="${SESSION}"`);
     expect(html).toContain(">dddddddd<");
     expect(html).toContain("18 Dec, 17:08:03");
     expect(html).toContain('title="2026-12-18 17:08:03 UTC"');
+  });
+
+  test("the tabs render the phone files straight away, with the slots as given", () => {
+    const html = renderToStaticMarkup(
+      <BundleTabs
+        diagnosticsRef="SWD-7K3M-Q9XA"
+        files={[{ name: "event-log.txt.gz", kind: "event-log", size_bytes: 2048, from_ms: T, to_ms: T + 60_000 }]}
+        userId="4f1b6a52-6a43-4b8e-9d0e-000000000001"
+        summary={<p>summary slot</p>}
+        timeline={<p>timeline slot</p>}
+        charts={<p>charts slot</p>}
+      />,
+    );
+    expect(html).toContain("summary slot");
+    // Kept mounted (hidden) so their state survives a tab switch.
+    expect(html).toContain("timeline slot");
+    expect(html).toContain("event-log.txt.gz");
+    expect(html).not.toContain("charts slot");
+    expect(html).toContain("Loading the server logs");
   });
 
   test("timeline starts on Problems, with a pressed chip and counts", () => {

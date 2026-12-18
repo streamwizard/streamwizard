@@ -1,16 +1,15 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { reportError } from "@repo/sentry";
 import { liveDiagnosticsPath, type LiveDiagnosticsFile, type LiveDiagnosticsListRow } from "@repo/supabase/queries/live/diagnostics";
-import { BundleTabs } from "@/components/live-diagnostics/bundle-tabs";
+import { Spinner } from "@repo/ui/components/ui/spinner";
+import { BundleCharts, BundleSummary, BundleTabs } from "@/components/live-diagnostics/bundle-tabs";
 import { LocalTime, TimeZoneNote } from "@/components/live-diagnostics/local-time";
 import { CopyButton } from "@/components/live-diagnostics/short-id";
+import { Timeline } from "@/components/live-diagnostics/timeline";
 import { requireAdminContext } from "@/lib/auth/admin-context";
-import { env } from "@/lib/env";
-import { dataDomain } from "@/lib/live-diagnostics/chart-gaps";
-import { countAppCrashes, parsePhoneEventLog } from "@/lib/live-diagnostics/phone-events";
+import { composeBundle, listedFiles, type BundleView } from "@/lib/live-diagnostics/bundle-view";
 import { loadServerSide } from "@/lib/live-diagnostics/server-side";
-import { buildSummary, feedPeriods, switchMarks } from "@/lib/live-diagnostics/summary";
-import { buildTimeline } from "@/lib/live-diagnostics/timeline";
 import { readBundleText } from "@/lib/live-diagnostics/view-text";
 
 // One Live diagnostics bundle (SWIRL-506): the header straight away, the rest
@@ -58,11 +57,10 @@ export function BundleHeader({ row }: { row: LiveDiagnosticsListRow }) {
   );
 }
 
-export async function BundleDetails({ row }: { row: LiveDiagnosticsListRow }) {
+/** Reads everything below the header once; the tabs' slots wait on the same promise. */
+async function loadBundleView(row: LiveDiagnosticsListRow, files: LiveDiagnosticsFile[]): Promise<BundleView> {
   const ctx = await requireAdminContext();
-  const file = (kind: string) => row.files.find((f) => f.kind === kind) ?? null;
-  const eventLog = file("event-log");
-  const exits = file("exit-reasons");
+  const file = (kind: string) => files.find((f) => f.kind === kind) ?? null;
   const unread: string[] = [];
   const read = async (f: LiveDiagnosticsFile | null, what: string) => {
     if (!f) return null;
@@ -78,31 +76,58 @@ export async function BundleDetails({ row }: { row: LiveDiagnosticsListRow }) {
   };
 
   const [server, eventLogText, exitText] = await Promise.all([
-    loadServerSide(ctx, { user_id: row.user_id, created_at: row.created_at, files: row.files }, env.LOKI_URL).catch((error) => {
+    loadServerSide(ctx, { user_id: row.user_id, created_at: row.created_at, files }).catch((error) => {
       reportError(error, "live-diagnostics.bundle: server side");
       return null;
     }),
-    read(eventLog, "event log"),
-    read(exits, "exit reasons"),
+    read(file("event-log"), "event log"),
+    read(file("exit-reasons"), "exit reasons"),
   ]);
+  return composeBundle({ files, createdAt: row.created_at, server, eventLogText, exitText, unreadPhoneFiles: unread });
+}
 
-  const phone = eventLogText && eventLog ? parsePhoneEventLog(eventLogText, eventLog.to_ms) : [];
-  const events = server?.events ?? null;
-  const feed = server ? feedPeriods(server.events, server.range.toMs) : [];
-  const switches = server ? switchMarks(server.events) : [];
-  const domain = server && dataDomain([server.ingest, server.obsOutput], { feed, switches }, [server.range.fromMs, server.range.toMs]);
+const Loading = () => (
+  <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+    <Spinner /> Loading what the phone and the servers stored
+  </div>
+);
 
+async function SummarySlot({ view }: { view: Promise<BundleView> }) {
+  const v = await view;
+  return <BundleSummary server={v.server} summary={v.summary} timeline={v.timeline} unreadPhoneFiles={v.unreadPhoneFiles} />;
+}
+
+async function TimelineSlot({ view }: { view: Promise<BundleView> }) {
+  const v = await view;
+  return <Timeline items={v.timeline} notes={v.timelineNotes} />;
+}
+
+async function ChartsSlot({ view }: { view: Promise<BundleView> }) {
+  const v = await view;
+  return <BundleCharts server={v.server} marks={v.marks} />;
+}
+
+/**
+ * The tabs straight away: Phone files needs only the bundle row, Server logs
+ * loads when it is opened. Summary, Timeline and Charts stream in when the
+ * server side and the phone files are read.
+ */
+export function BundleDetails({ row }: { row: LiveDiagnosticsListRow }) {
+  const files = listedFiles(row.files);
+  const view = loadBundleView(row, files);
+  const slot = (Slot: (props: { view: Promise<BundleView> }) => Promise<React.ReactNode>) => (
+    <Suspense fallback={<Loading />}>
+      <Slot view={view} />
+    </Suspense>
+  );
   return (
     <BundleTabs
       diagnosticsRef={row.ref}
-      files={row.files}
-      // The tabs get the events as the timeline; no need to send them twice.
-      server={server && { ...server, events: [] }}
-      summary={buildSummary({ events, feed, phone, appCrashes: countAppCrashes(exitText, !!file("crash")) })}
-      timeline={buildTimeline(events ?? [], phone)}
-      marks={domain && { domain, feed, switches }}
+      files={files}
       userId={row.user_id}
-      unreadPhoneFiles={unread}
+      summary={slot(SummarySlot)}
+      timeline={slot(TimelineSlot)}
+      charts={slot(ChartsSlot)}
     />
   );
 }

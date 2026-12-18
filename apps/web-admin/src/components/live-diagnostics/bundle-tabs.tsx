@@ -1,24 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useEffect, useState, useTransition } from "react";
 import { AlertTriangle, CircleCheck } from "lucide-react";
 import type { LiveDiagnosticsFile } from "@repo/supabase/queries/live/diagnostics";
 import { Alert, AlertDescription, AlertTitle } from "@repo/ui/components/ui/alert";
 import { Button } from "@repo/ui/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
+import { Spinner } from "@repo/ui/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ui/tabs";
+import { getServerLogsAction } from "@/actions/live-diagnostics/server-side";
 import { BundleFileRow } from "@/components/live-diagnostics/download-file-button";
 import { LocalTime } from "@/components/live-diagnostics/local-time";
-import { IngestCharts, ObsOutputCharts, type ChartMarks } from "@/components/live-diagnostics/server-side-charts";
+import { IngestCharts, ObsOutputCharts } from "@/components/live-diagnostics/server-side-charts";
 import { LogLines, ObsLogList, SessionList } from "@/components/live-diagnostics/server-side-lists";
-import { Timeline, TimelineRow } from "@/components/live-diagnostics/timeline";
-import type { ServerSideData } from "@/lib/live-diagnostics/server-side";
+import { TimelineRow } from "@/components/live-diagnostics/timeline";
+import type { ServerSideCore } from "@/lib/live-diagnostics/bundle-view";
+import type { ChartMarks } from "@/lib/live-diagnostics/chart-gaps";
+import type { ServerLogsData } from "@/lib/live-diagnostics/server-side";
 import type { SummaryItem } from "@/lib/live-diagnostics/summary";
 import type { TimelineItem } from "@/lib/live-diagnostics/timeline";
 import { formatBytes } from "@/lib/users/users";
 
-// The bundle page below its header (SWIRL-506): everything is loaded once on
-// the server, the tabs only switch what is shown.
+// The bundle page below its header (SWIRL-506). Phone files show at once,
+// Summary, Timeline and Charts stream in from the server (slots), Server logs
+// load when that tab is first opened. Tabs that hold state (filters, an open
+// file, a search) stay mounted when hidden.
 
 const COULD_NOT_LOAD = "Couldn't load this part.";
 const PHONE_TIMES = "Times in this file are the phone's local time.";
@@ -67,7 +73,7 @@ function SummaryCard({ items }: { items: SummaryItem[] }) {
   );
 }
 
-function RangeNote({ data }: { data: ServerSideData }) {
+function RangeNote({ data }: { data: ServerSideCore }) {
   return (
     <Note>
       Server data from <LocalTime ms={data.range.fromMs} /> to <LocalTime ms={data.range.toMs} />
@@ -107,150 +113,204 @@ function PhoneFiles({ diagnosticsRef, files }: { diagnosticsRef: string; files: 
   );
 }
 
+type TabValue = "summary" | "timeline" | "charts" | "files" | "logs";
+const TabContext = createContext<{ tab: TabValue; setTab: (tab: TabValue) => void }>({ tab: "summary", setTab: () => {} });
+
+export function BundleSummary({
+  server,
+  summary,
+  timeline,
+  unreadPhoneFiles,
+}: {
+  /** null: the server side could not be loaded at all. */
+  server: ServerSideCore | null;
+  summary: SummaryItem[];
+  timeline: TimelineItem[];
+  unreadPhoneFiles: string[];
+}) {
+  const { setTab } = useContext(TabContext);
+  const problems = timeline.filter((i) => i.problem).slice(-NEWEST_PROBLEMS).reverse();
+  return (
+    <div className="space-y-6">
+      {!server && (
+        <Alert variant="destructive">
+          <AlertTriangle aria-hidden />
+          <AlertTitle>Couldn&apos;t load what the servers stored</AlertTitle>
+          <AlertDescription>Reload the page to try again. The phone files still work.</AlertDescription>
+        </Alert>
+      )}
+      <SummaryCard items={summary} />
+      {server && server.failedEventSources.length > 0 && <Note>Couldn&apos;t load: {server.failedEventSources.join(", ")}. Counts leave them out.</Note>}
+      {unreadPhoneFiles.length > 0 && <Note>Couldn&apos;t read the phone&apos;s {unreadPhoneFiles.join(" and ")}. Counts leave it out.</Note>}
+
+      <Section title="Newest problems" note={problems.length ? "The last few. The timeline has all of them." : undefined}>
+        {problems.length === 0 ? (
+          <Note>No problems found.</Note>
+        ) : (
+          <>
+            <ul className="divide-y rounded-md border">
+              {problems.map((item, i) => (
+                <TimelineRow key={`${item.timeMs}-${i}`} item={item} />
+              ))}
+            </ul>
+            <Button variant="outline" className="h-11 md:h-9" onClick={() => setTab("timeline")}>
+              Open the timeline
+            </Button>
+          </>
+        )}
+      </Section>
+
+      {server && (
+        <Section title="Live sessions">
+          <RangeNote data={server} />
+          {server.sessions ? <SessionList sessions={server.sessions} /> : <Note>{COULD_NOT_LOAD}</Note>}
+        </Section>
+      )}
+    </div>
+  );
+}
+
+export function BundleCharts({ server, marks }: { server: ServerSideCore | null; marks: ChartMarks | null }) {
+  if (!server || !marks) return <Note>{COULD_NOT_LOAD}</Note>;
+  return (
+    <div className="space-y-4">
+      <Note>
+        One time axis for every chart. Shaded with a solid edge: feed down. Dashed edge: feed degraded. Thin dotted lines: scene switches, thicker
+        dashed ones went wrong (hover for which one). A line stops where there was no data.
+      </Note>
+      <Section title="Ingest">
+        {server.ingest ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <IngestCharts rows={server.ingest} marks={marks} />
+          </div>
+        ) : (
+          <Note>{COULD_NOT_LOAD}</Note>
+        )}
+      </Section>
+      <Section title="Cloud OBS">
+        {server.obsOutput ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ObsOutputCharts rows={server.obsOutput} marks={marks} />
+          </div>
+        ) : (
+          <Note>{COULD_NOT_LOAD}</Note>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+/** Loki lines and the Cloud OBS log list: the slow sources, read when this tab is first opened. */
+function ServerLogs({ diagnosticsRef, userId }: { diagnosticsRef: string; userId: string }) {
+  const { tab } = useContext(TabContext);
+  const [data, setData] = useState<ServerLogsData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const load = () =>
+    startTransition(async () => {
+      setError(null);
+      const res = await getServerLogsAction(diagnosticsRef);
+      if (res.data) setData(res.data);
+      else setError(res.error ?? "Couldn't load the server logs. Try again.");
+    });
+  const wanted = tab === "logs" && !data && !error && !pending;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- load once, the first time the tab opens
+  useEffect(() => (wanted ? load() : undefined), [wanted]);
+
+  if (error) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Note>{error}</Note>
+        <Button variant="secondary" className="h-11 md:h-8" onClick={load}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Spinner /> Loading the server logs
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <Section title="Server logs" note="Lines of the Live services that name this user or their sessions.">
+        {data.logs === "not_configured" ? (
+          <Note>Logs not configured.</Note>
+        ) : data.logs === null ? (
+          <Note>{COULD_NOT_LOAD}</Note>
+        ) : (
+          <LogLines diagnosticsRef={diagnosticsRef} lines={data.logs} userId={userId} />
+        )}
+      </Section>
+      <Section title="OBS logs" note="The user's Cloud OBS log files for this time.">
+        {data.obsLogs === null ? (
+          <Note>Couldn&apos;t reach the Cloud OBS node.</Note>
+        ) : data.obsLogs === "no_instance" ? (
+          <Note>This user has no Cloud OBS.</Note>
+        ) : (
+          <ObsLogList diagnosticsRef={diagnosticsRef} files={data.obsLogs} />
+        )}
+      </Section>
+    </div>
+  );
+}
+
+const TABS: { value: TabValue; label: string }[] = [
+  { value: "summary", label: "Summary" },
+  { value: "timeline", label: "Timeline" },
+  { value: "charts", label: "Charts" },
+  { value: "files", label: "Phone files" },
+  { value: "logs", label: "Server logs" },
+];
+/** Kept mounted while hidden: they hold filters, an open file or a search. */
+const KEEP = "data-[state=inactive]:hidden";
+
 export interface BundleTabsProps {
   diagnosticsRef: string;
   files: LiveDiagnosticsFile[];
-  /** null: the server side could not be loaded at all. */
-  server: ServerSideData | null;
-  summary: SummaryItem[];
-  timeline: TimelineItem[];
-  marks: ChartMarks | null;
-  /** Phone files that are in the bundle but could not be read for the summary. */
-  unreadPhoneFiles: string[];
   /** The bundle's user: the server logs say "this user" instead of the id. */
   userId: string;
+  /** Streamed from the server. */
+  summary: React.ReactNode;
+  timeline: React.ReactNode;
+  charts: React.ReactNode;
 }
 
-export function BundleTabs({ diagnosticsRef, files, server, summary, timeline, marks, unreadPhoneFiles, userId }: BundleTabsProps) {
-  const [tab, setTab] = useState("summary");
-  const problems = timeline.filter((i) => i.problem).slice(-NEWEST_PROBLEMS).reverse();
-
+export function BundleTabs({ diagnosticsRef, files, userId, summary, timeline, charts }: BundleTabsProps) {
+  const [tab, setTab] = useState<TabValue>("summary");
   return (
-    <Tabs value={tab} onValueChange={setTab}>
-      {/* Five tabs are wider than a phone: the row scrolls sideways inside itself. */}
-      <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
-        <TabsList className="h-11! md:h-9!">
-          <TabsTrigger value="summary" className="px-3">
-            Summary
-          </TabsTrigger>
-          <TabsTrigger value="timeline" className="px-3">
-            Timeline
-          </TabsTrigger>
-          <TabsTrigger value="charts" className="px-3">
-            Charts
-          </TabsTrigger>
-          <TabsTrigger value="files" className="px-3">
-            Phone files
-          </TabsTrigger>
-          <TabsTrigger value="logs" className="px-3">
-            Server logs
-          </TabsTrigger>
-        </TabsList>
-      </div>
-
-      <TabsContent value="summary" className="mt-4 space-y-6">
-        {!server && (
-          <Alert variant="destructive">
-            <AlertTriangle aria-hidden />
-            <AlertTitle>Couldn&apos;t load what the servers stored</AlertTitle>
-            <AlertDescription>Reload the page to try again. The phone files still work.</AlertDescription>
-          </Alert>
-        )}
-        <SummaryCard items={summary} />
-        {server && server.failedEventSources.length > 0 && <Note>Couldn&apos;t load: {server.failedEventSources.join(", ")}. Counts leave them out.</Note>}
-        {unreadPhoneFiles.length > 0 && <Note>Couldn&apos;t read the phone&apos;s {unreadPhoneFiles.join(" and ")}. Counts leave it out.</Note>}
-
-        <Section title="Newest problems" note={problems.length ? "The last few. The timeline has all of them." : undefined}>
-          {problems.length === 0 ? (
-            <Note>No problems found.</Note>
-          ) : (
-            <>
-              <ul className="divide-y rounded-md border">
-                {problems.map((item, i) => (
-                  <TimelineRow key={`${item.timeMs}-${i}`} item={item} />
-                ))}
-              </ul>
-              <Button variant="outline" className="h-11 md:h-9" onClick={() => setTab("timeline")}>
-                Open the timeline
-              </Button>
-            </>
-          )}
-        </Section>
-
-        {server && (
-          <Section title="Live sessions">
-            <RangeNote data={server} />
-            {server.sessions ? <SessionList sessions={server.sessions} /> : <Note>{COULD_NOT_LOAD}</Note>}
-          </Section>
-        )}
-      </TabsContent>
-
-      <TabsContent value="timeline" className="mt-4 space-y-2">
-        <Timeline items={timeline} />
-      </TabsContent>
-
-      <TabsContent value="charts" className="mt-4 space-y-4">
-        {!server || !marks ? (
-          <Note>{COULD_NOT_LOAD}</Note>
-        ) : (
-          <>
-            <Note>
-              One time axis for every chart. Shaded with a solid edge: feed down. Dashed edge: feed degraded. Thin dotted lines: scene switches
-              (hover for which one). A line stops where there was no data.
-            </Note>
-            <Section title="Ingest">
-              {server.ingest ? (
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <IngestCharts rows={server.ingest} marks={marks} />
-                </div>
-              ) : (
-                <Note>{COULD_NOT_LOAD}</Note>
-              )}
-            </Section>
-            <Section title="Cloud OBS">
-              {server.obsOutput ? (
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <ObsOutputCharts rows={server.obsOutput} marks={marks} />
-                </div>
-              ) : (
-                <Note>{COULD_NOT_LOAD}</Note>
-              )}
-            </Section>
-          </>
-        )}
-      </TabsContent>
-
-      <TabsContent value="files" className="mt-4 space-y-2">
-        <Note>What the app sent. View shows the text here, Download saves the file.</Note>
-        <PhoneFiles diagnosticsRef={diagnosticsRef} files={files} />
-      </TabsContent>
-
-      <TabsContent value="logs" className="mt-4 space-y-6">
-        {!server ? (
-          <Note>{COULD_NOT_LOAD}</Note>
-        ) : (
-          <>
-            <Section title="Server logs" note="Lines of the Live services that name this user or their sessions.">
-              {server.logs === "not_configured" ? (
-                <Note>Logs not configured.</Note>
-              ) : server.logs === null ? (
-                <Note>{COULD_NOT_LOAD}</Note>
-              ) : (
-                <LogLines diagnosticsRef={diagnosticsRef} lines={server.logs} userId={userId} />
-              )}
-            </Section>
-            <Section title="OBS logs" note="The user's Cloud OBS log files for this time.">
-              {server.obsLogs === null ? (
-                <Note>Couldn&apos;t reach the Cloud OBS node.</Note>
-              ) : server.obsLogs === "no_instance" ? (
-                <Note>This user has no Cloud OBS.</Note>
-              ) : (
-                <ObsLogList diagnosticsRef={diagnosticsRef} files={server.obsLogs} />
-              )}
-            </Section>
-          </>
-        )}
-      </TabsContent>
-    </Tabs>
+    <TabContext.Provider value={{ tab, setTab }}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)}>
+        {/* Five tabs are wider than a phone: the row scrolls sideways, with a visible scrollbar. */}
+        <div className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:thin] md:mx-0 md:px-0">
+          <TabsList className="h-11! md:h-9!">
+            {TABS.map((t) => (
+              <TabsTrigger key={t.value} value={t.value} className="px-3">
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        <TabsContent value="summary" className="mt-4">
+          {summary}
+        </TabsContent>
+        <TabsContent value="timeline" forceMount className={`mt-4 ${KEEP}`}>
+          {timeline}
+        </TabsContent>
+        <TabsContent value="charts" className="mt-4">
+          {charts}
+        </TabsContent>
+        <TabsContent value="files" forceMount className={`mt-4 space-y-2 ${KEEP}`}>
+          <Note>What the app sent. View shows the text here, Download saves the file.</Note>
+          <PhoneFiles diagnosticsRef={diagnosticsRef} files={files} />
+        </TabsContent>
+        <TabsContent value="logs" forceMount className={`mt-4 ${KEEP}`}>
+          <ServerLogs diagnosticsRef={diagnosticsRef} userId={userId} />
+        </TabsContent>
+      </Tabs>
+    </TabContext.Provider>
   );
 }
