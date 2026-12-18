@@ -7,6 +7,7 @@ import { getCloudObsState, startCloudObs } from "@/modules/live-sessions/cloud-o
 import { openCloudObsSession } from "@/modules/live-sessions/cloud-obs-session";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 import { createLiveSessionSchema, LATENCY_MAX_MS_ERROR, LATENCY_MS_ERROR } from "@/modules/live-sessions/schemas";
+import { trackLiveFailures } from "@/modules/live-sessions/api-errors";
 import { listLiveRegions } from "@/modules/live-sessions/regions";
 import { resetLiveLatency } from "@/modules/live-sessions/reset-latency";
 import { createLiveSession, endLiveSession, listLiveKeys, renewLiveSession } from "@/modules/live-sessions/sessions";
@@ -22,12 +23,13 @@ const SESSION_NOT_FOUND = { error: "Session not found" };
 export const liveSessionRoutes = new Hono();
 
 // The ingest regions the phone can pick, with a node to ping in each.
-liveSessionRoutes.get("/regions", supabaseAuth(), async (c) => {
+liveSessionRoutes.get("/regions", trackLiveFailures("regions"), supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
   const result = await listLiveRegions(user.id);
   if (result.ok) return c.json(result.list);
+  c.set("liveFailReason", result.reason);
   switch (result.reason) {
     case "rate_limited":
       c.header("Retry-After", String(result.retryAfterSeconds));
@@ -40,12 +42,13 @@ liveSessionRoutes.get("/regions", supabaseAuth(), async (c) => {
 });
 
 // The account's active ingest keys (id and label) the phone can stream with.
-liveSessionRoutes.get("/keys", supabaseAuth(), async (c) => {
+liveSessionRoutes.get("/keys", trackLiveFailures("keys"), supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
   const result = await listLiveKeys(user.id);
   if (result.ok) return c.json({ keys: result.keys });
+  c.set("liveFailReason", result.reason);
   switch (result.reason) {
     case "rate_limited":
       c.header("Retry-After", String(result.retryAfterSeconds));
@@ -74,12 +77,13 @@ liveSessionRoutes.get("/cloud-obs", supabaseAuth(), async (c) => {
 
 // Starts the account's stopped Cloud OBS. 202 while the node boots it; the
 // phone then polls GET /cloud-obs.
-liveSessionRoutes.post("/cloud-obs/start", supabaseAuth(), async (c) => {
+liveSessionRoutes.post("/cloud-obs/start", trackLiveFailures("cloud_obs_start"), supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
   const result = await startCloudObs(user.id);
   if (result.ok) return c.json({ state: result.state }, result.accepted ? 202 : 200);
+  c.set("liveFailReason", result.reason);
   switch (result.reason) {
     case "rate_limited":
       c.header("Retry-After", String(result.retryAfterSeconds));
@@ -122,7 +126,7 @@ liveSessionRoutes.post("/cloud-obs/session", supabaseAuth(), async (c) => {
   }
 });
 
-liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
+liveSessionRoutes.post("/sessions", trackLiveFailures("create"), supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
@@ -144,6 +148,7 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
     latencyMaxMs: parsed.data.latency_max_ms,
   });
   if (result.ok) return c.json(result.session, 201);
+  c.set("liveFailReason", result.reason);
   switch (result.reason) {
     case "unavailable":
       return c.json({ error: "Live streaming is not available right now" }, 503);
@@ -161,7 +166,7 @@ liveSessionRoutes.post("/sessions", supabaseAuth(), async (c) => {
   }
 });
 
-liveSessionRoutes.post("/sessions/:session_id/end", supabaseAuth(), async (c) => {
+liveSessionRoutes.post("/sessions/:session_id/end", trackLiveFailures("end"), supabaseAuth(), async (c) => {
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
   const wireId = parseWireId(c.req.param("session_id"));
@@ -172,7 +177,7 @@ liveSessionRoutes.post("/sessions/:session_id/end", supabaseAuth(), async (c) =>
 
 // Extends the session in place (same id and secret) to now plus the
 // lifetime. Every session that can't be renewed gets the same 404.
-liveSessionRoutes.post("/sessions/:session_id/renew", supabaseAuth(), async (c) => {
+liveSessionRoutes.post("/sessions/:session_id/renew", trackLiveFailures("renew"), supabaseAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const user = c.var.user;
   if (!user) return c.json(UNAUTHORIZED, 401);
@@ -181,6 +186,7 @@ liveSessionRoutes.post("/sessions/:session_id/renew", supabaseAuth(), async (c) 
 
   const result = await renewLiveSession(user.id, wireId);
   if (result.ok) return c.json(result.session);
+  c.set("liveFailReason", result.reason);
   switch (result.reason) {
     case "rate_limited":
       c.header("Retry-After", String(result.retryAfterSeconds));

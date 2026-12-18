@@ -88,3 +88,21 @@ export const transitionSchema = z.strictObject({
     .nullable(),
 });
 export type Transition = z.infer<typeof transitionSchema>;
+
+/**
+ * A decision of the switcher that is not a confirmed switch (SWIRL-498):
+ * "failed" (OBS refused or timed out), "skipped" (wanted but not done:
+ * guard, cooldown, manual hold), "dry_run". Best effort, for the staff view.
+ */
+const decisionText = z.string().max(200).nullish();
+export const decisionSchema = z.strictObject({
+  at: z.number().int().positive(),
+  outcome: z.enum(["failed", "skipped", "dry_run"]),
+  reason: z.string().trim().min(1).max(200),
+  from_scene: decisionText,
+  to_scene: decisionText,
+  detail: decisionText,
+  session_id: decisionText,
+  error: decisionText,
+});
+export type Decision = z.infer<typeof decisionSchema>;

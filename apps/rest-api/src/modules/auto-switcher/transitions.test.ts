@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import type { AutoSwitcherDecision } from "@repo/metrics";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+let decisions: AutoSwitcherDecision[] = [];
+const realMetrics = await import("@repo/metrics");
+mock.module("@repo/metrics", () => ({ ...realMetrics, trackAutoSwitcherDecision: (d: AutoSwitcherDecision) => decisions.push(d) }));
 
 const { recordTransition, resetTransitions } = await import("./transitions");
 type Deps = NonNullable<Parameters<typeof recordTransition>[2]>;
@@ -59,6 +63,7 @@ const deps: Deps = {
 
 beforeEach(() => {
   resetTransitions();
+  decisions = [];
   reads = 0;
   logged = [];
   chats = [];
@@ -159,5 +164,30 @@ describe("recordTransition", () => {
     // Same time as the newest counts as newest.
     await recordTransition(USER, transition({ transition_id: "6b0f0e7e-1f53-4c8f-a2f4-5d4e2b9c0a33", chat_notice: "recovered", at: 3_000 }), deps);
     expect(chats.map((c) => c[1])).toEqual(["degraded", "offline", "recovered"]);
+  });
+
+  test("every switch is a decision point for staff, event log off or not, once per id; detail redacted", async () => {
+    config = row({ log_events_enabled: false, chat_notices_enabled: false });
+    const t = transition({ detail: "obs said Bearer abc.def at 10.0.0.7" });
+    await recordTransition(USER, t, deps);
+    await recordTransition(USER, t, deps);
+    expect(decisions).toEqual([
+      {
+        userId: USER,
+        at: t.at,
+        outcome: "switched",
+        reason: "auto_fallback",
+        fromScene: "Live",
+        toScene: "Low",
+        detail: "obs said <redacted> at <ip>",
+        sessionId: "s1",
+      },
+    ]);
+  });
+
+  test("a failed config read writes no decision (the retry will)", async () => {
+    failRead = true;
+    await expect(recordTransition(USER, transition(), deps)).rejects.toThrow();
+    expect(decisions).toEqual([]);
   });
 });
