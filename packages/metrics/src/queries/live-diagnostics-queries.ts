@@ -10,6 +10,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Points per event list, newest first. */
 const EVENT_LIMIT = 500;
 const WINDOW = "10s";
+/** Each query of the staff section gives up after this; the section shows the rest. */
+export const LIVE_QUERY_TIMEOUT_MS = 10_000;
+const OPTS = { timeoutMs: LIVE_QUERY_TIMEOUT_MS };
 
 export interface LiveRange {
   fromMs: number;
@@ -55,28 +58,29 @@ export function liveWindowsFlux(
 
 export type LiveWindowRow = { time: string } & Record<string, number | string>;
 
-async function queryWindows(flux: string, fields: readonly string[]): Promise<LiveWindowRow[]> {
-  return runFluxQuery(flux, (row) => {
-    const out: LiveWindowRow = { time: row._time ?? "" };
-    for (const f of fields) {
-      const v = Number(row[f]);
-      if (row[f] !== undefined && row[f] !== "" && Number.isFinite(v)) out[f] = v;
-    }
-    return out;
-  });
+/** One pivoted Influx row (tableMeta.toObject) as a window row: `_time` and each field that holds a number. */
+export function toWindowRow(row: Record<string, unknown>, fields: readonly string[]): LiveWindowRow {
+  const out: LiveWindowRow = { time: String(row._time ?? "") };
+  for (const f of fields) {
+    const v = row[f];
+    if (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))) out[f] = Number(v);
+  }
+  return out;
+}
+
+function queryWindows(flux: string, fields: readonly string[]): Promise<LiveWindowRow[]> {
+  return runFluxQuery(flux, (row) => toWindowRow(row, fields), OPTS);
 }
 
 export const LIVE_INGEST_FIELDS = [
   "kbps",
   "target_kbps",
   "rtt_ms",
-  "pkt_recv_loss",
-  "pkt_recv_drop",
+  // Percent of the packets that should have arrived in the sample (the ingest's stats frame).
+  "loss_pct",
+  "drop_pct",
   "links",
   "links_alive",
-  "frames_lost",
-  "freeze_ms",
-  "fps",
 ] as const;
 
 // shortcut: two streams of one user at once are averaged into one line; split by session_id if that turns out to matter.
@@ -89,12 +93,13 @@ export function liveFeedStateFlux(userId: string, range: LiveRange): string {
   return `${source("ingest_stream", userId, range)}
       |> filter(fn: (r) => r._field == "feed_state")
       |> group()
+      |> sort(columns: ["_time"])
       |> aggregateWindow(every: ${WINDOW}, fn: last, createEmpty: false)
       |> sort(columns: ["_time"])`;
 }
 
 export function queryLiveFeedStates(userId: string, range: LiveRange): Promise<{ time: string; state: string }[]> {
-  return runFluxQuery(liveFeedStateFlux(userId, range), (row) => ({ time: row._time ?? "", state: String(row._value ?? "") }));
+  return runFluxQuery(liveFeedStateFlux(userId, range), (row) => ({ time: row._time ?? "", state: String(row._value ?? "") }), OPTS);
 }
 
 export const LIVE_OBS_GAUGES = ["congestion_max", "reconnects"] as const;
@@ -123,18 +128,24 @@ export function liveEventsFlux(measurement: Measurement, userId: string, range: 
       |> limit(n: ${EVENT_LIMIT})`;
 }
 
+type InfluxRow = Record<string, unknown>;
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const strOrNull = (v: unknown) => str(v) || null;
+
 export interface LiveObsInstanceEvent {
   time: string;
   event: string;
   reason: string | null;
 }
 
+export const toObsInstanceEvent = (row: InfluxRow): LiveObsInstanceEvent => ({
+  time: str(row._time),
+  event: str(row.event) || "unknown",
+  reason: strOrNull(row.reason),
+});
+
 export function queryLiveObsInstanceEvents(userId: string, range: LiveRange): Promise<LiveObsInstanceEvent[]> {
-  return runFluxQuery(liveEventsFlux("obs_instance_event", userId, range, false), (row) => ({
-    time: row._time ?? "",
-    event: row.event ?? "unknown",
-    reason: row.reason || null,
-  }));
+  return runFluxQuery(liveEventsFlux("obs_instance_event", userId, range, false), toObsInstanceEvent, OPTS);
 }
 
 export interface LiveSwitchDecision {
@@ -148,17 +159,20 @@ export interface LiveSwitchDecision {
   sessionId: string | null;
 }
 
+/** One pivoted auto_switcher_decision row: tags outcome and reason, the string fields as columns. */
+export const toSwitchDecision = (row: InfluxRow): LiveSwitchDecision => ({
+  time: str(row._time),
+  outcome: str(row.outcome) || "unknown",
+  reason: str(row.reason),
+  fromScene: strOrNull(row.from_scene),
+  toScene: strOrNull(row.to_scene),
+  detail: strOrNull(row.detail),
+  error: strOrNull(row.error),
+  sessionId: strOrNull(row.session_id),
+});
+
 export function queryLiveSwitchDecisions(userId: string, range: LiveRange): Promise<LiveSwitchDecision[]> {
-  return runFluxQuery(liveEventsFlux("auto_switcher_decision", userId, range, true), (row) => ({
-    time: row._time ?? "",
-    outcome: row.outcome ?? "unknown",
-    reason: row.reason ?? "",
-    fromScene: row.from_scene || null,
-    toScene: row.to_scene || null,
-    detail: row.detail || null,
-    error: row.error || null,
-    sessionId: row.session_id || null,
-  }));
+  return runFluxQuery(liveEventsFlux("auto_switcher_decision", userId, range, true), toSwitchDecision, OPTS);
 }
 
 export interface LiveApiErrorEvent {
@@ -168,11 +182,13 @@ export interface LiveApiErrorEvent {
   status: number;
 }
 
+export const toApiError = (row: InfluxRow): LiveApiErrorEvent => ({
+  time: str(row._time),
+  action: str(row.action) || "unknown",
+  reason: str(row.reason),
+  status: Number(row.status ?? 0),
+});
+
 export function queryLiveApiErrors(userId: string, range: LiveRange): Promise<LiveApiErrorEvent[]> {
-  return runFluxQuery(liveEventsFlux("live_api_error", userId, range, false), (row) => ({
-    time: row._time ?? "",
-    action: row.action ?? "unknown",
-    reason: row.reason ?? "",
-    status: Number(row.status ?? 0),
-  }));
+  return runFluxQuery(liveEventsFlux("live_api_error", userId, range, false), toApiError, OPTS);
 }
