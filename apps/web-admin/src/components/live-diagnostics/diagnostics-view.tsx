@@ -6,79 +6,56 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Card, CardContent } from "@repo/ui/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
 import { Input } from "@repo/ui/components/ui/input";
-import { BundleFileRow } from "@/components/live-diagnostics/download-file-button";
-import { ServerSideSection } from "@/components/live-diagnostics/server-side-section";
+import { LocalTime, TimeZoneNote } from "@/components/live-diagnostics/local-time";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
-import { formatDateTime, formatDateTimeShort } from "@/lib/discord/tickets/tickets";
-import { formatBytes } from "@/lib/users/users";
 
-const timeRange = (from: number | null, to: number | null) =>
-  from && to ? `${formatDateTimeShort(new Date(from).toISOString())} to ${formatDateTimeShort(new Date(to).toISOString())}` : "No time range";
-
-const COLUMNS: DataColumn<LiveDiagnosticsListRow>[] = [
-  {
-    key: "ref",
-    header: "Reference",
-    mobile: "title",
-    cell: (row) => <span className="font-mono font-semibold whitespace-nowrap">{row.ref}</span>,
-  },
-  {
-    key: "user",
-    header: "User",
-    cell: (row) => (
-      <Link href={`/users/${row.user_id}`} className="underline-offset-4 hover:underline">
-        <span className="block">{row.user?.name || "Unknown user"}</span>
-        {row.user?.email && <span className="block text-xs text-muted-foreground">{row.user.email}</span>}
-      </Link>
-    ),
-  },
-  { key: "sent", header: "Sent", cell: (row) => <span className="whitespace-nowrap">{formatDateTime(row.created_at)}</span> },
-  {
-    key: "phone",
-    header: "App and phone",
-    cell: (row) => (
-      <span className="block text-sm">
-        <span className="block">{row.app_version}</span>
-        <span className="block text-xs text-muted-foreground">
-          {row.device}, Android {row.android}
-        </span>
-      </span>
-    ),
-  },
-  {
-    key: "location",
-    header: "Location",
-    mobile: "badge",
-    mobileLabel: "Location",
-    cell: (row) => <Badge variant={row.includes_location ? "default" : "secondary"}>{row.includes_location ? "Location: yes" : "Location: no"}</Badge>,
-  },
-  { key: "expires", header: "Expires", cell: (row) => <span className="whitespace-nowrap">{formatDateTime(row.expires_at)}</span> },
-];
-
-function BundleDetails({ row }: { row: LiveDiagnosticsListRow }) {
-  return (
-    <div className="space-y-3 px-4 pb-4">
-      <p className="text-sm">
-        <span className="text-muted-foreground">Note: </span>
-        {row.note ? <span className="whitespace-pre-wrap break-words">{row.note}</span> : <span className="text-muted-foreground">None</span>}
-      </p>
-      <ul className="divide-y rounded-md border">
-        {row.files.map((file) => (
-          <BundleFileRow key={file.name} diagnosticsRef={row.ref} name={file.name}>
-            <span className="min-w-0">
-              <span className="block font-mono text-sm break-all">{file.name}</span>
-              <span className="block text-xs text-muted-foreground">
-                {file.kind}, {formatBytes(file.size_bytes)}, {timeRange(file.from_ms, file.to_ms)}
-              </span>
-            </span>
-          </BundleFileRow>
-        ))}
-      </ul>
-      <ServerSideSection diagnosticsRef={row.ref} />
-    </div>
-  );
+function columns(showUser: boolean): DataColumn<LiveDiagnosticsListRow>[] {
+  return [
+    {
+      key: "ref",
+      header: "Reference",
+      mobile: "title",
+      cell: (row) => <span className="font-mono font-semibold whitespace-nowrap">{row.ref}</span>,
+    },
+    ...(showUser
+      ? [
+          {
+            key: "user",
+            header: "User",
+            // Above the row link, so it opens the user, not the bundle.
+            cell: (row: LiveDiagnosticsListRow) => (
+              <Link href={`/users/${row.user_id}`} className="relative z-10 underline-offset-4 hover:underline">
+                {row.user?.name || "Unknown user"}
+              </Link>
+            ),
+          },
+        ]
+      : []),
+    { key: "sent", header: "Sent", cell: (row) => <LocalTime iso={row.created_at} className="whitespace-nowrap tabular-nums" /> },
+    {
+      key: "note",
+      header: "Note",
+      className: "max-w-64",
+      cell: (row) =>
+        row.note ? (
+          <span className="block truncate" title={row.note}>
+            {row.note}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">None</span>
+        ),
+    },
+    { key: "app", header: "App version", cell: (row) => <span className="whitespace-nowrap tabular-nums">{row.app_version}</span> },
+    {
+      key: "location",
+      header: "Location",
+      mobile: "badge",
+      mobileLabel: "Location",
+      cell: (row) => <Badge variant="outline">{row.includes_location ? "Location: yes" : "Location: no"}</Badge>,
+    },
+  ];
 }
 
 export function DiagnosticsView({ rows, search, invalidSearch }: { rows: LiveDiagnosticsListRow[]; search?: string; invalidSearch: boolean }) {
@@ -86,7 +63,7 @@ export function DiagnosticsView({ rows, search, invalidSearch }: { rows: LiveDia
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Live diagnostics"
-        description="Bundles the StreamWizard Live app sent when a user tapped Send. Find one by the reference id the user gives you. Kept for 30 days."
+        description="Bundles the StreamWizard Live app sent when a user tapped Send. Search the reference id the user gives you, or open a row. Kept for 30 days."
       />
 
       <TicketFiltersForm action="/live-diagnostics" className="flex flex-wrap items-center gap-2">
@@ -130,24 +107,22 @@ export function DiagnosticsView({ rows, search, invalidSearch }: { rows: LiveDia
           )}
         </Empty>
       ) : (
-        <DiagnosticsBundles rows={rows} />
+        <DiagnosticsTable rows={rows} />
       )}
     </div>
   );
 }
 
-/** One card per bundle: summary, files (View, Download) and the server side. */
-export function DiagnosticsBundles({ rows }: { rows: LiveDiagnosticsListRow[] }) {
+/** One row per bundle; the row opens the bundle page. */
+export function DiagnosticsTable({ rows, showUser = true }: { rows: LiveDiagnosticsListRow[]; showUser?: boolean }) {
   return (
-    <div className="space-y-4">
-      {rows.map((row) => (
-        <Card key={row.id} className="py-0">
-          <CardContent className="px-0 sm:px-2">
-            <DataList rows={[row]} rowKey={(r) => r.id} columns={COLUMNS} />
-            <BundleDetails row={row} />
-          </CardContent>
-        </Card>
-      ))}
+    <div className="space-y-2">
+      <Card className="py-0">
+        <CardContent className="px-0 sm:px-2">
+          <DataList rows={rows} rowKey={(r) => r.id} columns={columns(showUser)} rowHref={(r) => `/live-diagnostics/${r.ref}`} />
+        </CardContent>
+      </Card>
+      <TimeZoneNote />
     </div>
   );
 }
