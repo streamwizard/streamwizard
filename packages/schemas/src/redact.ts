@@ -109,7 +109,9 @@ const DISPLAY_PATTERNS: readonly RegExp[] = [
 
 // A long run of key characters (stream keys are 64 hex, session secrets 43
 // base64url, Twitch tokens 30). A run that is exactly one UUID stays: staff need ids.
+// A run with no letter or no digit stays too (OBS's "-----" separators, long snake_case names).
 const KEY_LIKE_RUN = /[A-Za-z0-9_-]{30,}/g;
+const LETTER_AND_DIGIT = /^(?=[^A-Za-z]*[A-Za-z])(?=\D*\d)/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
@@ -129,7 +131,7 @@ export function redact(text: string, ownSecrets: readonly string[] = []): string
   }
   for (const pattern of DISPLAY_PATTERNS) out = out.replace(pattern, REDACTED);
   out = redactJwts(out);
-  out = out.replace(KEY_LIKE_RUN, (run) => (UUID.test(run) ? run : REDACTED));
+  out = out.replace(KEY_LIKE_RUN, (run) => (UUID.test(run) || !LETTER_AND_DIGIT.test(run) ? run : REDACTED));
   return out.replace(IPV4, MASKED_IP).replace(IPV6, MASKED_IP);
 }
 

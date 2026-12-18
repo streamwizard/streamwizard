@@ -91,6 +91,12 @@ describe("redact", () => {
     const line = `user=${UUID} session ${UUID} stream_key_id=${UUID} feed degraded kbps=4200`;
     expect(redact(line)).toBe(line);
   });
+
+  test("runs without both a letter and a digit stay (OBS separators, long names)", () => {
+    for (const line of ["16:59:01.916: ---------------------------------", "ingest_session_stats_retention_job_name", "0000000000000000000000000000000000"]) {
+      expect(redact(line)).toBe(line);
+    }
+  });
 });
 
 describe("capLine", () => {
