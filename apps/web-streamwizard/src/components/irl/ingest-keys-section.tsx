@@ -30,6 +30,7 @@ import {
 } from "@repo/ui";
 import { createIngestKey, deleteIngestKey, rotateIngestKey, sendIngestKeyDiscordDM } from "@/actions/irl/ingest-keys";
 import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
+import { SrtPassphrase } from "./srt-passphrase";
 
 async function copy(value: string, what: string) {
   try {
@@ -213,73 +214,77 @@ export function IngestKeysSection({
           </CardHeader>
           <CardContent className="space-y-3">
             {keys.map((key) => (
-              <div
-                key={key.id}
-                className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{key.label}</span>
-                    {!key.is_active && <Badge variant="outline">Turned off</Badge>}
+              <div key={key.id} className="space-y-3 rounded-lg border p-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{key.label}</span>
+                      {!key.is_active && <Badge variant="outline">Turned off</Badge>}
+                    </div>
+                    <p className="text-muted-foreground truncate font-mono text-xs">{key.stream_key.slice(0, 12)}…</p>
+                    <p className="text-muted-foreground text-xs">
+                      {key.last_used_at ? `Last used ${formatLastUsed(key.last_used_at)}` : "Never used"}
+                    </p>
                   </div>
-                  <p className="text-muted-foreground truncate font-mono text-xs">{key.stream_key.slice(0, 12)}…</p>
-                  <p className="text-muted-foreground text-xs">
-                    {key.last_used_at ? `Last used ${formatLastUsed(key.last_used_at)}` : "Never used"}
-                  </p>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Copy stream key ${key.label}`}
+                      onClick={() => copy(key.stream_key, "Stream key")}
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      disabled={!canInteract || !key.is_active || sendingDmId === key.id}
+                      onClick={() => handleSendDm(key.id)}
+                      title="Send to Discord"
+                      aria-label={`Send ${key.label} to Discord`}
+                    >
+                      {sendingDmId === key.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <FaDiscord className="h-4 w-4" />
+                      )}
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      disabled={!canInteract}
+                      aria-label={`Rotate ${key.label}`}
+                      onClick={() => handleRotate(key.id)}
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </Button>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button size="icon" variant="ghost" disabled={!canInteract} aria-label={`Delete ${key.label}`}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Delete this key?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Any encoder using &quot;{key.label}&quot; stops working immediately. This can&apos;t be
+                            undone.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Keep it</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => handleDelete(key.id)}>Delete</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Copy stream key ${key.label}`}
-                    onClick={() => copy(key.stream_key, "Stream key")}
-                  >
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    disabled={!canInteract || !key.is_active || sendingDmId === key.id}
-                    onClick={() => handleSendDm(key.id)}
-                    title="Send to Discord"
-                    aria-label={`Send ${key.label} to Discord`}
-                  >
-                    {sendingDmId === key.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <FaDiscord className="h-4 w-4" />
-                    )}
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    disabled={!canInteract}
-                    aria-label={`Rotate ${key.label}`}
-                    onClick={() => handleRotate(key.id)}
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                  </Button>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button size="icon" variant="ghost" disabled={!canInteract} aria-label={`Delete ${key.label}`}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Delete this key?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Any encoder using &quot;{key.label}&quot; stops working immediately. This can&apos;t be
-                          undone.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Keep it</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => handleDelete(key.id)}>Delete</AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </div>
+                <SrtPassphrase
+                  streamKey={key}
+                  canInteract={canInteract}
+                  onSaved={(saved) => setKeys((prev) => prev.map((k) => (k.id === saved.id ? saved : k)))}
+                />
               </div>
             ))}
           </CardContent>

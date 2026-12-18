@@ -14,6 +14,7 @@ import {
   rotateIngestKeySecret,
   selectIngestKeyForUser,
   selectIngestKeys,
+  setIngestKeySrtPassphrase,
   STREAM_KEY_LIMIT_ERROR,
 } from "@repo/supabase/queries/ingest/ingest";
 import { tryAuthContext } from "@/lib/auth";
@@ -25,6 +26,7 @@ import { getDiscordUserIdForUser } from "@repo/supabase/queries/discord/discord"
 import { getPublicIngestHost } from "@repo/supabase/queries/ingest/nodes";
 import { sendDiscordDirectMessage } from "@repo/discord-api";
 import { ingestKeyDmEmbed } from "./ingest-key-dm";
+import { generateSrtPassphrase, srtPassphraseProblem } from "@/lib/srt-passphrase";
 import { revalidatePath } from "next/cache";
 
 const INGEST_SETTINGS_PATH = "/dashboard/irl/ingest";
@@ -187,4 +189,51 @@ export async function deleteIngestKey(id: string): Promise<{ error: string | nul
     return { error: toActionError(error, "actions/ingest-keys", "Couldn't delete your stream key. Try again?") };
   await track("ingest_key_deleted", { kind: "ingest" }, user);
   return { error: null };
+}
+
+/**
+ * Sets the key's SRT passphrase (SWIRL-502): `"generate"` makes a strong one,
+ * a string is the user's own (checked against the shared rules), null turns
+ * it off. The passphrase is a secret: never logged or tracked.
+ */
+export async function setSrtPassphrase(
+  id: string,
+  // "generate" can't clash with an own passphrase: it is under 10 characters.
+  passphrase: "generate" | string | null,
+): Promise<{ data: IngestStreamKey | null; error: string | null }> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { data: null, error: "Unauthorized" };
+  const { user } = ctx;
+  const parsedId = guidSchema.safeParse(id);
+  if (!parsedId.success) return { data: null, error: "Key not found" };
+  if (passphrase !== null && typeof passphrase !== "string") return { data: null, error: "Invalid passphrase" };
+
+  const adminClient = createAdminClient();
+  const { data: key, error: keyError } = await selectIngestKeyForUser(adminClient, parsedId.data, user.id);
+  if (keyError) {
+    return {
+      data: null,
+      error: toActionError(keyError, "actions/ingest-keys", "Couldn't save the passphrase. Try again?"),
+    };
+  }
+  if (!key) return { data: null, error: "Key not found" };
+
+  let value = passphrase;
+  if (value === "generate") value = generateSrtPassphrase();
+  else if (value !== null) {
+    const problem = srtPassphraseProblem(value, key.stream_key);
+    if (problem) return { data: null, error: problem };
+  }
+
+  const { data, error } = await setIngestKeySrtPassphrase(adminClient, parsedId.data, user.id, value);
+  if (error || !data) {
+    // The code only: a constraint error's details hold the whole row, passphrase and stream key included.
+    const reported = new Error(`srt passphrase update failed: ${error?.code ?? "no row"}`);
+    return {
+      data: null,
+      error: toActionError(reported, "actions/ingest-keys", "Couldn't save the passphrase. Try again?"),
+    };
+  }
+  revalidatePath(INGEST_SETTINGS_PATH);
+  return { data, error: null };
 }
