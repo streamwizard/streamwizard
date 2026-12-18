@@ -1,3 +1,8 @@
+import type { AdminContext } from "@/lib/auth/admin-context";
+import { redactLine } from "@repo/schemas/redact";
+import { LIVE_DIAGNOSTICS_BUCKET } from "@repo/supabase/queries/live/diagnostics";
+import { MAX_OBS_LINE } from "@/lib/live-diagnostics/obs-logs";
+
 // Text for the inline "View" of a diagnostics file (SWIRL-498): at most
 // 2 MiB, and the end of the file when it is longer (logs matter most there).
 
@@ -50,4 +55,21 @@ export async function gunzipTail(
     while (held - chunks[0]!.byteLength >= keep) held -= chunks.shift()!.byteLength;
   }
   return { tail: Buffer.concat(chunks), total };
+}
+
+/**
+ * One stored bundle file as text to show: inflated with a cap, at most its
+ * last 2 MiB, every line redacted again. Null when it is too large to show.
+ * Throws when storage fails. `path` must come from the bundle's own file list.
+ */
+export async function readBundleText(client: AdminContext["adminClient"], path: string): Promise<string | null> {
+  const { data: blob, error } = await client.storage.from(LIVE_DIAGNOSTICS_BUCKET).download(path);
+  if (error || !blob) throw error ?? new Error("no file");
+  const inflated = await gunzipTail(blob);
+  if (!inflated) return null;
+  // The phone redacted it and the upload check refused secrets; this is defence in depth.
+  return tailText(inflated.tail, inflated.total)
+    .split("\n")
+    .map((line) => redactLine(line, MAX_OBS_LINE))
+    .join("\n");
 }
