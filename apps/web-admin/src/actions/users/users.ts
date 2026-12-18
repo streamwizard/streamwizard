@@ -10,6 +10,7 @@ import { countActiveObsInstances, getAdminUser, revokeUserSessions } from "@repo
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
+import { deleteUserLiveDiagnosticsObjects } from "@repo/supabase/queries/live/diagnostics";
 import { deleteAccountData, deleteDiscordIntegration, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
 import { TwitchApi } from "@repo/twitch-api";
 import { BAD_INPUT, toActionError } from "@/lib/actions/action-error";
@@ -499,6 +500,8 @@ async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchem
     reportError(dataError, "users.delete");
     return { error: "Couldn't delete their data. Try again?", warnings };
   }
+  // The rows went with the data; the Live diagnostics bucket objects go here.
+  await best("Live diagnostics", () => deleteUserLiveDiagnosticsObjects(client, userId));
 
   const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
   if (error) {

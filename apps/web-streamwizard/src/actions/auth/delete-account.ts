@@ -5,6 +5,7 @@ import { reportError } from "@repo/sentry";
 import { tryAuthContext } from "@/lib/auth";
 import { getDiscordIntegrationByUserId, deleteAccountData } from "@repo/supabase/queries/users/user";
 import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
+import { deleteUserLiveDiagnosticsObjects } from "@repo/supabase/queries/live/diagnostics";
 import { createAdminClient, supabaseAdmin } from "@repo/supabase/next/admin";
 import { TwitchApi } from "@repo/twitch-api";
 import { redirect } from "next/navigation";
@@ -76,6 +77,15 @@ export async function deleteAccount() {
   if (rpcError) {
     reportError(rpcError, "actions/delete-account");
     return { success: false, error: "Couldn't delete your account. Try again, or contact us if it keeps failing." };
+  }
+
+  // Their StreamWizard Live diagnostics: the rows went with the account, the
+  // bucket objects go here. Best-effort; rest-api's hourly retention job
+  // removes objects left without a row.
+  try {
+    await deleteUserLiveDiagnosticsObjects(supabase, user.id);
+  } catch (diagnosticsErr) {
+    reportError(diagnosticsErr, "actions/delete-account: live diagnostics");
   }
 
   const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(

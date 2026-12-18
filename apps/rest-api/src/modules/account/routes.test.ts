@@ -24,8 +24,22 @@ mock.module("@repo/sentry", () => ({
     reported.push(context);
   },
 }));
+const DIAGNOSTICS_REF = "SWD-AAAA-BBBB";
 mock.module("@repo/supabase", () => ({
   supabase: {
+    // The live-diagnostics bucket: one bundle with one file.
+    storage: {
+      from: () => ({
+        list: async (prefix: string) => ({
+          data: prefix === USER_ID ? [{ name: DIAGNOSTICS_REF }] : prefix === `${USER_ID}/${DIAGNOSTICS_REF}` ? [{ name: "info.txt.gz" }] : [],
+          error: null,
+        }),
+        remove: async (paths: string[]) => {
+          calls.push(`removeDiagnostics:${paths.join(",")}`);
+          return { data: [], error: null };
+        },
+      }),
+    },
     auth: {
       admin: {
         deleteUser: async (id: string) => {
@@ -166,8 +180,12 @@ const get = () => app.request("/api/account");
 const del = () => app.request("/api/account", { method: "DELETE", headers: { "User-Agent": "SWL-test" } });
 /** Lets the fire-and-forget R2 purge finish. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-/** The R2 calls a full purge makes. */
-const R2_CALLS = ["deleteObject:tickets/a.png", `deletePrefix:assets/${USER_ID}/`];
+/** The R2 and Supabase storage calls a full purge makes. */
+const R2_CALLS = [
+  "deleteObject:tickets/a.png",
+  `deletePrefix:assets/${USER_ID}/`,
+  `removeDiagnostics:${USER_ID}/${DIAGNOSTICS_REF}/info.txt.gz`,
+];
 
 describe("GET /api/account", () => {
   it("is true when a Twitch token is stored, without the token", async () => {

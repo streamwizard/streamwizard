@@ -12,6 +12,7 @@ import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
+import { liveDiagnosticsRetention } from "@/jobs/live-diagnostics-retention";
 
 initMetrics(BUCKETS.restApi);
 
@@ -55,6 +56,8 @@ if (backupPoller) {
 // Blog and guides: scheduled posts go live, failed cache refreshes retry.
 // Always on; the cache refresh is skipped without CMS_SITE_URL + secret.
 cmsScheduler.start();
+// Live diagnostics bundles: expired ones (30 days) and objects without a row.
+liveDiagnosticsRetention.start();
 // Media library hygiene: abandoned uploads and R2 objects with no row. Null
 // (off) unless the R2 env vars are set.
 if (assetReconciler) {
