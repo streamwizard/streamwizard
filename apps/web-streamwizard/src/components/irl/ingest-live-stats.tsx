@@ -7,7 +7,6 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { toast } from "sonner";
 import { resetIngestDelay } from "@/actions/irl/reset-delay";
 import { env } from "@/lib/env";
-import { useSession } from "@/providers/session-provider";
 
 // No update for this long means the stream has likely ended — the media plane
 // reports every second while a session is active.
@@ -16,12 +15,12 @@ const STALE_MS = 6_000;
 type ConnStatus = "connecting" | "connected" | "disconnected";
 
 function qualityBadge(stats: IngestStatsPayload): { label: string; variant: "default" | "secondary" | "destructive" } {
-  if (stats.protocol === "rtmp") return { label: "live", variant: "default" };
+  if (stats.protocol === "rtmp") return { label: "Live", variant: "default" };
   const loss = stats.pkt_recv_loss ?? 0;
   const rtt = stats.rtt_ms ?? 0;
-  if (loss > 20 || rtt > 400) return { label: "poor connection", variant: "destructive" };
-  if (loss > 0 || rtt > 150) return { label: "unstable", variant: "secondary" };
-  return { label: "good", variant: "default" };
+  if (loss > 20 || rtt > 400) return { label: "Poor connection", variant: "destructive" };
+  if (loss > 0 || rtt > 150) return { label: "Unstable", variant: "secondary" };
+  return { label: "Good", variant: "default" };
 }
 
 export function IngestLiveStats() {
@@ -29,7 +28,6 @@ export function IngestLiveStats() {
   const [stats, setStats] = useState<IngestStatsPayload | null>(null);
   const [resetting, setResetting] = useState(false);
   const staleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const session = useSession();
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -95,29 +93,29 @@ export function IngestLiveStats() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          Live ingest status
+          Incoming stream
           {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
         </CardTitle>
         <CardDescription>
           {status === "connecting" && "Connecting…"}
-          {status === "disconnected" && "Disconnected — refresh to retry."}
-          {status === "connected" && !stats && "No active stream right now."}
+          {status === "disconnected" && "Disconnected. Refresh the page to retry."}
+          {status === "connected" && !stats && "No stream coming in right now."}
           {status === "connected" && stats && `Receiving over ${stats.protocol.toUpperCase()}.`}
         </CardDescription>
       </CardHeader>
       {stats && (
         <CardContent className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <Stat label="Bitrate" value={stats.kbps != null ? `${Math.round(stats.kbps)} kbps` : "—"} />
+          <Stat label="Bitrate" value={stats.kbps != null ? `${Math.round(stats.kbps)} kbps` : "No data"} />
           {stats.protocol !== "rtmp" && (
             <>
-              <Stat label="RTT" value={stats.rtt_ms != null ? `${stats.rtt_ms.toFixed(0)} ms` : "—"} />
+              <Stat label="Round trip" value={stats.rtt_ms != null ? `${stats.rtt_ms.toFixed(0)} ms` : "No data"} />
               <Stat
-                label="Packet loss"
-                value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/s` : "—"}
+                label="Lost packets"
+                value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/s` : "No data"}
               />
               <Stat
-                label="Bandwidth est."
-                value={stats.mbps_bandwidth != null ? `${stats.mbps_bandwidth.toFixed(1)} Mbps` : "—"}
+                label="Bandwidth"
+                value={stats.mbps_bandwidth != null ? `${stats.mbps_bandwidth.toFixed(1)} Mbps` : "No data"}
               />
             </>
           )}
@@ -158,7 +156,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="text-muted-foreground text-xs">{label}</p>
-      <p className="font-medium">{value}</p>
+      <p className="font-medium tabular-nums">{value}</p>
     </div>
   );
 }

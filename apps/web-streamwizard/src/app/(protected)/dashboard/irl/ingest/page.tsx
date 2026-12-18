@@ -22,7 +22,7 @@ export default async function IrlIngestPage() {
   const ingestHost = nodeHost ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
 
   return (
-    <div className="w-full max-w-2xl space-y-6">
+    <div className="w-full max-w-2xl space-y-8">
       <div className="space-y-1">
         <Link
           href="/dashboard/irl/obs"
@@ -32,7 +32,7 @@ export default async function IrlIngestPage() {
           Cloud OBS
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">Stream keys</h1>
-        <p className="text-muted-foreground text-sm">Send your IRL stream to StreamWizard.</p>
+        <p className="text-muted-foreground text-sm">Send your IRL stream from another app to StreamWizard.</p>
       </div>
 
       <Alert>
@@ -43,9 +43,9 @@ export default async function IrlIngestPage() {
 
       {!access.canInteract && <FeatureDisabledBanner />}
 
-      <IngestLiveStats />
-
       <IngestKeysSection initialKeys={keys ?? []} ingestHost={ingestHost} canInteract={access.canInteract} />
+
+      <IngestLiveStats />
     </div>
   );
 }
