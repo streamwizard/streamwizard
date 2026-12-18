@@ -12,6 +12,8 @@ const ROW_LIMIT = 200;
 
 export interface LiveSessionSummary {
   id: string;
+  /** 16 lowercase hex; the ingest logs it as `session=` (for the Loki search only, never shown). */
+  wire_id: string;
   key_id: string;
   node_id: string | null;
   created_at: string;
@@ -47,7 +49,7 @@ export async function getLiveServerSideRows(client: DBClient, userId: string, fr
     // A session can end before expires_at (ended or revoked): the exact cut is below.
     client
       .from("live_sessions")
-      .select("id, key_id, node_id, created_at, expires_at, ended_at, revoked_at, latency_ms")
+      .select("id, wire_id, key_id, node_id, created_at, expires_at, ended_at, revoked_at, latency_ms")
       .eq("user_id", userId)
       .lte("created_at", toIso)
       .gte("expires_at", fromIso)
