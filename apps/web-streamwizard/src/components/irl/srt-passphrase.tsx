@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Copy, Eye, EyeOff, Lock, LockOpen, ShieldAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, KeyRound, Lock, LockOpen, ShieldCheck } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,26 +14,21 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
   Button,
-  Input,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Label,
 } from "@repo/ui";
 import { setSrtPassphrase } from "@/actions/irl/ingest-keys";
-import { srtPassphraseProblem } from "@/lib/srt-passphrase";
+import { generateSrtPassphrase, passphraseFieldState } from "@/lib/srt-passphrase";
 import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
+import { SecretField } from "./secret-field";
 
-// SWIRL-502: an optional SRT passphrase per stream key. Off by default; the
-// panel pushes the streamer to turn it on.
+// SWIRL-502: an optional SRT passphrase per stream key, as ONE field. Empty =
+// off. Generate fills the field, the streamer may also type their own; Save
+// sends whatever is in the field.
 
-async function copyPassphrase(value: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast.success("Passphrase copied");
-  } catch {
-    toast.error("Couldn't copy the passphrase. Show it and copy it by hand.");
-  }
-}
-
-function Confirm({
+export function Confirm({
   trigger,
   title,
   description,
@@ -72,175 +67,131 @@ export function SrtPassphrase({
   canInteract: boolean;
   onSaved: (key: IngestStreamKey) => void;
 }) {
-  const [shown, setShown] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const saved = streamKey.srt_passphrase;
+  const [value, setValue] = useState(saved ?? "");
   const [busy, setBusy] = useState(false);
 
-  const current = streamKey.srt_passphrase;
   const fieldId = `srt-passphrase-${streamKey.id}`;
-  const draftId = `srt-passphrase-own-${streamKey.id}`;
-  const problem = draft ? srtPassphraseProblem(draft, streamKey.stream_key) : null;
+  const hintId = `${fieldId}-hint`;
+  const { problem, changed, canSave } = passphraseFieldState(value, saved, streamKey.stream_key);
   const disabled = !canInteract || busy;
 
-  const save = async (value: "generate" | string | null, done: string) => {
+  const save = async (next: string | null, done: string) => {
     setBusy(true);
-    const { data, error } = await setSrtPassphrase(streamKey.id, value);
+    const { data, error } = await setSrtPassphrase(streamKey.id, next);
     setBusy(false);
     if (error || !data) {
       toast.error(error ?? "Couldn't save the passphrase. Try again?");
       return;
     }
     onSaved(data);
-    setEditing(false);
-    setDraft("");
+    setValue(data.srt_passphrase ?? "");
     toast.success(done);
   };
 
-  // One thing at a time: while the streamer types their own passphrase, the
-  // current one and its buttons are hidden, so there is only one field.
-  const header = (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-sm font-medium">SRT passphrase</span>
-      {/* Icon plus word, never colour alone. */}
-      <span className="text-muted-foreground flex items-center gap-1 text-xs">
-        {current ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
-        {current ? "On" : "Off"}
-      </span>
-    </div>
+  const saveButton = (
+    <Button
+      size="sm"
+      disabled={disabled || !canSave}
+      onClick={saved ? undefined : () => save(value, "Passphrase on. Add it to your app.")}
+    >
+      {busy ? "Saving…" : "Save"}
+    </Button>
   );
 
-  let body: ReactNode;
-  if (editing) {
-    body = (
-      <div className="space-y-2">
-        <Label htmlFor={draftId}>Your own passphrase</Label>
-        <Input
-          id={draftId}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono text-xs"
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={`${draftId}-hint`}
-          disabled={busy}
-        />
-        <div id={`${draftId}-hint`} className="text-muted-foreground space-y-1 text-xs">
-          {problem && (
-            <p className="text-destructive" role="alert">
-              {problem}
-            </p>
-          )}
-          <ul className="list-disc space-y-0.5 pl-4">
-            <li>16 to 79 characters, no spaces.</li>
-            <li>Not a password you use anywhere else.</li>
-          </ul>
-        </div>
-        <div className="flex gap-2">
-          <Button size="sm" disabled={disabled || !draft || !!problem} onClick={() => save(draft, "Passphrase saved.")}>
-            Save
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
+  return (
+    <section aria-label={`SRT passphrase of ${streamKey.label}`} className="bg-muted/50 space-y-3 rounded-lg p-4">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={fieldId}>SRT passphrase</Label>
+        {/* Icon plus word, never colour alone. */}
+        <span className={`flex items-center gap-1.5 text-sm ${saved ? "text-foreground" : "text-muted-foreground"}`}>
+          {saved ? <Lock className="size-4" aria-hidden /> : <LockOpen className="size-4" aria-hidden />}
+          {saved ? "On" : "Off"}
+        </span>
+      </div>
+
+      {!saved && (
+        <p className="text-muted-foreground flex gap-2 text-sm">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Recommended. It encrypts your video, and the stream key alone can no longer stream.
+        </p>
+      )}
+
+      <SecretField
+        id={fieldId}
+        what="Passphrase"
+        value={value}
+        onChange={setValue}
+        disabled={disabled}
+        invalid={!!problem}
+        describedBy={hintId}
+        placeholder="Generate or type one"
+      />
+
+      <div id={hintId} aria-live="polite" className="space-y-1 text-sm">
+        <p className="text-muted-foreground">16 to 79 characters, no spaces. Not a password you use anywhere else.</p>
+        {problem && (
+          <p className="text-destructive flex gap-1.5">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {problem}
+          </p>
+        )}
+        {canSave && <p className="text-foreground">Not saved yet.</p>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => setValue(generateSrtPassphrase())}>
+          <KeyRound />
+          Generate
+        </Button>
+        {saved ? (
+          <Confirm
+            trigger={saveButton}
+            title="Change the passphrase?"
+            description="A stream that uses the old one ends within about a minute."
+            action="Change"
+            onConfirm={() => save(value, "Passphrase changed. Update your app.")}
+          />
+        ) : (
+          saveButton
+        )}
+        {changed && (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setValue(saved ?? "")}>
             Cancel
           </Button>
-        </div>
-      </div>
-    );
-  } else if (!current) {
-    body = (
-      <div className="space-y-2">
-        <p className="text-muted-foreground flex gap-1.5 text-xs">
-          <ShieldAlert className="mt-px h-3.5 w-3.5 shrink-0" />
-          Recommended. It encrypts your video, and your stream key alone can no longer stream to your account.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={disabled} onClick={() => save("generate", "Passphrase on. Add it to your app.")}>
-            Turn on
-          </Button>
-          <Button size="sm" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
-            Set your own
-          </Button>
-        </div>
-      </div>
-    );
-  } else {
-    body = (
-      <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          <Input
-            id={fieldId}
-            readOnly
-            type={shown ? "text" : "password"}
-            value={current}
-            className="font-mono text-xs"
-            aria-label={`SRT passphrase of ${streamKey.label}`}
-          />
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={shown ? "Hide passphrase" : "Show passphrase"}
-            aria-pressed={shown}
-            onClick={() => setShown((s) => !s)}
-          >
-            {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={`Copy passphrase of ${streamKey.label}`}
-            onClick={() => copyPassphrase(current)}
-          >
-            <Copy className="h-4 w-4" />
-          </Button>
-        </div>
-        <details className="text-muted-foreground text-xs">
-          <summary className="cursor-pointer">Where does it go in my app?</summary>
-          <ul className="mt-1 list-disc space-y-0.5 pl-4">
-            <li>Larix, IRL Pro: the SRT passphrase field.</li>
-            <li>
-              OBS: add <code>&amp;passphrase=</code> and the passphrase to the end of the SRT URL. Has it got{" "}
-              <code>&amp;</code>, <code>?</code>, <code>#</code> or <code>%</code>? URL-encode them (<code>&amp;</code>{" "}
-              becomes <code>%26</code>).
-            </li>
-            <li>After a change, your app may need one retry to connect.</li>
-          </ul>
-        </details>
-        <div className="flex flex-wrap gap-2">
+        )}
+        {saved && (
           <Confirm
             trigger={
-              <Button size="sm" variant="outline" disabled={disabled}>
-                Generate new
-              </Button>
-            }
-            title="Make a new passphrase?"
-            description="The old one stops working within about a minute. A stream that uses it ends."
-            action="Generate new"
-            onConfirm={() => save("generate", "New passphrase ready. Update your app.")}
-          />
-          <Button size="sm" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
-            Set your own
-          </Button>
-          <Confirm
-            trigger={
-              <Button size="sm" variant="ghost" disabled={disabled}>
+              <Button size="sm" variant="ghost" className="ml-auto" disabled={disabled}>
                 Turn off
               </Button>
             }
             title="Turn off the passphrase?"
-            description="Your video is no longer encrypted, and your stream key alone can stream to your account again. A stream that uses the passphrase ends within about a minute."
+            description="Your video is no longer encrypted, and the stream key alone can stream again. A stream that uses the passphrase ends within about a minute."
             action="Turn off"
             onConfirm={() => save(null, "Passphrase off.")}
           />
-        </div>
+        )}
       </div>
-    );
-  }
 
-  return (
-    <section aria-label={`SRT passphrase of ${streamKey.label}`} className="space-y-2 border-t pt-3">
-      {header}
-      {body}
+      <Collapsible>
+        <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-sm underline-offset-4 hover:underline">
+          Where does it go in my app?
+          <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ul className="text-muted-foreground mt-2 list-disc space-y-1 pl-5 text-sm">
+            <li>Larix, IRL Pro: the SRT passphrase field.</li>
+            <li>
+              OBS: add <code className="font-mono">&amp;passphrase=</code> and the passphrase to the end of the SRT URL.
+              URL-encode <code className="font-mono">&amp;</code>, <code className="font-mono">?</code>,{" "}
+              <code className="font-mono">#</code> and <code className="font-mono">%</code> in it.
+            </li>
+            <li>After a change, your app may need one retry to connect.</li>
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   );
 }

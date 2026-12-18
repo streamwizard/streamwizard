@@ -21,6 +21,16 @@ export function srtPassphraseProblem(value: string, streamKey: string): string |
   return null;
 }
 
+/**
+ * The one passphrase field: the problem to show (none while empty), whether it
+ * differs from the saved passphrase, and whether Save may send it.
+ */
+export function passphraseFieldState(value: string, saved: string | null, streamKey: string) {
+  const problem = value ? srtPassphraseProblem(value, streamKey) : null;
+  const changed = value !== (saved ?? "");
+  return { problem, changed, canSave: changed && value !== "" && !problem };
+}
+
 /** 32 characters from [A-Za-z0-9], from the platform's crypto random. */
 export function generateSrtPassphrase(): string {
   let out = "";
