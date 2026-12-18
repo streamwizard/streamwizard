@@ -48,6 +48,8 @@ let endOpenFails: boolean;
 let inactiveKeys: Set<string>;
 let stateReadFails: boolean;
 let reports: { context: string; message: string; extra?: Record<string, unknown> }[];
+/** The SRT passphrase of "good-key" (SWIRL-502). */
+let passphrase: string | null;
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 // Spread the real exports: bun shares module mocks across test files.
@@ -73,7 +75,7 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   ...realIngest,
   getStreamKeyOwner: async (_c: unknown, key: string) => {
     if (key === "db-down") throw new Error("connection refused");
-    return key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1" } : null;
+    return key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1", srt_passphrase: passphrase } : null;
   },
   touchStreamKey: async () => {},
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null }),
@@ -110,7 +112,13 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
     if (stateReadFails) throw new Error("connection refused");
     const row = sessions.get(id);
     if (!row || row.node_id !== nodeId) return null;
-    return { user_id: row.user_id, key_id: row.key_id, ended_at: row.ended_at, key_is_active: !inactiveKeys.has(row.key_id) };
+    return {
+      user_id: row.user_id,
+      key_id: row.key_id,
+      ended_at: row.ended_at,
+      key_is_active: !inactiveKeys.has(row.key_id),
+      srt_passphrase: passphrase,
+    };
   },
   getIngestSessionOwnersForNode: async (_c: unknown, ids: string[], nodeId: string) =>
     new Map(ids.flatMap((id) => (sessions.get(id)?.node_id === nodeId ? [[id, sessions.get(id)!.user_id]] : []))),
@@ -199,6 +207,7 @@ beforeEach(async () => {
   inactiveKeys = new Set();
   stateReadFails = false;
   reports = [];
+  passphrase = null;
   resetKeyFailures();
   service.resetSigningKey();
   const { env } = await import("@/env");
@@ -225,9 +234,17 @@ describe("POST /sessions", () => {
       stream_key_id: KEY_ID,
       label: "Camera 1",
       output_keys: ["out-1", "out-2"],
+      srt_passphrase: null,
     });
     expect(sessions.get(body.session_id)!.node_id).toBe(NODE_A);
     expect(registered).toEqual([{ session_id: body.session_id, user_id: USER, node_id: NODE_A, stream_key_id: KEY_ID, label: "Camera 1" }]);
+  });
+
+  it("carries the key's SRT passphrase (SWIRL-502) and never reports it", async () => {
+    passphrase = "Secret-pass-123";
+    const body = (await (await open()).json()) as Record<string, unknown>;
+    expect(body.srt_passphrase).toBe("Secret-pass-123");
+    expect(JSON.stringify(reports)).not.toContain("Secret-pass-123");
   });
 
   it("an unknown key gets 403 and opens nothing", async () => {
@@ -394,7 +411,8 @@ describe("POST /sessions for a StreamWizard Live session", () => {
   const openLive = (key = NODE_A_KEY, wireId = WIRE_ID) =>
     post("/sessions", { protocol: "swl", live_session_id: wireId, remote_ip: "10.0.0.2" }, key);
 
-  it("opens an swl row with the live session's owner, key and label", async () => {
+  it("opens an swl row with the live session's owner, key and label; no SRT passphrase", async () => {
+    passphrase = "Secret-pass-123";
     const res = await openLive();
     expect(res.status).toBe(201);
     const body = (await res.json()) as Record<string, unknown> & { session_id: string };
@@ -404,6 +422,7 @@ describe("POST /sessions for a StreamWizard Live session", () => {
       stream_key_id: KEY_ID,
       label: "Phone",
       output_keys: ["out-1", "out-2"],
+      srt_passphrase: null,
     });
     expect(sessions.get(body.session_id)).toMatchObject({ protocol: "swl", live_session_id: LIVE_ID, node_id: NODE_A });
     expect(registered).toEqual([{ session_id: body.session_id, user_id: USER, node_id: NODE_A, stream_key_id: KEY_ID, label: "Phone" }]);
@@ -567,7 +586,13 @@ describe("GET /sessions/:id (SWIRL-457 re-check)", () => {
     const res = await check(await openId());
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(await res.json()).toEqual({ output_keys: ["out-1", "out-2"] });
+    expect(await res.json()).toEqual({ output_keys: ["out-1", "out-2"], srt_passphrase: null });
+  });
+
+  it("answers the key's current SRT passphrase, so a change shows up (SWIRL-502)", async () => {
+    const id = await openId();
+    passphrase = "Changed-pass-456";
+    expect(await (await check(id)).json()).toEqual({ output_keys: ["out-1", "out-2"], srt_passphrase: "Changed-pass-456" });
   });
 
   it("404 once the session ended, its key is off, or the plan is gone", async () => {
@@ -614,6 +639,54 @@ describe("GET /sessions/:id (SWIRL-457 re-check)", () => {
     const limited = answers.filter((r) => r.status === 429);
     expect(limited.length).toBeGreaterThan(0);
     expect(Number(limited[0]!.headers.get("Retry-After"))).toBeGreaterThan(0);
+  });
+});
+
+describe("POST /srt-passphrase (SWIRL-502)", () => {
+  const lookup = (body: unknown, key: string | null = NODE_A_KEY) => post("/srt-passphrase", body, key);
+
+  it("answers a valid key's passphrase, or null, never cached; opens nothing, touches nothing", async () => {
+    const none = await lookup({ stream_key: "good-key" });
+    expect(none.status).toBe(200);
+    expect(none.headers.get("Cache-Control")).toBe("no-store");
+    expect(await none.json()).toEqual({ srt_passphrase: null });
+
+    passphrase = "Secret-pass-123";
+    expect(await (await lookup({ stream_key: "good-key" })).json()).toEqual({ srt_passphrase: "Secret-pass-123" });
+    expect(sessions.size).toBe(0);
+    expect(registered).toEqual([]);
+  });
+
+  it("an unknown key gets 403", async () => {
+    const res = await lookup({ stream_key: "nope" });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "Invalid stream key" });
+  });
+
+  it("misses count in the open's miss limit: 429 key_miss_limit after 30, shared both ways", async () => {
+    for (let i = 0; i < 15; i++) expect((await lookup({ stream_key: `junk-l-${i}` })).status).toBe(403);
+    for (let i = 0; i < 15; i++) expect((await post("/sessions", { protocol: "srt", stream_key: `junk-o-${i}` })).status).toBe(403);
+    const refused = await lookup({ stream_key: "junk-over" });
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "Too many invalid stream keys", code: "key_miss_limit" });
+    expect((await post("/sessions", { protocol: "srt", stream_key: "junk-over" })).status).toBe(429);
+    // A valid key is always served.
+    expect((await lookup({ stream_key: "good-key" })).status).toBe(200);
+    expect((await lookup({ stream_key: "nope" }, NODE_B_KEY)).status).toBe(403);
+  });
+
+  it("a database error answers 500, is reported without the key and is not counted", async () => {
+    expect((await lookup({ stream_key: "db-down" })).status).toBe(500);
+    expect(reports.map((r) => r.context)).toEqual(["ingest-nodes.srt-passphrase"]);
+    expect(JSON.stringify(reports)).not.toContain("db-down");
+    for (let i = 0; i < 30; i++) expect((await lookup({ stream_key: `junk-${i}` })).status).toBe(403);
+  });
+
+  it("needs a node API key and a stream key in the body", async () => {
+    expect((await lookup({ stream_key: "good-key" }, null)).status).toBe(401);
+    expect((await lookup({})).status).toBe(400);
+    expect((await lookup({ stream_key: "" })).status).toBe(400);
+    expect((await lookup({ stream_key: "x".repeat(257) })).status).toBe(400);
   });
 });
 

@@ -45,10 +45,12 @@ const remoteIp = z.string().max(64).nullable().optional();
  * POST /sessions: authorize a stream key, or a StreamWizard Live session by
  * its wire id, and open a session.
  */
+const streamKey = z.string().min(1).max(256);
+
 export const openIngestSessionSchema = z.union([
   z.object({
     protocol: protocol.exclude(["swl"]),
-    stream_key: z.string().min(1).max(256),
+    stream_key: streamKey,
     remote_ip: remoteIp,
   }),
   z.object({
@@ -58,6 +60,9 @@ export const openIngestSessionSchema = z.union([
   }),
 ]);
 export type OpenIngestSessionInput = z.infer<typeof openIngestSessionSchema>;
+
+/** POST /srt-passphrase (SWIRL-502): the key in the body, never in the URL. */
+export const srtPassphraseLookupSchema = z.object({ stream_key: streamKey });
 
 /** POST /sessions/:id/end */
 export const endIngestSessionSchema = z.object({
