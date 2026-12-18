@@ -79,6 +79,8 @@ export interface OpenedSession {
   stream_key_id: string;
   label: string | null;
   output_keys: string[];
+  /** The stream key's SRT passphrase (SWIRL-502); always null for swl. A secret: never logged. */
+  srt_passphrase: string | null;
 }
 
 /**
@@ -158,6 +160,7 @@ export async function openSession(
       stream_key_id: owner.key_id,
       label: owner.label,
       output_keys: (outputs.data ?? []).map((o) => o.output_key),
+      srt_passphrase: "srt_passphrase" in owner ? owner.srt_passphrase : null,
     },
   };
 }
@@ -231,14 +234,15 @@ const checkRequests = new TokenBucketLimiter({ ratePerSecond: 30, burst: 100 });
  * GET /api/ingest-nodes/sessions/:id: the node re-checks an open SRT/SRTLA
  * session while it relays (SWIRL-457). Served only while this node's session
  * is open, its stream key is active and its owner still holds the plan; the
- * output keys are those the open answered, read again now. `id` is null when
- * the path held no uuid. The output keys are secrets: never logged.
+ * output keys are those the open answered, read again now, with the key's
+ * current SRT passphrase (the node ends a stream whose passphrase changed).
+ * `id` is null when the path held no uuid. Both are secrets: never logged.
  */
 export async function checkSession(
   nodeId: string,
   id: string | null,
 ): Promise<
-  | { ok: true; output_keys: string[] }
+  | { ok: true; output_keys: string[]; srt_passphrase: string | null }
   | { ok: false; reason: "not_found" | "failed" }
   | { ok: false; reason: "too_many_requests"; retryAfterSeconds: number }
 > {
@@ -252,11 +256,34 @@ export async function checkSession(
     if (!(await accountHasLiveAccess(row.user_id))) return { ok: false, reason: "not_found" };
     const outputs = await getOutputKeysForKey(supabase, row.key_id);
     if (outputs.error) throw outputs.error;
-    return { ok: true, output_keys: (outputs.data ?? []).map((o) => o.output_key) };
+    return { ok: true, output_keys: (outputs.data ?? []).map((o) => o.output_key), srt_passphrase: row.srt_passphrase };
   } catch (err) {
     reportError(err, "ingest-nodes.check-session", { node_id: nodeId });
     return { ok: false, reason: "failed" };
   }
+}
+
+/**
+ * POST /api/ingest-nodes/srt-passphrase (SWIRL-502): the SRT passphrase of a
+ * stream key, which the node needs before the SRT handshake ends, so before it
+ * can open a session. Same rules as the open: an unknown or inactive key, or
+ * an owner without the plan, is a miss in the open's per-node miss limit.
+ * Opens nothing and doesn't touch last_used_at. Never logs the key or the
+ * passphrase.
+ */
+export async function lookupSrtPassphrase(
+  nodeId: string,
+  streamKey: string,
+): Promise<{ ok: true; srt_passphrase: string | null } | { ok: false; reason: "rate_limited" | "invalid_key" | "failed" }> {
+  let owner: Awaited<ReturnType<typeof getStreamKeyOwner>>;
+  try {
+    owner = await getStreamKeyOwner(supabase, streamKey, "cloud_obs");
+  } catch (err) {
+    reportError(err, "ingest-nodes.srt-passphrase", { node_id: nodeId });
+    return { ok: false, reason: "failed" };
+  }
+  if (!owner) return { ok: false, reason: countMiss(nodeId) };
+  return { ok: true, srt_passphrase: owner.srt_passphrase };
 }
 
 /**

@@ -13,9 +13,10 @@ import {
   openIngestSessionSchema,
   patchIngestNodeMeSchema,
   privacySceneSchema,
+  srtPassphraseLookupSchema,
 } from "@/modules/ingest-nodes/schemas";
 import { storeSessionStats } from "@/modules/ingest-nodes/session-stats";
-import { checkSession, endOpenSessions, endSession, openSession } from "@/modules/ingest-nodes/sessions";
+import { checkSession, endOpenSessions, endSession, lookupSrtPassphrase, openSession } from "@/modules/ingest-nodes/sessions";
 import { issueWsToken } from "@/modules/ingest-nodes/ws-token";
 import { parseWireId } from "@/modules/live-sessions/credentials";
 
@@ -106,6 +107,25 @@ ingestNodeRoutes.post("/sessions", ingestNodeAuth(), async (c) => {
   }
 });
 
+// A stream key's SRT passphrase (SWIRL-502), before the SRT handshake ends.
+// The same 403 and 429 as the open, in the same miss limit. Carries a
+// secret: never cached, never logged.
+ingestNodeRoutes.post("/srt-passphrase", ingestNodeAuth(), async (c) => {
+  c.header("Cache-Control", "no-store");
+  const parsed = srtPassphraseLookupSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(INVALID_BODY, 400);
+  const result = await lookupSrtPassphrase(c.var.ingestNodeId, parsed.data.stream_key);
+  if (result.ok) return c.json({ srt_passphrase: result.srt_passphrase });
+  switch (result.reason) {
+    case "rate_limited":
+      return c.json({ error: "Too many invalid stream keys", code: "key_miss_limit" }, 429);
+    case "invalid_key":
+      return c.json({ error: "Invalid stream key" }, 403);
+    case "failed":
+      return c.json({ error: "Could not look up the stream key" }, 500);
+  }
+});
+
 ingestNodeRoutes.post("/sessions/:id/end", ingestNodeAuth(), async (c) => {
   const id = parseUuid(c.req.param("id"));
   if (!id) return c.json({ error: "Session not found" }, 404);
@@ -136,7 +156,7 @@ ingestNodeRoutes.post("/sessions/:id/privacy-scene", ingestNodeAuth(), async (c)
 ingestNodeRoutes.get("/sessions/:id", ingestNodeAuth(), async (c) => {
   c.header("Cache-Control", "no-store");
   const result = await checkSession(c.var.ingestNodeId, parseUuid(c.req.param("id")));
-  if (result.ok) return c.json({ output_keys: result.output_keys });
+  if (result.ok) return c.json({ output_keys: result.output_keys, srt_passphrase: result.srt_passphrase });
   switch (result.reason) {
     case "too_many_requests":
       c.header("Retry-After", String(result.retryAfterSeconds));

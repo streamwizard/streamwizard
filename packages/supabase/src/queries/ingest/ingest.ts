@@ -25,6 +25,8 @@ export interface StreamKeyOwner {
   key_id: string;
   /** Human label of the key ("Camera 1"). */
   label: string;
+  /** The key's SRT passphrase (SWIRL-502), null for none. A secret: never logged. */
+  srt_passphrase: string | null;
 }
 
 /**
@@ -43,7 +45,7 @@ export async function getStreamKeyOwner(
 ): Promise<StreamKeyOwner | null> {
   const { data, error } = await client
     .from("ingest_stream_keys")
-    .select("id, user_id, label")
+    .select("id, user_id, label, srt_passphrase")
     .eq("stream_key", streamKey)
     .eq("is_active", true)
     .maybeSingle();
@@ -52,7 +54,7 @@ export async function getStreamKeyOwner(
   if (!data) return null;
   // Not getUserActiveSubscriptionId: it reads a failed query as "no plan".
   if (!(await userHasActiveSubscription(client, data.user_id, productId))) return null;
-  return { user_id: data.user_id, key_id: data.id, label: data.label };
+  return { user_id: data.user_id, key_id: data.id, label: data.label, srt_passphrase: data.srt_passphrase ?? null };
 }
 
 /**
@@ -226,6 +228,8 @@ export interface NodeIngestSessionState {
   key_id: string;
   ended_at: string | null;
   key_is_active: boolean;
+  /** The key's current SRT passphrase, null for none. A secret: never logged. */
+  srt_passphrase: string | null;
 }
 
 /**
@@ -240,14 +244,20 @@ export async function getIngestSessionStateForNode(
 ): Promise<NodeIngestSessionState | null> {
   const { data, error } = await client
     .from("ingest_sessions")
-    .select("user_id, key_id, ended_at, ingest_stream_keys!inner(is_active)")
+    .select("user_id, key_id, ended_at, ingest_stream_keys!inner(is_active, srt_passphrase)")
     .eq("id", sessionId)
     .eq("node_id", nodeId)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
   const key = Array.isArray(data.ingest_stream_keys) ? data.ingest_stream_keys[0] : data.ingest_stream_keys;
-  return { user_id: data.user_id, key_id: data.key_id, ended_at: data.ended_at, key_is_active: key?.is_active === true };
+  return {
+    user_id: data.user_id,
+    key_id: data.key_id,
+    ended_at: data.ended_at,
+    key_is_active: key?.is_active === true,
+    srt_passphrase: key?.srt_passphrase ?? null,
+  };
 }
 
 /** Owners of the node's own sessions among `sessionIds`. Ids that are unknown
@@ -372,6 +382,20 @@ export const rotateIngestKeySecret = withMetrics(
     client
       .from("ingest_stream_keys")
       .update({ stream_key: streamKey })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select("*")
+      .single(),
+);
+
+/** Sets or clears (null) a key's SRT passphrase (SWIRL-502); the updated row. */
+export const setIngestKeySrtPassphrase = withMetrics(
+  "ingest_stream_keys",
+  "update",
+  async (client: DBClient, id: string, userId: string, passphrase: string | null) =>
+    client
+      .from("ingest_stream_keys")
+      .update({ srt_passphrase: passphrase })
       .eq("id", id)
       .eq("user_id", userId)
       .select("*")
