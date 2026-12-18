@@ -28,7 +28,7 @@ const SECRETS = [STREAM_KEY, SESSION_SECRET, OBS_PASSWORD_CIPHER, PASSPHRASE, BE
 const BANNED_COLUMNS = /secret_|stream_key\b|_ciphertext|remote_ip|created_ip|output_key/;
 
 const tables: Record<string, Record<string, unknown>[]> = {
-  live_diagnostics: [{ user_id: USER, created_at: iso(T), files: [{ name: "a", from_ms: T - 60_000, to_ms: T }], note: STREAM_KEY }],
+  live_diagnostics: [{ user_id: USER, created_at: iso(T), files: [{ name: "a", from_ms: T - 60_000, to_ms: T }, { name: "app-log.txt.gz", from_ms: T - 60_000, to_ms: T }], note: STREAM_KEY }],
   live_sessions: [
     {
       id: LIVE,
@@ -62,8 +62,21 @@ let reads = 0;
 const failTables = new Set<string>();
 const failing = new Set<string>();
 
+/** Storage: the stored (gzip) objects by path, and every path read. */
+let objects: Record<string, Uint8Array<ArrayBuffer>> = {};
+let downloads: string[] = [];
+
 function fakeClient() {
   return {
+    storage: {
+      from: (bucket: string) => ({
+        download: async (path: string) => {
+          downloads.push(`${bucket}/${path}`);
+          const body = objects[path];
+          return body ? { data: new Blob([body]), error: null } : { data: null, error: new Error("Object not found") };
+        },
+      }),
+    },
     from(table: string) {
       reads++;
       const rows = tables[table] ?? [];
@@ -172,7 +185,8 @@ afterAll(() => {
   admin = true;
 });
 
-const { downloadObsLogAction, getServerSideAction } = await import("./server-side");
+const { downloadObsLogAction, getServerSideAction, viewObsLogAction } = await import("./server-side");
+const { viewBundleFileAction } = await import("./download");
 const { fetchObsLog, MAX_LOG_BYTES, MAX_OBS_LINE } = await import("@/lib/live-diagnostics/obs-logs");
 const { LINE_CUT } = await import("@repo/schemas/redact");
 
@@ -183,11 +197,25 @@ beforeEach(() => {
   reads = 0;
   signed = [];
   fetched = [];
+  downloads = [];
+  objects = { [APP_LOG_PATH]: Bun.gzipSync(new TextEncoder().encode(APP_LOG)) };
   failTables.clear();
   failing.clear();
   nodeFile = () => new Response(OBS_LOG, { headers: { "content-type": "text/plain" } });
   decisions = [{ time: iso(T - 40_000), outcome: "failed", reason: "low_bitrate", fromScene: "Live", toScene: "BRB", detail: null, error: `Bearer ${BEARER}`, sessionId: null }];
 });
+
+const APP_LOG_PATH = `${USER}/${REF}/app-log.txt.gz`;
+// Phone log lines that slipped past the phone's own redaction.
+const APP_LOG = [
+  "12:00:00.000 I Live: connected over 2 links",
+  `12:00:01.000 W Net: Authorization: Bearer ${BEARER}`,
+  `12:00:02.000 W Net: token ${BEARER}`,
+  `12:00:03.000 I Srt: srt://ingest.test:7000?streamid=${STREAM_KEY}`,
+  `12:00:04.000 I Key: ${STREAM_KEY}`,
+  "12:00:05.000 I Live: done",
+].join("\n");
+const TAIL_MARKER = /^# showing the last 2 MiB of \d+\.\d MiB; download for all of it$/;
 
 const noSecret = (text: string) => {
   for (const secret of SECRETS) expect(text).not.toContain(secret);
@@ -377,3 +405,82 @@ describe("OBS log size and time caps", () => {
   });
 });
 
+
+describe("viewBundleFileAction", () => {
+  const view = (name = "app-log.txt.gz") => viewBundleFileAction({ ref: REF, name });
+
+  test("the bundle user's file, inflated, every line redacted again", async () => {
+    const res = await view();
+    expect(res.error).toBeNull();
+    expect(downloads).toEqual([`live-diagnostics/${APP_LOG_PATH}`]);
+    const lines = res.data!.split("\n");
+    expect(lines).toHaveLength(6);
+    expect(lines[0]).toBe("12:00:00.000 I Live: connected over 2 links");
+    expect(lines[5]).toBe("12:00:05.000 I Live: done");
+    noSecret(res.data!);
+  });
+
+  test("admin only: nothing is read", async () => {
+    admin = false;
+    expect(await view()).toEqual({ data: null, error: "Forbidden" });
+    expect(reads).toBe(0);
+    expect(downloads).toEqual([]);
+  });
+
+  test("a name the bundle doesn't list, or a path, is never read", async () => {
+    objects["x/other.txt.gz"] = objects[APP_LOG_PATH]!;
+    for (const name of ["crash.txt.gz", "a", "../app-log.txt.gz", "../../x/other.txt.gz", "app-log.txt.gz/../a", "%2e%2e/app-log.txt.gz", "APP-LOG.TXT.GZ"]) {
+      expect(await view(name)).toEqual({ data: null, error: expect.any(String) });
+    }
+    expect(await viewBundleFileAction({ ref: "SWD-x/../y", name: "app-log.txt.gz" })).toEqual({ data: null, error: expect.any(String) });
+    expect(downloads).toEqual([]);
+  });
+
+  test("a file over 2 MiB: its last 2 MiB from a line start, after the marker, still redacted", async () => {
+    const line = (i: number) => `${String(i).padStart(8, "0")} I Live: ${i % 7 === 0 ? `Bearer ${BEARER}` : "frame sent ok"} ${"z".repeat(60)}`;
+    const big = Array.from({ length: 40_000 }, (_, i) => line(i)).join("\n");
+    objects[APP_LOG_PATH] = Bun.gzipSync(new TextEncoder().encode(big));
+    const lines = (await view()).data!.split("\n");
+    expect(lines[0]).toMatch(TAIL_MARKER);
+    expect(lines[1]).toMatch(/^\d{8} I Live: /);
+    expect(lines.at(-1)).toBe(line(39_999));
+    noSecret(lines.join("\n"));
+  });
+
+  test("a gzip bomb is refused, not inflated whole", async () => {
+    const member = Bun.gzipSync(new Uint8Array(16 * 1024 * 1024));
+    objects[APP_LOG_PATH] = new Uint8Array(await new Blob(Array(5).fill(member)).arrayBuffer());
+    expect(await view()).toEqual({ data: null, error: "That file is too large to show. Download it instead." });
+  });
+
+  test("a missing object is an error, not empty text", async () => {
+    delete objects[APP_LOG_PATH];
+    expect((await view()).data).toBeNull();
+  });
+});
+
+describe("viewObsLogAction", () => {
+  test("the node's file through the download path, redacted", async () => {
+    const res = await viewObsLogAction({ ref: REF, name: "2026-12-18 11-50-00.txt" });
+    expect(fetched).toEqual([`https://node.test/admin/instances/${INSTANCE}/obs-logs/2026-12-18%2011-50-00.txt`]);
+    expect(signed).toEqual([["admin-user", NODE, "admin:instances", INSTANCE]]);
+    expect(res.data).toContain("[obs-websocket] client connected");
+    noSecret(res.data!);
+  });
+
+  test("a log over 2 MiB: the marker, then its last 2 MiB from a line start", async () => {
+    nodeFile = () => new Response(Array.from({ length: 50_000 }, (_, i) => `10:00:00.000: line ${i} ${"y".repeat(50)}`).join("\n"));
+    const lines = (await viewObsLogAction({ ref: REF, name: "2026-12-18 11-50-00.txt" })).data!.split("\n");
+    expect(lines[0]).toMatch(/^# showing the last 2 MiB of the \d+\.\d MiB fetched$/);
+    expect(lines[1]).toMatch(/^10:00:00\.000: line \d+ y+$/);
+    expect(lines.at(-1)).toStartWith("10:00:00.000: line 49999 ");
+  });
+
+  test("admin only, and a bad name never reaches the node", async () => {
+    admin = false;
+    expect(await viewObsLogAction({ ref: REF, name: "2026-12-18 11-50-00.txt" })).toEqual({ data: null, error: "Forbidden" });
+    admin = true;
+    expect((await viewObsLogAction({ ref: REF, name: "../../etc/passwd" })).data).toBeNull();
+    expect(fetched).toEqual([]);
+  });
+});

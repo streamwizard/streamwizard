@@ -273,7 +273,8 @@ describe("POST /api/live/diagnostics", () => {
   });
 
   it("is 413 when all files together inflate past 200 MiB", async () => {
-    const sixty = Bun.gzipSync(new Uint8Array(60 * 1024 * 1024));
+    // 4 gzip members of 15 MiB zeros: 60 MiB inflated per file, without allocating 60 MiB here.
+    const sixty = Buffer.concat(Array<Uint8Array>(4).fill(Bun.gzipSync(new Uint8Array(15 * 1024 * 1024))));
     const files = ["a", "b", "c", "d"].map((n) => ({ name: `${n}.txt.gz`, kind: "app-log", gz: sixty }));
     expect((await post(form(files))).status).toBe(413);
     expect(objects.size).toBe(0);

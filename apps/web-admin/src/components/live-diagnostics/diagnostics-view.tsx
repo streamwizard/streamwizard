@@ -6,7 +6,7 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Card, CardContent } from "@repo/ui/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
 import { Input } from "@repo/ui/components/ui/input";
-import { DownloadFileButton } from "@/components/live-diagnostics/download-file-button";
+import { BundleFileRow } from "@/components/live-diagnostics/download-file-button";
 import { ServerSideSection } from "@/components/live-diagnostics/server-side-section";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
@@ -66,15 +66,14 @@ function BundleDetails({ row }: { row: LiveDiagnosticsListRow }) {
       </p>
       <ul className="divide-y rounded-md border">
         {row.files.map((file) => (
-          <li key={file.name} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <BundleFileRow key={file.name} diagnosticsRef={row.ref} name={file.name}>
             <span className="min-w-0">
               <span className="block font-mono text-sm break-all">{file.name}</span>
               <span className="block text-xs text-muted-foreground">
                 {file.kind}, {formatBytes(file.size_bytes)}, {timeRange(file.from_ms, file.to_ms)}
               </span>
             </span>
-            <DownloadFileButton diagnosticsRef={row.ref} name={file.name} />
-          </li>
+          </BundleFileRow>
         ))}
       </ul>
       <ServerSideSection diagnosticsRef={row.ref} />
