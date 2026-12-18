@@ -8,7 +8,7 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ui/tabs";
 import { BundleFileRow } from "@/components/live-diagnostics/download-file-button";
-import { LocalTime, TimeZoneNote } from "@/components/live-diagnostics/local-time";
+import { LocalTime } from "@/components/live-diagnostics/local-time";
 import { IngestCharts, ObsOutputCharts, type ChartMarks } from "@/components/live-diagnostics/server-side-charts";
 import { LogLines, ObsLogList, SessionList } from "@/components/live-diagnostics/server-side-lists";
 import { Timeline, TimelineRow } from "@/components/live-diagnostics/timeline";
@@ -117,9 +117,11 @@ export interface BundleTabsProps {
   marks: ChartMarks | null;
   /** Phone files that are in the bundle but could not be read for the summary. */
   unreadPhoneFiles: string[];
+  /** The bundle's user: the server logs say "this user" instead of the id. */
+  userId: string;
 }
 
-export function BundleTabs({ diagnosticsRef, files, server, summary, timeline, marks, unreadPhoneFiles }: BundleTabsProps) {
+export function BundleTabs({ diagnosticsRef, files, server, summary, timeline, marks, unreadPhoneFiles, userId }: BundleTabsProps) {
   const [tab, setTab] = useState("summary");
   const problems = timeline.filter((i) => i.problem).slice(-NEWEST_PROBLEMS).reverse();
 
@@ -181,11 +183,9 @@ export function BundleTabs({ diagnosticsRef, files, server, summary, timeline, m
             {server.sessions ? <SessionList sessions={server.sessions} /> : <Note>{COULD_NOT_LOAD}</Note>}
           </Section>
         )}
-        <TimeZoneNote />
       </TabsContent>
 
       <TabsContent value="timeline" className="mt-4 space-y-2">
-        <TimeZoneNote />
         <Timeline items={timeline} />
       </TabsContent>
 
@@ -195,10 +195,9 @@ export function BundleTabs({ diagnosticsRef, files, server, summary, timeline, m
         ) : (
           <>
             <Note>
-              One time axis for every chart. Shaded with a solid edge: feed down. Dashed edge: feed degraded. Dotted lines: scene switches, with
-              their outcome. A line stops where there was no data.
+              One time axis for every chart. Shaded with a solid edge: feed down. Dashed edge: feed degraded. Thin dotted lines: scene switches
+              (hover for which one). A line stops where there was no data.
             </Note>
-            <TimeZoneNote />
             <Section title="Ingest">
               {server.ingest ? (
                 <div className="grid gap-4 lg:grid-cols-2">
@@ -223,7 +222,6 @@ export function BundleTabs({ diagnosticsRef, files, server, summary, timeline, m
 
       <TabsContent value="files" className="mt-4 space-y-2">
         <Note>What the app sent. View shows the text here, Download saves the file.</Note>
-        <TimeZoneNote />
         <PhoneFiles diagnosticsRef={diagnosticsRef} files={files} />
       </TabsContent>
 
@@ -238,7 +236,7 @@ export function BundleTabs({ diagnosticsRef, files, server, summary, timeline, m
               ) : server.logs === null ? (
                 <Note>{COULD_NOT_LOAD}</Note>
               ) : (
-                <LogLines diagnosticsRef={diagnosticsRef} lines={server.logs} />
+                <LogLines diagnosticsRef={diagnosticsRef} lines={server.logs} userId={userId} />
               )}
             </Section>
             <Section title="OBS logs" note="The user's Cloud OBS log files for this time.">

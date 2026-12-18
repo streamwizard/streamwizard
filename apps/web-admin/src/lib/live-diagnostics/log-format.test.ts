@@ -21,3 +21,13 @@ describe("log lines", () => {
     expect(formatLogLine(`\x1b[0m${JSON.stringify({ level: "info", msg: "hi" })}`)).toBe("INFO hi");
   });
 });
+
+describe("leading timestamps", () => {
+  test("a Rust service's own ISO time goes; the viewer shows local time", () => {
+    expect(formatLogLine("\x1b[2m2026-12-18T16:59:03.002113Z\x1b[0m  \x1b[32mINFO\x1b[0m ingest: up")).toBe("INFO ingest: up");
+    expect(formatLogLine("2026-12-18T16:59:03Z WARN x")).toBe("WARN x");
+  });
+  test("a time later in the line stays", () => {
+    expect(formatLogLine("INFO at 2026-12-18T16:59:03Z")).toBe("INFO at 2026-12-18T16:59:03Z");
+  });
+});

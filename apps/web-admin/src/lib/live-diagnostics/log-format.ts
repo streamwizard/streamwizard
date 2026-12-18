@@ -1,6 +1,9 @@
 // Server log lines for the viewer (SWIRL-506): ANSI colour codes stripped,
-// and JSON lines (obs-instance-manager's `{time, level, message, ...}`) as one
+// a leading timestamp dropped, and JSON lines (obs-instance-manager's `{time, level, message, ...}`) as one
 // readable line: level, message, then key=value for the rest.
+
+/** The Live services whose logs we read (here so the browser can order them without the Loki reader). */
+export const LOKI_SERVICES = ["ingest", "ingest-b", "switcher", "obs-instance-manager", "rest-api", "ws-server"] as const;
 
 // CSI sequences (colours, cursor moves) and the two-byte escapes.
 const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]/g;
@@ -9,8 +12,12 @@ export const stripAnsi = (line: string) => line.replace(ANSI, "");
 
 const value = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
 
+/** A leading ISO time, as the Rust services print it (`2026-12-18T16:59:03.002113Z  INFO ...`). */
+const LEADING_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?\s+/;
+
 export function formatLogLine(raw: string): string {
-  const line = stripAnsi(raw);
+  // The viewer shows its own (local) time for each line.
+  const line = stripAnsi(raw).replace(LEADING_ISO, "");
   if (!line.startsWith("{")) return line;
   let parsed: unknown;
   try {

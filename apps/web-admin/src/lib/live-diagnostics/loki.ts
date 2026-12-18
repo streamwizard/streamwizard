@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isGuid } from "@repo/schemas/ids";
 import { redactLine } from "@repo/schemas/redact";
+import { LOKI_SERVICES } from "@/lib/live-diagnostics/log-format";
 import type { ServerRange } from "@/lib/live-diagnostics/range";
 import { readTextCapped } from "@/lib/live-diagnostics/read-capped";
 
@@ -8,7 +9,7 @@ import { readTextCapped } from "@/lib/live-diagnostics/read-capped";
 // the Live services that name the user or one of their sessions in the
 // range, newest LOKI_LIMIT, each redacted before it leaves the server.
 
-export const LOKI_SERVICES = ["ingest", "ingest-b", "switcher", "obs-instance-manager", "rest-api", "ws-server"] as const;
+export { LOKI_SERVICES };
 export const LOKI_LIMIT = 2000;
 const MAX_IDS = 100;
 /** A live session's wire id, as the ingest logs it (`session=<16 hex>`). */

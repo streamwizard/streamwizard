@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { Button } from "@repo/ui/components/ui/button";
-import { Toggle } from "@repo/ui/components/ui/toggle";
+import { FilterChip, toggled } from "@/components/live-diagnostics/filter-chip";
 import { LocalTime } from "@/components/live-diagnostics/local-time";
 import { ShortId } from "@/components/live-diagnostics/short-id";
 import {
@@ -55,34 +55,19 @@ export function Timeline({ items }: { items: TimelineItem[] }) {
     if (list) list.scrollTop = list.scrollHeight;
   }, [shown]);
 
-  const toggle = (filter: TimelineFilter, on: boolean) =>
-    setActive((current) => {
-      const next = new Set(current);
-      if (on) next.add(filter);
-      else next.delete(filter);
-      return next;
-    });
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show only">
-        {TIMELINE_FILTERS.map((f) => {
-          const on = active.has(f.value);
-          return (
-            <Toggle
-              key={f.value}
-              variant="outline"
-              size="sm"
-              pressed={on}
-              onPressedChange={(value) => toggle(f.value, value)}
-              className="h-11 px-3 md:h-8"
-            >
-              {on ? <Check aria-hidden /> : f.value === "problems" ? <AlertTriangle aria-hidden /> : null}
-              {f.label}
-              <span className="text-muted-foreground tabular-nums">{counts[f.value]}</span>
-            </Toggle>
-          );
-        })}
+        {TIMELINE_FILTERS.map((f) => (
+          <FilterChip
+            key={f.value}
+            label={f.label}
+            count={counts[f.value]}
+            pressed={active.has(f.value)}
+            onPressedChange={(on) => setActive((current) => toggled(current, f.value, on))}
+            icon={f.value === "problems" ? <AlertTriangle aria-hidden /> : undefined}
+          />
+        ))}
         {active.size > 0 && (
           <Button variant="ghost" size="sm" className="h-11 md:h-8" onClick={() => setActive(new Set())}>
             Show all

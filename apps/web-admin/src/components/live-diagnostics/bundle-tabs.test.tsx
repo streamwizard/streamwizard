@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { buildSummary } from "@/lib/live-diagnostics/summary";
 import { buildTimeline } from "@/lib/live-diagnostics/timeline";
 import { BundleTabs } from "./bundle-tabs";
+import { LogLines, viewText } from "./server-side-lists";
 import { Timeline } from "./timeline";
 
 // SWIRL-506: the bundle page's first render (the Summary tab) with sample
@@ -27,6 +28,7 @@ describe("bundle tabs", () => {
         timeline={timeline}
         marks={null}
         unreadPhoneFiles={[]}
+        userId="4f1b6a52-6a43-4b8e-9d0e-000000000001"
       />,
     );
     expect(html).toContain("1 switch skipped");
@@ -43,5 +45,27 @@ describe("bundle tabs", () => {
     const html = renderToStaticMarkup(<Timeline items={[...timeline, { ...timeline[0]!, problem: false, timeMs: T + 5 }]} />);
     expect(html).toMatch(/aria-pressed="true"[^>]*>.*Problems/);
     expect(html).toContain("2 of 3 events");
+  });
+});
+
+describe("server logs", () => {
+  const USER = "4f1b6a52-6a43-4b8e-9d0e-000000000001";
+  const lines = [
+    { timeMs: T, service: "ingest", line: `2026-12-18T17:08:03.002113Z  INFO user=${USER} up` },
+    { timeMs: T, service: "rest-api", line: JSON.stringify({ level: "info", message: "renew", userId: USER, other: `${USER}x` }) },
+    { timeMs: T, service: "ingest", line: "down" },
+  ];
+
+  test("the bundle's user is 'this user' (exact id only), no repeated ISO time", () => {
+    const text = viewText(lines, USER);
+    expect(text).toContain("ingest INFO user=this user up");
+    expect(text).toContain("rest-api INFO renew userId=this user other=this userx");
+    expect(text).not.toContain("2026-12-18T17:08");
+  });
+
+  test("a chip per service with its count, none pressed at first", () => {
+    const html = renderToStaticMarkup(<LogLines diagnosticsRef="SWD-7K3M-Q9XA" lines={lines} userId={USER} />);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>ingest<span[^>]*>2</);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>rest-api<span[^>]*>1</);
   });
 });

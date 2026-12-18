@@ -1,16 +1,17 @@
 "use client";
 
-import { useMemo, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui/components/ui/button";
 import { downloadObsLogAction, viewObsLogAction } from "@/actions/live-diagnostics/server-side";
+import { FilterChip, toggled } from "@/components/live-diagnostics/filter-chip";
 import { LocalTime } from "@/components/live-diagnostics/local-time";
 import { ShortId } from "@/components/live-diagnostics/short-id";
 import { TextPanel, ViewableRow } from "@/components/live-diagnostics/text-view";
 import type { LogLine } from "@/lib/live-diagnostics/loki";
 import type { ObsLogFile } from "@/lib/live-diagnostics/obs-logs";
-import { formatLogLine } from "@/lib/live-diagnostics/log-format";
+import { formatLogLine, LOKI_SERVICES } from "@/lib/live-diagnostics/log-format";
 import type { ServerSessionRow } from "@/lib/live-diagnostics/server-side";
 import { formatBytes } from "@/lib/users/users";
 
@@ -100,11 +101,27 @@ export function logText(lines: LogLine[]): string {
   return lines.map((l) => `${new Date(l.timeMs).toISOString()} ${l.service} ${l.line}`).join("\n");
 }
 
-/** The lines in the viewer: local time, service, JSON lines made readable, no colour codes. */
-export const viewText = (lines: LogLine[]) => lines.map((l) => `${clock(l.timeMs)} ${l.service} ${formatLogLine(l.line)}`).join("\n");
+/**
+ * The lines in the viewer: local time, service, then the line without its own
+ * timestamp, JSON made readable, no colour codes, and the bundle's own user id
+ * as "this user". The download keeps the lines as they are.
+ */
+export const viewText = (lines: LogLine[], userId: string) =>
+  lines.map((l) => `${clock(l.timeMs)} ${l.service} ${formatLogLine(l.line).split(userId).join("this user")}`).join("\n");
 
-export function LogLines({ diagnosticsRef, lines }: { diagnosticsRef: string; lines: LogLine[] }) {
-  const text = useMemo(() => viewText(lines), [lines]);
+const serviceOrder = (s: string) => {
+  const i = (LOKI_SERVICES as readonly string[]).indexOf(s);
+  return i === -1 ? LOKI_SERVICES.length : i;
+};
+
+export function LogLines({ diagnosticsRef, lines, userId }: { diagnosticsRef: string; lines: LogLine[]; userId: string }) {
+  const [services, setServices] = useState<Set<string>>(() => new Set());
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const l of lines) map.set(l.service, (map.get(l.service) ?? 0) + 1);
+    return [...map].sort(([a], [b]) => serviceOrder(a) - serviceOrder(b) || a.localeCompare(b));
+  }, [lines]);
+  const text = useMemo(() => viewText(services.size ? lines.filter((l) => services.has(l.service)) : lines, userId), [lines, services, userId]);
   if (lines.length === 0) return <p className="text-sm text-muted-foreground">No log lines for this user in this range.</p>;
   return (
     <div className="space-y-2">
@@ -114,6 +131,17 @@ export function LogLines({ diagnosticsRef, lines }: { diagnosticsRef: string; li
           <Download aria-hidden />
           Download logs
         </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show only these services">
+        {counts.map(([service, count]) => (
+          <FilterChip
+            key={service}
+            label={service}
+            count={count}
+            pressed={services.has(service)}
+            onPressedChange={(on) => setServices((current) => toggled(current, service, on))}
+          />
+        ))}
       </div>
       <TextPanel text={text} />
     </div>

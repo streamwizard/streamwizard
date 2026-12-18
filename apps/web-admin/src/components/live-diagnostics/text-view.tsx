@@ -169,7 +169,14 @@ export function TextPanel({ text, onClose, note, heatToggle = false }: { text: s
           )}
         </div>
       </div>
-      <div ref={parentRef} className="h-[60vh] overflow-auto rounded-md border bg-muted/40 font-mono text-xs leading-[1.6]" tabIndex={0} aria-label="File text">
+      {/* As tall as the text, up to 60vh (+2: the border). */}
+      <div
+        ref={parentRef}
+        className="max-h-[60vh] min-h-10 overflow-auto rounded-md border bg-muted/40 font-mono text-xs leading-[1.6]"
+        style={{ height: virtualizer.getTotalSize() + 2 }}
+        tabIndex={0}
+        aria-label="File text"
+      >
         <div className={cn("relative", !wrap && "min-w-max")} style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((row) => {
             const { n, line } = shown[row.index]!;
