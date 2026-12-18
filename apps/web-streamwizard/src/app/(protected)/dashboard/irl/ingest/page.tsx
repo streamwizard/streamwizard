@@ -12,10 +12,9 @@ import { FeatureDisabledBanner } from "@/components/shared/feature-disabled-bann
 import { env } from "@/lib/env";
 
 export default async function IrlIngestPage() {
-
   const access = await requireProductAccess("cloud_obs");
 
-  const [{ data: keys }, { data: sessions }, nodeHost] = await Promise.all([
+  const [{ data: keys }, recent, nodeHost] = await Promise.all([
     listIngestKeys(),
     listRecentIngestSessions(),
     getPublicIngestHost(createAdminClient()),
@@ -39,6 +38,12 @@ export default async function IrlIngestPage() {
         <p className="text-muted-foreground text-sm">Send your IRL stream from another app to StreamWizard.</p>
       </div>
 
+      <Alert className="max-w-2xl">
+        <Smartphone />
+        <AlertTitle>Streaming with the StreamWizard Live app?</AlertTitle>
+        <AlertDescription>Just log in. No key or URL needed.</AlertDescription>
+      </Alert>
+
       {!access.canInteract && <FeatureDisabledBanner />}
 
       <IngestKeysSection
@@ -46,14 +51,9 @@ export default async function IrlIngestPage() {
         ingestHost={ingestHost}
         canInteract={access.canInteract}
         liveStats={<IngestLiveStats />}
-        liveAppNote={
-          <Alert>
-            <Smartphone />
-            <AlertTitle>Streaming with the StreamWizard Live app?</AlertTitle>
-            <AlertDescription>Just log in. No key or URL needed.</AlertDescription>
-          </Alert>
+        recentStreams={
+          <IngestRecentStreams sessions={recent.data ?? []} failed={!!recent.error} keyLabels={keyLabels} now={recent.checkedAt} />
         }
-        recentStreams={<IngestRecentStreams sessions={sessions ?? []} keyLabels={keyLabels} />}
       />
     </div>
   );

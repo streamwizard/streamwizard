@@ -151,13 +151,17 @@ export async function listIngestKeys(): Promise<{ data: IngestStreamKey[] | null
 export async function listRecentIngestSessions(): Promise<{
   data: RecentIngestSession[] | null;
   error: string | null;
+  /** When the list was read, to tell a live session from one that never closed. */
+  checkedAt: number;
 }> {
+  const checkedAt = Date.now();
   const ctx = await tryAuthContext();
-  if (!ctx) return { data: null, error: "Unauthorized" };
+  if (!ctx) return { data: null, error: "Unauthorized", checkedAt };
   const { data, error } = await selectRecentIngestSessions(createAdminClient(), ctx.user.id, 5);
   return {
     data,
     error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your recent streams.") : null,
+    checkedAt,
   };
 }
 

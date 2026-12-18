@@ -361,7 +361,7 @@ export type RecentIngestSession = Pick<
   "id" | "key_id" | "protocol" | "started_at" | "ended_at" | "last_bitrate_kbps"
 >;
 
-/** The user's newest ingest sessions, newest first. */
+/** The user's newest SRT/SRTLA sessions (other apps, not the Live app), newest first. */
 export const selectRecentIngestSessions = withMetrics(
   "ingest_sessions",
   "select",
@@ -370,6 +370,7 @@ export const selectRecentIngestSessions = withMetrics(
       .from("ingest_sessions")
       .select("id, key_id, protocol, started_at, ended_at, last_bitrate_kbps")
       .eq("user_id", userId)
+      .in("protocol", ["srt", "srtla"])
       .order("started_at", { ascending: false })
       .limit(limit),
 );

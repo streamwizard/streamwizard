@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
-import { getStreamKeyOwner, ingestKeyHasOpenSession, setIngestKeysActiveForUser } from "./ingest";
+import {
+  getStreamKeyOwner,
+  ingestKeyHasOpenSession,
+  selectRecentIngestSessions,
+  setIngestKeysActiveForUser,
+} from "./ingest";
 
 /**
  * An ingest key only opens a session while its owner holds a plan that may
@@ -276,5 +281,19 @@ describe("ingestKeyHasOpenSession", () => {
     const stats = [{ session_id: "s1", recorded_at: minutesAgo(1) }];
     expect(await open([session({ ended_at: minutesAgo(2) })], stats)).toBe(false);
     expect(await open([session({ user_id: "u2" })], stats)).toBe(false);
+  });
+});
+
+describe("selectRecentIngestSessions", () => {
+  test("only that user's SRT and SRTLA sessions, at most `limit`", async () => {
+    const sessions = [
+      { id: "a", user_id: "u1", protocol: "srt" },
+      { id: "b", user_id: "u1", protocol: "swl" },
+      { id: "c", user_id: "u2", protocol: "srtla" },
+      { id: "d", user_id: "u1", protocol: "srtla" },
+      { id: "e", user_id: "u1", protocol: "srt" },
+    ];
+    const { data } = await selectRecentIngestSessions(fakeClient({ ingest_sessions: sessions }), "u1", 2);
+    expect(data?.map((s) => s.id)).toEqual(["a", "d"]);
   });
 });

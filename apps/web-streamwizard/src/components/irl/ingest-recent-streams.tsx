@@ -24,13 +24,18 @@ function formatStart(value: string) {
   });
 }
 
-function cells(s: RecentIngestSession, keyLabels: Record<string, string>) {
+// An open session older than this most likely ended without a close (crashed node).
+const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
+
+function cells(s: RecentIngestSession, keyLabels: Record<string, string>, now: number) {
   return {
     start: formatStart(s.started_at),
     key: keyLabels[s.key_id] ?? "Deleted key",
     type: s.protocol.toUpperCase(),
     length: s.ended_at ? (
       formatDuration(Math.max(0, Math.round((Date.parse(s.ended_at) - Date.parse(s.started_at)) / 1000)))
+    ) : now - Date.parse(s.started_at) > STALE_OPEN_MS ? (
+      "Unknown"
     ) : (
       // Icon plus word: an open session is live (or ended without a close).
       <span className="inline-flex items-center gap-1.5">
@@ -45,12 +50,17 @@ function cells(s: RecentIngestSession, keyLabels: Record<string, string>) {
 /** The user's last few streams: when, which key, SRT or SRTLA, how long, last bitrate. */
 export function IngestRecentStreams({
   sessions,
+  failed = false,
   keyLabels,
+  now,
 }: {
   sessions: RecentIngestSession[];
+  failed?: boolean;
   keyLabels: Record<string, string>;
+  /** Request time, to tell a live session from one that never closed. */
+  now: number;
 }) {
-  const rows = sessions.map((s) => ({ id: s.id, ...cells(s, keyLabels) }));
+  const rows = sessions.map((s) => ({ id: s.id, ...cells(s, keyLabels, now) }));
   return (
     <Card>
       <CardHeader>
@@ -58,7 +68,9 @@ export function IngestRecentStreams({
         <CardDescription>Your latest streams from other apps, newest first.</CardDescription>
       </CardHeader>
       <CardContent>
-        {rows.length === 0 ? (
+        {failed ? (
+          <p className="text-muted-foreground text-sm">Couldn&apos;t load your recent streams.</p>
+        ) : rows.length === 0 ? (
           <p className="text-muted-foreground text-sm">No streams yet. They show up here after your first one.</p>
         ) : (
           <>
@@ -93,7 +105,9 @@ export function IngestRecentStreams({
                   {rows.map((r) => (
                     <TableRow key={r.id}>
                       <TableCell>{r.start}</TableCell>
-                      <TableCell className="max-w-40 truncate">{r.key}</TableCell>
+                      <TableCell>
+                        <div className="max-w-40 truncate">{r.key}</div>
+                      </TableCell>
                       <TableCell>{r.type}</TableCell>
                       <TableCell className="text-right">{r.length}</TableCell>
                       <TableCell className="text-right">{r.bitrate}</TableCell>
