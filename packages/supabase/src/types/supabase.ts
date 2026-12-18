@@ -2961,6 +2961,7 @@ export type Database = {
           outage_back_ms: number | null
           outage_degraded_ms: number | null
           outage_down_ms: number | null
+          srt_passphrase: string | null
           stream_key: string
           user_id: string
         }
@@ -2973,6 +2974,7 @@ export type Database = {
           outage_back_ms?: number | null
           outage_degraded_ms?: number | null
           outage_down_ms?: number | null
+          srt_passphrase?: string | null
           stream_key: string
           user_id: string
         }
@@ -2985,6 +2987,7 @@ export type Database = {
           outage_back_ms?: number | null
           outage_degraded_ms?: number | null
           outage_down_ms?: number | null
+          srt_passphrase?: string | null
           stream_key?: string
           user_id?: string
         }
@@ -5215,6 +5218,7 @@ export type Database = {
           outage_back_ms: number | null
           outage_degraded_ms: number | null
           outage_down_ms: number | null
+          srt_passphrase: string | null
           stream_key: string
           user_id: string
         }

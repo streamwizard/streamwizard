@@ -124,7 +124,18 @@ beforeEach(() => {
 describe("getStreamKeyOwner", () => {
   test("an active key whose owner has an active plan opens", async () => {
     const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
-    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toEqual({ user_id: "u1", key_id: "key-1", label: "Camera 1" });
+    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toEqual({
+      user_id: "u1",
+      key_id: "key-1",
+      label: "Camera 1",
+      srt_passphrase: null,
+    });
+  });
+
+  test("carries the key's SRT passphrase (SWIRL-502)", async () => {
+    keys[0]!.srt_passphrase = "Abcdefgh12!x";
+    const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
+    expect((await getStreamKeyOwner(client, "sk-live", "cloud_obs"))?.srt_passphrase).toBe("Abcdefgh12!x");
   });
 
   test("a trialing plan with a period still running opens", async () => {
