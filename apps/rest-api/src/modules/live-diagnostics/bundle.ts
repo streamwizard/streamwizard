@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { holdsSecret } from "@repo/schemas/redact";
 
 // One diagnostics bundle from the phone (SWIRL-497, streamwizard-live
 // docs/dev/diagnostics-upload-contract.md): the meta part, the file parts,
@@ -147,24 +148,6 @@ export async function scanGzip(body: Blob, cap: number, ownSecrets: readonly str
     return { ok: false, reason: "bad_gzip" };
   }
   return scanPending() ? { ok: false, reason: "secret" } : { ok: true, bytes };
-}
-
-// The same shapes the phone redacts (AppLogFormat.kt): finding one here means
-// the redaction missed it. Its placeholder "<redacted>" matches none of them.
-const SECRET_PATTERNS = [
-  /\bsrt(?:la)?:\/\/[^\s"'<>]+/i,
-  // Spaces or tabs only: a line ending in "basic" must not swallow the next line.
-  /\b(?:Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/i,
-  /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
-];
-
-/** Own secrets shorter than this are skipped: they would match ordinary text. */
-const MIN_OWN_SECRET_LENGTH = 8;
-
-/** True when `text` holds an srt/srtla URL, an HTTP credential, a JWT or one of `ownSecrets` literally. */
-export function holdsSecret(text: string, ownSecrets: readonly string[]): boolean {
-  if (SECRET_PATTERNS.some((pattern) => pattern.test(text))) return true;
-  return ownSecrets.some((secret) => secret.length >= MIN_OWN_SECRET_LENGTH && text.includes(secret));
 }
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

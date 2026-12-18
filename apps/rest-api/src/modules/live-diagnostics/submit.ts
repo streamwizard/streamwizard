@@ -7,12 +7,12 @@ import {
   liveDiagnosticsPath,
   SecretTableError,
 } from "@repo/supabase/queries/live/diagnostics";
+import { holdsSecret } from "@repo/schemas/redact";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { accountHasLiveAccess } from "@/modules/live-sessions/access";
 import {
   type BundleFile,
   type DiagnosticsMeta,
-  holdsSecret,
   scanGzip,
   MAX_FILE_TEXT_BYTES,
   MAX_TOTAL_TEXT_BYTES,

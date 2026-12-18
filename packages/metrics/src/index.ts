@@ -14,7 +14,14 @@ export {
   type EventSubTransport,
   type EventSubShardHeartbeat,
 } from "./eventsub-metrics";
-export { trackAutoSwitcherEvent } from "./auto-switcher-metrics";
+export {
+  trackAutoSwitcherEvent,
+  trackAutoSwitcherDecision,
+  autoSwitcherDecisionPoint,
+  type AutoSwitcherDecision,
+  type AutoSwitcherDecisionOutcome,
+} from "./auto-switcher-metrics";
+export { trackLiveApiError, liveApiErrorPoint, type LiveApiAction, type LiveApiError } from "./live-api-metrics";
 export {
   trackIngestStreamSample,
   trackHostSystemSample,
@@ -30,6 +37,7 @@ export * from "./queries/ws-queries";
 export * from "./queries/http-queries";
 export * from "./queries/system-queries";
 export * from "./queries/obs-queries";
+export * from "./queries/live-diagnostics-queries";
 export * from "./queries/alert-queries";
 export * from "./queries/eventsub-queries";
 export * from "./queries/supabase-platform-queries";
