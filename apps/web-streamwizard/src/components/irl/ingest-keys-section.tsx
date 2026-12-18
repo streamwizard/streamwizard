@@ -221,7 +221,9 @@ export function IngestKeysSection({
                       <span className="font-medium">{key.label}</span>
                       {!key.is_active && <Badge variant="outline">Turned off</Badge>}
                     </div>
-                    <p className="text-muted-foreground truncate font-mono text-xs">{key.stream_key.slice(0, 12)}…</p>
+                    <p className="text-muted-foreground truncate text-xs">
+                      Stream key <span className="font-mono">{key.stream_key.slice(0, 12)}…</span>
+                    </p>
                     <p className="text-muted-foreground text-xs">
                       {key.last_used_at ? `Last used ${formatLastUsed(key.last_used_at)}` : "Never used"}
                     </p>

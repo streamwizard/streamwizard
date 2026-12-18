@@ -2,10 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Copy, Eye, EyeOff, ShieldAlert } from "lucide-react";
+import { Copy, Eye, EyeOff, Lock, LockOpen, ShieldAlert } from "lucide-react";
 import {
-  Alert,
-  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -15,7 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-  AlertTitle,
   Button,
   Input,
   Label,
@@ -100,10 +97,24 @@ export function SrtPassphrase({
     toast.success(done);
   };
 
-  const ownForm = editing && (
-    <div className="space-y-1.5">
-      <Label htmlFor={draftId}>Your own passphrase</Label>
-      <div className="flex items-center gap-2">
+  // One thing at a time: while the streamer types their own passphrase, the
+  // current one and its buttons are hidden, so there is only one field.
+  const header = (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-sm font-medium">SRT passphrase</span>
+      {/* Icon plus word, never colour alone. */}
+      <span className="text-muted-foreground flex items-center gap-1 text-xs">
+        {current ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}
+        {current ? "On" : "Off"}
+      </span>
+    </div>
+  );
+
+  let body: ReactNode;
+  if (editing) {
+    body = (
+      <div className="space-y-2">
+        <Label htmlFor={draftId}>Your own passphrase</Label>
         <Input
           id={draftId}
           value={draft}
@@ -115,63 +126,47 @@ export function SrtPassphrase({
           aria-describedby={`${draftId}-hint`}
           disabled={busy}
         />
-        <Button size="sm" disabled={disabled || !draft || !!problem} onClick={() => save(draft, "Passphrase saved.")}>
-          Save
-        </Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
-          Cancel
-        </Button>
-      </div>
-      <div id={`${draftId}-hint`} className="text-muted-foreground space-y-1 text-xs">
-        {problem && (
-          <p className="text-destructive" role="alert">
-            {problem}
-          </p>
-        )}
-        <p>16 to 79 characters, no spaces. Longer is stronger.</p>
-        <p>Don&apos;t reuse a password from another site.</p>
-        <p>
-          Using <code>&amp;</code>, <code>?</code>, <code>#</code> or <code>%</code>? In OBS, URL-encode them (for
-          example <code>&amp;</code> becomes <code>%26</code>).
-        </p>
-      </div>
-    </div>
-  );
-
-  if (!current) {
-    return (
-      <div className="space-y-3">
-        <Alert>
-          <ShieldAlert />
-          <AlertTitle>SRT passphrase is off</AlertTitle>
-          <AlertDescription>
-            We strongly recommend turning it on: your video is then encrypted, and your stream key alone is no longer
-            enough to stream to your account.
-          </AlertDescription>
-        </Alert>
-        {!editing && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              disabled={disabled}
-              onClick={() => save("generate", "Passphrase on. Add it to your app.")}
-            >
-              Turn on
-            </Button>
-            <Button size="sm" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
-              Set your own
-            </Button>
-          </div>
-        )}
-        {ownForm}
+        <div id={`${draftId}-hint`} className="text-muted-foreground space-y-1 text-xs">
+          {problem && (
+            <p className="text-destructive" role="alert">
+              {problem}
+            </p>
+          )}
+          <ul className="list-disc space-y-0.5 pl-4">
+            <li>16 to 79 characters, no spaces.</li>
+            <li>Not a password you use anywhere else.</li>
+          </ul>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" disabled={disabled || !draft || !!problem} onClick={() => save(draft, "Passphrase saved.")}>
+            Save
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        </div>
       </div>
     );
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="space-y-1.5">
-        <Label htmlFor={fieldId}>SRT passphrase</Label>
+  } else if (!current) {
+    body = (
+      <div className="space-y-2">
+        <p className="text-muted-foreground flex gap-1.5 text-xs">
+          <ShieldAlert className="mt-px h-3.5 w-3.5 shrink-0" />
+          Recommended. It encrypts your video, and your stream key alone can no longer stream to your account.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" disabled={disabled} onClick={() => save("generate", "Passphrase on. Add it to your app.")}>
+            Turn on
+          </Button>
+          <Button size="sm" variant="outline" disabled={disabled} onClick={() => setEditing(true)}>
+            Set your own
+          </Button>
+        </div>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="space-y-2">
         <div className="flex items-center gap-2">
           <Input
             id={fieldId}
@@ -179,7 +174,7 @@ export function SrtPassphrase({
             type={shown ? "text" : "password"}
             value={current}
             className="font-mono text-xs"
-            aria-describedby={`${fieldId}-hint`}
+            aria-label={`SRT passphrase of ${streamKey.label}`}
           />
           <Button
             size="icon"
@@ -199,13 +194,18 @@ export function SrtPassphrase({
             <Copy className="h-4 w-4" />
           </Button>
         </div>
-        <p id={`${fieldId}-hint`} className="text-muted-foreground text-xs">
-          Your app needs the same passphrase. Larix and IRL Pro: the SRT passphrase field. OBS: add{" "}
-          <code>&amp;passphrase=&lt;passphrase&gt;</code> to the SRT URL. A change takes effect within about a minute
-          and ends a stream that uses the old one. The first connect after a change may need one retry in your app.
-        </p>
-      </div>
-      {!editing && (
+        <details className="text-muted-foreground text-xs">
+          <summary className="cursor-pointer">Where does it go in my app?</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            <li>Larix, IRL Pro: the SRT passphrase field.</li>
+            <li>
+              OBS: add <code>&amp;passphrase=</code> and the passphrase to the end of the SRT URL. Has it got{" "}
+              <code>&amp;</code>, <code>?</code>, <code>#</code> or <code>%</code>? URL-encode them (<code>&amp;</code>{" "}
+              becomes <code>%26</code>).
+            </li>
+            <li>After a change, your app may need one retry to connect.</li>
+          </ul>
+        </details>
         <div className="flex flex-wrap gap-2">
           <Confirm
             trigger={
@@ -228,13 +228,19 @@ export function SrtPassphrase({
               </Button>
             }
             title="Turn off the passphrase?"
-            description="Your video is no longer encrypted, and your stream key alone is enough to stream to your account again. A stream that uses the passphrase ends within about a minute."
+            description="Your video is no longer encrypted, and your stream key alone can stream to your account again. A stream that uses the passphrase ends within about a minute."
             action="Turn off"
             onConfirm={() => save(null, "Passphrase off.")}
           />
         </div>
-      )}
-      {ownForm}
-    </div>
+      </div>
+    );
+  }
+
+  return (
+    <section aria-label={`SRT passphrase of ${streamKey.label}`} className="space-y-2 border-t pt-3">
+      {header}
+      {body}
+    </section>
   );
 }
