@@ -355,6 +355,25 @@ export const selectIngestKeys = withMetrics(
     client.from("ingest_stream_keys").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
 );
 
+/** A past or running stream of a key, for the stream keys page. No remote IP. */
+export type RecentIngestSession = Pick<
+  Database["public"]["Tables"]["ingest_sessions"]["Row"],
+  "id" | "key_id" | "protocol" | "started_at" | "ended_at" | "last_bitrate_kbps"
+>;
+
+/** The user's newest ingest sessions, newest first. */
+export const selectRecentIngestSessions = withMetrics(
+  "ingest_sessions",
+  "select",
+  async (client: DBClient, userId: string, limit: number) =>
+    client
+      .from("ingest_sessions")
+      .select("id, key_id, protocol, started_at, ended_at, last_bitrate_kbps")
+      .eq("user_id", userId)
+      .order("started_at", { ascending: false })
+      .limit(limit),
+);
+
 /** create_ingest_key's error when the user already holds as many keys as their plan allows. */
 export const STREAM_KEY_LIMIT_ERROR = "stream_key_limit";
 
