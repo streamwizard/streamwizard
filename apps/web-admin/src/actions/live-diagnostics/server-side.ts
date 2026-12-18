@@ -63,8 +63,8 @@ export async function downloadObsLogAction(input: { ref: string; name: string })
   }
 }
 
-/** The same log to view on the page: at most its last 2 MiB. */
+/** The same log to view on the page: at most the last 2 MiB of what the node sent (it cuts at 10 MiB). */
 export async function viewObsLogAction(input: { ref: string; name: string }): Promise<DataResult<string>> {
   const res = await downloadObsLogAction(input);
-  return res.data === null ? res : { data: tailText(new TextEncoder().encode(res.data)), error: null };
+  return res.data === null ? res : { data: tailText(new TextEncoder().encode(res.data), undefined, "fetched"), error: null };
 }

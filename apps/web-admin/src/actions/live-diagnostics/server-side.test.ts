@@ -448,7 +448,8 @@ describe("viewBundleFileAction", () => {
   });
 
   test("a gzip bomb is refused, not inflated whole", async () => {
-    objects[APP_LOG_PATH] = Bun.gzipSync(new Uint8Array(65 * 1024 * 1024));
+    const member = Bun.gzipSync(new Uint8Array(16 * 1024 * 1024));
+    objects[APP_LOG_PATH] = new Uint8Array(await new Blob(Array(5).fill(member)).arrayBuffer());
     expect(await view()).toEqual({ data: null, error: "That file is too large to show. Download it instead." });
   });
 
@@ -470,7 +471,7 @@ describe("viewObsLogAction", () => {
   test("a log over 2 MiB: the marker, then its last 2 MiB from a line start", async () => {
     nodeFile = () => new Response(Array.from({ length: 50_000 }, (_, i) => `10:00:00.000: line ${i} ${"y".repeat(50)}`).join("\n"));
     const lines = (await viewObsLogAction({ ref: REF, name: "2026-12-18 11-50-00.txt" })).data!.split("\n");
-    expect(lines[0]).toMatch(TAIL_MARKER);
+    expect(lines[0]).toMatch(/^# showing the last 2 MiB of the \d+\.\d MiB fetched$/);
     expect(lines[1]).toMatch(/^10:00:00\.000: line \d+ y+$/);
     expect(lines.at(-1)).toStartWith("10:00:00.000: line 49999 ");
   });

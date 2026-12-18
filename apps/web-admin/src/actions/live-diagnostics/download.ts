@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { DIAGNOSTICS_FILE_NAME } from "@repo/schemas/live-diagnostics";
 import { redactLine } from "@repo/schemas/redact";
 import {
   getLiveDiagnosticsByRef,
@@ -19,8 +20,7 @@ import { gunzipTail, tailText } from "@/lib/live-diagnostics/view-text";
 const SIGNED_URL_SECONDS = 5 * 60;
 const REF = z.string().regex(/^SWD-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
 const schema = z.object({ ref: REF, name: z.string().min(1).max(100) });
-/** The names the upload accepts (rest-api bundle.ts FILE_NAME). */
-const viewSchema = z.object({ ref: REF, name: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,80}\.(txt|jsonl)\.gz$/) });
+const viewSchema = z.object({ ref: REF, name: z.string().regex(DIAGNOSTICS_FILE_NAME) });
 const GONE = "That file is gone. It may have expired.";
 
 /** The storage path of `name` when the bundle lists it (so the name can't walk to another path), else null. */

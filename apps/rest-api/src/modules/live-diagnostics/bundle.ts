@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DIAGNOSTICS_FILE_NAME } from "@repo/schemas/live-diagnostics";
 import { holdsSecret } from "@repo/schemas/redact";
 
 // One diagnostics bundle from the phone (SWIRL-497, streamwizard-live
@@ -23,7 +24,6 @@ export const FILE_KINDS = [
   "frame-trace",
 ] as const;
 
-const FILE_NAME = /^[a-z0-9][a-z0-9._-]{0,80}\.(txt|jsonl)\.gz$/;
 const epochMs = z.number().int().nonnegative().nullish();
 
 export const metaSchema = z
@@ -34,7 +34,7 @@ export const metaSchema = z
     note: z.string().max(500).nullish(),
     includes_location: z.boolean(),
     files: z
-      .array(z.object({ name: z.string().regex(FILE_NAME, "Bad file name"), kind: z.enum(FILE_KINDS), from_ms: epochMs, to_ms: epochMs }))
+      .array(z.object({ name: z.string().regex(DIAGNOSTICS_FILE_NAME, "Bad file name"), kind: z.enum(FILE_KINDS), from_ms: epochMs, to_ms: epochMs }))
       .min(1)
       .max(MAX_FILES),
   })

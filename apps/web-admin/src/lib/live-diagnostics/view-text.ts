@@ -9,15 +9,19 @@ const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 /**
  * `tail` (the last bytes of a `total`-byte text) as text: whole when the text
- * fits in `max`, else its last `max` bytes from the first line start, after a
+ * fits in 2 MiB, else its last 2 MiB from the first line start, after a
  * marker line. Starting on a line start never shows half of a secret.
+ * `source` "fetched": `total` is what we fetched, not the whole file (the OBS node cuts at 10 MiB).
  */
-export function tailText(tail: Uint8Array, total = tail.byteLength, max = VIEW_MAX_BYTES): string {
-  if (total <= max) return decode(tail);
-  const last = tail.subarray(Math.max(0, tail.byteLength - max));
-  const newline = last.indexOf(10);
-  const from = newline === -1 ? last.byteLength : newline + 1;
-  return `# showing the last ${max / 1024 / 1024} MiB of ${(total / 1024 / 1024).toFixed(1)} MiB; download for all of it\n${decode(last.subarray(from))}`;
+export function tailText(tail: Uint8Array, total = tail.byteLength, source: "file" | "fetched" = "file"): string {
+  if (total <= VIEW_MAX_BYTES) return decode(tail);
+  const start = Math.max(0, tail.byteLength - VIEW_MAX_BYTES);
+  // From one byte before the window: a window that starts right after "\n" keeps its first line.
+  const newline = start === 0 ? tail.indexOf(10) : tail.indexOf(10, start - 1);
+  const from = newline === -1 ? tail.byteLength : newline + 1;
+  const size = `${(total / 1024 / 1024).toFixed(1)} MiB`;
+  const marker = source === "file" ? `# showing the last 2 MiB of ${size}; download for all of it` : `# showing the last 2 MiB of the ${size} fetched`;
+  return `${marker}\n${decode(tail.subarray(from))}`;
 }
 
 /**

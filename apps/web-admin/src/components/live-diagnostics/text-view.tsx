@@ -47,7 +47,7 @@ export function TextPanel({ text, onClose }: { text: string; onClose: () => void
 
 export function ViewButton({ open, pending, onClick, label }: { open: boolean; pending?: boolean; onClick: () => void; label: string }) {
   return (
-    <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={onClick} disabled={pending} aria-expanded={open} aria-label={`View ${label}`}>
+    <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={onClick} disabled={pending} aria-expanded={open} aria-label={`${open ? "Hide" : "View"} ${label}`}>
       <Eye aria-hidden />
       View
     </Button>

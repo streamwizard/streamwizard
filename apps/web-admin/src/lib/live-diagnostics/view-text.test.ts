@@ -26,6 +26,21 @@ describe("tailText", () => {
     expect(enc(shown.join("\n")).byteLength).toBeGreaterThan(VIEW_MAX_BYTES - 200);
   });
 
+  test("a window that starts right after a line break keeps that first line", () => {
+    // 128-byte lines: the last 2 MiB is exactly the last 16384 lines.
+    const line = (i: number) => `${String(i).padStart(10, "0")} ${"q".repeat(116)}`;
+    const n = 24_576;
+    const text = Array.from({ length: n }, (_, i) => `${line(i)}\n`).join("");
+    const out = tailText(enc(text)).split("\n");
+    expect(out[1]).toBe(line(n - 16_384));
+    expect(out.at(-2)).toBe(line(n - 1));
+  });
+
+  test("fetched text (an OBS log the node cut) doesn't promise the whole file", () => {
+    const out = tailText(enc(lines(3 * MiB)), undefined, "fetched").split("\n");
+    expect(out[0]).toMatch(/^# showing the last 2 MiB of the \d+\.\d MiB fetched$/);
+  });
+
   test("a last 2 MiB with no line start shows nothing of it, never half a line", () => {
     const out = tailText(enc("x".repeat(3 * MiB)));
     expect(out.split("\n")).toHaveLength(2);
@@ -44,9 +59,39 @@ describe("gunzipTail", () => {
   });
 
   test("a gzip bomb stops at the cap", async () => {
-    const bomb = Bun.gzipSync(new Uint8Array(MAX_INFLATED_BYTES * 2));
-    expect(bomb.byteLength).toBeLessThan(MiB);
-    expect(await gunzipTail(new Blob([bomb]))).toBeNull();
+    const member = Bun.gzipSync(new Uint8Array(16 * MiB));
+    expect(await gunzipTail(new Blob(Array(8).fill(member)))).toBeNull();
+  });
+
+  test("it inflates as it reads: a 200 MiB bomb is inflated only to about the cap", async () => {
+    // 13 gzip members of 16 MiB zeros: 208 MiB inflated, without allocating it here.
+    const bomb = Array<Uint8Array<ArrayBuffer>>(13).fill(Bun.gzipSync(new Uint8Array(16 * MiB)));
+    const Real = globalThis.DecompressionStream;
+    let inflated = 0;
+    // Counts what the real decompressor hands on; a TransformStream pulls at most a chunk ahead.
+    globalThis.DecompressionStream = class {
+      readonly writable: WritableStream<BufferSource>;
+      readonly readable: ReadableStream<Uint8Array>;
+      constructor(format: CompressionFormat) {
+        const real = new Real(format);
+        this.writable = real.writable;
+        this.readable = real.readable.pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, out) {
+              inflated += chunk.byteLength;
+              out.enqueue(chunk);
+            },
+          }),
+        );
+      }
+    } as typeof DecompressionStream;
+    try {
+      expect(await gunzipTail(new Blob(bomb))).toBeNull();
+    } finally {
+      globalThis.DecompressionStream = Real;
+    }
+    expect(inflated).toBeGreaterThan(MAX_INFLATED_BYTES);
+    expect(inflated).toBeLessThanOrEqual(MAX_INFLATED_BYTES + 64 * 1024);
   });
 
   test("one byte over the cap is refused, at the cap is shown", async () => {
