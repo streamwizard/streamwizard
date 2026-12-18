@@ -11,9 +11,11 @@ import {
   deleteIngestKey as deleteIngestKeyRow,
   ingestKeyHasOpenSession,
   type IngestStreamKey,
+  type RecentIngestSession,
   rotateIngestKeySecret,
   selectIngestKeyForUser,
   selectIngestKeys,
+  selectRecentIngestSessions,
   setIngestKeySrtPassphrase,
   STREAM_KEY_LIMIT_ERROR,
 } from "@repo/supabase/queries/ingest/ingest";
@@ -142,6 +144,24 @@ export async function listIngestKeys(): Promise<{ data: IngestStreamKey[] | null
   return {
     data,
     error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your stream keys. Try again?") : null,
+  };
+}
+
+/** The user's last few streams over any key, for the stream keys page. */
+export async function listRecentIngestSessions(): Promise<{
+  data: RecentIngestSession[] | null;
+  error: string | null;
+  /** When the list was read, to tell a live session from one that never closed. */
+  checkedAt: number;
+}> {
+  const checkedAt = Date.now();
+  const ctx = await tryAuthContext();
+  if (!ctx) return { data: null, error: "Unauthorized", checkedAt };
+  const { data, error } = await selectRecentIngestSessions(createAdminClient(), ctx.user.id, 5);
+  return {
+    data,
+    error: error ? toActionError(error, "actions/ingest-keys", "Couldn't load your recent streams.") : null,
+    checkedAt,
   };
 }
 

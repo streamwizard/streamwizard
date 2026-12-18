@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { generateSrtPassphrase, srtPassphraseProblem } from "./srt-passphrase";
+import { generateSrtPassphrase, passphraseFieldState, srtPassphraseProblem } from "./srt-passphrase";
 
 const KEY = "a3f9c2e17b4d5a6c8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d";
 
@@ -49,5 +49,29 @@ describe("generateSrtPassphrase", () => {
     // 64000 characters over 62: about 1032 each. Modulo bias would push the
     // first 8 characters about 25% above the rest.
     for (const n of counts.values()) expect(Math.abs(n - 1032)).toBeLessThan(150);
+  });
+});
+
+describe("passphraseFieldState", () => {
+  test("empty field with nothing saved: off, nothing to save, no error", () => {
+    expect(passphraseFieldState("", null, KEY)).toEqual({ problem: null, changed: false, canSave: false });
+  });
+
+  test("a generated passphrase can be saved", () => {
+    expect(passphraseFieldState(generateSrtPassphrase(), null, KEY).canSave).toBe(true);
+  });
+
+  test("the saved passphrase itself can't be saved again", () => {
+    expect(passphraseFieldState("abcdefghijklmnop", "abcdefghijklmnop", KEY).canSave).toBe(false);
+  });
+
+  test("an invalid value shows its problem and can't be saved", () => {
+    const state = passphraseFieldState("too short", null, KEY);
+    expect(state.problem).toContain("16 to 79");
+    expect(state.canSave).toBe(false);
+  });
+
+  test("clearing a saved passphrase is a change, but Save stays off (Turn off does that)", () => {
+    expect(passphraseFieldState("", "abcdefghijklmnop", KEY)).toEqual({ problem: null, changed: true, canSave: false });
   });
 });

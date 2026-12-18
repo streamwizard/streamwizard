@@ -1,22 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Copy, Loader2, RefreshCw, ServerOff, Trash2 } from "lucide-react";
+import { ChevronDown, Loader2, PowerOff, RefreshCw, ServerOff, Trash2 } from "lucide-react";
 import { FaDiscord } from "react-icons/fa";
 import {
   Alert,
   AlertDescription,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
   AlertTitle,
   Badge,
   Button,
@@ -25,54 +16,108 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Input,
   Label,
 } from "@repo/ui";
 import { createIngestKey, deleteIngestKey, rotateIngestKey, sendIngestKeyDiscordDM } from "@/actions/irl/ingest-keys";
 import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
-import { SrtPassphrase } from "./srt-passphrase";
-
-async function copy(value: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast.success(`${what} copied`);
-  } catch {
-    toast.error(`Couldn't copy the ${what.toLowerCase()}. Select it and copy it by hand.`);
-  }
-}
+import { CopyField, SecretField } from "./secret-field";
+import { Confirm, SrtPassphrase } from "./srt-passphrase";
+import { IngestAppGuide } from "./ingest-app-guide";
 
 function formatLastUsed(value: string) {
   return new Date(value).toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "2-digit",
+    day: "numeric",
+    month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
   });
 }
 
 /** SRT first (one connection), then SRTLA (bonded). Same for every key. */
 function ingestUrls(host: string) {
   return [
-    { id: "srt-url", label: "SRT URL", hint: "One connection. For Larix and OBS.", value: `srt://${host}:8888` },
+    {
+      id: "srt-url",
+      label: "SRT URL",
+      hint: "One connection. For Larix and IRL Pro.",
+      value: `srt://${host}:8888`,
+    },
     {
       id: "srtla-url",
       label: "SRTLA URL",
-      hint: "Bonded: many connections at once. For Belabox, Moblin and IRLToolkit.",
+      hint: "Bonded: many connections at once. For IRL Pro, Belabox, Moblin and IRLToolkit.",
       value: `srtla://${host}:5000`,
     },
   ];
+}
+
+function OneFieldHelp({ host }: { host: string }) {
+  return (
+    <Collapsible>
+      <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-sm underline-offset-4 hover:underline">
+        App has only one field?
+        <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="text-muted-foreground mt-2 space-y-1 text-sm">
+        <p>Put the stream key in the URL:</p>
+        <p className="font-mono break-all">srt://{host}:8888?streamid=&lt;stream key&gt;</p>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function ServerCard({ ingestHost }: { ingestHost: string | null }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Server URL</CardTitle>
+        <CardDescription>The same for every key. Use the one your app supports.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {!ingestHost ? (
+          <Alert>
+            <ServerOff />
+            <AlertTitle>Stream server not set up yet</AlertTitle>
+            <AlertDescription>The URLs show up here when the server is ready.</AlertDescription>
+          </Alert>
+        ) : (
+          <>
+            {ingestUrls(ingestHost).map(({ id, label, hint, value }) => (
+              <div key={id} className="space-y-2">
+                <Label htmlFor={id}>{label}</Label>
+                <CopyField id={id} what={label} value={value} describedBy={`${id}-hint`} />
+                <p id={`${id}-hint`} className="text-muted-foreground text-sm">
+                  {hint}
+                </p>
+              </div>
+            ))}
+            <OneFieldHelp host={ingestHost} />
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 export function IngestKeysSection({
   initialKeys,
   ingestHost,
   canInteract = true,
+  liveStats,
+  recentStreams,
 }: {
   initialKeys: IngestStreamKey[];
   ingestHost: string | null;
   canInteract?: boolean;
+  /** The incoming-stream status card. */
+  liveStats?: ReactNode;
+  /** The last few streams (server-rendered). */
+  recentStreams?: ReactNode;
 }) {
   const [keys, setKeys] = useState<IngestStreamKey[]>(initialKeys);
   const [label, setLabel] = useState("");
@@ -80,6 +125,7 @@ export function IngestKeysSection({
   const [sendingDmId, setSendingDmId] = useState<string | null>(null);
 
   const hasActiveKey = keys.some((k) => k.is_active);
+  const replaceKey = (saved: IngestStreamKey) => setKeys((prev) => prev.map((k) => (k.id === saved.id ? saved : k)));
 
   const handleCreate = async () => {
     setIsPending(true);
@@ -100,7 +146,7 @@ export function IngestKeysSection({
       toast.error(error ?? "Couldn't rotate that key.");
       return;
     }
-    setKeys((prev) => prev.map((k) => (k.id === id ? data : k)));
+    replaceKey(data);
     toast.success("Key rotated. The old key no longer works. Update your app.");
   };
 
@@ -125,171 +171,140 @@ export function IngestKeysSection({
     toast.success("Sent. Check your Discord DMs.");
   };
 
-  return (
-    <>
-      <Card>
+  const keyActions = (key: IngestStreamKey) => (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!canInteract || !key.is_active || sendingDmId === key.id}
+        onClick={() => handleSendDm(key.id)}
+      >
+        {sendingDmId === key.id ? <Loader2 className="animate-spin" /> : <FaDiscord />}
+        Send to Discord
+      </Button>
+      <Confirm
+        trigger={
+          <Button size="sm" variant="outline" disabled={!canInteract}>
+            <RefreshCw />
+            Rotate
+          </Button>
+        }
+        title="Rotate this key?"
+        description={`You get a new key. The old one stops working now, so update "${key.label}" in your app.`}
+        action="Rotate"
+        onConfirm={() => handleRotate(key.id)}
+      />
+      <Confirm
+        trigger={
+          <Button size="sm" variant="ghost" disabled={!canInteract}>
+            <Trash2 />
+            Delete
+          </Button>
+        }
+        title="Delete this key?"
+        description={`Any app using "${key.label}" stops working now. This can't be undone.`}
+        action="Delete"
+        onConfirm={() => handleDelete(key.id)}
+      />
+    </div>
+  );
+
+  const keyCard = (key: IngestStreamKey) => {
+    const keyFieldId = `stream-key-${key.id}`;
+    return (
+      <Card key={key.id} role="region" aria-label={`Stream key ${key.label}`}>
         <CardHeader>
-          <CardTitle>Other apps</CardTitle>
+          <CardTitle className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
+            {key.label}
+            {!key.is_active && (
+              <Badge variant="outline">
+                <PowerOff aria-hidden />
+                Turned off
+              </Badge>
+            )}
+          </CardTitle>
           <CardDescription>
-            Larix, OBS, Belabox and other apps need a URL and a stream key. The URLs are the same for every key.
+            {key.last_used_at ? `Last used ${formatLastUsed(key.last_used_at)}` : "Never used"}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          {!ingestHost && (
-            <Alert>
-              <ServerOff />
-              <AlertTitle>Stream server not set up yet</AlertTitle>
-              <AlertDescription>The URLs show up here when the server is ready.</AlertDescription>
-            </Alert>
-          )}
-          {ingestHost && (
-            <div className="space-y-4">
-              {ingestUrls(ingestHost).map(({ id, label: fieldLabel, hint, value }) => (
-                <div key={id} className="space-y-1.5">
-                  <Label htmlFor={id}>{fieldLabel}</Label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id={id}
-                      readOnly
-                      value={value}
-                      className="font-mono text-xs"
-                      aria-describedby={`${id}-hint`}
-                    />
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={`Copy ${fieldLabel}`}
-                      onClick={() => copy(value, fieldLabel)}
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  <p id={`${id}-hint`} className="text-muted-foreground text-xs">
-                    {hint}
-                  </p>
-                </div>
-              ))}
-              <p className="text-muted-foreground text-xs">
-                App has only one field? Use <code>srt://{ingestHost}:8888?streamid=&lt;stream key&gt;</code>
-              </p>
-            </div>
-          )}
-          {hasActiveKey ? null : keys.length > 0 ? (
-            // Keys are turned off when a plan ends; a new key can't be made while one exists.
-            <p className="text-muted-foreground text-sm">
-              Your stream key is turned off. This happens when your plan ends.{" "}
-              <Link href="/dashboard/upgrade?feature=cloud_obs" className="text-foreground underline">
-                See plans
-              </Link>
+        <CardContent className="grid gap-6 2xl:grid-cols-2 2xl:items-start">
+          <div className="space-y-2">
+            <Label htmlFor={keyFieldId}>Stream key</Label>
+            <SecretField id={keyFieldId} what="Stream key" value={key.stream_key} describedBy={`${keyFieldId}-hint`} />
+            <p id={`${keyFieldId}-hint`} className="text-muted-foreground text-sm">
+              Some apps call it streamid.
             </p>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-muted-foreground text-sm">No key yet. Make one to get your stream key.</p>
-              <div className="flex items-center gap-2">
-                <Input
-                  id="key-label"
-                  aria-label="Key name"
-                  placeholder="Name (e.g. Belabox, phone, backup)"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  disabled={isPending}
-                />
-                <Button onClick={handleCreate} disabled={!canInteract || isPending}>
-                  {isPending ? "Creating…" : "Create key"}
-                </Button>
-              </div>
-            </div>
-          )}
+            <div className="pt-1">{keyActions(key)}</div>
+          </div>
+          <SrtPassphrase streamKey={key} canInteract={canInteract} onSaved={replaceKey} />
         </CardContent>
       </Card>
+    );
+  };
 
-      {keys.length > 0 && (
+  const keysSection = (
+    <section aria-labelledby="stream-keys-heading" className="space-y-4">
+      <div className="space-y-1">
+        <h2 id="stream-keys-heading" className="text-lg font-semibold">
+          Your stream keys
+        </h2>
+        <p className="text-muted-foreground text-sm">Anyone with a key can stream as you. Don&apos;t share it.</p>
+      </div>
+
+      {!hasActiveKey && keys.length > 0 && (
+        // Keys are turned off when a plan ends; a new key can't be made while one exists.
+        <p className="text-muted-foreground text-sm">
+          Your stream key is turned off. This happens when your plan ends.{" "}
+          <Link href="/dashboard/upgrade?feature=cloud_obs" className="text-foreground underline underline-offset-4">
+            See plans
+          </Link>
+        </p>
+      )}
+
+      {keys.length === 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Your keys</CardTitle>
-            <CardDescription>
-              Copy a key into your app. Some apps call it streamid. Don&apos;t share a key. Anyone with it can stream as
-              you. Key leaked? Rotate it.
-            </CardDescription>
+            <CardTitle>No stream key yet</CardTitle>
+            <CardDescription>Make one, then copy it into your app.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {keys.map((key) => (
-              <div key={key.id} className="space-y-3 rounded-lg border p-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{key.label}</span>
-                      {!key.is_active && <Badge variant="outline">Turned off</Badge>}
-                    </div>
-                    <p className="text-muted-foreground truncate font-mono text-xs">{key.stream_key.slice(0, 12)}…</p>
-                    <p className="text-muted-foreground text-xs">
-                      {key.last_used_at ? `Last used ${formatLastUsed(key.last_used_at)}` : "Never used"}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={`Copy stream key ${key.label}`}
-                      onClick={() => copy(key.stream_key, "Stream key")}
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      disabled={!canInteract || !key.is_active || sendingDmId === key.id}
-                      onClick={() => handleSendDm(key.id)}
-                      title="Send to Discord"
-                      aria-label={`Send ${key.label} to Discord`}
-                    >
-                      {sendingDmId === key.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <FaDiscord className="h-4 w-4" />
-                      )}
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      disabled={!canInteract}
-                      aria-label={`Rotate ${key.label}`}
-                      onClick={() => handleRotate(key.id)}
-                    >
-                      <RefreshCw className="h-4 w-4" />
-                    </Button>
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button size="icon" variant="ghost" disabled={!canInteract} aria-label={`Delete ${key.label}`}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Delete this key?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Any encoder using &quot;{key.label}&quot; stops working immediately. This can&apos;t be
-                            undone.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Keep it</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleDelete(key.id)}>Delete</AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </div>
-                </div>
-                <SrtPassphrase
-                  streamKey={key}
-                  canInteract={canInteract}
-                  onSaved={(saved) => setKeys((prev) => prev.map((k) => (k.id === saved.id ? saved : k)))}
-                />
-              </div>
-            ))}
+          <CardContent className="max-w-xl space-y-2">
+            <Label htmlFor="key-label">Name</Label>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input
+                id="key-label"
+                placeholder="For example: Belabox, phone, backup"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                disabled={isPending}
+              />
+              <Button onClick={handleCreate} disabled={!canInteract || isPending}>
+                {isPending ? "Creating…" : "Create key"}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
-    </>
+
+      {keys.map(keyCard)}
+    </section>
+  );
+
+  const guide = ingestHost && <IngestAppGuide />;
+
+  // DOM and narrow order = task order: server URL, keys, guide, incoming
+  // stream, recent streams. Wide: a working column (incoming, keys, recent) and
+  // a rail (server URL, guide). The spans keep the rail from leaving gaps:
+  //   row 1: incoming | server   row 2-3: keys | server, guide   row 4: recent | guide
+  // Row 3 is 1fr so the keys' extra height lands there, not in row 2 (which would gap the rail).
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1fr)_30rem] xl:grid-rows-[auto_auto_1fr_auto] xl:items-start">
+      <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1">
+        <ServerCard ingestHost={ingestHost} />
+      </div>
+      <div className="xl:col-start-1 xl:row-span-2 xl:row-start-2">{keysSection}</div>
+      {guide && <div className="xl:col-start-2 xl:row-span-2 xl:row-start-3">{guide}</div>}
+      <div className="xl:col-start-1 xl:row-start-1">{liveStats}</div>
+      <div className="xl:col-start-1 xl:row-start-4">{recentStreams}</div>
+    </div>
   );
 }
