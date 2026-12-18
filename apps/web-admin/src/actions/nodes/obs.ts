@@ -2,12 +2,13 @@
 
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { ADMIN_NODE_SCOPES, signNodeToken, type AdminNodeScope, type NodeTokenScope } from "@repo/node-token";
+import { ADMIN_NODE_SCOPES, type AdminNodeScope } from "@repo/node-token";
 import { guidSchema } from "@repo/schemas/ids";
 import { revalidatePath } from "next/cache";
 import { env } from "@/lib/env";
 import { toActionError, toDataError, type DataResult } from "@/lib/actions/action-error";
 import { FORBIDDEN, tryAdminContext, type AdminContext } from "@/lib/auth/admin-context";
+import { signAdminNodeToken } from "@/lib/nodes/admin-node-token";
 import { generateClaimToken, nodeInstallCommand } from "@/lib/nodes/claim-token";
 import { obsNodeCapacitySchema } from "@/schemas/obs-node";
 import { type ObsNode, type ObsNodeCapacity, type ObsNodeInstanceOwner, type ObsNodeInstanceDetail, listNodes, createNode, updateNodeCapacity, deleteNode, listInstancesByNodeWithOwner, getNodeById } from "@repo/supabase/queries/obs-nodes/nodes";
@@ -33,15 +34,6 @@ const createInstanceSchema = z.object({
   options: z.object({ resolution: z.string().min(1).max(32).optional(), template: z.string().min(1).max(100).optional() }),
 });
 const instanceTargetSchema = z.object({ nodeId: guidSchema, instanceId: guidSchema });
-
-// Every call to an OBS node carries a 60-second node token instead of the
-// admin's Supabase session: valid on that one node, for one action and, where
-// it applies, one instance. role "admin" is only ever signed here, after
-// assertAdmin() (admin role + strong session), and the node still checks the
-// role against rest-api on top of it.
-function signAdminNodeToken(userId: string, nodeId: string, scope: NodeTokenScope, instanceId?: string): Promise<string> {
-  return signNodeToken({ nodeId, userId, scope, instanceId, role: "admin" });
-}
 
 // For the admin pages that call a node from the browser (ws-tickets for the
 // metrics stream, Selkies viewer and obsws). The node is resolved server-side: from

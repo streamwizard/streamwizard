@@ -7,6 +7,7 @@ import { Card, CardContent } from "@repo/ui/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
 import { Input } from "@repo/ui/components/ui/input";
 import { DownloadFileButton } from "@/components/live-diagnostics/download-file-button";
+import { ServerSideSection } from "@/components/live-diagnostics/server-side-section";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
@@ -76,6 +77,7 @@ function BundleDetails({ row }: { row: LiveDiagnosticsListRow }) {
           </li>
         ))}
       </ul>
+      <ServerSideSection diagnosticsRef={row.ref} />
     </div>
   );
 }
