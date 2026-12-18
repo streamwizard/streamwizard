@@ -18,21 +18,52 @@ import { cn } from "@/lib/utils";
 // is only ever rendered as React text nodes, never as HTML. Up to 2 MiB, so
 // only the rows in view are in the DOM.
 
+/** Marks per line at most; the rest of a very long line stays plain. */
+export const MAX_MARKS = 200;
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** `query` as a literal, any case. Matching the original string keeps every index right, whatever case folding does to its length. */
+const searchRe = (query: string, flags = "i") => new RegExp(escapeRegExp(query), flags);
+
 /** `text` cut into the parts that match `query` (any case) and the parts between. */
-export function splitMatches(text: string, query: string): { text: string; match: boolean }[] {
+export function splitMatches(text: string, query: string, max = MAX_MARKS): { text: string; match: boolean }[] {
   if (!query) return [{ text, match: false }];
   const parts: { text: string; match: boolean }[] = [];
-  const lower = text.toLowerCase();
-  const q = query.toLowerCase();
+  const re = searchRe(query, "gi");
   let at = 0;
-  for (let i = lower.indexOf(q); i !== -1; i = lower.indexOf(q, i + q.length)) {
-    if (i > at) parts.push({ text: text.slice(at, i), match: false });
-    parts.push({ text: text.slice(i, i + q.length), match: true });
-    at = i + q.length;
+  let marks = 0;
+  for (let m = re.exec(text); m && marks < max; m = re.exec(text), marks++) {
+    if (m.index > at) parts.push({ text: text.slice(at, m.index), match: false });
+    parts.push({ text: m[0], match: true });
+    at = m.index + m[0].length;
   }
   if (at < text.length) parts.push({ text: text.slice(at), match: false });
   return parts;
 }
+
+export interface Line {
+  /** Line number in the file. */
+  n: number;
+  line: string;
+}
+
+/** The file's lines, without heat lines when asked. */
+export const visibleLines = (lines: readonly string[], hideHeat: boolean): Line[] =>
+  lines.map((line, i) => ({ n: i + 1, line })).filter((l) => !(hideHeat && isHeatLine(l.line)));
+
+/** The rows to show and the row index of each matching line, for next and previous. */
+export function findMatches(visible: Line[], query: string, onlyMatching: boolean): { shown: Line[]; matchRows: number[] } {
+  if (!query) return { shown: visible, matchRows: [] };
+  const re = searchRe(query);
+  if (onlyMatching) {
+    const shown = visible.filter((l) => re.test(l.line));
+    return { shown, matchRows: shown.map((_, i) => i) };
+  }
+  return { shown: visible, matchRows: visible.flatMap((l, i) => (re.test(l.line) ? [i] : [])) };
+}
+
+/** The next (by 1) or previous (by -1) match, round the end. */
+export const stepMatch = (current: number, by: number, count: number) => (count ? (current + by + count) % count : 0);
 
 export function HighlightedText({ text, query }: { text: string; query: string }) {
   return (
@@ -79,17 +110,9 @@ export function TextPanel({ text, onClose, note, heatToggle = false }: { text: s
   const parentRef = useRef<HTMLDivElement>(null);
 
   const lines = useMemo(() => (text === "" ? [] : text.replace(/\n$/, "").split("\n")), [text]);
-  const visible = useMemo(() => lines.map((line, i) => ({ n: i + 1, line })).filter((l) => !(hideHeat && isHeatLine(l.line))), [lines, hideHeat]);
-  const q = deferredQuery.toLowerCase();
-  const matching = useMemo(() => (q ? visible.filter((l) => l.line.toLowerCase().includes(q)) : []), [visible, q]);
-  const shown = onlyMatching && q ? matching : visible;
-  // Row index in `shown` of each match, for next and previous.
-  const matchRows = useMemo(() => {
-    if (!q) return [];
-    if (shown === matching) return matching.map((_, i) => i);
-    const set = new Set(matching.map((l) => l.n));
-    return shown.flatMap((l, i) => (set.has(l.n) ? [i] : []));
-  }, [q, shown, matching]);
+  const visible = useMemo(() => visibleLines(lines, hideHeat), [lines, hideHeat]);
+  const { shown, matchRows } = useMemo(() => findMatches(visible, deferredQuery, onlyMatching), [visible, deferredQuery, onlyMatching]);
+  const q = deferredQuery;
 
   const virtualizer = useVirtualizer({
     count: shown.length,
@@ -98,14 +121,18 @@ export function TextPanel({ text, onClose, note, heatToggle = false }: { text: s
     overscan: 30,
   });
 
-  useEffect(() => setCurrent(0), [q, hideHeat, onlyMatching]);
   const currentRow = matchRows.length ? matchRows[Math.min(current, matchRows.length - 1)] : undefined;
+  // Rows change height with a filter or Wrap: measure again before scrolling to the match.
   useEffect(() => {
+    virtualizer.measure();
     if (currentRow !== undefined) virtualizer.scrollToIndex(currentRow, { align: "center" });
-  }, [currentRow, virtualizer]);
+  }, [currentRow, shown, wrap, virtualizer]);
 
-  const step = (by: number) => {
-    if (matchRows.length) setCurrent((c) => (c + by + matchRows.length) % matchRows.length);
+  const step = (by: number) => setCurrent((c) => stepMatch(c, by, matchRows.length));
+  // A new search or filter starts again at the first match.
+  const reset = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setCurrent(0);
   };
   const copy = async () => {
     try {
@@ -132,7 +159,7 @@ export function TextPanel({ text, onClose, note, heatToggle = false }: { text: s
           <Input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => reset(setQuery)(e.target.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               e.preventDefault();
@@ -144,7 +171,7 @@ export function TextPanel({ text, onClose, note, heatToggle = false }: { text: s
           />
         </div>
         <span className="min-w-24 text-xs text-muted-foreground tabular-nums" aria-live="polite">
-          {q ? (matchRows.length ? `${Math.min(current, matchRows.length - 1) + 1} of ${matching.length} lines` : "No matches") : `${visible.length} lines`}
+          {q ? (matchRows.length ? `${Math.min(current, matchRows.length - 1) + 1} of ${matchRows.length} lines` : "No matches") : `${visible.length} lines`}
         </span>
         <Button variant="outline" size="icon" className="size-11 md:size-8" onClick={() => step(-1)} disabled={!matchRows.length} aria-label="Previous match">
           <ChevronUp aria-hidden />
@@ -154,8 +181,8 @@ export function TextPanel({ text, onClose, note, heatToggle = false }: { text: s
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Toggle label="Only matching lines" checked={onlyMatching} onChange={setOnlyMatching} />
-        {heatToggle && <Toggle label={`Hide heat lines (${heatCount})`} checked={hideHeat} onChange={setHideHeat} />}
+        <Toggle label="Only matching lines" checked={onlyMatching} onChange={reset(setOnlyMatching)} />
+        {heatToggle && <Toggle label={`Hide heat lines (${heatCount})`} checked={hideHeat} onChange={reset(setHideHeat)} />}
         <Toggle label="Wrap lines" checked={wrap} onChange={setWrap} />
         <div className="ml-auto flex gap-2">
           <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={copy}>
@@ -175,6 +202,7 @@ export function TextPanel({ text, onClose, note, heatToggle = false }: { text: s
         className="max-h-[60vh] min-h-10 overflow-auto rounded-md border bg-muted/40 font-mono text-xs leading-[1.6]"
         style={{ height: virtualizer.getTotalSize() + 2 }}
         tabIndex={0}
+        role="region"
         aria-label="File text"
       >
         <div className={cn("relative", !wrap && "min-w-max")} style={{ height: virtualizer.getTotalSize() }}>
