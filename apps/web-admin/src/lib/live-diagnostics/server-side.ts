@@ -95,7 +95,8 @@ export async function loadServerSide(ctx: AdminContext, bundle: BundleTimes, lok
   ]);
 
   // Before B2 there were no decision points: the event log's switches instead.
-  let streamSwitches = null;
+  // undefined: not needed; null: needed and failed.
+  let streamSwitches: Awaited<ReturnType<typeof listSceneSwitchEvents>> | null | undefined;
   if (decisions?.length === 0) {
     const twitchId = await getTwitchUserIdByUserIdMaybe(ctx.adminClient, userId);
     streamSwitches = twitchId ? await settle("scene-switches", listSceneSwitchEvents(ctx.adminClient, twitchId, fromIso, toIso)) : [];
@@ -107,7 +108,7 @@ export async function loadServerSide(ctx: AdminContext, bundle: BundleTimes, lok
     logs = await settle("loki", queryLokiLines(lokiUrl, userId, sessionIds, range));
   }
 
-  const failed = Object.entries({ Sessions: rows, "Feed state": feed, "Scene switches": decisions, "OBS events": obsEvents, "API errors": apiErrors })
+  const failed = Object.entries({ Sessions: rows, "Feed state": feed, "Scene switches": streamSwitches === null ? null : decisions, "OBS events": obsEvents, "API errors": apiErrors })
     .filter(([, value]) => value === null)
     .map(([name]) => name);
 
@@ -116,7 +117,7 @@ export async function loadServerSide(ctx: AdminContext, bundle: BundleTimes, lok
     sessions: rows ? sessionRows(rows, nowMs) : null,
     ingest,
     obsOutput,
-    events: buildEvents({ rows, feed, decisions, streamSwitches, obsEvents, apiErrors }),
+    events: buildEvents({ rows, feed, decisions, streamSwitches: streamSwitches ?? null, obsEvents, apiErrors }),
     failedEventSources: failed,
     obsLogs,
     logs,

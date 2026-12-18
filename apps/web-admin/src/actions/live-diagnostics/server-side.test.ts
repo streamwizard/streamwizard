@@ -58,6 +58,9 @@ const tables: Record<string, Record<string, unknown>[]> = {
 };
 let selects: string[] = [];
 let reads = 0;
+/** Tables whose reads fail, and Influx readers that throw. */
+const failTables = new Set<string>();
+const failing = new Set<string>();
 
 function fakeClient() {
   return {
@@ -70,8 +73,9 @@ function fakeClient() {
         selects.push(`${table}: ${cols}`);
         return q;
       };
-      q.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
-      q.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok, fail);
+      const error = failTables.has(table) ? new Error(`${table} down`) : null;
+      q.maybeSingle = async () => ({ data: error ? null : (rows[0] ?? null), error });
+      q.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) => Promise.resolve({ data: error ? null : rows, error }).then(ok, fail);
       return q;
     },
   };
@@ -104,17 +108,22 @@ mock.module("@/lib/nodes/admin-node-token", () => ({
 // Influx: what the readers would hand back, secrets and addresses in the free text.
 let decisions: unknown[] = [];
 const realMetrics = await import("@repo/metrics");
+const influx = <T>(name: string, value: () => T) => async () => {
+  if (failing.has(name)) throw new Error(`${name} timed out`);
+  return value();
+};
 mock.module("@repo/metrics", () => ({
   ...realMetrics,
-  queryLiveIngestWindows: async () => [{ time: iso(T - 60_000), kbps: 4000, rtt_ms: 40, links_alive: 2 }],
-  queryLiveObsOutputWindows: async () => [{ time: iso(T - 60_000), dropped_frames: 3, congestion_max: 0.2 }],
-  queryLiveFeedStates: async () => [
+  queryLiveIngestWindows: influx("ingest", () => [{ time: iso(T - 60_000), kbps: 4000, rtt_ms: 40, loss_pct: 1.5, links_alive: 2 }]),
+  queryLiveObsOutputWindows: influx("obs-output", () => [{ time: iso(T - 60_000), dropped_frames: 3, congestion_max: 0.2 }]),
+  queryLiveFeedStates: influx("feed", () => [
     { time: iso(T - 90_000), state: "live" },
     { time: iso(T - 80_000), state: "degraded" },
-  ],
-  queryLiveSwitchDecisions: async () => decisions,
-  queryLiveObsInstanceEvents: async () => [{ time: iso(T - 70_000), event: "crash", reason: `exit from ${PHONE_IP}` }],
-  queryLiveApiErrors: async () => [{ time: iso(T - 65_000), action: "renew", reason: "rate_limited", status: 429 }],
+    { time: iso(T - 75_000), state: "recovering" },
+  ]),
+  queryLiveSwitchDecisions: influx("decisions", () => decisions),
+  queryLiveObsInstanceEvents: influx("obs-events", () => [{ time: iso(T - 70_000), event: "crash", reason: `exit from ${PHONE_IP}` }]),
+  queryLiveApiErrors: influx("api-errors", () => [{ time: iso(T - 65_000), action: "renew", reason: "rate_limited", status: 429 }]),
 }));
 
 // The node (list + file) and Loki.
@@ -125,6 +134,7 @@ const OBS_LOG = [
   `10:00:02.000: Authorization: Bearer ${BEARER} from ${PHONE_IP}`,
   `10:00:03.000: key ${STREAM_KEY}`,
 ].join("\n");
+let nodeFile = () => new Response(OBS_LOG, { headers: { "content-type": "text/plain" } });
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: string | URL) => {
   const url = String(input);
@@ -138,7 +148,7 @@ globalThis.fetch = (async (input: string | URL) => {
         ],
       });
     }
-    return new Response(OBS_LOG, { headers: { "content-type": "text/plain" } });
+    return nodeFile();
   }
   if (url.startsWith("http://loki.test/")) {
     return Response.json({
@@ -163,6 +173,8 @@ afterAll(() => {
 });
 
 const { downloadObsLogAction, getServerSideAction } = await import("./server-side");
+const { fetchObsLog, MAX_LOG_BYTES, MAX_OBS_LINE } = await import("@/lib/live-diagnostics/obs-logs");
+const { LINE_CUT } = await import("@repo/schemas/redact");
 
 beforeEach(() => {
   admin = true;
@@ -171,6 +183,9 @@ beforeEach(() => {
   reads = 0;
   signed = [];
   fetched = [];
+  failTables.clear();
+  failing.clear();
+  nodeFile = () => new Response(OBS_LOG, { headers: { "content-type": "text/plain" } });
   decisions = [{ time: iso(T - 40_000), outcome: "failed", reason: "low_bitrate", fromScene: "Live", toScene: "BRB", detail: null, error: `Bearer ${BEARER}`, sessionId: null }];
 });
 
@@ -264,3 +279,101 @@ describe("downloadObsLogAction", () => {
     expect(fetched).toEqual([]);
   });
 });
+
+describe("a failing source leaves the rest", () => {
+  test("Influx readers that throw: their part is null or named, the rest shows", async () => {
+    for (const name of ["ingest", "obs-output", "feed", "decisions", "obs-events", "api-errors"]) failing.add(name);
+    const data = (await getServerSideAction(REF)).data!;
+    expect(data.ingest).toBeNull();
+    expect(data.obsOutput).toBeNull();
+    expect(data.failedEventSources.sort()).toEqual(["API errors", "Feed state", "OBS events", "Scene switches"]);
+    expect(data.sessions).toHaveLength(1);
+    expect(data.events.map((e) => e.title)).toContain("Session started");
+    expect(Array.isArray(data.logs)).toBe(true);
+  });
+
+  test("Supabase session reads that fail: sessions null, Influx and logs still there", async () => {
+    failTables.add("ingest_sessions");
+    const data = (await getServerSideAction(REF)).data!;
+    expect(data.sessions).toBeNull();
+    expect(data.failedEventSources).toEqual(["Sessions"]);
+    expect(data.ingest).toHaveLength(1);
+    expect(Array.isArray(data.obsLogs)).toBe(true);
+  });
+
+  test("the scene-switch fallback failing is named, not fatal", async () => {
+    decisions = [];
+    failTables.add("stream_events");
+    const data = (await getServerSideAction(REF)).data!;
+    expect(data.failedEventSources).toEqual(["Scene switches"]);
+    expect(data.events.some((e) => e.kind === "switch")).toBe(false);
+    expect(data.sessions).toHaveLength(1);
+  });
+
+  test("an instance read error is a node failure, not \"no Cloud OBS\"", async () => {
+    failTables.add("obs_instances");
+    expect((await getServerSideAction(REF)).data!.obsLogs).toBeNull();
+    failTables.clear();
+    failTables.add("obs_nodes");
+    expect((await getServerSideAction(REF)).data!.obsLogs).toBeNull();
+  });
+
+  test("feed states: degraded and down are problems, live and recovering are not", async () => {
+    const feed = (await getServerSideAction(REF)).data!.events.filter((e) => e.kind === "feed");
+    expect(feed.map((e) => [e.title, e.problem])).toEqual([
+      ["Feed live", false],
+      ["Feed degraded", true],
+      ["Feed recovering", false],
+    ]);
+  });
+});
+
+describe("OBS log size and time caps", () => {
+  const ctx = () => ({ userId: "admin-user", adminClient: fakeClient() }) as never;
+
+  test("a streamed log over the cap (no Content-Length) is refused and the stream cancelled", async () => {
+    let cancelled = false;
+    let sent = 0;
+    const chunk = new TextEncoder().encode(`${"x".repeat(1023)}\n`.repeat(1024));
+    nodeFile = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(c) {
+            sent += chunk.byteLength;
+            c.enqueue(chunk);
+          },
+          cancel() {
+            cancelled = true;
+          },
+        }),
+      );
+    const res = await downloadObsLogAction({ ref: REF, name: "2026-12-18 11-50-00.txt" });
+    expect(res.data).toBeNull();
+    expect(cancelled).toBe(true);
+    expect(sent).toBeLessThanOrEqual(MAX_LOG_BYTES + 2 * chunk.byteLength);
+  });
+
+  test("a long OBS line is cut before it is redacted", async () => {
+    nodeFile = () => new Response(`ok\n${"word ".repeat(20_000)}${STREAM_KEY}\nend`);
+    const text = (await downloadObsLogAction({ ref: REF, name: "2026-12-18 11-50-00.txt" })).data!;
+    const lines = text.split("\n");
+    expect(lines[1]!.length).toBeLessThanOrEqual(MAX_OBS_LINE + LINE_CUT.length);
+    expect(lines[1]!.endsWith(LINE_CUT)).toBe(true);
+    expect(lines[2]).toBe("end");
+    noSecret(text);
+  });
+
+  test("a node that doesn't answer is given up on after the timeout", async () => {
+    const saved = globalThis.fetch;
+    globalThis.fetch = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as unknown as typeof fetch;
+    try {
+      const t0 = performance.now();
+      await expect(fetchObsLog(ctx(), USER, "2026-12-18 11-50-00.txt", 30)).rejects.toThrow();
+      expect(performance.now() - t0).toBeLessThan(1000);
+    } finally {
+      globalThis.fetch = saved;
+    }
+  });
+});
+

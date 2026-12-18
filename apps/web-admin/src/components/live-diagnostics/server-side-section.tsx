@@ -35,12 +35,15 @@ function ServerSideView({ diagnosticsRef, data }: { diagnosticsRef: string; data
         From {iso(data.range.fromMs)} to {iso(data.range.toMs)}
         {data.range.capped ? ": the newest 12 hours of what the bundle covers." : ", with 10 minutes on each side."}
       </Note>
+      {data.range.clamped && (
+        <Note>The phone&apos;s file times fall outside the week before it sent this bundle (a wrong clock?), so the range is kept to that week.</Note>
+      )}
 
       <Part title="Live sessions">{data.sessions ? <SessionList sessions={data.sessions} /> : <Note>{COULD_NOT_LOAD}</Note>}</Part>
 
       <Part title="Ingest">
         {data.ingest ? (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-2">
             <IngestCharts rows={data.ingest} />
           </div>
         ) : (

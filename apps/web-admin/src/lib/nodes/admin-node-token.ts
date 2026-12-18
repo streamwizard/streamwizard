@@ -1,3 +1,4 @@
+import "server-only";
 import { signNodeToken, type NodeTokenScope } from "@repo/node-token";
 
 // Every call to an OBS node carries a 60-second node token instead of the

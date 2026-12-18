@@ -19,7 +19,8 @@ export interface ServerEvent {
 }
 
 const MAX_EVENTS = 1000;
-const OK_FEED_STATES = new Set(["live", "ok", "healthy"]);
+// The ingest's FeedHealth (streamwizard-live crates/ingest/src/outage.rs): degraded and down are problems.
+const OK_FEED_STATES = new Set(["live", "recovering"]);
 
 export interface EventSources {
   rows: LiveServerSideRows | null;

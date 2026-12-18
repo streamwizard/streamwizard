@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { buildLokiQuery, escapeLogqlRegex, LOKI_LIMIT, queryLokiLines } from "./loki";
+import { LINE_CUT } from "@repo/schemas/redact";
+import { buildLokiQuery, escapeLogqlRegex, LOKI_LIMIT, MAX_LOKI_BYTES, MAX_LOKI_LINE, queryLokiLines } from "./loki";
 
 const USER = "4f1b6a52-6a43-4b8e-9d0e-000000000001";
 const SESSION = "4f1b6a52-6a43-4b8e-9d0e-0000000000a1";
-const RANGE = { fromMs: 1_766_000_000_000, toMs: 1_766_000_600_000, capped: false };
+const RANGE = { fromMs: 1_766_000_000_000, toMs: 1_766_000_600_000, capped: false, clamped: false };
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -58,5 +59,43 @@ describe("queryLokiLines", () => {
     await expect(queryLokiLines("http://loki.test", USER, [], RANGE)).rejects.toThrow("502");
     globalThis.fetch = (async () => Response.json({ data: { result: "x" } })) as unknown as typeof fetch;
     await expect(queryLokiLines("http://loki.test", USER, [], RANGE)).rejects.toThrow();
+  });
+
+  test("long lines are cut before they are redacted", async () => {
+    const long = `${"word ".repeat(4000)}tail-secret`;
+    globalThis.fetch = (async () => Response.json({ data: { result: [{ stream: { service: "ingest" }, values: [["1766000001000000000", long]] }] } })) as unknown as typeof fetch;
+    const [line] = await queryLokiLines("http://loki.test", USER, [], RANGE);
+    expect(line!.line.length).toBeLessThanOrEqual(MAX_LOKI_LINE + LINE_CUT.length);
+    expect(line!.line.endsWith(LINE_CUT)).toBe(true);
+    expect(line!.line).not.toContain("tail-secret");
+  });
+
+  test("an answer over the byte cap is refused without a Content-Length, and the stream is cancelled", async () => {
+    let cancelled = false;
+    let sent = 0;
+    const chunk = new TextEncoder().encode("x".repeat(1024 * 1024));
+    globalThis.fetch = (async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(c) {
+            sent += chunk.byteLength;
+            c.enqueue(chunk);
+          },
+          cancel() {
+            cancelled = true;
+          },
+        }),
+      )) as unknown as typeof fetch;
+    await expect(queryLokiLines("http://loki.test", USER, [], RANGE)).rejects.toThrow("over");
+    expect(cancelled).toBe(true);
+    expect(sent).toBeLessThanOrEqual(MAX_LOKI_BYTES + 2 * chunk.byteLength);
+  });
+
+  test("a Loki that doesn't answer is given up on after the timeout", async () => {
+    globalThis.fetch = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as unknown as typeof fetch;
+    const t0 = performance.now();
+    await expect(queryLokiLines("http://loki.test", USER, [], RANGE, 30)).rejects.toThrow();
+    expect(performance.now() - t0).toBeLessThan(1000);
   });
 });

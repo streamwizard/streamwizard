@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { redact } from "@repo/schemas/redact";
+import { redactLine } from "@repo/schemas/redact";
 import { getNodeById } from "@repo/supabase/queries/obs-nodes/nodes";
-import { getUserLatestInstance } from "@repo/supabase/queries/obs-nodes/instances";
+import { getUserLatestInstanceOrThrow } from "@repo/supabase/queries/obs-nodes/instances";
 import type { AdminContext } from "@/lib/auth/admin-context";
 import { signAdminNodeToken } from "@/lib/nodes/admin-node-token";
 import type { ServerRange } from "@/lib/live-diagnostics/range";
+import { readTextCapped } from "@/lib/live-diagnostics/read-capped";
 
 // The Cloud OBS log files of a bundle's user (SWIRL-498 B3), from the node
 // that hosts their instance: GET /admin/instances/:id/obs-logs lists the
@@ -14,9 +15,12 @@ import type { ServerRange } from "@/lib/live-diagnostics/range";
 
 /** OBS's own names are "YYYY-MM-DD HH-MM-SS.txt"; the node accepts this shape and nothing else. */
 export const OBS_LOG_NAME = /^[\w. -]{1,100}\.txt$/;
-/** The node sends at most 10 MiB; anything past this is not ours to pass on. */
-const MAX_LOG_BYTES = 10 * 1024 * 1024 + 64 * 1024;
-const TIMEOUT_MS = 15_000;
+/** The node sends at most 10 MiB (with a "# cut" line when it left the older part out); past this we stop reading. */
+export const MAX_LOG_BYTES = 10 * 1024 * 1024 + 64 * 1024;
+const MAX_LIST_BYTES = 64 * 1024;
+/** OBS lines past this are cut before they are redacted. */
+export const MAX_OBS_LINE = 64 * 1024;
+export const OBS_TIMEOUT_MS = 15_000;
 
 export interface ObsLogFile {
   name: string;
@@ -40,40 +44,42 @@ export function overlapsRange(file: ObsLogFile, range: ServerRange): boolean {
   return file.modified_ms >= range.fromMs && (start === null || start <= range.toMs);
 }
 
-/** The user's instance, the URL of its node and a fresh token for it; null without an instance or node URL. */
+/** The user's instance, the URL of its node and a fresh token for it; null when the user has no instance. */
 async function nodeTarget(ctx: AdminContext, userId: string): Promise<{ base: string; token: string } | null> {
-  const instance = await getUserLatestInstance(ctx.adminClient, userId);
+  const instance = await getUserLatestInstanceOrThrow(ctx.adminClient, userId);
   if (!instance) return null;
+  // An instance whose node can't be found is a failure, not "no Cloud OBS".
   const node = await getNodeById(ctx.adminClient, instance.node_id);
-  if (!node?.api_url) return null;
+  if (!node?.api_url) throw new Error("the instance's node has no API URL");
   const token = await signAdminNodeToken(ctx.userId, node.id, "admin:instances", instance.id);
   return { base: `${node.api_url.replace(/\/$/, "")}/admin/instances/${instance.id}/obs-logs`, token };
 }
 
 /** The user's OBS logs that overlap the range, newest first. Throws on a node failure. */
-export async function listObsLogs(ctx: AdminContext, userId: string, range: ServerRange): Promise<ObsLogFile[] | "no_instance"> {
+export async function listObsLogs(ctx: AdminContext, userId: string, range: ServerRange, timeoutMs = OBS_TIMEOUT_MS): Promise<ObsLogFile[] | "no_instance"> {
   const target = await nodeTarget(ctx, userId);
   if (!target) return "no_instance";
-  const res = await fetch(target.base, { headers: { Authorization: `Bearer ${target.token}` }, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+  const res = await fetch(target.base, { headers: { Authorization: `Bearer ${target.token}` }, signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
   if (!res.ok) throw new Error(`node answered ${res.status}`);
-  const { files } = listSchema.parse(await res.json());
+  const { files } = listSchema.parse(JSON.parse(await readTextCapped(res, MAX_LIST_BYTES)));
   return files.filter((f) => overlapsRange(f, range)).sort((a, b) => b.modified_ms - a.modified_ms);
 }
 
 /** One log, redacted line by line; null when the user has no instance or the node has no such file. */
-export async function fetchObsLog(ctx: AdminContext, userId: string, name: string): Promise<string | null> {
+export async function fetchObsLog(ctx: AdminContext, userId: string, name: string, timeoutMs = OBS_TIMEOUT_MS): Promise<string | null> {
   if (!OBS_LOG_NAME.test(name)) return null;
   const target = await nodeTarget(ctx, userId);
   if (!target) return null;
   const res = await fetch(`${target.base}/${encodeURIComponent(name)}`, {
     headers: { Authorization: `Bearer ${target.token}` },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     redirect: "error",
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`node answered ${res.status}`);
-  if (Number(res.headers.get("content-length") ?? 0) > MAX_LOG_BYTES) throw new Error("log too large");
-  const text = await res.text();
-  if (text.length > MAX_LOG_BYTES) throw new Error("log too large");
-  return text.split("\n").map((line) => redact(line)).join("\n");
+  const text = await readTextCapped(res, MAX_LOG_BYTES);
+  return text
+    .split("\n")
+    .map((line) => redactLine(line, MAX_OBS_LINE))
+    .join("\n");
 }

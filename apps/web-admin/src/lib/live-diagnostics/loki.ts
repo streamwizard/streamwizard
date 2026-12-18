@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { isGuid } from "@repo/schemas/ids";
-import { redact } from "@repo/schemas/redact";
+import { redactLine } from "@repo/schemas/redact";
 import type { ServerRange } from "@/lib/live-diagnostics/range";
+import { readTextCapped } from "@/lib/live-diagnostics/read-capped";
 
 // Container logs of one user's streams from Loki (SWIRL-498 B4): the lines of
 // the Live services that name the user or one of their sessions in the
@@ -10,7 +11,11 @@ import type { ServerRange } from "@/lib/live-diagnostics/range";
 export const LOKI_SERVICES = ["ingest", "ingest-b", "switcher", "obs-instance-manager", "rest-api", "ws-server"] as const;
 export const LOKI_LIMIT = 2000;
 const MAX_IDS = 100;
-const TIMEOUT_MS = 10_000;
+export const LOKI_TIMEOUT_MS = 10_000;
+/** The whole answer: 2000 lines of up to a few KiB each plus JSON. Past this, Loki is "couldn't load". */
+export const MAX_LOKI_BYTES = 24 * 1024 * 1024;
+/** Lines past this are cut before they are redacted. */
+export const MAX_LOKI_LINE = 8 * 1024;
 
 export interface LogLine {
   timeMs: number;
@@ -38,7 +43,13 @@ const responseSchema = z.object({
 });
 
 /** The newest lines in the range, oldest first. Throws when Loki fails or answers something else. */
-export async function queryLokiLines(lokiUrl: string, userId: string, sessionIds: readonly string[], range: ServerRange): Promise<LogLine[]> {
+export async function queryLokiLines(
+  lokiUrl: string,
+  userId: string,
+  sessionIds: readonly string[],
+  range: ServerRange,
+  timeoutMs = LOKI_TIMEOUT_MS,
+): Promise<LogLine[]> {
   const params = new URLSearchParams({
     query: buildLokiQuery(userId, sessionIds),
     start: `${range.fromMs}000000`,
@@ -46,12 +57,12 @@ export async function queryLokiLines(lokiUrl: string, userId: string, sessionIds
     limit: String(LOKI_LIMIT),
     direction: "backward",
   });
-  const res = await fetch(`${lokiUrl.replace(/\/$/, "")}/loki/api/v1/query_range?${params}`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+  const res = await fetch(`${lokiUrl.replace(/\/$/, "")}/loki/api/v1/query_range?${params}`, { signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
   if (!res.ok) throw new Error(`Loki answered ${res.status}`);
-  const body = responseSchema.parse(await res.json());
+  const body = responseSchema.parse(JSON.parse(await readTextCapped(res, MAX_LOKI_BYTES)));
 
   const lines = body.data.result.flatMap((s) =>
-    s.values.map(([ns, line]) => ({ timeMs: Math.floor(Number(ns) / 1e6), service: s.stream.service ?? "unknown", line: redact(line) })),
+    s.values.map(([ns, line]) => ({ timeMs: Math.floor(Number(ns) / 1e6), service: s.stream.service ?? "unknown", line: redactLine(line, MAX_LOKI_LINE) })),
   );
   return lines
     .sort((a, b) => b.timeMs - a.timeMs)

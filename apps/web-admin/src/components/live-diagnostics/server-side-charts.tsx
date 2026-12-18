@@ -15,14 +15,14 @@ interface Series {
   label: string;
 }
 
-function WindowChart({ title, rows, series, step = false }: { title: string; rows: LiveWindowRow[]; series: Series[]; step?: boolean }) {
+function WindowChart({ title, rows, series, step = false, unit }: { title: string; rows: LiveWindowRow[]; series: Series[]; step?: boolean; unit?: string }) {
   const shown = series.filter((s) => rows.some((r) => typeof r[s.key] === "number"));
   return (
     <ChartCard title={title} isEmpty={shown.length === 0} height={200}>
       <LineChart data={rows}>
         <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
         <XAxis dataKey="time" tickFormatter={formatTime} tick={AXIS_TICK} className="fill-muted-foreground" minTickGap={40} />
-        <YAxis tick={AXIS_TICK} className="fill-muted-foreground" width={48} />
+        <YAxis tick={AXIS_TICK} className="fill-muted-foreground" width={48} unit={unit} />
         <Tooltip contentStyle={CHART_TOOLTIP_STYLE} labelFormatter={(t) => new Date(String(t)).toLocaleTimeString()} />
         <Legend wrapperStyle={LEGEND_WRAPPER_STYLE} />
         {shown.map((s, i) => (
@@ -55,14 +55,14 @@ export function IngestCharts({ rows }: { rows: LiveWindowRow[] }) {
           { key: "target_kbps", label: "Target" },
         ]}
       />
+      <WindowChart title="Round trip (ms)" rows={rows} series={[{ key: "rtt_ms", label: "RTT" }]} />
       <WindowChart
-        title="Round trip and loss"
+        title="Loss and drops (% of packets)"
         rows={rows}
+        unit="%"
         series={[
-          { key: "rtt_ms", label: "RTT (ms)" },
-          { key: "pkt_recv_loss", label: "Lost packets" },
-          { key: "pkt_recv_drop", label: "Dropped packets" },
-          { key: "frames_lost", label: "Lost frames" },
+          { key: "loss_pct", label: "Lost" },
+          { key: "drop_pct", label: "Dropped" },
         ]}
       />
       <WindowChart
