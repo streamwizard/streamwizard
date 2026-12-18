@@ -69,7 +69,8 @@ export function SrtPassphrase({
 }) {
   const saved = streamKey.srt_passphrase;
   const [value, setValue] = useState(saved ?? "");
-  const [busy, setBusy] = useState(false);
+  const [busyWith, setBusyWith] = useState<"save" | "off" | null>(null);
+  const busy = busyWith !== null;
 
   const fieldId = `srt-passphrase-${streamKey.id}`;
   const hintId = `${fieldId}-hint`;
@@ -77,9 +78,9 @@ export function SrtPassphrase({
   const disabled = !canInteract || busy;
 
   const save = async (next: string | null, done: string) => {
-    setBusy(true);
+    setBusyWith(next === null ? "off" : "save");
     const { data, error } = await setSrtPassphrase(streamKey.id, next);
-    setBusy(false);
+    setBusyWith(null);
     if (error || !data) {
       toast.error(error ?? "Couldn't save the passphrase. Try again?");
       return;
@@ -95,7 +96,7 @@ export function SrtPassphrase({
       disabled={disabled || !canSave}
       onClick={saved ? undefined : () => save(value, "Passphrase on. Add it to your app.")}
     >
-      {busy ? "Saving…" : "Save"}
+      {busyWith === "save" ? "Saving…" : "Save"}
     </Button>
   );
 
@@ -122,7 +123,9 @@ export function SrtPassphrase({
         what="Passphrase"
         value={value}
         onChange={setValue}
-        disabled={disabled}
+        readOnly={!canInteract}
+        disabled={busy}
+        copyDisabled={changed}
         invalid={!!problem}
         describedBy={hintId}
         placeholder="Generate or type one"

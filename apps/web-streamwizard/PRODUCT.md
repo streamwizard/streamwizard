@@ -31,7 +31,7 @@ Live app needs no key, only a login.
 
 - Ingest: SRT on port 8888, SRTLA on port 5000, one URL pair for all keys.
 - Stream keys: create, copy, send to Discord DM, rotate, delete.
-- SRT passphrase per key: optional, 16 to 79 printable characters, off by
+- SRT passphrase per key: optional, 16 to 79 characters, no spaces, off by
   default; changing or removing it ends a running stream within about a minute.
 - Keys and passphrases are secrets: never shown unmasked by default, never logged.
 
@@ -40,7 +40,7 @@ Live app needs no key, only a login.
 The StreamWizard design system (Design System artifact) is binding: dark-first
 with a working light theme, near-neutral and quiet, neutral primary button, one
 accent (`color-three`) only for active/highlight, green/red only for good/bad.
-Geist for text, Geist Mono only for keys, IDs and passphrases. Lucide icons,
+Geist for text, Geist Mono only for keys, IDs, passphrases and URLs. Lucide icons,
 shadcn components from `@repo/ui`. Copy in sentence case, short plain English,
 no em dashes.
 

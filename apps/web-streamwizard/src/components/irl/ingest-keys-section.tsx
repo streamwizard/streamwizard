@@ -49,7 +49,7 @@ function ingestUrls(host: string) {
     {
       id: "srtla-url",
       label: "SRTLA URL",
-      hint: "Bonded: many connections at once. For Belabox, Moblin and IRLToolkit.",
+      hint: "Bonded: many connections at once. For IRL Pro, Belabox, Moblin and IRLToolkit.",
       value: `srtla://${host}:5000`,
     },
   ];

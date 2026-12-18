@@ -114,7 +114,7 @@ export function IngestLiveStats() {
                 value={stats.pkt_recv_loss != null ? `${stats.pkt_recv_loss}/s` : "No data"}
               />
               <Stat
-                label="Bandwidth"
+                label="Bandwidth estimate"
                 value={stats.mbps_bandwidth != null ? `${stats.mbps_bandwidth.toFixed(1)} Mbps` : "No data"}
               />
             </>

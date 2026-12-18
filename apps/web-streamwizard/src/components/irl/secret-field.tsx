@@ -1,17 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Copy, Eye, EyeOff } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@repo/ui";
 
 /** Copies `value`; `what` is the sentence-case name for the toast ("Stream key"). */
-export async function copyText(value: string, what: string) {
+export async function copyText(value: string, what: string, masked = false) {
   try {
     await navigator.clipboard.writeText(value);
     toast.success(`${what} copied`);
   } catch {
-    toast.error(`Couldn't copy the ${what.toLowerCase()}. Select it and copy it by hand.`);
+    const how = masked ? "Show it, then select and copy it." : "Select it and copy it by hand.";
+    toast.error(`Couldn't copy the ${what.toLowerCase()}. ${how}`);
   }
 }
 
@@ -43,9 +44,11 @@ export function CopyField({
   );
 }
 
+const noSubscribe = () => () => {};
+
 /**
  * A secret (stream key, SRT passphrase): masked until the streamer shows it.
- * Editable only when `onChange` is given.
+ * Editable only when `onChange` is given and `readOnly` is not set.
  */
 export function SecretField({
   id,
@@ -55,6 +58,8 @@ export function SecretField({
   invalid,
   describedBy,
   disabled,
+  readOnly,
+  copyDisabled,
   placeholder,
 }: {
   id: string;
@@ -64,17 +69,29 @@ export function SecretField({
   invalid?: boolean;
   describedBy?: string;
   disabled?: boolean;
+  readOnly?: boolean;
+  copyDisabled?: boolean;
   placeholder?: string;
 }) {
   const [shown, setShown] = useState(false);
+  // Chrome offers saved logins in any editable type="password" field, whatever
+  // autocomplete says, so an editable secret is type="text" masked by CSS.
+  // Browsers without -webkit-text-security fall back to type="password".
+  const cssMask = useSyncExternalStore(
+    noSubscribe,
+    () => CSS.supports("-webkit-text-security", "disc"),
+    () => true,
+  );
+  const editable = !!onChange;
   const name = what.toLowerCase();
+  const type = shown || (editable && cssMask) ? "text" : "password";
   return (
     <InputGroup>
       <InputGroupInput
         id={id}
-        type={shown ? "text" : "password"}
+        type={type}
         value={value}
-        readOnly={!onChange}
+        readOnly={!editable || readOnly}
         onChange={onChange && ((e) => onChange(e.target.value))}
         disabled={disabled}
         placeholder={placeholder}
@@ -84,7 +101,7 @@ export function SecretField({
         data-lpignore="true"
         data-bwignore
         spellCheck={false}
-        className="font-mono text-sm placeholder:font-sans"
+        className={`font-mono text-sm placeholder:font-sans ${type === "text" && !shown ? "[-webkit-text-security:disc]" : ""}`}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
       />
@@ -100,8 +117,8 @@ export function SecretField({
         <InputGroupButton
           size="icon-xs"
           aria-label={`Copy ${name}`}
-          disabled={!value}
-          onClick={() => copyText(value, what)}
+          disabled={!value || copyDisabled}
+          onClick={() => copyText(value, what, !shown)}
         >
           <Copy />
         </InputGroupButton>
