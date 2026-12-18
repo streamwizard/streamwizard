@@ -62,3 +62,42 @@ export interface ChartMarks {
   feed: { state: "down" | "degraded"; fromMs: number; toMs: number }[];
   switches: { timeMs: number; title: string; problem: boolean }[];
 }
+
+export interface SessionWindow {
+  id: string;
+  fromMs: number;
+  toMs: number;
+  /** Feed down or degraded, or a switch that went wrong, inside it. */
+  problem: boolean;
+}
+
+/** `from` to `to`, padded 3% each side (at least one window). */
+export const paddedDomain = (fromMs: number, toMs: number): [number, number] => {
+  const pad = Math.max((toMs - fromMs) * 0.03, WINDOW_MS);
+  return [fromMs - pad, toMs + pad];
+};
+
+/**
+ * The live sessions as chart windows, oldest first. A session still open
+ * runs to the end of the data (`openEndMs`).
+ */
+export function sessionWindows(
+  sessions: readonly { id: string; createdAt: string; endedAt: string | null }[],
+  marks: Pick<ChartMarks, "feed" | "switches">,
+  openEndMs: number,
+): SessionWindow[] {
+  return sessions
+    .map((s) => {
+      const fromMs = Date.parse(s.createdAt);
+      const toMs = Math.max(fromMs, s.endedAt ? Date.parse(s.endedAt) : openEndMs);
+      const inside = (t: number) => t >= fromMs && t <= toMs;
+      const problem = marks.feed.some((p) => p.fromMs <= toMs && p.toMs >= fromMs) || marks.switches.some((m) => m.problem && inside(m.timeMs));
+      return { id: s.id, fromMs, toMs, problem };
+    })
+    .filter((w) => Number.isFinite(w.fromMs) && Number.isFinite(w.toMs))
+    .sort((a, b) => a.fromMs - b.fromMs);
+}
+
+/** The newest session with a problem, else the newest session; "all" without sessions. */
+export const defaultSession = (windows: readonly SessionWindow[]): string =>
+  ([...windows].reverse().find((w) => w.problem) ?? windows.at(-1))?.id ?? "all";

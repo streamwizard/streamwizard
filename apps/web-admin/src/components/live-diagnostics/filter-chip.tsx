@@ -11,8 +11,8 @@ export function FilterChip({
   onPressedChange,
   icon,
 }: {
-  label: string;
-  count: number;
+  label: React.ReactNode;
+  count?: number;
   pressed: boolean;
   onPressedChange: (pressed: boolean) => void;
   icon?: React.ReactNode;
@@ -21,7 +21,7 @@ export function FilterChip({
     <Toggle variant="outline" size="sm" pressed={pressed} onPressedChange={onPressedChange} className="h-11 px-3 md:h-8">
       {pressed ? <Check aria-hidden /> : icon}
       {label}
-      <span className="text-muted-foreground tabular-nums">{count}</span>
+      {count !== undefined && <span className="text-muted-foreground tabular-nums">{count}</span>}
     </Toggle>
   );
 }

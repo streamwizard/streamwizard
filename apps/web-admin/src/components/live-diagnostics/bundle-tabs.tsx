@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import { AlertTriangle, CircleCheck } from "lucide-react";
 import type { LiveDiagnosticsFile } from "@repo/supabase/queries/live/diagnostics";
 import { Alert, AlertDescription, AlertTitle } from "@repo/ui/components/ui/alert";
@@ -10,12 +10,13 @@ import { Spinner } from "@repo/ui/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ui/tabs";
 import { getServerLogsAction } from "@/actions/live-diagnostics/server-side";
 import { BundleFileRow } from "@/components/live-diagnostics/download-file-button";
+import { FilterChip } from "@/components/live-diagnostics/filter-chip";
 import { LocalTime } from "@/components/live-diagnostics/local-time";
 import { IngestCharts, ObsOutputCharts } from "@/components/live-diagnostics/server-side-charts";
 import { LogLines, ObsLogList, SessionList } from "@/components/live-diagnostics/server-side-lists";
 import { TimelineRow } from "@/components/live-diagnostics/timeline";
 import type { ServerSideCore } from "@/lib/live-diagnostics/bundle-view";
-import type { ChartMarks } from "@/lib/live-diagnostics/chart-gaps";
+import { defaultSession, paddedDomain, sessionWindows, type ChartMarks } from "@/lib/live-diagnostics/chart-gaps";
 import type { ServerLogsData } from "@/lib/live-diagnostics/server-side";
 import type { SummaryItem } from "@/lib/live-diagnostics/summary";
 import type { TimelineItem } from "@/lib/live-diagnostics/timeline";
@@ -171,17 +172,40 @@ export function BundleSummary({
 }
 
 export function BundleCharts({ server, marks }: { server: ServerSideCore | null; marks: ChartMarks | null }) {
+  const windows = useMemo(() => (server && marks ? sessionWindows(server.sessions ?? [], marks, marks.domain[1]) : []), [server, marks]);
+  const [session, setSession] = useState(() => defaultSession(windows));
   if (!server || !marks) return <Note>{COULD_NOT_LOAD}</Note>;
+  const chosen = windows.find((w) => w.id === session);
+  const shown: ChartMarks = chosen ? { ...marks, domain: paddedDomain(chosen.fromMs, chosen.toMs) } : marks;
   return (
     <div className="space-y-4">
       <Note>
-        One time axis for every chart. Shaded with a solid edge: feed down. Dashed edge: feed degraded. Thin dotted lines: scene switches, thicker
-        dashed ones went wrong (hover for which one). A line stops where there was no data.
+        Shaded with a solid edge: feed down. Dashed edge: feed degraded. Thin dotted lines: scene switches, thicker dashed ones went wrong (hover for
+        which one). A line stops where there was no data.
       </Note>
+      {windows.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Session to chart">
+          <FilterChip label="All" pressed={session === "all"} onPressedChange={() => setSession("all")} />
+          {windows.map((w) => (
+            <FilterChip
+              key={w.id}
+              pressed={session === w.id}
+              onPressedChange={() => setSession(w.id)}
+              icon={w.problem ? <AlertTriangle aria-hidden /> : undefined}
+              label={
+                <>
+                  <LocalTime ms={w.fromMs} format="clock" /> to <LocalTime ms={w.toMs} format="clock" />
+                  {w.problem && <span className="sr-only">, has problems</span>}
+                </>
+              }
+            />
+          ))}
+        </div>
+      )}
       <Section title="Ingest">
         {server.ingest ? (
           <div className="grid gap-4 lg:grid-cols-2">
-            <IngestCharts rows={server.ingest} marks={marks} />
+            <IngestCharts rows={server.ingest} marks={shown} />
           </div>
         ) : (
           <Note>{COULD_NOT_LOAD}</Note>
@@ -190,7 +214,7 @@ export function BundleCharts({ server, marks }: { server: ServerSideCore | null;
       <Section title="Cloud OBS">
         {server.obsOutput ? (
           <div className="grid gap-4 lg:grid-cols-2">
-            <ObsOutputCharts rows={server.obsOutput} marks={marks} />
+            <ObsOutputCharts rows={server.obsOutput} marks={shown} />
           </div>
         ) : (
           <Note>{COULD_NOT_LOAD}</Note>

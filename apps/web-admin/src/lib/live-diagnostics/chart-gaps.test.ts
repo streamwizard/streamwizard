@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dataDomain, withGaps } from "./chart-gaps";
+import { dataDomain, defaultSession, paddedDomain, sessionWindows, withGaps } from "./chart-gaps";
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 18, 12, 0, s)).toISOString();
 const ms = (s: number) => Date.UTC(2026, 11, 18, 12, 0, s);
@@ -41,5 +41,47 @@ describe("dataDomain", () => {
 
   test("nothing to draw: the whole range", () => {
     expect(dataDomain([[], null], none, range)).toEqual(range);
+  });
+});
+
+describe("session to chart", () => {
+  const H = 3_600_000;
+  const T0 = ms(0);
+  const sessions = [
+    { id: "a", createdAt: new Date(T0).toISOString(), endedAt: new Date(T0 + H).toISOString() },
+    { id: "c", createdAt: new Date(T0 + 3 * H).toISOString(), endedAt: null },
+    { id: "b", createdAt: new Date(T0 + 2 * H).toISOString(), endedAt: new Date(T0 + 2.5 * H).toISOString() },
+  ];
+  const none = { feed: [], switches: [] };
+
+  test("windows oldest first; an open session runs to the end of the data", () => {
+    expect(sessionWindows(sessions, none, T0 + 4 * H).map((w) => [w.id, w.fromMs, w.toMs, w.problem])).toEqual([
+      ["a", T0, T0 + H, false],
+      ["b", T0 + 2 * H, T0 + 2.5 * H, false],
+      ["c", T0 + 3 * H, T0 + 4 * H, false],
+    ]);
+  });
+
+  test("default: the newest session with a feed problem or a problem switch", () => {
+    const feedInA = { feed: [{ state: "down" as const, fromMs: T0 + 0.5 * H, toMs: T0 + 0.6 * H }], switches: [] };
+    expect(defaultSession(sessionWindows(sessions, feedInA, T0 + 4 * H))).toBe("a");
+    const problems = {
+      feed: [{ state: "degraded" as const, fromMs: T0 + 0.5 * H, toMs: T0 + 0.6 * H }],
+      switches: [
+        { timeMs: T0 + 2.2 * H, title: "Switch failed", problem: true },
+        { timeMs: T0 + 3.5 * H, title: "Switch", problem: false },
+      ],
+    };
+    expect(defaultSession(sessionWindows(sessions, problems, T0 + 4 * H))).toBe("b");
+  });
+
+  test("default without problems: the newest session; without sessions: all", () => {
+    expect(defaultSession(sessionWindows(sessions, none, T0 + 4 * H))).toBe("c");
+    expect(defaultSession([])).toBe("all");
+  });
+
+  test("paddedDomain pads 3%, at least one window", () => {
+    expect(paddedDomain(T0, T0 + H)).toEqual([T0 - 108_000, T0 + H + 108_000]);
+    expect(paddedDomain(T0, T0)).toEqual([T0 - 10_000, T0 + 10_000]);
   });
 });
