@@ -186,11 +186,6 @@ export function SrtPassphrase({
         <CollapsibleContent>
           <ul className="text-muted-foreground mt-2 list-disc space-y-1 pl-5 text-sm">
             <li>Larix, IRL Pro: the SRT passphrase field.</li>
-            <li>
-              OBS: add <code className="font-mono">&amp;passphrase=</code> and the passphrase to the end of the SRT URL.
-              URL-encode <code className="font-mono">&amp;</code>, <code className="font-mono">?</code>,{" "}
-              <code className="font-mono">#</code> and <code className="font-mono">%</code> in it.
-            </li>
             <li>After a change, your app may need one retry to connect.</li>
           </ul>
         </CollapsibleContent>

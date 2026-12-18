@@ -24,7 +24,7 @@ streamer gets their encoder app sending video in minutes, without support.
 ## Operating Context
 
 Streamers copy values (server URL, stream key, passphrase) from this app into
-another app: Larix, IRL Pro, Belabox, Moblin, IRLToolkit, OBS. The StreamWizard
+another app: Larix, IRL Pro, Belabox, Moblin, IRLToolkit. The StreamWizard
 Live app needs no key, only a login.
 
 ## Capabilities and Constraints
