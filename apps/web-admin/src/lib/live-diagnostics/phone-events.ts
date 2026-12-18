@@ -5,14 +5,20 @@
 // date or zone. The app set the file's to_ms to the epoch time of the last
 // line and counts back by the gaps between lines (a step back in the clock is
 // a midnight; EventLogFormat.timeRange in the app). We place each line the
-// same way, so the times are as good as the phone's clock: approximate.
+// same way, so the times are as good as the phone's clock: approximate. When
+// the clock falls back an hour (end of summer time), that step back reads as
+// a midnight too, so the lines before it land about 23 h early; the app's own
+// from_ms has the same error.
 
 const DAY_MS = 86_400_000;
 const LINE = /^(\d{2}):(\d{2}):(\d{2})\.(\d{3}) (.*)$/;
 /** Every 10 s or per bitrate window: noise on a timeline. */
 const NOISE = /^(heat|bitrate):/;
 const KEEP = /^(stream|sender|recovery|(primary )?link|switch|scene switch|obs|message|cell)/i;
-const PROBLEM = /\b(error|errors|fail|failed|failure)\b/i;
+/** "error", "failed", ...; not "0 errors" or "no errors". */
+const PROBLEM = /(?<!\b(?:0|no) )\b(error|errors|fail|failed|failure)\b/i;
+/** Phone events on the timeline: the newest this many. */
+export const MAX_PHONE_EVENTS = 2000;
 
 export interface PhoneEvent {
   timeMs: number;
@@ -24,13 +30,18 @@ export interface PhoneEvent {
 export const isHeatLine = (line: string) => /^\d{2}:\d{2}:\d{2}\.\d{3} heat:/.test(line);
 
 /** The kept lines of an event log, oldest first; none when the file has no end time. */
-export function parsePhoneEventLog(text: string, toMs: number | null): PhoneEvent[] {
-  if (toMs === null || !Number.isFinite(toMs)) return [];
+function timedLines(text: string): { tod: number; text: string }[] {
   const lines: { tod: number; text: string }[] = [];
   for (const line of text.split("\n")) {
     const m = LINE.exec(line);
     if (m) lines.push({ tod: ((+m[1]! * 60 + +m[2]!) * 60 + +m[3]!) * 1000 + +m[4]!, text: m[5]! });
   }
+  return lines;
+}
+
+export function parsePhoneEventLog(text: string, toMs: number | null): PhoneEvent[] {
+  if (toMs === null || !Number.isFinite(toMs)) return [];
+  const lines = timedLines(text);
   const out: PhoneEvent[] = [];
   let t = toMs;
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -43,8 +54,43 @@ export function parsePhoneEventLog(text: string, toMs: number | null): PhoneEven
   return out.reverse();
 }
 
-/** App crashes: exit reasons that are a crash or ANR, at least 1 when the bundle has a crash report. */
-export function countAppCrashes(exitReasons: string | null, hasCrashFile: boolean): number {
-  const fromExits = (exitReasons ?? "").split("\n").filter((l) => !l.startsWith("#") && /\b(crash|ANR)\b/i.test(l)).length;
-  return Math.max(fromExits, hasCrashFile ? 1 : 0);
+/**
+ * The phone's UTC offset: its last event-log line's time of day against the
+ * file's end time (epoch), to the nearest 15 minutes. Null without lines.
+ */
+export function phoneUtcOffsetMs(eventLog: string, toMs: number | null): number | null {
+  const last = timedLines(eventLog).at(-1);
+  if (!last || toMs === null || !Number.isFinite(toMs)) return null;
+  let offset = (((last.tod - toMs) % DAY_MS) + DAY_MS) % DAY_MS;
+  if (offset > 14 * 3_600_000) offset -= DAY_MS;
+  return Math.round(offset / 900_000) * 900_000;
+}
+
+const EXIT = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) (.+?), importance /;
+const CRASH_REASONS = new Set(["crash", "native crash", "not responding (ANR)"]);
+/** Without the phone's offset, an exit time could be in any zone. */
+const ANY_ZONE_MS = 14 * 3_600_000;
+
+/**
+ * App crashes in `window` (epoch ms): exit reasons (`yyyy-MM-dd HH:mm:ss
+ * <reason>, importance N, status N[, description]` in phone time, the last
+ * 10 exits of any age) whose reason is a crash or ANR, and at least 1 when the
+ * crash reports file (epoch times) overlaps the window.
+ */
+export function countAppCrashes(
+  exitReasons: string | null,
+  crashFile: { from_ms: number | null; to_ms: number | null } | null,
+  window: { fromMs: number; toMs: number },
+  offsetMs: number | null,
+): number {
+  const slack = offsetMs === null ? ANY_ZONE_MS : 0;
+  const inWindow = (ms: number) => ms >= window.fromMs - slack && ms <= window.toMs + slack;
+  const fromExits = (exitReasons ?? "").split("\n").filter((line) => {
+    const m = EXIT.exec(line);
+    if (!m || !CRASH_REASONS.has(m[7]!)) return false;
+    return inWindow(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!) - (offsetMs ?? 0));
+  }).length;
+  const crashTo = crashFile?.to_ms ?? null;
+  const crashInWindow = crashTo !== null && crashTo >= window.fromMs && (crashFile!.from_ms ?? crashTo) <= window.toMs;
+  return Math.max(fromExits, crashInWindow ? 1 : 0);
 }

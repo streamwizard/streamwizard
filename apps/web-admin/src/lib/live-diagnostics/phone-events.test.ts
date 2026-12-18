@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countAppCrashes, isHeatLine, parsePhoneEventLog } from "./phone-events";
+import { countAppCrashes, isHeatLine, parsePhoneEventLog, phoneUtcOffsetMs } from "./phone-events";
 
 const END = Date.UTC(2026, 11, 18, 2, 3, 30, 500);
 
@@ -34,6 +34,18 @@ describe("parsePhoneEventLog", () => {
     expect(events.map((e) => e.timeMs)).toEqual([END - 2_000, END]);
   });
 
+  test("video and audio lines stay when they are a problem; '0 errors' and 'no errors' are not one", () => {
+    const events = parsePhoneEventLog(
+      ["03:03:00.000 video: encoder error", "03:03:01.000 audio: muted", "03:03:02.000 link 1 up, 0 errors", "03:03:03.000 stream: no errors"].join("\n"),
+      END,
+    );
+    expect(events.map((e) => [e.text, e.problem])).toEqual([
+      ["video: encoder error", true],
+      ["link 1 up, 0 errors", false],
+      ["stream: no errors", false],
+    ]);
+  });
+
   test("errors and failures are problems", () => {
     const events = parsePhoneEventLog(log + "\n03:03:31.000 new session request failed: timeout", END + 500);
     expect(events.filter((e) => e.problem).map((e) => e.text)).toEqual(["sender error: socket closed", "new session request failed: timeout"]);
@@ -49,13 +61,40 @@ describe("parsePhoneEventLog", () => {
   });
 });
 
-describe("countAppCrashes", () => {
-  test("counts crash, native crash and ANR exits", () => {
-    const exits = ["12:00:00 crash, importance 100", "12:01:00 native crash, importance 100", "12:02:00 not responding (ANR), importance 100", "12:03:00 user requested"].join("\n");
-    expect(countAppCrashes(exits, false)).toBe(3);
+describe("phoneUtcOffsetMs", () => {
+  test("the last line's time of day against the file's end time", () => {
+    // 03:03:30.500 on the phone is 02:03:30.500 UTC: one hour ahead.
+    expect(phoneUtcOffsetMs("03:03:30.500 stream: live", END)).toBe(3_600_000);
+    expect(phoneUtcOffsetMs("21:03:31.000 stream: live", END)).toBe(-5 * 3_600_000);
+    expect(phoneUtcOffsetMs("no lines", END)).toBeNull();
   });
-  test("a crash report counts as at least one", () => {
-    expect(countAppCrashes("no exits recorded", true)).toBe(1);
-    expect(countAppCrashes(null, false)).toBe(0);
+});
+
+describe("countAppCrashes", () => {
+  // The window the bundle covers: 01:00 to 03:00 UTC; the phone is UTC+1.
+  const window = { fromMs: Date.UTC(2026, 11, 18, 1), toMs: Date.UTC(2026, 11, 18, 3) };
+  const HOUR = 3_600_000;
+  const exits = [
+    "2026-12-18 03:30:00 crash, importance 100, status 0",
+    "2026-12-18 03:40:00 native crash, importance 100, status 0, SIGSEGV",
+    "2026-12-18 03:50:00 not responding (ANR), importance 100, status 0",
+    "2026-12-18 03:55:00 user requested, importance 100, status 0, user said crash",
+    "2026-12-18 03:56:00 low memory, importance 400, status 0",
+    "2026-12-10 03:30:00 crash, importance 100, status 0",
+    "2026-12-18 05:30:00 crash, importance 100, status 0",
+  ].join("\n");
+
+  test("crash, native crash and ANR inside the window, by the reason token only", () => {
+    expect(countAppCrashes(exits, null, window, HOUR)).toBe(3);
+  });
+
+  test("the same lines with the phone in UTC: the 03:30-03:50 ones are outside", () => {
+    expect(countAppCrashes(exits, null, window, 0)).toBe(0);
+  });
+
+  test("a crash report file counts as one only when it overlaps the window", () => {
+    expect(countAppCrashes("no exits recorded", { from_ms: window.fromMs + 60_000, to_ms: window.fromMs + 60_000 }, window, HOUR)).toBe(1);
+    expect(countAppCrashes("no exits recorded", { from_ms: window.fromMs - 9 * 86_400_000, to_ms: window.fromMs - 86_400_000 }, window, HOUR)).toBe(0);
+    expect(countAppCrashes(null, null, window, HOUR)).toBe(0);
   });
 });

@@ -32,15 +32,23 @@ const events: ServerEvent[] = [
 ];
 
 describe("feed periods and marks", () => {
-  test("a period ends at the next feed state or when the session ends", () => {
-    expect(feedPeriods(events, 999 * S)).toEqual([
+  test("a period ends at the next feed state; a session end does not end it", () => {
+    expect(feedPeriods(events, 130 * S)).toEqual([
       { state: "down", fromMs: 20 * S, toMs: 45 * S },
       { state: "degraded", fromMs: 60 * S, toMs: 70 * S },
-      { state: "down", fromMs: 100 * S, toMs: 110 * S },
+      { state: "down", fromMs: 100 * S, toMs: 130 * S },
     ]);
   });
-  test("a period still open runs to the end of the range", () => {
+  test("a disconnect doesn't end it: down 98 s, disconnect 100 s, reconnect 160 s, live 165 s is 67 s", () => {
+    const run = [ev(98 * S, "feed", "down", true), ev(100 * S, "connection", "disconnect"), ev(160 * S, "connection", "reconnect", true), ev(165 * S, "feed", "live")];
+    expect(feedPeriods(run, 999 * S)).toEqual([{ state: "down", fromMs: 98 * S, toMs: 165 * S }]);
+  });
+  test("no feed state after it: the next connect, else the last ingest window, else no length", () => {
+    expect(feedPeriods([ev(5 * S, "feed", "down", true), ev(9 * S, "connection", "disconnect"), ev(20 * S, "connection", "connect")], 99 * S)).toEqual([
+      { state: "down", fromMs: 5 * S, toMs: 20 * S },
+    ]);
     expect(feedPeriods([ev(5 * S, "feed", "down", true)], 30 * S)).toEqual([{ state: "down", fromMs: 5 * S, toMs: 30 * S }]);
+    expect(feedPeriods([ev(5 * S, "feed", "down", true)], null)).toEqual([{ state: "down", fromMs: 5 * S, toMs: 5 * S }]);
   });
   test("switch marks carry the event title for the tooltip", () => {
     expect(switchMarks(events).map((m) => [m.title, m.problem])).toEqual([
@@ -55,16 +63,22 @@ describe("feed periods and marks", () => {
   });
 });
 
+const tagCounts = (list: ServerEvent[]) => {
+  const counts: Record<string, number> = {};
+  for (const e of list) counts[e.tag] = (counts[e.tag] ?? 0) + 1;
+  return counts;
+};
+
 describe("buildSummary", () => {
-  const feed = feedPeriods(events, 999 * S);
+  const feed = feedPeriods(events, 130 * S);
   const phone = [
     { timeMs: 1, text: "sender error: x", problem: true },
     { timeMs: 2, text: "stream: live", problem: false },
   ];
 
   test("counts from sample data, problems first, every count in words", () => {
-    expect(buildSummary({ events, feed, phone, appCrashes: 0 }).map((i) => [i.text, i.problem])).toEqual([
-      ["Feed down 2× (35 s)", true],
+    expect(buildSummary({ server: { tagCounts: tagCounts(events), feed }, phone, appCrashes: 0 }).map((i) => [i.text, i.problem])).toEqual([
+      ["Feed down 2× (55 s)", true],
       ["Feed degraded 1×", true],
       ["1 reconnect", true],
       ["4 switches skipped", true],
@@ -72,12 +86,12 @@ describe("buildSummary", () => {
       ["1 API error", true],
       ["1 phone error", true],
       ["No Cloud OBS problems", false],
-      ["No app crashes", false],
+      ["No app crashes during this time", false],
     ]);
   });
 
   test("without the server side only the phone counts show", () => {
-    expect(buildSummary({ events: null, feed: [], phone: [], appCrashes: 2 }).map((i) => i.text)).toEqual(["2 app crashes", "No phone errors"]);
+    expect(buildSummary({ server: null, phone: [], appCrashes: 2 }).map((i) => i.text)).toEqual(["2 app crashes during this time", "No phone errors"]);
   });
 
   test("formatDuration", () => {

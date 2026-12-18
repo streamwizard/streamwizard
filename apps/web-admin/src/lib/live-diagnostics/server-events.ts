@@ -22,7 +22,8 @@ export interface ServerEvent {
   sessionId: string | null;
 }
 
-const MAX_EVENTS = 1000;
+/** Events sent to the page; counts and feed periods use them all. */
+export const MAX_EVENTS = 1000;
 // The ingest's FeedHealth (streamwizard-live crates/ingest/src/outage.rs): degraded and down are problems.
 const OK_FEED_STATES = new Set(["live", "recovering"]);
 
@@ -95,6 +96,5 @@ export function buildEvents(src: EventSources): ServerEvent[] {
 
   return events
     .sort((a, b) => a.timeMs - b.timeMs)
-    .slice(-MAX_EVENTS)
     .map((e) => ({ ...e, title: redact(e.title), detail: e.detail === null ? null : redact(e.detail) }));
 }

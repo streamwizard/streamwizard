@@ -24,19 +24,25 @@ export interface SwitchMark {
   problem: boolean;
 }
 
-/** A period ends at the next feed state, else when the session or connection ends, else at `endMs`. */
-export function feedPeriods(events: readonly ServerEvent[], endMs: number): FeedPeriod[] {
+/**
+ * A down or degraded period ends at the next feed state. A disconnect does
+ * not end it (the feed is still down); when no feed state follows, the next
+ * connect or reconnect ends it, else the last ingest window (`lastIngestMs`),
+ * else it has no length. Never the end of the query range: that would count
+ * the minutes after the stream as down.
+ */
+export function feedPeriods(events: readonly ServerEvent[], lastIngestMs: number | null): FeedPeriod[] {
   const periods: FeedPeriod[] = [];
-  let open: { state: FeedPeriod["state"]; fromMs: number } | null = null;
-  for (const e of events) {
-    const ends = e.kind === "feed" || e.tag === "session:end" || e.tag === "connection:disconnect";
-    if (open && ends) {
-      periods.push({ ...open, toMs: e.timeMs });
-      open = null;
-    }
-    if (e.tag === "feed:down" || e.tag === "feed:degraded") open = { state: e.tag === "feed:down" ? "down" : "degraded", fromMs: e.timeMs };
-  }
-  if (open) periods.push({ ...open, toMs: Math.max(open.fromMs, endMs) });
+  events.forEach((e, i) => {
+    if (e.tag !== "feed:down" && e.tag !== "feed:degraded") return;
+    const rest = events.slice(i + 1);
+    const end =
+      rest.find((n) => n.kind === "feed")?.timeMs ??
+      rest.find((n) => n.tag === "connection:connect" || n.tag === "connection:reconnect")?.timeMs ??
+      lastIngestMs ??
+      e.timeMs;
+    periods.push({ state: e.tag === "feed:down" ? "down" : "degraded", fromMs: e.timeMs, toMs: Math.max(e.timeMs, end) });
+  });
   return periods;
 }
 
@@ -58,33 +64,35 @@ export function formatDuration(ms: number): string {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export interface SummaryInput {
-  /** null: the server side could not be loaded, so its counts are left out. */
-  events: readonly ServerEvent[] | null;
-  feed: readonly FeedPeriod[];
+  /** Events per tag and feed periods, from every server event; null: the server side could not be loaded. */
+  server: { tagCounts: Readonly<Record<string, number>>; feed: readonly FeedPeriod[] } | null;
   phone: readonly PhoneEvent[];
   appCrashes: number;
 }
 
-export function buildSummary({ events, feed, phone, appCrashes }: SummaryInput): SummaryItem[] {
+export function buildSummary({ server, phone, appCrashes }: SummaryInput): SummaryItem[] {
   const items: SummaryItem[] = [];
   const add = (key: string, n: number, problemText: string, fineText: string) => items.push({ key, text: n > 0 ? problemText : fineText, problem: n > 0 });
 
-  if (events) {
-    const count = (tag: string) => events.filter((e) => e.tag === tag).length;
-    const down = feed.filter((p) => p.state === "down");
-    const downMs = down.reduce((sum, p) => sum + p.toMs - p.fromMs, 0);
-    const degraded = feed.filter((p) => p.state === "degraded").length;
+  if (server) {
+    const tags = Object.entries(server.tagCounts);
+    const count = (tag: string) => server.tagCounts[tag] ?? 0;
+    const sum = (match: (tag: string) => boolean) => tags.reduce((n, [tag, c]) => (match(tag) ? n + c : n), 0);
+    const down = server.feed.filter((p) => p.state === "down");
+    const downMs = down.reduce((total, p) => total + p.toMs - p.fromMs, 0);
+    const degraded = server.feed.filter((p) => p.state === "degraded").length;
     add("feed-down", down.length, `Feed down ${down.length}× (${formatDuration(downMs)})`, "Feed never down");
     add("feed-degraded", degraded, `Feed degraded ${degraded}×`, "Feed never degraded");
     add("reconnects", count("connection:reconnect"), plural(count("connection:reconnect"), "reconnect", "reconnects"), "No reconnects");
     add("skipped", count("switch:skipped"), plural(count("switch:skipped"), "switch skipped", "switches skipped"), "No skipped switches");
     add("failed", count("switch:failed"), plural(count("switch:failed"), "failed switch", "failed switches"), "No failed switches");
-    const api = events.filter((e) => e.kind === "api").length;
+    const api = sum((tag) => tag.startsWith("api:"));
     add("api", api, plural(api, "API error", "API errors"), "No API errors");
-    const obs = events.filter((e) => e.kind === "obs" && e.problem).length;
+    // Every Cloud OBS event but an automatic restart is a problem (server-events.ts).
+    const obs = sum((tag) => tag.startsWith("obs:") && tag !== "obs:auto_restarted");
     add("obs", obs, plural(obs, "Cloud OBS problem", "Cloud OBS problems"), "No Cloud OBS problems");
   }
-  add("crashes", appCrashes, plural(appCrashes, "app crash", "app crashes"), "No app crashes");
+  add("crashes", appCrashes, `${plural(appCrashes, "app crash", "app crashes")} during this time`, "No app crashes during this time");
   const phoneErrors = phone.filter((p) => p.problem).length;
   add("phone-errors", phoneErrors, plural(phoneErrors, "phone error", "phone errors"), "No phone errors");
   // Problems first; the sort is stable, so each group keeps its order.
