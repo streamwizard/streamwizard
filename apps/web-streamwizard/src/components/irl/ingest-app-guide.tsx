@@ -38,10 +38,10 @@ const APPS: { id: string; name: string; steps: string[] }[] = [
     id: "irlpro",
     name: "IRL Pro",
     steps: [
-      "Add an SRT or SRTLA stream.",
-      "Server: the SRT URL for one connection, or the SRTLA URL to bond.",
-      "Stream ID: paste your stream key.",
-      "Passphrase on? Paste it in the SRT passphrase field.",
+      "Add an SRT stream, or pick Own Bonding Server (SRTLA) to bond.",
+      "URL: the SRT URL, or the SRTLA URL for bonding.",
+      "streamid: paste your stream key.",
+      "Passphrase on? Paste it in the passphrase field.",
     ],
   },
   {
@@ -50,7 +50,7 @@ const APPS: { id: string; name: string; steps: string[] }[] = [
     steps: [
       "Add a stream.",
       "URL: the SRTLA URL with ?streamid= and your stream key at the end.",
-      "Passphrase on? Add it where Moblin asks for an SRT passphrase.",
+      "Passphrase on? Put it in Moblin's SRT passphrase setting if your version has one. If not, leave the passphrase off for this key.",
     ],
   },
   {
@@ -60,7 +60,7 @@ const APPS: { id: string; name: string; steps: string[] }[] = [
       "Pick a custom SRTLA receiver.",
       "Address and port: from the SRTLA URL (port 5000).",
       "SRT streamid: paste your stream key.",
-      "Passphrase on? Check that your BELABOX version has a field for it.",
+      "BELABOX may not support a passphrase. If yours has no passphrase setting, leave it off for this key.",
     ],
   },
 ];

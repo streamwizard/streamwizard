@@ -109,7 +109,6 @@ export function IngestKeysSection({
   ingestHost,
   canInteract = true,
   liveStats,
-  liveAppNote,
   recentStreams,
 }: {
   initialKeys: IngestStreamKey[];
@@ -119,8 +118,6 @@ export function IngestKeysSection({
   liveStats?: ReactNode;
   /** The last few streams (server-rendered). */
   recentStreams?: ReactNode;
-  /** "Streaming with the Live app?" note. */
-  liveAppNote?: ReactNode;
 }) {
   const [keys, setKeys] = useState<IngestStreamKey[]>(initialKeys);
   const [label, setLabel] = useState("");
@@ -217,7 +214,7 @@ export function IngestKeysSection({
     return (
       <Card key={key.id} role="region" aria-label={`Stream key ${key.label}`}>
         <CardHeader>
-          <CardTitle className="flex flex-wrap items-center gap-2">
+          <CardTitle className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
             {key.label}
             {!key.is_active && (
               <Badge variant="outline">
@@ -294,24 +291,20 @@ export function IngestKeysSection({
 
   const guide = ingestHost && <IngestAppGuide />;
 
-  // Wide: a working column (incoming stream, keys, recent streams) and a rail
-  // with what you copy once (server URL, app guide). Narrow: one column in task
-  // order, set with `order`: the columns become `contents` so their cards
-  // share the outer flex. Focus order follows the DOM (the wide order).
+  // DOM and narrow order = task order: server URL, keys, guide, incoming
+  // stream, recent streams. Wide: a working column (incoming, keys, recent) and
+  // a rail (server URL, guide). The spans keep the rail from leaving gaps:
+  //   row 1: incoming | server   row 2-3: keys | server, guide   row 4: recent | guide
+  // Row 3 is 1fr so the keys' extra height lands there, not in row 2 (which would gap the rail).
   return (
-    <div className="flex flex-col gap-8 xl:grid xl:grid-cols-[minmax(0,1fr)_30rem] xl:items-start">
-      <div className="contents xl:flex xl:flex-col xl:gap-8">
-        <div className="order-4 xl:order-none">{liveStats}</div>
-        <div className="order-2 xl:order-none">{keysSection}</div>
-        <div className="order-5 xl:order-none">{recentStreams}</div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1fr)_30rem] xl:grid-rows-[auto_auto_1fr_auto] xl:items-start">
+      <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1">
+        <ServerCard ingestHost={ingestHost} />
       </div>
-      <aside aria-label="Server and app setup" className="contents xl:flex xl:flex-col xl:gap-6">
-        <div className="order-1 xl:order-none">
-          <ServerCard ingestHost={ingestHost} />
-        </div>
-        {guide && <div className="order-3 xl:order-none">{guide}</div>}
-        <div className="order-6 xl:order-none">{liveAppNote}</div>
-      </aside>
+      <div className="xl:col-start-1 xl:row-span-2 xl:row-start-2">{keysSection}</div>
+      {guide && <div className="xl:col-start-2 xl:row-span-2 xl:row-start-3">{guide}</div>}
+      <div className="xl:col-start-1 xl:row-start-1">{liveStats}</div>
+      <div className="xl:col-start-1 xl:row-start-4">{recentStreams}</div>
     </div>
   );
 }
