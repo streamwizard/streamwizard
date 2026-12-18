@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
+import type { AutoSwitcherDecision } from "@repo/metrics";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 
 // /internal/auto-switcher end to end through Hono: real service tokens, real
@@ -22,6 +23,9 @@ let clearCalls: { userId: string; now: Date }[] = [];
 let clearResult: { user_id: string }[] = [];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+let decisionPoints: AutoSwitcherDecision[] = [];
+const realMetrics = await import("@repo/metrics");
+mock.module("@repo/metrics", () => ({ ...realMetrics, trackAutoSwitcherDecision: (d: AutoSwitcherDecision) => decisionPoints.push(d) }));
 const realSwitcher = await import("@repo/supabase/queries/irl/auto-switcher");
 mock.module("@repo/supabase/queries/irl/auto-switcher", () => ({
   ...realSwitcher,
@@ -210,6 +214,7 @@ describe("auth", () => {
       [`/users/${USER}/obs-command`, { commands: [{ request: "StopStream" }] }],
       [`/users/${USER}/transitions`, {}],
       [`/users/${USER}/hold/clear`, {}],
+      [`/users/${USER}/decisions`, { at: Date.now(), outcome: "failed", reason: "x" }],
     ] as const) {
       expect((await call(path, { body, token: null })).status).toBe(401);
     }
@@ -501,6 +506,84 @@ describe("transitions", () => {
       expect((await call(`/users/${USER}/transitions`, { body })).status).toBe(400);
     }
     expect((await call(`/users/nope/transitions`, { body: transition() })).status).toBe(400);
+  });
+});
+
+// ── decisions ───────────────────────────────────────────────────────────────
+
+describe("decisions", () => {
+  const decision = (over: Record<string, unknown> = {}) => ({
+    at: Date.now() - 1000,
+    outcome: "failed",
+    from_scene: "Live",
+    to_scene: "BRB",
+    reason: "low_bitrate",
+    detail: "guard said no",
+    session_id: "s1",
+    error: "timeout",
+    ...over,
+  });
+
+  beforeEach(() => {
+    decisionPoints = [];
+  });
+
+  test("204 and one point; detail and error redacted", async () => {
+    const res = await call(`/users/${USER}/decisions`, {
+      body: decision({ detail: "srt://x:1?passphrase=p4ssw0rd-long", error: "Bearer eyJhbGciOi.eyJzdWIi.sig from 192.168.1.2" }),
+    });
+    expect(res.status).toBe(204);
+    expect(decisionPoints).toEqual([
+      {
+        userId: USER,
+        at: expect.any(Number),
+        outcome: "failed",
+        reason: "low_bitrate",
+        fromScene: "Live",
+        toScene: "BRB",
+        detail: "<redacted>",
+        error: "<redacted> from <ip>",
+        sessionId: "s1",
+      },
+    ]);
+  });
+
+  test("optional texts may be null or left out", async () => {
+    const res = await call(`/users/${USER}/decisions`, { body: { at: Date.now(), outcome: "dry_run", reason: "cooldown", detail: null } });
+    expect(res.status).toBe(204);
+    expect(decisionPoints[0]).toMatchObject({ outcome: "dry_run", detail: null, error: null });
+  });
+
+  test("a bad body or user id is 400 and writes nothing", async () => {
+    const long = "x".repeat(201);
+    for (const body of [
+      decision({ outcome: "switched" }),
+      decision({ outcome: "maybe" }),
+      decision({ reason: "" }),
+      decision({ reason: long }),
+      decision({ reason: "x".repeat(41) }),
+      decision({ reason: "Low Bitrate" }),
+      decision({ reason: "low-bitrate" }),
+      decision({ at: 5 }),
+      decision({ at: Date.now() + 25 * 60 * 60_000 }),
+      decision({ at: Date.now() - 25 * 60 * 60_000 }),
+      decision({ detail: long }),
+      decision({ error: long }),
+      decision({ from_scene: long }),
+      decision({ at: "now" }),
+      decision({ extra: 1 }),
+      {},
+    ]) {
+      expect((await call(`/users/${USER}/decisions`, { body })).status).toBe(400);
+    }
+    expect((await call(`/users/nope/decisions`, { body: decision() })).status).toBe(400);
+    expect(decisionPoints).toEqual([]);
+  });
+
+  test("another service's token is refused", async () => {
+    expect((await call(`/users/${USER}/decisions`, { body: decision(), token: await tokenAs(restApi) })).status).toBe(401);
+    expect((await call(`/users/${USER}/decisions`, { body: decision(), token: await tokenAs(switcher, "broadcast") })).status).toBe(401);
+    expect(decisionPoints).toEqual([]);
   });
 });
 

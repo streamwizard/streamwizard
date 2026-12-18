@@ -1,10 +1,12 @@
 import { Hono } from "hono";
+import { trackAutoSwitcherDecision } from "@repo/metrics";
+import { redact } from "@repo/schemas/redact";
 import type { ServiceJwk } from "@repo/service-token";
 import { parseUuid } from "@/lib/node-schemas";
 import { serviceTokenAuth } from "@/middleware/service-token-auth";
 import { clearExpiredHold, getSwitcherConfig, listSwitcherConfigs } from "@/modules/auto-switcher/configs";
 import { runObsCommands, type ObsCommandOutcome } from "@/modules/auto-switcher/obs-command";
-import { obsCommandBodySchema, transitionSchema } from "@/modules/auto-switcher/schemas";
+import { decisionSchema, obsCommandBodySchema, transitionSchema } from "@/modules/auto-switcher/schemas";
 import { recordTransition } from "@/modules/auto-switcher/transitions";
 
 // /internal/auto-switcher: the new scene switcher's only way to Supabase,
@@ -56,6 +58,28 @@ export function createAutoSwitcherRoutes(jwks: { keys: ServiceJwk[] } | undefine
     const body = transitionSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid_transition" }, 400);
     return c.json(await recordTransition(userId, body.data));
+  });
+
+  // Failed, skipped and dry-run decisions (SWIRL-498): one Influx point
+  // each, for the staff diagnostics view. The switcher never retries.
+  routes.post("/users/:userId/decisions", async (c) => {
+    const userId = parseUuid(c.req.param("userId"));
+    if (!userId) return c.json(INVALID_USER, 400);
+    const body = decisionSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "invalid_decision" }, 400);
+    const d = body.data;
+    trackAutoSwitcherDecision({
+      userId,
+      at: d.at,
+      outcome: d.outcome,
+      reason: d.reason,
+      fromScene: d.from_scene,
+      toScene: d.to_scene,
+      detail: d.detail == null ? null : redact(d.detail),
+      error: d.error == null ? null : redact(d.error),
+      sessionId: d.session_id,
+    });
+    return c.body(null, 204);
   });
 
   routes.post("/users/:userId/hold/clear", async (c) => {

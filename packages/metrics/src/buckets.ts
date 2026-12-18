@@ -60,11 +60,17 @@ export const MEASUREMENT_BUCKETS = {
   ws_message_drop: [BUCKETS.wsServer],
   ws_room: [BUCKETS.wsServer],
   auto_switcher: [BUCKETS.autoSwitcher],
+  // Every switcher decision per user (SWIRL-498): switched, failed, skipped, dry_run.
+  auto_switcher_decision: [BUCKETS.autoSwitcher],
+  // Failed /api/live calls per user (SWIRL-498).
+  live_api_error: [BUCKETS.restApi],
   host_system: [BUCKETS.ingestNodes],
   ingest_stream: [BUCKETS.ingestNodes],
   obs_node: [BUCKETS.obsNodes],
   obs_instance: [BUCKETS.obsNodes],
   obs_instance_event: [BUCKETS.obsNodes],
+  // The stats plugin's output counters per instance, 10 s windows (obs-instance-manager).
+  obs_output: [BUCKETS.obsNodes],
   prometheus: [BUCKETS.supabasePlatform],
   backup_datastore: [BUCKETS.vmBackups],
   backup_vm: [BUCKETS.vmBackups],
@@ -104,18 +110,20 @@ export type Measurement = keyof typeof MEASUREMENT_BUCKETS;
 
 // Flux refuses an unbounded from() inside union(), so the range goes on every
 // branch rather than once after the union.
-function fromBuckets(buckets: readonly string[], start: string): string {
-  const sources = buckets.map((b) => `from(bucket: "${b}") |> range(start: ${start})`);
+function fromBuckets(buckets: readonly string[], start: string, stop?: string): string {
+  const bounds = stop === undefined ? `start: ${start}` : `start: ${start}, stop: ${stop}`;
+  const sources = buckets.map((b) => `from(bucket: "${b}") |> range(${bounds})`);
   return sources.length === 1 ? sources[0]! : `union(tables: [${sources.join(", ")}])`;
 }
 
 /**
  * Flux source for a measurement, already bounded by `range(start: <start>)`:
  * one from() when it lives in one bucket, a union of every bucket otherwise.
- * Callers still add their own _measurement filter after it.
+ * Callers still add their own _measurement filter after it. `stop` (a Flux
+ * time) bounds the end too.
  */
-export function fluxFrom(measurement: Measurement, start: string): string {
-  return fromBuckets(MEASUREMENT_BUCKETS[measurement], start);
+export function fluxFrom(measurement: Measurement, start: string, stop?: string): string {
+  return fromBuckets(MEASUREMENT_BUCKETS[measurement], start, stop);
 }
 
 /** Flux source over every bucket this org has, bounded like fluxFrom(). */

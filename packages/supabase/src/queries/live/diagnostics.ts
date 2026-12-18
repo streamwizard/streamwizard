@@ -73,9 +73,9 @@ export function listExistingLiveDiagnosticsRefs(client: DBClient, refs: string[]
   return client.from("live_diagnostics").select("ref").in("ref", refs);
 }
 
-/** One bundle's owner and file list, for a staff download. */
+/** One bundle's owner, file list and send time, for a staff download and its server side. */
 export function getLiveDiagnosticsByRef(client: DBClient, ref: string) {
-  return client.from("live_diagnostics").select("user_id, files").eq("ref", ref).maybeSingle();
+  return client.from("live_diagnostics").select("user_id, files, created_at").eq("ref", ref).maybeSingle();
 }
 
 /** The staff list: newest first, or the one bundle with `ref`. */

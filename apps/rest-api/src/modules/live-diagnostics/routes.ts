@@ -3,6 +3,7 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { supabaseAuth } from "@/middleware/auth";
 import { MAX_BODY_BYTES } from "@/modules/live-diagnostics/bundle";
+import { trackLiveFailures } from "@/modules/live-sessions/api-errors";
 import { admitDiagnostics, submitDiagnostics } from "@/modules/live-diagnostics/submit";
 
 // POST /api/live/diagnostics (SWIRL-497): the phone app's diagnostics bundle,
@@ -35,6 +36,7 @@ const admit: MiddlewareHandler = async (c, next) => {
     (c.env as Server<unknown> | undefined)?.timeout?.(c.req.raw, REQUEST_TIMEOUT_S);
     return next();
   }
+  c.set("liveFailReason", result.reason);
   switch (result.reason) {
     case "rate_limited":
       c.header("Retry-After", String(result.retryAfterSeconds));
@@ -48,12 +50,14 @@ const admit: MiddlewareHandler = async (c, next) => {
 
 liveDiagnosticsRoutes.post(
   "/",
+  trackLiveFailures("diagnostics"),
   supabaseAuth(),
   admit,
   bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json(TOO_LARGE, 413) }),
   async (c) => {
     const result = await submitDiagnostics(c.var.user!.id, () => c.req.formData());
     if (result.ok) return c.json({ ref: result.ref }, 201);
+    c.set("liveFailReason", result.reason);
     switch (result.reason) {
       case "bad_request":
         return c.json({ error: result.error }, 400);

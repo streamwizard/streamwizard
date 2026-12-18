@@ -52,10 +52,16 @@ export async function getUserRunningInstance(client: DBClient, userId: string): 
   return data;
 }
 
-/** Returns the most recent instance for the user regardless of status, or null. */
-export async function getUserLatestInstance(client: DBClient, userId: string): Promise<NodeObsInstance | null> {
-  const { data } = await nodeInstances(client, "user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+/** The user's newest instance whatever its status, or null when there is none. Throws on a read error. */
+export async function getUserLatestInstanceOrThrow(client: DBClient, userId: string): Promise<NodeObsInstance | null> {
+  const { data, error } = await nodeInstances(client, "user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw error;
   return data;
+}
+
+/** getUserLatestInstanceOrThrow for callers that treat a failed read like "no instance". */
+export function getUserLatestInstance(client: DBClient, userId: string): Promise<NodeObsInstance | null> {
+  return getUserLatestInstanceOrThrow(client, userId).catch(() => null);
 }
 
 /** Returns the first linked node that still has instance capacity, or null. */

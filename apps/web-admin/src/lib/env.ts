@@ -111,6 +111,9 @@ export const env = createEnv({
     // one per environment, never per node. Optional so the app boots without
     // it; node calls fail with a clear error until it is set.
     NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
+    // Grafana Loki (container logs) for the Live diagnostics "Server side"
+    // section. Optional: without it the section says logs aren't set up.
+    LOKI_URL: z.string().url().optional(),
   },
   client: {
     NEXT_PUBLIC_WS_SERVER_URL: z.string().min(1).optional(),
@@ -161,6 +164,7 @@ export const env = createEnv({
     TWITCH_CONDUIT_ID: process.env.TWITCH_CONDUIT_ID,
     TWITCH_WEBHOOK_SECRET: process.env.TWITCH_WEBHOOK_SECRET,
     NODE_TOKEN_SIGNING_JWK: process.env.NODE_TOKEN_SIGNING_JWK,
+    LOKI_URL: process.env.LOKI_URL,
     NEXT_PUBLIC_WS_SERVER_URL: process.env.NEXT_PUBLIC_WS_SERVER_URL,
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,

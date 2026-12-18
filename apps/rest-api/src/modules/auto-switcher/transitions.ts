@@ -1,4 +1,5 @@
-import { trackAutoSwitcherEvent } from "@repo/metrics";
+import { trackAutoSwitcherDecision, trackAutoSwitcherEvent } from "@repo/metrics";
+import { redact } from "@repo/schemas/redact";
 import { TtlCache } from "@repo/ttl-cache";
 import { sendChatNotice } from "./chat";
 import { readConfigRow } from "./configs";
@@ -43,6 +44,18 @@ const LIVE_DEPS: TransitionDeps = { readConfigRow, logSwitchEvent, sendChatNotic
 async function apply(userId: string, t: Transition, deps: TransitionDeps): Promise<void> {
   // Throws when the config can't be read: the switcher retries.
   const row = await deps.readConfigRow(userId);
+  // The staff diagnostics view (SWIRL-498) sees every switch, whatever the
+  // user's event log setting. After the read: a failed read is retried.
+  trackAutoSwitcherDecision({
+    userId,
+    at: t.at,
+    outcome: "switched",
+    reason: t.reason,
+    fromScene: t.from_scene,
+    toScene: t.to_scene,
+    detail: redact(t.detail),
+    sessionId: t.session_id,
+  });
   if (!row) return;
   trackAutoSwitcherEvent("switch", t.reason);
 
