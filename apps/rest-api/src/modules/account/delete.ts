@@ -13,6 +13,7 @@ import {
 import { TwitchApi } from "@repo/twitch-api";
 import { r2 } from "@/lib/r2";
 import { revokeAllUserSockets } from "@/lib/ws-server";
+import { deleteUserDiagnostics } from "@/modules/live-diagnostics/storage";
 import { liveEnv } from "@/modules/discord-live/target";
 
 // Account deletion for rest-api: the app's DELETE /api/account and the
@@ -45,13 +46,20 @@ export async function collectTicketAttachmentKeys(userId: string, where: string)
 }
 
 /**
- * delete_*_data can't reach R2: removes the ticket screenshots found by
- * collectTicketAttachmentKeys and the media library uploads (their rows
- * cascade away with the account). Runs only after the database delete
- * succeeded and is not awaited by callers, so it never throws. The hourly
- * asset reconciler removes media left behind.
+ * delete_*_data can't reach R2 or Supabase storage: removes the ticket
+ * screenshots found by collectTicketAttachmentKeys, the media library uploads
+ * and the Live diagnostics bundles (their rows cascade away with the
+ * account). Runs only after the database delete succeeded and is not awaited
+ * by callers, so it never throws. The hourly asset reconciler and the
+ * diagnostics retention job remove what is left behind.
  */
 export async function purgeUserFiles(userId: string, attachmentKeys: string[], where: string): Promise<void> {
+  try {
+    await deleteUserDiagnostics(userId);
+  } catch (error) {
+    reportError(error, `${where}: live diagnostics`, { userId });
+  }
+
   const storage = r2;
   if (!storage) {
     reportError(new Error("R2 not configured; user files kept"), `${where}: r2 files`, { userId });
