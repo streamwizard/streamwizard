@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { Hono } from "hono";
 
 // POST /api/live/diagnostics (SWIRL-497) against an in-memory bucket and
@@ -16,6 +16,8 @@ let uploadFailsAt: string | null;
 let hasAccess: boolean;
 let accessChecks: number;
 let reported: string[];
+/** What getLiveDiagnosticsSecretRows answers; an Error is thrown. */
+let secretRows: { plain: string[]; encrypted: { table: string; ciphertext: string; iv: string; tag: string }[] } | Error;
 /** The stubs below answer only while this file's tests run: bun shares module mocks across files. */
 let active = false;
 
@@ -52,16 +54,20 @@ mock.module("@repo/supabase/queries/live/diagnostics", () => ({
   },
   getLiveDiagnosticsSecretRows: async (_c: unknown, userId: string) => {
     expect(userId).toBe(USER_ID);
-    return { plain: [STREAM_KEY, "short"], encrypted: [{ ciphertext: "ct", iv: "iv", tag: "tag" }] };
+    if (secretRows instanceof Error) throw secretRows;
+    return secretRows;
   },
 }));
+const decryptFails = (ciphertext: string): never => {
+  throw new Error(`bad tag for ${ciphertext}`);
+};
 const realCrypto = await import("@repo/supabase/crypto");
 // Taken now: once mocked, the namespace's own export is the stub.
 const realDecrypt = realCrypto.decryptToken;
 mock.module("@repo/supabase/crypto", () => ({
   ...realCrypto,
   decryptToken: (ciphertext: string, iv: string, tag: string) =>
-    active ? (ciphertext === "ct" ? SESSION_SECRET : "?") : realDecrypt(ciphertext, iv, tag),
+    active ? (ciphertext === "ct" ? SESSION_SECRET : decryptFails(ciphertext)) : realDecrypt(ciphertext, iv, tag),
 }));
 const realAccess = await import("@/modules/live-sessions/access");
 const realHasAccess = realAccess.accountHasLiveAccess;
@@ -104,6 +110,7 @@ beforeEach(() => {
   hasAccess = true;
   accessChecks = 0;
   reported = [];
+  secretRows = { plain: [STREAM_KEY, "short"], encrypted: [{ table: "live_sessions", ciphertext: "ct", iv: "iv", tag: "tag" }] };
   resetLimits();
 });
 
@@ -136,7 +143,23 @@ function form(files: FileSpec[], metaValue: unknown = meta(files)) {
 }
 
 const post = (body: BodyInit, auth = "Bearer ok", headers: Record<string, string> = {}) =>
-  app.request("/api/live/diagnostics", { method: "POST", body, headers: { Authorization: auth, ...headers } });
+  app.request("/api/live/diagnostics", { method: "POST", body, headers: { Authorization: auth, ...headers }, duplex: "half" } as RequestInit);
+
+/** A body that records whether anyone asked it for bytes (highWaterMark 0: nothing is pulled up front). */
+function watchedStream() {
+  let pulled = false;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        pulled = true;
+        controller.enqueue(new Uint8Array(1024));
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { stream, pulled: () => pulled };
+}
 
 const EVENT_LOG: FileSpec = { name: "event-log.txt.gz", kind: "event-log", text: "12:00 link up\n12:01 link down\n", from_ms: 1766000000000, to_ms: 1766007200000 };
 const INFO: FileSpec = { name: "info.txt.gz", kind: "info", text: "model: SM-S928B\n" };
@@ -194,12 +217,50 @@ describe("POST /api/live/diagnostics", () => {
     expect(objects.size).toBe(0);
   });
 
-  it("is 413 for a body over 25 MiB, before it is parsed or counted", async () => {
-    const big = new Uint8Array(25 * 1024 * 1024 + 1);
-    const res = await post(big, "Bearer ok", { "Content-Type": "multipart/form-data; boundary=x" });
+  it("is 413 for a Content-Length over 25 MiB, before the body is read or the attempt counted", async () => {
+    const body = watchedStream();
+    const res = await post(body.stream, "Bearer ok", {
+      "Content-Type": "multipart/form-data; boundary=x",
+      "Content-Length": String(25 * 1024 * 1024 + 1),
+    });
     expect(res.status).toBe(413);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(body.pulled()).toBe(false);
     expect(accessChecks).toBe(0);
+    for (let i = 0; i < 3; i++) expect((await post(form([INFO]))).status).toBe(201);
+  });
+
+  it("is 413 for a chunked body that passes 25 MiB", async () => {
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ > 26) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const res = await post(stream, "Bearer ok", { "Content-Type": "multipart/form-data; boundary=x" });
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(28);
+  });
+
+  it("answers a rate-limited chunked upload with 429 without reading the body", async () => {
+    // Control: an admitted request does read the same kind of body (and counts).
+    const read = watchedStream();
+    expect((await post(read.stream, "Bearer ok", { "Content-Type": "multipart/form-data; boundary=x" })).status).toBe(400);
+    expect(read.pulled()).toBe(true);
+    for (let i = 0; i < 2; i++) expect((await post(form([INFO]))).status).toBe(201);
+    const body = watchedStream();
+    const res = await post(body.stream, "Bearer ok", { "Content-Type": "multipart/form-data; boundary=x" });
+    expect(res.status).toBe(429);
+    expect(body.pulled()).toBe(false);
+  });
+
+  it("answers without Live access with 403 without reading the body", async () => {
+    hasAccess = false;
+    const body = watchedStream();
+    expect((await post(body.stream, "Bearer ok", { "Content-Type": "multipart/form-data; boundary=x" })).status).toBe(403);
+    expect(body.pulled()).toBe(false);
   });
 
   it("is 413 for a file that inflates past 64 MiB (gzip bomb)", async () => {
@@ -262,6 +323,7 @@ describe("POST /api/live/diagnostics", () => {
         return body;
       }],
       ["a file that is not gzip", () => form([{ ...INFO, gz: new TextEncoder().encode("plain text") }])],
+      ["to_ms before from_ms", () => form([{ ...INFO, from_ms: 1766007200000, to_ms: 1766000000000 }])],
       ["a body that is not multipart", () => "just text"],
     ];
     for (const [name, build] of cases) {
@@ -301,6 +363,69 @@ describe("POST /api/live/diagnostics", () => {
       const text = "Authorization: Bearer <redacted>\nurl <redacted>\nshort\n";
       expect((await post(form([{ name: "app-log.txt.gz", kind: "app-log", text }]))).status).toBe(201);
     });
+
+    it("but not for a line ending in basic or bearer before the next line", async () => {
+      const text = "auth mode basic\n12:00:01 link up\nsent bearer\n\t12:00:02 ok\n";
+      expect((await post(form([{ name: "app-log.txt.gz", kind: "app-log", text }]))).status).toBe(201);
+    });
+  });
+
+  describe("is 422 with the field name, nothing stored, for a secret in meta", () => {
+    const fields: [string, Record<string, unknown>][] = [
+      ["note", { note: `my key is ${STREAM_KEY}` }],
+      ["note", { note: "push to srt://1.2.3.4:7000" }],
+      ["device", { device: `Pixel ${SESSION_SECRET}` }],
+      ["app_version", { app_version: "Bearer abcdefgh" }],
+      ["android", { android: "eyJa.eyJb.sig" }],
+    ];
+    for (const [field, extra] of fields) {
+      it(`${field}: ${Object.values(extra)[0]}`.slice(0, 60), async () => {
+        const res = await post(form([INFO], meta([INFO], extra)));
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { file: string }).file).toBe(field);
+        expect(objects.size).toBe(0);
+        expect(rows).toEqual([]);
+      });
+    }
+  });
+
+  describe("is 500 with nothing stored when the user's secrets can't be loaded", () => {
+    it("on a failed table read, reported by table only", async () => {
+      secretRows = new realQueries.SecretTableError("obs_instances");
+      expect((await post(form([INFO]))).status).toBe(500);
+      expect(objects.size).toBe(0);
+      expect(rows).toEqual([]);
+      expect(reported).toEqual(["live-diagnostics: secrets (obs_instances)"]);
+    });
+
+    it("on a failed decrypt, reported by table only", async () => {
+      secretRows = { plain: [], encrypted: [{ table: "plugin_sessions", ciphertext: "broken", iv: "iv", tag: "tag" }] };
+      const logged: unknown[] = [];
+      const spy = spyOn(console, "error").mockImplementation((...args: unknown[]) => void logged.push(args));
+      try {
+        expect((await post(form([INFO]))).status).toBe(500);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(objects.size).toBe(0);
+      expect(rows).toEqual([]);
+      expect(reported).toEqual(["live-diagnostics: secrets (plugin_sessions)"]);
+      expect(JSON.stringify(logged)).not.toContain("broken");
+    });
+  });
+
+  it("ignores a user_id in meta: the bundle is the signed-in user's", async () => {
+    const other = "0e0e0000-0000-4000-8000-000000000999";
+    expect((await post(form([INFO], { ...meta([INFO]), user_id: other }))).status).toBe(201);
+    expect(rows[0]).toMatchObject({ user_id: USER_ID });
+    expect([...objects.keys()].every((path) => path.startsWith(`${USER_ID}/`))).toBe(true);
+  });
+
+  it("stores exactly 3 of 5 parallel uploads", async () => {
+    const statuses = await Promise.all(Array.from({ length: 5 }, () => post(form([INFO])).then((r) => r.status)));
+    expect(statuses.sort()).toEqual([201, 201, 201, 429, 429]);
+    expect(rows).toHaveLength(3);
+    expect(objects.size).toBe(3);
   });
 
   it("is 429 after 3 in an hour, with Retry-After", async () => {

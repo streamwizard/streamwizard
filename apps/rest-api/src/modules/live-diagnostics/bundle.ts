@@ -41,6 +41,11 @@ export const metaSchema = z
     if (new Set(meta.files.map((f) => f.name)).size !== meta.files.length) {
       ctx.addIssue({ code: "custom", path: ["files"], message: "File names must be unique" });
     }
+    meta.files.forEach((f, i) => {
+      if (f.from_ms != null && f.to_ms != null && f.to_ms < f.from_ms) {
+        ctx.addIssue({ code: "custom", path: ["files", i, "to_ms"], message: "to_ms is before from_ms" });
+      }
+    });
     if (!meta.includes_location && meta.files.some((f) => f.kind === "location")) {
       ctx.addIssue({ code: "custom", path: ["files"], message: "A location file needs includes_location" });
     }
@@ -131,7 +136,8 @@ export async function inflateCapped(body: Blob, cap: number): Promise<InflateRes
 // the redaction missed it. Its placeholder "<redacted>" matches none of them.
 const SECRET_PATTERNS = [
   /\bsrt(?:la)?:\/\/[^\s"'<>]+/i,
-  /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/i,
+  // Spaces or tabs only: a line ending in "basic" must not swallow the next line.
+  /\b(?:Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/i,
   /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
 ];
 
