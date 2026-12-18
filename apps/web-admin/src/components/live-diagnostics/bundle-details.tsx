@@ -6,6 +6,7 @@ import { LocalTime, TimeZoneNote } from "@/components/live-diagnostics/local-tim
 import { CopyButton } from "@/components/live-diagnostics/short-id";
 import { requireAdminContext } from "@/lib/auth/admin-context";
 import { env } from "@/lib/env";
+import { dataDomain } from "@/lib/live-diagnostics/chart-gaps";
 import { countAppCrashes, parsePhoneEventLog } from "@/lib/live-diagnostics/phone-events";
 import { loadServerSide } from "@/lib/live-diagnostics/server-side";
 import { buildSummary, feedPeriods, switchMarks } from "@/lib/live-diagnostics/summary";
@@ -88,6 +89,8 @@ export async function BundleDetails({ row }: { row: LiveDiagnosticsListRow }) {
   const phone = eventLogText && eventLog ? parsePhoneEventLog(eventLogText, eventLog.to_ms) : [];
   const events = server?.events ?? null;
   const feed = server ? feedPeriods(server.events, server.range.toMs) : [];
+  const switches = server ? switchMarks(server.events) : [];
+  const domain = server && dataDomain([server.ingest, server.obsOutput], { feed, switches }, [server.range.fromMs, server.range.toMs]);
 
   return (
     <BundleTabs
@@ -97,7 +100,8 @@ export async function BundleDetails({ row }: { row: LiveDiagnosticsListRow }) {
       server={server && { ...server, events: [] }}
       summary={buildSummary({ events, feed, phone, appCrashes: countAppCrashes(exitText, !!file("crash")) })}
       timeline={buildTimeline(events ?? [], phone)}
-      marks={server && { domain: [server.range.fromMs, server.range.toMs], feed, switches: switchMarks(server.events) }}
+      marks={domain && { domain, feed, switches }}
+      userId={row.user_id}
       unreadPhoneFiles={unread}
     />
   );

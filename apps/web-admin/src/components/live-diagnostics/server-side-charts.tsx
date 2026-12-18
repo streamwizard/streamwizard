@@ -3,19 +3,20 @@
 import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import type { LiveWindowRow } from "@repo/metrics";
 import { AXIS_TICK, CHART_TOOLTIP_STYLE, ChartCard, chartColor, LEGEND_WRAPPER_STYLE } from "@/components/shared/charts/chart-kit";
-import { withGaps } from "@/lib/live-diagnostics/chart-gaps";
+import { WINDOW_MS, withGaps } from "@/lib/live-diagnostics/chart-gaps";
 import type { FeedPeriod, SwitchMark } from "@/lib/live-diagnostics/summary";
 import { formatTime } from "@/lib/utils";
 
 // The bundle's 10 s windows as a few small line charts on one shared time
 // axis. Lines break where there is no data. Feed down and degraded periods
-// are shaded areas with a label, switches are labelled lines. Every series
-// has its own dash pattern and a legend label, so none is told apart by
-// colour alone.
+// are shaded areas with a label; switches are thin dotted lines, named in the
+// tooltip. Every series has its own dash pattern and a legend label, so none
+// is told apart by colour alone.
 
 const DASHES = ["0", "6 3", "2 3", "8 3 2 3"] as const;
-/** Past this many switches the labels would pile up; the lines stay. */
-const MAX_SWITCH_LABELS = 30;
+const SWITCH_DASH = "1 3";
+/** A series that never has a value: it only puts "Switch" in the legend. */
+const SWITCH_KEY = "__switch";
 
 interface Series {
   key: string;
@@ -29,13 +30,47 @@ export interface ChartMarks {
 }
 
 const tick = (t: number) => formatTime(new Date(t).toISOString());
-const tooltipTime = (t: unknown) => new Date(Number(t)).toLocaleTimeString("en-GB");
+const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+const whole = (unit: string) => (v: number) => `${Math.round(v)}${unit}`;
+const oneDecimal = (unit: string) => (v: number) => `${v.toFixed(1)}${unit}`;
+
+interface TooltipProps {
+  active?: boolean;
+  label?: unknown;
+  payload?: readonly { name?: unknown; value?: unknown; color?: string; dataKey?: unknown }[];
+}
+
+/** Time, each series rounded with its unit, and the switches within a window of that time. */
+function ChartTooltip({ active, label, payload, format, switches }: TooltipProps & { format: (v: number) => string; switches: SwitchMark[] }) {
+  const t = Number(label);
+  if (!active || !Number.isFinite(t)) return null;
+  const values = (payload ?? []).filter((p) => p.dataKey !== SWITCH_KEY && typeof p.value === "number");
+  const near = switches.filter((m) => Math.abs(m.timeMs - t) <= WINDOW_MS);
+  if (values.length === 0 && near.length === 0) return null;
+  return (
+    <div style={CHART_TOOLTIP_STYLE} className="space-y-0.5 px-2.5 py-1.5">
+      <p className="font-medium tabular-nums">{clock(t)}</p>
+      {values.map((p) => (
+        <p key={String(p.dataKey)} className="tabular-nums">
+          {String(p.name)}: {format(p.value as number)}
+        </p>
+      ))}
+      {near.map((m, i) => (
+        <p key={i} className={m.problem ? "text-destructive" : "text-muted-foreground"}>
+          {clock(m.timeMs)} {m.title}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 function WindowChart({
   title,
   rows,
   series,
   marks,
+  format,
   step = false,
   unit,
 }: {
@@ -43,22 +78,22 @@ function WindowChart({
   rows: LiveWindowRow[];
   series: Series[];
   marks: ChartMarks;
+  format: (v: number) => string;
   step?: boolean;
   unit?: string;
 }) {
   const shown = series.filter((s) => rows.some((r) => typeof r[s.key] === "number"));
-  const labelSwitches = marks.switches.length <= MAX_SWITCH_LABELS;
   return (
     <ChartCard title={title} isEmpty={shown.length === 0} height={200}>
       <LineChart data={withGaps(rows)}>
         <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
         <XAxis dataKey="t" type="number" scale="time" domain={marks.domain} allowDataOverflow tickFormatter={tick} tick={AXIS_TICK} className="fill-muted-foreground" minTickGap={40} />
         <YAxis tick={AXIS_TICK} className="fill-muted-foreground" width={48} unit={unit} />
-        <Tooltip contentStyle={CHART_TOOLTIP_STYLE} labelFormatter={tooltipTime} />
+        <Tooltip content={<ChartTooltip format={format} switches={marks.switches} />} />
         <Legend wrapperStyle={LEGEND_WRAPPER_STYLE} />
-        {marks.feed.map((p) => (
+        {marks.feed.map((p, i) => (
           <ReferenceArea
-            key={`${p.state}-${p.fromMs}`}
+            key={`feed-${i}`}
             x1={p.fromMs}
             x2={Math.max(p.toMs, p.fromMs + 1)}
             ifOverflow="hidden"
@@ -69,14 +104,14 @@ function WindowChart({
             label={{ value: p.state === "down" ? "Feed down" : "Degraded", position: "insideTopLeft", fontSize: 10, fill: "var(--foreground)" }}
           />
         ))}
-        {marks.switches.map((m) => (
+        {marks.switches.map((m, i) => (
           <ReferenceLine
-            key={`switch-${m.timeMs}`}
+            key={`switch-${i}`}
             x={m.timeMs}
             ifOverflow="hidden"
             stroke={m.problem ? "var(--destructive)" : "var(--muted-foreground)"}
-            strokeDasharray="2 2"
-            label={labelSwitches ? { value: m.label, position: "insideBottomRight", fontSize: 10, fill: "var(--muted-foreground)" } : undefined}
+            strokeWidth={1}
+            strokeDasharray={SWITCH_DASH}
           />
         ))}
         {shown.map((s, i) => (
@@ -93,6 +128,19 @@ function WindowChart({
             isAnimationActive={false}
           />
         ))}
+        {marks.switches.length > 0 && (
+          <Line
+            dataKey={SWITCH_KEY}
+            name="Switch"
+            legendType="plainline"
+            stroke="var(--muted-foreground)"
+            strokeWidth={1}
+            strokeDasharray={SWITCH_DASH}
+            dot={false}
+            activeDot={false}
+            isAnimationActive={false}
+          />
+        )}
       </LineChart>
     </ChartCard>
   );
@@ -105,17 +153,19 @@ export function IngestCharts({ rows, marks }: { rows: LiveWindowRow[]; marks: Ch
         title="Bitrate (kbps)"
         rows={rows}
         marks={marks}
+        format={whole(" kbps")}
         series={[
           { key: "kbps", label: "Received" },
           { key: "target_kbps", label: "Target" },
         ]}
       />
-      <WindowChart title="Round trip (ms)" rows={rows} marks={marks} series={[{ key: "rtt_ms", label: "RTT" }]} />
+      <WindowChart title="Round trip (ms)" rows={rows} marks={marks} format={oneDecimal(" ms")} series={[{ key: "rtt_ms", label: "RTT" }]} />
       <WindowChart
         title="Loss and drops (% of packets)"
         rows={rows}
         marks={marks}
         unit="%"
+        format={oneDecimal(" %")}
         series={[
           { key: "loss_pct", label: "Lost" },
           { key: "drop_pct", label: "Dropped" },
@@ -126,6 +176,7 @@ export function IngestCharts({ rows, marks }: { rows: LiveWindowRow[]; marks: Ch
         rows={rows}
         marks={marks}
         step
+        format={whole("")}
         series={[
           { key: "links_alive", label: "Alive" },
           { key: "links", label: "Total" },
@@ -142,6 +193,7 @@ export function ObsOutputCharts({ rows, marks }: { rows: LiveWindowRow[]; marks:
         title="Cloud OBS frames per 10 s"
         rows={rows}
         marks={marks}
+        format={whole(" frames")}
         series={[
           { key: "dropped_frames", label: "Dropped (network)" },
           { key: "encode_skipped_frames", label: "Skipped (encoder)" },
@@ -153,6 +205,7 @@ export function ObsOutputCharts({ rows, marks }: { rows: LiveWindowRow[]; marks:
         title="Cloud OBS congestion (0 to 1, worst in 10 s)"
         rows={rows}
         marks={marks}
+        format={(v) => v.toFixed(2)}
         series={[{ key: "congestion_max", label: "Congestion" }]}
       />
     </>
