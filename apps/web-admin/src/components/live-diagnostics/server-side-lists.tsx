@@ -1,11 +1,12 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { Button } from "@repo/ui/components/ui/button";
-import { downloadObsLogAction } from "@/actions/live-diagnostics/server-side";
+import { downloadObsLogAction, viewObsLogAction } from "@/actions/live-diagnostics/server-side";
+import { TextPanel, ViewableRow, ViewButton } from "@/components/live-diagnostics/text-view";
 import type { LogLine } from "@/lib/live-diagnostics/loki";
 import type { ObsLogFile } from "@/lib/live-diagnostics/obs-logs";
 import type { ServerEvent } from "@/lib/live-diagnostics/server-events";
@@ -97,15 +98,19 @@ export function ObsLogList({ diagnosticsRef, files }: { diagnosticsRef: string; 
   return (
     <ul className="divide-y rounded-md border">
       {files.map((f) => (
-        <li key={f.name} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <ViewableRow
+          key={f.name}
+          label={`OBS log ${f.name}`}
+          load={() => viewObsLogAction({ ref: diagnosticsRef, name: f.name })}
+          download={<ObsLogButton diagnosticsRef={diagnosticsRef} file={f} />}
+        >
           <span className="min-w-0">
             <span className="block font-mono text-sm break-all">{f.name}</span>
             <span className="block text-xs text-muted-foreground">
               {formatBytes(f.size_bytes)}, last written {formatDateTimeShort(new Date(f.modified_ms).toISOString())}
             </span>
           </span>
-          <ObsLogButton diagnosticsRef={diagnosticsRef} file={f} />
-        </li>
+        </ViewableRow>
       ))}
     </ul>
   );
@@ -117,23 +122,31 @@ export function logText(lines: LogLine[]): string {
 }
 
 export function LogLines({ diagnosticsRef, lines }: { diagnosticsRef: string; lines: LogLine[] }) {
+  const [viewing, setViewing] = useState(false);
   if (lines.length === 0) return <p className="text-sm text-muted-foreground">No log lines for this user in this range.</p>;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">{lines.length} lines, newest last</span>
-        <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => saveText(`${diagnosticsRef} server logs.txt`, logText(lines))}>
-          <Download aria-hidden />
-          Download logs
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ViewButton open={viewing} onClick={() => setViewing((v) => !v)} label="server logs" />
+          <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => saveText(`${diagnosticsRef} server logs.txt`, logText(lines))}>
+            <Download aria-hidden />
+            Download logs
+          </Button>
+        </div>
       </div>
-      <pre className="max-h-96 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-xs leading-relaxed">
-        {lines.map((l, i) => (
-          <div key={i} className="whitespace-pre-wrap break-all">
-            <span className="text-muted-foreground">{clock(l.timeMs)}</span> <span className="font-semibold">{l.service}</span> {l.line}
-          </div>
-        ))}
-      </pre>
+      {viewing ? (
+        <TextPanel text={logText(lines)} onClose={() => setViewing(false)} />
+      ) : (
+        <pre className="max-h-96 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-xs leading-relaxed">
+          {lines.map((l, i) => (
+            <div key={i} className="whitespace-pre-wrap break-all">
+              <span className="text-muted-foreground">{clock(l.timeMs)}</span> <span className="font-semibold">{l.service}</span> {l.line}
+            </div>
+          ))}
+        </pre>
+      )}
     </div>
   );
 }
