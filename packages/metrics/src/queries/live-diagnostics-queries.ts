@@ -97,7 +97,7 @@ export function queryLiveFeedStates(userId: string, range: LiveRange): Promise<{
   return runFluxQuery(liveFeedStateFlux(userId, range), (row) => ({ time: row._time ?? "", state: String(row._value ?? "") }));
 }
 
-export const LIVE_OBS_GAUGES = ["kbps", "congestion_max", "reconnects"] as const;
+export const LIVE_OBS_GAUGES = ["congestion_max", "reconnects"] as const;
 export const LIVE_OBS_COUNTERS = ["dropped_frames", "encode_skipped_frames", "render_lagged_frames"] as const;
 
 /** Cloud OBS output per 10 s: the worst gauge and the frames dropped, skipped and lagged in the window. */
