@@ -72,12 +72,11 @@ test("generate makes a 32-character [A-Za-z0-9] passphrase and saves it on the u
 });
 
 test("an own passphrase is saved only when it passes the rules", async () => {
-  expect((await setSrtPassphrase(KEY, "Strong-pass-1")).error).toBeNull();
-  expect((await setSrtPassphrase(KEY, "short1A!")).error).toContain("10 to 79");
-  expect((await setSrtPassphrase(KEY, "has space A1!")).error).toContain("No spaces");
-  expect((await setSrtPassphrase(KEY, "weakweakweak")).error).toContain("Too weak");
+  expect((await setSrtPassphrase(KEY, "Strong-pass-1234")).error).toBeNull();
+  expect((await setSrtPassphrase(KEY, "Short-pass-123!")).error).toContain("16 to 79");
+  expect((await setSrtPassphrase(KEY, "has space A1!abcdef")).error).toContain("No spaces");
   expect((await setSrtPassphrase(KEY, STREAM_KEY)).error).toContain("stream key");
-  expect(saved.map((s) => s.value)).toEqual(["Strong-pass-1"]);
+  expect(saved.map((s) => s.value)).toEqual(["Strong-pass-1234"]);
 });
 
 test("null turns it off", async () => {

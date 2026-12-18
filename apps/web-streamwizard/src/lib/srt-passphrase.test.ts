@@ -4,32 +4,20 @@ import { generateSrtPassphrase, srtPassphraseProblem } from "./srt-passphrase";
 const KEY = "a3f9c2e17b4d5a6c8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d";
 
 describe("srtPassphraseProblem", () => {
-  test("accepts 3 of 4 character classes from 10 characters", () => {
-    expect(srtPassphraseProblem("Abcdefgh12", KEY)).toBeNull();
-    expect(srtPassphraseProblem("abcdefg12!", KEY)).toBeNull();
-    expect(srtPassphraseProblem("ABCDEFG12!", KEY)).toBeNull();
-  });
-
-  test("accepts any 16+ characters, even one class", () => {
+  test("an own passphrase is 16 to 79 characters, whatever its mix", () => {
     expect(srtPassphraseProblem("abcdefghijklmnop", KEY)).toBeNull();
-  });
-
-  test("refuses fewer than 3 classes under 16 characters", () => {
-    expect(srtPassphraseProblem("abcdefghijklmno", KEY)).toContain("Too weak");
-    expect(srtPassphraseProblem("abcdefgh1234", KEY)).toContain("Too weak");
-  });
-
-  test("length is 10 to 79 (libsrt)", () => {
-    expect(srtPassphraseProblem("Abcdefg12", KEY)).toContain("10 to 79");
-    expect(srtPassphraseProblem("A1!" + "a".repeat(76), KEY)).toBeNull();
-    expect(srtPassphraseProblem("A1!" + "a".repeat(77), KEY)).toContain("10 to 79");
+    expect(srtPassphraseProblem("a".repeat(79), KEY)).toBeNull();
+    // 3 of 4 classes no longer make up for length (offline guessing of a captured handshake).
+    expect(srtPassphraseProblem("Abcdefg12!xyz#5", KEY)).toContain("16 to 79");
+    expect(srtPassphraseProblem("Abcdefgh12", KEY)).toContain("16 to 79");
+    expect(srtPassphraseProblem("a".repeat(80), KEY)).toContain("16 to 79");
   });
 
   test("printable ASCII only: no spaces, tabs or accents", () => {
-    expect(srtPassphraseProblem("Abcdef 12345", KEY)).toContain("No spaces");
-    expect(srtPassphraseProblem("Abcdef\t12345", KEY)).toContain("No spaces");
-    expect(srtPassphraseProblem("Abcdéf12345", KEY)).toContain("No spaces");
-    expect(srtPassphraseProblem("A1!~`{}|\\^_", KEY)).toBeNull();
+    expect(srtPassphraseProblem("Abcdef 1234567890", KEY)).toContain("No spaces");
+    expect(srtPassphraseProblem("Abcdef\t1234567890", KEY)).toContain("No spaces");
+    expect(srtPassphraseProblem("Abcdéf1234567890", KEY)).toContain("No spaces");
+    expect(srtPassphraseProblem("A1!~`{}|\\^_&?#%/", KEY)).toBeNull();
   });
 
   test("refuses the stream key, a passphrase holding it, or a piece of it", () => {

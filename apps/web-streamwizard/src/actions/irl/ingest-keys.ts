@@ -198,7 +198,7 @@ export async function deleteIngestKey(id: string): Promise<{ error: string | nul
  */
 export async function setSrtPassphrase(
   id: string,
-  // "generate" can't clash with an own passphrase: it is under 10 characters.
+  // "generate" can't clash with an own passphrase: it is under 16 characters.
   passphrase: "generate" | string | null,
 ): Promise<{ data: IngestStreamKey | null; error: string | null }> {
   const ctx = await tryAuthContext();

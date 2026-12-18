@@ -1,10 +1,11 @@
 // SRT passphrase rules (SWIRL-502), shared by the form and the server action.
-// libsrt takes 10 to 79 characters; the database checks the same range and
-// printable ASCII (migration 20261218162633).
+// libsrt takes 10 to 79 characters and the database checks that range, but an
+// own passphrase needs 16+: a captured handshake allows an offline guess
+// (PBKDF2-SHA1, 2048 rounds), so short ones are too weak.
 
-export const SRT_PASSPHRASE_MIN = 10;
+/** Minimum for an own passphrase; the database allows 10. */
+export const SRT_PASSPHRASE_MIN = 16;
 export const SRT_PASSPHRASE_MAX = 79;
-const STRONG_LENGTH = 16;
 const GENERATED_LENGTH = 32;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -14,10 +15,6 @@ export function srtPassphraseProblem(value: string, streamKey: string): string |
     return `Use ${SRT_PASSPHRASE_MIN} to ${SRT_PASSPHRASE_MAX} characters.`;
   }
   if (!/^[\x21-\x7E]+$/.test(value)) return "Use only letters, digits and symbols. No spaces or accents.";
-  const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length;
-  if (classes < 3 && value.length < STRONG_LENGTH) {
-    return `Too weak. Mix 3 of: lower case, upper case, digits, symbols. Or use ${STRONG_LENGTH}+ characters.`;
-  }
   if (streamKey && (value.includes(streamKey) || streamKey.includes(value))) {
     return "Don't use your stream key, or part of it, as the passphrase.";
   }

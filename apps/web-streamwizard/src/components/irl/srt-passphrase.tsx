@@ -128,7 +128,7 @@ export function SrtPassphrase({
             {problem}
           </p>
         )}
-        <p>10 to 79 characters, no spaces. Mix 3 of: lower case, upper case, digits, symbols, or use 16+ characters.</p>
+        <p>16 to 79 characters, no spaces. Longer is stronger.</p>
         <p>Don&apos;t reuse a password from another site.</p>
         <p>
           Using <code>&amp;</code>, <code>?</code>, <code>#</code> or <code>%</code>? In OBS, URL-encode them (for
@@ -145,8 +145,8 @@ export function SrtPassphrase({
           <ShieldAlert />
           <AlertTitle>SRT passphrase is off</AlertTitle>
           <AlertDescription>
-            We strongly recommend turning it on. Without it, your stream key travels unencrypted. With it, the key alone
-            is not enough to stream, and your video is encrypted.
+            We strongly recommend turning it on: your video is then encrypted, and your stream key alone is no longer
+            enough to stream to your account.
           </AlertDescription>
         </Alert>
         {!editing && (
@@ -202,7 +202,7 @@ export function SrtPassphrase({
         <p id={`${fieldId}-hint`} className="text-muted-foreground text-xs">
           Your app needs the same passphrase. Larix and IRL Pro: the SRT passphrase field. OBS: add{" "}
           <code>&amp;passphrase=&lt;passphrase&gt;</code> to the SRT URL. A change takes effect within about a minute
-          and ends a stream that uses the old one.
+          and ends a stream that uses the old one. The first connect after a change may need one retry in your app.
         </p>
       </div>
       {!editing && (
@@ -228,7 +228,7 @@ export function SrtPassphrase({
               </Button>
             }
             title="Turn off the passphrase?"
-            description="Your stream key will travel unencrypted again, and the key alone is enough to stream as you. A stream that uses the passphrase ends within about a minute."
+            description="Your video is no longer encrypted, and your stream key alone is enough to stream to your account again. A stream that uses the passphrase ends within about a minute."
             action="Turn off"
             onConfirm={() => save(null, "Passphrase off.")}
           />
