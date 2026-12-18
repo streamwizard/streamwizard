@@ -25,7 +25,10 @@ SELECT is_empty(
         'check_product_access(text)',
         'get_product_access(text)',
         'link_discord_integration(text,text,text,text)',
-        'increment_widget_installs(uuid)'
+        'increment_widget_installs(uuid)',
+        'is_synced_clip(text)',
+        'get_all_clips_with_folders()',
+        'get_clips_by_folder(text)'
       )$$,
   'signed-in users can execute only the known security definer functions');
 

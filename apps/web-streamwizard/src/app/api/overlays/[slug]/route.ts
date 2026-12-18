@@ -8,6 +8,7 @@ import { getActiveOverlaySceneBySlug, getAllOverlayItemsByScene } from "@repo/su
 import { overlayCorsHeaders } from "@/lib/overlays/overlay-cors";
 import { reportError } from "@repo/sentry";
 import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
+import { isRetiredSlug } from "@repo/supabase/overlay-slug";
 
 // Same rule as the overlay page in web-overlay: this answers "does this slug
 // exist" too, so a caller that keeps missing gets 404s without a query.
@@ -26,6 +27,12 @@ export async function GET(
     const { slug } = await params;
     const ip = request.headers.get("cf-connecting-ip")?.trim();
     if (ip && slugMisses.isBlocked(ip)) {
+      return NextResponse.json({ error: "Overlay not found or not active" }, { status: 404, headers: CORS_HEADERS });
+    }
+
+    // Short pre-suffix slugs are guessable; past the cutoff they never resolve.
+    if (isRetiredSlug(slug)) {
+      if (ip) slugMisses.recordMiss(ip);
       return NextResponse.json({ error: "Overlay not found or not active" }, { status: 404, headers: CORS_HEADERS });
     }
 
