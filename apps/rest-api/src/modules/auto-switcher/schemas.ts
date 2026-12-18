@@ -95,10 +95,16 @@ export type Transition = z.infer<typeof transitionSchema>;
  * guard, cooldown, manual hold), "dry_run". Best effort, for the staff view.
  */
 const decisionText = z.string().max(200).nullish();
+/** A decision more than this far from now is a clock or replay bug, not something to plot. */
+export const DECISION_AT_WINDOW_MS = 24 * 60 * 60_000;
 export const decisionSchema = z.strictObject({
-  at: z.number().int().positive(),
+  at: z
+    .number()
+    .int()
+    .refine((at) => Math.abs(at - Date.now()) <= DECISION_AT_WINDOW_MS, "at must be within a day of now"),
   outcome: z.enum(["failed", "skipped", "dry_run"]),
-  reason: z.string().trim().min(1).max(200),
+  // An Influx tag: a short code, so the series count stays small.
+  reason: z.string().regex(/^[a-z0-9_]{1,40}$/),
   from_scene: decisionText,
   to_scene: decisionText,
   detail: decisionText,

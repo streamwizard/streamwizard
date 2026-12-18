@@ -214,7 +214,7 @@ describe("auth", () => {
       [`/users/${USER}/obs-command`, { commands: [{ request: "StopStream" }] }],
       [`/users/${USER}/transitions`, {}],
       [`/users/${USER}/hold/clear`, {}],
-      [`/users/${USER}/decisions`, { at: 1, outcome: "failed", reason: "x" }],
+      [`/users/${USER}/decisions`, { at: Date.now(), outcome: "failed", reason: "x" }],
     ] as const) {
       expect((await call(path, { body, token: null })).status).toBe(401);
     }
@@ -513,7 +513,7 @@ describe("transitions", () => {
 
 describe("decisions", () => {
   const decision = (over: Record<string, unknown> = {}) => ({
-    at: 1_766_000_000_000,
+    at: Date.now() - 1000,
     outcome: "failed",
     from_scene: "Live",
     to_scene: "BRB",
@@ -536,7 +536,7 @@ describe("decisions", () => {
     expect(decisionPoints).toEqual([
       {
         userId: USER,
-        at: 1_766_000_000_000,
+        at: expect.any(Number),
         outcome: "failed",
         reason: "low_bitrate",
         fromScene: "Live",
@@ -549,7 +549,7 @@ describe("decisions", () => {
   });
 
   test("optional texts may be null or left out", async () => {
-    const res = await call(`/users/${USER}/decisions`, { body: { at: 5, outcome: "dry_run", reason: "cooldown", detail: null } });
+    const res = await call(`/users/${USER}/decisions`, { body: { at: Date.now(), outcome: "dry_run", reason: "cooldown", detail: null } });
     expect(res.status).toBe(204);
     expect(decisionPoints[0]).toMatchObject({ outcome: "dry_run", detail: null, error: null });
   });
@@ -561,6 +561,12 @@ describe("decisions", () => {
       decision({ outcome: "maybe" }),
       decision({ reason: "" }),
       decision({ reason: long }),
+      decision({ reason: "x".repeat(41) }),
+      decision({ reason: "Low Bitrate" }),
+      decision({ reason: "low-bitrate" }),
+      decision({ at: 5 }),
+      decision({ at: Date.now() + 25 * 60 * 60_000 }),
+      decision({ at: Date.now() - 25 * 60 * 60_000 }),
       decision({ detail: long }),
       decision({ error: long }),
       decision({ from_scene: long }),

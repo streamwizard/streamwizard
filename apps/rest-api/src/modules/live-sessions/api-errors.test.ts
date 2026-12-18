@@ -16,13 +16,17 @@ mock.module("@repo/metrics", () => ({ ...realMetrics, trackLiveApiError: (e: Liv
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@/env", () => ({ env: {} }));
 
-type Canned = Record<string, unknown> | undefined;
+type Canned = Record<string, unknown> | Error | undefined;
 const canned: Record<string, Canned> = {};
 const passThrough = <M extends Record<string, unknown>>(real: M, names: string[]) =>
   Object.fromEntries(
     names.map((name) => [
       name,
-      (...args: unknown[]) => (canned[name] !== undefined ? Promise.resolve(canned[name]) : (real[name] as (...a: unknown[]) => unknown)(...args)),
+      (...args: unknown[]) => {
+        const value = canned[name];
+        if (value instanceof Error) return Promise.reject(value);
+        return value !== undefined ? Promise.resolve(value) : (real[name] as (...a: unknown[]) => unknown)(...args);
+      },
     ]),
   );
 const realRegions = await import("@/modules/live-sessions/regions");
@@ -115,5 +119,42 @@ describe("live_api_error per failure branch", () => {
     await call("POST", "/api/live/sessions", { stream_key_id: "4e440000-0000-4000-8000-0000000000a1" });
     expect(Object.keys(points[0]!).sort()).toEqual(["action", "reason", "status", "userId"]);
     expect(JSON.stringify(points)).not.toContain("4e440000-0000-4000-8000-0000000000a1");
+  });
+
+  test("a handler that throws is a 500 with reason failed", async () => {
+    canned.listLiveRegions = new Error("database down");
+    expect((await call("GET", "/api/live/regions")).status).toBe(500);
+    expect(points).toEqual([{ userId: USER, action: "regions", reason: "failed", status: 500 }]);
+  });
+
+  test("a diagnostics body over the cap is 413 too_large, declared or streamed", async () => {
+    const { MAX_BODY_BYTES } = await import("@/modules/live-diagnostics/bundle");
+    const declared = await app.request("/api/live/diagnostics", {
+      method: "POST",
+      headers: { Authorization: "Bearer user", "Content-Length": String(MAX_BODY_BYTES + 1) },
+    });
+    expect(declared.status).toBe(413);
+
+    canned.admitDiagnostics = { ok: true };
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent > MAX_BODY_BYTES) return controller.close();
+        sent += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    });
+    const streamed = await app.request("/api/live/diagnostics", {
+      method: "POST",
+      headers: { Authorization: "Bearer user", "content-type": "multipart/form-data; boundary=x" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(streamed.status).toBe(413);
+    expect(points).toEqual([
+      { userId: USER, action: "diagnostics", reason: "too_large", status: 413 },
+      { userId: USER, action: "diagnostics", reason: "too_large", status: 413 },
+    ]);
   });
 });
