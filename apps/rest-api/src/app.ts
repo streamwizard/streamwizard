@@ -13,6 +13,7 @@ import { ingestNodeAuthCacheStats } from "@/middleware/ingest-node-auth";
 import { createAutoSwitcherRoutes } from "@/modules/auto-switcher/routes";
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
+import { liveDiagnosticsRoutes } from "@/modules/live-diagnostics/routes";
 import { liveSessionRoutes } from "@/modules/live-sessions/routes";
 import { accountRoutes } from "@/modules/account/routes";
 import { userAutoSwitcherRoutes } from "@/modules/auto-switcher/user-routes";
@@ -136,6 +137,9 @@ export function createApp(): Hono {
   // StreamWizard Live sessions for the signed-in phone app (Bearer access
   // token), behind the same middleware.
   app.route("/api/live", liveSessionRoutes);
+
+  // The phone app's diagnostics bundles (SWIRL-497), same middleware.
+  app.route("/api/live/diagnostics", liveDiagnosticsRoutes);
 
   // The signed-in user's own account (web setup state, self-deletion) for the phone app.
   app.route("/api/account", accountRoutes);
