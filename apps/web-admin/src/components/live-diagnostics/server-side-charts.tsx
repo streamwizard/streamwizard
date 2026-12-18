@@ -28,6 +28,8 @@ interface Series {
 }
 
 const tick = (t: number) => formatTime(new Date(t).toISOString());
+// A short window repeats HH:mm on every tick: show seconds there.
+const tickFor = ([from, to]: [number, number]) => (to - from < 15 * 60_000 ? clock : tick);
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 const whole = (unit: string) => (v: number) => `${Math.round(v)}${unit}`;
@@ -85,7 +87,7 @@ function WindowChart({
     <ChartCard title={title} isEmpty={shown.length === 0} height={200}>
       <LineChart data={withGaps(rows)}>
         <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-        <XAxis dataKey="t" type="number" scale="time" domain={marks.domain} allowDataOverflow tickFormatter={tick} tick={AXIS_TICK} className="fill-muted-foreground" minTickGap={40} />
+        <XAxis dataKey="t" type="number" scale="time" domain={marks.domain} allowDataOverflow tickFormatter={tickFor(marks.domain)} tick={AXIS_TICK} className="fill-muted-foreground" minTickGap={40} />
         <YAxis tick={AXIS_TICK} className="fill-muted-foreground" width={48} unit={unit} />
         <Tooltip content={<ChartTooltip format={format} switches={marks.switches} />} />
         <Legend wrapperStyle={LEGEND_WRAPPER_STYLE} />
@@ -116,7 +118,7 @@ function WindowChart({
             key={s.key}
             dataKey={s.key}
             name={s.label}
-            type={step ? "stepAfter" : "monotone"}
+            type={step ? "stepAfter" : "linear"}
             stroke={chartColor(i)}
             strokeDasharray={DASHES[i % DASHES.length]}
             strokeWidth={2}
