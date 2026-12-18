@@ -79,13 +79,15 @@ export function getLiveDiagnosticsByRef(client: DBClient, ref: string) {
 }
 
 /** The staff list: newest first, or the one bundle with `ref`. */
-export async function listLiveDiagnostics(client: DBClient, ref: string | null, limit: number): Promise<LiveDiagnosticsListRow[]> {
+/** Newest first; `ref` picks one bundle, `userId` one user's bundles. */
+export async function listLiveDiagnostics(client: DBClient, ref: string | null, limit: number, userId?: string): Promise<LiveDiagnosticsListRow[]> {
   let query = client
     .from("live_diagnostics")
     .select("id, ref, user_id, created_at, expires_at, app_version, device, android, note, includes_location, files, size_bytes, user:users(name, email)")
     .order("created_at", { ascending: false })
     .limit(limit);
   if (ref) query = query.eq("ref", ref);
+  if (userId) query = query.eq("user_id", userId);
   const { data, error } = await query;
   if (error) throw error;
   return (data ?? []) as unknown as LiveDiagnosticsListRow[];

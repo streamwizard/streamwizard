@@ -130,17 +130,24 @@ export function DiagnosticsView({ rows, search, invalidSearch }: { rows: LiveDia
           )}
         </Empty>
       ) : (
-        <div className="space-y-4">
-          {rows.map((row) => (
-            <Card key={row.id} className="py-0">
-              <CardContent className="px-0 sm:px-2">
-                <DataList rows={[row]} rowKey={(r) => r.id} columns={COLUMNS} />
-                <BundleDetails row={row} />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <DiagnosticsBundles rows={rows} />
       )}
+    </div>
+  );
+}
+
+/** One card per bundle: summary, files (View, Download) and the server side. */
+export function DiagnosticsBundles({ rows }: { rows: LiveDiagnosticsListRow[] }) {
+  return (
+    <div className="space-y-4">
+      {rows.map((row) => (
+        <Card key={row.id} className="py-0">
+          <CardContent className="px-0 sm:px-2">
+            <DataList rows={[row]} rowKey={(r) => r.id} columns={COLUMNS} />
+            <BundleDetails row={row} />
+          </CardContent>
+        </Card>
+      ))}
     </div>
   );
 }
