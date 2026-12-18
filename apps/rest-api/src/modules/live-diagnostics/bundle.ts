@@ -105,31 +105,48 @@ export async function parseBundle(form: FormData): Promise<ParsedBundle> {
   return { ok: true, meta, files };
 }
 
-export type InflateResult = { ok: true; text: string; bytes: number } | { ok: false; reason: "too_large" | "bad_gzip" };
+export type ScanResult = { ok: true; bytes: number } | { ok: false; reason: "too_large" | "bad_gzip" | "secret" };
+
+/** Text is checked in blocks of about this many characters... */
+const SCAN_BLOCK = 1024 * 1024;
+/** ...each with this much of the text before it, so a secret cut by a block edge is still seen whole. */
+const SCAN_CARRY = 64 * 1024;
 
 /**
- * Gunzips `body` as a stream and gives up as soon as more than `cap` bytes
- * come out (zip bomb guard: the stream hands out 16 KiB at a time).
+ * Gunzips `body` as a stream and runs holdsSecret over the text as it comes,
+ * holding only one block at a time. Gives up as soon as more than `cap`
+ * bytes come out (zip bomb guard: the stream hands out 16 KiB at a time).
  */
-export async function inflateCapped(body: Blob, cap: number): Promise<InflateResult> {
+export async function scanGzip(body: Blob, cap: number, ownSecrets: readonly string[]): Promise<ScanResult> {
   const reader = body.stream().pipeThrough(new DecompressionStream("gzip")).getReader();
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
   let bytes = 0;
+  let carry = "";
+  let pending = "";
+  const scanPending = () => {
+    const window = carry + pending;
+    pending = "";
+    carry = window.slice(-SCAN_CARRY);
+    return holdsSecret(window, ownSecrets);
+  };
+  const stop = async (reason: "too_large" | "secret"): Promise<ScanResult> => {
+    await reader.cancel().catch(() => {});
+    return { ok: false, reason };
+  };
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > cap) {
-        await reader.cancel().catch(() => {});
-        return { ok: false, reason: "too_large" };
-      }
-      chunks.push(value);
+      if (bytes > cap) return await stop("too_large");
+      pending += decoder.decode(value, { stream: true });
+      if (pending.length >= SCAN_BLOCK && scanPending()) return await stop("secret");
     }
+    pending += decoder.decode();
   } catch {
     return { ok: false, reason: "bad_gzip" };
   }
-  return { ok: true, text: Buffer.concat(chunks).toString("utf8"), bytes };
+  return scanPending() ? { ok: false, reason: "secret" } : { ok: true, bytes };
 }
 
 // The same shapes the phone redacts (AppLogFormat.kt): finding one here means

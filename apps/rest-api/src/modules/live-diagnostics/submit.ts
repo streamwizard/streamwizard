@@ -13,7 +13,7 @@ import {
   type BundleFile,
   type DiagnosticsMeta,
   holdsSecret,
-  inflateCapped,
+  scanGzip,
   MAX_FILE_TEXT_BYTES,
   MAX_TOTAL_TEXT_BYTES,
   newDiagnosticsRef,
@@ -164,17 +164,16 @@ export async function submitDiagnostics(userId: string, readForm: () => Promise<
     if (value && holdsSecret(value, ownSecrets)) return { ok: false, reason: "secret", file: field };
   }
 
-  // One file at a time: at most one decompressed file is held at once.
+  // One file at a time, scanned as it inflates: no whole file is held in memory.
   let total = 0;
   for (const file of bundle.files) {
-    const inflated = await inflateCapped(file.body, Math.min(MAX_FILE_TEXT_BYTES, MAX_TOTAL_TEXT_BYTES - total));
-    if (!inflated.ok) {
-      return inflated.reason === "too_large"
-        ? { ok: false, reason: "too_large" }
-        : { ok: false, reason: "bad_request", error: `${file.name} is not gzip` };
+    const scanned = await scanGzip(file.body, Math.min(MAX_FILE_TEXT_BYTES, MAX_TOTAL_TEXT_BYTES - total), ownSecrets);
+    if (!scanned.ok) {
+      if (scanned.reason === "too_large") return { ok: false, reason: "too_large" };
+      if (scanned.reason === "secret") return { ok: false, reason: "secret", file: file.name };
+      return { ok: false, reason: "bad_request", error: `${file.name} is not gzip` };
     }
-    total += inflated.bytes;
-    if (holdsSecret(inflated.text, ownSecrets)) return { ok: false, reason: "secret", file: file.name };
+    total += scanned.bytes;
   }
 
   try {
