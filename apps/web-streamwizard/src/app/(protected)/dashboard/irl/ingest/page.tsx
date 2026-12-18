@@ -22,8 +22,8 @@ export default async function IrlIngestPage() {
   const ingestHost = nodeHost ?? env.NEXT_PUBLIC_INGEST_HOST ?? null;
 
   return (
-    <div className="w-full max-w-2xl space-y-8">
-      <div className="space-y-1">
+    <div className="w-full max-w-7xl space-y-8">
+      <div className="max-w-2xl space-y-1">
         <Link
           href="/dashboard/irl/obs"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm transition-colors"
@@ -35,7 +35,7 @@ export default async function IrlIngestPage() {
         <p className="text-muted-foreground text-sm">Send your IRL stream from another app to StreamWizard.</p>
       </div>
 
-      <Alert>
+      <Alert className="max-w-2xl">
         <Smartphone />
         <AlertTitle>Streaming with the StreamWizard Live app?</AlertTitle>
         <AlertDescription>Just log in. No key or URL needed.</AlertDescription>
@@ -43,9 +43,12 @@ export default async function IrlIngestPage() {
 
       {!access.canInteract && <FeatureDisabledBanner />}
 
-      <IngestKeysSection initialKeys={keys ?? []} ingestHost={ingestHost} canInteract={access.canInteract} />
-
-      <IngestLiveStats />
+      <IngestKeysSection
+        initialKeys={keys ?? []}
+        ingestHost={ingestHost}
+        canInteract={access.canInteract}
+        liveStats={<IngestLiveStats />}
+      />
     </div>
   );
 }

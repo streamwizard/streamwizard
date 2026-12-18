@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ChevronDown, Loader2, PowerOff, RefreshCw, ServerOff, Trash2 } from "lucide-react";
 import { FaDiscord } from "react-icons/fa";
@@ -101,10 +101,13 @@ export function IngestKeysSection({
   initialKeys,
   ingestHost,
   canInteract = true,
+  liveStats,
 }: {
   initialKeys: IngestStreamKey[];
   ingestHost: string | null;
   canInteract?: boolean;
+  /** The live status card, placed under the server URL on wide screens. */
+  liveStats?: ReactNode;
 }) {
   const [keys, setKeys] = useState<IngestStreamKey[]>(initialKeys);
   const [label, setLabel] = useState("");
@@ -158,11 +161,15 @@ export function IngestKeysSection({
     toast.success("Sent. Check your Discord DMs.");
   };
 
+  // Wide screens: setup and live status on the left, keys on the right. Narrow:
+  // one column in setup order (URL, keys, live status).
   return (
-    <>
-      <ServerCard ingestHost={ingestHost} />
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[auto_1fr] lg:items-start">
+      <div className="lg:col-start-1 lg:row-start-1">
+        <ServerCard ingestHost={ingestHost} />
+      </div>
 
-      <section aria-labelledby="stream-keys-heading" className="space-y-4">
+      <section aria-labelledby="stream-keys-heading" className="space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <div className="space-y-1">
           <h2 id="stream-keys-heading" className="text-lg font-semibold">
             Your stream keys
@@ -276,6 +283,7 @@ export function IngestKeysSection({
           );
         })}
       </section>
-    </>
+      {liveStats && <div className="lg:col-start-1 lg:row-start-2">{liveStats}</div>}
+    </div>
   );
 }
