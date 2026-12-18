@@ -19,8 +19,8 @@ export interface FeedPeriod {
 
 export interface SwitchMark {
   timeMs: number;
-  /** One short word for the chart: "switch", "skipped", "failed". */
-  label: string;
+  /** The event's title, for the chart tooltip. */
+  title: string;
   problem: boolean;
 }
 
@@ -43,10 +43,7 @@ export function feedPeriods(events: readonly ServerEvent[], endMs: number): Feed
 export function switchMarks(events: readonly ServerEvent[]): SwitchMark[] {
   return events
     .filter((e) => e.kind === "switch")
-    .map((e) => {
-      const outcome = e.tag.slice("switch:".length);
-      return { timeMs: e.timeMs, label: outcome === "skipped" || outcome === "failed" ? outcome : "switch", problem: e.problem };
-    });
+    .map((e) => ({ timeMs: e.timeMs, title: e.title, problem: e.problem }));
 }
 
 /** "25 s", "3 min 5 s", "1 h 2 min". */

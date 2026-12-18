@@ -24,6 +24,7 @@ const events: ServerEvent[] = [
   ...[1, 2, 3, 4].map((i) => ev((80 + i) * S, "switch", "skipped", true)),
   ev(90 * S, "switch", "failed", true),
   ev(91 * S, "switch", "done"),
+  ev(92 * S, "switch", "skipped_user"),
   ev(95 * S, "api", "error", true),
   ev(96 * S, "obs", "auto_restarted"),
   ev(100 * S, "feed", "down", true),
@@ -41,8 +42,16 @@ describe("feed periods and marks", () => {
   test("a period still open runs to the end of the range", () => {
     expect(feedPeriods([ev(5 * S, "feed", "down", true)], 30 * S)).toEqual([{ state: "down", fromMs: 5 * S, toMs: 30 * S }]);
   });
-  test("switch marks say their outcome", () => {
-    expect(switchMarks(events).map((m) => m.label)).toEqual(["skipped", "skipped", "skipped", "skipped", "failed", "switch"]);
+  test("switch marks carry the event title for the tooltip", () => {
+    expect(switchMarks(events).map((m) => [m.title, m.problem])).toEqual([
+      ["skipped", true],
+      ["skipped", true],
+      ["skipped", true],
+      ["skipped", true],
+      ["failed", true],
+      ["done", false],
+      ["skipped_user", false],
+    ]);
   });
 });
 

@@ -39,6 +39,14 @@ const text = (v: unknown) => (typeof v === "string" && v ? v : null);
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ") || null;
 const scenes = (from: string | null, to: string | null) => `${from ?? "?"} to ${to ?? "?"}`;
 
+/**
+ * A skip because the user picked a scene themselves: the switcher's reason
+ * "override", or its "why" (first in detail) "scene_guard" or "manual". Not a
+ * problem. A skip for "hold" of auto_offline/auto_fallback still is.
+ */
+export const userSwitched = (d: Pick<LiveSwitchDecision, "reason" | "detail">) =>
+  d.reason === "override" || /^(scene_guard|manual)\b/.test(d.detail ?? "");
+
 export function buildEvents(src: EventSources): ServerEvent[] {
   const events: ServerEvent[] = [];
   const add = (time: string, kind: ServerEventKind, tag: string, title: string, detail: string | null, problem = false, sessionId: string | null = null) => {
@@ -67,6 +75,10 @@ export function buildEvents(src: EventSources): ServerEvent[] {
   }
 
   for (const d of src.decisions ?? []) {
+    if (d.outcome === "skipped" && userSwitched(d)) {
+      add(d.time, "switch", "skipped_user", `Switch skipped (user switched): ${scenes(d.fromScene, d.toScene)}`, join(d.reason, d.detail));
+      continue;
+    }
     add(d.time, "switch", d.outcome, `Switch ${d.outcome.replace("_", " ")}: ${scenes(d.fromScene, d.toScene)}`, join(d.reason, d.detail, d.error), d.outcome === "failed" || d.outcome === "skipped");
   }
   for (const e of src.streamSwitches ?? []) {
