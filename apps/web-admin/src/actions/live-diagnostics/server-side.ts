@@ -7,6 +7,7 @@ import { FORBIDDEN, tryAdminContext, type AdminContext } from "@/lib/auth/admin-
 import { env } from "@/lib/env";
 import { fetchObsLog, OBS_LOG_NAME } from "@/lib/live-diagnostics/obs-logs";
 import { loadServerSide, type BundleTimes, type ServerSideData } from "@/lib/live-diagnostics/server-side";
+import { tailText } from "@/lib/live-diagnostics/view-text";
 
 // The "Server side" of one Live diagnostics bundle (SWIRL-498), loaded when
 // staff open it, and one Cloud OBS log of its user. Admin only; the user and
@@ -60,4 +61,10 @@ export async function downloadObsLogAction(input: { ref: string; name: string })
   } catch (error) {
     return toDataError(error, "live-diagnostics: obs log", "Couldn't get that log from the node. Try again.");
   }
+}
+
+/** The same log to view on the page: at most its last 2 MiB. */
+export async function viewObsLogAction(input: { ref: string; name: string }): Promise<DataResult<string>> {
+  const res = await downloadObsLogAction(input);
+  return res.data === null ? res : { data: tailText(new TextEncoder().encode(res.data)), error: null };
 }
