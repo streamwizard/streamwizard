@@ -2,7 +2,7 @@ import { FileArchive } from "lucide-react";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listLiveDiagnostics } from "@repo/supabase/queries/live/diagnostics";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
-import { DiagnosticsBundles } from "@/components/live-diagnostics/diagnostics-view";
+import { DiagnosticsTable } from "@/components/live-diagnostics/diagnostics-view";
 import { loadAdminUser } from "@/lib/users/users";
 
 export const dynamic = "force-dynamic";
@@ -28,5 +28,5 @@ export default async function UserLiveDiagnosticsPage({ params }: { params: Prom
       </Empty>
     );
   }
-  return <DiagnosticsBundles rows={rows} />;
+  return <DiagnosticsTable rows={rows} showUser={false} />;
 }

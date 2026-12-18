@@ -1,23 +1,25 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@repo/ui/components/ui/badge";
 import { Button } from "@repo/ui/components/ui/button";
 import { downloadObsLogAction, viewObsLogAction } from "@/actions/live-diagnostics/server-side";
-import { TextPanel, ViewableRow, ViewButton } from "@/components/live-diagnostics/text-view";
+import { FilterChip, toggled } from "@/components/live-diagnostics/filter-chip";
+import { LocalTime } from "@/components/live-diagnostics/local-time";
+import { ShortId } from "@/components/live-diagnostics/short-id";
+import { TextPanel, ViewableRow } from "@/components/live-diagnostics/text-view";
 import type { LogLine } from "@/lib/live-diagnostics/loki";
 import type { ObsLogFile } from "@/lib/live-diagnostics/obs-logs";
-import type { ServerEvent } from "@/lib/live-diagnostics/server-events";
+import { formatLogLine, LOKI_SERVICES } from "@/lib/live-diagnostics/log-format";
 import type { ServerSessionRow } from "@/lib/live-diagnostics/server-side";
-import { formatDateTimeShort } from "@/lib/discord/tickets/tickets";
 import { formatBytes } from "@/lib/users/users";
 
 // The lists of the "Server side" section. Every text here was redacted on the
 // server; downloads are built from that same text.
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB");
+const clock = (ms: number) =>
+  new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3 });
 
 /** Saves `text` as a file in the browser. */
 export function saveText(name: string, text: string) {
@@ -32,42 +34,19 @@ export function SessionList({ sessions }: { sessions: ServerSessionRow[] }) {
   return (
     <ul className="divide-y rounded-md border text-sm">
       {sessions.map((s) => (
-        <li key={s.id} className="space-y-0.5 px-3 py-2">
-          <span className="block font-mono text-xs break-all">{s.id}</span>
-          <span className="block text-muted-foreground">
-            {s.keyLabel ?? "Unknown key"}, started {formatDateTimeShort(s.createdAt)}
-            {s.endedAt ? `, ${s.endKind} ${formatDateTimeShort(s.endedAt)}` : ", still open"}
+        <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+          <ShortId id={s.id} label="session id" />
+          <span>{s.keyLabel ?? "Unknown key"}</span>
+          <span className="text-muted-foreground tabular-nums">
+            <LocalTime iso={s.createdAt} /> to {s.endedAt ? <LocalTime iso={s.endedAt} /> : "still open"}
+            {s.endKind && s.endKind !== "ended" && ` (${s.endKind})`}
             {s.latencyMs != null && `, delay ${s.latencyMs} ms`}
           </span>
-          {s.nodeId && <span className="block font-mono text-xs text-muted-foreground break-all">node {s.nodeId}</span>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const KIND_LABELS: Record<ServerEvent["kind"], string> = {
-  session: "Session",
-  connection: "Ingest",
-  feed: "Feed",
-  switch: "Switch",
-  obs: "Cloud OBS",
-  api: "API",
-};
-
-export function EventList({ events }: { events: ServerEvent[] }) {
-  if (events.length === 0) return <p className="text-sm text-muted-foreground">No events in this range.</p>;
-  return (
-    <ul className="max-h-96 divide-y overflow-y-auto rounded-md border text-sm">
-      {events.map((e, i) => (
-        <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-1.5">
-          <span className="font-mono text-xs text-muted-foreground">{clock(e.timeMs)}</span>
-          <Badge variant={e.problem ? "destructive" : "secondary"}>
-            {KIND_LABELS[e.kind]}
-            {e.problem && ": problem"}
-          </Badge>
-          <span>{e.title}</span>
-          {e.detail && <span className="text-muted-foreground break-all">{e.detail}</span>}
+          {s.nodeId && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              node <ShortId id={s.nodeId} label="node id" />
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -101,13 +80,14 @@ export function ObsLogList({ diagnosticsRef, files }: { diagnosticsRef: string; 
         <ViewableRow
           key={f.name}
           label={`OBS log ${f.name}`}
+          viewer={{ note: "Times in OBS logs are UTC." }}
           load={() => viewObsLogAction({ ref: diagnosticsRef, name: f.name })}
           download={<ObsLogButton diagnosticsRef={diagnosticsRef} file={f} />}
         >
           <span className="min-w-0">
             <span className="block font-mono text-sm break-all">{f.name}</span>
             <span className="block text-xs text-muted-foreground">
-              {formatBytes(f.size_bytes)}, last written {formatDateTimeShort(new Date(f.modified_ms).toISOString())}
+              {formatBytes(f.size_bytes)}, last written <LocalTime ms={f.modified_ms} />
             </span>
           </span>
         </ViewableRow>
@@ -121,32 +101,49 @@ export function logText(lines: LogLine[]): string {
   return lines.map((l) => `${new Date(l.timeMs).toISOString()} ${l.service} ${l.line}`).join("\n");
 }
 
-export function LogLines({ diagnosticsRef, lines }: { diagnosticsRef: string; lines: LogLine[] }) {
-  const [viewing, setViewing] = useState(false);
+/**
+ * The lines in the viewer: local time, service, then the line without its own
+ * timestamp, JSON made readable, no colour codes, and the bundle's own user id
+ * as "this user". The download keeps the lines as they are.
+ */
+export const viewText = (lines: LogLine[], userId: string) =>
+  lines.map((l) => `${clock(l.timeMs)} ${l.service} ${formatLogLine(l.line).split(userId).join("this user")}`).join("\n");
+
+const serviceOrder = (s: string) => {
+  const i = (LOKI_SERVICES as readonly string[]).indexOf(s);
+  return i === -1 ? LOKI_SERVICES.length : i;
+};
+
+export function LogLines({ diagnosticsRef, lines, userId }: { diagnosticsRef: string; lines: LogLine[]; userId: string }) {
+  const [services, setServices] = useState<Set<string>>(() => new Set());
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const l of lines) map.set(l.service, (map.get(l.service) ?? 0) + 1);
+    return [...map].sort(([a], [b]) => serviceOrder(a) - serviceOrder(b) || a.localeCompare(b));
+  }, [lines]);
+  const text = useMemo(() => viewText(services.size ? lines.filter((l) => services.has(l.service)) : lines, userId), [lines, services, userId]);
   if (lines.length === 0) return <p className="text-sm text-muted-foreground">No log lines for this user in this range.</p>;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">{lines.length} lines, newest last</span>
-        <div className="flex flex-wrap gap-2">
-          <ViewButton open={viewing} onClick={() => setViewing((v) => !v)} label="server logs" />
-          <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => saveText(`${diagnosticsRef} server logs.txt`, logText(lines))}>
-            <Download aria-hidden />
-            Download logs
-          </Button>
-        </div>
+        <span className="text-xs text-muted-foreground">{lines.length} lines, newest last. Your time zone.</span>
+        <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => saveText(`${diagnosticsRef} server logs.txt`, logText(lines))}>
+          <Download aria-hidden />
+          Download logs
+        </Button>
       </div>
-      {viewing ? (
-        <TextPanel text={logText(lines)} onClose={() => setViewing(false)} />
-      ) : (
-        <pre className="max-h-96 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-xs leading-relaxed">
-          {lines.map((l, i) => (
-            <div key={i} className="whitespace-pre-wrap break-all">
-              <span className="text-muted-foreground">{clock(l.timeMs)}</span> <span className="font-semibold">{l.service}</span> {l.line}
-            </div>
-          ))}
-        </pre>
-      )}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show only these services">
+        {counts.map(([service, count]) => (
+          <FilterChip
+            key={service}
+            label={service}
+            count={count}
+            pressed={services.has(service)}
+            onPressedChange={(on) => setServices((current) => toggled(current, service, on))}
+          />
+        ))}
+      </div>
+      <TextPanel text={text} />
     </div>
   );
 }
