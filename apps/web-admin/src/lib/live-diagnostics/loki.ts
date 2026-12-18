@@ -11,6 +11,8 @@ import { readTextCapped } from "@/lib/live-diagnostics/read-capped";
 export const LOKI_SERVICES = ["ingest", "ingest-b", "switcher", "obs-instance-manager", "rest-api", "ws-server"] as const;
 export const LOKI_LIMIT = 2000;
 const MAX_IDS = 100;
+/** A live session's wire id, as the ingest logs it (`session=<16 hex>`). */
+const WIRE_ID = /^[0-9a-f]{16}$/;
 export const LOKI_TIMEOUT_MS = 10_000;
 /** The whole answer: 2000 lines of up to a few KiB each plus JSON. Past this, Loki is "couldn't load". */
 export const MAX_LOKI_BYTES = 24 * 1024 * 1024;
@@ -28,9 +30,9 @@ export function escapeLogqlRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[\\"]/g, "\\$&");
 }
 
-/** The LogQL for the user and their session ids; anything that isn't a UUID is dropped. */
+/** The LogQL for the user and their session ids; anything that isn't a UUID or a wire id is dropped. */
 export function buildLokiQuery(userId: string, sessionIds: readonly string[]): string {
-  const ids = [...new Set([userId, ...sessionIds])].filter(isGuid).slice(0, MAX_IDS);
+  const ids = [...new Set([userId, ...sessionIds])].filter((id) => isGuid(id) || WIRE_ID.test(id)).slice(0, MAX_IDS);
   if (!ids.includes(userId)) throw new Error("Invalid user id");
   const services = LOKI_SERVICES.map(escapeLogqlRegex).join("|");
   return `{service=~"${services}"} |~ "${ids.map(escapeLogqlRegex).join("|")}"`;

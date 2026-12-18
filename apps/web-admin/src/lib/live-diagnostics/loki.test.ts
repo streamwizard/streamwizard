@@ -15,10 +15,10 @@ describe("LogQL", () => {
     expect(escapeLogqlRegex('a.b|c"d\\e(f)')).toBe('a\\\\.b\\\\|c\\"d\\\\\\\\e\\\\(f\\\\)');
   });
 
-  test("only UUIDs go in; the services are the Live ones", () => {
-    const q = buildLokiQuery(USER, [SESSION, `x" |~ ".*`, "abc"]);
+  test("only UUIDs and wire ids go in; the services are the Live ones", () => {
+    const q = buildLokiQuery(USER, [SESSION, "0123456789abcdef", `x" |~ ".*`, "abc", "0123456789ABCDEF", "0123456789abcdef0"]);
     expect(q).toBe(
-      `{service=~"ingest|ingest-b|switcher|obs-instance-manager|rest-api|ws-server"} |~ "${USER}|${SESSION}"`,
+      `{service=~"ingest|ingest-b|switcher|obs-instance-manager|rest-api|ws-server"} |~ "${USER}|${SESSION}|0123456789abcdef"`,
     );
     expect(() => buildLokiQuery(`${USER}"`, [])).toThrow("Invalid user id");
   });

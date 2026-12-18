@@ -104,7 +104,9 @@ export async function loadServerSide(ctx: AdminContext, bundle: BundleTimes, lok
 
   let logs: ServerSideData["logs"] = "not_configured";
   if (lokiUrl) {
-    const sessionIds = rows ? [...rows.liveSessions.map((s) => s.id), ...rows.ingestSessions.map((s) => s.id)] : [];
+    const sessionIds = rows
+      ? [...rows.liveSessions.flatMap((s) => [s.id, s.wire_id]), ...rows.ingestSessions.map((s) => s.id)]
+      : [];
     logs = await settle("loki", queryLokiLines(lokiUrl, userId, sessionIds, range));
   }
 
