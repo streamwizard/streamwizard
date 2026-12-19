@@ -7,7 +7,7 @@ Cloud OBS for IRL, overlays, clips, VOD clipping and analytics. One Twitch login
 
 ## What is StreamWizard?
 
-Open source Twitch tools built by one streamer in the Netherlands since 2024: cloud OBS for IRL, overlays, clip folders, VOD clipping and analytics.
+Open source Twitch tools, built for streamers by streamers: cloud OBS for IRL, overlays, clip folders, VOD clipping and analytics.
 
 - **Cloud OBS.** A dedicated OBS for your channel, running in the cloud. Your phone streams in over SRT or SRTLA, you run the show from the deck on your phone, and an auto switcher covers connection drops with a fallback scene so chat never sees the frozen frame.
 - **Overlays.** Alerts, chat, a clips rotator, countdowns and IRL widgets in one OBS browser source. Build your own widgets in the editor when the library doesn't have it.
