@@ -35,9 +35,17 @@ describe("templatesFor", () => {
     expect(templatesFor("blog").map((template) => template.id)).not.toContain("how-to");
   });
 
-  it("offers blank to both", () => {
+  it("offers blank to every type", () => {
     expect(templatesFor("blog").map((template) => template.id)).toContain("blank");
     expect(templatesFor("guide").map((template) => template.id)).toContain("blank");
+    expect(templatesFor("challenge").map((template) => template.id)).toContain("blank");
+  });
+
+  it("offers the challenge starter only to challenges", () => {
+    expect(templatesFor("challenge").map((template) => template.id)).toEqual(["blank", "challenge"]);
+    expect(findTemplate("blog", "challenge")).toBeNull();
+    const headings = pageOutline(findTemplate("challenge", "challenge")!.build().body, []).toc.map((entry) => entry.text);
+    expect(headings).toEqual(["Rules", "Commands", "Settings"]);
   });
 
   it("only a guide template has sections", () => {

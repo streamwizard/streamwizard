@@ -1,4 +1,12 @@
-import { checkAccessibility, extractText, isValidSlug, type Doc } from "@repo/cms";
+import {
+  EMPTY_CHALLENGE_FIELDS,
+  checkAccessibility,
+  extractText,
+  isValidMinecraftVersion,
+  isValidSlug,
+  type Doc,
+} from "@repo/cms";
+import { releaseSlugFor } from "@/lib/cms/challenge";
 import { canonicalProblem, type ContentDraft, type ContentType } from "@/lib/cms/draft";
 import { toneFindings } from "@/lib/cms/publish/tone";
 
@@ -52,6 +60,18 @@ export function publishReadiness(
       if (!section.title.trim()) error(`Section ${index + 1} needs a title.`, index);
     });
     if (!draft.difficulty) warning("Set a difficulty so readers know what they're in for.");
+  }
+
+  if (type === "challenge") {
+    const challenge = draft.challenge ?? EMPTY_CHALLENGE_FIELDS;
+    if (!isValidSlug(releaseSlugFor(challenge, draft.slug)))
+      error("Set the release slug: the challenge's folder name in the repo.");
+    if (!isValidMinecraftVersion(challenge.minecraft_version.trim()))
+      error("Add the Minecraft version it runs on, like 26.4.1.");
+    if (!challenge.video) warning("Add a YouTube video: people want to see the challenge before they download it.");
+    if (challenge.gallery.length === 0) warning("Add a few screenshots to the gallery.");
+    if (challenge.commands.length === 0 || challenge.settings.length === 0)
+      warning("No commands or settings yet. Import them from the README.");
   }
 
   const bodies: Doc[] = type === "guide" ? draft.sections.map((section) => section.body) : [];

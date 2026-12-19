@@ -7,16 +7,20 @@ import {
   readingStats,
   sanitizeDoc,
   slugify,
+  type ChallengeFields,
+  type ContentType,
   type Doc,
   type SanitizeIssue,
   type TocEntry,
 } from "@repo/cms";
+import { challengeFieldsSchema } from "@/schemas/cms";
+import { challengeForSave } from "./challenge";
 
-// The editor's draft of a post or guide, and how it turns into what the
+// The editor's draft of a post, guide or challenge, and how it turns into what the
 // database stores. Pure: the editor uses it for the live reading time and
 // table of contents, the save action uses it to build the cms_save_draft call.
 
-export type ContentType = "blog" | "guide";
+export type { ContentType };
 export type Difficulty = "beginner" | "intermediate" | "advanced";
 
 export const DIFFICULTIES: Record<Difficulty, string> = {
@@ -54,6 +58,8 @@ export interface ContentDraft {
   estimatedMinutes: number | null;
   prerequisites: string[];
   sections: DraftSection[];
+  /** A challenge's extra fields; null for blog posts and guides. */
+  challenge: ChallengeFields | null;
   authorIds: string[];
   categoryIds: string[];
   tagIds: string[];
@@ -98,6 +104,8 @@ export const draftSchema = z.object({
   sections: z
     .array(z.object({ id: uuid, title: text(LIMITS.sectionTitle), anchor: z.string().max(80).nullable(), body: z.unknown() }))
     .max(LIMITS.sections, `A guide can have up to ${LIMITS.sections} sections.`),
+  // Missing in drafts parked in a browser before challenges existed.
+  challenge: challengeFieldsSchema.nullable().default(null),
   authorIds: z.array(uuid).max(10),
   categoryIds: z.array(uuid).max(10),
   tagIds: z.array(uuid).max(30),
@@ -130,6 +138,7 @@ export function emptyDraft(): ContentDraft {
     estimatedMinutes: null,
     prerequisites: [],
     sections: [],
+    challenge: null,
     authorIds: [],
     categoryIds: [],
     tagIds: [],
@@ -138,7 +147,7 @@ export function emptyDraft(): ContentDraft {
 }
 
 export interface DerivedDraft {
-  /** cms_content columns for cms_save_draft's p_fields. */
+  /** cms_content columns for cms_save_draft's p_fields. `challenge` only for challenges (a key left out stays as it is). */
   fields: Record<string, unknown>;
   /** null for blog posts: they have no sections. */
   sections: { id: string; title: string; anchor: string; body: Doc; body_text: string }[] | null;
@@ -219,6 +228,8 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
             .filter(Boolean)
             .map((item) => ({ text: item }))
         : [],
+      // A challenge without fields on the draft leaves the stored ones alone rather than wiping them.
+      ...(type === "challenge" && draft.challenge ? { challenge: challengeForSave(draft.challenge, draft.slug) } : {}),
     },
     sections,
     toc,

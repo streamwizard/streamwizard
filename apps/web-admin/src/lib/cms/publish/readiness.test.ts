@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { EMPTY_CHALLENGE_FIELDS, type ContentType } from "@repo/cms";
 import { emptyDoc, type ContentDraft } from "@/lib/cms/draft";
 import { canPublish, publishReadiness } from "@/lib/cms/publish/readiness";
 
@@ -25,6 +26,7 @@ function ready(overrides: Partial<ContentDraft> = {}): ContentDraft {
     estimatedMinutes: 15,
     prerequisites: [],
     sections: [{ id: ID, title: "Install", anchor: null, body: emptyDoc() }],
+    challenge: null,
     authorIds: [ID],
     categoryIds: [ID],
     tagIds: [],
@@ -35,7 +37,7 @@ function ready(overrides: Partial<ContentDraft> = {}): ContentDraft {
 
 const errors = (
   draft: ContentDraft,
-  type: "blog" | "guide" = "guide",
+  type: ContentType = "guide",
   coverAlt?: { alt: string; decorative: boolean } | null,
 ) =>
   publishReadiness(type, draft, { coverAlt })
@@ -84,5 +86,58 @@ describe("publishReadiness", () => {
     const items = publishReadiness("blog", ready({ summary: "", categoryIds: [], excerpt: "Too short." }));
     expect(canPublish(items)).toBe(true);
     expect(items.map((item) => item.severity)).toEqual(["warning", "warning", "warning"]);
+  });
+});
+
+describe("publishReadiness for challenges", () => {
+  const challenge = {
+    ...EMPTY_CHALLENGE_FIELDS,
+    minecraft_version: "26.4.1",
+    video: { provider: "youtube" as const, id: "dQw4w9WgXcQ" },
+    gallery: [{ asset_id: ID }],
+    commands: [{ command: "/challenge start", description: "Starts a round." }],
+    settings: [{ category: "round", name: "play-seconds", default: "60", description: "", config_key: "" }],
+  };
+  const alt = { alt: "A player", decorative: false };
+
+  it("passes a complete challenge", () => {
+    expect(publishReadiness("challenge", ready({ sections: [], challenge }), { coverAlt: alt })).toEqual([]);
+  });
+
+  it("needs a Minecraft version and a usable release slug", () => {
+    expect(errors(ready({ challenge: { ...challenge, minecraft_version: "" } }), "challenge", alt)).toEqual([
+      "Add the Minecraft version it runs on, like 26.4.1.",
+    ]);
+    expect(errors(ready({ slug: "Not A Slug", challenge }), "challenge", alt)).toContain(
+      "Set the release slug: the challenge's folder name in the repo.",
+    );
+    expect(errors(ready({ slug: "Not A Slug", challenge: { ...challenge, release_slug: "ok-slug" } }), "challenge", alt)).not.toContain(
+      "Set the release slug: the challenge's folder name in the repo.",
+    );
+  });
+
+  it("needs the cover and excerpt like a blog post", () => {
+    expect(errors(ready({ challenge, excerpt: "", coverAssetId: null }), "challenge")).toEqual([
+      "Write an excerpt: it shows on cards, in search results and in link previews.",
+      "Pick a cover image.",
+    ]);
+  });
+
+  it("only warns without a video or gallery", () => {
+    const items = publishReadiness("challenge", ready({ sections: [], challenge: { ...challenge, video: null, gallery: [] } }), {
+      coverAlt: alt,
+    });
+    expect(canPublish(items)).toBe(true);
+    expect(items.map((item) => item.severity)).toEqual(["warning", "warning"]);
+  });
+
+  it("only warns without commands or settings", () => {
+    const message = "No commands or settings yet. Import them from the README.";
+    for (const missing of [{ commands: [] }, { settings: [] }]) {
+      const items = publishReadiness("challenge", ready({ sections: [], challenge: { ...challenge, ...missing } }), {
+        coverAlt: alt,
+      });
+      expect(items).toEqual([{ severity: "warning", message }]);
+    }
   });
 });

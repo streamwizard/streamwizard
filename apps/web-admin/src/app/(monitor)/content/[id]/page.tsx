@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { contentPath } from "@repo/cms";
+import { asContentType, contentPath } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
@@ -36,12 +36,17 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
   if (error) throw error;
   if (!row || row.deleted_at) notFound();
 
+  const initial = draftFromRow(row);
   const [authors, categories, tags, related, images] = await Promise.all([
     listCmsAuthors(supabaseAdmin, true),
     listCmsCategories(supabaseAdmin),
     listCmsTags(supabaseAdmin),
     listCmsContentOptions(supabaseAdmin),
-    loadImages([row.cover_asset_id, row.og_asset_id]),
+    loadImages([
+      row.cover_asset_id,
+      row.og_asset_id,
+      ...(initial.challenge?.gallery.map((item) => item.asset_id) ?? []),
+    ]),
   ]);
 
   return (
@@ -55,7 +60,7 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
       type={contentType(row)}
       status={row.status as ContentStatus}
       lockVersion={row.lock_version}
-      initial={draftFromRow(row)}
+      initial={initial}
       publishedSlug={row.published?.slug ?? null}
       publishAt={row.publish_at}
       liveUrl={row.published ? publicContentUrl(env.CMS_SITE_URL, contentType(row), row.published.slug) : null}
@@ -74,15 +79,15 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
         related: (related.data ?? []).map((option) => ({
           id: option.id,
           label: option.title.trim() || "Untitled",
-          hint: option.status === "published" ? (option.type === "guide" ? "guide" : "blog") : option.status,
+          hint: option.status === "published" ? asContentType(option.type) : option.status,
         })),
       }}
       linkablePosts={(related.data ?? [])
         .filter((option) => option.id !== row.id && option.title.trim())
         .map((option) => ({
           title: option.title.trim(),
-          path: contentPath(option.type === "guide" ? "guide" : "blog", option.slug),
-          type: option.type === "guide" ? "guide" : "blog",
+          path: contentPath(asContentType(option.type), option.slug),
+          type: asContentType(option.type),
           live: option.status === "published",
         }))}
     />
