@@ -177,11 +177,11 @@ function ticketFields(payload: TicketPayload, event: PlatformEvent): APIEmbedFie
   ];
 }
 
-// ── Blog and guides ─────────────────────────────────────────────────────────
+// ── Blog, guides and challenges ─────────────────────────────────────────────
 
 type ContentPayload = Partial<PlatformEventPayloads["content.unpublished"]>;
 
-const CONTENT_KIND = { blog: "blog post", guide: "guide" } as const;
+const CONTENT_KIND = { blog: "blog post", guide: "guide", challenge: "Minecraft challenge" } as const;
 
 const contentKind = (payload: ContentPayload) =>
   payload.content_type ? CONTENT_KIND[payload.content_type] : "post";

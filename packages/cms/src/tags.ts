@@ -4,7 +4,17 @@
 // contains, so changing one post refreshes every place it appears without a
 // reverse lookup.
 
-export type ContentType = "blog" | "guide";
+export const CONTENT_TYPES = ["blog", "guide", "challenge"] as const;
+export type ContentType = (typeof CONTENT_TYPES)[number];
+
+export function isContentType(value: unknown): value is ContentType {
+  return typeof value === "string" && (CONTENT_TYPES as readonly string[]).includes(value);
+}
+
+/** A database `type` value as a ContentType. Anything unknown reads as a blog post. */
+export function asContentType(value: unknown): ContentType {
+  return isContentType(value) ? value : "blog";
+}
 
 export const cmsTags = {
   // Everything. For an emergency flush, never for a normal change.
@@ -19,12 +29,14 @@ export const cmsTags = {
   // Names and slugs of categories, tags and authors.
   taxonomy: "cms:taxonomy",
   sitemap: "cms:sitemap",
+  // The GitHub releases list behind the Minecraft challenge download buttons.
+  challengeReleases: "cms:challenge-releases",
   comments: (contentId: string) => `cms:comments:${contentId}`,
 } as const;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CMS_TAG = new RegExp(
-  `^cms(?::(?:list:(?:blog|guide|all)|taxonomy|sitemap|(?:content|category|tag|author|comments):${UUID}))?$`,
+  `^cms(?::(?:list:(?:blog|guide|challenge|all)|taxonomy|sitemap|challenge-releases|(?:content|category|tag|author|comments):${UUID}))?$`,
 );
 
 // The revalidate endpoint refuses anything else, so a leaked secret can't be
@@ -71,7 +83,7 @@ interface DbFootprint {
 export function parseFootprint(value: unknown): PublicFootprint | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as DbFootprint;
-  if (typeof raw.id !== "string" || (raw.type !== "blog" && raw.type !== "guide")) return null;
+  if (typeof raw.id !== "string" || !isContentType(raw.type)) return null;
   return {
     id: raw.id,
     type: raw.type,

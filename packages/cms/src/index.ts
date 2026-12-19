@@ -1,4 +1,6 @@
 export * from "./a11y";
+export * from "./challenge";
+export * from "./challenge-readme";
 export * from "./doc";
 export * from "./doc-version";
 export * from "./embed";
