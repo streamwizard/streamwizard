@@ -36,7 +36,6 @@ export function challengeSchema(
     datePublished: row.first_published_at,
     dateModified: row.content_updated_at,
     ...(image ? { image: [urls.imageUrl(image.key)] } : {}),
-    ...(challenge.gallery.length ? { screenshot: challenge.gallery.map((item) => item.src) } : {}),
     ...(release
       ? { softwareVersion: release.version, downloadUrl: release.jar.url, fileSize: `${release.jar.size}B` }
       : {}),

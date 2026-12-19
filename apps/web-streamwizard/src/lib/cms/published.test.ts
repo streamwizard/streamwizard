@@ -179,7 +179,6 @@ describe("relatedByTopic", () => {
 });
 
 describe("challenges", () => {
-  const SHOT = "88888888-8888-4888-8888-888888888888";
   const challengeRow = () =>
     row({
       type: "challenge",
@@ -192,23 +191,10 @@ describe("challenges", () => {
         loader: "paper",
         minecraft_version: "26.4.1",
         links: { hangar: "https://hangar.papermc.io/streamwizard/RandomLetterBlocks" },
-        video: { provider: "youtube", id: "dQw4w9WgXcQ" },
-        gallery: [{ asset_id: SHOT }, { asset_id: "99999999-9999-4999-8999-999999999999" }],
-        install_notes: "Needs a fresh world.\n\nWorks with Purpur too.",
-      },
-      assets: {
-        [SHOT]: {
-          key: "cms/shot.png",
-          width: 1920,
-          height: 1080,
-          mime_type: "image/png",
-          alt: "A letter tower",
-          decorative: false,
-        },
       },
     });
 
-  it("maps the challenge fields and resolves gallery images that were published", () => {
+  it("maps the challenge fields of a body without a download block", () => {
     const article = toArticle(challengeRow(), taxonomy, imageUrl);
     expect(article.type).toBe("challenge");
     expect(article.difficulty).toBeNull();
@@ -217,17 +203,29 @@ describe("challenges", () => {
       loader: "paper",
       minecraftVersion: "26.4.1",
       links: [{ kind: "hangar", label: "Hangar", url: "https://hangar.papermc.io/streamwizard/RandomLetterBlocks" }],
-      video: { provider: "youtube", id: "dQw4w9WgXcQ" },
-      gallery: [{ src: "https://cdn.example/cms/shot.png", width: 1920, height: 1080, alt: "A letter tower" }],
-      installNotes: ["Needs a fresh world.", "Works with Purpur too."],
     });
+  });
+
+  it("takes the page's challenge data from the body's download block", () => {
+    const body = {
+      type: "doc",
+      content: [{ type: "challengeDownload", attrs: { releaseSlug: "sky-only", loader: "fabric", links: {} } }],
+    };
+    expect(toArticle({ ...challengeRow(), body }, taxonomy, imageUrl).challenge).toEqual({
+      releaseSlug: "sky-only",
+      loader: "fabric",
+      minecraftVersion: "",
+      links: [],
+    });
+    // Cards keep reading the published column.
+    expect(toCard(challengeRow(), taxonomy, imageUrl).challenge?.releaseSlug).toBe("random-letter-blocks");
   });
 
   it("gives a challenge without fields the defaults, and posts no challenge at all", () => {
     expect(toArticle(row({ type: "challenge", challenge: null }), taxonomy, imageUrl).challenge).toMatchObject({
       loader: "paper",
       minecraftVersion: "",
-      gallery: [],
+      links: [],
     });
     expect(toArticle(row(), taxonomy, imageUrl).challenge).toBeNull();
     expect(toCard(row(), taxonomy, imageUrl).challenge).toBeNull();

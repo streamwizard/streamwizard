@@ -5,7 +5,7 @@ import { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
 import { getCmsPreviewByHash } from "@repo/supabase/queries/cms/preview";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { getChallengeRelease, type ChallengeRelease } from "@/lib/minecraft/releases";
-import { challengeAssetIds, toChallengeView } from "./challenge";
+import { toChallengeView } from "./challenge";
 import { cmsImageUrl, docAssetIds, type AssetRecord } from "./images";
 
 // Server-only. What /preview/[token] shows: the saved draft behind a valid
@@ -38,12 +38,7 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
     : [];
   const body = asDoc(content.body);
 
-  const ids = [
-    ...new Set([
-      ...docAssetIds([body, ...sections.map((section) => section.body)]),
-      ...challengeAssetIds(rawChallenge),
-    ]),
-  ];
+  const ids = [...new Set(docAssetIds([body, ...sections.map((section) => section.body)]))];
   const assets = new Map<string, AssetRecord>();
   if (ids.length > 0) {
     const { data: rows, error: assetError } = await selectCmsAssetsByIds(supabaseAdmin, ids);
@@ -91,7 +86,7 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
       : [],
     body,
     sections,
-    challenge: type === "challenge" ? toChallengeView(rawChallenge ?? {}, assets, cmsImageUrl) : null,
+    challenge: type === "challenge" ? toChallengeView(rawChallenge ?? {}, body) : null,
   };
   const releaseSlug = article.challenge?.releaseSlug;
   const release = releaseSlug ? await getChallengeRelease(releaseSlug) : null;

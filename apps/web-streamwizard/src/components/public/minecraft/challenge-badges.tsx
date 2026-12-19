@@ -23,7 +23,7 @@ export function LoaderBadge({ loader, className }: { loader: ChallengeLoader; cl
 }
 
 /** Four squares, the smallest possible block. Decorative. */
-export function PixelGlyph({ className }: { className?: string }) {
+function PixelGlyph({ className }: { className?: string }) {
   return (
     <svg aria-hidden viewBox="0 0 4 4" className={cn("size-3 shrink-0", className)} shapeRendering="crispEdges">
       <rect width="2" height="2" fill="currentColor" />

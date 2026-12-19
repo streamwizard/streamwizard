@@ -1,19 +1,19 @@
 import {
+  CHALLENGE_BLOCKS,
   CHALLENGE_LINK_HOSTS,
   CHALLENGES_REPO,
+  challengeFromDoc,
+  hasChallengeBlock,
   parseChallengeFields,
-  type ChallengeCommand,
   type ChallengeLinkKind,
   type ChallengeLoader,
-  type Embed,
 } from "@repo/cms";
-import { groupSettings, type SettingGroup } from "@/lib/minecraft/commands";
-import type { AssetRecord } from "./images";
 
-// Pure: the challenge jsonb of a published row (or a draft) turned into what
-// the challenge page and cards render. Gallery images come from the row's
-// assets map, which cms_publish fills like it does for covers; an image that
-// isn't in it (deleted, not ready) is skipped.
+// Pure: what the challenge page and cards show about a challenge. Cards read
+// the published challenge column. The page reads the body's download block
+// (the source of the column), and falls back to the column for a body that
+// has none yet. Commands, settings and the quick start are blocks in the
+// body, rendered where the author put them (see challenge-block.tsx).
 
 export const LOADER_LABELS: Record<ChallengeLoader, string> = {
   paper: "Paper plugin",
@@ -27,13 +27,6 @@ export const PLATFORM_LABELS: Record<ChallengeLinkKind, string> = {
   curseforge: "CurseForge",
 };
 
-export interface ChallengeImage {
-  src: string;
-  width: number | null;
-  height: number | null;
-  alt: string;
-}
-
 export interface ChallengeSummary {
   releaseSlug: string;
   loader: ChallengeLoader;
@@ -43,26 +36,6 @@ export interface ChallengeSummary {
 
 export interface ChallengeView extends ChallengeSummary {
   links: { kind: ChallengeLinkKind; label: string; url: string }[];
-  video: Embed | null;
-  gallery: ChallengeImage[];
-  /** The install notes split on blank lines. */
-  installNotes: string[];
-  /** From the README, in its order. */
-  commands: ChallengeCommand[];
-  /** From the README, grouped by category in its order. */
-  settings: SettingGroup[];
-}
-
-/** An asset as the published map or the preview lookup has it. Preview assets carry no alt text. */
-export type ChallengeAsset = AssetRecord & { alt?: string | null; decorative?: boolean };
-
-/** Text split into paragraphs on blank lines. Single line breaks stay inside a paragraph. */
-export function paragraphs(text: string): string[] {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split(/\n\s*\n/)
-    .map((part) => part.trim())
-    .filter(Boolean);
 }
 
 export function toChallengeSummary(raw: unknown): ChallengeSummary | null {
@@ -71,12 +44,9 @@ export function toChallengeSummary(raw: unknown): ChallengeSummary | null {
   return { releaseSlug: fields.release_slug, loader: fields.loader, minecraftVersion: fields.minecraft_version };
 }
 
-export function toChallengeView(
-  raw: unknown,
-  assets: Map<string, ChallengeAsset>,
-  imageUrl: (key: string) => string,
-): ChallengeView | null {
-  const fields = parseChallengeFields(raw);
+/** The page's challenge data: from the body's download block, else from the stored column. */
+export function toChallengeView(raw: unknown, body: unknown): ChallengeView | null {
+  const fields = hasChallengeBlock(body, CHALLENGE_BLOCKS.download) ? challengeFromDoc(body) : parseChallengeFields(raw);
   if (!fields) return null;
   return {
     releaseSlug: fields.release_slug,
@@ -86,28 +56,7 @@ export function toChallengeView(
       const url = fields.links[kind];
       return url ? [{ kind, label: PLATFORM_LABELS[kind], url }] : [];
     }),
-    video: fields.video,
-    gallery: fields.gallery.flatMap(({ asset_id }) => {
-      const asset = assets.get(asset_id);
-      if (!asset) return [];
-      return [
-        {
-          src: imageUrl(asset.key),
-          width: asset.width,
-          height: asset.height,
-          alt: asset.decorative ? "" : (asset.alt ?? ""),
-        },
-      ];
-    }),
-    installNotes: paragraphs(fields.install_notes),
-    commands: fields.commands,
-    settings: groupSettings(fields.settings),
   };
-}
-
-/** Every asset id a challenge's gallery points at, for the draft preview's lookup. */
-export function challengeAssetIds(raw: unknown): string[] {
-  return parseChallengeFields(raw)?.gallery.map((item) => item.asset_id) ?? [];
 }
 
 /** "48 KB", "1.2 MB". Jars are small, so no GB. */

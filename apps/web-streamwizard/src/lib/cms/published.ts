@@ -204,6 +204,7 @@ export function toArticle(row: PublishedRow, taxonomy: PublicTaxonomy, imageUrl:
   const guide = type === "guide";
   const sections = guide && Array.isArray(row.sections) ? row.sections : [];
   const prerequisites = Array.isArray(row.prerequisites) ? row.prerequisites : [];
+  const body = asDoc(row.body);
   return {
     type,
     title: row.title,
@@ -231,7 +232,7 @@ export function toArticle(row: PublishedRow, taxonomy: PublicTaxonomy, imageUrl:
     prerequisites: guide
       ? prerequisites.flatMap((item) => (isRecord(item) && typeof item.text === "string" ? [item.text] : []))
       : [],
-    body: asDoc(row.body),
+    body,
     sections: sections.flatMap((section) =>
       isRecord(section)
         ? [
@@ -243,7 +244,7 @@ export function toArticle(row: PublishedRow, taxonomy: PublicTaxonomy, imageUrl:
           ]
         : [],
     ),
-    challenge: type === "challenge" ? toChallengeView(row.challenge ?? {}, publishedAssets(row.assets), imageUrl) : null,
+    challenge: type === "challenge" ? toChallengeView(row.challenge ?? {}, body) : null,
   };
 }
 

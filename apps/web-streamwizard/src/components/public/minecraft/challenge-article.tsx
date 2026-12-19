@@ -1,26 +1,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUp } from "lucide-react";
-import { contentIndexPath, pageOutline, type TocEntry } from "@repo/cms";
+import { contentIndexPath, pageOutline } from "@repo/cms";
 import { ArticleToc } from "@/components/public/cms/article-toc";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { CMS_PROSE, CmsDocument, type ResolvedImage } from "@/components/public/cms/cms-document";
-import { EmbedFrame } from "@/components/public/cms/embed-frame";
 import type { ChallengeView } from "@/lib/cms/challenge";
 import { LONG_DATE } from "@/lib/cms/published";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
 import { BetaBadge, LoaderBadge, MinecraftBadge } from "./challenge-badges";
-import { ChallengeGallery } from "./challenge-gallery";
-import { ChallengeRun } from "./challenge-run";
 import { DownloadPanel } from "./download-panel";
-import { CHALLENGE_ANCHORS as ANCHORS, SectionHeading } from "./section-heading";
 
-// One Minecraft challenge, in two acts, with the download box and "On this
-// page" in a sticky column on the right. Act one is what it's like: the
-// video (or the cover), the CMS body with the rules, then screenshots. Act
-// two, on a darker band, is for whoever runs it: quick start, commands,
-// settings. The draft preview uses it too, through CmsArticle.
+// One Minecraft challenge: the title, then the cover and the CMS body, with
+// the download box and "On this page" in a sticky column on the right. The
+// body holds everything else (video, screenshots, quick start, commands,
+// settings) in the order the author put it. The draft preview uses it too,
+// through CmsArticle.
 
 const RAIL_LINK =
   "inline-flex w-fit items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
@@ -36,13 +32,7 @@ interface ChallengeArticleProps {
 export function ChallengeArticle({ data, challenge, release, resolveImage, parentHost }: ChallengeArticleProps) {
   const outline = pageOutline(data.body, []);
   const title = data.title || "Untitled";
-  const toc: TocEntry[] = [
-    ...outline.toc.filter((entry) => entry.level === 2),
-    ...(challenge.gallery.length > 0 ? [{ level: 2, text: "Screenshots", anchor: ANCHORS.screenshots }] : []),
-    { level: 2, text: "Run it on your server", anchor: ANCHORS.run },
-    ...(challenge.commands.length > 0 ? [{ level: 3, text: "Commands", anchor: ANCHORS.commands }] : []),
-    ...(challenge.settings.length > 0 ? [{ level: 3, text: "Settings", anchor: ANCHORS.settings }] : []),
-  ];
+  const toc = outline.toc.filter((entry) => entry.level <= 3);
 
   return (
     <article className="relative overflow-x-clip selection:bg-[var(--color-three)]/30">
@@ -90,8 +80,7 @@ export function ChallengeArticle({ data, challenge, release, resolveImage, paren
             </p>
           </header>
 
-          {/* z-10: Act two's band is painted after this in the DOM and would cover it. */}
-          <aside className="relative z-10 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <div className="flex flex-col gap-8 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pb-2">
               <DownloadPanel challenge={challenge} release={release} />
               <div className="hidden flex-col gap-6 px-1 lg:flex">
@@ -107,50 +96,32 @@ export function ChallengeArticle({ data, challenge, release, resolveImage, paren
             </div>
           </aside>
 
-          <div className="min-w-0 space-y-16 lg:col-start-1 lg:row-start-2">
-            {challenge.video ? (
-              <EmbedFrame
-                embed={challenge.video}
-                parentHost={parentHost}
-                title={`${title} video`}
-                className="max-w-3xl rounded-2xl"
-              />
-            ) : (
-              data.cover && (
-                <figure className="max-w-3xl">
-                  <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
-                    <Image
-                      src={data.cover.src}
-                      alt={data.cover.alt}
-                      fill
-                      priority
-                      sizes="(min-width: 1152px) 768px, 100vw"
-                      className="object-cover"
-                    />
-                  </div>
-                </figure>
-              )
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            {data.cover && (
+              <figure className="mb-12 max-w-3xl">
+                <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
+                  <Image
+                    src={data.cover.src}
+                    alt={data.cover.alt}
+                    fill
+                    priority
+                    sizes="(min-width: 1152px) 768px, 100vw"
+                    className="object-cover"
+                  />
+                </div>
+              </figure>
             )}
 
-            <div data-cms-body className={cn("max-w-2xl [&>:first-child]:mt-0", CMS_PROSE)}>
+            <div data-cms-body className="[&>:first-child>:first-child]:mt-0 [&>:first-child]:mt-0">
               <CmsDocument
                 doc={data.body}
                 anchors={outline.bodyAnchors}
                 resolveImage={resolveImage}
                 parentHost={parentHost}
+                challenge={challenge}
+                proseClassName={cn("max-w-2xl", CMS_PROSE)}
               />
             </div>
-
-            {challenge.gallery.length > 0 && (
-              <section aria-labelledby={ANCHORS.screenshots}>
-                <SectionHeading id={ANCHORS.screenshots}>Screenshots</SectionHeading>
-                <div className="mt-6">
-                  <ChallengeGallery images={challenge.gallery} title={title} />
-                </div>
-              </section>
-            )}
-
-            <ChallengeRun challenge={challenge} />
           </div>
         </div>
       </div>

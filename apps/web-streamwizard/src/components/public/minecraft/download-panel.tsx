@@ -1,7 +1,7 @@
 import { ArrowUpRight, Download, Hourglass } from "lucide-react";
 import { FaGithub } from "react-icons/fa";
 import { TrackedLink } from "@/components/shared/tracked-link";
-import { CHALLENGES_REPO_URL, formatBytes, type ChallengeView } from "@/lib/cms/challenge";
+import { CHALLENGES_REPO_URL, formatBytes, type ChallengeSummary, type ChallengeView } from "@/lib/cms/challenge";
 import { LONG_DATE } from "@/lib/cms/published";
 import { challengeReleasesUrl, type ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,7 @@ function PixelStairs() {
 }
 
 /** Every version of the challenge on GitHub, or the repo's releases when it has no slug yet. */
-export function releasesUrl(challenge: ChallengeView): string {
+export function releasesUrl(challenge: Pick<ChallengeSummary, "releaseSlug">): string {
   return challenge.releaseSlug ? challengeReleasesUrl(challenge.releaseSlug) : `${CHALLENGES_REPO_URL}/releases`;
 }
 
