@@ -34,7 +34,11 @@ mock.module("@repo/supabase/queries/alerts/alerts", () => ({
 
 // Real probes would fetch the staging site and node health URLs. rules/probes
 // imports checkSslExpiry from the same module, so it must be stubbed too.
+// Bun shares mocked modules across test files in one run, so keep the real
+// exports (probes.test.ts imports publicTargets) and only stub the network.
+const realProbes = await import("./probes");
 mock.module("./probes", () => ({
+  ...realProbes,
   runProbes: async () => new Map(),
   checkSslExpiry: async () => [],
   SSL_HOSTNAMES: [],
