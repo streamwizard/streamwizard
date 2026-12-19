@@ -1,5 +1,6 @@
-import { contentIndexPath, contentPath, migrateDoc, type ContentType, type Doc } from "@repo/cms";
+import { asContentType, contentIndexPath, contentPath, migrateDoc, type ContentType, type Doc } from "@repo/cms";
 import type { ArticleData } from "@/components/public/cms/cms-article";
+import { toChallengeSummary, toChallengeView, type ChallengeSummary } from "./challenge";
 import type { AssetRecord } from "./images";
 
 // Pure: a published row (cms_content_published) and the taxonomy it points
@@ -34,6 +35,8 @@ export interface PublishedRow {
   difficulty: string | null;
   estimated_minutes: number | null;
   prerequisites: unknown;
+  /** Challenges only. Optional: a row cached before the column was read has none. */
+  challenge?: unknown;
   author_ids: string[];
   category_ids: string[];
   tag_ids: string[];
@@ -59,6 +62,7 @@ export type PublishedCardRow = Pick<
   | "difficulty"
   | "estimated_minutes"
   | "prerequisites"
+  | "challenge"
   | "author_ids"
   | "category_ids"
   | "tag_ids"
@@ -110,10 +114,22 @@ export interface ContentCard {
   estimatedMinutes: number | null;
   /** Guides only. */
   prerequisiteCount: number;
+  /** Challenges only. */
+  challenge: ChallengeSummary | null;
   featured: boolean;
   pinnedRank: number | null;
   publishedAt: string;
 }
+
+/** What the index page and the breadcrumbs call each type. */
+export const CONTENT_SECTION_NAMES: Record<ContentType, string> = {
+  blog: "Blog",
+  guide: "Guides",
+  challenge: "Minecraft challenges",
+};
+
+/** One item of a type, as the "Related" list labels it. */
+export const CONTENT_ITEM_LABELS: Record<ContentType, string> = { blog: "Blog", guide: "Guide", challenge: "Challenge" };
 
 export const DIFFICULTY_LABELS = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" } as const;
 export type Difficulty = keyof typeof DIFFICULTY_LABELS;
@@ -125,10 +141,6 @@ export const LONG_DATE = new Intl.DateTimeFormat("en", { day: "numeric", month: 
 type ImageUrl = (key: string) => string;
 
 const DIFFICULTIES = new Set(Object.keys(DIFFICULTY_LABELS));
-
-export function asContentType(value: string): ContentType {
-  return value === "guide" ? "guide" : "blog";
-}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -188,11 +200,12 @@ function categoryNames(row: Pick<PublishedRow, "category_ids" | "primary_categor
 }
 
 export function toArticle(row: PublishedRow, taxonomy: PublicTaxonomy, imageUrl: ImageUrl): ArticleData {
-  const guide = row.type === "guide";
+  const type = asContentType(row.type);
+  const guide = type === "guide";
   const sections = guide && Array.isArray(row.sections) ? row.sections : [];
   const prerequisites = Array.isArray(row.prerequisites) ? row.prerequisites : [];
   return {
-    type: asContentType(row.type),
+    type,
     title: row.title,
     summary: row.summary,
     cover: coverImage(row, imageUrl),
@@ -230,6 +243,7 @@ export function toArticle(row: PublishedRow, taxonomy: PublicTaxonomy, imageUrl:
           ]
         : [],
     ),
+    challenge: type === "challenge" ? toChallengeView(row.challenge ?? {}, publishedAssets(row.assets), imageUrl) : null,
   };
 }
 
@@ -252,6 +266,7 @@ export function toCard(row: PublishedCardRow, taxonomy: PublicTaxonomy, imageUrl
     difficulty: guide ? asDifficulty(row.difficulty) : null,
     estimatedMinutes: guide ? (row.estimated_minutes ?? null) : null,
     prerequisiteCount: guide && Array.isArray(row.prerequisites) ? row.prerequisites.length : 0,
+    challenge: type === "challenge" ? toChallengeSummary(row.challenge ?? {}) : null,
     featured: row.is_featured === true,
     pinnedRank: row.pinned_rank ?? null,
     publishedAt: row.first_published_at,
@@ -359,7 +374,7 @@ export function articleSchema(
   };
 }
 
-/** Home > Blog (or Guides) > the post. */
+/** Home > Blog (or Guides, or Minecraft challenges) > the post. */
 export function articleBreadcrumbSchema(
   row: Pick<PublishedRow, "type" | "slug" | "title">,
   absoluteUrl: (path: string) => string,
@@ -373,39 +388,12 @@ export function articleBreadcrumbSchema(
       {
         "@type": "ListItem",
         position: 2,
-        name: type === "guide" ? "Guides" : "Blog",
+        name: CONTENT_SECTION_NAMES[type],
         item: absoluteUrl(contentIndexPath(type)),
       },
       { "@type": "ListItem", position: 3, name: row.title, item: absoluteUrl(contentPath(type, row.slug)) },
     ],
   };
-}
-
-/**
- * A title as the share card's two lines, split near the middle on a space.
- * Long titles are cut at a word with an ellipsis so the card never wraps
- * into a third line.
- */
-export function splitTitle(title: string, maxLine = 30): [string, string] {
-  const words = title.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return ["Untitled", ""];
-  if (words.length === 1) return [words[0]!.slice(0, maxLine), ""];
-  let best = 1;
-  let bestGap = Infinity;
-  for (let i = 1; i < words.length; i++) {
-    const gap = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
-    if (gap < bestGap) {
-      bestGap = gap;
-      best = i;
-    }
-  }
-  const fit = (line: string) => {
-    if (line.length <= maxLine) return line;
-    const cut = line.slice(0, maxLine - 1);
-    const space = cut.lastIndexOf(" ");
-    return `${(space > maxLine / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
-  };
-  return [fit(words.slice(0, best).join(" ")), fit(words.slice(best).join(" "))];
 }
 
 /** https links from an author's social_links, for sameAs. */

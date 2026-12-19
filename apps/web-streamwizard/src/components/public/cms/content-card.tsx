@@ -97,30 +97,41 @@ export function CardFocusRing({ className }: { className?: string }) {
   );
 }
 
+/** The frame of a card in a grid. Challenge cards use it too. */
+export const CARD_SHELL =
+  "group relative flex w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] transition-colors duration-200 hover:border-white/[0.16] hover:bg-white/[0.035]";
+
+/** A card's 16:9 cover, or the generated one when the post has none. */
+export function CardCover({ card }: { card: Card }) {
+  return (
+    <div className="relative aspect-video overflow-hidden border-b border-white/[0.08]">
+      {card.cover ? (
+        <Image
+          src={card.cover.src}
+          alt={card.cover.alt}
+          fill
+          sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw"
+          className="bg-black object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
+        />
+      ) : (
+        <ContentCoverFallback
+          seed={card.id}
+          type={card.type}
+          label={card.category?.name ?? null}
+          className="absolute inset-0"
+        />
+      )}
+    </div>
+  );
+}
+
 /** One post or guide in a list. The whole card is the link; the title names it. */
 export function ContentCard({ card, headingLevel = 2 }: { card: Card; headingLevel?: 2 | 3 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const guide = card.type === "guide";
   return (
-    <article className="group relative flex w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] transition-colors duration-200 hover:border-white/[0.16] hover:bg-white/[0.035]">
-      <div className="relative aspect-video overflow-hidden border-b border-white/[0.08]">
-        {card.cover ? (
-          <Image
-            src={card.cover.src}
-            alt={card.cover.alt}
-            fill
-            sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw"
-            className="bg-black object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
-          />
-        ) : (
-          <ContentCoverFallback
-            seed={card.id}
-            type={card.type}
-            label={card.category?.name ?? null}
-            className="absolute inset-0"
-          />
-        )}
-      </div>
+    <article className={CARD_SHELL}>
+      <CardCover card={card} />
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {card.category && <CategoryBadge name={card.category.name} />}

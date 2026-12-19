@@ -1,15 +1,8 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import { Info, Lightbulb, TriangleAlert } from "lucide-react";
-import {
-  embedSrc,
-  isEmbedProvider,
-  sanitizeHref,
-  type CalloutVariant,
-  type Doc,
-  type DocMark,
-  type DocNode,
-} from "@repo/cms";
+import { isEmbedProvider, sanitizeHref, type CalloutVariant, type Doc, type DocMark, type DocNode } from "@repo/cms";
+import { EmbedFrame } from "./embed-frame";
 
 // Renders a stored Tiptap document as React, node by node. The document was
 // cleaned by @repo/cms sanitizeDoc before it was saved, and this only knows
@@ -43,12 +36,6 @@ const CALLOUTS: Record<CalloutVariant, { label: string; icon: typeof Info; class
   info: { label: "Note", icon: Info, className: "border-sky-400/60 bg-sky-400/[0.06]" },
   tip: { label: "Tip", icon: Lightbulb, className: "border-emerald-400/60 bg-emerald-400/[0.06]" },
   warning: { label: "Heads up", icon: TriangleAlert, className: "border-amber-400/70 bg-amber-400/[0.07]" },
-};
-
-const EMBED_TITLES: Record<string, string> = {
-  youtube: "YouTube video",
-  twitch_clip: "Twitch clip",
-  twitch_video: "Twitch video",
 };
 
 function isExternal(href: string): boolean {
@@ -203,21 +190,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
       const provider = node.attrs?.provider;
       const id = node.attrs?.id;
       if (!isEmbedProvider(provider) || typeof id !== "string") return null;
-      return (
-        <div
-          key={key}
-          className="not-prose my-8 aspect-video overflow-hidden rounded-xl border border-white/[0.08] bg-black"
-        >
-          <iframe
-            src={embedSrc({ provider, id }, ctx.parentHost)}
-            title={EMBED_TITLES[provider] ?? "Video"}
-            loading="lazy"
-            allow="fullscreen; picture-in-picture"
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="size-full"
-          />
-        </div>
-      );
+      return <EmbedFrame key={key} embed={{ provider, id }} parentHost={ctx.parentHost} className="my-8" />;
     }
     case "table":
       return (

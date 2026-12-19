@@ -1,9 +1,11 @@
 import { hashPreviewToken, isPreviewToken, previewState, toPgBytea, type PreviewState } from "@repo/cms/preview-token";
-import { migrateDoc, type Doc } from "@repo/cms";
+import { asContentType, migrateDoc, type Doc } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
 import { getCmsPreviewByHash } from "@repo/supabase/queries/cms/preview";
 import type { ArticleData } from "@/components/public/cms/cms-article";
+import { getChallengeRelease, type ChallengeRelease } from "@/lib/minecraft/releases";
+import { challengeAssetIds, toChallengeView } from "./challenge";
 import { cmsImageUrl, docAssetIds, type AssetRecord } from "./images";
 
 // Server-only. What /preview/[token] shows: the saved draft behind a valid
@@ -12,7 +14,7 @@ import { cmsImageUrl, docAssetIds, type AssetRecord } from "./images";
 export type PreviewResult =
   | { state: "missing" }
   | { state: Exclude<PreviewState, "active"> }
-  | { state: "active"; article: ArticleData; assets: Map<string, AssetRecord> };
+  | { state: "active"; article: ArticleData; assets: Map<string, AssetRecord>; release: ChallengeRelease | null };
 
 const asDoc = (value: unknown): Doc => migrateDoc(value).doc;
 
@@ -25,7 +27,10 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
   const state = previewState(data);
   if (state !== "active") return { state };
 
-  const guide = content.type === "guide";
+  const type = asContentType(content.type);
+  const guide = type === "guide";
+  // Read defensively: the preview query only returns it once it selects the column.
+  const rawChallenge = type === "challenge" ? ((content as { challenge?: unknown }).challenge ?? null) : null;
   const sections = guide
     ? [...content.sections]
         .sort((a, b) => a.position - b.position)
@@ -33,7 +38,12 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
     : [];
   const body = asDoc(content.body);
 
-  const ids = docAssetIds([body, ...sections.map((section) => section.body)]);
+  const ids = [
+    ...new Set([
+      ...docAssetIds([body, ...sections.map((section) => section.body)]),
+      ...challengeAssetIds(rawChallenge),
+    ]),
+  ];
   const assets = new Map<string, AssetRecord>();
   if (ids.length > 0) {
     const { data: rows, error: assetError } = await selectCmsAssetsByIds(supabaseAdmin, ids);
@@ -43,7 +53,7 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
 
   const prerequisites = Array.isArray(content.prerequisites) ? content.prerequisites : [];
   const article: ArticleData = {
-    type: guide ? "guide" : "blog",
+    type,
     title: content.title,
     summary: content.summary,
     cover: content.cover
@@ -81,6 +91,9 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
       : [],
     body,
     sections,
+    challenge: type === "challenge" ? toChallengeView(rawChallenge ?? {}, assets, cmsImageUrl) : null,
   };
-  return { state: "active", article, assets };
+  const releaseSlug = article.challenge?.releaseSlug;
+  const release = releaseSlug ? await getChallengeRelease(releaseSlug) : null;
+  return { state: "active", article, assets, release };
 }

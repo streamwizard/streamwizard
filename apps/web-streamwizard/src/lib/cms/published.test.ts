@@ -6,7 +6,6 @@ import {
   authorSameAs,
   inOrder,
   relatedByTopic,
-  splitTitle,
   toArticle,
   toCard,
   type PublicTaxonomy,
@@ -179,6 +178,82 @@ describe("relatedByTopic", () => {
   });
 });
 
+describe("challenges", () => {
+  const SHOT = "88888888-8888-4888-8888-888888888888";
+  const challengeRow = () =>
+    row({
+      type: "challenge",
+      slug: "random-letter-blocks",
+      title: "Minecraft, but every block is a letter",
+      sections: [],
+      difficulty: null,
+      challenge: {
+        release_slug: "random-letter-blocks",
+        loader: "paper",
+        minecraft_version: "26.4.1",
+        links: { hangar: "https://hangar.papermc.io/streamwizard/RandomLetterBlocks" },
+        video: { provider: "youtube", id: "dQw4w9WgXcQ" },
+        gallery: [{ asset_id: SHOT }, { asset_id: "99999999-9999-4999-8999-999999999999" }],
+        install_notes: "Needs a fresh world.\n\nWorks with Purpur too.",
+      },
+      assets: {
+        [SHOT]: {
+          key: "cms/shot.png",
+          width: 1920,
+          height: 1080,
+          mime_type: "image/png",
+          alt: "A letter tower",
+          decorative: false,
+        },
+      },
+    });
+
+  it("maps the challenge fields and resolves gallery images that were published", () => {
+    const article = toArticle(challengeRow(), taxonomy, imageUrl);
+    expect(article.type).toBe("challenge");
+    expect(article.difficulty).toBeNull();
+    expect(article.challenge).toMatchObject({
+      releaseSlug: "random-letter-blocks",
+      loader: "paper",
+      minecraftVersion: "26.4.1",
+      links: [{ kind: "hangar", label: "Hangar", url: "https://hangar.papermc.io/streamwizard/RandomLetterBlocks" }],
+      video: { provider: "youtube", id: "dQw4w9WgXcQ" },
+      gallery: [{ src: "https://cdn.example/cms/shot.png", width: 1920, height: 1080, alt: "A letter tower" }],
+      installNotes: ["Needs a fresh world.", "Works with Purpur too."],
+    });
+  });
+
+  it("gives a challenge without fields the defaults, and posts no challenge at all", () => {
+    expect(toArticle(row({ type: "challenge", challenge: null }), taxonomy, imageUrl).challenge).toMatchObject({
+      loader: "paper",
+      minecraftVersion: "",
+      gallery: [],
+    });
+    expect(toArticle(row(), taxonomy, imageUrl).challenge).toBeNull();
+    expect(toCard(row(), taxonomy, imageUrl).challenge).toBeNull();
+  });
+
+  it("links the card under /minecraft-challenges with its loader and version", () => {
+    const card = toCard(challengeRow(), taxonomy, imageUrl);
+    expect(card.path).toBe("/minecraft-challenges/random-letter-blocks");
+    expect(card.challenge).toEqual({
+      releaseSlug: "random-letter-blocks",
+      loader: "paper",
+      minecraftVersion: "26.4.1",
+    });
+  });
+
+  it("puts the challenge under Minecraft challenges in the breadcrumbs", () => {
+    const crumbs = articleBreadcrumbSchema(challengeRow(), absoluteUrl) as {
+      itemListElement: { name: string; item: string }[];
+    };
+    expect(crumbs.itemListElement[1]).toMatchObject({
+      name: "Minecraft challenges",
+      item: "https://streamwizard.org/minecraft-challenges",
+    });
+  });
+});
+
 describe("articleMeta", () => {
   it("falls back from the SEO fields to the title and excerpt", () => {
     expect(articleMeta(row(), absoluteUrl)).toMatchObject({
@@ -225,25 +300,6 @@ describe("articleSchema", () => {
       "https://streamwizard.org/blog",
       "https://streamwizard.org/blog/launch",
     ]);
-  });
-});
-
-describe("splitTitle", () => {
-  it("splits near the middle on a space", () => {
-    expect(splitTitle("Set up alerts in OBS")).toEqual(["Set up", "alerts in OBS"]);
-    expect(splitTitle("Add a chat box to your stream")).toEqual(["Add a chat box", "to your stream"]);
-  });
-
-  it("cuts long lines at a word", () => {
-    const [first, second] = splitTitle("A very long guide title that keeps going well past what fits on a share card");
-    expect(first.length).toBeLessThanOrEqual(30);
-    expect(second.length).toBeLessThanOrEqual(30);
-    expect(second.endsWith("…")).toBe(true);
-  });
-
-  it("handles one word and nothing", () => {
-    expect(splitTitle("Alerts")).toEqual(["Alerts", ""]);
-    expect(splitTitle("  ")).toEqual(["Untitled", ""]);
   });
 });
 
