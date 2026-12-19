@@ -8,8 +8,6 @@ import {
   parseChallengeFields,
 } from "./challenge";
 
-const ASSET = "6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
-
 describe("parseChallengeFields", () => {
   it("is null without fields", () => {
     expect(parseChallengeFields(null)).toBeNull();
@@ -23,18 +21,12 @@ describe("parseChallengeFields", () => {
         loader: "fabric",
         minecraft_version: "26.4.1",
         links: { modrinth: "https://modrinth.com/plugin/x", hangar: "https://hangar.papermc.io/streamwizard/X" },
-        video: { provider: "youtube", id: "dQw4w9WgXcQ" },
-        gallery: [{ asset_id: ASSET }],
-        install_notes: "Run one challenge per server.",
       }),
     ).toEqual({
       release_slug: "random-letter-blocks",
       loader: "fabric",
       minecraft_version: "26.4.1",
       links: { modrinth: "https://modrinth.com/plugin/x", hangar: "https://hangar.papermc.io/streamwizard/X" },
-      video: { provider: "youtube", id: "dQw4w9WgXcQ" },
-      gallery: [{ asset_id: ASSET }],
-      install_notes: "Run one challenge per server.",
       commands: [],
       settings: [],
     });
@@ -47,17 +39,12 @@ describe("parseChallengeFields", () => {
         loader: "forge",
         minecraft_version: "latest",
         links: { modrinth: "https://evil.example/modrinth.com", curseforge: "http://curseforge.com/x" },
-        video: { provider: "vimeo", id: "1" },
-        gallery: [{ asset_id: "nope" }, "x"],
       }),
     ).toEqual({
       release_slug: "",
       loader: "paper",
       minecraft_version: "",
       links: {},
-      video: null,
-      gallery: [],
-      install_notes: "",
       commands: [],
       settings: [],
     });

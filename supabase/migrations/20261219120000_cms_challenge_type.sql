@@ -2,21 +2,20 @@
 -- guides. Public at /minecraft-challenges/<slug>.
 --
 -- A challenge is a normal post (title, body, cover, credits, SEO, drafts,
--- scheduling, revisions) plus a few challenge-only fields, kept together in
--- one jsonb column, `challenge`:
+-- scheduling, revisions). Its download data, commands and settings are
+-- blocks in the body; web-admin copies them into one jsonb column,
+-- `challenge`, on every save (@repo/cms challengeFromDoc), so list cards and
+-- the download box read one column instead of parsing the body:
 --
 --   { release_slug, loader, minecraft_version, links: { modrinth, hangar,
---     curseforge }, video: { provider, id } | null,
---     gallery: [{ asset_id }], install_notes }
+--     curseforge }, commands: [...], settings: [...] }
 --
--- web-admin validates the shape (@repo/cms challenge.ts) before saving; the
--- public site parses it back and drops what it doesn't recognise. Gallery
--- images use `asset_id`, which cms_jsonb_asset_ids already finds, so revisions
--- and the asset clean-up pick them up the same way as covers.
+-- The public site parses it back and drops what it doesn't recognise. It
+-- holds no images: the video and screenshots are ordinary body blocks.
 --
--- cms_save_draft, cms_publish and cms_unreferenced_assets are rewritten from
--- their definitions in 20261014120300 and 20261014120200, with the challenge
--- column added. Nothing else in them changes.
+-- cms_save_draft and cms_publish are rewritten from their definitions in
+-- 20261014120300 and 20261014120200, with the challenge column added.
+-- Nothing else in them changes.
 
 ALTER TABLE public.cms_content DROP CONSTRAINT cms_content_type_check;
 ALTER TABLE public.cms_content ADD CONSTRAINT cms_content_type_check CHECK (type IN ('blog', 'guide', 'challenge'));
@@ -233,7 +232,6 @@ BEGIN
       UNION SELECT x FROM cms_guide_sections s, LATERAL cms_jsonb_asset_ids(s.body) x WHERE s.content_id = c.id AND c.type = 'guide'
       UNION SELECT c.cover_asset_id
       UNION SELECT c.og_asset_id
-      UNION SELECT x FROM cms_jsonb_asset_ids(coalesce(c.challenge, '{}'::jsonb)) x
     );
 
   SELECT * INTO prev FROM cms_content_published WHERE content_id = c.id FOR UPDATE;
@@ -308,36 +306,9 @@ BEGIN
 END;
 $$;
 
--- Asset clean-up ------------------------------------------------------------
-
-CREATE OR REPLACE FUNCTION public.cms_unreferenced_assets(p_older_than interval)
-RETURNS TABLE (id uuid, key text)
-LANGUAGE sql
-STABLE
-SET search_path = public
-AS $$
-  WITH refs AS (
-    SELECT cover_asset_id AS id FROM cms_content WHERE cover_asset_id IS NOT NULL
-    UNION SELECT og_asset_id FROM cms_content WHERE og_asset_id IS NOT NULL
-    UNION SELECT avatar_asset_id FROM cms_authors WHERE avatar_asset_id IS NOT NULL
-    UNION SELECT x FROM cms_content, LATERAL cms_jsonb_asset_ids(body) x
-    UNION SELECT x FROM cms_content, LATERAL cms_jsonb_asset_ids(challenge) x WHERE challenge IS NOT NULL
-    UNION SELECT x FROM cms_guide_sections, LATERAL cms_jsonb_asset_ids(body) x
-    UNION SELECT k::uuid FROM cms_content_published, LATERAL jsonb_object_keys(assets) k
-    UNION SELECT x FROM cms_revisions, LATERAL cms_jsonb_asset_ids(snapshot) x
-  )
-  SELECT a.id, a.key
-  FROM cms_assets a
-  WHERE a.status = 'ready'
-    AND a.created_at < now() - p_older_than
-    AND NOT EXISTS (SELECT 1 FROM refs WHERE refs.id = a.id);
-$$;
-
 -- CREATE OR REPLACE keeps the grants from the original migrations; restated
 -- so this file reads on its own.
 REVOKE EXECUTE ON FUNCTION public.cms_save_draft(uuid, uuid, integer, jsonb, jsonb, uuid[], uuid[], uuid[], uuid[], text) FROM public, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.cms_publish(uuid, uuid, integer, boolean) FROM public, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.cms_unreferenced_assets(interval) FROM public, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cms_save_draft(uuid, uuid, integer, jsonb, jsonb, uuid[], uuid[], uuid[], uuid[], text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.cms_publish(uuid, uuid, integer, boolean) TO service_role;
-GRANT EXECUTE ON FUNCTION public.cms_unreferenced_assets(interval) TO service_role;

@@ -2,11 +2,8 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(14);
+SELECT plan(11);
 
-INSERT INTO cms_assets (id, key, mime_type, size_bytes, width, height, alt, status, created_at) VALUES
-  ('a2000000-0000-4000-8000-000000000001', 'cms/2026/12/g/shot-1.png', 'image/png', 100, 1600, 900, 'Shot 1', 'ready', now() - interval '30 days'),
-  ('a2000000-0000-4000-8000-000000000002', 'cms/2026/12/g/shot-2.png', 'image/png', 100, 1600, 900, 'Shot 2', 'ready', now() - interval '30 days');
 INSERT INTO cms_authors (id, slug, name) VALUES ('b2000000-0000-4000-8000-000000000001', 'crafter', 'Crafter');
 
 -- Constraints ---------------------------------------------------------------
@@ -28,24 +25,24 @@ SELECT throws_ok(
 );
 
 INSERT INTO cms_content (id, type, title, slug, challenge) VALUES (
-  'e2000000-0000-4000-8000-000000000001', 'challenge', 'Random letter blocks', 'random-letter-blocks',
-  '{"release_slug":"random-letter-blocks","loader":"paper","minecraft_version":"26.4.1","links":{},"video":null,"gallery":[],"install_notes":""}'
+  'e2000000-0000-4000-8000-000000000001', 'challenge', 'Random letter blocks', 'pgtap-letter-blocks',
+  '{"release_slug":"random-letter-blocks","loader":"paper","minecraft_version":"26.4.1","links":{},"commands":[],"settings":[]}'
 );
 INSERT INTO cms_content_authors (content_id, author_id) VALUES ('e2000000-0000-4000-8000-000000000001', 'b2000000-0000-4000-8000-000000000001');
 
 -- Saving --------------------------------------------------------------------
 SELECT cms_save_draft(
   'e2000000-0000-4000-8000-000000000001', NULL, 0,
-  '{"challenge":{"release_slug":"random-letter-blocks","loader":"paper","minecraft_version":"26.4.1","links":{"modrinth":"https://modrinth.com/plugin/x"},"video":{"provider":"youtube","id":"dQw4w9WgXcQ"},"gallery":[{"asset_id":"a2000000-0000-4000-8000-000000000001"}],"install_notes":"One per server."}}',
+  '{"challenge":{"release_slug":"random-letter-blocks","loader":"paper","minecraft_version":"26.4.1","links":{"modrinth":"https://modrinth.com/plugin/x"},"commands":[{"command":"/challenge start","description":"Start it"}],"settings":[]}}',
   NULL, NULL, NULL, NULL, NULL, 'manual'
 );
 SELECT is(
-  (SELECT challenge->'gallery'->0->>'asset_id' FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000001'),
-  'a2000000-0000-4000-8000-000000000001', 'save_draft writes the challenge fields'
+  (SELECT challenge->'commands'->0->>'command' FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000001'),
+  '/challenge start', 'save_draft writes the challenge fields'
 );
 SELECT is(
-  (SELECT snapshot->'challenge'->>'install_notes' FROM cms_revisions WHERE content_id = 'e2000000-0000-4000-8000-000000000001' AND kind = 'manual'),
-  'One per server.', 'revisions keep the challenge fields'
+  (SELECT snapshot->'challenge'->>'minecraft_version' FROM cms_revisions WHERE content_id = 'e2000000-0000-4000-8000-000000000001' AND kind = 'manual'),
+  '26.4.1', 'revisions keep the challenge fields'
 );
 SELECT cms_save_draft('e2000000-0000-4000-8000-000000000001', NULL, 1, '{"title":"Random letter blocks!"}', NULL, NULL, NULL, NULL, NULL, 'none');
 SELECT is(
@@ -64,27 +61,14 @@ SELECT is(
   (SELECT challenge->>'release_slug' FROM cms_content_published WHERE content_id = 'e2000000-0000-4000-8000-000000000001'),
   'random-letter-blocks', 'public copy has the challenge fields'
 );
-SELECT ok(
-  (SELECT assets ? 'a2000000-0000-4000-8000-000000000001' FROM cms_content_published WHERE content_id = 'e2000000-0000-4000-8000-000000000001'),
-  'gallery images resolve into assets'
-);
 
-UPDATE cms_content SET slug = 'letter-blocks' WHERE id = 'e2000000-0000-4000-8000-000000000001';
+UPDATE cms_content SET slug = 'pgtap-letter-blocks-2' WHERE id = 'e2000000-0000-4000-8000-000000000001';
 SELECT cms_publish('e2000000-0000-4000-8000-000000000001', NULL, NULL, false);
 SELECT is(
-  (SELECT content_id FROM cms_slug_redirects WHERE type = 'challenge' AND old_slug = 'random-letter-blocks'),
+  (SELECT content_id FROM cms_slug_redirects WHERE type = 'challenge' AND old_slug = 'pgtap-letter-blocks'),
   'e2000000-0000-4000-8000-000000000001'::uuid, 'old challenge slug redirects'
 );
 
--- Asset clean-up ------------------------------------------------------------
-SELECT ok(
-  NOT EXISTS (SELECT 1 FROM cms_unreferenced_assets(interval '1 day') WHERE id = 'a2000000-0000-4000-8000-000000000001'),
-  'gallery images are not cleaned up'
-);
-SELECT ok(
-  EXISTS (SELECT 1 FROM cms_unreferenced_assets(interval '1 day') WHERE id = 'a2000000-0000-4000-8000-000000000002'),
-  'unused images still are'
-);
 
 SELECT * FROM finish();
 ROLLBACK;

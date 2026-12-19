@@ -3,6 +3,13 @@
 // sanitizeDoc, which keeps only the nodes, marks and attributes the public
 // renderer knows how to draw, so the renderer can trust what it reads.
 
+import {
+  CHALLENGE_BLOCKS,
+  cleanChallengeCommandsAttrs,
+  cleanChallengeDownloadAttrs,
+  cleanChallengeQuickStartAttrs,
+  cleanChallengeSettingsAttrs,
+} from "./challenge-blocks";
 import { stampDoc } from "./doc-version";
 import { isEmbedProvider, isValidEmbedId } from "./embed";
 import { isValidSlug } from "./slug";
@@ -177,6 +184,11 @@ const NODE_SPECS: Record<string, NodeSpec> = {
       return { provider, id };
     },
   },
+  // Minecraft challenge blocks (challenge-blocks.ts). Atoms; their data is in attrs.
+  [CHALLENGE_BLOCKS.download]: { category: "block", attrs: (attrs) => ({ ...cleanChallengeDownloadAttrs(attrs) }) },
+  [CHALLENGE_BLOCKS.quickStart]: { category: "block", attrs: (attrs) => ({ ...cleanChallengeQuickStartAttrs(attrs) }) },
+  [CHALLENGE_BLOCKS.commands]: { category: "block", attrs: (attrs) => ({ ...cleanChallengeCommandsAttrs(attrs) }) },
+  [CHALLENGE_BLOCKS.settings]: { category: "block", attrs: (attrs) => ({ ...cleanChallengeSettingsAttrs(attrs) }) },
   table: { category: "block", children: "tableRow" },
   tableRow: { category: "tableRow", children: "tableCell" },
   tableHeader: { category: "tableCell", children: "block", attrs: cellAttrs },

@@ -1,10 +1,10 @@
 // The extra fields of a Minecraft challenge, stored as one jsonb value in
 // cms_content.challenge (and copied to cms_content_published.challenge).
-// web-admin validates them before saving; the public site reads them back
-// through parseChallengeFields, which drops anything it doesn't recognise
-// instead of failing the page.
+// web-admin derives them from the body's challenge blocks on every save
+// (challengeFromDoc in challenge-blocks.ts); readers go through
+// parseChallengeFields, which drops anything it doesn't recognise instead of
+// failing the page.
 
-import { type Embed, isEmbedProvider, isValidEmbedId } from "./embed";
 import { isValidSlug } from "./slug";
 
 export const CHALLENGE_LOADERS = ["paper", "fabric"] as const;
@@ -17,8 +17,6 @@ export const CHALLENGE_LINK_HOSTS = {
 } as const;
 export type ChallengeLinkKind = keyof typeof CHALLENGE_LINK_HOSTS;
 
-export const MAX_GALLERY_IMAGES = 12;
-export const MAX_INSTALL_NOTES_LENGTH = 1000;
 export const MAX_CHALLENGE_COMMANDS = 40;
 export const MAX_CHALLENGE_SETTINGS = 120;
 /** Longest command, setting name, category, default or config key. */
@@ -56,11 +54,7 @@ export interface ChallengeFields {
   /** e.g. "26.4.1". */
   minecraft_version: string;
   links: Partial<Record<ChallengeLinkKind, string>>;
-  video: Embed | null;
-  gallery: { asset_id: string }[];
-  /** Plain text shown under the short install line. Blank lines split paragraphs. */
-  install_notes: string;
-  /** From the README (web-admin imports it), in README order. */
+  /** From the body's commands and settings blocks (imported from the README), in README order. */
   commands: ChallengeCommand[];
   settings: ChallengeSetting[];
 }
@@ -70,15 +64,11 @@ export const EMPTY_CHALLENGE_FIELDS: ChallengeFields = {
   loader: "paper",
   minecraft_version: "",
   links: {},
-  video: null,
-  gallery: [],
-  install_notes: "",
   commands: [],
   settings: [],
 };
 
 const MINECRAFT_VERSION = /^\d{1,3}(?:\.\d{1,3}){1,2}(?:[-+.][0-9A-Za-z.-]{1,20})?$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isChallengeLoader(value: unknown): value is ChallengeLoader {
   return typeof value === "string" && (CHALLENGE_LOADERS as readonly string[]).includes(value);
@@ -104,11 +94,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-function parseVideo(value: unknown): Embed | null {
-  if (!isRecord(value)) return null;
-  const { provider, id } = value;
-  return isEmbedProvider(provider) && typeof id === "string" && isValidEmbedId(provider, id) ? { provider, id } : null;
-}
 
 function cleanText(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
@@ -157,15 +142,6 @@ export function parseChallengeFields(value: unknown): ChallengeFields | null {
       if (typeof link === "string" && isChallengeLink(kind, link)) links[kind] = link;
     }
   }
-  const gallery = Array.isArray(value.gallery)
-    ? value.gallery
-        .filter(
-          (item): item is { asset_id: string } =>
-            isRecord(item) && typeof item.asset_id === "string" && UUID.test(item.asset_id),
-        )
-        .slice(0, MAX_GALLERY_IMAGES)
-        .map((item) => ({ asset_id: item.asset_id }))
-    : [];
   return {
     release_slug: typeof value.release_slug === "string" && isValidSlug(value.release_slug) ? value.release_slug : "",
     loader: isChallengeLoader(value.loader) ? value.loader : "paper",
@@ -174,10 +150,6 @@ export function parseChallengeFields(value: unknown): ChallengeFields | null {
         ? value.minecraft_version
         : "",
     links,
-    video: parseVideo(value.video),
-    gallery,
-    install_notes:
-      typeof value.install_notes === "string" ? value.install_notes.slice(0, MAX_INSTALL_NOTES_LENGTH) : "",
     commands: parseChallengeCommands(value.commands),
     settings: parseChallengeSettings(value.settings),
   };
