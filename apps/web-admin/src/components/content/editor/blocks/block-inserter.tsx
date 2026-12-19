@@ -16,16 +16,36 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@repo/ui";
-import { BLOCKS, BLOCK_GROUP_LABELS, type BlockGroup, type BlockId } from "@/lib/cms/editor/blocks";
+import {
+  BLOCK_GROUP_LABELS,
+  blockUnavailable,
+  type BlockGroup,
+  type BlockId,
+  type BlockOption,
+} from "@/lib/cms/editor/blocks";
+import {
+  challengeBlockNode,
+  downloadAttrsIn,
+  findNodeOfType,
+  isChallengeBlockType,
+} from "@/lib/cms/editor/challenge-nodes";
 
 // The way in for anyone who doesn't know the toolbar icons by heart: a "+"
 // on every empty line, opening the same catalog a slash menu would show.
 
-const GROUPS: BlockGroup[] = ["text", "structure", "media"];
+const GROUPS: BlockGroup[] = ["text", "structure", "media", "challenge"];
+
+/** Why a block can't be added to this editor's document right now, or null. */
+export function unavailableIn(editor: Editor, id: BlockId): string | null {
+  return blockUnavailable(id, (type) => findNodeOfType(editor.state.doc, type) !== null);
+}
 
 /** Puts a block where the cursor is. Image and video need a dialog, so they are handed back. */
 export function insertBlock(editor: Editor, id: BlockId, open: (dialog: "image" | "embed") => void) {
   const chain = editor.chain().focus();
+  if (isChallengeBlockType(id)) {
+    return void chain.insertContent(challengeBlockNode(id, downloadAttrsIn(editor.state.doc)?.loader)).run();
+  }
   switch (id) {
     case "paragraph":
       return void chain.setParagraph().run();
@@ -59,7 +79,16 @@ export function insertBlock(editor: Editor, id: BlockId, open: (dialog: "image" 
   }
 }
 
-export function BlockInserter({ editor, onDialog }: { editor: Editor; onDialog: (dialog: "image" | "embed") => void }) {
+export function BlockInserter({
+  editor,
+  blocks,
+  onDialog,
+}: {
+  editor: Editor;
+  /** What this editor offers (blocksFor). */
+  blocks: readonly BlockOption[];
+  onDialog: (dialog: "image" | "embed") => void;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -90,24 +119,32 @@ export function BlockInserter({ editor, onDialog }: { editor: Editor; onDialog: 
             <CommandInput placeholder="What do you want to add?" />
             <CommandList>
               <CommandEmpty>Nothing matches.</CommandEmpty>
-              {GROUPS.map((group) => (
-                <CommandGroup key={group} heading={BLOCK_GROUP_LABELS[group]}>
-                  {BLOCKS.filter((block) => block.group === group).map((block) => (
-                    <CommandItem
-                      key={block.id}
-                      value={`${block.label} ${block.keywords.join(" ")}`}
-                      onSelect={() => {
-                        setOpen(false);
-                        insertBlock(editor, block.id, onDialog);
-                      }}
-                      className="flex-col items-start gap-0"
-                    >
-                      <span className="text-sm">{block.label}</span>
-                      <span className="text-xs text-muted-foreground">{block.hint}</span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              ))}
+              {GROUPS.map((group) => {
+                const inGroup = blocks.filter((block) => block.group === group);
+                if (inGroup.length === 0) return null;
+                return (
+                  <CommandGroup key={group} heading={BLOCK_GROUP_LABELS[group]}>
+                    {inGroup.map((block) => {
+                      const unavailable = open ? unavailableIn(editor, block.id) : null;
+                      return (
+                        <CommandItem
+                          key={block.id}
+                          value={`${block.label} ${block.keywords.join(" ")}`}
+                          disabled={unavailable !== null}
+                          onSelect={() => {
+                            setOpen(false);
+                            insertBlock(editor, block.id, onDialog);
+                          }}
+                          className="flex-col items-start gap-0"
+                        >
+                          <span className="text-sm">{block.label}</span>
+                          <span className="text-xs text-muted-foreground">{unavailable ?? block.hint}</span>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                );
+              })}
             </CommandList>
           </Command>
         </PopoverContent>

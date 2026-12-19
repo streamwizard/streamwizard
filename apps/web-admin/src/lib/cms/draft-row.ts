@@ -1,6 +1,5 @@
 import { asContentType, migrateDoc, type Doc } from "@repo/cms";
 import type { getCmsContentForEditor } from "@repo/supabase/queries/cms/content";
-import { challengeFromRow } from "./challenge";
 import type { ContentDraft, ContentType, Difficulty } from "./draft";
 
 // Server-only: the editor's starting state from the working copy row.
@@ -43,7 +42,6 @@ export function draftFromRow(row: EditorRow): ContentDraft {
     sections: [...row.sections]
       .sort((a, b) => a.position - b.position)
       .map((section) => ({ id: section.id, title: section.title, anchor: section.anchor, body: asDoc(section.body) })),
-    challenge: contentType(row) === "challenge" ? challengeFromRow(row.challenge, row.slug) : null,
     authorIds: [...row.credits].sort((a, b) => a.position - b.position).map((credit) => credit.author_id),
     categoryIds: row.categories.map((category) => category.category_id),
     tagIds: row.tags.map((tag) => tag.tag_id),

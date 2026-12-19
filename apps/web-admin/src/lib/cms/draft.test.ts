@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { EMPTY_CHALLENGE_FIELDS, type ChallengeFields, type Doc } from "@repo/cms";
+import { CHALLENGE_BLOCKS, EMPTY_CHALLENGE_FIELDS, type Doc } from "@repo/cms";
 import { canonicalProblem, deriveDraft, draftSchema, emptyDoc, type ContentDraft } from "./draft";
 
 const CATEGORY = "11111111-1111-4111-8111-111111111111";
@@ -35,7 +35,6 @@ function draft(overrides: Partial<ContentDraft> = {}): ContentDraft {
     estimatedMinutes: 15,
     prerequisites: [" A Twitch account ", ""],
     sections: [],
-    challenge: null,
     authorIds: [],
     categoryIds: [],
     tagIds: [],
@@ -116,36 +115,38 @@ describe("deriveDraft", () => {
 });
 
 describe("deriveDraft for challenges", () => {
-  const fields = (overrides: Partial<ChallengeFields> = {}): ChallengeFields => ({
-    ...EMPTY_CHALLENGE_FIELDS,
-    minecraft_version: " 26.4.1 ",
-    links: { modrinth: "https://modrinth.com/plugin/x", hangar: "" },
-    install_notes: "  Needs Paper.  ",
-    ...overrides,
-  });
+  const download = {
+    type: CHALLENGE_BLOCKS.download,
+    attrs: {
+      releaseSlug: "random-letter-blocks",
+      loader: "fabric",
+      minecraftVersion: " 26.4.1 ",
+      links: { modrinth: "https://modrinth.com/mod/x", hangar: "https://evil.example/x" },
+    },
+  };
+  const commands = {
+    type: CHALLENGE_BLOCKS.commands,
+    attrs: { commands: [{ command: "/challenge start", description: "Starts a round." }] },
+  };
 
-  it("sends the challenge fields, cleaned, with the post's slug as the release slug when it has none", () => {
-    expect(deriveDraft("challenge", draft({ challenge: fields() })).fields.challenge).toEqual({
+  it("derives the challenge fields from the body's blocks", () => {
+    expect(deriveDraft("challenge", draft({ body: doc(paragraph("Intro"), download, commands) })).fields.challenge).toEqual({
       ...EMPTY_CHALLENGE_FIELDS,
-      release_slug: "set-up-obs",
+      release_slug: "random-letter-blocks",
+      loader: "fabric",
       minecraft_version: "26.4.1",
-      links: { modrinth: "https://modrinth.com/plugin/x" },
-      install_notes: "Needs Paper.",
+      links: { modrinth: "https://modrinth.com/mod/x" },
+      commands: commands.attrs.commands,
     });
   });
 
-  it("keeps a release slug that was set by hand", () => {
-    const derived = deriveDraft("challenge", draft({ challenge: fields({ release_slug: "random-letter-blocks" }) }));
-    expect(derived.fields.challenge).toMatchObject({ release_slug: "random-letter-blocks" });
-  });
-
-  it("leaves the stored fields alone when the draft has none", () => {
-    expect(deriveDraft("challenge", draft()).fields).not.toHaveProperty("challenge");
+  it("sends empty fields for a challenge without blocks (the column is required)", () => {
+    expect(deriveDraft("challenge", draft()).fields.challenge).toEqual(EMPTY_CHALLENGE_FIELDS);
   });
 
   it("never sends challenge fields for other types", () => {
-    expect(deriveDraft("blog", draft({ challenge: fields() })).fields).not.toHaveProperty("challenge");
-    expect(deriveDraft("guide", draft({ challenge: fields() })).fields).not.toHaveProperty("challenge");
+    expect(deriveDraft("blog", draft({ body: doc(download) })).fields).not.toHaveProperty("challenge");
+    expect(deriveDraft("guide", draft({ body: doc(download) })).fields).not.toHaveProperty("challenge");
   });
 });
 
@@ -159,19 +160,10 @@ describe("draftSchema", () => {
     expect(draftSchema.safeParse(draft({ title: "x".repeat(201) })).success).toBe(false);
   });
 
-  it("reads a draft without challenge fields (parked before challenges existed) as null", () => {
-    const old: Partial<ContentDraft> = draft();
-    delete old.challenge;
-    const parsed = draftSchema.safeParse(old);
+  it("drops the challenge fields a draft parked before the blocks still carries", () => {
+    const parsed = draftSchema.safeParse({ ...draft(), challenge: { ...EMPTY_CHALLENGE_FIELDS, video: null, gallery: [] } });
     expect(parsed.success).toBe(true);
-    expect(parsed.data?.challenge).toBeNull();
-  });
-
-  it("checks challenge fields", () => {
-    expect(draftSchema.safeParse(draft({ challenge: EMPTY_CHALLENGE_FIELDS })).success).toBe(true);
-    expect(
-      draftSchema.safeParse(draft({ challenge: { ...EMPTY_CHALLENGE_FIELDS, minecraft_version: "latest" } })).success,
-    ).toBe(false);
+    expect(parsed.data).not.toHaveProperty("challenge");
   });
 });
 

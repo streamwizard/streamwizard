@@ -1,5 +1,6 @@
-import { CONTENT_TYPES, type Doc, type DocNode } from "@repo/cms";
+import { CHALLENGE_BLOCKS, CONTENT_TYPES, type Doc, type DocNode } from "@repo/cms";
 import { emptyDoc, type ContentType } from "@/lib/cms/draft";
+import { challengeBlockNode } from "@/lib/cms/editor/challenge-nodes";
 
 // A starting shape for a new post, so nobody faces an empty page. Templates
 // are plain content: placeholder headings, prompts in callouts, empty
@@ -117,18 +118,21 @@ export const CONTENT_TEMPLATES: readonly ContentTemplate[] = [
   {
     id: "challenge",
     name: "Challenge",
-    description: "A short intro, then the rules, commands and settings.",
+    description: "The download, a short intro, the rules, then how to run it.",
     types: ["challenge"],
     build: () => ({
       summary: "",
       body: doc(
+        challengeBlockNode(CHALLENGE_BLOCKS.download),
         p("What changes in Minecraft, and how you win. One or two sentences."),
         h(2, "Rules"),
         bullets("The main twist.", "What happens when you die.", "How the challenge ends."),
-        h(2, "Commands"),
-        p("Start, stop and reset it with /challenge. List any extra commands here."),
-        h(2, "Settings"),
-        p("What /challenge set can change, with the default for each."),
+        h(2, "Run it on your server"),
+        challengeBlockNode(CHALLENGE_BLOCKS.quickStart),
+        h(3, "Commands"),
+        challengeBlockNode(CHALLENGE_BLOCKS.commands),
+        h(3, "Settings"),
+        challengeBlockNode(CHALLENGE_BLOCKS.settings),
       ),
       sections: [],
       prerequisites: [],

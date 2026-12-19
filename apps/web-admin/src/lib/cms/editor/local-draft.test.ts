@@ -46,7 +46,6 @@ function makeDraft(title = "Hello"): ContentDraft {
     estimatedMinutes: null,
     prerequisites: [],
     sections: [],
-    challenge: null,
     authorIds: [],
     categoryIds: [],
     tagIds: [],

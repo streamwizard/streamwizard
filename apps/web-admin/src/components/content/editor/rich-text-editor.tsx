@@ -27,7 +27,14 @@ import {
   Undo,
 } from "lucide-react";
 import { toast } from "sonner";
-import { cleanPastedHtml, parseEmbedUrl, sanitizeHref, type Doc, type PasteReport } from "@repo/cms";
+import {
+  cleanPastedHtml,
+  parseEmbedUrl,
+  sanitizeHref,
+  type ContentType,
+  type Doc,
+  type PasteReport,
+} from "@repo/cms";
 import {
   Button,
   DropdownMenu,
@@ -44,7 +51,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
-import type { BlockId } from "@/lib/cms/editor/blocks";
+import { blocksFor, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
 import { activeTextStyle, TEXT_STYLES, textStyleLabel, type TextStyle, type TextStyleId } from "@/lib/cms/editor/text-styles";
 import { cn } from "@/lib/utils";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
@@ -58,6 +65,8 @@ import { useEditorWorkspace, type EditorDialog, type LinkTarget } from "./editor
 import { ImportDocxDialog } from "@/components/content/editor/dialogs/import-docx-dialog";
 import { CODE_LANGUAGES, cmsExtensions } from "@/components/content/editor/blocks/extensions";
 import { SlashMenu, SlashMenuList, type SlashMenuState } from "@/components/content/editor/blocks/slash-menu";
+import { ChallengeInsertMenu } from "@/components/content/editor/blocks/challenge/challenge-insert-menu";
+import { CHALLENGE_BLOCK_TYPES } from "@/lib/cms/editor/challenge-nodes";
 
 // Prose styles for the editing surface. The public site has its own; these
 // only need to make the structure (headings, lists, quotes) obvious.
@@ -271,6 +280,7 @@ function TextStyleMenu({ active, onPick }: { active: TextStyleId; onPick: (style
 
 function Toolbar({
   editor,
+  blocks,
   onImage,
   onLink,
   onEmbed,
@@ -279,6 +289,8 @@ function Toolbar({
   className,
 }: {
   editor: Editor;
+  /** What this editor offers (blocksFor): the challenge blocks get their own menu. */
+  blocks: readonly BlockOption[];
   onImage: () => void;
   onLink: () => void;
   onEmbed: () => void;
@@ -400,6 +412,11 @@ function Toolbar({
         }
       />
       <ToolButton label="Divider" icon={Minus} onClick={() => chain().setHorizontalRule().run()} />
+      <ChallengeInsertMenu
+        editor={editor}
+        blocks={blocks}
+        onPick={(id) => insertBlock(editor, id, (dialog) => (dialog === "image" ? onImage() : onEmbed()))}
+      />
       <ToolButton label="Import a Word file" icon={FileUp} onClick={onImport} />
       <span className="ml-auto" />
       {onFind && <ToolButton label="Find and replace (Ctrl H)" icon={Search} onClick={onFind} />}
@@ -447,7 +464,9 @@ function SelectionMenu({ editor, onLink }: { editor: Editor; onLink: () => void 
       editor={editor}
       shouldShow={({ editor: e, view, from, to }) =>
         // Hidden once focus leaves the editor (a dialog opened, the writer clicked away).
-        view.hasFocus() && from !== to && !e.isActive("image") && !e.isActive("embed") && !e.isActive("codeBlock")
+        view.hasFocus() &&
+        from !== to &&
+        !["image", "embed", "codeBlock", ...CHALLENGE_BLOCK_TYPES].some((type) => e.isActive(type))
       }
     >
       <div
@@ -488,6 +507,7 @@ export function WorkspaceToolbar({ onFind }: { onFind: () => void }) {
     <Toolbar
       key={active.id}
       editor={active.editor}
+      blocks={active.blocks}
       onImage={() => active.open("image")}
       onLink={() => active.open("link")}
       onEmbed={() => active.open("embed")}
@@ -504,6 +524,8 @@ interface RichTextEditorProps {
   onChange: (doc: Doc) => void;
   placeholder: string;
   label: string;
+  /** The kind of post whose body this is: a challenge's body also offers the challenge blocks. */
+  contentType?: ContentType;
   className?: string;
 }
 
@@ -524,7 +546,7 @@ function reportPaste(report: PasteReport, onAddImages: () => void) {
   }
 }
 
-export function RichTextEditor({ initial, onChange, placeholder, label, className }: RichTextEditorProps) {
+export function RichTextEditor({ initial, onChange, placeholder, label, contentType, className }: RichTextEditorProps) {
   const id = useId();
   const workspace = useEditorWorkspace();
   const register = workspace?.register;
@@ -545,9 +567,13 @@ export function RichTextEditor({ initial, onChange, placeholder, label, classNam
   // Every callback here is a stable setState, so the extensions can be built
   // once: useEditor takes them at mount and never looks again.
   const pickBlock = useCallback((instance: Editor, id: BlockId) => insertBlock(instance, id, setDialog), []);
+  const blocks = useMemo(() => blocksFor(contentType), [contentType]);
   const extensions = useMemo(
-    () => [...cmsExtensions(placeholder), SlashMenu.configure({ onChange: setSlash, onPick: pickBlock })],
-    [placeholder, pickBlock],
+    () => [
+      ...cmsExtensions(placeholder, { challenge: contentType === "challenge" }),
+      SlashMenu.configure({ onChange: setSlash, onPick: pickBlock, blocks }),
+    ],
+    [placeholder, pickBlock, contentType, blocks],
   );
   const editor = useEditor({
     extensions,
@@ -583,14 +609,14 @@ export function RichTextEditor({ initial, onChange, placeholder, label, classNam
   useEffect(() => {
     editorRef.current = editor;
     if (!editor || !register || !focusWorkspace) return;
-    const unregister = register({ id, label, editor, open: setDialog });
+    const unregister = register({ id, label, editor, blocks, open: setDialog });
     const onFocus = () => focusWorkspace(id);
     editor.on("focus", onFocus);
     return () => {
       editor.off("focus", onFocus);
       unregister();
     };
-  }, [editor, register, focusWorkspace, id, label]);
+  }, [editor, register, focusWorkspace, id, label, blocks]);
 
   const insertImage = (asset: CmsMediaItem, pos?: number) => {
     const chain = editorRef.current?.chain().focus();
@@ -606,6 +632,7 @@ export function RichTextEditor({ initial, onChange, placeholder, label, classNam
       {editor && !workspace && (
         <Toolbar
           editor={editor}
+          blocks={blocks}
           onImage={() => setDialog("image")}
           onLink={() => setDialog("link")}
           onEmbed={() => setDialog("embed")}
@@ -614,7 +641,7 @@ export function RichTextEditor({ initial, onChange, placeholder, label, classNam
       )}
       {/* Gone while one of this editor's dialogs is open, so it can't float over it. */}
       {editor && !dialog && !incoming && <SelectionMenu editor={editor} onLink={() => setDialog("link")} />}
-      {editor && !dialog && !incoming && <BlockInserter editor={editor} onDialog={setDialog} />}
+      {editor && !dialog && !incoming && <BlockInserter editor={editor} blocks={blocks} onDialog={setDialog} />}
       {editor && slash && (
         <SlashMenuList
           state={slash}

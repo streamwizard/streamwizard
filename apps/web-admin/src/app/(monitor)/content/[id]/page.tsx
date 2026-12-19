@@ -42,11 +42,7 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
     listCmsCategories(supabaseAdmin),
     listCmsTags(supabaseAdmin),
     listCmsContentOptions(supabaseAdmin),
-    loadImages([
-      row.cover_asset_id,
-      row.og_asset_id,
-      ...(initial.challenge?.gallery.map((item) => item.asset_id) ?? []),
-    ]),
+    loadImages([row.cover_asset_id, row.og_asset_id]),
   ]);
 
   return (

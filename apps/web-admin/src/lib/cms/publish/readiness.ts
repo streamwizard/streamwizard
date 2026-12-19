@@ -1,12 +1,12 @@
 import {
-  EMPTY_CHALLENGE_FIELDS,
+  CHALLENGE_BLOCKS,
+  challengeFromDoc,
   checkAccessibility,
   extractText,
-  isValidMinecraftVersion,
+  hasChallengeBlock,
   isValidSlug,
   type Doc,
 } from "@repo/cms";
-import { releaseSlugFor } from "@/lib/cms/challenge";
 import { canonicalProblem, type ContentDraft, type ContentType } from "@/lib/cms/draft";
 import { toneFindings } from "@/lib/cms/publish/tone";
 
@@ -63,14 +63,16 @@ export function publishReadiness(
   }
 
   if (type === "challenge") {
-    const challenge = draft.challenge ?? EMPTY_CHALLENGE_FIELDS;
-    if (!isValidSlug(releaseSlugFor(challenge, draft.slug)))
-      error("Set the release slug: the challenge's folder name in the repo.");
-    if (!isValidMinecraftVersion(challenge.minecraft_version.trim()))
-      error("Add the Minecraft version it runs on, like 26.4.1.");
-    if (!challenge.video) warning("Add a YouTube video: people want to see the challenge before they download it.");
-    if (challenge.gallery.length === 0) warning("Add a few screenshots to the gallery.");
-    if (challenge.commands.length === 0 || challenge.settings.length === 0)
+    // The download block holds what the download box needs; it keeps only valid values.
+    const challenge = challengeFromDoc(draft.body);
+    if (!challenge.release_slug || !challenge.minecraft_version)
+      error("Add a Download block with the release slug and Minecraft version.");
+    const missing = (["commands", "settings"] as const)
+      .filter((kind) => !hasChallengeBlock(draft.body, CHALLENGE_BLOCKS[kind]))
+      .map((kind) => (kind === "commands" ? "Commands" : "Settings"));
+    if (missing.length === 1) warning(`Add a ${missing[0]} block, then import it from the README.`);
+    else if (missing.length === 2) warning("Add the Commands and Settings blocks, then import them from the README.");
+    else if (challenge.commands.length === 0 || challenge.settings.length === 0)
       warning("No commands or settings yet. Import them from the README.");
   }
 

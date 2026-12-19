@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { Editor } from "@tiptap/react";
+import type { BlockOption } from "@/lib/cms/editor/blocks";
 
 // Everything the rich text editors on one page share: a single formatting
 // toolbar that follows whichever editor was focused last, the list of all
@@ -15,6 +16,8 @@ export interface EditorHandle {
   /** "Intro", "Section 2 text", … */
   label: string;
   editor: Editor;
+  /** The blocks it offers (blocksFor), so the toolbar shows the right ones. */
+  blocks: readonly BlockOption[];
   open: (dialog: EditorDialog) => void;
 }
 

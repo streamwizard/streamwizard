@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { EMPTY_CHALLENGE_FIELDS, contentIndexPath, contentPath, countWords, type ChallengeFields as Challenge } from "@repo/cms";
+import { contentIndexPath, contentPath, countWords } from "@repo/cms";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,7 +76,6 @@ import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from 
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { cn } from "@/lib/utils";
 import { FormField } from "../form-field";
-import { ChallengeFields } from "./challenge-fields";
 import { Counter } from "./counter";
 import { ImagePickerDialog } from "../image-picker-dialog";
 import { ChipPicker, type PickerOption } from "./chip-picker";
@@ -364,9 +363,6 @@ export function ContentEditor(props: ContentEditorProps) {
       [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative },
     }));
 
-  const setChallenge = (update: (current: Challenge) => Challenge) =>
-    setDraft((current) => ({ ...current, challenge: update(current.challenge ?? EMPTY_CHALLENGE_FIELDS) }));
-
   const pickImage = (asset: CmsMediaItem) => {
     rememberImage(asset);
     if (picker === "cover") set("coverAssetId", asset.id);
@@ -626,6 +622,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 onChange={(body) => set("body", body)}
                 placeholder={guide ? "What will the reader have built by the end?" : "Start writing…"}
                 label={guide ? "Intro" : "Body"}
+                contentType={type}
               />
             </div>
 
@@ -695,7 +692,6 @@ export function ContentEditor(props: ContentEditorProps) {
                 <TabsTrigger value="details">Details</TabsTrigger>
                 <TabsTrigger value="seo">SEO</TabsTrigger>
                 {guide && <TabsTrigger value="guide">Guide</TabsTrigger>}
-                {type === "challenge" && <TabsTrigger value="challenge">Challenge</TabsTrigger>}
                 <TabsTrigger value="checks">
                   Checks
                   {errors.length > 0 && (
@@ -1032,24 +1028,6 @@ export function ContentEditor(props: ContentEditorProps) {
                           Add prerequisite
                         </Button>
                       </div>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              )}
-
-              {type === "challenge" && (
-                <TabsContent value="challenge">
-                  <Card>
-                    <CardContent>
-                      <ChallengeFields
-                        key={restoreKey}
-                        value={draft.challenge ?? EMPTY_CHALLENGE_FIELDS}
-                        postSlug={draft.slug}
-                        images={images}
-                        defaultAlt={draft.title}
-                        onChange={setChallenge}
-                        onImage={rememberImage}
-                      />
                     </CardContent>
                   </Card>
                 </TabsContent>
