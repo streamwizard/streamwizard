@@ -9,11 +9,12 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@repo/ui";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useState } from "react";
 
 /**
@@ -88,10 +89,12 @@ type OptionPickerProps = {
   /** Shown when the value matches no option. */
   placeholder?: string;
   className?: string;
+  /** An item under the options that does something instead of picking ("New reward"). */
+  action?: { label: string; onSelect(): void };
 };
 
 /** A dropdown in the same look as the "@" list: a button like an input that opens a searchable list. */
-export function OptionPicker({ id, value, options, onChange, placeholder = "Pick one", className }: OptionPickerProps) {
+export function OptionPicker({ id, value, options, onChange, placeholder = "Pick one", className, action }: OptionPickerProps) {
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.value === value);
   const searchable = options.length >= SEARCH_FROM;
@@ -126,6 +129,24 @@ export function OptionPicker({ id, value, options, onChange, placeholder = "Pick
                 setOpen(false);
               }}
             />
+            {action && (
+              <>
+                {options.length > 0 && <CommandSeparator />}
+                <CommandGroup forceMount>
+                  <CommandItem
+                    forceMount
+                    value={`action ${action.label}`}
+                    onSelect={() => {
+                      setOpen(false);
+                      action.onSelect();
+                    }}
+                  >
+                    <Plus className="h-4 w-4 shrink-0" />
+                    <span>{action.label}</span>
+                  </CommandItem>
+                </CommandGroup>
+              </>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

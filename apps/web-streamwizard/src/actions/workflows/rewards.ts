@@ -14,7 +14,9 @@ const MANAGE_SCOPE = "channel:manage:redemptions";
  * workflows may turn it on and off, reprice it, and complete or refund its
  * redemptions (Twitch only allows that for rewards the app made).
  */
-export async function createWorkflowReward(input: unknown): Promise<{ reward: { id: string; title: string } | null; error: string | null }> {
+export async function createWorkflowReward(
+  input: unknown,
+): Promise<{ reward: { id: string; title: string } | null; error: string | null; needsScope?: boolean }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { reward: null, error: "Your session ran out. Refresh the page and sign in again." };
   const parsed = newWorkflowRewardSchema.safeParse(input);
@@ -23,7 +25,7 @@ export async function createWorkflowReward(input: unknown): Promise<{ reward: { 
   try {
     const link = await getTwitchLinkByUserId(ctx.supabase, ctx.user.id);
     if (!link?.twitch_scopes?.includes(MANAGE_SCOPE)) {
-      return { reward: null, error: "Reconnect Twitch with the rewards permission first (the banner at the top)." };
+      return { reward: null, error: "Twitch needs your OK before StreamWizard can make rewards.", needsScope: true };
     }
     const reward = await new TwitchApi(ctx.broadcasterId).channels.createCustomReward({
       title: parsed.data.title,

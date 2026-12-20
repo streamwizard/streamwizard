@@ -12,11 +12,11 @@ import {
   Label,
   Switch,
 } from "@repo/ui";
-import { Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createWorkflowReward } from "@/actions/workflows/rewards";
+import { TWITCH_SCOPE_COPY, TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import { useBuilderOptions } from "../builder-options";
 import { OptionPicker } from "./option-picker";
 
@@ -35,13 +35,16 @@ function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
   const [prompt, setPrompt] = useState("");
   const [inputRequired, setInputRequired] = useState(false);
   const [color, setColor] = useState("#9e7aff");
+  const [needsScope, setNeedsScope] = useState(false);
   const [pending, startTransition] = useTransition();
+  const pathname = usePathname();
 
   const create = () =>
     startTransition(async () => {
-      const { reward, error } = await createWorkflowReward({ title, cost, prompt, inputRequired, color });
+      const { reward, error, needsScope: missing } = await createWorkflowReward({ title, cost, prompt, inputRequired, color });
       if (!reward) {
-        toast.error(error ?? "Couldn't make the reward.");
+        if (missing) setNeedsScope(true);
+        else toast.error(error ?? "Couldn't make the reward.");
         return;
       }
       toast.success(`Made "${reward.title}" on your channel.`);
@@ -53,7 +56,7 @@ function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle data-record="true">New StreamWizard reward</DialogTitle>
+          <DialogTitle data-record="true">New channel point reward</DialogTitle>
           <DialogDescription data-record="true">
             It shows up on your channel right away. Because StreamWizard makes it, your workflows can turn it on and off, change it, and complete or
             refund it.
@@ -81,6 +84,17 @@ function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
             <Input id="new-reward-color" type="color" className="h-8 w-12 cursor-pointer p-1" value={color} onChange={(e) => setColor(e.target.value)} />
           </div>
         </div>
+        {needsScope && (
+          <div className="bg-muted space-y-2 rounded-md p-3 text-sm">
+            <p className="font-medium" data-record="true">
+              {TWITCH_SCOPE_COPY.workflow_rewards.title}
+            </p>
+            <p className="text-muted-foreground" data-record="true">
+              Save your workflow first: this goes to Twitch and back. Then make the reward again.
+            </p>
+            <TwitchConnectButton feature="workflow_rewards" next={pathname} />
+          </div>
+        )}
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
@@ -119,16 +133,14 @@ export function RewardPicker({ id, value, oursOnly, onChange }: RewardPickerProp
 
   return (
     <div className="space-y-2">
-      {options.length > 0 ? (
-        <OptionPicker id={id} value={current} placeholder="Pick a reward" options={options} onChange={(next) => onChange(next || undefined)} />
-      ) : (
-        <p className="text-muted-foreground text-sm" data-record="true">
-          No StreamWizard rewards yet.
-        </p>
-      )}
-      <Button type="button" variant="outline" size="sm" onClick={() => setMaking(true)}>
-        <Plus className="h-4 w-4" /> New StreamWizard reward
-      </Button>
+      <OptionPicker
+        id={id}
+        value={current}
+        placeholder={options.length > 0 ? "Pick a reward" : "No StreamWizard rewards yet: make one"}
+        options={options}
+        onChange={(next) => onChange(next || undefined)}
+        action={{ label: "New reward", onSelect: () => setMaking(true) }}
+      />
       <NewRewardDialog
         open={making}
         onOpenChange={setMaking}
