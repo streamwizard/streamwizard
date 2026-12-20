@@ -51,7 +51,7 @@ export const twitchLookupViewerByName = defineAction({
     /** Template that resolves to a Twitch name; a leading @ is dropped. */
     name: z.string().trim().min(1).max(200),
   }),
-  fields: [{ key: "name", label: "Twitch name", input: "template", placeholder: "Pick the text after the command" }],
+  fields: [{ key: "name", label: "Twitch name", input: "template", twitchLookup: "channel", placeholder: "Pick the text after the command" }],
   outputs: twitchLookupViewer.outputs ?? [],
   requires: twitchLookupViewer.requires,
   summary: (c) => `Look up ${c.name}`,

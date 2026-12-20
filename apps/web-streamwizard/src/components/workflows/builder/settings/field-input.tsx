@@ -5,7 +5,8 @@ import type { Condition } from "@repo/workflows/conditions/evaluate";
 import { Input, Switch } from "@repo/ui";
 import { listVariables, variablesBefore } from "@repo/workflows/definition/variables";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { getTwitchChannel, type TwitchChannelMatch } from "@/actions/workflows/twitch-lookup";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
 import { AudienceField } from "./audience-field";
@@ -21,6 +22,7 @@ import { RewardPicker } from "./reward-picker";
 import { RandomPathsField } from "./random-paths-field";
 import { ScheduleField } from "./schedule-field";
 import { TemplateField } from "./template-field";
+import { TwitchLookupHint } from "./twitch-lookup-hint";
 import { singleValuePath, valueToken } from "./template-segments";
 
 type FieldInputProps = {
@@ -64,10 +66,57 @@ function PlayerSelect({ id, value, onChange }: { id: string; value: unknown; onC
   );
 }
 
+/** The picker's value for "someone else on Twitch", and how a fixed account's id shows in it. */
+const SOMEONE_ELSE = "twitch:other";
+
+/**
+ * A fixed Twitch account picked by name: typed, checked against Twitch, and
+ * stored as its user id. Shows the account's name for an id already stored.
+ */
+function TwitchAccountInput({ id, userId, onChange }: { id: string; userId: string; onChange(value: string): void }) {
+  const [name, setName] = useState("");
+  const [account, setAccount] = useState<TwitchChannelMatch | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    void getTwitchChannel(userId).then((found) => {
+      if (live) setAccount(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  return (
+    <div className="space-y-1.5">
+      {userId && (
+        <p className="text-sm">
+          {account ? (
+            <>
+              Picked <span className="font-medium">{account.name}</span>
+            </>
+          ) : (
+            "Looking up the account…"
+          )}
+        </p>
+      )}
+      <Input id={`${id}-twitch`} value={name} placeholder={userId ? "Type another Twitch name" : "Type a Twitch name"} onChange={(e) => setName(e.target.value)} />
+      <TwitchLookupHint
+        kind="channel"
+        value={name}
+        onPick={(login) => setName(login)}
+        onFound={(match) => {
+          if (match.key !== userId) onChange(match.key);
+        }}
+      />
+    </div>
+  );
+}
+
 /**
  * A person from the event (the raider, the gifter) or from an earlier step
- * (a looked-up viewer), stored as "{{ event.from.id }}". Only people the step
- * can have when it runs: never its own or a later step's.
+ * (a looked-up viewer), stored as "{{ event.from.id }}", or a fixed Twitch
+ * account picked by name, stored as its user id. Only people the step can
+ * have when it runs: never its own or a later step's.
  */
 function PersonSelect({ id, value, placeholder, onChange }: { id: string; value: unknown; placeholder?: string; onChange(value: string): void }) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
@@ -79,20 +128,30 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
   const text = asText(value);
   const path = singleValuePath(text);
   const known = path !== null && people.some((p) => p.path === path);
+  const fixedId = /^\d{1,20}$/.test(text) ? text : "";
+  const [other, setOther] = useState(fixedId !== "");
+  const showOther = other || fixedId !== "";
   // A field that may be empty ("My own clips") offers the empty choice; a required one just shows "Pick who".
   const empty = placeholder ? [{ value: "", label: placeholder }] : [];
   return (
-    <OptionPicker
-      id={id}
-      value={known ? path : ""}
-      placeholder={text && !known ? "Not a person from this event, pick again" : "Pick who"}
-      options={[
-        ...empty,
-        // A person from a step names that step, so two "Look up a viewer" steps can be told apart.
-        ...people.map((person) => ({ value: person.path, label: `The ${person.person?.toLowerCase()}`, detail: person.path.startsWith("steps.") ? person.source : undefined })),
-      ]}
-      onChange={(next) => onChange(next && valueToken(next))}
-    />
+    <div className="space-y-2">
+      <OptionPicker
+        id={id}
+        value={known ? path : showOther ? SOMEONE_ELSE : ""}
+        placeholder={text && !known ? "Not a person from this event, pick again" : "Pick who"}
+        options={[
+          ...empty,
+          // A person from a step names that step, so two "Look up a viewer" steps can be told apart.
+          ...people.map((person) => ({ value: person.path, label: `The ${person.person?.toLowerCase()}`, detail: person.path.startsWith("steps.") ? person.source : undefined })),
+          { value: SOMEONE_ELSE, label: "Someone else on Twitch…" },
+        ]}
+        onChange={(next) => {
+          setOther(next === SOMEONE_ELSE);
+          if (next !== SOMEONE_ELSE) onChange(next && valueToken(next));
+        }}
+      />
+      {showOther && <TwitchAccountInput id={id} userId={fixedId} onChange={onChange} />}
+    </div>
   );
 }
 
@@ -100,6 +159,14 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
 export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
   switch (field.input) {
     case "template":
+      if (field.twitchLookup) {
+        return (
+          <div className="space-y-1.5">
+            <TemplateField id={id} value={asText(value)} placeholder={field.placeholder} onChange={onChange} />
+            <TwitchLookupHint kind={field.twitchLookup} value={asText(value)} onPick={onChange} />
+          </div>
+        );
+      }
       return <TemplateField id={id} value={asText(value)} placeholder={field.placeholder} onChange={onChange} />;
     case "user":
       return <PersonSelect id={id} value={value} placeholder={field.placeholder} onChange={onChange} />;

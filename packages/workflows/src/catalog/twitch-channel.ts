@@ -183,7 +183,7 @@ export const twitchChannelInfo = defineAction({
   ),
   fields: [
     { key: "title", label: "Title", input: "template", help: "Twitch keeps the first 140 characters." },
-    { key: "category", label: "Category", input: "template", placeholder: "Just Chatting", help: "The Twitch category by name, like Just Chatting or Minecraft." },
+    { key: "category", label: "Category", input: "template", twitchLookup: "category", placeholder: "Just Chatting", help: "The Twitch category by name, like Just Chatting or Minecraft." },
     {
       key: "tags",
       label: "Tags",

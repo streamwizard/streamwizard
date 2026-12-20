@@ -27,8 +27,9 @@ export type PreviewAction = { nodeId: string; step: string; details: PreviewDeta
 const LATER = "(filled in when it runs)";
 const PERSON_TOKEN = /^\{\{\s*event\.([A-Za-z0-9_.]+)\.id\s*\}\}$/;
 
-/** A user field ("{{ event.from.id }}") as the person's name in this event. */
+/** A user field ("{{ event.from.id }}") as the person's name in this event; a fixed account by its id. */
 function personName(value: string, event: NeutralEvent): string {
+  if (/^\d{1,20}$/.test(value.trim())) return `Twitch account ${value.trim()}`;
   const match = PERSON_TOKEN.exec(value.trim());
   const name = match ? readPath(event.data, `${match[1]}.name`) : undefined;
   return typeof name === "string" && name ? name : "Someone from the event";

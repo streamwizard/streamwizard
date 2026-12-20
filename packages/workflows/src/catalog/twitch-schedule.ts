@@ -31,7 +31,7 @@ export const twitchScheduleStream = defineAction({
     { key: "when", label: "On the next", input: "schedule" },
     { key: "minutes", label: "How long (minutes)", input: "number", min: SCHEDULE_SEGMENT_MINUTES.min, max: SCHEDULE_SEGMENT_MINUTES.max },
     { key: "title", label: "Title", input: "template", help: "Twitch keeps the first 140 characters." },
-    { key: "category", label: "Category", input: "template", placeholder: "Just Chatting", advanced: true },
+    { key: "category", label: "Category", input: "template", twitchLookup: "category", placeholder: "Just Chatting", advanced: true },
     { key: "recurring", label: "Repeat every week", input: "boolean", advanced: true },
   ],
   initialConfig: { when: { days: [1], time: "20:00", timeZone: "UTC" }, minutes: 120, recurring: false },

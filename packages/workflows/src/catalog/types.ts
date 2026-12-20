@@ -48,6 +48,8 @@ export type FieldDef = {
   secret?: boolean;
   /** Text the engine prefixes with "[test] " in a Try it run (chat it posts); the Try it preview shows the same. */
   testTagged?: boolean;
+  /** A template field holding a Twitch channel name or category: the panel checks typed text against Twitch and suggests matches. */
+  twitchLookup?: "channel" | "category";
   /** Lowest and highest value a number or duration field accepts. */
   min?: number;
   max?: number;

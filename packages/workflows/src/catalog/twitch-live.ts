@@ -76,7 +76,7 @@ export const twitchStartRaid = defineAction({
     /** A Twitch user id from the event, or a channel name (typed or from a value). */
     to: z.string().trim().min(1).max(200),
   }),
-  fields: [{ key: "to", label: "Raid", input: "template", placeholder: "Channel name", help: "Type a channel name, or pick a person from the event with @." }],
+  fields: [{ key: "to", label: "Raid", input: "template", twitchLookup: "channel", placeholder: "Channel name", help: "Type a channel name, or pick a person from the event with @." }],
   requires: { scopes: ["channel:manage:raids"] },
   summary: (c) => `Raid ${c.to}`,
 });
