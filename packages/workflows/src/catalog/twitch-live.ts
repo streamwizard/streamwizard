@@ -1,10 +1,18 @@
 import { z } from "zod";
-import { defineAction, type StepDef } from "./types";
+import { defineAction, type OutputDef, type StepDef } from "./types";
 
 /**
  * Twitch actions for while you're live: clips and raids. Each its own step
  * on its own Helix endpoint.
  */
+
+/** Twitch's clip length (Create Clip and Create Clip From VOD): 5 to 60 seconds. */
+const clipSeconds = z.number().int().min(5).max(60).default(30);
+const CLIP_LENGTH_FIELD = { key: "seconds", label: "Length", input: "duration_seconds", min: 5, max: 60 } as const;
+const CLIP_OUTPUTS = [
+  { key: "clipUrl", label: "Clip link", type: "string" },
+  { key: "clipId", label: "Clip id", type: "string", hidden: true },
+] as const satisfies readonly OutputDef[];
 
 export const twitchCreateClip = defineAction({
   type: "twitch.create_clip",
@@ -16,19 +24,44 @@ export const twitchCreateClip = defineAction({
   help: "Clip the last moments of your stream. Only works while you're live. Twitch needs about 15 seconds before a new clip can play, so put a Wait before playing it.",
   config: z.object({
     title: z.string().trim().max(200).default(""),
-    seconds: z.number().int().min(5).max(60).default(30),
+    seconds: clipSeconds,
   }),
   fields: [
     { key: "title", label: "Title", input: "template", help: "Leave empty for Twitch's own title." },
-    { key: "seconds", label: "Length", input: "duration_seconds", min: 5, max: 60 },
+    CLIP_LENGTH_FIELD,
   ],
   initialConfig: { seconds: 30 },
-  outputs: [
-    { key: "clipUrl", label: "Clip link", type: "string" },
-    { key: "clipId", label: "Clip id", type: "string", hidden: true },
-  ],
+  outputs: CLIP_OUTPUTS,
   requires: { scopes: ["clips:edit"] },
   summary: (c) => (c.title ? `Clip: ${c.title}` : "Create a clip"),
+});
+
+export const twitchClipFromVod = defineAction({
+  type: "twitch.clip_vod",
+  kind: "action",
+  provider: "twitch",
+  category: "Stream",
+  label: "Clip from a VOD",
+  icon: "film",
+  help: "Make a clip from one of your VODs (your latest past broadcast unless you pick one), ending at the time you set. Works live or offline.",
+  config: z.object({
+    title: z.string().trim().min(1).max(200),
+    /** Where the clip ends: "1:23:45", "83:20" or seconds. Empty: the end of the VOD. */
+    endsAt: z.string().trim().max(100).default(""),
+    seconds: clipSeconds,
+    /** A VOD id or link; empty: the latest past broadcast. */
+    vodId: z.string().trim().max(200).default(""),
+  }),
+  fields: [
+    { key: "title", label: "Title", input: "template" },
+    { key: "vodId", label: "VOD", input: "template", placeholder: "Latest past broadcast", advanced: true, help: "A VOD id or link, like twitch.tv/videos/123. Leave empty for your latest." },
+    { key: "endsAt", label: "Ends at", input: "template", placeholder: "1:23:45", help: "A time in the VOD like 1:23:45. Leave empty for its end." },
+    CLIP_LENGTH_FIELD,
+  ],
+  initialConfig: { seconds: 30 },
+  outputs: CLIP_OUTPUTS,
+  requires: { scopes: ["channel:manage:clips"] },
+  summary: (c) => `Clip from VOD: ${c.title}`,
 });
 
 export const twitchStartRaid = defineAction({
@@ -102,4 +135,4 @@ export const twitchSnoozeAd = defineAction({
   summary: () => "Snooze the next ad",
 });
 
-export const TWITCH_LIVE_STEPS: readonly StepDef[] = [twitchCreateClip, twitchStartRaid, twitchCancelRaid, twitchRunAd, twitchSnoozeAd];
+export const TWITCH_LIVE_STEPS: readonly StepDef[] = [twitchCreateClip, twitchClipFromVod, twitchStartRaid, twitchCancelRaid, twitchRunAd, twitchSnoozeAd];

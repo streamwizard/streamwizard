@@ -67,3 +67,32 @@ export function describeSchedule(schedule: Pick<Schedule, "days" | "time">): str
   const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
   return `${list} at ${schedule.time}`;
 }
+
+/** The instant a wall-clock date ("YYYY-MM-DD") and time ("HH:MM") mean in a timezone. */
+export function zonedInstant(date: string, time: string, timeZone: string): Date {
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = time.split(":").map(Number);
+  const wanted = Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0);
+  let at = wanted;
+  // Two rounds settle the zone's offset, including on a DST change day.
+  for (let i = 0; i < 2; i++) {
+    const clock = localClock(new Date(at), timeZone);
+    const [cy, cm, cd] = clock.date.split("-").map(Number);
+    const [ch, cmin] = clock.time.split(":").map(Number);
+    at += wanted - Date.UTC(cy ?? 1970, (cm ?? 1) - 1, cd ?? 1, ch ?? 0, cmin ?? 0);
+  }
+  return new Date(at);
+}
+
+/** The first time after `now` a schedule's days and time come round, by its own clock. */
+export function nextScheduleTime(schedule: Schedule, now: Date): Date {
+  for (let ahead = 0; ahead <= 7; ahead++) {
+    const day = localClock(new Date(now.getTime() + ahead * 86_400_000), schedule.timeZone);
+    if (!schedule.days.includes(day.weekday)) continue;
+    const at = zonedInstant(day.date, schedule.time, schedule.timeZone);
+    if (at.getTime() > now.getTime()) return at;
+  }
+  // Only reached when the one day picked is today and its time has passed: a week on.
+  const later = localClock(new Date(now.getTime() + 7 * 86_400_000), schedule.timeZone);
+  return zonedInstant(later.date, schedule.time, schedule.timeZone);
+}

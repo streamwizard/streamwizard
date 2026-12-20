@@ -103,6 +103,8 @@ export type StepBranch = { kind: EdgeKind; label: string | null };
 
 export type TriggerDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   kind: "trigger";
+  /** Scopes the token needs before Twitch sends this event at all (its EventSub subscription's scope). */
+  requires?: { scopes?: readonly TwitchScope[] };
   event: NeutralEventType;
   outputs: readonly OutputDef[];
   /** Used by "Try it" and by the catalog tests. */

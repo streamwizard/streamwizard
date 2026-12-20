@@ -15,3 +15,9 @@ export function stepText(template: string, scope: TemplateScope, test: boolean, 
   }
   return test ? `${TEST_CHAT_TAG}${text}` : text;
 }
+
+/** A Twitch user id from a person field ("{{ event.from.id }}"), or null when it isn't one. */
+export function stepPersonId(template: string, scope: TemplateScope): string | null {
+  const id = stepText(template, scope, false, 50);
+  return /^\d{1,20}$/.test(id) ? id : null;
+}

@@ -3,7 +3,25 @@ import { TwitchApiBaseClient } from "./base-client";
 export interface UpdateChannelParams {
   title?: string;
   game_id?: string;
+  /** Up to 10 tags, each 25 characters with no spaces or symbols. Replaces the channel's tags. */
+  tags?: string[];
+  /** ISO 639-1 code, or "other". */
+  broadcaster_language?: string;
+  /** Labels to turn on or off; labels left out stay as they are. */
+  content_classification_labels?: { id: ContentLabelId; is_enabled: boolean }[];
+  is_branded_content?: boolean;
+  /** Seconds of stream delay, 0 to 900. Partner only. */
+  delay?: number;
 }
+
+/** The content labels a channel can set itself (MatureGame comes from the category). */
+export type ContentLabelId =
+  | "DebatedSocialIssuesAndPolitics"
+  | "DrugsIntoxication"
+  | "SexualThemes"
+  | "ViolentGraphic"
+  | "Gambling"
+  | "ProfanityVulgarity";
 
 /** The subset of `GET /channels` we use. Helix returns a good deal more. */
 export interface ChannelInformation {
@@ -34,12 +52,22 @@ export interface NewCustomReward {
   /** "#RRGGBB". */
   background_color?: string;
   is_enabled?: boolean;
+  is_max_per_stream_enabled?: boolean;
+  max_per_stream?: number;
+  is_max_per_user_per_stream_enabled?: boolean;
+  max_per_user_per_stream?: number;
+  is_global_cooldown_enabled?: boolean;
+  /** Seconds. */
+  global_cooldown_seconds?: number;
+  /** Redemptions go straight to FULFILLED: then they can't be completed or refunded. */
+  should_redemptions_skip_request_queue?: boolean;
 }
 
 /** Update Custom Reward fields we change. Unset ones stay as they are. */
 export interface CustomRewardUpdate {
   title?: string;
   cost?: number;
+  prompt?: string;
   is_enabled?: boolean;
   is_paused?: boolean;
 }
@@ -87,6 +115,13 @@ export class TwitchChannelsClient extends TwitchApiBaseClient {
       { status },
       { params: { broadcaster_id: this.broadcaster_id, reward_id: rewardId, id: redemptionId } },
     );
+  }
+
+  /** Deletes a reward StreamWizard created. Twitch refuses (403) any other. Requires `channel:manage:redemptions`. */
+  async deleteCustomReward(rewardId: string): Promise<void> {
+    await this.clientApi().delete("/channel_points/custom_rewards", {
+      params: { broadcaster_id: this.broadcaster_id, id: rewardId },
+    });
   }
 
   /** Update the broadcaster's channel title and/or game. Requires `channel:manage:broadcast` scope. */

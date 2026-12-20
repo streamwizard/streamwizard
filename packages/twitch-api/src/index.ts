@@ -1,14 +1,18 @@
 export type { ChannelSearchResult, TwitchUser, TwitchGame, TwitchCategory } from "./search";
 export type { ClipDownloadUrl } from "./clips";
 export type { Vod, GetVodsParams } from "./vods";
-export type { UpdateChannelParams, ChannelInformation, CustomReward, CustomRewardUpdate, NewCustomReward } from "./channels";
-export type { TwitchBadgeSet, TwitchBadgeVersion, TwitchChannelEmote, SendChatMessageResponse } from "./chat";
-export type { TwitchCheermote, TwitchCheermoteTier } from "./bits";
+export type { ContentLabelId, UpdateChannelParams, ChannelInformation, CustomReward, CustomRewardUpdate, NewCustomReward } from "./channels";
+export type { AnnouncementColor, ChatterRef, TwitchBadgeSet, TwitchBadgeVersion, TwitchChannelEmote, SendChatMessageResponse } from "./chat";
+export type { BitsLeaderboardEntry, BitsLeaderboardPeriod, TwitchCheermote, TwitchCheermoteTier } from "./bits";
 export type { CreatorGoal, CreatorGoalType } from "./goals";
 export type { AdSchedule } from "./ads";
 export type { HelixPoll, HelixPollChoice, HelixPollStatus } from "./polls";
 export type { HelixPrediction, HelixPredictionOutcome, HelixPredictionStatus } from "./predictions";
-export type { ChatSettingsUpdate, HelixBan } from "./moderation";
+export type { AutoModCategory, ChatSettingsUpdate, HelixBan, HelixBlockedTerm, SuspiciousStatus } from "./moderation";
+export type { BlockReason } from "./users";
+export type { NewScheduleSegment, ScheduleSegment } from "./schedule";
+export type { HypeTrainNow, HypeTrainStatus } from "./hype-train";
+export type { CharityAmount, CharityCampaign } from "./charity";
 export type {
   Conduit,
   ConduitShard,
@@ -41,6 +45,10 @@ import { TwitchPollsClient } from "./polls";
 import { TwitchPredictionsClient } from "./predictions";
 import { TwitchModerationClient } from "./moderation";
 import { TwitchRaidsClient } from "./raids";
+import { TwitchUsersClient } from "./users";
+import { TwitchScheduleClient } from "./schedule";
+import { TwitchHypeTrainClient } from "./hype-train";
+import { TwitchCharityClient } from "./charity";
 
 export class TwitchApi {
   public chat: TwitchChatClient;
@@ -61,6 +69,10 @@ export class TwitchApi {
   public predictions: TwitchPredictionsClient;
   public moderation: TwitchModerationClient;
   public raids: TwitchRaidsClient;
+  public users: TwitchUsersClient;
+  public schedule: TwitchScheduleClient;
+  public hypeTrain: TwitchHypeTrainClient;
+  public charity: TwitchCharityClient;
 
   constructor(broadcaster_id: string | null = null) {
     this.chat = new TwitchChatClient(broadcaster_id);
@@ -81,5 +93,9 @@ export class TwitchApi {
     this.predictions = new TwitchPredictionsClient(broadcaster_id);
     this.moderation = new TwitchModerationClient(broadcaster_id);
     this.raids = new TwitchRaidsClient(broadcaster_id);
+    this.users = new TwitchUsersClient(broadcaster_id);
+    this.schedule = new TwitchScheduleClient(broadcaster_id);
+    this.hypeTrain = new TwitchHypeTrainClient(broadcaster_id);
+    this.charity = new TwitchCharityClient(broadcaster_id);
   }
 }

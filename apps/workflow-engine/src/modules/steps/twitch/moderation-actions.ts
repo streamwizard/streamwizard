@@ -1,11 +1,11 @@
-import { twitchChatMode, twitchDeleteMessage, twitchShieldMode, twitchVip, twitchWarn } from "@repo/workflows/catalog/twitch-moderation";
+import { twitchChatMode, twitchClearChat, twitchDeleteMessage, twitchShieldMode, twitchVip, twitchWarn } from "@repo/workflows/catalog/twitch-moderation";
 import type { ChatSettingsUpdate } from "@repo/twitch-api";
 import { defineHandler } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
-import { stepText } from "./text";
+import { stepPersonId, stepText } from "./text";
 
 /** The chat settings one mode change sends. */
-export function chatModeSettings(config: { mode: string; state: "on" | "off"; slowSeconds: number; followMinutes: number }): ChatSettingsUpdate {
+export function chatModeSettings(config: { mode: string; state: "on" | "off"; slowSeconds: number; followMinutes: number; delaySeconds: "2" | "4" | "6" }): ChatSettingsUpdate {
   const on = config.state === "on";
   switch (config.mode) {
     case "slow":
@@ -16,15 +16,11 @@ export function chatModeSettings(config: { mode: string; state: "on" | "off"; sl
       return { subscriber_mode: on };
     case "emotes":
       return { emote_mode: on };
+    case "delay":
+      return { non_moderator_chat_delay: on, ...(on ? { non_moderator_chat_delay_duration: Number(config.delaySeconds) as 2 | 4 | 6 } : {}) };
     default:
       return { unique_chat_mode: on };
   }
-}
-
-/** A Twitch user id from a person field, or null. */
-function personId(template: string, scope: Parameters<typeof stepText>[1]): string | null {
-  const id = stepText(template, scope, false, 50);
-  return /^\d{1,20}$/.test(id) ? id : null;
 }
 
 export const chatModeHandler = defineHandler(twitchChatMode, async ({ config, ctx, services }) => {
@@ -61,8 +57,18 @@ export const deleteMessageHandler = defineHandler(twitchDeleteMessage, async ({ 
   return { ok: true, message: "Deleted the chat message" };
 });
 
+export const clearChatHandler = defineHandler(twitchClearChat, async ({ ctx, services }) => {
+  if (ctx.test) return { skip: "Chat isn't cleared in a test run." };
+  try {
+    await services.twitch(ctx.broadcasterId).moderation.clearChat();
+  } catch (error) {
+    return twitchFailure(error, "Chat clear");
+  }
+  return { ok: true, message: "Cleared chat" };
+});
+
 export const warnHandler = defineHandler(twitchWarn, async ({ config, scope, ctx, services }) => {
-  const userId = personId(config.userId, scope);
+  const userId = stepPersonId(config.userId, scope);
   if (!userId) return { skip: "There was nobody to warn." };
   if (userId === ctx.broadcasterId) return { skip: "You can't warn yourself." };
   const reason = stepText(config.reason, scope, false, 500);
@@ -75,7 +81,7 @@ export const warnHandler = defineHandler(twitchWarn, async ({ config, scope, ctx
 });
 
 export const vipHandler = defineHandler(twitchVip, async ({ config, scope, ctx, services }) => {
-  const userId = personId(config.userId, scope);
+  const userId = stepPersonId(config.userId, scope);
   if (!userId) return { skip: "There was nobody to change." };
   if (userId === ctx.broadcasterId) return { skip: "You're the broadcaster, not a VIP." };
   const add = config.state === "add";

@@ -5,10 +5,12 @@ import { BROADCASTER, ctx, httpError, scope, servicesWith } from "./test-kit";
 
 describe("moderation steps", () => {
   test("a chat mode change sends only that mode, with its setting when turned on", () => {
-    const base = { slowSeconds: 10, followMinutes: 60 };
+    const base = { slowSeconds: 10, followMinutes: 60, delaySeconds: "4" as const };
     expect(chatModeSettings({ ...base, mode: "slow", state: "on" })).toEqual({ slow_mode: true, slow_mode_wait_time: 10 });
     expect(chatModeSettings({ ...base, mode: "followers", state: "off" })).toEqual({ follower_mode: false });
     expect(chatModeSettings({ ...base, mode: "emotes", state: "on" })).toEqual({ emote_mode: true });
+    expect(chatModeSettings({ ...base, mode: "delay", state: "on" })).toEqual({ non_moderator_chat_delay: true, non_moderator_chat_delay_duration: 4 });
+    expect(chatModeSettings({ ...base, mode: "delay", state: "off" })).toEqual({ non_moderator_chat_delay: false });
   });
 
   test("deletes the message that started the run, never the streamer's own or without a chat trigger", async () => {

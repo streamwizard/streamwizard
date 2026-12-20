@@ -38,4 +38,30 @@ export class TwitchBitsClient extends TwitchApiBaseClient {
     });
     return response.data.data ?? [];
   }
+
+  /**
+   * The channel's top cheerers for a period (day, week, month, year are
+   * Twitch's calendar periods in Pacific time; all is all time). Needs bits:read.
+   */
+  async getLeaderboard(params: { period: BitsLeaderboardPeriod; count?: number; startedAt?: string }): Promise<BitsLeaderboardEntry[]> {
+    const response = await this.clientApi().get("/bits/leaderboard", {
+      params: {
+        count: params.count ?? 1,
+        period: params.period,
+        ...(params.period !== "all" ? { started_at: params.startedAt ?? new Date().toISOString() } : {}),
+      },
+    });
+    return response.data?.data ?? [];
+  }
+}
+
+export type BitsLeaderboardPeriod = "day" | "week" | "month" | "year" | "all";
+
+/** One row of Get Bits Leaderboard. */
+export interface BitsLeaderboardEntry {
+  user_id: string;
+  user_login: string;
+  user_name: string;
+  rank: number;
+  score: number;
 }

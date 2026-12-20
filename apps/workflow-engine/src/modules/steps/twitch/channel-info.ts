@@ -1,15 +1,43 @@
-import { twitchChannelInfo } from "@repo/workflows/catalog/twitch-channel";
+import type { ContentLabelId, UpdateChannelParams } from "@repo/twitch-api";
+import { CONTENT_LABELS, TAG_LIMITS, twitchChannelInfo } from "@repo/workflows/catalog/twitch-channel";
 import { defineHandler } from "../types";
-import { twitchFailure } from "./errors";
+import { helixStatus, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
 /** Twitch's longest stream title. */
 const TITLE_MAX = 140;
 
+/** Comma-separated text as Twitch tags: letters and numbers only, 25 characters, at most 10, no repeats. */
+export function parseTags(text: string): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const raw of text.split(",")) {
+    const tag = raw.replace(/[^\p{L}\p{N}]/gu, "").slice(0, TAG_LIMITS.length);
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    tags.push(tag);
+    if (tags.length === TAG_LIMITS.count) break;
+  }
+  return tags;
+}
+
+/** The content labels and branded flag the step turns on or off; "keep" ones are left out. */
+export function labelChanges(config: Record<string, unknown>): Pick<UpdateChannelParams, "content_classification_labels" | "is_branded_content"> {
+  const labels = CONTENT_LABELS.flatMap((l) => {
+    const state = config[`label${l.id}`];
+    return state === "on" || state === "off" ? [{ id: l.id as ContentLabelId, is_enabled: state === "on" }] : [];
+  });
+  return {
+    ...(labels.length > 0 ? { content_classification_labels: labels } : {}),
+    ...(config.branded === "on" || config.branded === "off" ? { is_branded_content: config.branded === "on" } : {}),
+  };
+}
+
 export const channelInfoHandler = defineHandler(twitchChannelInfo, async ({ config, scope, ctx, services }) => {
   const twitch = services.twitch(ctx.broadcasterId);
   const title = config.title ? stepText(config.title, scope, false, TITLE_MAX) : "";
   const categoryName = config.category ? stepText(config.category, scope, false, 200) : "";
+  const tags = config.clearTags ? [] : config.tags ? parseTags(stepText(config.tags, scope, false, 400)) : [];
 
   let category: { id: string; name: string } | undefined;
   if (categoryName) {
@@ -20,19 +48,31 @@ export const channelInfoHandler = defineHandler(twitchChannelInfo, async ({ conf
     } catch (error) {
       return twitchFailure(error, "Category search");
     }
-    if (!category && !title) return { skip: `There's no Twitch category called ${categoryName}.` };
   }
-  if (!title && !category) return { skip: "There was no title or category to set." };
+
+  const update: UpdateChannelParams = {
+    ...(title ? { title } : {}),
+    ...(category ? { game_id: category.id } : {}),
+    ...(config.clearTags || tags.length > 0 ? { tags } : {}),
+    ...(config.language && config.language !== "keep" ? { broadcaster_language: config.language } : {}),
+    ...(config.delay !== undefined ? { delay: config.delay } : {}),
+    ...labelChanges(config),
+  };
+  if (Object.keys(update).length === 0) {
+    return { skip: categoryName ? `There's no Twitch category called ${categoryName}.` : "There was nothing to change." };
+  }
 
   try {
-    await twitch.channels.updateChannelInfo(ctx.broadcasterId, {
-      ...(title ? { title } : {}),
-      ...(category ? { game_id: category.id } : {}),
-    });
+    await twitch.channels.updateChannelInfo(ctx.broadcasterId, update);
   } catch (error) {
-    return twitchFailure(error, "Title and category change");
+    const status = helixStatus(error);
+    // 409: branded content can't change right now. 403: stream delay on a channel that isn't Partner. 400: a tag Twitch doesn't take.
+    if (status === 409) return { skip: "Twitch won't change branded content right now." };
+    if (status === 403 && config.delay !== undefined) return { skip: "Only Partners can set a stream delay." };
+    if (status === 400) return { skip: "Twitch refused the change: check the tags." };
+    return twitchFailure(error, "Stream info change");
   }
-  const parts = [title && `title to "${title}"`, category && `category to ${category.name}`].filter(Boolean);
+  const parts = [title && `title to "${title}"`, category && `category to ${category.name}`, (config.clearTags || tags.length > 0) && "tags"].filter(Boolean);
   const missed = categoryName && !category ? ` No Twitch category called ${categoryName}, so the category stayed.` : "";
-  return { ok: true, message: `Changed the ${parts.join(" and the ")}.${missed}` };
+  return { ok: true, message: `Changed the ${parts.length > 0 ? parts.join(" and the ") : "stream info"}.${missed}` };
 });

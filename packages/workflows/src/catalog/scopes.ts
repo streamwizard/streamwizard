@@ -3,14 +3,15 @@ import type { WorkflowDefinition } from "../definition/schema";
 import { getStep } from "./registry";
 
 /**
- * Twitch scopes a workflow's actions need. A step whose scope the stored
+ * Twitch scopes a workflow's actions (and the few triggers whose event needs
+ * one) need. A step whose scope the stored
  * token lacks shows "Reconnect Twitch" on its node; the workflow can be
  * saved but not switched on, and the engine skips that step at run time.
  */
 
 export function requiredScopesForStep(type: string): readonly TwitchScope[] {
   const step = getStep(type);
-  return step?.kind === "action" ? (step.requires?.scopes ?? []) : [];
+  return step && step.kind !== "condition" ? (step.requires?.scopes ?? []) : [];
 }
 
 /**

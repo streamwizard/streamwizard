@@ -8,16 +8,16 @@ import { defineAction, defineTrigger, type OutputDef, type StepDef } from "./typ
  * own Helix endpoint, never a `/command` typed into chat.
  */
 
-const SAMPLE_HEAD = {
+export const SAMPLE_HEAD = {
   provider: "twitch" as const,
   id: "sample",
   broadcasterId: "12345",
   occurredAt: "2026-12-17T20:00:00.000Z",
 };
-const SAMPLE_USER = { id: "67890", login: "sampleviewer", name: "SampleViewer" };
+export const SAMPLE_USER = { id: "67890", login: "sampleviewer", name: "SampleViewer" };
 
 /** Every trigger can narrow itself further with the same condition tree as "Only if". */
-const filter = ConditionSchema.optional();
+export const filter = ConditionSchema.optional();
 
 const TIER_OPTIONS = [
   { value: "1", label: "Tier 1" },
@@ -25,7 +25,7 @@ const TIER_OPTIONS = [
   { value: "3", label: "Tier 3" },
 ] as const;
 
-function userOutputs(prefix: string, label: string): OutputDef[] {
+export function userOutputs(prefix: string, label: string): OutputDef[] {
   return [
     { key: `${prefix}.name`, label: `${label}'s name`, type: "string" },
     { key: `${prefix}.login`, label: `${label}'s username`, type: "string", hidden: true },
@@ -261,6 +261,16 @@ export const twitchSendChat = defineAction({
   summary: (c) => `Send chat message: ${c.message}`,
 });
 
+/** Send Chat Announcement's colors. */
+export const ANNOUNCEMENT_COLORS = [
+  { value: "primary", label: "My channel color" },
+  { value: "blue", label: "Blue" },
+  { value: "green", label: "Green" },
+  { value: "orange", label: "Orange" },
+  { value: "purple", label: "Purple" },
+] as const;
+type AnnouncementColor = (typeof ANNOUNCEMENT_COLORS)[number]["value"];
+
 export const twitchAnnouncement = defineAction({
   type: "twitch.announcement",
   kind: "action",
@@ -269,8 +279,12 @@ export const twitchAnnouncement = defineAction({
   label: "Send announcement",
   icon: "megaphone",
   help: "Post a highlighted announcement in your chat.",
-  config: z.object({ message: chatText }),
-  fields: [{ key: "message", label: "Announcement", input: "template", testTagged: true }],
+  config: z.object({ message: chatText, color: z.enum(ANNOUNCEMENT_COLORS.map((c) => c.value) as [AnnouncementColor, ...AnnouncementColor[]]).default("primary") }),
+  fields: [
+    { key: "message", label: "Announcement", input: "template", testTagged: true },
+    { key: "color", label: "Color", input: "select", options: ANNOUNCEMENT_COLORS },
+  ],
+  initialConfig: { color: "primary" },
   requires: { scopes: ["moderator:manage:announcements"] },
   summary: (c) => `Announce: ${c.message}`,
 });

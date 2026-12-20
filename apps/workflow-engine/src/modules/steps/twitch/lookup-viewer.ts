@@ -1,4 +1,5 @@
-import { twitchLookupViewer } from "@repo/workflows/catalog/twitch-viewer";
+import { twitchLookupViewer, twitchLookupViewerByName } from "@repo/workflows/catalog/twitch-viewer";
+import type { StepResult, StepServices } from "../types";
 import { defineHandler } from "../types";
 import { twitchFailure } from "./errors";
 import { stepText } from "./text";
@@ -10,10 +11,9 @@ function daysSince(iso: string | undefined, now: number): number {
   return Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / DAY_MS)) : 0;
 }
 
-export const lookupViewerHandler = defineHandler(twitchLookupViewer, async ({ config, scope, ctx, services }) => {
-  const userId = stepText(config.userId, scope, false, 50);
-  if (!/^\d{1,20}$/.test(userId)) return { skip: "There was nobody to look up." };
-  const twitch = services.twitch(ctx.broadcasterId);
+/** The facts "Look up a viewer" gives, for one Twitch user id. */
+async function lookUp(userId: string, broadcasterId: string, services: StepServices): Promise<StepResult> {
+  const twitch = services.twitch(broadcasterId);
   let user: Awaited<ReturnType<typeof twitch.search.lookupUser>>;
   let follow: Awaited<ReturnType<typeof twitch.followers.getFollowInfo>>;
   let tier: string | null;
@@ -42,4 +42,23 @@ export const lookupViewerHandler = defineHandler(twitchLookupViewer, async ({ co
       isSubscriber: subTier !== "",
     },
   };
+}
+
+export const lookupViewerHandler = defineHandler(twitchLookupViewer, async ({ config, scope, ctx, services }) => {
+  const userId = stepText(config.userId, scope, false, 50);
+  if (!/^\d{1,20}$/.test(userId)) return { skip: "There was nobody to look up." };
+  return lookUp(userId, ctx.broadcasterId, services);
+});
+
+export const lookupViewerByNameHandler = defineHandler(twitchLookupViewerByName, async ({ config, scope, ctx, services }) => {
+  const login = stepText(config.name, scope, false, 200).trim().replace(/^@/, "").split(/\s+/)[0]?.toLowerCase() ?? "";
+  if (!/^[a-z0-9_]{1,25}$/.test(login)) return { skip: "There was no Twitch name to look up." };
+  let user: Awaited<ReturnType<ReturnType<typeof services.twitch>["search"]["lookupUserByLogin"]>>;
+  try {
+    user = await services.twitch(ctx.broadcasterId).search.lookupUserByLogin(login);
+  } catch (error) {
+    return twitchFailure(error, "Viewer lookup");
+  }
+  if (!user) return { skip: `There's no Twitch account called ${login}.` };
+  return lookUp(user.id, ctx.broadcasterId, services);
 });

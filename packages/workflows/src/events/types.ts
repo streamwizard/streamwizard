@@ -123,6 +123,51 @@ export const StreamOnlineEventSchema = envelope(
 
 export const StreamOfflineEventSchema = envelope("stream.offline", z.object({}));
 
+/** AutoMod (or a blocked term) held a chat message for a mod to let in or throw out. */
+export const AutoModHoldEventSchema = envelope(
+  "stream.automod_hold",
+  z.object({
+    user: UserRefSchema,
+    messageId: z.string(),
+    text: z.string(),
+    /** Why it was held: "automod", "blocked_term", "blocked_link" or "unknown". */
+    reason: z.string(),
+    /** AutoMod's category ("swearing", "aggression", ...), "" when held for a blocked term. */
+    category: z.string(),
+    /** AutoMod's level for it, 0 when held for a blocked term. */
+    level: z.number().int(),
+  }),
+);
+
+/** A banned viewer asked to be unbanned. */
+export const UnbanRequestEventSchema = envelope(
+  "stream.unban_request",
+  z.object({ user: UserRefSchema, requestId: z.string(), text: z.string() }),
+);
+
+/** A hype train started on the channel. */
+export const HypeTrainBeginEventSchema = envelope(
+  "stream.hype_train_begin",
+  z.object({
+    level: z.number().int(),
+    total: z.number().int(),
+    /** Points into this level, and the points this level needs in all. */
+    progress: z.number().int(),
+    goal: z.number().int(),
+    /** "regular", "golden_kappa" or "treasure". */
+    kind: z.string(),
+    shared: z.boolean(),
+    /** The channel's highest level before; 0 when there is none. */
+    recordLevel: z.number().int(),
+  }),
+);
+
+/** A hype train ended. */
+export const HypeTrainEndEventSchema = envelope(
+  "stream.hype_train_end",
+  z.object({ level: z.number().int(), total: z.number().int(), kind: z.string(), shared: z.boolean() }),
+);
+
 /** A schedule came due. Aimed at one workflow: each scheduled workflow gets its own event. */
 export const ScheduleEventSchema = envelope(
   "schedule.time",
@@ -157,6 +202,10 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   ChatMessageEventSchema,
   StreamOnlineEventSchema,
   StreamOfflineEventSchema,
+  AutoModHoldEventSchema,
+  UnbanRequestEventSchema,
+  HypeTrainBeginEventSchema,
+  HypeTrainEndEventSchema,
   ScheduleEventSchema,
 ]);
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { describeSchedule, isScheduleDue, localClock, ScheduleSchema } from "./schedule";
+import { nextScheduleTime, zonedInstant, describeSchedule, isScheduleDue, localClock, ScheduleSchema } from "./schedule";
 
 describe("schedules", () => {
   test("the clock is the streamer's own, across a date line", () => {
@@ -27,5 +27,22 @@ describe("schedules", () => {
     expect(describeSchedule({ days: [5, 1, 3], time: "20:00" })).toBe("Mon, Wed and Fri at 20:00");
     expect(describeSchedule({ days: [0, 1, 2, 3, 4, 5, 6], time: "09:30" })).toBe("Every day at 09:30");
     expect(describeSchedule({ days: [0], time: "12:00" })).toBe("Sun at 12:00");
+  });
+});
+
+describe("schedule times", () => {
+  test("a wall-clock time in a zone becomes the right instant, summer and winter", () => {
+    expect(zonedInstant("2026-12-20", "20:00", "Europe/Amsterdam").toISOString()).toBe("2026-12-20T19:00:00.000Z");
+    expect(zonedInstant("2026-07-01", "20:00", "Europe/Amsterdam").toISOString()).toBe("2026-07-01T18:00:00.000Z");
+    expect(zonedInstant("2026-12-20", "20:00", "America/New_York").toISOString()).toBe("2026-12-21T01:00:00.000Z");
+  });
+
+  test("the next time is the first picked day still ahead", () => {
+    // Sunday 2026-12-20, 21:00 in Amsterdam.
+    const now = new Date("2026-12-20T20:00:00.000Z");
+    const schedule = { days: [0, 1], time: "20:00", timeZone: "Europe/Amsterdam" };
+    expect(nextScheduleTime(schedule, now).toISOString()).toBe("2026-12-21T19:00:00.000Z");
+    expect(nextScheduleTime({ ...schedule, time: "22:00" }, now).toISOString()).toBe("2026-12-20T21:00:00.000Z");
+    expect(nextScheduleTime({ ...schedule, days: [0] }, now).toISOString()).toBe("2026-12-27T19:00:00.000Z");
   });
 });

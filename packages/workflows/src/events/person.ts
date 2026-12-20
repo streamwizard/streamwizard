@@ -13,6 +13,8 @@ export function eventPerson(event: NeutralEvent): { id: string; name: string } |
     case "stream.subscribe":
     case "stream.redemption":
     case "stream.chat_message":
+    case "stream.automod_hold":
+    case "stream.unban_request":
       return event.data.user;
     default:
       return null;
@@ -23,5 +25,6 @@ export function eventPerson(event: NeutralEvent): { id: string; name: string } |
 export function eventText(event: NeutralEvent): string {
   if (event.type === "stream.chat_message") return event.data.text;
   if (event.type === "stream.redemption") return event.data.input;
+  if (event.type === "stream.automod_hold" || event.type === "stream.unban_request") return event.data.text;
   return "";
 }

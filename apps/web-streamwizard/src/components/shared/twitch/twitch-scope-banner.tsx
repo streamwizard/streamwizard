@@ -38,11 +38,11 @@ export const TWITCH_SCOPE_COPY: Record<TwitchScopeFeature, { title: string; body
   },
   workflow_chat_settings: {
     title: "Chat modes need one more Twitch permission",
-    body: "A workflow can only change your chat modes (slow, followers-only, subs-only, emote-only) or shield mode with your say-so. StreamWizard only changes what your workflows say.",
+    body: "A workflow can only change your chat modes (slow, followers-only, subs-only, emote-only, chat delay) or shield mode with your say-so. StreamWizard only changes what your workflows say.",
   },
   workflow_chat_cleanup: {
     title: "Deleting and warning need one more Twitch permission",
-    body: "A workflow can only delete a chat message or warn a chatter with your say-so. StreamWizard only does it when your workflows say.",
+    body: "A workflow can only delete a chat message, clear chat or warn a chatter with your say-so. StreamWizard only does it when your workflows say.",
   },
   workflow_vips: {
     title: "VIPs need one more Twitch permission",
@@ -57,8 +57,52 @@ export const TWITCH_SCOPE_COPY: Record<TwitchScopeFeature, { title: string; body
     body: "To make channel point rewards your workflows can turn on and off, reprice, complete or refund, Twitch needs your say-so. StreamWizard only touches the rewards it made for you.",
   },
   workflow_timeouts: {
-    title: "Timeouts need one more Twitch permission",
-    body: "A workflow can only time out a viewer with your say-so. Twitch's screen calls this managing bans; StreamWizard only times out who your workflows say, for as long as they say.",
+    title: "Timeouts and bans need one more Twitch permission",
+    body: "A workflow can only time out, ban or unban a viewer with your say-so. StreamWizard only does it to who your workflows say, for as long as they say.",
+  },
+  workflow_whispers: {
+    title: "Whispers need one more Twitch permission",
+    body: "A workflow can only whisper a viewer from your account with your say-so. Twitch also needs a verified phone number on your account.",
+  },
+  workflow_chat_color: {
+    title: "Your name color needs one more Twitch permission",
+    body: "A workflow can only change your name color in chat with your say-so. StreamWizard changes nothing else about your account.",
+  },
+  workflow_mods: {
+    title: "Mods need one more Twitch permission",
+    body: "A workflow can only add or remove a moderator with your say-so. StreamWizard only changes the mods your workflows say.",
+  },
+  workflow_blocked_terms: {
+    title: "Blocked terms need one more Twitch permission",
+    body: "A workflow can only add or remove a blocked term with your say-so. StreamWizard only touches the terms your workflows name.",
+  },
+  workflow_automod: {
+    title: "AutoMod needs one more Twitch permission",
+    body: "A workflow can only change your AutoMod level, hear about held messages, or let them in, with your say-so. StreamWizard only acts when your workflows say.",
+  },
+  workflow_suspicious_users: {
+    title: "Suspicious users need one more Twitch permission",
+    body: "A workflow can only mark a chatter as monitored or restricted with your say-so. StreamWizard only marks who your workflows say.",
+  },
+  workflow_unban_requests: {
+    title: "Unban requests need one more Twitch permission",
+    body: "A workflow can only hear about unban requests and answer them with your say-so. StreamWizard only answers the way your workflows say.",
+  },
+  workflow_schedule: {
+    title: "Your schedule needs one more Twitch permission",
+    body: "A workflow can only add or cancel streams on your Twitch schedule, or turn on vacation mode, with your say-so.",
+  },
+  workflow_blocks: {
+    title: "Blocking needs one more Twitch permission",
+    body: "A workflow can only block or unblock someone from your account with your say-so. StreamWizard only blocks who your workflows say.",
+  },
+  workflow_bio: {
+    title: "Your bio needs one more Twitch permission",
+    body: "A workflow can only change your channel bio with your say-so. Twitch's screen calls this managing your user object; StreamWizard only changes the bio.",
+  },
+  workflow_charity: {
+    title: "Charity needs one more Twitch permission",
+    body: "A workflow can only read your running charity campaign with your say-so. It is read only.",
   },
 };
 

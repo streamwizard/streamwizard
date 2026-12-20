@@ -215,6 +215,22 @@ export const CONDUIT_SUBSCRIPTIONS: readonly EventSubSubscriptionConfig[] = [
     condition: (userId) => ({ broadcaster_user_id: userId }),
     requiredScope: "moderation:read",
   },
+  /*
+   * Workflow triggers behind an on-demand scope set (workflow_automod,
+   * workflow_unban_requests): created once the streamer grants the scope.
+   */
+  {
+    type: "automod.message.hold",
+    version: "2",
+    condition: (userId) => ({ broadcaster_user_id: userId, moderator_user_id: userId }),
+    requiredScope: "moderator:manage:automod",
+  },
+  {
+    type: "channel.unban_request.create",
+    version: "1",
+    condition: (userId) => ({ broadcaster_user_id: userId, moderator_user_id: userId }),
+    requiredScope: "moderator:manage:unban_requests",
+  },
 ];
 
 /** Delivered to rest-api's webhook. Needs HTTPS, so development skips these. */

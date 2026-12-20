@@ -121,4 +121,32 @@ describe("mapTwitchEvent", () => {
     expect(mapTwitchEvent({ subscriptionType: "channel.ban", event: {}, ...meta })).toBeNull();
     expect(() => mapTwitchEvent({ subscriptionType: "channel.raid", event: { viewers: "x" }, ...meta })).toThrow();
   });
+
+  test("AutoMod hold, for AutoMod and for a blocked term", () => {
+    const held = { ...bc, ...viewer, message_id: "held-1", message: { text: "bad word", fragments: [] }, held_at: "x" };
+    expect(map("automod.message.hold", { ...held, reason: "automod", automod: { category: "swearing", level: 3, boundaries: [] }, blocked_term: null })?.data).toEqual({
+      user: { id: "200", login: "viewer", name: "Viewer" },
+      messageId: "held-1",
+      text: "bad word",
+      reason: "automod",
+      category: "swearing",
+      level: 3,
+    });
+    const term = map("automod.message.hold", { ...held, reason: "blocked_term", automod: null, blocked_term: { terms_found: [] } });
+    expect(term?.data).toMatchObject({ reason: "blocked_term", category: "", level: 0 });
+  });
+
+  test("unban request", () => {
+    expect(map("channel.unban_request.create", { ...bc, ...viewer, id: "req-1", text: "sorry", created_at: "x" })?.data).toEqual({
+      user: { id: "200", login: "viewer", name: "Viewer" },
+      requestId: "req-1",
+      text: "sorry",
+    });
+  });
+
+  test("hype train begin and end", () => {
+    const train = { ...bc, id: "t", total: 700, top_contributions: [], shared_train_participants: null, level: 2, started_at: "x", is_shared_train: false, type: "regular" };
+    expect(map("channel.hype_train.begin", { ...train, progress: 100, goal: 1800, expires_at: "x" })?.data).toEqual({ level: 2, total: 700, progress: 100, goal: 1800, kind: "regular", shared: false, recordLevel: 0 });
+    expect(map("channel.hype_train.end", { ...train, ended_at: "x", cooldown_ends_at: "x" })?.data).toEqual({ level: 2, total: 700, kind: "regular", shared: false });
+  });
 });

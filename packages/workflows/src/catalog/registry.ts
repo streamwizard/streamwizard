@@ -10,9 +10,14 @@ import { TWITCH_MODERATION_STEPS } from "./twitch-moderation";
 import { TWITCH_REWARD_STEPS } from "./twitch-rewards";
 import { TWITCH_VIEWER_STEPS } from "./twitch-viewer";
 import { TWITCH_STREAM_STEPS } from "./twitch-stream";
+import { TWITCH_ACCOUNT_STEPS } from "./twitch-account";
+import { TWITCH_AUTOMOD_STEPS } from "./twitch-automod";
+import { TWITCH_BAN_STEPS } from "./twitch-bans";
+import { TWITCH_LOOKUP_STEPS } from "./twitch-lookups";
+import { TWITCH_SCHEDULE_STEPS } from "./twitch-schedule";
 import type { StepDef, StepKind, StepProvider, TriggerDef } from "./types";
 
-const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_STREAM_STEPS, ...TWITCH_CHANNEL_STEPS, ...TWITCH_LIVE_STEPS, ...TWITCH_VIEWER_STEPS, ...TWITCH_MODERATION_STEPS, ...TWITCH_REWARD_STEPS, ...DISCORD_STEPS, ...OVERLAY_STEPS, ...FLOW_STEPS, ...SCHEDULE_STEPS];
+const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_STREAM_STEPS, ...TWITCH_CHANNEL_STEPS, ...TWITCH_LIVE_STEPS, ...TWITCH_VIEWER_STEPS, ...TWITCH_MODERATION_STEPS, ...TWITCH_BAN_STEPS, ...TWITCH_AUTOMOD_STEPS, ...TWITCH_REWARD_STEPS, ...TWITCH_ACCOUNT_STEPS, ...TWITCH_SCHEDULE_STEPS, ...TWITCH_LOOKUP_STEPS, ...DISCORD_STEPS, ...OVERLAY_STEPS, ...FLOW_STEPS, ...SCHEDULE_STEPS];
 const BY_TYPE = new Map(ALL_STEPS.map((step) => [step.type, step]));
 
 export function getStep(type: string): StepDef | undefined {

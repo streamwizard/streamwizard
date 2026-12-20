@@ -54,19 +54,21 @@ export const twitchRewardUpdate = defineAction({
   category: "Rewards",
   label: "Change a reward",
   icon: "coins",
-  help: "Change a StreamWizard reward's cost, its title, or both. Leave one empty to keep it.",
+  help: "Change a StreamWizard reward's cost, title or description. Leave one empty to keep it.",
   config: z
     .object({
       rewardId: z.string().trim().min(1).max(100),
       /** Points; empty keeps the cost. */
-      cost: z.number().int().min(1).max(10_000_000).optional(),
+      cost: z.number().int().min(1).max(1_000_000_000).optional(),
       title: z.string().trim().max(200).default(""),
+      prompt: z.string().trim().max(400).default(""),
     })
-    .refine((c) => c.cost !== undefined || c.title !== "", { message: "Set a new cost, a new title or both." }),
+    .refine((c) => c.cost !== undefined || c.title !== "" || c.prompt !== "", { message: "Set a new cost, title or description." }),
   fields: [
     rewardField,
-    { key: "cost", label: "New cost (points)", input: "number" },
+    { key: "cost", label: "New cost (points)", input: "number", min: 1, max: 1_000_000_000 },
     { key: "title", label: "New title", input: "template", help: "Twitch keeps the first 45 characters." },
+    { key: "prompt", label: "New description", input: "template", advanced: true, help: "Twitch keeps the first 200 characters." },
   ],
   requires: { scopes: ["channel:manage:redemptions"] },
   summary: (c) => (c.cost !== undefined ? `Reward costs ${c.cost}` : `Rename the reward: ${c.title}`),
@@ -97,4 +99,65 @@ export const twitchRedemptionStatus = defineAction({
   summary: (c) => (c.status === "complete" ? "Mark the redemption done" : "Refund the redemption"),
 });
 
-export const TWITCH_REWARD_STEPS: readonly StepDef[] = [twitchRewardState, twitchRewardUpdate, twitchRedemptionStatus];
+/** Create Custom Rewards' limits. */
+export const REWARD_LIMITS = { title: 45, prompt: 200, maxCost: 1_000_000_000, maxCount: 1_000_000, maxCooldown: 604_800 } as const;
+
+export const twitchRewardCreate = defineAction({
+  type: "twitch.reward_create",
+  kind: "action",
+  provider: "twitch",
+  category: "Rewards",
+  label: "Create a reward",
+  icon: "circle-plus",
+  help: "Make a new StreamWizard channel point reward, like a bonus reward for one stream. If one with that title is already there, it's used instead. Twitch allows 50 rewards per channel.",
+  config: z.object({
+    title: z.string().trim().min(1).max(200),
+    cost: z.number().int().min(1).max(REWARD_LIMITS.maxCost).default(1000),
+    prompt: z.string().trim().max(400).default(""),
+    needsText: z.boolean().default(false),
+    /** "#RRGGBB"; empty: Twitch's default. */
+    color: z.string().trim().regex(/^(#[0-9a-fA-F]{6})?$/, "Use a color like #9146FF.").default(""),
+    /** 0 = no limit. */
+    maxPerStream: z.number().int().min(0).max(REWARD_LIMITS.maxCount).default(0),
+    maxPerUser: z.number().int().min(0).max(REWARD_LIMITS.maxCount).default(0),
+    cooldownSeconds: z.number().int().min(0).max(REWARD_LIMITS.maxCooldown).default(0),
+    skipQueue: z.boolean().default(false),
+  }),
+  fields: [
+    { key: "title", label: "Title", input: "template", help: `Twitch keeps the first ${REWARD_LIMITS.title} characters.` },
+    { key: "cost", label: "Cost (points)", input: "number", min: 1, max: REWARD_LIMITS.maxCost },
+    { key: "prompt", label: "Description", input: "template", advanced: true, help: `Twitch keeps the first ${REWARD_LIMITS.prompt} characters.` },
+    { key: "needsText", label: "Viewer must type something", input: "boolean", advanced: true },
+    { key: "color", label: "Color", input: "text", placeholder: "#9146FF", advanced: true },
+    { key: "maxPerStream", label: "Max redemptions per stream (0 = no limit)", input: "number", min: 0, max: REWARD_LIMITS.maxCount, advanced: true },
+    { key: "maxPerUser", label: "Max per viewer per stream (0 = no limit)", input: "number", min: 0, max: REWARD_LIMITS.maxCount, advanced: true },
+    { key: "cooldownSeconds", label: "Cooldown after each redemption", input: "duration_seconds", min: 0, max: REWARD_LIMITS.maxCooldown, advanced: true },
+    {
+      key: "skipQueue",
+      label: "Skip the requests queue",
+      input: "boolean",
+      advanced: true,
+      help: "Redemptions count as done straight away, so Complete or refund can't act on them.",
+    },
+  ],
+  initialConfig: { cost: 1000, needsText: false, maxPerStream: 0, maxPerUser: 0, cooldownSeconds: 0, skipQueue: false },
+  outputs: [{ key: "rewardId", label: "Reward id", type: "string", hidden: true }],
+  requires: { scopes: ["channel:manage:redemptions"] },
+  summary: (c) => `Create reward: ${c.title}`,
+});
+
+export const twitchRewardDelete = defineAction({
+  type: "twitch.reward_delete",
+  kind: "action",
+  provider: "twitch",
+  category: "Rewards",
+  label: "Delete a reward",
+  icon: "circle-minus",
+  help: "Delete the StreamWizard reward with this title, like the bonus reward made when you went live. Rewards you made on Twitch are never touched.",
+  config: z.object({ title: z.string().trim().min(1).max(200) }),
+  fields: [{ key: "title", label: "Reward title", input: "template", help: "Exactly as the reward is called." }],
+  requires: { scopes: ["channel:manage:redemptions"] },
+  summary: (c) => `Delete reward: ${c.title}`,
+});
+
+export const TWITCH_REWARD_STEPS: readonly StepDef[] = [twitchRewardState, twitchRewardUpdate, twitchRedemptionStatus, twitchRewardCreate, twitchRewardDelete];

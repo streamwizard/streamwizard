@@ -1,0 +1,73 @@
+import { twitchCancelScheduled, twitchScheduleStream, twitchVacation } from "@repo/workflows/catalog/twitch-schedule";
+import { nextScheduleTime } from "@repo/workflows/schedule/schedule";
+import { defineHandler } from "../types";
+import { helixStatus, twitchFailure } from "./errors";
+import { stepText } from "./text";
+
+/** Twitch's longest schedule title. */
+const TITLE_MAX = 140;
+
+export const scheduleStreamHandler = defineHandler(twitchScheduleStream, async ({ config, scope, ctx, services }) => {
+  if (ctx.test) return { skip: "Your schedule isn't changed in a test run." };
+  const twitch = services.twitch(ctx.broadcasterId);
+  const title = config.title ? stepText(config.title, scope, false, TITLE_MAX) : "";
+  const categoryName = config.category ? stepText(config.category, scope, false, 200) : "";
+  let categoryId: string | undefined;
+  if (categoryName) {
+    try {
+      const found = await twitch.search.searchCategories(categoryName, 10);
+      categoryId = (found.find((c) => c.name.toLowerCase() === categoryName.toLowerCase()) ?? found[0])?.id;
+    } catch (error) {
+      return twitchFailure(error, "Category search");
+    }
+  }
+  const start = nextScheduleTime(config.when, new Date());
+  let segmentId: string;
+  try {
+    const segment = await twitch.schedule.createSegment({
+      start_time: start.toISOString(),
+      timezone: config.when.timeZone,
+      duration: config.minutes,
+      is_recurring: config.recurring,
+      ...(categoryId ? { category_id: categoryId } : {}),
+      ...(title ? { title } : {}),
+    });
+    segmentId = segment.id;
+  } catch (error) {
+    // 400: it overlaps another stream, or a one-off stream on a channel that isn't Affiliate or Partner.
+    if (helixStatus(error) === 400) return { skip: "Twitch refused it: it may overlap another scheduled stream, or one-off streams need Affiliate or Partner." };
+    return twitchFailure(error, "Schedule change");
+  }
+  return { ok: true, message: `Scheduled a stream for ${start.toISOString()}`, outputs: { startsAt: start.toISOString(), segmentId } };
+});
+
+export const cancelScheduledHandler = defineHandler(twitchCancelScheduled, async ({ config, scope, ctx, services }) => {
+  if (ctx.test) return { skip: "Your schedule isn't changed in a test run." };
+  const schedule = services.twitch(ctx.broadcasterId).schedule;
+  const titleHas = config.titleHas ? stepText(config.titleHas, scope, false, 200).toLowerCase() : "";
+  let next: Awaited<ReturnType<typeof schedule.getUpcomingSegments>>[number] | undefined;
+  try {
+    next = (await schedule.getUpcomingSegments(25)).find(
+      (s) => !s.canceled_until && Date.parse(s.start_time) > Date.now() && (!titleHas || (s.title ?? "").toLowerCase().includes(titleHas)),
+    );
+    if (!next) return { skip: titleHas ? `There's no upcoming stream with "${titleHas}" in its title.` : "There's no upcoming stream on your schedule." };
+    await schedule.cancelSegment(next.id);
+  } catch (error) {
+    return twitchFailure(error, "Schedule change");
+  }
+  return { ok: true, message: `Canceled the stream of ${next.start_time}`, outputs: { startsAt: next.start_time } };
+});
+
+export const vacationHandler = defineHandler(twitchVacation, async ({ config, ctx, services }) => {
+  if (ctx.test) return { skip: "Vacation mode isn't changed in a test run." };
+  const start = new Date(Date.now() + config.startInDays * 86_400_000);
+  const vacation = config.state === "on" ? { start: start.toISOString(), end: new Date(start.getTime() + config.days * 86_400_000).toISOString() } : null;
+  try {
+    await services.twitch(ctx.broadcasterId).schedule.setVacation(vacation);
+  } catch (error) {
+    // 404: no schedule yet, so there's nothing to put on vacation.
+    if (helixStatus(error) === 404) return { skip: "You don't have a Twitch schedule yet." };
+    return twitchFailure(error, "Vacation mode");
+  }
+  return { ok: true, message: vacation ? `Vacation mode on for ${config.days} days` : "Vacation mode off" };
+});

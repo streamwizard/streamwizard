@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ConditionSchema } from "../conditions/evaluate";
+import { SAMPLE_HEAD } from "./twitch";
 import { defineTrigger, type StepDef } from "./types";
 
 /**
@@ -7,8 +8,6 @@ import { defineTrigger, type StepDef } from "./types";
  * EventSub webhook (stream.online / stream.offline), not the bot, so they
  * reach workflows from there (@repo/workflow-intake).
  */
-
-const SAMPLE_HEAD = { provider: "twitch" as const, id: "sample", broadcasterId: "12345", occurredAt: "2026-12-17T20:00:00.000Z" };
 
 export const twitchStreamOnline = defineTrigger({
   type: "twitch.stream_online",
@@ -51,4 +50,59 @@ export const twitchStreamOffline = defineTrigger({
   summary: () => "When I go offline",
 });
 
-export const TWITCH_STREAM_STEPS: readonly StepDef[] = [twitchStreamOnline, twitchStreamOffline];
+const HYPE_TRAIN_KINDS = [
+  { value: "regular", label: "Regular" },
+  { value: "golden_kappa", label: "Golden Kappa" },
+  { value: "treasure", label: "Treasure" },
+] as const;
+
+export const twitchHypeTrainBegin = defineTrigger({
+  type: "twitch.hype_train_begin",
+  kind: "trigger",
+  provider: "twitch",
+  category: "Community",
+  event: "stream.hype_train_begin",
+  label: "A hype train starts",
+  icon: "train-front",
+  help: "Runs when a hype train starts on your channel.",
+  config: z.object({ filter: ConditionSchema.optional() }),
+  fields: [],
+  outputs: [
+    { key: "level", label: "Level", type: "number" },
+    { key: "total", label: "Points so far", type: "number" },
+    { key: "progress", label: "Points into this level", type: "number" },
+    { key: "goal", label: "Points this level needs", type: "number" },
+    { key: "kind", label: "Kind of train", type: "string", options: HYPE_TRAIN_KINDS },
+    { key: "shared", label: "Shared with other channels", type: "boolean" },
+    { key: "recordLevel", label: "My record level", type: "number" },
+  ],
+  sample: {
+    ...SAMPLE_HEAD,
+    type: "stream.hype_train_begin",
+    data: { level: 1, total: 600, progress: 600, goal: 1800, kind: "regular", shared: false, recordLevel: 4 },
+  },
+  summary: () => "When a hype train starts",
+});
+
+export const twitchHypeTrainEnd = defineTrigger({
+  type: "twitch.hype_train_end",
+  kind: "trigger",
+  provider: "twitch",
+  category: "Community",
+  event: "stream.hype_train_end",
+  label: "A hype train ends",
+  icon: "train-front",
+  help: "Runs when a hype train on your channel ends, with the level it reached.",
+  config: z.object({ filter: ConditionSchema.optional() }),
+  fields: [],
+  outputs: [
+    { key: "level", label: "Level reached", type: "number" },
+    { key: "total", label: "Total points", type: "number" },
+    { key: "kind", label: "Kind of train", type: "string", options: HYPE_TRAIN_KINDS },
+    { key: "shared", label: "Shared with other channels", type: "boolean" },
+  ],
+  sample: { ...SAMPLE_HEAD, type: "stream.hype_train_end", data: { level: 3, total: 5200, kind: "regular", shared: false } },
+  summary: () => "When a hype train ends",
+});
+
+export const TWITCH_STREAM_STEPS: readonly StepDef[] = [twitchStreamOnline, twitchStreamOffline, twitchHypeTrainBegin, twitchHypeTrainEnd];

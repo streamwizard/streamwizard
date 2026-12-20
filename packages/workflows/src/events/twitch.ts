@@ -8,6 +8,9 @@ import {
 } from "@repo/schemas/eventsub/channel";
 import { ChannelPointsCustomRewardRedemptionAddEventSchema } from "@repo/schemas/eventsub/channel-points";
 import { ChannelChatMessageEventSchema } from "@repo/schemas/eventsub/chat";
+import { AutomodMessageHoldV2EventSchema } from "@repo/schemas/eventsub/automod";
+import { ChannelUnbanRequestCreateEventSchema } from "@repo/schemas/eventsub/channel";
+import { ChannelHypeTrainBeginEventSchema, ChannelHypeTrainEndEventSchema } from "@repo/schemas/eventsub/misc";
 import { type NeutralEvent, type SubTier, splitChatCommand, type UserRef } from "./types";
 
 /** One EventSub notification, as the bot receives it. */
@@ -31,6 +34,10 @@ export const TWITCH_TRIGGER_SUBSCRIPTIONS = [
   "channel.cheer",
   "channel.channel_points_custom_reward_redemption.add",
   "channel.chat.message",
+  "automod.message.hold",
+  "channel.unban_request.create",
+  "channel.hype_train.begin",
+  "channel.hype_train.end",
 ] as const;
 
 function tier(raw: "1000" | "2000" | "3000"): SubTier {
@@ -155,6 +162,49 @@ export function mapTwitchEvent(n: TwitchNotification): NeutralEvent | null {
           isReply: Boolean(e.reply),
           sourceBroadcasterId: e.source_broadcaster_user_id ?? null,
         },
+      };
+    }
+    case "automod.message.hold": {
+      const e = AutomodMessageHoldV2EventSchema.parse(n.event);
+      return {
+        ...head,
+        type: "stream.automod_hold",
+        broadcasterId: e.broadcaster_user_id,
+        data: {
+          user: user(e.user_id, e.user_login, e.user_name),
+          messageId: e.message_id,
+          text: e.message.text,
+          reason: e.reason,
+          category: e.automod?.category ?? "",
+          level: e.automod?.level ?? 0,
+        },
+      };
+    }
+    case "channel.unban_request.create": {
+      const e = ChannelUnbanRequestCreateEventSchema.parse(n.event);
+      return {
+        ...head,
+        type: "stream.unban_request",
+        broadcasterId: e.broadcaster_user_id,
+        data: { user: user(e.user_id, e.user_login, e.user_name), requestId: e.id, text: e.text },
+      };
+    }
+    case "channel.hype_train.begin": {
+      const e = ChannelHypeTrainBeginEventSchema.parse(n.event);
+      return {
+        ...head,
+        type: "stream.hype_train_begin",
+        broadcasterId: e.broadcaster_user_id,
+        data: { level: e.level, total: e.total, progress: e.progress, goal: e.goal, kind: e.type, shared: e.is_shared_train, recordLevel: e.all_time_high_level ?? 0 },
+      };
+    }
+    case "channel.hype_train.end": {
+      const e = ChannelHypeTrainEndEventSchema.parse(n.event);
+      return {
+        ...head,
+        type: "stream.hype_train_end",
+        broadcasterId: e.broadcaster_user_id,
+        data: { level: e.level, total: e.total, kind: e.type, shared: e.is_shared_train },
       };
     }
     default:

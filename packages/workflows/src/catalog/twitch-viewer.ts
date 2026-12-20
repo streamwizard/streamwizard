@@ -39,4 +39,22 @@ export const twitchLookupViewer = defineAction({
   summary: () => "Look up a viewer",
 });
 
-export const TWITCH_VIEWER_STEPS: readonly StepDef[] = [twitchLookupViewer];
+export const twitchLookupViewerByName = defineAction({
+  type: "twitch.lookup_viewer_name",
+  kind: "action",
+  provider: "twitch",
+  category: "Viewers",
+  label: "Look up a viewer by name",
+  icon: "user-search",
+  help: "Find someone by their Twitch name, like the name after a command (!so name), and get the same facts as Look up a viewer. Changes nothing.",
+  config: z.object({
+    /** Template that resolves to a Twitch name; a leading @ is dropped. */
+    name: z.string().trim().min(1).max(200),
+  }),
+  fields: [{ key: "name", label: "Twitch name", input: "template", placeholder: "Pick the text after the command" }],
+  outputs: twitchLookupViewer.outputs ?? [],
+  requires: twitchLookupViewer.requires,
+  summary: (c) => `Look up ${c.name}`,
+});
+
+export const TWITCH_VIEWER_STEPS: readonly StepDef[] = [twitchLookupViewer, twitchLookupViewerByName];

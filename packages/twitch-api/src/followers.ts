@@ -59,4 +59,12 @@ export class TwitchFollowersClient extends TwitchApiBaseClient {
       return null;
     }
   }
+
+  /** The newest follower and when they followed, or null with none (Twitch lists newest first). Broadcaster's token. */
+  async getLatestFollower(): Promise<{ user_id: string; user_login: string; user_name: string; followed_at: string } | null> {
+    const response = await this.clientApi().get(`/channels/followers`, {
+      params: { broadcaster_id: this.broadcaster_id, first: 1 },
+    });
+    return response.data?.data?.[0] ?? null;
+  }
 }

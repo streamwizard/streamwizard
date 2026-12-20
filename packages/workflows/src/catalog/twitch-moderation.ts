@@ -13,6 +13,7 @@ export const CHAT_MODES = [
   { value: "subscribers", label: "Subscribers-only" },
   { value: "emotes", label: "Emote-only" },
   { value: "unique", label: "Unique messages only" },
+  { value: "delay", label: "Chat delay for non-mods" },
 ] as const;
 type ChatMode = (typeof CHAT_MODES)[number]["value"];
 
@@ -28,7 +29,7 @@ export const twitchChatMode = defineAction({
   category: "Moderation",
   label: "Change a chat mode",
   icon: "message-square-lock",
-  help: "Turn slow mode, followers-only, subs-only, emote-only or unique messages on or off.",
+  help: "Turn slow mode, followers-only, subs-only, emote-only, unique messages or a chat delay for non-mods on or off.",
   config: z.object({
     mode: z.enum(CHAT_MODES.map((m) => m.value) as [ChatMode, ...ChatMode[]]),
     state: z.enum(["on", "off"]).default("on"),
@@ -36,12 +37,25 @@ export const twitchChatMode = defineAction({
     slowSeconds: z.number().int().min(3).max(120).default(30),
     /** Followers-only: minutes someone must have followed, 0 to 3 months. */
     followMinutes: z.number().int().min(0).max(129_600).default(0),
+    /** Chat delay: seconds non-mod messages wait, 2, 4 or 6. */
+    delaySeconds: z.enum(["2", "4", "6"]).default("2"),
   }),
   fields: [
     { key: "mode", label: "Mode", input: "select", options: CHAT_MODES },
     { key: "state", label: "On or off", input: "select", options: ON_OFF },
-    { key: "slowSeconds", label: "Slow mode: seconds between messages", input: "number", advanced: true },
-    { key: "followMinutes", label: "Followers-only: followed for at least (minutes)", input: "number", advanced: true },
+    { key: "slowSeconds", label: "Slow mode: seconds between messages", input: "number", advanced: true, min: 3, max: 120 },
+    { key: "followMinutes", label: "Followers-only: followed for at least (minutes)", input: "number", advanced: true, min: 0, max: 129_600 },
+    {
+      key: "delaySeconds",
+      label: "Chat delay: hold non-mod messages for",
+      input: "select",
+      advanced: true,
+      options: [
+        { value: "2", label: "2 seconds" },
+        { value: "4", label: "4 seconds" },
+        { value: "6", label: "6 seconds" },
+      ],
+    },
   ],
   initialConfig: { mode: "slow", state: "on" },
   requires: { scopes: ["moderator:manage:chat_settings"] },
@@ -75,6 +89,20 @@ export const twitchDeleteMessage = defineAction({
   fields: [],
   requires: { scopes: ["moderator:manage:chat_messages"] },
   summary: () => "Delete the chat message",
+});
+
+export const twitchClearChat = defineAction({
+  type: "twitch.clear_chat",
+  kind: "action",
+  provider: "twitch",
+  category: "Moderation",
+  label: "Clear chat",
+  icon: "eraser",
+  help: "Delete every message in your chat, like /clear.",
+  config: z.object({}),
+  fields: [],
+  requires: { scopes: ["moderator:manage:chat_messages"] },
+  summary: () => "Clear chat",
 });
 
 export const twitchWarn = defineAction({
@@ -126,4 +154,4 @@ export const twitchVip = defineAction({
   summary: (c) => (c.state === "add" ? "Make them a VIP" : "Take VIP away"),
 });
 
-export const TWITCH_MODERATION_STEPS: readonly StepDef[] = [twitchChatMode, twitchShieldMode, twitchDeleteMessage, twitchWarn, twitchVip];
+export const TWITCH_MODERATION_STEPS: readonly StepDef[] = [twitchChatMode, twitchShieldMode, twitchDeleteMessage, twitchClearChat, twitchWarn, twitchVip];

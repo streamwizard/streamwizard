@@ -8,11 +8,16 @@ import { shoutoutHandler } from "./twitch/shoutout";
 import { webhookPostHandler } from "./discord/webhook-post";
 import { channelInfoHandler } from "./twitch/channel-info";
 import { runAdHandler, snoozeAdHandler } from "./twitch/ads";
-import { createClipHandler } from "./twitch/clip";
+import { clipFromVodHandler, createClipHandler } from "./twitch/clip";
 import { endPollHandler, endPredictionHandler } from "./twitch/end-poll";
-import { lookupViewerHandler } from "./twitch/lookup-viewer";
-import { redemptionStatusHandler, rewardStateHandler, rewardUpdateHandler } from "./twitch/rewards";
-import { chatModeHandler, deleteMessageHandler, shieldModeHandler, vipHandler, warnHandler } from "./twitch/moderation-actions";
+import { lookupViewerByNameHandler, lookupViewerHandler } from "./twitch/lookup-viewer";
+import { banHandler, moderatorHandler, resolveUnbanRequestHandler, suspiciousHandler } from "./twitch/bans";
+import { autoModLevelHandler, autoModMessageHandler, blockedTermHandler } from "./twitch/automod";
+import { bioHandler, blockUserHandler, chatColorHandler, whisperHandler } from "./twitch/account";
+import { cancelScheduledHandler, scheduleStreamHandler, vacationHandler } from "./twitch/schedule";
+import { charityNowHandler, goalNowHandler, hypeTrainNowHandler, latestFollowerHandler, randomChatterHandler, streamNowHandler, topCheererHandler } from "./twitch/lookups";
+import { redemptionStatusHandler, rewardCreateHandler, rewardDeleteHandler, rewardStateHandler, rewardUpdateHandler } from "./twitch/rewards";
+import { chatModeHandler, clearChatHandler, deleteMessageHandler, shieldModeHandler, vipHandler, warnHandler } from "./twitch/moderation-actions";
 import { cancelRaidHandler, startRaidHandler } from "./twitch/raid";
 import { pollHandler } from "./twitch/poll";
 import { predictionHandler } from "./twitch/prediction";
@@ -50,6 +55,32 @@ const HANDLERS: readonly BoundHandler[] = [
   rewardStateHandler,
   rewardUpdateHandler,
   redemptionStatusHandler,
+  rewardCreateHandler,
+  rewardDeleteHandler,
+  clearChatHandler,
+  clipFromVodHandler,
+  lookupViewerByNameHandler,
+  banHandler,
+  moderatorHandler,
+  suspiciousHandler,
+  resolveUnbanRequestHandler,
+  autoModLevelHandler,
+  autoModMessageHandler,
+  blockedTermHandler,
+  whisperHandler,
+  chatColorHandler,
+  blockUserHandler,
+  bioHandler,
+  scheduleStreamHandler,
+  cancelScheduledHandler,
+  vacationHandler,
+  randomChatterHandler,
+  streamNowHandler,
+  hypeTrainNowHandler,
+  goalNowHandler,
+  topCheererHandler,
+  latestFollowerHandler,
+  charityNowHandler,
   webhookPostHandler,
   playClipHandler,
   showMessageHandler,

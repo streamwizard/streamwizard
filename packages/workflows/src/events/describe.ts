@@ -31,6 +31,14 @@ export function describeEvent(event: NeutralEvent): string {
       return event.data.category ? `You went live in ${event.data.category}` : "You went live";
     case "stream.offline":
       return "You went offline";
+    case "stream.automod_hold":
+      return `AutoMod held ${event.data.user.name}'s message: ${event.data.text.slice(0, 80)}`;
+    case "stream.unban_request":
+      return `${event.data.user.name} asked to be unbanned`;
+    case "stream.hype_train_begin":
+      return "A hype train started";
+    case "stream.hype_train_end":
+      return `The hype train ended at level ${event.data.level}`;
     case "schedule.time":
       return `Scheduled: ${event.data.weekday} ${event.data.time}`;
   }

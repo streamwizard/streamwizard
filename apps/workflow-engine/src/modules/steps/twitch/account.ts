@@ -1,0 +1,71 @@
+import { BIO_MAX, CHAT_COLORS, twitchBio, twitchBlockUser, twitchChatColor, twitchWhisper, WHISPER_MAX } from "@repo/workflows/catalog/twitch-account";
+import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
+import { defineHandler, StepError } from "../types";
+import { helixStatus, twitchFailure } from "./errors";
+import { stepPersonId, stepText } from "./text";
+
+export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scope, ctx, services }) => {
+  const userId = stepPersonId(config.userId, scope);
+  if (!userId) return { skip: "There was nobody to whisper." };
+  if (userId === ctx.broadcasterId) return { skip: "You can't whisper yourself." };
+  const message = stepText(config.message, scope, ctx.test, WHISPER_MAX);
+  if (!message.trim()) return { skip: "The whisper was empty." };
+  try {
+    await services.twitch(ctx.broadcasterId).chat.sendWhisper(userId, message);
+  } catch (error) {
+    const status = helixStatus(error);
+    // 401: no verified phone on the account (or the scope is gone, which twitchFailure handles the same way).
+    if (status === 401) throw new StepError("Twitch needs a verified phone number on your account to whisper, or reconnect Twitch.", false, { cause: error });
+    // 403: they block you or don't take whispers from strangers. 404: no such user.
+    if (status === 403 || status === 404) return { skip: "Twitch wouldn't deliver it: they may not take whispers from you." };
+    // 429: mostly the 40-new-people-a-day cap, which a retry in a minute won't lift.
+    if (status === 429) return { skip: "Twitch's whisper limit is reached (40 new people a day). Try again tomorrow." };
+    return twitchFailure(error, "Whisper");
+  }
+  return { ok: true, message: "Sent the whisper" };
+});
+
+/** Picks the color to set; "random" draws one of the named colors. */
+export function pickChatColor(color: string, random: () => number = Math.random): string {
+  if (color !== "random") return color;
+  const named = CHAT_COLORS.filter((c) => c.value !== "random");
+  return named[Math.floor(random() * named.length)]?.value ?? "blue";
+}
+
+export const chatColorHandler = defineHandler(twitchChatColor, async ({ config, ctx, services }) => {
+  const color = pickChatColor(config.color);
+  try {
+    await services.twitch(ctx.broadcasterId).chat.setChatColor(color);
+  } catch (error) {
+    return twitchFailure(error, "Name color change");
+  }
+  return { ok: true, message: `Changed your name color to ${CHAT_COLORS.find((c) => c.value === color)?.label ?? color}` };
+});
+
+export const blockUserHandler = defineHandler(twitchBlockUser, async ({ config, scope, ctx, services }) => {
+  const userId = stepPersonId(config.userId, scope);
+  if (!userId) return { skip: "There was nobody to block." };
+  if (userId === ctx.broadcasterId || userId === STREAMWIZARD_BOT_USER_ID) return { skip: "That account can't be blocked from here." };
+  if (ctx.test) return { skip: "Nobody is blocked or unblocked in a test run." };
+  const users = services.twitch(ctx.broadcasterId).users;
+  try {
+    if (config.state === "block") await users.blockUser(userId, config.reason === "none" ? undefined : config.reason);
+    else await users.unblockUser(userId);
+  } catch (error) {
+    return twitchFailure(error, config.state === "block" ? "Block" : "Unblock");
+  }
+  return { ok: true, message: config.state === "block" ? "Blocked them" : "Unblocked them" };
+});
+
+export const bioHandler = defineHandler(twitchBio, async ({ config, scope, ctx, services }) => {
+  if (ctx.test) return { skip: "Your bio isn't changed in a test run." };
+  const bio = config.bio ? stepText(config.bio, scope, false, BIO_MAX).replace(/\s*\n\s*/g, " ") : "";
+  try {
+    await services.twitch(ctx.broadcasterId).users.updateDescription(bio);
+  } catch (error) {
+    // 400: too long, or it failed Twitch's moderation.
+    if (helixStatus(error) === 400) return { skip: "Twitch refused that bio." };
+    return twitchFailure(error, "Bio change");
+  }
+  return { ok: true, message: bio ? "Changed your bio" : "Cleared your bio" };
+});

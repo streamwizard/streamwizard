@@ -75,7 +75,8 @@ export const AutomodMessageHoldV2EventSchema = z.object({
       boundaries: z.array(AutomodBoundarySchema),
     })
     .nullable(),
-  blocked_term: z.null(),
+  /** Set when held for a blocked term or link. */
+  blocked_term: z.unknown().nullable(),
   held_at: z.string(),
 });
 

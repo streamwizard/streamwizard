@@ -1,10 +1,9 @@
-import { twitchRedemptionStatus, twitchRewardState, twitchRewardUpdate } from "@repo/workflows/catalog/twitch-rewards";
+import { REWARD_LIMITS, twitchRedemptionStatus, twitchRewardCreate, twitchRewardDelete, twitchRewardState, twitchRewardUpdate } from "@repo/workflows/catalog/twitch-rewards";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
-/** Twitch's longest reward title. */
-const TITLE_MAX = 45;
+const TITLE_MAX = REWARD_LIMITS.title;
 
 /** 403/404 on a reward: not one StreamWizard made, or gone. Retrying won't help; the note says what to do. */
 function notOurs(error: unknown, what: string) {
@@ -27,11 +26,13 @@ export const rewardStateHandler = defineHandler(twitchRewardState, async ({ conf
 
 export const rewardUpdateHandler = defineHandler(twitchRewardUpdate, async ({ config, scope, ctx, services }) => {
   const title = config.title ? stepText(config.title, scope, false, TITLE_MAX) : "";
-  if (config.cost === undefined && !title) return { skip: "There was no new cost or title to set." };
+  const prompt = config.prompt ? stepText(config.prompt, scope, false, REWARD_LIMITS.prompt) : "";
+  if (config.cost === undefined && !title && !prompt) return { skip: "There was no new cost, title or description to set." };
   try {
     await services.twitch(ctx.broadcasterId).channels.updateCustomReward(config.rewardId, {
       ...(config.cost !== undefined ? { cost: config.cost } : {}),
       ...(title ? { title } : {}),
+      ...(prompt ? { prompt } : {}),
     });
   } catch (error) {
     // 400: another reward already has that title.
@@ -52,4 +53,49 @@ export const redemptionStatusHandler = defineHandler(twitchRedemptionStatus, asy
     return notOurs(error, "redemption");
   }
   return { ok: true, message: config.status === "complete" ? "Marked the redemption done" : "Refunded the redemption" };
+});
+
+export const rewardCreateHandler = defineHandler(twitchRewardCreate, async ({ config, scope, ctx, services }) => {
+  const title = stepText(config.title, scope, false, TITLE_MAX).trim();
+  if (!title) return { skip: "The reward had no title." };
+  const prompt = config.prompt ? stepText(config.prompt, scope, false, REWARD_LIMITS.prompt) : "";
+  const channels = services.twitch(ctx.broadcasterId).channels;
+  try {
+    const existing = (await channels.getCustomRewards({ onlyOurs: true })).find((r) => r.title.toLowerCase() === title.toLowerCase());
+    if (existing) return { ok: true, message: `"${existing.title}" was already there`, outputs: { rewardId: existing.id } };
+    const reward = await channels.createCustomReward({
+      title,
+      cost: config.cost,
+      ...(prompt ? { prompt } : {}),
+      is_user_input_required: config.needsText,
+      is_enabled: true,
+      ...(config.color ? { background_color: config.color.toUpperCase() } : {}),
+      ...(config.maxPerStream > 0 ? { is_max_per_stream_enabled: true, max_per_stream: config.maxPerStream } : {}),
+      ...(config.maxPerUser > 0 ? { is_max_per_user_per_stream_enabled: true, max_per_user_per_stream: config.maxPerUser } : {}),
+      ...(config.cooldownSeconds > 0 ? { is_global_cooldown_enabled: true, global_cooldown_seconds: config.cooldownSeconds } : {}),
+      should_redemptions_skip_request_queue: config.skipQueue,
+    });
+    return { ok: true, message: `Created the reward "${reward.title}"`, outputs: { rewardId: reward.id } };
+  } catch (error) {
+    const status = helixStatus(error);
+    // 400: a reward of yours made on Twitch has that title, or you're at 50 rewards. 403: not Affiliate or Partner.
+    if (status === 400) return { skip: "Twitch refused it: another reward may have that title, or you have 50 rewards." };
+    if (status === 403) throw new StepError("Channel point rewards need Twitch Affiliate or Partner.", false, { cause: error });
+    return twitchFailure(error, "Reward create");
+  }
+});
+
+export const rewardDeleteHandler = defineHandler(twitchRewardDelete, async ({ config, scope, ctx, services }) => {
+  const title = stepText(config.title, scope, false, 200).trim();
+  if (ctx.test) return { skip: "Rewards aren't deleted in a test run." };
+  const channels = services.twitch(ctx.broadcasterId).channels;
+  try {
+    const reward = (await channels.getCustomRewards({ onlyOurs: true })).find((r) => r.title.toLowerCase() === title.toLowerCase());
+    if (!reward) return { skip: `There's no StreamWizard reward called "${title}".` };
+    await channels.deleteCustomReward(reward.id);
+  } catch (error) {
+    if (helixStatus(error) === 404) return { skip: "That reward was already gone." };
+    return notOurs(error, "reward");
+  }
+  return { ok: true, message: `Deleted the reward "${title}"` };
 });

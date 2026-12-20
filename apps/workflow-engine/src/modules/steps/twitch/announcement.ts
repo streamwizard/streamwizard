@@ -6,7 +6,7 @@ import { stepText } from "./text";
 export const announcementHandler = defineHandler(twitchAnnouncement, async ({ config, scope, ctx, services }) => {
   const message = stepText(config.message, scope, ctx.test);
   try {
-    await services.twitch(ctx.broadcasterId).chat.sendAnnouncement(message);
+    await services.twitch(ctx.broadcasterId).chat.sendAnnouncement(message, config.color);
   } catch (error) {
     return twitchFailure(error, "Announcement");
   }
