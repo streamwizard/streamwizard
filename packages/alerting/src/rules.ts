@@ -53,6 +53,7 @@ const RULE_GROUPS: Record<string, string> = {
   supabase: "Supabase platform",
   meta: "Meta",
   probe: "Probes",
+  mesh: "NetBird mesh",
   backup: "Backups",
   vm: "Proxmox VMs",
   app: "Apps",
