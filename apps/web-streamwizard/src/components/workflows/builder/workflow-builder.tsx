@@ -19,6 +19,7 @@ import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-ban
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { coalesce } from "@/lib/workflows/coalesce";
 import { applyRunMessage } from "@/lib/workflows/try-it-outcomes";
+import { planTryIt } from "@/lib/workflows/try-it-plan";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
 import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
@@ -144,7 +145,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     };
   }, [undo, select]);
 
-  /** Saves the current edits. Returns false when the save failed (the toast says why). */
+  /** Saves the current edits. Returns false when that failed (the toast says why) or a step is unfinished. */
   async function save(wantEnabled: boolean): Promise<boolean> {
     // What was sent becomes the saved baseline, not what the store holds when the save returns.
     const sent = { name: currentName, definition: current };
@@ -161,7 +162,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       });
     }
     router.refresh();
-    return true;
+    return data.issues.length === 0;
   }
 
   const onSave = () => startTransition(async () => void (await save(enabled)));
@@ -177,8 +178,9 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       else setEnabled(next);
     });
 
-  // The first Try it of a session shows what it will really do and waits for an OK.
-  const [confirming, setConfirming] = useState<{ values: TryItValues; actions: PreviewAction[] } | null>(null);
+  // Before the first Try it of a session, and before any that saves edits, the
+  // streamer sees what it will really do and says OK.
+  const [confirming, setConfirming] = useState<{ values: TryItValues; actions: PreviewAction[]; savesFirst: boolean } | null>(null);
 
   const runTest = async (values: TryItValues) => {
     setOutcomes(new Map());
@@ -187,14 +189,28 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     else toast.success("Running it now. Its actions are real; chat messages are tagged [test].");
   };
 
-  const onTry = (values: TryItValues) =>
+  const onTry = (values: TryItValues) => {
+    const plan = planTryIt({ dirty, enabled, issues: validation.issues, needsReconnect: reconnect !== null, warningSeen: tryItWarningSeen() });
+    if (plan.next === "stop") {
+      toast.error(plan.message, { description: "Fix that first, then try it. Nothing was saved or run." });
+      return;
+    }
     startTransition(async () => {
-      if (dirty && !(await save(enabled))) return;
-      if (tryItWarningSeen()) return await runTest(values);
-      const { actions, error } = await previewTryWorkflow(workflowId, values);
+      if (plan.next === "run") return await runTest(values);
+      const { actions, error } = await previewTryWorkflow(workflowId, values, plan.savesFirst ? current : undefined);
       if (error) toast.error(error);
-      else setConfirming({ values, actions });
+      else setConfirming({ values, actions, savesFirst: plan.savesFirst });
     });
+  };
+
+  const onConfirmTry = () => {
+    setConfirming(null);
+    if (!confirming) return;
+    startTransition(async () => {
+      if (confirming.savesFirst && !(await save(enabled))) return;
+      await runTest(confirming.values);
+    });
+  };
 
   return (
     <BuilderOptionsContext.Provider value={options}>
@@ -254,12 +270,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         <StepDetailsDialog workflowId={workflowId} />
         <TryItConfirm
           actions={confirming?.actions ?? null}
+          savesFirst={confirming?.savesFirst ?? false}
+          live={enabled}
           onCancel={() => setConfirming(null)}
-          onConfirm={() => {
-            const values = confirming?.values;
-            setConfirming(null);
-            if (values) startTransition(() => runTest(values));
-          }}
+          onConfirm={onConfirmTry}
         />
       </BuilderStatusContext.Provider>
     </BuilderOptionsContext.Provider>
