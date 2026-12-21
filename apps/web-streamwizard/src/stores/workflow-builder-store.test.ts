@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
-import { useWorkflowBuilderStore } from "./workflow-builder-store";
+import { listFillsPhone, useWorkflowBuilderStore } from "./workflow-builder-store";
 
 const store = () => useWorkflowBuilderStore.getState();
 
@@ -36,6 +36,44 @@ test("a + aims the list and leaves the settings; picking a step selects it", () 
   expect(store().selectedId).toBeNull();
   store().pick("flow.wait");
   expect(store().selectedId).not.toBeNull();
+});
+
+describe("on a phone the step list covers the canvas", () => {
+  const openList = () => {
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    expect(listFillsPhone(store())).toBe(false);
+    store().openPicker({ mode: "step", at: { from: "trigger", kind: "next" } });
+    expect(listFillsPhone(store())).toBe(true);
+  };
+
+  test("closing a new step's settings leads to the canvas, with the list still aimed after that step", () => {
+    openList();
+    store().pick("flow.wait");
+    const added = store().selectedId;
+    store().select(null);
+    expect(listFillsPhone(store())).toBe(false);
+    expect(store().picker).toEqual({ mode: "step", at: { from: added ?? "", kind: "next" } });
+  });
+
+  test("so does removing the new step, and closing the list without a pick", () => {
+    openList();
+    store().pick("flow.wait");
+    store().remove(store().selectedId ?? "");
+    expect(listFillsPhone(store())).toBe(false);
+
+    openList();
+    store().openPicker(null);
+    expect(listFillsPhone(store())).toBe(false);
+  });
+
+  test("a changed trigger leads to the canvas too", () => {
+    openList();
+    store().openPicker({ mode: "trigger" });
+    expect(listFillsPhone(store())).toBe(true);
+    store().pick("twitch.follow");
+    store().select(null);
+    expect(listFillsPhone(store())).toBe(false);
+  });
 });
 
 describe("a click adds a step only at a picked +", () => {
