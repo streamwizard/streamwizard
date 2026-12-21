@@ -1,46 +1,30 @@
 import { describe, expect, test } from "bun:test";
-import { type CounterStore, createRateLimits } from "./rate";
-
-function memoryStore(): CounterStore & { ttl: Map<string, number> } {
-  const values = new Map<string, string>();
-  const ttl = new Map<string, number>();
-  return {
-    ttl,
-    async incr(key) {
-      const next = Number(values.get(key) ?? 0) + 1;
-      values.set(key, String(next));
-      return next;
-    },
-    async expire(key, seconds) {
-      ttl.set(key, seconds);
-    },
-    async set(key, value, ...options) {
-      if (options.includes("NX") && values.has(key)) return null;
-      values.set(key, value);
-      ttl.set(key, Number(options[options.indexOf("EX") + 1]));
-      return "OK";
-    },
-    async get(key) {
-      return values.get(key) ?? null;
-    },
-    async exists(key) {
-      return values.has(key);
-    },
-  };
-}
+import { createRateLimits } from "./rate";
+import { memoryStore } from "./test-kit";
 
 describe("rate limits", () => {
   test("runs per minute are counted per streamer and per minute", async () => {
     let now = 60_000 * 1000;
     const store = memoryStore();
     const limits = createRateLimits(store, () => now);
-    expect(await limits.allowRun("u1", 2)).toBe(true);
-    expect(await limits.allowRun("u1", 2)).toBe(true);
-    expect(await limits.allowRun("u1", 2)).toBe(false);
-    expect(await limits.allowRun("u2", 2)).toBe(true);
-    expect([...store.ttl.values()]).toEqual([120, 120]);
+    expect(await limits.allowRun("u1", 2, "r1")).toBe(true);
+    expect(await limits.allowRun("u1", 2, "r2")).toBe(true);
+    expect(await limits.allowRun("u1", 2, "r3")).toBe(false);
+    expect(await limits.allowRun("u2", 2, "r4")).toBe(true);
+    expect([...store.ttl].filter(([key]) => key.startsWith("wf:runs:")).map(([, ttl]) => ttl)).toEqual([120, 120]);
     now += 60_000;
-    expect(await limits.allowRun("u1", 2)).toBe(true);
+    expect(await limits.allowRun("u1", 2, "r5")).toBe(true);
+  });
+
+  test("a retry of the same run isn't counted again, and passes when the minute has filled up since", async () => {
+    const limits = createRateLimits(memoryStore(), () => 0);
+    expect(await limits.allowRun("u1", 2, "r1")).toBe(true);
+    expect(await limits.allowRun("u1", 2, "r1")).toBe(true);
+    expect(await limits.allowRun("u1", 2, "r2")).toBe(true);
+    expect(await limits.allowRun("u1", 2, "r3")).toBe(false);
+    expect(await limits.allowRun("u1", 2, "r1")).toBe(true);
+    // Refused stays refused.
+    expect(await limits.allowRun("u1", 2, "r3")).toBe(false);
   });
 
   test("one skipped-run line per workflow and reason each minute", async () => {
@@ -75,12 +59,23 @@ describe("rate limits", () => {
   test("cooldowns: global and per person", async () => {
     const limits = createRateLimits(memoryStore());
     const cd = { globalSeconds: 0, userSeconds: 60 };
-    expect(await limits.passCooldown("w", "u1", cd)).toBe(true);
-    expect(await limits.passCooldown("w", "u1", cd)).toBe(false);
-    expect(await limits.passCooldown("w", "u2", cd)).toBe(true);
+    expect(await limits.passCooldown("w", "u1", cd, "e1")).toBe(true);
+    expect(await limits.passCooldown("w", "u1", cd, "e2")).toBe(false);
+    expect(await limits.passCooldown("w", "u2", cd, "e3")).toBe(true);
     const global = { globalSeconds: 30, userSeconds: 0 };
-    expect(await limits.passCooldown("g", "u1", global)).toBe(true);
-    expect(await limits.passCooldown("g", "u2", global)).toBe(false);
-    expect(await limits.passCooldown("free", "u1", { globalSeconds: 0, userSeconds: 0 })).toBe(true);
+    expect(await limits.passCooldown("g", "u1", global, "e4")).toBe(true);
+    expect(await limits.passCooldown("g", "u2", global, "e5")).toBe(false);
+    expect(await limits.passCooldown("free", "u1", { globalSeconds: 0, userSeconds: 0 }, "e6")).toBe(true);
+  });
+
+  test("a cooldown lets the event that started it through again, and nobody else", async () => {
+    const limits = createRateLimits(memoryStore());
+    const both = { globalSeconds: 30, userSeconds: 60 };
+    expect(await limits.passCooldown("w", "u1", both, "e1")).toBe(true);
+    expect(await limits.passCooldown("w", "u1", both, "e1")).toBe(true);
+    expect(await limits.passCooldown("w", "u1", both, "e2")).toBe(false);
+    expect(await limits.passCooldown("w", "u2", both, "e3")).toBe(false);
+    // The refused ones didn't take it over.
+    expect(await limits.passCooldown("w", "u1", both, "e1")).toBe(true);
   });
 });

@@ -3,6 +3,8 @@ import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/cat
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import { type EventJob, type StepJob, stepJobId } from "@repo/workflows/queues";
 import type { Json } from "@repo/supabase";
+import { createRateLimits, type RateLimits } from "@/modules/limits/rate";
+import { memoryStore } from "@/modules/limits/test-kit";
 import { createIntake } from "./intake";
 
 const USER = "33333333-3333-4333-8333-333333333333";
@@ -24,6 +26,10 @@ type Opts = {
   lastSendDepth?: number;
   chatConfig?: Json;
   cooldownOpen?: boolean;
+  /** Real cooldowns and counters, in place of `cooldownOpen` and `allow`. */
+  limits?: RateLimits;
+  /** Writing the run row fails this many times first (a short database failure). */
+  failStart?: number;
   testOwner?: string;
   testChatConfig?: Json;
   /** Set: the revision fails the engine's check with this problem. */
@@ -33,6 +39,7 @@ type Opts = {
 function harness(opts: Opts = {}) {
   const skipLines = new Set<string>();
   const runs: { id: string; finished?: unknown }[] = [];
+  let startFailures = opts.failStart ?? 0;
   const queued: { job: StepJob; jobId: string }[] = [];
   const intake = createIntake({
     isOwnMessage: async () => opts.own ?? false,
@@ -62,11 +69,12 @@ function harness(opts: Opts = {}) {
           : { workflow_id: WF, trigger_type: "twitch.raid", config: {}, version: 5 }
         : null,
     audienceLookups: () => ({ followedAt: async () => null, subTier: async () => null }),
-    passCooldown: async () => opts.cooldownOpen ?? true,
+    passCooldown: opts.limits?.passCooldown ?? (async () => opts.cooldownOpen ?? true),
     definition: async () => (opts.invalid ? { ok: false, problem: opts.invalid } : { ok: true, definition: raidFlow }),
-    maxRunsPerMinute: async () => 30,
-    allowRun: async () => opts.allow ?? true,
+    maxRunsPerMinute: async () => (opts.limits ? 1 : 30),
+    allowRun: opts.limits?.allowRun ?? (async () => opts.allow ?? true),
     startRun: async (run) => {
+      if (startFailures-- > 0) throw new Error("db blip");
       runs.push(run);
       return !opts.exists;
     },
@@ -137,6 +145,17 @@ describe("intake", () => {
     const cooling = harness({ cooldownOpen: false });
     expect((await cooling.intake.handle(chatJob)).started).toEqual([]);
     expect(cooling.runs).toEqual([]);
+  });
+
+  test("a start that failed doesn't use up the cooldown or the per-minute cap for its own retry", async () => {
+    const h = harness({ failStart: 1, limits: createRateLimits(memoryStore()), chatConfig: { cooldown: { globalSeconds: 60, userSeconds: 60 } } });
+    const chatJob = { ...raidJob, event: twitchChatMessage.sample };
+    await expect(h.intake.handle(chatJob)).rejects.toThrow("db blip");
+    expect((await h.intake.handle(chatJob)).started).toHaveLength(1);
+    expect(h.queued).toHaveLength(1);
+    // The next message is on cooldown.
+    const next = { ...chatJob, event: { ...chatJob.event, id: "another-message" } };
+    expect((await h.intake.handle(next)).skipped).toEqual([{ workflowId: WF, reason: "not_allowed" }]);
   });
 
   test("a test run starts only the named workflow, on or off, and only for its owner", async () => {
