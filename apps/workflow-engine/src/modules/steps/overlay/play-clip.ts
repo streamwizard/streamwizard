@@ -35,7 +35,8 @@ export async function pickClip(
   const response = await twitch.clips.getClips({
     broadcaster_id: channelId,
     first: 50,
-    ...(days === null ? {} : { started_at: new Date(now - days * 86_400_000).toISOString() }),
+    // Without an end Twitch only looks at the first week after the start.
+    ...(days === null ? {} : { started_at: new Date(now - days * 86_400_000).toISOString(), ended_at: new Date(now).toISOString() }),
   });
   const fitting = response.data.filter((clip) => clip.duration <= maxSeconds).slice(0, TOP);
   const clip = fitting[Math.floor(random() * fitting.length)];
