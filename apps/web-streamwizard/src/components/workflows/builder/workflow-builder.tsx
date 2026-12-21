@@ -16,6 +16,9 @@ import { setWorkflowEnabled } from "@/actions/workflows/manage";
 import { previewTryWorkflow, tryWorkflow } from "@/actions/workflows/run";
 import { saveWorkflow } from "@/actions/workflows/save";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
+import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog";
+import { useLeavingLinkGuard } from "@/hooks/use-leaving-link-guard";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { coalesce } from "@/lib/workflows/coalesce";
 import { applyRunMessage } from "@/lib/workflows/try-it-outcomes";
@@ -77,6 +80,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     load(name, definition);
   }, [workflowId, load, name, definition]);
 
+  // Closing the tab and every link in the app ask first while there are unsaved edits.
+  const { requestLeave, dialogProps: unsavedDialogProps } = useUnsavedChangesGuard(dirty);
+  useLeavingLinkGuard(dirty, requestLeave);
+
   const validation = useMemo(() => validateDefinition(current, limits), [current, limits]);
   const missingScopeNodes = useMemo(() => new Set(nodesMissingScopes(current, grantedScopes)), [current, grantedScopes]);
   const reconnect: TwitchScopeFeature | "base" | null = useMemo(() => {
@@ -133,15 +140,8 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         removeStepWithUndo(id);
       }
     };
-    const onLeave = (e: BeforeUnloadEvent) => {
-      if (useWorkflowBuilderStore.getState().dirty) e.preventDefault();
-    };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("beforeunload", onLeave);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("beforeunload", onLeave);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [undo, select]);
 
   /** Saves the current edits. Returns false when the save failed (the toast says why). */
@@ -252,6 +252,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
           </div>
         </div>
         <StepDetailsDialog workflowId={workflowId} />
+        <UnsavedChangesDialog {...unsavedDialogProps} />
         <TryItConfirm
           actions={confirming?.actions ?? null}
           onCancel={() => setConfirming(null)}
