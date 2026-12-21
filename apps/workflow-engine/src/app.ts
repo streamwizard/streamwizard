@@ -5,7 +5,7 @@ import { supabase } from "@repo/supabase";
 import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
-import { failOrphanedWorkflowRuns, finishWorkflowRun, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
+import { failOrphanedWorkflowRuns, finishWorkflowRun, hasNoWorkflowRunSteps, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
 import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
 import { broadcastToUser } from "@repo/ws-client";
@@ -89,6 +89,7 @@ export function createApp() {
     maxRunsPerMinute: async (userId) => (await limits.forUser(userId)).max_runs_per_minute,
     allowRun: (userId, max) => rate.allowRun(userId, max),
     startRun: (run) => startWorkflowRun(supabase, run),
+    hasNoSteps: (runId) => hasNoWorkflowRunSteps(supabase, runId),
     enqueue,
     runId: (workflowId, eventJobId) => Bun.randomUUIDv5(`${workflowId}:${eventJobId}`, RUN_ID_NAMESPACE),
   });
