@@ -80,6 +80,8 @@ export function tryItEvent(
   switch (sample.type) {
     case "stream.raid":
       return { ...sample, ...head, data: { ...sample.data, from: streamer } };
+    case "stream.gift_sub":
+      return { ...sample, ...head, data: { ...sample.data, gifter: streamer } };
     case "stream.chat_message": {
       const command = typeof triggerConfig.command === "string" && triggerConfig.command ? triggerConfig.command : sample.data.text;
       return { ...sample, ...head, data: { ...sample.data, user: streamer, text: command, ...splitChatCommand(command) } };
