@@ -9,6 +9,7 @@ import { trackTwitchApiRequest, normalizeEndpoint } from "@repo/metrics";
 import { describeError } from "@repo/sentry/safe-error";
 import type { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
+import { isRefreshRefused } from "./refresh-refused";
 import { logTokenRefreshFailure } from "./token-refresh-log";
 import { rateLimitMessage, rateLimitRetryDelay, ratelimitRemaining, warnRateLimited } from "./rate-limit";
 
@@ -130,7 +131,10 @@ export abstract class TwitchApiBaseClient {
             return api(config);
           } catch (refreshError) {
             console.error(`[twitch-api] user token refresh failed: ${describeError(refreshError)}`);
-            return Promise.reject(refreshError);
+            // A login that is gone for good is this request's own 401. The token
+            // request's 400 would read as Twitch refusing what was asked. A
+            // refresh that may work later keeps its own error, so callers retry.
+            return Promise.reject(isRefreshRefused(refreshError) ? error : refreshError);
           }
         }
 

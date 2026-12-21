@@ -75,6 +75,14 @@ describe("new Twitch steps", () => {
     await expect(run).rejects.toMatchObject({ retryable: false, message: expect.stringContaining("verified phone") });
   });
 
+  test("a dead Twitch login says to reconnect, for a whisper and for steps that skip on other refusals", async () => {
+    const dead = async () => Promise.reject(Object.assign(httpError(401), { response: { status: 401, data: { message: "Invalid OAuth token" } } }));
+    const services = servicesWith({ chat: { sendWhisper: dead }, moderation: { banUser: dead } });
+    const reconnect = { retryable: false, note: "reconnect_twitch", message: "Reconnect Twitch to use this step." };
+    await expect(whisperHandler.run({ config: { userId: "67890", message: "hi" }, scope, ctx, services })).rejects.toMatchObject(reconnect);
+    await expect(banHandler.run({ config: { userId: "67890", state: "ban", reason: "" }, scope, ctx, services })).rejects.toMatchObject(reconnect);
+  });
+
   test("a random chatter is never you or the bot", async () => {
     const chatters = [
       { user_id: BROADCASTER, user_login: "me", user_name: "Me" },

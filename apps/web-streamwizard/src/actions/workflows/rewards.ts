@@ -8,6 +8,7 @@ import { tryAuthContext } from "@/lib/auth";
 import { newWorkflowRewardSchema } from "@/schemas/workflows";
 
 const MANAGE_SCOPE = "channel:manage:redemptions";
+const NEEDS_CONNECT = { reward: null, error: "Twitch needs your OK before StreamWizard can make rewards.", needsScope: true };
 
 /**
  * Makes a channel point reward owned by StreamWizard, so the streamer's
@@ -25,7 +26,7 @@ export async function createWorkflowReward(
   try {
     const link = await getTwitchLinkByUserId(ctx.supabase, ctx.user.id);
     if (!link?.twitch_scopes?.includes(MANAGE_SCOPE)) {
-      return { reward: null, error: "Twitch needs your OK before StreamWizard can make rewards.", needsScope: true };
+      return NEEDS_CONNECT;
     }
     const reward = await new TwitchApi(ctx.broadcasterId).channels.createCustomReward({
       title: parsed.data.title,
@@ -37,8 +38,9 @@ export async function createWorkflowReward(
     });
     return { reward: { id: reward.id, title: reward.title }, error: null };
   } catch (error) {
-    // 400: a reward with that title exists, or the channel has its 50 rewards. 403: not Affiliate or Partner.
+    // 401: the Twitch login no longer works. 400: a reward with that title exists, or the channel has its 50 rewards. 403: not Affiliate or Partner.
     const status = isHttpClientError(error) ? (error as { response?: { status?: number } }).response?.status : undefined;
+    if (status === 401) return NEEDS_CONNECT;
     if (status === 400) return { reward: null, error: "Twitch said no: you may already have a reward with that title, or 50 rewards." };
     if (status === 403) return { reward: null, error: "Channel point rewards need Twitch Affiliate or Partner." };
     return { reward: null, error: toActionError(error, "workflows.create_reward", "Couldn't make the reward. Try again in a minute.") };
