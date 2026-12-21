@@ -5,7 +5,7 @@ import type { Condition } from "@repo/workflows/conditions/evaluate";
 import { Input, Switch } from "@repo/ui";
 import { listVariables, variablesBefore } from "@repo/workflows/definition/variables";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getTwitchChannel, type TwitchChannelMatch } from "@/actions/workflows/twitch-lookup";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { useBuilderOptions } from "../builder-options";
@@ -24,6 +24,7 @@ import { ScheduleField } from "./schedule-field";
 import { TemplateField } from "./template-field";
 import { TwitchLookupHint } from "./twitch-lookup-hint";
 import { singleValuePath, valueToken } from "./template-segments";
+import { foundAccount, isTakenBack, type TypedAccount } from "./typed-account";
 
 type FieldInputProps = {
   id: string;
@@ -72,9 +73,18 @@ const SOMEONE_ELSE = "twitch:other";
 /**
  * A fixed Twitch account picked by name: typed, checked against Twitch, and
  * stored as its user id. Shows the account's name for an id already stored.
+ * Only the exact name counts: typing on puts back what was stored before.
  */
-function TwitchAccountInput({ id, userId, onChange }: { id: string; userId: string; onChange(value: string): void }) {
+function TwitchAccountInput({ id, stored, userId, onChange }: { id: string; stored: unknown; userId: string; onChange(value: unknown): void }) {
   const [name, setName] = useState("");
+  const typed = useRef<TypedAccount | null>(null);
+  const changeName = (next: string) => {
+    if (isTakenBack(typed.current, stored, name, next)) {
+      onChange(typed.current.before);
+      typed.current = null;
+    }
+    setName(next);
+  };
   const [account, setAccount] = useState<TwitchChannelMatch | null>(null);
   useEffect(() => {
     if (!userId) return;
@@ -90,7 +100,7 @@ function TwitchAccountInput({ id, userId, onChange }: { id: string; userId: stri
     <div className="space-y-1.5">
       {userId && (
         <p className="text-sm">
-          {account ? (
+          {account?.id === userId ? (
             <>
               Picked <span className="font-medium">{account.name}</span>
             </>
@@ -99,13 +109,15 @@ function TwitchAccountInput({ id, userId, onChange }: { id: string; userId: stri
           )}
         </p>
       )}
-      <Input id={`${id}-twitch`} value={name} placeholder={userId ? "Type another Twitch name" : "Type a Twitch name"} onChange={(e) => setName(e.target.value)} />
+      <Input id={`${id}-twitch`} value={name} placeholder={userId ? "Type another Twitch name" : "Type a Twitch name"} onChange={(e) => changeName(e.target.value)} />
       <TwitchLookupHint
         kind="channel"
         value={name}
-        onPick={(login) => setName(login)}
+        onPick={changeName}
         onFound={(match) => {
-          if (match.key !== userId) onChange(match.key);
+          if (match.key === userId) return;
+          typed.current = foundAccount(typed.current, stored, match.key);
+          onChange(match.key);
         }}
       />
     </div>
@@ -118,7 +130,7 @@ function TwitchAccountInput({ id, userId, onChange }: { id: string; userId: stri
  * account picked by name, stored as its user id. Only people the step can
  * have when it runs: never its own or a later step's.
  */
-function PersonSelect({ id, value, placeholder, onChange }: { id: string; value: unknown; placeholder?: string; onChange(value: string): void }) {
+function PersonSelect({ id, value, placeholder, onChange }: { id: string; value: unknown; placeholder?: string; onChange(value: unknown): void }) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
   const people = useMemo(
@@ -150,7 +162,7 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
           if (next !== SOMEONE_ELSE) onChange(next && valueToken(next));
         }}
       />
-      {showOther && <TwitchAccountInput id={id} userId={fixedId} onChange={onChange} />}
+      {showOther && <TwitchAccountInput id={id} stored={value} userId={fixedId} onChange={onChange} />}
     </div>
   );
 }

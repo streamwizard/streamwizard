@@ -68,7 +68,8 @@ export function SettingsPanel() {
   const advanced = fields.filter((f) => f.advanced);
 
   return (
-    <aside className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
+    // One panel per step: text typed for one step and a Twitch answer still on its way never reach the next.
+    <aside key={node.id} className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
       <Button type="button" variant="ghost" size="sm" className="text-muted-foreground m-2 mb-0 self-start" onClick={() => select(null)}>
         <ArrowLeft className="h-4 w-4" /> All steps
       </Button>
