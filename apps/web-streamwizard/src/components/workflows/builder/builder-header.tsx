@@ -45,12 +45,13 @@ export function BuilderHeader({ stepCount, maxSteps, enabled, busy, onSave, onTo
         {stepCount} of {maxSteps} steps
       </span>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="icon" disabled={!canUndo} onClick={undo} aria-label="Undo (Ctrl+Z)">
           <Undo2 className="h-4 w-4" />
         </Button>
-        <Button type="button" variant={showHistory ? "secondary" : "ghost"} size="sm" onClick={onToggleHistory}>
-          <History className="h-4 w-4" /> History
+        {/* Only the icon on a phone, so the whole row fits next to Save. */}
+        <Button type="button" variant={showHistory ? "secondary" : "ghost"} size="sm" onClick={onToggleHistory} aria-label="History">
+          <History className="h-4 w-4" /> <span className="hidden sm:inline">History</span>
         </Button>
         <div className="flex items-center gap-2 px-2">
           <Switch id="workflow-enabled" checked={enabled} disabled={busy} onCheckedChange={onToggle} />
