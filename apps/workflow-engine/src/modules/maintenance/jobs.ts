@@ -1,4 +1,4 @@
-import { type ConnectionOptions, type Queue, Worker } from "bullmq";
+import { type ConnectionOptions, type Job, type Queue, Worker } from "bullmq";
 import { trackWorkflowJob } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { QUEUES } from "@repo/workflows/queues";
@@ -40,6 +40,15 @@ export async function scheduleMaintenance(queue: Queue): Promise<void> {
   await queue.upsertJobScheduler("workflow-schedule-tick", { pattern: "* * * * *" }, { name: "schedule" });
 }
 
+/**
+ * When the job scheduler planned a job to run. A scheduler's job is made while
+ * the previous one runs, so `timestamp` is a tick too early; BullMQ keeps the
+ * planned time in `opts.prevMillis`, unchanged when the job starts late or is retried.
+ */
+export function plannedTime(job: Pick<Job, "timestamp"> & { opts: Pick<Job["opts"], "delay" | "prevMillis"> }): Date {
+  return new Date(job.opts.prevMillis ?? job.timestamp + (job.opts.delay ?? 0));
+}
+
 export function createMaintenanceWorker(deps: MaintenanceDeps, connection: ConnectionOptions) {
   return new Worker(
     QUEUES.maintenance,
@@ -51,7 +60,7 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
           console.log(`[maintenance] retention deleted ${deleted} run(s)`);
         } else if (job.name === "schedule") {
           // The minute the job was planned for, so a tick that starts a few seconds late still counts as that minute.
-          await deps.scheduleTick(new Date(job.timestamp));
+          await deps.scheduleTick(plannedTime(job));
         } else if (job.name === "orphans") {
           const failed = await deps.failOrphanedRuns();
           if (failed > 0) console.warn(`[maintenance] marked ${failed} orphaned run(s) as failed`);
