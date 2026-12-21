@@ -1,11 +1,11 @@
--- Workflows (20261217120000, 20261217190000, 20261217193000, 20261217200000, 20261217210000): owners edit their own workflows and read their
+-- Workflows (20261217120000, 20261217190000, 20261217193000, 20261217200000, 20261217210000, 20261221120000): owners edit their own workflows and read their
 -- own run history; only the engine (service role) writes runs, steps and
 -- waits; admins read for support; revisions are immutable; limits come from
 -- the plan; retention follows each owner's plan.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(53);
+SELECT plan(56);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('51700000-0000-4000-8000-0000000000a1', 'wf-a@test.local', '{"provider":"email"}', '{}'),
@@ -171,6 +171,32 @@ RESET ROLE;
 SELECT is_empty(
   $$SELECT 1 FROM public.workflow_run_steps WHERE run_id = '51700000-0000-4000-8000-00000000a0a1'$$,
   'a purged run takes its step log with it');
+
+-- Orphans are judged by their last activity, not their start (20261221120000) ------------------
+INSERT INTO public.workflow_runs (id, workflow_id, user_id, version, trigger_event, started_at)
+  SELECT ('51700000-0000-4000-8000-00000000c0c' || n)::uuid, '51700000-0000-4000-8000-0000000000b2', '51700000-0000-4000-8000-0000000000b1', 1, '{}', now() - interval '60 hours'
+  FROM generate_series(1, 5) n;
+INSERT INTO public.workflow_run_steps (run_id, seq, node_id, step_type, outcome, at) VALUES
+  ('51700000-0000-4000-8000-00000000c0c1', 1, 'first', 'flow.wait', 'ok', now() - interval '34 hours'),
+  ('51700000-0000-4000-8000-00000000c0c1', 2, 'second', 'flow.wait', 'ok', now() - interval '10 hours'),
+  ('51700000-0000-4000-8000-00000000c0c2', 1, 'wait', 'flow.wait_for', 'ok', now() - interval '27 hours'),
+  ('51700000-0000-4000-8000-00000000c0c3', 1, 'chat', 'twitch.send_chat', 'ok', now() - interval '27 hours'),
+  ('51700000-0000-4000-8000-00000000c0c4', 1, 'wait', 'flow.wait_for', 'ok', now() - interval '27 hours'),
+  ('51700000-0000-4000-8000-00000000c0c5', 1, 'wait', 'flow.wait_for', 'ok', now() - interval '27 hours');
+INSERT INTO public.workflow_waits (run_id, user_id, node_id, topic, expires_at, consumed_at) VALUES
+  ('51700000-0000-4000-8000-00000000c0c2', '51700000-0000-4000-8000-0000000000b1', 'wait', 'stream.follow', now() + interval '1 hour', NULL),
+  ('51700000-0000-4000-8000-00000000c0c4', '51700000-0000-4000-8000-0000000000b1', 'wait', 'stream.follow', now() - interval '3 hours', NULL),
+  ('51700000-0000-4000-8000-00000000c0c5', '51700000-0000-4000-8000-0000000000b1', 'wait', 'stream.follow', now() + interval '1 hour', now() - interval '27 hours');
+SET LOCAL ROLE service_role;
+SELECT is(public.fail_orphaned_workflow_runs(), 3, 'only runs with no recent step and no open wait are marked failed');
+RESET ROLE;
+SELECT results_eq(
+  $$SELECT right(id::text, 4), status FROM public.workflow_runs WHERE id::text LIKE '51700000-%c0c_' ORDER BY id$$,
+  $$VALUES ('c0c1', 'running'), ('c0c2', 'running'), ('c0c3', 'failed'), ('c0c4', 'failed'), ('c0c5', 'failed')$$,
+  'a recent step or an open wait keeps a long run going; an expired or claimed wait does not');
+SET LOCAL ROLE authenticated;
+SELECT throws_ok('SELECT public.fail_orphaned_workflow_runs()', '42501', NULL, 'users cannot run the sweep');
+RESET ROLE;
 
 -- Saving a version is one transaction (20261217193000) ----------------------------------------
 SET LOCAL ROLE authenticated;
