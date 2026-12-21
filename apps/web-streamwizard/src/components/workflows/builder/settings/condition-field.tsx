@@ -1,13 +1,13 @@
 "use client";
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
-import { listVariables, pickableVariables, variablesBefore, type WorkflowVariable } from "@repo/workflows/definition/variables";
+import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
 import { useMemo } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
-import { type ConditionGroups, fromGroups, toGroups } from "./condition-groups";
+import { type ConditionGroups, fromGroups, toGroups, valuesToCheck } from "./condition-groups";
 import { OptionPicker } from "./option-picker";
 
 const YES_NO = [
@@ -62,22 +62,24 @@ function showValue(value: ConditionLeaf["value"]): string {
 function LeafRow({
   leaf,
   variables,
+  before,
   onChange,
   onRemove,
 }: {
   leaf: ConditionLeaf;
+  /** Every value in the workflow, to name the chosen one wherever it comes from. */
   variables: WorkflowVariable[];
+  /** The values this check can read: the trigger's and those of the steps before it. */
+  before: WorkflowVariable[];
   onChange(leaf: ConditionLeaf): void;
   onRemove(): void;
 }) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
-  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
-  // The values this check can read: the trigger's and those of the steps before it (the chosen one stays listed).
+  // The chosen value stays listed, also when it isn't available here anymore.
   const offered = useMemo(() => {
-    const before = selectedId ? variablesBefore(definition, selectedId) : variables;
     const current = variables.find((v) => v.path === leaf.field);
     return current && !before.some((v) => v.path === current.path) ? [...before, current] : before;
-  }, [definition, selectedId, variables, leaf.field]);
+  }, [before, variables, leaf.field]);
   const variable = variables.find((v) => v.path === leaf.field);
   const type = variable?.type ?? "string";
   const ops = OPS_BY_TYPE[type];
@@ -150,7 +152,9 @@ function LeafRow({
  */
 export function ConditionField({ value, onChange }: ConditionFieldProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
+  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
   const variables = useMemo(() => listVariables(definition), [definition]);
+  const before = useMemo(() => valuesToCheck(definition, selectedId), [definition, selectedId]);
   const groups = toGroups(value);
 
   if (!groups) {
@@ -165,7 +169,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
   }
 
   const update = (next: ConditionGroups) => onChange(fromGroups(next));
-  const first = pickableVariables(variables)[0];
+  const first = pickableVariables(before)[0];
   const newCheck = (): ConditionLeaf | null => {
     if (!first) return null;
     const op = OPS_BY_TYPE[first.type][0] ?? "eq";
@@ -192,6 +196,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
                 <LeafRow
                   leaf={leaf}
                   variables={variables}
+                  before={before}
                   onChange={(next) => setGroup(groupIndex, checks.map((l, i) => (i === index ? next : l)))}
                   onRemove={() => setGroup(groupIndex, checks.filter((_, i) => i !== index))}
                 />

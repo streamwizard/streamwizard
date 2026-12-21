@@ -1,4 +1,6 @@
 import type { Condition, ConditionLeaf } from "@repo/workflows/conditions/evaluate";
+import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import { listVariables, variablesBefore, type WorkflowVariable } from "@repo/workflows/definition/variables";
 
 /**
  * The panel shows a condition as groups of checks: every check in a group
@@ -31,4 +33,9 @@ export function toGroups(value: unknown): ConditionGroups | null {
 export function fromGroups(groups: ConditionGroups): Condition {
   if (groups.length === 1) return { all: groups[0] ?? [] };
   return { any: groups.map((checks) => ({ all: checks })) };
+}
+
+/** The values a check in this step can read, for the list and for what a new check starts on: the same ones the save check allows. */
+export function valuesToCheck(definition: WorkflowDefinition, nodeId: string | null): WorkflowVariable[] {
+  return nodeId ? variablesBefore(definition, nodeId) : listVariables(definition);
 }
