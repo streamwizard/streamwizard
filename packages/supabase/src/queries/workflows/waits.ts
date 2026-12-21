@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllPages, POSTGREST_MAX_ROWS } from "../../lib/fetch-all-pages";
 import type { Database, Json } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
@@ -21,18 +22,40 @@ export async function createWorkflowWait(
   if (error) throw new Error(`Couldn't save workflow wait: ${error.message}`);
 }
 
-/** A user's open waits for one event type, not yet expired. */
-export async function listOpenWorkflowWaits(client: DBClient, userId: string, topic: string): Promise<{ id: string; match: Json }[]> {
-  const { data, error } = await client
-    .from("workflow_waits")
-    .select("id, match")
-    .eq("user_id", userId)
-    .eq("topic", topic)
-    .is("consumed_at", null)
-    .gt("expires_at", new Date().toISOString())
-    .limit(200);
-  if (error) throw new Error(`Couldn't load workflow waits: ${error.message}`);
-  return data;
+/**
+ * All of a user's open waits, not yet expired, that an event of this type from
+ * this person can end: the ones for anyone, and the ones for them. `personId`
+ * is null for an event without a person (an anonymous cheer).
+ */
+export async function listOpenWorkflowWaits(
+  client: DBClient,
+  userId: string,
+  topic: string,
+  personId: string | null,
+): Promise<{ id: string; match: Json }[]> {
+  const forAnyone = "match->>personId.is.null";
+  // JSON.stringify quotes the id the way a filter value is quoted.
+  const people = personId === null ? forAnyone : `${forAnyone},match->>personId.eq.${JSON.stringify(personId)}`;
+  const openAt = new Date().toISOString();
+  // Each page starts after the last id of the one before, not at an offset: a
+  // wait claimed between two pages would shift the rest and hide one.
+  let lastId = "00000000-0000-0000-0000-000000000000";
+  return fetchAllPages(async () => {
+    const { data, error } = await client
+      .from("workflow_waits")
+      .select("id, match")
+      .eq("user_id", userId)
+      .eq("topic", topic)
+      .is("consumed_at", null)
+      .gt("expires_at", openAt)
+      .or(people)
+      .gt("id", lastId)
+      .order("id")
+      .limit(POSTGREST_MAX_ROWS);
+    if (error) throw new Error(`Couldn't load workflow waits: ${error.message}`);
+    lastId = data.at(-1)?.id ?? lastId;
+    return { data, error };
+  });
 }
 
 /** Claims a wait. True for the one caller that got it, false when the event or the timeout already did. */

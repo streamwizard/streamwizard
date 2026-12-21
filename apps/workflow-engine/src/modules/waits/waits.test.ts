@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { twitchFollow } from "@repo/workflows/catalog/twitch";
+import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { StepJob } from "@repo/workflows/queues";
 import { keepWaitingJob, resumeWaitingRuns } from "./waits";
 
@@ -26,14 +27,18 @@ function harness(match: unknown, claimed = true) {
   const store = { get: async (k: string) => kv.get(k) ?? null, set: async (k: string, v: string) => void kv.set(k, v) };
   const enqueued: { job: StepJob; jobId: string }[] = [];
   const dropped: string[] = [];
+  const askedFor: [string, string, string | null][] = [];
   const deps = {
-    openFor: async () => [{ id: WAIT, match: match as never }],
+    openFor: async (...asked: [string, string, string | null]) => {
+      askedFor.push(asked);
+      return [{ id: WAIT, match: match as never }];
+    },
     consume: async () => claimed,
     store,
     enqueue: async (job: StepJob, jobId: string) => void enqueued.push({ job, jobId }),
     dropTimeout: async (jobId: string) => void dropped.push(jobId),
   };
-  return { deps, store, enqueued, dropped };
+  return { deps, store, enqueued, dropped, askedFor };
 }
 
 const followJob = { event: twitchFollow.sample, userId: USER, chainDepth: 0, test: false };
@@ -46,6 +51,24 @@ describe("resuming waiting runs", () => {
     expect(h.enqueued[0]?.job).toMatchObject({ nodeId: "wf", seq: 4, resume: { waitId: WAIT, outcome: "happened", values: { name: "SampleViewer" } } });
     expect(h.enqueued[0]?.jobId).toEndWith("_event");
     expect(h.dropped).toHaveLength(1);
+  });
+
+  test("asks for the waits of the person behind the event, or of nobody when they're anonymous", async () => {
+    const h = harness({});
+    await resumeWaitingRuns(h.deps, followJob);
+    const anonymous: NeutralEventOf<"stream.cheer"> = {
+      type: "stream.cheer",
+      provider: "twitch",
+      id: "anonymous-cheer",
+      broadcasterId: "12345",
+      occurredAt: "2026-12-21T20:00:00.000Z",
+      data: { user: null, bits: 100, message: "" },
+    };
+    await resumeWaitingRuns(h.deps, { ...followJob, event: anonymous });
+    expect(h.askedFor).toEqual([
+      [USER, "stream.follow", "67890"],
+      [USER, "stream.cheer", null],
+    ]);
   });
 
   test("someone else, a claimed wait or a Try it sample moves nothing", async () => {

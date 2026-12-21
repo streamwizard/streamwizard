@@ -1,4 +1,5 @@
 import type { Json } from "@repo/supabase";
+import { eventPerson } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { type EventJob, type StepJob, StepJobSchema, stepJobId } from "@repo/workflows/queues";
 import { WaitMatchSchema, waitMatches, waitValues } from "@repo/workflows/waits/waits";
@@ -13,7 +14,8 @@ import type { CounterStore } from "@/modules/limits/rate";
  */
 
 export type WaitDeps = {
-  openFor(userId: string, topic: string): Promise<{ id: string; match: Json }[]>;
+  /** The open waits for this event type that are for anyone or for this person (null: the event has no person). */
+  openFor(userId: string, topic: string, personId: string | null): Promise<{ id: string; match: Json }[]>;
   consume(waitId: string): Promise<boolean>;
   store: Pick<CounterStore, "get" | "set">;
 };
@@ -55,7 +57,7 @@ export async function resumeWaitingRuns(
 ): Promise<number> {
   if (job.test) return 0;
   let moved = 0;
-  for (const wait of await deps.openFor(job.userId, job.event.type)) {
+  for (const wait of await deps.openFor(job.userId, job.event.type, eventPerson(job.event)?.id ?? null)) {
     const match = WaitMatchSchema.safeParse(wait.match);
     if (!match.success || !waitMatches(match.data, job.event)) continue;
     if (!(await deps.consume(wait.id))) continue;
