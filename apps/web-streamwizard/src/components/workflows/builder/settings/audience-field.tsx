@@ -1,10 +1,11 @@
 "use client";
 
-import { AUDIENCE_ROLE_LABELS, AUDIENCE_ROLES, type Audience, AudienceSchema, type AudienceRole } from "@repo/workflows/audience/schema";
+import { AUDIENCE_LIMITS, AUDIENCE_ROLE_LABELS, AUDIENCE_ROLES, type Audience, type AudienceRole } from "@repo/workflows/audience/schema";
 import { Badge, Button, Checkbox, Input, Label, Switch } from "@repo/ui";
 import { X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { lookupTwitchViewer } from "@/actions/twitch/search";
+import { readAudience, wholeUpTo } from "./audience-value";
 import { OptionPicker } from "./option-picker";
 
 const SUB_TIERS = [
@@ -20,11 +21,6 @@ type AudienceFieldProps = {
 };
 
 type ListedUser = Audience["allowUsers"][number];
-
-function readAudience(value: unknown): Audience {
-  const parsed = AudienceSchema.safeParse(value ?? {});
-  return parsed.success ? parsed.data : AudienceSchema.parse({});
-}
 
 function toggleRole(roles: AudienceRole[], role: AudienceRole, on: boolean): AudienceRole[] {
   if (role === "everyone") return on ? ["everyone"] : ["follower"];
@@ -47,6 +43,10 @@ function UserList({
   const [pending, startTransition] = useTransition();
 
   function add() {
+    if (users.length >= AUDIENCE_LIMITS.listedUsers) {
+      setError(`This list is full (${AUDIENCE_LIMITS.listedUsers} names). Remove one first.`);
+      return;
+    }
     startTransition(async () => {
       const { data, error: lookupError } = await lookupTwitchViewer(login);
       if (!data) {
@@ -128,7 +128,13 @@ export function AudienceField({ id, value, onChange }: AudienceFieldProps) {
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Subscribed at least (months)</Label>
-            <Input type="number" min={0} max={240} value={audience.minSubMonths} onChange={(e) => update({ minSubMonths: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} />
+            <Input
+              type="number"
+              min={0}
+              max={AUDIENCE_LIMITS.subMonths}
+              value={audience.minSubMonths}
+              onChange={(e) => update({ minSubMonths: wholeUpTo(e.target.value, AUDIENCE_LIMITS.subMonths) })}
+            />
           </div>
         </div>
       )}
@@ -136,7 +142,13 @@ export function AudienceField({ id, value, onChange }: AudienceFieldProps) {
       {has("follower") && (
         <div className="space-y-1">
           <Label className="text-xs">Following at least (days)</Label>
-          <Input type="number" min={0} max={3650} value={audience.minFollowDays} onChange={(e) => update({ minFollowDays: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} />
+          <Input
+            type="number"
+            min={0}
+            max={AUDIENCE_LIMITS.followDays}
+            value={audience.minFollowDays}
+            onChange={(e) => update({ minFollowDays: wholeUpTo(e.target.value, AUDIENCE_LIMITS.followDays) })}
+          />
         </div>
       )}
 

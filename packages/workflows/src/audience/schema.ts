@@ -32,7 +32,10 @@ export const AUDIENCE_ROLE_LABELS: Record<AudienceRole, string> = {
   artist: "Artists",
 };
 
-const listedUser = z.object({
+/** The highest numbers and longest lists an audience takes; the builder's boxes stop at the same ones. */
+export const AUDIENCE_LIMITS = { subMonths: 240, followDays: 3650, listedUsers: 100 } as const;
+
+export const ListedUserSchema = z.object({
   id: z.string().regex(/^\d{1,20}$/),
   login: z.string().max(50),
 });
@@ -42,13 +45,13 @@ export const AudienceSchema = z.object({
   /** Subscribers only from this tier up ("1" = any tier). */
   minSubTier: z.enum(["1", "2", "3"]).default("1"),
   /** Subscribers only after this many months. 0 = any. */
-  minSubMonths: z.number().int().min(0).max(240).default(0),
+  minSubMonths: z.number().int().min(0).max(AUDIENCE_LIMITS.subMonths).default(0),
   /** Followers only after following this many days. 0 = any. */
-  minFollowDays: z.number().int().min(0).max(3650).default(0),
+  minFollowDays: z.number().int().min(0).max(AUDIENCE_LIMITS.followDays).default(0),
   /** Always allowed, whatever the roles say. */
-  allowUsers: z.array(listedUser).max(100).default([]),
+  allowUsers: z.array(ListedUserSchema).max(AUDIENCE_LIMITS.listedUsers).default([]),
   /** Never allowed, not even when a role matches. */
-  blockUsers: z.array(listedUser).max(100).default([]),
+  blockUsers: z.array(ListedUserSchema).max(AUDIENCE_LIMITS.listedUsers).default([]),
   /** Messages from other channels in a shared chat session. Off: ignored. */
   allowSharedChat: z.boolean().default(false),
 });
