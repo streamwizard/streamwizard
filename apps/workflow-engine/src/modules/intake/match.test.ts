@@ -28,6 +28,13 @@ describe("triggerMatches", () => {
     expect(triggerMatches({ trigger_type: "twitch.chat_message", config: {} }, chat("anything"))).toBe(true);
   });
 
+  test("a cleared chat command matches every message", () => {
+    const t = { trigger_type: "twitch.chat_message", config: { command: "" } };
+    expect(triggerMatches(t, chat("anything"))).toBe(true);
+    expect(triggerMatches(t, chat("!hype"))).toBe(true);
+    expect(chatRules(t, chat("anything"))?.who.roles).toEqual(["everyone"]);
+  });
+
   test("a reward id must match", () => {
     expect(triggerMatches({ trigger_type: "twitch.redemption", config: { rewardId: "sample-reward" } }, twitchRedemption.sample)).toBe(true);
     expect(triggerMatches({ trigger_type: "twitch.redemption", config: { rewardId: "other" } }, twitchRedemption.sample)).toBe(false);

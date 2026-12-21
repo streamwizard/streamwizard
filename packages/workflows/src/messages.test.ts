@@ -13,6 +13,9 @@ test("tryItEvent puts the streamer in the sample, with a fresh dashboard id", ()
 
   const chat = tryItEvent(twitchChatMessage.sample, { command: "!lurk" }, ME);
   expect(chat.type === "stream.chat_message" && chat.data.text).toBe("!lurk");
+  // A cleared command runs on every message, so any sample text will do.
+  const anyChat = tryItEvent(twitchChatMessage.sample, { command: "" }, ME);
+  expect(anyChat.type === "stream.chat_message" && anyChat.data.text).toBe("!hype");
 
   const reward = tryItEvent(twitchRedemption.sample, { rewardId: "r-1" }, ME);
   expect(reward.type === "stream.redemption" && reward.data.reward.id).toBe("r-1");
