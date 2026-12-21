@@ -5,7 +5,7 @@ import type { DiscordEmbed } from "./dm";
  * Posts a message through a Discord webhook (a workflow's "Post to Discord"
  * step). Takes the webhook's id and token, never a URL: the request always
  * goes to discord.com's own webhook API, so a stored value can't point it
- * anywhere else. The token is a secret, so no error message includes it.
+ * anywhere else. The token is a secret, so no error thrown here holds it.
  */
 
 const WEBHOOK_ID = /^\d{17,20}$/;
@@ -17,6 +17,20 @@ export class DiscordWebhookGoneError extends Error {
     super("Discord webhook no longer exists");
     this.name = "DiscordWebhookGoneError";
   }
+}
+
+/** The request got no answer. Holds a code and nothing else of the request, not even as its cause. */
+class DiscordWebhookRequestError extends Error {
+  constructor(readonly code: string) {
+    super(`Discord webhook request failed: ${code}`);
+    this.name = "DiscordWebhookRequestError";
+  }
+}
+
+/** A code such as "ConnectionRefused" or "TimeoutError"; anything that isn't one plain word is dropped. */
+function requestErrorCode(error: unknown): string {
+  const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+  return [code, name].find((value): value is string => typeof value === "string" && /^[A-Za-z_]{1,40}$/.test(value)) ?? "unknown";
 }
 
 export type DiscordWebhookMessage = {
@@ -46,6 +60,8 @@ export async function executeDiscordWebhook(webhook: { id: string; token: string
     }),
     redirect: "error",
     signal: AbortSignal.timeout(10_000),
+  }).catch((error: unknown) => {
+    throw new DiscordWebhookRequestError(requestErrorCode(error));
   });
   if (res.status === 429) {
     const body = (await res.json().catch(() => ({}))) as { retry_after?: number };
