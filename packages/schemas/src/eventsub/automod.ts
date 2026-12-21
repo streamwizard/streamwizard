@@ -52,7 +52,13 @@ const AutomodV2FragmentSchema = z.object({
       tier: z.number().int(),
     })
     .nullable(),
-  emote: z.null().optional(),
+  emote: z
+    .object({
+      id: z.string(),
+      emote_set_id: z.string(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export const AutomodMessageHoldV2EventSchema = z.object({
