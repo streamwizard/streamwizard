@@ -38,7 +38,8 @@ function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; ret
     counted: [] as string[],
   };
   const deps: CmsSchedulerDeps = {
-    claimDue: async () => overrides.due ?? [],
+    listDue: async () => (overrides.due ?? []).map(({ content_id }) => ({ content_id, lock_version: 1 })),
+    publishPost: async (post) => overrides.due?.find((row) => row.content_id === post.content_id) ?? null,
     summary: async () => ({ type: "guide", title: "Set up alerts", slug: "set-up-alerts" }),
     missedTime: async () => "2026-10-14T11:59:00+00:00",
     revalidate: async (request) => {
@@ -342,7 +343,7 @@ describe("cms scheduler", () => {
 
   it("stays silent when the due posts couldn't be read", async () => {
     const { scheduler, calls } = harness({
-      claimDue: async () => {
+      listDue: async () => {
         throw new Error("database down");
       },
     });
@@ -351,11 +352,32 @@ describe("cms scheduler", () => {
     expect(reported).toContain("cms-scheduler: publish due");
   });
 
+  it("goes on after a post it couldn't handle, and doesn't call that a run", async () => {
+    const second = "33333333-3333-4333-8333-333333333333";
+    const { scheduler, calls } = harness({
+      due: [published, { ...published, content_id: second }],
+      publishPost: async (post) => {
+        if (post.content_id === POST) throw new Error("database down");
+        return { ...published, content_id: post.content_id };
+      },
+    });
+    expect((await scheduler.tick()).published).toBe(1);
+    expect(calls.logged).toMatchObject([{ payload: { content_id: second } }]);
+    expect(calls.runs).toBe(0);
+    expect(reported).toContain("cms-scheduler: publish due post");
+  });
+
+  it("says nothing about a post that gets another try", async () => {
+    const { scheduler, calls } = harness({ due: [published], publishPost: async () => null });
+    expect(await scheduler.tick()).toMatchObject({ published: 0, failed: 0 });
+    expect(calls).toMatchObject({ logged: [], revalidated: [], counted: [], runs: 1 });
+  });
+
   it("runs one tick at a time", async () => {
     let release: () => void = () => {};
     let claims = 0;
     const { scheduler } = harness({
-      claimDue: () =>
+      listDue: () =>
         new Promise((resolve) => {
           claims += 1;
           release = () => resolve([]);

@@ -30,8 +30,11 @@ have their own entry point.
   what blocks a post and what is only worth fixing, from a draft and what was
   looked up for it. Its parts (`link-check`, `slug-use`, `too-long`, `tone`) are
   next to it. `checkRow` from `@repo/cms/publish/check-row` runs the same checks
-  on a stored post and does the lookups, server only. A check that needs
-  something new to look up gets it there, so every caller has it.
+  on a stored post and does the lookups, server only. web-admin calls it for
+  "Publish" and "Schedule", rest-api right before a scheduled post goes live. A
+  check that needs something new to look up gets it there, so every caller has it.
+- `scheduleFailureReason`: why a scheduled post didn't go live, in words for the
+  editor's banner and the Discord message.
 - The draft itself: `ContentDraft` and `LIMITS` from
   `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`.
 - `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to

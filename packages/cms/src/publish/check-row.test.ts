@@ -7,16 +7,19 @@ import { FIXTURE_ID, linkDoc, readyRow } from "./post.fixture";
 
 const cover = { id: FIXTURE_ID, alt: "OBS", is_decorative: false };
 
-async function check(row: Record<string, unknown>, tables: Partial<CmsLinkTables> = {}) {
-  const failed: unknown[] = [];
-  const post = readyRow(row);
-  const client = fakeCmsLinks(() => ({
-    cms_content: [post as unknown as Record<string, unknown>],
+const clientFor = (post: unknown, tables: Partial<CmsLinkTables>) =>
+  fakeCmsLinks(() => ({
+    cms_content: [post as Record<string, unknown>],
     cms_content_published: [],
     cms_slug_redirects: [],
     cms_assets: [cover],
     ...tables,
   })) as unknown as SupabaseClient<Database>;
+
+async function check(row: Record<string, unknown>, tables: Partial<CmsLinkTables> = {}) {
+  const failed: unknown[] = [];
+  const post = readyRow(row);
+  const client = clientFor(post, tables);
   const items = await checkRow(client, post, { siteHost: "site.test", onLinksFailed: (error) => failed.push(error) });
   return { errors: items.flatMap((item) => (item.severity === "error" ? [item.message] : [])), items, failed };
 }
@@ -44,4 +47,14 @@ test("a failed lookup of the links is passed on and comes back as a warning", as
   expect(items).toEqual([
     { severity: "warning", message: "Couldn't check the links to other posts. You can still publish." },
   ]);
+});
+
+test("without someone to hear about the links, that lookup throws like the others", async () => {
+  const post = readyRow({ body: linkDoc(["alerts", "/blog/other"]) });
+  const client = clientFor(post, { error: new Error("timeout") });
+  await expect(checkRow(client, post, { siteHost: null })).rejects.toThrow("timeout");
+});
+
+test("a cover that can't be read is a failed lookup, not a missing alt text", async () => {
+  await expect(check({}, { broken: "cms_assets" })).rejects.toThrow("cms_assets is down");
 });

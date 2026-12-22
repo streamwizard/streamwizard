@@ -75,7 +75,7 @@ export function ScheduleBanner({ contentId, notice, checkMs, onSchedule, onPubli
           <>
             <strong className="font-medium">{lateText(notice.minutes)}.</strong>{" "}
             {notice.retrying
-              ? "Our database had a problem, so we're trying again. You don't have to do anything."
+              ? "Something went wrong on our side, so we're trying again. You don't have to do anything."
               : "The scheduler hasn't picked it up yet. If it can't wait, publish it now."}
           </>
         )}

@@ -13,7 +13,8 @@ import { tooLong } from "./too-long";
 
 // What stands between a draft and the Publish button. Errors block
 // publishing; warnings are worth fixing but don't. Pure: the editor shows the
-// list live, the publish action checks it again on the server.
+// list live, the publish action checks it again on the server, and so does the
+// scheduler when a scheduled post is about to go live.
 
 export interface ReadinessItem {
   severity: "error" | "warning";
@@ -116,6 +117,17 @@ export function publishReadiness(
   ];
   for (const finding of toneFindings(texts)) warning(finding.message);
   return items;
+}
+
+/** What blocks publishing, one line per problem, with the guide section it is in. */
+export function blockingProblems(items: ReadinessItem[]): string[] {
+  return items
+    .filter((item) => item.severity === "error")
+    .map(({ section, message }) => {
+      const where = `Section ${(section ?? 0) + 1}`;
+      // "Section 2 needs a title." says it already.
+      return section === undefined || message.startsWith(`${where} `) ? message : `${where}: ${message}`;
+    });
 }
 
 export function canPublish(items: ReadinessItem[]): boolean {

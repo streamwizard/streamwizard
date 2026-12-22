@@ -5,7 +5,7 @@ import { withMetrics } from "../../lib/with-metrics";
 /**
  * Scheduled publishing and the cache-refresh retry queue. Service-role only:
  * web-admin schedules and queues failed refreshes, the rest-api scheduler
- * publishes due posts and works the queue. The database functions that change
+ * checks and publishes due posts and works the queue. The database functions that change
  * something on the site queue their own refresh; its id is refresh_id in what
  * they return, and whoever got the site to refresh deletes it.
  */
@@ -43,7 +43,7 @@ export const getCmsScheduleFailure = withMetrics(
   "cms_schedule_failures",
   "select",
   async (client: DBClient, contentId: string) =>
-    client.from("cms_schedule_failures").select("publish_at, retry_at").eq("content_id", contentId).maybeSingle(),
+    client.from("cms_schedule_failures").select("publish_at, retry_at, problems").eq("content_id", contentId).maybeSingle(),
 );
 
 /** The admin has seen it: the post is a plain draft from here on. */
@@ -54,12 +54,30 @@ export const dismissCmsScheduleFailure = withMetrics(
     client.from("cms_content").update({ schedule_error: null }).eq("id", contentId).not("schedule_error", "is", null),
 );
 
+/** The scheduled posts whose time has come, oldest first, with the version each is at. */
+export const listDueCmsScheduled = withMetrics("cms_content", "select", async (client: DBClient, limit: number) =>
+  client.rpc("cms_due_scheduled", { p_limit: limit }),
+);
+
 /**
- * Publishes every scheduled post that is due, one row per post: ok with the
- * result, or a failure code, the database's own words and the next try if any.
+ * Publishes the version of a due post that was checked, or records why it
+ * doesn't go live. One row: ok with the result, or a failure code, the
+ * database's own words and the next try if any. No row when that version isn't
+ * there to finish any more.
  */
-export const claimDueCmsScheduled = withMetrics("cms_content", "update", async (client: DBClient, limit: number) =>
-  client.rpc("cms_claim_due_scheduled", { p_limit: limit }),
+export const finishCmsScheduled = withMetrics(
+  "cms_content",
+  "update",
+  async (
+    client: DBClient,
+    input: { contentId: string; lockVersion: number; outcome: string; problems: string[] },
+  ) =>
+    client.rpc("cms_finish_scheduled", {
+      p_content_id: input.contentId,
+      p_lock_version: input.lockVersion,
+      p_outcome: input.outcome,
+      p_problems: input.problems,
+    }),
 );
 
 export interface QueueCmsRevalidationInput {

@@ -1303,6 +1303,7 @@ export type Database = {
           code: string
           content_id: string
           failed_at: string
+          problems: string[]
           publish_at: string
           retry_at: string | null
         }
@@ -1311,6 +1312,7 @@ export type Database = {
           code: string
           content_id: string
           failed_at?: string
+          problems?: string[]
           publish_at: string
           retry_at?: string | null
         }
@@ -1319,6 +1321,7 @@ export type Database = {
           code?: string
           content_id?: string
           failed_at?: string
+          problems?: string[]
           publish_at?: string
           retry_at?: string | null
         }
@@ -5404,6 +5407,13 @@ export type Database = {
           type: string
         }[]
       }
+      cms_due_scheduled: {
+        Args: { p_limit: number }
+        Returns: {
+          content_id: string
+          lock_version: number
+        }[]
+      }
       cms_duplicate: {
         Args: { p_actor: string; p_content_id: string; p_slug: string; p_title: string }
         Returns: string
@@ -5439,6 +5449,23 @@ export type Database = {
           p_mentions?: string[]
         }
         Returns: undefined
+      }
+      cms_finish_scheduled: {
+        Args: {
+          p_content_id: string
+          p_lock_version: number
+          p_outcome: string
+          p_problems?: string[]
+        }
+        Returns: {
+          content_id: string
+          detail: string
+          error: string
+          ok: boolean
+          result: Json
+          retry_at: string
+          scheduled_by: string
+        }[]
       }
       cms_is_empty_draft: {
         Args: { p_content_id: string; p_untouched_since: string }

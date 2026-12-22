@@ -6,15 +6,17 @@ import {
   tagsForChange,
   type ContentType,
 } from "@repo/cms";
+import { checkRow } from "@repo/cms/publish/check-row";
 import { trackCmsEvent, trackJobRun, type CmsEvent } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { getCmsContentSummary } from "@repo/supabase/queries/cms/content";
+import { getCmsContentForEditor, getCmsContentSummary } from "@repo/supabase/queries/cms/content";
 import {
   claimCmsRevalidations,
-  claimDueCmsScheduled,
+  finishCmsScheduled,
   deleteCmsRevalidation,
   getCmsScheduleFailure,
+  listDueCmsScheduled,
   queueCmsRevalidation,
   retryCmsRevalidationAt,
   type CmsRevalidation,
@@ -25,13 +27,15 @@ import {
   type EmitPlatformEventInput,
 } from "@repo/supabase/queries/platform/events";
 import { env } from "@/env";
-import { settledPosts, type ClaimedPost } from "@/jobs/cms-due-results";
+import type { ClaimedPost } from "@/jobs/cms-due-results";
+import { publishDuePost, type DuePost } from "@/modules/cms/due-posts";
 
 /**
  * Blog and guides, the part that runs on a clock (docs/cms-plan.md §3):
- * - scheduled posts whose time has come go live (cms_claim_due_scheduled
- *   publishes them in the database, SKIP LOCKED, so two replicas are safe),
- *   then the site's cached pages are refreshed and the log channel told.
+ * - scheduled posts whose time has come are checked once more and go live
+ *   (modules/cms/due-posts.ts; the database publishes a version only once, so
+ *   two replicas are safe), then the site's cached pages are refreshed and the
+ *   log channel told.
  * - cache refreshes the site didn't confirm (cms_revalidate_queue, from
  *   web-admin or from here) are retried with backoff. Every cached CMS read
  *   expires after an hour anyway, so a retry older than that is dropped.
@@ -70,7 +74,9 @@ export interface RevalidateRequest {
 }
 
 export interface CmsSchedulerDeps {
-  claimDue: (limit: number) => Promise<DueResult[]>;
+  listDue: (limit: number) => Promise<DuePost[]>;
+  /** Checks and publishes one post. Null when there is nothing to tell about it. */
+  publishPost: (post: DuePost) => Promise<DueResult | null>;
   summary: (contentId: string) => Promise<ContentSummary | null>;
   /** When a post that is a draft again should have gone live. */
   missedTime: (contentId: string) => Promise<string | null>;
@@ -197,13 +203,22 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
   }
 
   async function publishDue(result: CmsTickResult): Promise<void> {
-    for (const row of await deps.claimDue(DUE_BATCH)) {
-      // The database has moved the whole batch already, so no post comes back
-      // on the next tick. One that fails here must not stop the ones after it.
-      await handleDue(row, result).catch((error) =>
-        reportError(error, "cms-scheduler: handle due post", { contentId: row.content_id }),
-      );
+    let broken = false;
+    // One at a time, in the order they were planned: a post is checked against
+    // what the ones before it left behind. One that fails must not stop the rest.
+    for (const post of await deps.listDue(DUE_BATCH)) {
+      const context = { contentId: post.content_id };
+      const row = await deps.publishPost(post).catch((error) => {
+        broken = true;
+        reportError(error, "cms-scheduler: publish due post", context);
+        return null;
+      });
+      if (!row) continue;
+      // The database has moved it already, so it doesn't come back on the next tick.
+      await handleDue(row, result).catch((error) => reportError(error, "cms-scheduler: handle due post", context));
     }
+    // A post that couldn't be handled at all is still due. If that lasts, the silence raises the alert.
+    if (!broken) deps.reportRun();
   }
 
   async function retryRefreshes(result: CmsTickResult): Promise<void> {
@@ -235,9 +250,7 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
   async function run(): Promise<CmsTickResult> {
     const result: CmsTickResult = { published: 0, failed: 0, retried: 0, dropped: 0 };
     // Independent halves: a broken retry queue must not stop posts going live.
-    await publishDue(result)
-      .then(deps.reportRun)
-      .catch((error) => reportError(error, "cms-scheduler: publish due"));
+    await publishDue(result).catch((error) => reportError(error, "cms-scheduler: publish due"));
     await retryRefreshes(result).catch((error) => reportError(error, "cms-scheduler: retry refreshes"));
     return result;
   }
@@ -289,11 +302,28 @@ async function postRevalidate(request: RevalidateRequest): Promise<boolean> {
 }
 
 export const cmsScheduler = createCmsScheduler({
-  claimDue: async (limit) => {
-    const { data, error } = await claimDueCmsScheduled(supabase, limit);
+  listDue: async (limit) => {
+    const { data, error } = await listDueCmsScheduled(supabase, limit);
     if (error) throw error;
-    return settledPosts((data ?? []) as ClaimedPost[]);
+    return data ?? [];
   },
+  publishPost: (post) =>
+    publishDuePost(
+      {
+        load: async (contentId) => {
+          const { data, error } = await getCmsContentForEditor(supabase, contentId);
+          if (error) throw error;
+          return data;
+        },
+        check: (row) => checkRow(supabase, row, { siteHost: env.CMS_SITE_URL ? new URL(env.CMS_SITE_URL).host : null }),
+        finish: async (input) => {
+          const { data, error } = await finishCmsScheduled(supabase, input);
+          if (error) throw error;
+          return (data?.[0] as ClaimedPost | undefined) ?? null;
+        },
+      },
+      post,
+    ),
   summary: async (contentId) => {
     const { data, error } = await getCmsContentSummary(supabase, contentId);
     if (error) throw error;

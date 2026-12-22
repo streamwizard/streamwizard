@@ -36,7 +36,7 @@ src/
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
-    cms/          cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
+    cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     discord-live/ go-live posts, live role, role sweeper
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
@@ -55,6 +55,19 @@ The target layout is in [backend-services.md](../../.claude/rules/architecture/b
 ## Cloud OBS storage sweep
 
 `modules/obs-nodes/storage-sweeper.ts` deletes `obs-configs/` and `obs-media/` folders that have no `obs_instances` row, once a day (first pass 5 minutes after boot). It judges them by this environment's own database, so it is off unless `OBS_STORAGE_SWEEP_ENABLED` is `true`. Set that on the deployment itself, not in the Doppler config staging and production share, and only where the bucket holds no other environment's instances. When it runs, the log says `[obs-storage-sweeper] active`.
+
+## Scheduled posts
+
+`jobs/cms-scheduler.ts` publishes scheduled blog posts, guides and challenges, every 30 seconds, oldest first and at most 20 per tick. `modules/cms/due-posts.ts` handles one post: it reads it, runs the publish checks of `@repo/cms` on it (the ones behind web-admin's *Publish now*), and calls `cms_finish_scheduled` with the version it checked. A post that was saved in between isn't touched; the next tick checks the new version.
+
+| What happened | What the post does |
+|---------------|--------------------|
+| The checks pass, or only warn | Goes live |
+| Something blocks publishing | Back to a draft, with what the checks found in `cms_schedule_failures.problems`. The editor's banner and the Discord message name it |
+| A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft |
+| A newer web-admin wrote it (`too_new`) | The same tries, so a deploy of rest-api can catch up |
+
+`CMS_SITE_URL` has to be the same as web-admin's: the checks recognise full links to our own posts by it.
 
 ## Unfinished image uploads
 

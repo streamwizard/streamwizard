@@ -10,11 +10,22 @@ import { publishReadiness, type ReadinessItem } from "./readiness";
 interface CheckRowOptions {
   /** The public site's host ("example.com"), to recognise full addresses to our own posts. */
   siteHost: string | null;
-  /** Hears about a failed lookup of the links, which then becomes a warning. */
-  onLinksFailed: (error: unknown) => void;
+  /** Hears about a failed lookup of the links, which then becomes a warning. Without it, that throws too. */
+  onLinksFailed?: (error: unknown) => void;
 }
 
-/** Server-only: the publish checks on a stored post, with everything they have to look up. */
+async function loadCover(client: SupabaseClient<Database>, id: string) {
+  const { data, error } = await selectCmsAsset(client, id);
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Server-only: the publish checks on a stored post, with everything they have
+ * to look up. The publish action and the scheduler both come here, so they
+ * can't disagree. Throws when a lookup fails: no answer isn't a problem with
+ * the post.
+ */
 export async function checkRow(
   client: SupabaseClient<Database>,
   row: EditorRow,
@@ -23,9 +34,10 @@ export async function checkRow(
   const type = contentType(row);
   const draft = draftFromRow(row);
   const [cover, slugUse, links] = await Promise.all([
-    row.cover_asset_id ? selectCmsAsset(client, row.cover_asset_id).then((asset) => asset.data) : null,
+    row.cover_asset_id ? loadCover(client, row.cover_asset_id) : null,
     loadSlugUse(client, row.id, type, row.slug),
     loadLinkTargets(client, siteHost, linksToCheck(type, draft)).catch((error: unknown) => {
+      if (!onLinksFailed) throw error;
       onLinksFailed(error);
       return null;
     }),

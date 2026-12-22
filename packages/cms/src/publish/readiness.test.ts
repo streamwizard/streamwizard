@@ -4,7 +4,7 @@ import type { Doc, DocNode } from "../doc";
 import type { ContentDraft } from "../draft/content-draft";
 import type { ContentType } from "../tags";
 import { FIXTURE_ID as ID, emptyDoc, readyDraft as ready } from "./post.fixture";
-import { canPublish, publishReadiness } from "./readiness";
+import { blockingProblems, canPublish, publishReadiness } from "./readiness";
 
 const errors = (
   draft: ContentDraft,
@@ -182,5 +182,18 @@ describe("publishReadiness for challenges", () => {
 
   it("asks nothing challenge-specific of other types", () => {
     expect(publishReadiness("blog", ready({ sections: [] }), { coverAlt: alt })).toEqual([]);
+  });
+});
+
+describe("blockingProblems", () => {
+  it("names the section once, and leaves the warnings out", () => {
+    expect(
+      blockingProblems([
+        { severity: "error", message: "Pick a cover image." },
+        { severity: "error", message: "Section 2 needs a title.", section: 1 },
+        { severity: "error", message: "An image needs alt text.", section: 11 },
+        { severity: "warning", message: "Add a summary." },
+      ]),
+    ).toEqual(["Pick a cover image.", "Section 2 needs a title.", "Section 12: An image needs alt text."]);
   });
 });
