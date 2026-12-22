@@ -23,3 +23,9 @@ export function publicContentUrl(siteUrl: string | undefined, type: ContentType,
     return null;
   }
 }
+
+/** What "Update" does to the live page, which moves when the draft has a new slug. */
+export function updateNote(path: string, livePath: string | null): string {
+  if (!livePath || livePath === path) return `The saved draft replaces what's on ${path} now.`;
+  return `The saved draft replaces what's on ${livePath} now, and the page moves to ${path}. The old address redirects there.`;
+}

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { asContentType, contentPath, isValidSlug } from "@repo/cms";
+import { asContentType } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
@@ -9,6 +9,7 @@ import { listCmsCategories, listCmsTags } from "@repo/supabase/queries/cms/taxon
 import { ContentEditor, type ContentStatus, type EditorImage } from "@/components/content/editor/content-editor";
 import { contentType, draftFromRow, rowHasFutureBody } from "@/lib/cms/draft-row";
 import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-notice";
+import { linkablePosts } from "@/lib/cms/editor/linkable-posts";
 import { publicContentUrl } from "@/lib/cms/publish/publish";
 import { reviewOf } from "@/lib/cms/review";
 import { cmsAssetUrl } from "@/lib/cms/media/storage";
@@ -88,15 +89,7 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
           hint: option.status === "published" ? asContentType(option.type) : option.status,
         })),
       }}
-      linkablePosts={(related.data ?? [])
-        // A slug someone is still typing has no page to link to.
-        .filter((option) => option.id !== row.id && option.title.trim() && isValidSlug(option.slug))
-        .map((option) => ({
-          title: option.title.trim(),
-          path: contentPath(asContentType(option.type), option.slug),
-          type: asContentType(option.type),
-          live: option.status === "published",
-        }))}
+      linkablePosts={linkablePosts(row.id, related.data ?? [])}
     />
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { blockingMessage, publicContentUrl } from "@/lib/cms/publish/publish";
+import { blockingMessage, publicContentUrl, updateNote } from "@/lib/cms/publish/publish";
 
 describe("blockingMessage", () => {
   it("is null when only warnings are left", () => {
@@ -32,5 +32,14 @@ describe("publicContentUrl", () => {
 
   it("is null without a site URL", () => {
     expect(publicContentUrl(undefined, "blog", "x")).toBeNull();
+  });
+});
+
+describe("updateNote", () => {
+  it("names the address the page is at now, and where it goes", () => {
+    expect(updateNote("/blog/a", "/blog/a")).toBe("The saved draft replaces what's on /blog/a now.");
+    expect(updateNote("/blog/b", "/blog/a")).toBe(
+      "The saved draft replaces what's on /blog/a now, and the page moves to /blog/b. The old address redirects there.",
+    );
   });
 });
