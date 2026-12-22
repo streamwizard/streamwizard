@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Images, Pencil, Search, SearchX, Trash2, Upload } from "lucide-react";
+import { Copy, Images, ImageUp, Pencil, Search, SearchX, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import {
   Badge,
@@ -39,6 +39,7 @@ import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { ImageUploadDialog } from "./image-upload-dialog";
 import { ImageUsesDialog } from "./image-uses";
+import { ReplaceImageDialog } from "./replace-image-dialog";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
 /** `uses`: every post and author with the image. Without any it is safe to delete. */
@@ -116,10 +117,12 @@ interface MediaCardProps {
   item: LibraryItem;
   onEdit: () => void;
   onShowUses: () => void;
+  /** Not there while uploads are off. */
+  onReplace?: () => void;
   onChanged: () => void;
 }
 
-function MediaCard({ item, onEdit, onShowUses, onChanged }: MediaCardProps) {
+function MediaCard({ item, onEdit, onShowUses, onReplace, onChanged }: MediaCardProps) {
   const [pending, start] = useActionTransition();
   const usage = usageState(item.uses);
 
@@ -183,6 +186,17 @@ function MediaCard({ item, onEdit, onShowUses, onChanged }: MediaCardProps) {
           >
             <Copy />
           </Button>
+          {onReplace && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 md:size-8"
+              onClick={onReplace}
+              aria-label={`Replace ${item.fileName}`}
+            >
+              <ImageUp />
+            </Button>
+          )}
           {usage !== "used" && (
             <ConfirmButton
               title={`Delete ${item.fileName}?`}
@@ -217,6 +231,7 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editing, setEditing] = useState<CmsMediaItem | null>(null);
   const [showingUses, setShowingUses] = useState<LibraryItem | null>(null);
+  const [replacing, setReplacing] = useState<LibraryItem | null>(null);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const refresh = () => router.refresh();
 
@@ -290,6 +305,7 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
               item={item}
               onEdit={() => setEditing(item)}
               onShowUses={() => setShowingUses(item)}
+              onReplace={uploadsEnabled ? () => setReplacing(item) : undefined}
               onChanged={refresh}
             />
           ))}
@@ -332,6 +348,15 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
         }}
       />
       {showingUses && <ImageUsesDialog item={showingUses} onClose={() => setShowingUses(null)} />}
+      {replacing && (
+        <ReplaceImageDialog
+          item={replacing}
+          onClose={(replaced) => {
+            setReplacing(null);
+            if (replaced) refresh();
+          }}
+        />
+      )}
       {editing && (
         <AltDialog
           item={editing}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import type { UnfinishedUpload } from "@/modules/cms/unfinished-uploads";
+import type { FileToDelete } from "@/modules/cms/file-sweeper";
 
 // Same process-wide mock shape as the other rest-api tests.
 let reported: string[] = [];
@@ -12,11 +12,12 @@ mock.module("@repo/sentry", () => ({
 mock.module("@/lib/r2", () => ({ r2: null }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 
-const { createUnfinishedUploadsSweeper, MAX_UPLOADS_PER_SWEEP } = await import("@/modules/cms/unfinished-uploads");
+const { MAX_FILES_PER_SWEEP } = await import("@/modules/cms/file-sweeper");
+const { createUnfinishedUploadsSweeper } = await import("@/modules/cms/unfinished-uploads");
 
 /** Keeps claimed rows until they're deleted, like cms_claim_unfinished_uploads. */
 function harness(uploads: string[], overrides: { deleteObject?: (key: string) => Promise<void> } = {}) {
-  const rows: UnfinishedUpload[] = uploads.map((id) => ({ id, key: `cms/2026/10/${id}/shot.png` }));
+  const rows: FileToDelete[] = uploads.map((id) => ({ id, key: `cms/2026/10/${id}/shot.png` }));
   const steps: string[] = [];
   const claims: [string, number][] = [];
   const sweeper = createUnfinishedUploadsSweeper({
@@ -52,7 +53,7 @@ describe("unfinished CMS uploads", () => {
   it("asks for uploads of over a day old, up to the cap", async () => {
     const { sweeper, claims } = harness([]);
     await sweeper.sweep();
-    expect(claims).toEqual([["1 day", MAX_UPLOADS_PER_SWEEP]]);
+    expect(claims).toEqual([["1 day", MAX_FILES_PER_SWEEP]]);
   });
 
   it("deletes nothing when the claim fails", async () => {

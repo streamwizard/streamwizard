@@ -29,6 +29,7 @@ describe("imageUses", () => {
       what: "Guide, published",
       where: "Cover, share image, text, section “Sound”, “Untitled section”, live version, 3 old versions",
       onlyVersions: false,
+      shared: true,
     });
   });
 

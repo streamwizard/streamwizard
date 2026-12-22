@@ -3,6 +3,7 @@ import { diffDocs, type DocDiff } from "@repo/cms/diff/diff-docs";
 import { diffIds } from "@repo/cms/diff/sequence";
 import { diffPlainText, type TextPart } from "@repo/cms/diff/text";
 import { DIFFICULTIES, emptyDoc, type ContentDraft, type DraftSection } from "@/lib/cms/draft";
+import { withoutFiles } from "@/lib/cms/media/doc-images";
 
 // Everything that differs between two states of a post: its text, its
 // settings and what it is filed under. Pure.
@@ -141,7 +142,9 @@ function sectionChanges(before: DraftSection[], after: DraftSection[]): SectionC
   });
 }
 
-export function compareContent(before: ContentDraft, after: ContentDraft, other: string[] = []): ContentDiff {
+export function compareContent(from: ContentDraft, to: ContentDraft, other: string[] = []): ContentDiff {
+  const before = withoutFiles(from);
+  const after = withoutFiles(to);
   const fields = (Object.keys(FIELDS) as (keyof ContentDraft)[]).flatMap((key) => fieldChange(key, before, after));
   const body = diffDocs(before.body, after.body);
   const sections = sectionChanges(before.sections, after.sections);

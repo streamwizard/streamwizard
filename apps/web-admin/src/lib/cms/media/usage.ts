@@ -32,6 +32,8 @@ export interface ImageUse {
   where: string;
   /** Nothing but saved versions of this post has it. */
   onlyVersions: boolean;
+  /** It is the post's share image. */
+  shared: boolean;
 }
 
 const versionCount = (count: number) => (count === 1 ? "1 old version" : `${count} old versions`);
@@ -61,7 +63,7 @@ function toUse(row: UsageRow): ImageUse {
   const places = PLACES.filter((place) => row.places.includes(place));
   const onlyVersions = places.length === 1 && places[0] === "version";
   const where = places.map((place) => placeName(place, row)).join(", ");
-  const base = { id: row.used_by, where: where.charAt(0).toUpperCase() + where.slice(1), onlyVersions };
+  const base = { id: row.used_by, where: where.charAt(0).toUpperCase() + where.slice(1), onlyVersions, shared: places.includes("share_image") };
   if (row.type === "author") {
     return {
       ...base,

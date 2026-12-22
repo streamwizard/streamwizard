@@ -20,7 +20,8 @@ spyOn(actions, "deleteCmsAssetFromVersionsAction").mockImplementation(async () =
 });
 const { MediaLibrary } = await import("./media-library");
 
-const show = (...posts: { title: string; places: string[] }[]) => {
+const show = (...posts: { title: string; places: string[] }[]) => showLibrary(posts);
+const showLibrary = (posts: { title: string; places: string[] }[], uploadsEnabled = true) => {
   const rows = posts.map(({ title, places }) => ({
     asset_id: "a",
     used_by: title,
@@ -45,7 +46,7 @@ const show = (...posts: { title: string; places: string[] }[]) => {
     createdAt: "2026-12-22T10:00:00Z",
     uses: imageUses(rows).get("a") ?? [],
   };
-  return dom.render(<MediaLibrary items={[item]} total={1} page={1} pageSize={24} uploadsEnabled />);
+  return dom.render(<MediaLibrary items={[item]} total={1} page={1} pageSize={24} uploadsEnabled={uploadsEnabled} />);
 };
 
 beforeEach(() => {
@@ -82,4 +83,14 @@ test("an unused image takes the plain delete", async () => {
   await dom.click("Delete a.png");
   await dom.click("Delete");
   expect(deleted).toEqual(["unused"]);
+});
+
+test("replacing says that it changes every post, and is off with uploads", async () => {
+  await show({ title: "Alerts", places: ["cover"] });
+  await dom.click("Replace a.png");
+  expect(dom.text()).toContain("This changes the image in every post, including old versions. Used in 1 place.");
+  expect(dom.text()).toContain("The alt text stays: “A”.");
+  await dom.click("Cancel");
+  await showLibrary([], false);
+  expect(() => dom.button("Replace a.png")).toThrow();
 });

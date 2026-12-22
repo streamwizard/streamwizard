@@ -36,7 +36,7 @@ src/
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
-    cms/          cleanup of blog and guide images whose upload was never finished and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
+    cms/          cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     discord-live/ go-live posts, live role, role sweeper
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
@@ -61,6 +61,10 @@ The target layout is in [backend-services.md](../../.claude/rules/architecture/b
 `modules/cms/unfinished-uploads.ts` cleans up blog and guide images whose upload was started in web-admin and never confirmed. Every hour (first pass 2 minutes after boot) it takes at most 100 uploads that started more than a day ago: `cms_claim_unfinished_uploads` marks the `cms_assets` rows `removing`, so they can't be confirmed any more, then the file goes and the row last. A file that couldn't be deleted keeps its row and is tried again the next hour. Finished images, and images that a post, revision or author points at, are never claimed. It needs the four `R2_*` variables; when it runs, the log says `[cms-unfinished-uploads] active`, and a run that removed something logs how many.
 
 It doesn't look for files under `cms/` without a row. The key doesn't say which environment a file belongs to, so one database can't tell that a file is nobody's.
+
+## Replaced image files
+
+`modules/cms/replaced-files.ts` deletes the old file of a blog or guide image that got another file in web-admin, 30 days after the replacement. Until then cached pages, share cards and open editors can still load it. Every hour (first pass 4 minutes after boot) it takes at most 100 files from `cms_replaced_files`; `cms_replaced_files_to_delete` leaves out a file that an image or a live post still uses. The file goes first and its row last, so a file that couldn't be deleted is tried again. It needs the four `R2_*` variables and logs like the one above, as `[cms-replaced-files]`. Both share `modules/cms/file-sweeper.ts`.
 
 ## Ended preview links
 

@@ -21,6 +21,7 @@ import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { emptyCmsDrafts } from "@/modules/cms/empty-drafts";
 import { contentStats } from "@/modules/cms/content-stats/live";
 import { endedPreviewLinks } from "@/modules/cms/ended-preview-links";
+import { replacedCmsFiles } from "@/modules/cms/replaced-files";
 import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 
@@ -50,6 +51,7 @@ const shutdown = async () => {
   await socialStatsSync?.stop();
   obsStorageSweeper?.stop();
   await unfinishedCmsUploads?.stop();
+  await replacedCmsFiles?.stop();
   endedPreviewLinks.stop();
   emptyCmsDrafts.stop();
   contentStats?.stop();
@@ -94,6 +96,12 @@ if (assetReconciler) {
 if (unfinishedCmsUploads) {
   unfinishedCmsUploads.start();
   console.log("[cms-unfinished-uploads] active");
+}
+// The old files of images that were replaced, 30 days later. Null (off) unless
+// the R2 env vars are set.
+if (replacedCmsFiles) {
+  replacedCmsFiles.start();
+  console.log("[cms-replaced-files] active");
 }
 // Blog and guide preview links that ended a while ago. Always on.
 endedPreviewLinks.start();

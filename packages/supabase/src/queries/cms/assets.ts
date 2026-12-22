@@ -86,6 +86,27 @@ export const markCmsAssetReady = withMetrics(
       .maybeSingle(),
 );
 
+/**
+ * Takes an upload out of use before its file is thrown away: from here on it
+ * can't be confirmed or put in the place of another image. Null when that
+ * already happened. deleteClaimedCmsUpload finishes it.
+ */
+export const claimCmsUpload = withMetrics("cms_assets", "update", async (client: DBClient, id: string) =>
+  client.from("cms_assets").update({ status: "removing" }).eq("id", id).eq("status", "pending").select("id").maybeSingle(),
+);
+
+/**
+ * Gives an image the file of a finished upload, in every post and version at
+ * once. `data` has each live post with it: [{ footprint, refresh_id }]. Asking
+ * again for the same upload changes nothing and gives the same answer.
+ */
+export const replaceCmsAsset = withMetrics(
+  "cms_assets",
+  "update",
+  async (client: DBClient, id: string, uploadId: string) =>
+    client.rpc("cms_replace_asset", { p_asset_id: id, p_upload_id: uploadId }),
+);
+
 export const updateCmsAssetAlt = withMetrics(
   "cms_assets",
   "update",
@@ -116,6 +137,19 @@ export const claimUnfinishedCmsUploads = withMetrics(
 
 export const deleteClaimedCmsUpload = withMetrics("cms_assets", "delete", async (client: DBClient, id: string) =>
   client.from("cms_assets").delete().eq("id", id).eq("status", "removing"),
+);
+
+/** Files that were replaced more than `olderThan` ago and that nothing uses. */
+export const listReplacedCmsFiles = withMetrics(
+  "cms_replaced_files",
+  "select",
+  async (client: DBClient, olderThan: string, limit: number) =>
+    client.rpc("cms_replaced_files_to_delete", { p_older_than: olderThan, p_limit: limit }),
+);
+
+/** Forgets a replaced file, once it is deleted. `id` is the upload that replaced it. */
+export const deleteReplacedCmsFile = withMetrics("cms_replaced_files", "delete", async (client: DBClient, id: string) =>
+  client.from("cms_replaced_files").delete().eq("upload_id", id),
 );
 
 export interface CmsAssetListFilters {

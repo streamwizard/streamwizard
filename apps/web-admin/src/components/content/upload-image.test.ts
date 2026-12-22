@@ -6,6 +6,7 @@ import { MAX_ANIMATED_BYTES, type CmsUploadRequest } from "@/lib/cms/media/media
 // A GIF doesn't need a canvas, so the whole browser side runs here.
 
 const actions = await import("@/actions/cms/media");
+const replacing = await import("@/actions/cms/replace-image");
 const { uploadCmsImage } = await import("./upload-image");
 
 let announced: CmsUploadRequest[] = [];
@@ -95,5 +96,27 @@ describe("uploadCmsImage", () => {
       asset: null,
     });
     expect([announced, sent]).toEqual([[], []]);
+  });
+
+  it("replaces an image instead of adding one, and asks again when no answer came", async () => {
+    const confirm = spyOn(actions, "confirmCmsUploadAction");
+    confirm.mockClear();
+    const asked: unknown[] = [];
+    let answers = 0;
+    spyOn(replacing, "replaceCmsImageAction").mockImplementation(async (input) => {
+      asked.push(input);
+      if (++answers === 1) throw new TypeError("Failed to fetch");
+      return { error: null, asset: null };
+    });
+    const upload = () =>
+      uploadCmsImage(new File([gif(gifFrame)], "a.gif", { type: "image/gif" }), { ...options, replaces: "old" });
+    expect((await upload()).error).toBeNull();
+    expect(asked).toEqual([
+      { id: "old", uploadId: "1" },
+      { id: "old", uploadId: "1" },
+    ]);
+    await upload();
+    expect(asked).toHaveLength(3);
+    expect(confirm).not.toHaveBeenCalled();
   });
 });

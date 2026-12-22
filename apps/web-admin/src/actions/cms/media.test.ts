@@ -45,17 +45,16 @@ const fakeClient = {
       return { error: null };
     },
     select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
-    update: () => {
-      done.push("ready");
+    update: ({ status }: { status: string }) => {
+      done.push(status);
       const query = { eq: () => query, select: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) };
       return query;
     },
-    delete: () => ({
-      eq: async () => {
-        done.push("row deleted");
-        return { error: null };
-      },
-    }),
+    delete: () => {
+      done.push("row deleted");
+      const query = { eq: () => query, error: null };
+      return query;
+    },
   }),
 };
 
@@ -90,7 +89,7 @@ const sentry = await import("@repo/sentry");
 const { confirmCmsUploadAction, createCmsUploadAction, findCmsImageAction, listCmsMediaAction } = await import("./media");
 
 const KEPT = "kept public, max-age=31536000, immutable";
-const DISCARDED = [`deleted ${KEY}`, "row deleted"];
+const DISCARDED = ["removing", `deleted ${KEY}`, "row deleted"];
 
 /** Announces `bytes` as a PNG of 4 x 3, the size of the fixture, and stores them. */
 function upload(bytes: Uint8Array<ArrayBuffer>, announced: Partial<Row> = {}) {

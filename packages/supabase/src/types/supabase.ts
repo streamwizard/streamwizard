@@ -1228,6 +1228,27 @@ export type Database = {
           },
         ]
       }
+      cms_replaced_files: {
+        Row: {
+          asset_id: string
+          key: string
+          replaced_at: string
+          upload_id: string
+        }
+        Insert: {
+          asset_id: string
+          key: string
+          replaced_at?: string
+          upload_id: string
+        }
+        Update: {
+          asset_id?: string
+          key?: string
+          replaced_at?: string
+          upload_id?: string
+        }
+        Relationships: []
+      }
       cms_revalidate_queue: {
         Row: {
           after: Json | null
@@ -5491,6 +5512,17 @@ export type Database = {
         Returns: number
       }
       cms_report_old_posts: { Args: { p_payload: Json }; Returns: boolean }
+      cms_replace_asset: {
+        Args: { p_asset_id: string; p_upload_id: string }
+        Returns: Json
+      }
+      cms_replaced_files_to_delete: {
+        Args: { p_limit: number; p_older_than: string }
+        Returns: {
+          id: string
+          key: string
+        }[]
+      }
       cms_restore_revision: {
         Args: {
           p_actor: string

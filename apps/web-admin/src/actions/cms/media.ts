@@ -25,8 +25,8 @@ import {
   toCmsActionError,
   type CmsActionResult,
 } from "@/lib/cms/action";
+import { acceptUpload, cmsStorage, keepForAYear } from "@/lib/cms/media/accept-upload";
 import {
-  CMS_IMAGE_CACHE_CONTROL,
   MAX_ALT_LENGTH,
   MAX_CONTENT_IMAGE_BYTES,
   MAX_DIMENSION,
@@ -39,8 +39,6 @@ import { imageUses, usageState } from "@/lib/cms/media/usage";
 import { readListPage } from "@/lib/cms/list-page";
 import { toMediaItem, type CmsMediaItem } from "@/lib/cms/media/media-items";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
-import { requireCmsStorage } from "@/lib/cms/media/storage";
-import { UPLOAD_MISMATCH, checkStoredUpload } from "@/lib/cms/media/stored-upload";
 import { cmsIdSchema } from "@/schemas/cms";
 
 // Content section: images for posts, guides and author avatars. Upload is
@@ -51,7 +49,6 @@ import { cmsIdSchema } from "@/schemas/cms";
 const PRESIGN_EXPIRY_SECONDS = 300;
 const MEDIA_PATH = "/content/media";
 const GONE = "That image doesn't exist anymore.";
-
 const STILL_USED = "This image is still used by a post or an author.";
 const PAGE_SIZE = 24;
 const UNREADABLE = "Couldn't read that image. Try another file.";
@@ -89,14 +86,6 @@ const listSchema = z.object({
   search: z.string().trim().max(200, "Keep the search under 200 characters.").optional(),
 });
 
-function storage() {
-  try {
-    return requireCmsStorage();
-  } catch {
-    throw new CmsError("Image uploads aren't set up here.");
-  }
-}
-
 async function usageOf(id: string) {
   return usageState(imageUses(await listCmsAssetUsage(supabaseAdmin, [id])).get(id) ?? []);
 }
@@ -104,7 +93,7 @@ async function usageOf(id: string) {
 /** The file of an image whose row is gone. A file that stays behind isn't the admin's problem. */
 async function removeFile(key: string) {
   try {
-    await storage().deleteObject(key);
+    await cmsStorage().deleteObject(key);
   } catch (cleanup) {
     reportError(cleanup, "cms.delete-object");
   }
@@ -138,7 +127,7 @@ export async function createCmsUploadAction(rawRequest: CmsUploadRequest): Promi
     const request = parseCmsInput(uploadSchema, rawRequest, UNREADABLE);
     const problem = validateCmsUpload(request);
     if (problem || !isCmsImageType(request.mimeType)) throw new CmsError(problem ?? "Unsupported image type.");
-    const r2 = storage();
+    const r2 = cmsStorage();
 
     const id = randomUUID();
     const key = cmsAssetKey(id, request.fileName, request.mimeType);
@@ -173,30 +162,12 @@ export async function confirmCmsUploadAction(rawId: string): Promise<AssetResult
     if (!row) throw new CmsError(GONE);
     if (row.status === "ready") return { error: null, asset: toMediaItem(row) };
 
-    const r2 = storage();
-    const head = await r2.headObject(row.key);
-    if (!head) throw new CmsError("The upload didn't arrive. Try again.");
-    // The browser prepares the image, so check what actually arrived. The size
-    // comes first: it bounds what is read. Throw a bad object away rather than
-    // keep a surprise.
-    const announced = head.size === row.size_bytes && head.contentType === row.mime_type;
-    const bytes = announced ? await r2.getObject(row.key) : null;
-    const problem = bytes ? checkStoredUpload(bytes, row) : UPLOAD_MISMATCH;
-    if (!bytes || problem) {
-      await r2.deleteObject(row.key).catch((cleanup: unknown) => reportError(cleanup, "cms.discard-upload"));
-      await deleteCmsAssetRow(supabaseAdmin, row.id);
-      throw new CmsError(problem ?? UPLOAD_MISMATCH);
-    }
-
-    const { data: ready, error: readyError } = await markCmsAssetReady(supabaseAdmin, row.id, head.size);
+    const r2 = cmsStorage();
+    const bytes = await acceptUpload(r2, row);
+    const { data: ready, error: readyError } = await markCmsAssetReady(supabaseAdmin, row.id, bytes.length);
     if (readyError) throw readyError;
     if (!ready) throw new CmsError(GONE);
-    // Stored once more, with its cache lifetime. The browser can't send that
-    // with its upload: the bucket's CORS rules would have to allow the header.
-    // Without it the image still works, it is only fetched more often.
-    await r2
-      .putObject(ready.key, bytes, ready.mime_type, CMS_IMAGE_CACHE_CONTROL)
-      .catch((failed: unknown) => reportError(failed, "cms.cache-upload"));
+    await keepForAYear(r2, ready, bytes);
     revalidatePath(MEDIA_PATH);
     return { error: null, asset: toMediaItem(ready) };
   } catch (error) {
