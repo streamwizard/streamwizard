@@ -1,4 +1,4 @@
-import { CONTENT_TYPES, asContentType } from "@repo/cms";
+import { CONTENT_TYPES, asContentType, scheduleFailureReason } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import {
@@ -9,7 +9,7 @@ import {
 } from "@repo/supabase/queries/cms/content";
 import { listCmsCategories } from "@repo/supabase/queries/cms/taxonomy";
 import { ContentListView, type ContentListFilters } from "@/components/content/content-list-view";
-import { describeScheduleError } from "@/lib/cms/publish/content-errors";
+import { minutesLate } from "@/lib/cms/publish/schedule-notice";
 import { reviewOf, type ReviewState } from "@/lib/cms/review";
 import { isGuid } from "@repo/schemas/ids";
 import { readListPage } from "@/lib/cms/list-page";
@@ -17,7 +17,7 @@ import { readListPage } from "@/lib/cms/list-page";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
-const STATUSES = ["draft", "scheduled", "published", "archived"] as const;
+const STATUSES = ["draft", "scheduled", "published", "archived", "schedule_failed"] as const;
 const REVIEW_FILTERS = ["requested", "changes", "approved"] as const;
 const SORTS = ["updated", "published", "title"] as const;
 
@@ -43,7 +43,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const filters: ContentListFilters = {
     search: params.q?.trim() || undefined,
     type: pick<CmsContentType>(params.type, CONTENT_TYPES),
-    status: pick<CmsContentStatus>(params.status, STATUSES),
+    status: pick(params.status, STATUSES),
     reviewState: pick<Exclude<ReviewState, "none">>(params.review, REVIEW_FILTERS),
     authorId: params.author && isGuid(params.author) ? params.author : undefined,
     categoryId: params.category && isGuid(params.category) ? params.category : undefined,
@@ -75,7 +75,8 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         slug: row.slug,
         updatedAt: row.updated_at,
         publishAt: row.publish_at,
-        scheduleError: row.schedule_error ? describeScheduleError(row.schedule_error) : null,
+        scheduleError: row.schedule_error ? scheduleFailureReason(row.schedule_error) : null,
+        lateMinutes: minutesLate(row),
         unpublishedChanges: !!row.published && row.updated_at > row.published.snapshot_at,
         authors: [...row.credits]
           .sort((a, b) => a.position - b.position)

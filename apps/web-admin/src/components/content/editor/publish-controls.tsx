@@ -30,6 +30,7 @@ import {
   unpublishContentAction,
   unscheduleContentAction,
 } from "@/actions/cms/publish";
+import { usePublishDialogs, type PublishDialogsRef } from "@/components/content/editor/publish-dialogs";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -54,6 +55,7 @@ import { useActionTransition } from "@/hooks/use-action-transition";
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 interface PublishControlsProps {
+  dialogs: PublishDialogsRef;
   contentId: string;
   status: ContentStatus;
   /** "/blog/slug" as it will be once published, for the confirm dialog. */
@@ -104,6 +106,8 @@ export function PublishControls(props: PublishControlsProps) {
     setWhen(toLocalInputValue(publishAt ? new Date(publishAt) : defaultScheduleTime(new Date())));
     setScheduleOpen(true);
   };
+
+  usePublishDialogs(props.dialogs, { publish: () => setOpen(true), schedule: openSchedule });
 
   const schedule = () =>
     start(async () => {

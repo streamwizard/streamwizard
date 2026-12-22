@@ -4,10 +4,11 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import { getCmsContentForEditor, listCmsContentOptions } from "@repo/supabase/queries/cms/content";
+import { getCmsScheduleFailure } from "@repo/supabase/queries/cms/schedule";
 import { listCmsCategories, listCmsTags } from "@repo/supabase/queries/cms/taxonomy";
 import { ContentEditor, type ContentStatus, type EditorImage } from "@/components/content/editor/content-editor";
-import { describeScheduleError } from "@/lib/cms/publish/content-errors";
 import { contentType, draftFromRow, rowHasFutureBody } from "@/lib/cms/draft-row";
+import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publicContentUrl } from "@/lib/cms/publish/publish";
 import { reviewOf } from "@/lib/cms/review";
 import { cmsAssetUrl } from "@/lib/cms/media/storage";
@@ -43,12 +44,13 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
   if (!row || row.deleted_at) notFound();
 
   const initial = draftFromRow(row);
-  const [authors, categories, tags, related, images] = await Promise.all([
+  const [authors, categories, tags, related, images, scheduleFailure] = await Promise.all([
     listCmsAuthors(supabaseAdmin, true),
     listCmsCategories(supabaseAdmin),
     listCmsTags(supabaseAdmin),
     listCmsContentOptions(supabaseAdmin),
     loadImages([row.cover_asset_id, row.og_asset_id]),
+    row.status === "scheduled" || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
   ]);
 
   return (
@@ -67,7 +69,8 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
       publishAt={row.publish_at}
       liveUrl={row.published ? publicContentUrl(env.CMS_SITE_URL, contentType(row), row.published.slug) : null}
       unpublishedChanges={!!row.published && row.updated_at > row.published.snapshot_at}
-      scheduleError={row.schedule_error ? describeScheduleError(row.schedule_error) : null}
+      scheduleNotice={scheduleNotice(row, scheduleFailure?.data ?? null)}
+      scheduleCheckMs={scheduleCheckMs(row)}
       futureBody={rowHasFutureBody(row)}
       updatedAt={row.updated_at}
       review={reviewOf(row)}

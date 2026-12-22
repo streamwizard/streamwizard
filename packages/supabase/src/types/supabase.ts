@@ -1187,6 +1187,41 @@ export type Database = {
         }
         Relationships: []
       }
+      cms_schedule_failures: {
+        Row: {
+          attempts: number
+          code: string
+          content_id: string
+          failed_at: string
+          publish_at: string
+          retry_at: string | null
+        }
+        Insert: {
+          attempts?: number
+          code: string
+          content_id: string
+          failed_at?: string
+          publish_at: string
+          retry_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code?: string
+          content_id?: string
+          failed_at?: string
+          publish_at?: string
+          retry_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_schedule_failures_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_comments: {
         Row: {
           anchor: string | null
@@ -5133,9 +5168,11 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: {
           content_id: string
+          detail: string
           error: string
           ok: boolean
           result: Json
+          retry_at: string
           scheduled_by: string
         }[]
       }
@@ -5306,6 +5343,10 @@ export type Database = {
           p_publish_at: string
         }
         Returns: Json
+      }
+      cms_schedule_error_code: {
+        Args: { p_message: string; p_sqlstate: string }
+        Returns: string
       }
       cms_trash: {
         Args: {

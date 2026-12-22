@@ -90,10 +90,10 @@ SELECT lives_ok('SELECT pg_temp.publish(2)', 'a live post can still be updated')
 UPDATE cms_content SET publish_at = now() - interval '1 minute' WHERE id = pg_temp.id(4);
 SELECT is(
   (SELECT error FROM cms_claim_due_scheduled(20) WHERE content_id = pg_temp.id(4)),
-  'cms_invalid: the slug is already used by "Setting up alerts"', 'the scheduler holds back a slug that went live meanwhile'
+  'slug_taken', 'the scheduler holds back a slug that went live meanwhile'
 );
 SELECT is((SELECT status || ' ' || schedule_error FROM cms_content WHERE id = pg_temp.id(4)),
-  'draft cms_invalid: the slug is already used by "Setting up alerts"', 'and the draft says why');
+  'draft slug_taken', 'and the draft says why');
 
 SELECT ok(NOT has_function_privilege('authenticated', 'cms_assert_publishable(uuid)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'cms_assert_publishable(uuid)', 'EXECUTE'), 'only the service role asks');

@@ -42,11 +42,3 @@ export function classifyContentError(error: unknown): ContentFailure {
   }
   return { kind: "unknown" };
 }
-
-/** schedule_error as the scheduler stored it (a raw database message), for the editor's banner. */
-export function describeScheduleError(raw: string): string {
-  const failure = classifyContentError({ message: raw });
-  if (failure.kind === "message") return failure.message;
-  if (failure.kind === "conflict") return "Someone was saving it at that moment. Schedule it again.";
-  return raw;
-}

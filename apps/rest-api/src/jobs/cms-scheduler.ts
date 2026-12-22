@@ -6,6 +6,7 @@ import {
   tagsForChange,
   type ContentType,
 } from "@repo/cms";
+import { trackJobRun } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { getCmsContentSummary } from "@repo/supabase/queries/cms/content";
@@ -23,6 +24,7 @@ import {
   type EmitPlatformEventInput,
 } from "@repo/supabase/queries/platform/events";
 import { env } from "@/env";
+import { settledPosts, type ClaimedPost } from "@/jobs/cms-due-results";
 
 /**
  * Blog and guides, the part that runs on a clock (docs/cms-plan.md §3):
@@ -75,6 +77,8 @@ export interface CmsSchedulerDeps {
   retryAt: (id: number, at: Date, error: string) => Promise<void>;
   log: (event: EmitPlatformEventInput) => Promise<void>;
   actor: (userId: string | null) => Promise<{ actor_twitch_username: string | null; actor_avatar_url: string | null }>;
+  /** Tells the alerting that due posts were handled. Silence for a few minutes raises an alert. */
+  reportRun: () => void;
   /** web-streamwizard's origin, for links in the log channel. */
   siteUrl?: string;
   now?: () => number;
@@ -182,7 +186,9 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
   async function run(): Promise<CmsTickResult> {
     const result: CmsTickResult = { published: 0, failed: 0, retried: 0, dropped: 0 };
     // Independent halves: a broken retry queue must not stop posts going live.
-    await publishDue(result).catch((error) => reportError(error, "cms-scheduler: publish due"));
+    await publishDue(result)
+      .then(deps.reportRun)
+      .catch((error) => reportError(error, "cms-scheduler: publish due"));
     await retryRefreshes(result).catch((error) => reportError(error, "cms-scheduler: retry refreshes"));
     return result;
   }
@@ -237,7 +243,7 @@ export const cmsScheduler = createCmsScheduler({
   claimDue: async (limit) => {
     const { data, error } = await claimDueCmsScheduled(supabase, limit);
     if (error) throw error;
-    return (data ?? []) as DueResult[];
+    return settledPosts((data ?? []) as ClaimedPost[]);
   },
   summary: async (contentId) => {
     const { data, error } = await getCmsContentSummary(supabase, contentId);
@@ -276,5 +282,6 @@ export const cmsScheduler = createCmsScheduler({
       return { actor_twitch_username: null, actor_avatar_url: null };
     }
   },
+  reportRun: () => trackJobRun("cms-scheduler"),
   siteUrl: env.CMS_SITE_URL,
 });

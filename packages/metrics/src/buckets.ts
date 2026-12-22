@@ -54,6 +54,8 @@ export const MEASUREMENT_BUCKETS = {
   eventsub_revocation: [BUCKETS.restApi, BUCKETS.bot],
   eventsub_connection: [BUCKETS.bot],
   eventsub_shard: [BUCKETS.bot],
+  // One point per finished run of a background job, tagged with its name.
+  job_run: [BUCKETS.restApi],
   ws_connection: [BUCKETS.wsServer],
   ws_message: [BUCKETS.wsServer],
   ws_auth_failure: [BUCKETS.wsServer],

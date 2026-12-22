@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { classifyContentError, describeScheduleError } from "@/lib/cms/publish/content-errors";
+import { classifyContentError } from "@/lib/cms/publish/content-errors";
 
 describe("classifyContentError", () => {
   it("reads the database functions' prefixes", () => {
@@ -50,12 +50,5 @@ describe("classifyContentError", () => {
   it("leaves everything else unknown", () => {
     expect(classifyContentError(new Error("socket hang up"))).toEqual({ kind: "unknown" });
     expect(classifyContentError(null)).toEqual({ kind: "unknown" });
-  });
-});
-
-describe("describeScheduleError", () => {
-  it("turns the stored database reason into the editor's wording", () => {
-    expect(describeScheduleError("cms_invalid: at least one author is required")).toBe("Add at least one author.");
-    expect(describeScheduleError("something unexpected")).toBe("something unexpected");
   });
 });
