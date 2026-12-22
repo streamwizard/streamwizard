@@ -9,7 +9,7 @@ import { ContentEditor, type ContentStatus, type EditorImage } from "@/component
 import { describeScheduleError } from "@/lib/cms/publish/content-errors";
 import { contentType, draftFromRow, rowHasFutureBody } from "@/lib/cms/draft-row";
 import { publicContentUrl } from "@/lib/cms/publish/publish";
-import { asReviewState } from "@/lib/cms/review";
+import { reviewOf } from "@/lib/cms/review";
 import { cmsAssetUrl } from "@/lib/cms/media/storage";
 import { env } from "@/lib/env";
 import { isGuid } from "@repo/schemas/ids";
@@ -64,7 +64,7 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
       scheduleError={row.schedule_error ? describeScheduleError(row.schedule_error) : null}
       futureBody={rowHasFutureBody(row)}
       updatedAt={row.updated_at}
-      reviewState={asReviewState(row.review_state)}
+      review={reviewOf(row)}
       images={images}
       options={{
         authors: (authors.data ?? [])

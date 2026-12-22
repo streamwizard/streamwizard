@@ -10,7 +10,7 @@ import {
 import { listCmsCategories } from "@repo/supabase/queries/cms/taxonomy";
 import { ContentListView, type ContentListFilters } from "@/components/content/content-list-view";
 import { describeScheduleError } from "@/lib/cms/publish/content-errors";
-import { asReviewState, type ReviewState } from "@/lib/cms/review";
+import { reviewOf, type ReviewState } from "@/lib/cms/review";
 import { isGuid } from "@repo/schemas/ids";
 import { readListPage } from "@/lib/cms/list-page";
 
@@ -70,7 +70,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         id: row.id,
         type: asContentType(row.type),
         status: row.status as CmsContentStatus,
-        reviewState: asReviewState(row.review_state),
+        review: reviewOf(row),
         title: row.title,
         slug: row.slug,
         updatedAt: row.updated_at,
