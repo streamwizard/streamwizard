@@ -34,6 +34,7 @@ function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; ret
     deleted: [] as number[],
     retriedAt: [] as [number, string][],
     logged: [] as EmitPlatformEventInput[],
+    runs: 0,
   };
   const deps: CmsSchedulerDeps = {
     claimDue: async () => overrides.due ?? [],
@@ -48,6 +49,7 @@ function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; ret
     retryAt: async (id, at) => void calls.retriedAt.push([id, at.toISOString()]),
     log: async (event) => void calls.logged.push(event),
     actor: async () => ({ actor_twitch_username: "jochemwhite", actor_avatar_url: null }),
+    reportRun: () => void calls.runs++,
     siteUrl: "https://streamwizard.org",
     now: () => NOW,
     ...overrides,
@@ -181,6 +183,23 @@ describe("cms scheduler", () => {
     expect((await scheduler.tick()).published).toBe(1);
     expect(calls.logged).toHaveLength(1);
     expect(reported).toContain("cms-scheduler: retry refreshes");
+  });
+
+  it("reports a run, also when nothing was due", async () => {
+    const { scheduler, calls } = harness();
+    await scheduler.tick();
+    expect(calls.runs).toBe(1);
+  });
+
+  it("stays silent when the due posts couldn't be read", async () => {
+    const { scheduler, calls } = harness({
+      claimDue: async () => {
+        throw new Error("database down");
+      },
+    });
+    await scheduler.tick();
+    expect(calls.runs).toBe(0);
+    expect(reported).toContain("cms-scheduler: publish due");
   });
 
   it("runs one tick at a time", async () => {

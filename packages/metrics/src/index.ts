@@ -16,6 +16,7 @@ export {
 } from "./eventsub-metrics";
 export { trackAutoSwitcherEvent, trackAutoSwitcherDecision, type AutoSwitcherDecision } from "./auto-switcher-metrics";
 export { trackBackupPoll, type BackupPollMetrics } from "./backup-metrics";
+export { trackJobRun } from "./job-metrics";
 
 // Query (read) exports — server-only, InfluxDB read path
 export { runFluxQuery, assertValidFluxDuration } from "./query-client";

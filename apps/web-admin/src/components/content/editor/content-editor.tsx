@@ -73,6 +73,7 @@ import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { clearLocalDraft, parkOnLeave, writeLocalDraft } from "@/lib/cms/editor/local-draft";
 import { moveWithLock } from "@/lib/cms/editor/move";
 import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
+import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from "@/lib/cms/review";
 import { PageCrumb } from "@/lib/nav/crumbs";
@@ -87,14 +88,17 @@ import { EditorWorkspace, type LinkTarget } from "./editor-workspace";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
+import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
+import { ScheduleBanner } from "./schedule-banner";
 import { SearchPreview } from "@/components/content/editor/preview/search-preview";
 import { SectionList } from "./section-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { useMovedPostLock } from "@/hooks/use-moved-post-lock";
 import { guardRequest } from "@/lib/actions/guard-request";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
@@ -119,7 +123,9 @@ export interface ContentEditorProps {
   publishAt: string | null;
   /** The working copy changed after the live copy was made. */
   unpublishedChanges: boolean;
-  scheduleError: string | null;
+  /** A schedule that failed, or a post that is over its time. */
+  scheduleNotice: ScheduleNotice | null;
+  scheduleCheckMs: number | null;
   /** The stored body was written by a newer deploy than this one. */
   futureBody: boolean;
   /** When the working copy was last saved on the server, to judge a local copy against. */
@@ -207,7 +213,7 @@ const SCHEDULED_AT = new Intl.DateTimeFormat("en-GB", {
 });
 
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, unpublishedChanges, scheduleError, futureBody, options } = props;
+  const { id, type, status, publishedSlug, unpublishedChanges, futureBody, options } = props;
   const uid = useId();
   const router = useRouter();
   const [draft, setDraft] = useState<ContentDraft>(props.initial);
@@ -230,8 +236,12 @@ export function ContentEditor(props: ContentEditorProps) {
   const [openComments, setOpenComments] = useState<number | null>(null);
   const [review, setReview] = useState<ReviewState>(props.reviewState);
   const lock = useRef(props.lockVersion);
+  useMovedPostLock(props, (follow) => {
+    lock.current = follow(lock.current);
+  });
   const writing = useRef<HTMLDivElement>(null);
   const summaryField = useRef<HTMLTextAreaElement>(null);
+  const publishDialogs = useRef<PublishDialogs>(null);
   const guide = type === "guide";
   const labels = CONTENT_TYPE_LABELS[type];
 
@@ -450,7 +460,7 @@ export function ContentEditor(props: ContentEditorProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
             <Badge variant={status === "published" ? "default" : "outline"}>{STATUS_LABELS[status]}</Badge>
-            {status === "scheduled" && props.publishAt && (
+            {status === "scheduled" && props.publishAt && props.scheduleNotice === null && (
               <span className="text-xs">
                 Goes live {/* The server renders in its own timezone; the browser corrects it to the admin's. */}
                 <time dateTime={props.publishAt} suppressHydrationWarning>
@@ -510,6 +520,7 @@ export function ContentEditor(props: ContentEditorProps) {
               <PanelRight />
             </Button>
             <PublishControls
+              dialogs={publishDialogs}
               contentId={id}
               status={status}
               path={contentPath(type, draft.slug)}
@@ -583,11 +594,14 @@ export function ContentEditor(props: ContentEditorProps) {
             </Button>
           </div>
         )}
-        {scheduleError && (
-          <div role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
-            The scheduled publish didn&apos;t go through, so this is a draft again. {scheduleError}
-          </div>
-        )}
+        <ScheduleBanner
+          contentId={id}
+          notice={props.scheduleNotice}
+          checkMs={props.scheduleCheckMs}
+          onSchedule={() => publishDialogs.current?.schedule()}
+          onPublish={() => publishDialogs.current?.publish()}
+          disabled={pending || conflict || readOnly}
+        />
 
         {readOnly && (
           <div role="alert" className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm">

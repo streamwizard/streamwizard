@@ -22,6 +22,7 @@ import {
   NativeSelectOption,
 } from "@repo/ui";
 import { createContentAction, untrashContentAction } from "@/actions/cms/content";
+import { ScheduleBadges } from "@/components/content/schedule-badges";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { FilterPanel } from "@/components/shared/filter-panel";
@@ -83,7 +84,7 @@ function TemplatePicker({
 export interface ContentListFilters {
   search?: string;
   type?: ContentType;
-  status?: "draft" | "scheduled" | "published" | "archived";
+  status?: ContentRow["status"] | "schedule_failed";
   /** Only the states worth filtering by: every post that isn't in review is 'none'. */
   reviewState?: Exclude<ReviewState, "none">;
   authorId?: string;
@@ -102,6 +103,8 @@ export interface ContentRow {
   updatedAt: string;
   publishAt: string | null;
   scheduleError: string | null;
+  /** How long a scheduled post is over its time, null while it isn't. */
+  lateMinutes: number | null;
   unpublishedChanges: boolean;
   authors: string[];
 }
@@ -261,11 +264,7 @@ export function ContentListView({
               Unpublished changes
             </Badge>
           )}
-          {row.scheduleError && (
-            <Badge variant="destructive" className="text-xs" title={row.scheduleError}>
-              Schedule failed
-            </Badge>
-          )}
+          <ScheduleBadges lateMinutes={row.lateMinutes} error={row.scheduleError} />
         </span>
       ),
     },
@@ -369,6 +368,7 @@ export function ContentListView({
                 {label}
               </NativeSelectOption>
             ))}
+            <NativeSelectOption value="schedule_failed">Schedule failed</NativeSelectOption>
           </NativeSelect>
           <NativeSelect
             name="review"

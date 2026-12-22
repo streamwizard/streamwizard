@@ -19,6 +19,8 @@ and web-streamwizard (rendering). No I/O: everything here is pure and tested.
 - `slugify`, `isValidSlug`; `contentPath`, `contentIndexPath` for public URLs
   (`/blog/…`, `/guides/…`).
 - `transition`, `allowedActions`: the publishing state machine.
+- `scheduleFailureReason`: why a scheduled post didn't go live, in words, from the
+  code the database stored.
 - `cmsTags`, `isCmsTag`, `tagsForChange`: cache tags for the public site and
   which ones a change refreshes.
 - Preview links: `PREVIEW_DURATIONS_HOURS`, `isPreviewToken`, `previewState`,

@@ -17,7 +17,8 @@ export type CmsContentSort = "updated" | "published" | "title";
 
 export interface CmsContentListFilters {
   type?: CmsContentType;
-  status?: CmsContentStatus;
+  /** 'schedule_failed': drafts whose schedule didn't go through and nobody dealt with yet. */
+  status?: CmsContentStatus | "schedule_failed";
   /** Where the draft stands with the other admins: 'requested', 'changes', 'approved'. */
   reviewState?: string;
   authorId?: string;
@@ -64,7 +65,8 @@ export const listCmsContent = withMetrics(
     let query = client.from("cms_content").select(select, { count: "exact" });
     query = filters.trash ? query.not("deleted_at", "is", null) : query.is("deleted_at", null);
     if (filters.type) query = query.eq("type", filters.type);
-    if (filters.status) query = query.eq("status", filters.status);
+    if (filters.status === "schedule_failed") query = query.not("schedule_error", "is", null);
+    else if (filters.status) query = query.eq("status", filters.status);
     if (filters.reviewState) query = query.eq("review_state", filters.reviewState);
     if (filters.authorId) query = query.eq("author_filter.author_id", filters.authorId);
     if (filters.categoryId) query = query.eq("category_filter.category_id", filters.categoryId);
