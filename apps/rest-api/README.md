@@ -30,7 +30,7 @@ src/
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, Twitch signature check, raw body, security/
   lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS)
-  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator)
+  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, inactive accounts)
   modules/
     backups/      PBS/PVE poller, cache, store, config
     discord-live/ go-live posts, live role, role sweeper
@@ -47,6 +47,22 @@ src/
 ```
 
 The target layout is in [backend-services.md](../../.claude/rules/architecture/backend-services.md): a module's `routes.ts` reads and parses the request, calls plain domain functions (no Hono `Context`), and shapes the response. Zod schemas for a module's input live in its `schemas.ts`; Twitch EventSub schemas come from the shared `@repo/schemas` package. Tests sit next to the file they cover.
+
+## Inactive accounts
+
+`jobs/inactive-accounts.ts` (rules in `modules/accounts/inactivity-sweep.ts`) warns accounts without activity for 24 months by email and deletes them at least 30 days after PostHog accepted that email. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Accounts with a paid or admin-granted plan, or without an email address, are left alone. Right before each deletion the database checks again that the warning was sent, the 30 days have passed and the account is still inactive.
+
+It is off unless the switch and both PostHog variables are set:
+
+| Variable | What |
+|----------|------|
+| `INACTIVE_ACCOUNT_DELETION_ENABLED` | `true` turns the job on. Set it on the deployment itself, not in the Doppler config staging and production share |
+| `POSTHOG_PROJECT_ID` | PostHog project the email is sent from |
+| `POSTHOG_MESSAGING_API_KEY` | Project secret API key with `transactional_email:write` (secret) |
+| `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
+| `WEB_APP_URL` | Optional, default `https://streamwizard.org`; the sign-in link in the email |
+
+PostHog needs a verified sending domain, or it refuses email to anyone outside our organization. To stop the job, remove `INACTIVE_ACCOUNT_DELETION_ENABLED` and restart rest-api. When it runs, the log says `[inactive-accounts] active`.
 
 ## Social stats sync
 

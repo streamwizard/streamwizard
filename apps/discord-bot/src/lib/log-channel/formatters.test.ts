@@ -301,6 +301,10 @@ describe("log channel formatters", () => {
     const revoked = formatPlatformEvent(event("user.deleted", { ...identity, reason: "twitch_revoked" })).toJSON();
     expect(revoked.description).toContain("They disconnected StreamWizard on Twitch.");
     expect(fieldValue(revoked, "Reason")).toBe("Twitch revoked");
+
+    const inactive = formatPlatformEvent(event("user.deleted", { ...identity, reason: "inactive" })).toJSON();
+    expect(inactive.description).toContain("after 24 months without activity");
+    expect(fieldValue(inactive, "Reason")).toBe("Inactive");
   });
 
   test("admin deletion and bans name the admin", () => {

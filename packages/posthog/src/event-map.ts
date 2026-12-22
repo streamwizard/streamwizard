@@ -174,7 +174,8 @@ export interface EventMap {
   preferences_saved: Preferences;
   data_export_requested: NoProps;
   discord_unlinked: NoProps;
-  account_deleted: { account_age_days: number | null };
+  // reason is left out when the person deleted it themselves.
+  account_deleted: { account_age_days: number | null; reason?: "twitch_revoked" | "inactive" };
   discord_linked: { role_status: string; source: "onboarding" | "settings" };
   discord_guild_joined: { linked: boolean };
   // The account answered the marketing email question (dashboard prompt or

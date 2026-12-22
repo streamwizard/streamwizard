@@ -13,6 +13,7 @@ import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
+import { inactiveAccounts } from "@/jobs/inactive-accounts";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 
@@ -37,6 +38,7 @@ configureTracking({
 const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
+  inactiveAccounts?.stop();
   await socialStatsSync?.stop();
   await flushTracking();
   await flushSentry();
@@ -68,6 +70,15 @@ cmsScheduler.start();
 if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
+}
+// Accounts with no activity for 24 months: a warning email, then deletion
+// 30 days later. Null (off) unless INACTIVE_ACCOUNT_DELETION_ENABLED is "true"
+// and the PostHog messaging variables are set, so nobody goes without a warning.
+if (inactiveAccounts) {
+  inactiveAccounts.start();
+  console.log("[inactive-accounts] active");
+} else if (env.INACTIVE_ACCOUNT_DELETION_ENABLED === "true") {
+  console.warn("[inactive-accounts] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY to send the warnings");
 }
 // StreamWizard's own social channel stats, every 6 h. Null (off) unless a
 // platform's credentials are set (YOUTUBE_* for now).
