@@ -1,5 +1,7 @@
 import { connect as tlsConnect } from "node:tls";
 import { alertConfig } from "./config";
+import { SSL_WARN_DAYS } from "./rules/thresholds";
+import { probeStun } from "./stun";
 import type { Env, ProbeResult, Registry } from "./types";
 
 // Synthetic (black-box) probes, run once per env per tick. Probe ids are
@@ -14,6 +16,9 @@ interface ProbeTarget {
   /** Any HTTP status below this counts as reachable (Supabase REST answers
    * 401 without a key — still proof the service is up). */
   okBelowStatus?: number;
+  /** Only this exact status counts as up. For endpoints that must refuse an
+   * anonymous caller, like NetBird's /api/mcp (401). */
+  expectStatus?: number;
 }
 
 /** The ws-server /health endpoint is plain HTTP on the same host/port the
@@ -73,7 +78,11 @@ async function probeHttp(target: ProbeTarget): Promise<ProbeResult> {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       cache: "no-store",
     });
-    const ok = target.okBelowStatus ? res.status < target.okBelowStatus : res.ok;
+    const ok = target.expectStatus
+      ? res.status === target.expectStatus
+      : target.okBelowStatus
+        ? res.status < target.okBelowStatus
+        : res.ok;
     return { id: target.id, ok, statusCode: res.status, latencyMs: performance.now() - started };
   } catch (err) {
     return {
@@ -83,6 +92,50 @@ async function probeHttp(target: ProbeTarget): Promise<ProbeResult> {
       latencyMs: performance.now() - started,
     };
   }
+}
+
+// --- Self-hosted NetBird (the "mesh") ---
+
+const NETBIRD_STUN_PORT = 3478;
+
+/** HTTPS targets of the NetBird control plane, when NETBIRD_URL is set: the
+ * dashboard must load, and the MCP endpoint must answer 401 to an anonymous
+ * caller (any other status means the server or its auth is broken). */
+export function meshTargets(): ProbeTarget[] {
+  const base = alertConfig.netbirdUrl && stripSlash(alertConfig.netbirdUrl);
+  if (!base) return [];
+  return [
+    { id: "mesh:dashboard", url: `${base}/` },
+    { id: "mesh:mcp", url: `${base}/api/mcp`, expectStatus: 401 },
+  ];
+}
+
+/** The STUN port and the TLS certificate of the NetBird host. The certificate
+ * counts as down once it has fewer than SSL_WARN_DAYS left. */
+async function meshExtraProbes(): Promise<ProbeResult[]> {
+  if (!alertConfig.netbirdUrl) return [];
+  const hostname = new URL(alertConfig.netbirdUrl).hostname;
+  const tls = async (): Promise<ProbeResult> => {
+    const started = performance.now();
+    try {
+      const { daysRemaining } = await checkCertificate(hostname);
+      const ok = daysRemaining >= SSL_WARN_DAYS;
+      return {
+        id: "mesh:tls",
+        ok,
+        error: ok ? undefined : `certificate expires in ${daysRemaining.toFixed(1)} days`,
+        latencyMs: performance.now() - started,
+      };
+    } catch (err) {
+      return {
+        id: "mesh:tls",
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+        latencyMs: performance.now() - started,
+      };
+    }
+  };
+  return Promise.all([probeStun("mesh:stun", hostname, NETBIRD_STUN_PORT, PROBE_TIMEOUT_MS), tls()]);
 }
 
 export async function runProbes(alertEnv: Env, registry: Registry): Promise<Map<string, ProbeResult>> {
@@ -106,7 +159,10 @@ export async function runProbes(alertEnv: Env, registry: Registry): Promise<Map<
     targets.push({ id: `ingest-node:${node.name}`, url: `http://${node.tailscaleIp}:8090/health` });
   }
 
-  const results = await Promise.all(targets.map(probeHttp));
+  targets.push(...meshTargets());
+
+  const [results, meshResults] = await Promise.all([Promise.all(targets.map(probeHttp)), meshExtraProbes()]);
+  results.push(...meshResults);
   return new Map(results.map((r) => [r.id, r]));
 }
 
