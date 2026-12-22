@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 
 /**
  * Drives the poller through `tick()` directly; the 5-minute interval never
@@ -70,10 +70,10 @@ mock.module("@repo/supabase/queries/stream/live-status", () => ({
   getLiveBroadcasters: async () => liveRows,
   upsertBroadcasterLiveStatus: async () => {},
 }));
+// Spread the real exports: clip-sync imports more of this module than the poller.
 const realVods = await import("@repo/supabase/queries/stream/vods");
 mock.module("@repo/supabase/queries/stream/vods", () => ({
   ...realVods,
-  upsertVod: async () => {},
   getVodVideoIdByStreamId: async () => dbVideoId,
   setVodVideoId: async (_client: unknown, streamId: string, videoId: string) => {
     callLog.push("setVodVideoId");
@@ -110,22 +110,25 @@ mock.module("@repo/twitch-api", () => ({
     };
   },
 }));
-const realClipSync = await import("@/modules/streams/clip-sync");
-mock.module("@/modules/streams/clip-sync", () => ({
-  ...realClipSync,
-  formatClipsForDB: async (clips: Clip[]) => {
-    if (formatGate) await formatGate;
-    return clips.map((clip) => ({ twitch_clip_id: clip.id }));
-  },
-}));
 
 let poller: typeof import("@/modules/streams/viewer-count-poller").viewerCountPoller;
 let clipWindowStart: typeof import("@/modules/streams/viewer-count-poller").clipWindowStart;
 
 beforeAll(async () => {
+  // A spy, not mock.module: clip-sync.test.ts needs the real module back.
+  const clipSync = await import("@/modules/streams/clip-sync");
+  spyOn(clipSync, "formatClipsForDB").mockImplementation((async (clips: Clip[]) => {
+    if (formatGate) await formatGate;
+    return clips.map((clip) => ({ twitch_clip_id: clip.id }));
+  }) as never);
+
   const mod = await import("@/modules/streams/viewer-count-poller");
   poller = mod.viewerCountPoller;
   clipWindowStart = mod.clipWindowStart;
+});
+
+afterAll(() => {
+  mock.restore();
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
