@@ -306,7 +306,21 @@ export function AlertWidgetRenderer({ item, scene, isEditor = false }: AlertWidg
 
     const soundUrl = next.variant.soundUrl;
     if (soundUrl) {
-      const audio = new Audio(soundUrl);
+      const audio = new Audio();
+      // CORS mode so the IRL app can route the sound into Web Audio for the stream (SWIRL-363);
+      // a host without CORS headers would fail the load, so it gets one plain retry.
+      audio.crossOrigin = "anonymous";
+      audio.addEventListener(
+        "error",
+        () => {
+          if (audioRef.current !== audio) return;
+          audio.removeAttribute("crossorigin");
+          audio.src = soundUrl;
+          audio.play().catch(() => {});
+        },
+        { once: true },
+      );
+      audio.src = soundUrl;
       audio.volume = Math.min(1, Math.max(0, next.variant.volume * c.masterVolume));
       audio.muted = editorMutedRef.current;
       audioRef.current = audio;

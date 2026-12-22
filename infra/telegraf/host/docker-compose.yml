@@ -1,0 +1,31 @@
+# Deploy as a Dokploy Compose service (compose path: infra/telegraf/host/docker-compose.yml).
+# A compose file keeps the host mounts in the repo; a Dokploy Application
+# would need them clicked together in the panel.
+services:
+  host-telegraf:
+    build: .
+    restart: unless-stopped
+    # Reaps the helper process busybox wget leaves behind on every scrape.
+    init: true
+    # Not root: the telegraf user, with the host's docker group so it can read
+    # the socket.
+    user: "telegraf:${DOCKER_GID:-988}"
+    environment:
+      HOST_PROC: /hostfs/proc
+      HOST_SYS: /hostfs/sys
+      HOST_ETC: /hostfs/etc
+      HOST_VAR: /hostfs/var
+      HOST_RUN: /hostfs/run
+      HOST_MOUNT_PREFIX: /hostfs
+      DOPPLER_TOKEN: ${DOPPLER_TOKEN}
+    volumes:
+      - /:/hostfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - dokploy-network
+    mem_limit: 256m
+    cpus: 0.5
+
+networks:
+  dokploy-network:
+    external: true
