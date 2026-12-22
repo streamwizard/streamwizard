@@ -54,6 +54,9 @@ have their own entry point.
 - Preview links: `PREVIEW_DURATIONS_HOURS`, `isPreviewToken`, `previewState`,
   `redactPreviewPaths` from `@repo/cms`; creating and hashing tokens
   (node:crypto) from `@repo/cms/preview-token`, server only.
+- Keys for AI agents: `AGENT_KEY_DAYS`, `agentKeyStart` from
+  `@repo/cms/agent/key-rules`; making, reading and hashing one (node:crypto) from
+  `@repo/cms/agent/key`, server only. `@repo/sentry` masks them by their prefix.
 - Comparing two versions: `diffDocs` from `@repo/cms/diff/diff-docs` (what
   changed, block by block), `changeNotes` and `blockName` from
   `@repo/cms/diff/describe` (the same in words). Only web-admin needs it, so it

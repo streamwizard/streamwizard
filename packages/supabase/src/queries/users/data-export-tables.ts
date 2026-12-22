@@ -162,6 +162,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
 /** Tables with a user_id or broadcaster_id column that the export leaves out, and why. */
 export const EXPORT_EXCLUSIONS: Record<string, string> = {
   banned_accounts: "A banned account can't sign in to use the download; handled by hand on request.",
+  cms_agent_keys: "Keys of admins' AI agents, not streamer accounts; the admin page lists them.",
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",
 };
 

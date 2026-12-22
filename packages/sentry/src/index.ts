@@ -51,10 +51,10 @@ const IGNORED_LOG_PATTERNS: Record<string, RegExp[]> = {
 export function scrubLog(log: Log, service: string): Log | null {
   const message = String(log.message);
   if (IGNORED_LOG_PATTERNS[service]?.some((re) => re.test(message))) return null;
-  log.message = redactPreviewPath(redactString(message));
+  log.message = redactLinksAndKeys(redactString(message));
   if (log.attributes) {
     for (const [key, value] of Object.entries(log.attributes)) {
-      if (typeof value === "string") log.attributes[key] = redactPreviewPath(redactString(value));
+      if (typeof value === "string") log.attributes[key] = redactLinksAndKeys(redactString(value));
     }
   }
   return log;
@@ -97,7 +97,7 @@ function scrubEvent<T extends Event>(event: T): T {
   }
   if (event.message) event.message = redactString(event.message);
   if (event.extra) event.extra = stripIdentityKeys(event.extra);
-  return maskPreviewPaths(event);
+  return maskLinksAndKeys(event);
 }
 
 // CMS preview links carry their secret in the path: /preview/<token>. It can
@@ -109,8 +109,17 @@ export function redactPreviewPath(value: string): string {
   return value.includes("/preview/") ? value.replace(PREVIEW_PATH, "/preview/[token]") : value;
 }
 
-function maskPreviewPaths<T>(value: T, depth = 0): T {
-  if (typeof value === "string") return redactPreviewPath(value) as T;
+// A CMS agent's key ("swcms_<id>_<secret>", @repo/cms/agent) is a secret
+// wherever it turns up. Its id isn't, and says which key to turn off.
+const AGENT_KEY = /(swcms_[0-9a-f]{12})_[A-Za-z0-9_-]+/g;
+
+function redactLinksAndKeys(value: string): string {
+  const masked = redactPreviewPath(value);
+  return masked.includes("swcms_") ? masked.replace(AGENT_KEY, "$1_[key]") : masked;
+}
+
+function maskLinksAndKeys<T>(value: T, depth = 0): T {
+  if (typeof value === "string") return redactLinksAndKeys(value) as T;
   if (depth > 12 || value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) assignMasked(value, i, depth);
@@ -129,7 +138,7 @@ function maskPreviewPaths<T>(value: T, depth = 0): T {
 function assignMasked(target: object, key: string | number, depth: number): void {
   const holder = target as Record<string | number, unknown>;
   const current = holder[key];
-  const next = maskPreviewPaths(current, depth + 1);
+  const next = maskLinksAndKeys(current, depth + 1);
   if (next === current) return;
   try {
     holder[key] = next;
@@ -219,7 +228,7 @@ export function getSentryOptions(config: SentryConfig) {
       tags: { service: config.service },
     },
     beforeSend: (event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null),
-    beforeSendTransaction: (event: TransactionEvent) => maskPreviewPaths(event),
+    beforeSendTransaction: (event: TransactionEvent) => maskLinksAndKeys(event),
     beforeSendLog: (log: Log) => scrubLog(log, config.service),
   };
 }

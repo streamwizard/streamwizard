@@ -106,6 +106,7 @@ export const navGroups: NavGroup[] = [
           { href: "/content/tags", label: "Tags" },
         ],
       },
+      { href: "/content/agents", label: "AI agents", icon: Bot },
     ],
   },
   {

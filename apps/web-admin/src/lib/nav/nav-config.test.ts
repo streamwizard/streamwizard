@@ -54,6 +54,7 @@ describe("findNavLocation", () => {
     expect(at("/content/authors/abc")).toEqual({ item: "Authors", tab: null });
     expect(at("/content/categories")).toEqual({ item: "Topics", tab: "Categories" });
     expect(at("/content/tags")).toEqual({ item: "Topics", tab: "Tags" });
+    expect(at("/content/agents")).toEqual({ item: "AI agents", tab: null });
   });
 
   test("a single ticket belongs to Tickets but to none of its tabs", () => {

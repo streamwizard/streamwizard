@@ -65,6 +65,21 @@ export interface PalettePost {
   match: { section: string | null; snippet: string | null } | null;
 }
 
+/** A key with which an admin's AI agent prepares drafts. Never the key itself. */
+export interface AgentKeyRow {
+  id: string;
+  name: string;
+  /** How the key begins, to recognise it by. */
+  start: string;
+  /** Whose agent it is. */
+  owner: string | null;
+  /** "no admin": the owner isn't an admin anymore. */
+  state: "works" | "ended" | "off" | "no admin";
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+}
+
 /** The post as someone else saved it, while this editor had unsaved changes. */
 export interface TheirVersion {
   draft: ContentDraft;

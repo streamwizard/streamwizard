@@ -542,6 +542,42 @@ export type Database = {
           },
         ]
       }
+      cms_agent_keys: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          key_hash: string
+          last_used_at: string | null
+          name: string
+          public_id: string
+          revoked_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          key_hash: string
+          last_used_at?: string | null
+          name: string
+          public_id: string
+          revoked_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          key_hash?: string
+          last_used_at?: string | null
+          name?: string
+          public_id?: string
+          revoked_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       cms_assets: {
         Row: {
           alt: string
@@ -5479,6 +5515,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      cms_create_agent_key: {
+        Args: { p_days: number; p_key_hash: string; p_name: string; p_public_id: string; p_user_id: string }
+        Returns: { expires_at: string; id: string }[]
+      }
+      cms_find_agent_key: {
+        Args: { p_public_id: string }
+        Returns: { id: string; key_hash: string; name: string; user_id: string; works: boolean }[]
       }
       cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
       cms_asset_usage: {
