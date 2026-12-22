@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { slimCardRow } from "./index-pages";
 import { asContentType, cmsTags, type ContentType } from "@repo/cms";
 import { createAnonClient } from "@repo/supabase/anon";
 import {
@@ -23,7 +24,6 @@ import { loadPublicTaxonomy } from "./taxonomy";
 // id's tag.
 
 const HOUR = 3600;
-const INDEX_LIMIT = 60;
 
 export const getPublishedPost = (type: ContentType, slug: string) =>
   unstable_cache(
@@ -48,12 +48,12 @@ export const getCurrentSlug = (type: ContentType, slug: string) =>
     { tags: [cmsTags.all, cmsTags.list(type)], revalidate: HOUR },
   )();
 
+/** Every published post of a type, in index order. The index pages, search and filters all work on this one entry. */
 export const listPublishedPosts = (type: ContentType) =>
   unstable_cache(
     async (): Promise<PublishedCardRow[]> => {
-      const { data, error } = await listPublishedCmsContent(createAnonClient(), type, INDEX_LIMIT);
-      if (error) throw error;
-      return (data ?? []) as PublishedCardRow[];
+      const rows = await listPublishedCmsContent(createAnonClient(), type);
+      return (rows as PublishedCardRow[]).map(slimCardRow);
     },
     ["cms-list", type],
     { tags: [cmsTags.all, cmsTags.list(type)], revalidate: HOUR },
