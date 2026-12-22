@@ -3,11 +3,15 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import { type InsertPoint, insertStep, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import { changedField } from "@/lib/workflows/changed-field";
 
 /** What the step list adds to: a "+" on the canvas, or the trigger. Null: the end of the main line. */
 type PickerTarget = { mode: "step"; at: InsertPoint } | { mode: "trigger" };
 
 const UNDO_LIMIT = 50;
+
+/** Typing goes on as one undo entry until it pauses this long. */
+const BURST_MS = 1000;
 
 type Saved = { name: string; definition: WorkflowDefinition };
 
@@ -31,7 +35,10 @@ type WorkflowBuilderState = {
   dragging: string | null;
   /** The "+" a drag would land on right now (the nearest within reach). */
   dropAt: InsertPoint | null;
-  past: WorkflowDefinition[];
+  /** What undo goes back to, newest last. Every new entry and every undo makes a new array. */
+  past: Saved[];
+  /** The field the newest entry is about while the streamer is still typing in it. */
+  typing: { field: string; at: number } | null;
   load(name: string, definition: WorkflowDefinition): void;
   setName(name: string): void;
   /** Shows a step's settings; null goes back to the step list. */
@@ -78,8 +85,16 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
   }
 
   function commit(next: WorkflowDefinition, extra: Partial<WorkflowBuilderState> = {}) {
-    const { definition, past } = get();
-    apply(next, { past: [...past.slice(-(UNDO_LIMIT - 1)), definition], ...extra });
+    const { name, definition, past } = get();
+    apply(next, { past: [...past.slice(-(UNDO_LIMIT - 1)), { name, definition }], typing: null, ...extra });
+  }
+
+  /** An edit in a field: the first of a burst is an undo entry, the rest belong to it, so undo takes back a text and not a letter. */
+  function edit(field: string, next: WorkflowDefinition, extra: Partial<WorkflowBuilderState> = {}) {
+    const { typing } = get();
+    const at = Date.now();
+    if (typing?.field === field && at - typing.at < BURST_MS) apply(next, { typing: { field, at }, ...extra });
+    else commit(next, { typing: { field, at }, ...extra });
   }
 
   return {
@@ -96,9 +111,10 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     dragging: null,
     dropAt: null,
     past: [],
+    typing: null,
     load: (name, definition) =>
-      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, detailsFor: null, past: [] }),
-    setName: (name) => apply(get().definition, { name }),
+      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, detailsFor: null, past: [], typing: null }),
+    setName: (name) => edit("name", get().definition, { name }),
     openDetails: (detailsFor) => set({ detailsFor }),
     setMoving: (movingId) => set({ movingId }),
     move: (id, at) => {
@@ -145,22 +161,22 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     setConfig: (id, config) => {
       const { definition } = get();
       const next = updateStepConfig(definition, id, config);
-      // A path added or removed changes the steps, and Ctrl+Z brings them back;
-      // typing in a field shouldn't fill the undo stack one letter at a time.
-      if (next.nodes.length !== definition.nodes.length) commit(next);
-      else apply(next);
+      // A path added or removed changes the steps: always an entry of its own.
+      if (next.nodes.length !== definition.nodes.length) return commit(next);
+      const field = changedField(definition.nodes.find((n) => n.id === id)?.config, config);
+      if (field === null) apply(next);
+      else edit(`${id}:config.${field}`, next);
     },
-    // Like typing in a field: one letter at a time stays off the undo stack.
-    rename: (id, label) => apply(renameStep(get().definition, id, label)),
+    rename: (id, label) => edit(`${id}:name`, renameStep(get().definition, id, label)),
     undo: () => {
       const { past, selectedId, picker } = get();
       const previous = past.at(-1);
       if (!previous) return;
       // The open panel stays open when its step is still there (undoing a removed path).
-      const keep = selectedId !== null && previous.nodes.some((n) => n.id === selectedId);
+      const keep = selectedId !== null && previous.definition.nodes.some((n) => n.id === selectedId);
       // The list stops aiming at a "+" whose step the undo took away.
-      const aimed = picker?.mode === "step" && !previous.nodes.some((n) => n.id === picker.at.from) ? null : picker;
-      apply(previous, { past: past.slice(0, -1), selectedId: keep ? selectedId : null, picker: aimed });
+      const aimed = picker?.mode === "step" && !previous.definition.nodes.some((n) => n.id === picker.at.from) ? null : picker;
+      apply(previous.definition, { name: previous.name, past: past.slice(0, -1), typing: null, selectedId: keep ? selectedId : null, picker: aimed });
     },
     markSaved: (sent) => {
       const { name, definition } = get();
