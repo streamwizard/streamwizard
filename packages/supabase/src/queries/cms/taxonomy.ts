@@ -73,20 +73,14 @@ export const deleteCmsTag = withMetrics("cms_tags", "delete", async (client: DBC
   client.from("cms_tags").delete().eq("id", id),
 );
 
-/** The posts a tag is on. For merging, and for knowing which pages to refresh. */
-export const selectCmsTagContentIds = withMetrics(
-  "cms_content_tags",
-  "select",
-  async (client: DBClient, tagId: string) => client.from("cms_content_tags").select("content_id").eq("tag_id", tagId),
-);
-
-/** Puts `targetId` on every post in `contentIds`; posts that already have it are left alone. */
-export const addCmsTagToContent = withMetrics(
-  "cms_content_tags",
-  "upsert",
-  async (client: DBClient, targetId: string, contentIds: string[]) =>
-    client.from("cms_content_tags").upsert(
-      contentIds.map((contentId) => ({ content_id: contentId, tag_id: targetId })),
-      { onConflict: "content_id,tag_id", ignoreDuplicates: true },
-    ),
+/**
+ * Folds one tag into another on every post, live copies included, and deletes
+ * it. Returns [{ before, after }], the footprints of the live posts that
+ * changed.
+ */
+export const mergeCmsTags = withMetrics(
+  "cms_tags",
+  "delete",
+  async (client: DBClient, sourceId: string, targetId: string) =>
+    client.rpc("cms_merge_tags", { p_source_id: sourceId, p_target_id: targetId }),
 );
