@@ -17,8 +17,8 @@
     "@repo/supabase": "workspace:*",
     "@repo/ttl-cache": "workspace:*",
     "@repo/types": "workspace:*",
-    "@sentry/bun": "^10",
-    "zod": "^4.4.3"
+    "@sentry/bun": "^10.78.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

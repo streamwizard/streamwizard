@@ -24,9 +24,9 @@
     "@repo/ttl-cache": "workspace:*",
     "@repo/user-state": "workspace:*",
     "@repo/ws-client": "workspace:*",
-    "@sentry/bun": "^10",
+    "@sentry/bun": "^10.78.2",
     "date-fns": "^4.1.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "^1.3.6",
