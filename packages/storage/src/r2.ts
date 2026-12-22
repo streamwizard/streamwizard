@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
@@ -87,6 +88,13 @@ export class R2Storage {
       if (isNotFound(err)) return null;
       throw err;
     }
+  }
+
+  /** Reads a whole object into memory. Check its size with headObject first. */
+  async getObject(key: string): Promise<Uint8Array<ArrayBuffer>> {
+    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!res.Body) throw new Error("R2 answered without a body");
+    return new Uint8Array(await res.Body.transformToByteArray());
   }
 
   async deleteObject(key: string): Promise<void> {
