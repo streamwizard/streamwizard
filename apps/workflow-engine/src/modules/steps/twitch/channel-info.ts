@@ -1,5 +1,6 @@
 import type { ContentLabelId, UpdateChannelParams } from "@repo/twitch-api";
 import { CONTENT_LABELS, TAG_LIMITS, twitchChannelInfo } from "@repo/workflows/catalog/twitch-channel";
+import { cutText } from "@repo/workflows/lib/text";
 import { defineHandler } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
 import { stepText } from "./text";
@@ -12,7 +13,7 @@ export function parseTags(text: string): string[] {
   const seen = new Set<string>();
   const tags: string[] = [];
   for (const raw of text.split(",")) {
-    const tag = raw.replace(/[^\p{L}\p{N}]/gu, "").slice(0, TAG_LIMITS.length);
+    const tag = cutText(raw.replace(/[^\p{L}\p{N}]/gu, ""), TAG_LIMITS.length);
     if (!tag || seen.has(tag.toLowerCase())) continue;
     seen.add(tag.toLowerCase());
     tags.push(tag);

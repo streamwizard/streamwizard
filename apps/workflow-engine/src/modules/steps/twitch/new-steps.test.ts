@@ -90,6 +90,8 @@ describe("new Twitch steps", () => {
   test("parsing: tags, labels, VOD times, colors, percent", () => {
     expect(parseTags("English, chill vibes, english, Speed-run!")).toEqual(["English", "chillvibes", "Speedrun"]);
     expect(parseTags(Array.from({ length: 12 }, (_, i) => `t${i}`).join(","))).toHaveLength(10);
+    // A letter that takes two units isn't cut in half.
+    expect(parseTags(`${"x".repeat(24)}\u{1D49C}`)).toEqual(["x".repeat(24)]);
     expect(labelChanges({ branded: "on", labelGambling: "off", labelSexualThemes: "keep" })).toEqual({
       content_classification_labels: [{ id: "Gambling", is_enabled: false }],
       is_branded_content: true,

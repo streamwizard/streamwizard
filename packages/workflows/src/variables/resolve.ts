@@ -1,3 +1,4 @@
+import { cutText } from "../lib/text";
 
 /**
  * Template variables in step text: `{{ event.from.name }}`, with an optional
@@ -79,7 +80,7 @@ function toText(value: unknown, path: string, maxValueLength: number): string {
   else if (Array.isArray(value) && value.every((v) => typeof v === "string" || typeof v === "number")) text = value.join(", ");
   else throw new UnknownVariableError(path);
   // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control characters is the point.
-  return text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, maxValueLength);
+  return cutText(text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim(), maxValueLength);
 }
 
 function lookup(path: string, scope: TemplateScope, options: ResolveOptions): unknown {
@@ -114,5 +115,5 @@ export function resolveTemplate(template: string, scope: TemplateScope, options:
     const text = toText(lookup(path, scope, options), path, maxValueLength);
     return text === "" ? (fallback ?? "").trim() : text;
   });
-  return out.replace(/[ \t]{2,}/g, " ").replace(/ +([,.!?])/g, "$1").trim().slice(0, maxLength);
+  return cutText(out.replace(/[ \t]{2,}/g, " ").replace(/ +([,.!?])/g, "$1").trim(), maxLength);
 }
