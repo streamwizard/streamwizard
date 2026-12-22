@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { CHALLENGE_BLOCKS, EMPTY_CHALLENGE_FIELDS, type Doc } from "@repo/cms";
-import { canonicalProblem, changeSection, deriveDraft, draftSchema, emptyDoc, wholeNumber, type ContentDraft } from "./draft";
+import { canonicalProblem, changeSection, deriveDraft, draftSchema, emptyDoc, slugAfterTitle, wholeNumber, type ContentDraft } from "./draft";
 
 const CATEGORY = "11111111-1111-4111-8111-111111111111";
 
@@ -228,5 +228,17 @@ describe("wholeNumber", () => {
     expect(wholeNumber("12", 999)).toBe(12);
     expect(wholeNumber("0", 999)).toBe(1);
     expect(wholeNumber("1000", 999)).toBe(999);
+  });
+});
+
+describe("slugAfterTitle", () => {
+  it("follows the title until it is set by hand", () => {
+    expect(slugAfterTitle({ title: "", slug: "untitled-1a2b3c4d" }, "Set up OBS", false)).toBe("set-up-obs");
+    expect(slugAfterTitle({ title: "Set up OBS", slug: "set-up-obs" }, "Set up OBS 31", false)).toBe("set-up-obs-31");
+    expect(slugAfterTitle({ title: "Set up OBS", slug: "obs-guide" }, "Set up OBS 31", false)).toBe("obs-guide");
+  });
+
+  it("stays put once the post has been on the site", () => {
+    expect(slugAfterTitle({ title: "Set up OBS", slug: "set-up-obs" }, "Set up OBS 31", true)).toBe("set-up-obs");
   });
 });
