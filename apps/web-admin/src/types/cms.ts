@@ -4,7 +4,7 @@
 export interface CmsAccountOption {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   avatarUrl: string | null;
 }
 

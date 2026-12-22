@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: turbopackRoot,
   },
+  experimental: {
+    // Every CMS save sends the whole post. Next's own limit is 1 MB, which a
+    // long guide can reach, and then none of its saves arrive.
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   env: {
     NEXT_PUBLIC_SUPABASE_URL: process.env.SUPABASE_URL ?? "",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.SUPABASE_PUBLIC_KEY ?? "",

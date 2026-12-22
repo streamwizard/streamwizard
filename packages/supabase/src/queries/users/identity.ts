@@ -13,7 +13,7 @@ export interface UserIdentity {
   userId: string;
   /** users.name. Falls back to the email at signup, so check before showing it. */
   name: string;
-  email: string;
+  email: string | null;
   /** users.avatar_url, the non-Twitch fallback. */
   avatarUrl: string | null;
   twitch: {

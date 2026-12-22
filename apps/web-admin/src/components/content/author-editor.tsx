@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Link2Off, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { PageCrumb } from "@/lib/nav/crumbs";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { ImagePickerDialog } from "./image-picker-dialog";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface AuthorAvatar {
   id: string;
@@ -55,7 +56,7 @@ function AccountLink({
   const uid = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CmsAccountOption[] | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const search = () =>
     start(async () => {
@@ -153,7 +154,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
   );
   const [draft, setDraft] = useState<Draft>(saved);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const dirty = !sameDraft(draft, saved);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
 

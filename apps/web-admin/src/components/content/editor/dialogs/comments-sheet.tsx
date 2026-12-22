@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Check, Loader2, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -19,6 +19,8 @@ import {
   listContentCommentsAction,
   resolveContentCommentAction,
 } from "@/actions/cms/comments";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 import type { CmsCommentView } from "@/types/cms";
 import { ConfirmButton } from "@/components/content/confirm-button";
 import { countComments } from "@/lib/cms/review";
@@ -100,7 +102,7 @@ export function CommentsSheet({
   const [about, setAbout] = useState<string>("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   // Same two lines as the effect below, but reachable from an event handler:
   // an effect event can only be called from an effect.
@@ -121,8 +123,8 @@ export function CommentsSheet({
     if (!open) return;
     let cancelled = false;
     void (async () => {
-      const result = await listContentCommentsAction(contentId);
-      if (cancelled) return;
+      const result = await guardRequest(() => listContentCommentsAction(contentId));
+      if (cancelled || !result) return;
       if (result.error) return void toast.error(result.error);
       apply(result.comments);
     })().finally(() => {

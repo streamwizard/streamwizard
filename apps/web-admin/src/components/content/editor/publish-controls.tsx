@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Archive,
   CalendarClock,
   CalendarX,
   ChevronDown,
-  CircleAlert,
   ExternalLink,
   FileText,
   Rocket,
@@ -39,9 +38,12 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
+import type { MoveResult } from "@/lib/cms/editor/move";
 import type { ReadinessItem } from "@/lib/cms/publish/readiness";
 import { defaultScheduleTime, fromLocalInputValue, toLocalInputValue } from "@/lib/cms/publish/schedule-time";
 import type { ContentStatus } from "./content-editor";
+import { ReadinessList } from "./readiness-list";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 const SCHEDULE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
@@ -62,27 +64,12 @@ interface PublishControlsProps {
   readiness: ReadinessItem[];
   /** When a scheduled post goes live. */
   publishAt: string | null;
-  /** Saves pending edits first. Resolves to false when that failed. */
-  flush: () => Promise<boolean>;
-  /** The lock version after the last save. */
-  lockVersion: () => number;
+  /**
+   * Saves pending edits, then runs the action with the lock version that save
+   * left. Null when saving failed, and then the action didn't run.
+   */
+  move: <R extends MoveResult>(action: (lockVersion: number) => Promise<R>) => Promise<R | null>;
   disabled: boolean;
-}
-
-function BlockingList({ errors }: { errors: ReadinessItem[] }) {
-  return (
-    <ul className="space-y-1.5 text-sm">
-      {errors.map((item, index) => (
-        <li key={index} className="flex gap-2">
-          <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-          <span>
-            {item.section !== undefined && <span className="text-muted-foreground">Section {item.section + 1}: </span>}
-            {item.message}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /**
@@ -91,14 +78,14 @@ function BlockingList({ errors }: { errors: ReadinessItem[] }) {
  * A scheduled post goes live with whatever is saved at its time.
  */
 export function PublishControls(props: PublishControlsProps) {
-  const { contentId, status, path, liveUrl, readiness, publishAt, flush, lockVersion, disabled } = props;
+  const { contentId, status, path, liveUrl, readiness, publishAt, move, disabled } = props;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [minorEdit, setMinorEdit] = useState(false);
   const [takeDown, setTakeDown] = useState<"draft" | "archived" | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [when, setWhen] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const live = status === "published";
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
@@ -121,32 +108,32 @@ export function PublishControls(props: PublishControlsProps) {
     start(async () => {
       const moment = fromLocalInputValue(when);
       if (!moment) return void toast.error("Pick a date and time.");
-      if (!(await flush())) return void toast.error("Couldn't save your last changes, so nothing was scheduled.");
-      const result = await scheduleContentAction(contentId, lockVersion(), moment.toISOString());
+      const result = await move((lockVersion) => scheduleContentAction(contentId, lockVersion, moment.toISOString()));
+      if (!result) return void toast.error("Couldn't save your last changes, so nothing was scheduled.");
       if (result.error) return void toast.error(result.error);
       done(`Scheduled for ${SCHEDULE_FORMAT.format(moment)}.`);
     });
 
   const unschedule = () =>
     start(async () => {
-      if (!(await flush())) return void toast.error("Couldn't save your last changes. Try again?");
-      const result = await unscheduleContentAction(contentId, lockVersion());
+      const result = await move((lockVersion) => unscheduleContentAction(contentId, lockVersion));
+      if (!result) return void toast.error("Couldn't save your last changes. Try again?");
       if (result.error) return void toast.error(result.error);
       done("Schedule cancelled. It's a draft again.");
     });
 
   const publish = () =>
     start(async () => {
-      if (!(await flush())) return void toast.error("Couldn't save your last changes, so nothing was published.");
-      const result = await publishContentAction(contentId, lockVersion(), live && minorEdit);
+      const result = await move((lockVersion) => publishContentAction(contentId, lockVersion, live && minorEdit));
+      if (!result) return void toast.error("Couldn't save your last changes, so nothing was published.");
       if (result.error) return void toast.error(result.error);
       done(live ? "Updated on the site." : "Published. It's live.");
     });
 
   const unpublish = (to: "draft" | "archived") =>
     start(async () => {
-      if (!(await flush())) return void toast.error("Couldn't save your last changes. Try again?");
-      const result = await unpublishContentAction(contentId, lockVersion(), to);
+      const result = await move((lockVersion) => unpublishContentAction(contentId, lockVersion, to));
+      if (!result) return void toast.error("Couldn't save your last changes. Try again?");
       if (result.error) return void toast.error(result.error);
       setTakeDown(null);
       done(to === "draft" ? "Taken off the site. It's a draft again." : "Archived and taken off the site.");
@@ -154,8 +141,8 @@ export function PublishControls(props: PublishControlsProps) {
 
   const unarchive = () =>
     start(async () => {
-      if (!(await flush())) return void toast.error("Couldn't save your last changes. Try again?");
-      const result = await unarchiveContentAction(contentId, lockVersion());
+      const result = await move((lockVersion) => unarchiveContentAction(contentId, lockVersion));
+      if (!result) return void toast.error("Couldn't save your last changes. Try again?");
       if (result.error) return void toast.error(result.error);
       done("Back in drafts.");
     });
@@ -247,7 +234,7 @@ export function PublishControls(props: PublishControlsProps) {
           </ResponsiveDialogHeader>
 
           {errors.length > 0 ? (
-            <BlockingList errors={errors} />
+            <ReadinessList items={errors} />
           ) : (
             <div className="space-y-4 text-sm">
               {warnings.length > 0 && (
@@ -299,7 +286,7 @@ export function PublishControls(props: PublishControlsProps) {
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
           {errors.length > 0 ? (
-            <BlockingList errors={errors} />
+            <ReadinessList items={errors} />
           ) : (
             <div className="space-y-2">
               <Label htmlFor={`${contentId}-publish-at`}>Goes live</Label>
