@@ -1,6 +1,6 @@
 import { twitchTimeout } from "@repo/workflows/catalog/twitch-channel";
 import { defineHandler } from "../types";
-import { twitchFailure } from "./errors";
+import { helixStatus, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
 export const timeoutHandler = defineHandler(twitchTimeout, async ({ config, scope, ctx, services }) => {
@@ -11,6 +11,8 @@ export const timeoutHandler = defineHandler(twitchTimeout, async ({ config, scop
   try {
     await services.twitch(ctx.broadcasterId).moderation.timeoutUser({ userId, durationSeconds: config.seconds, reason });
   } catch (error) {
+    // 400: a mod, or already banned.
+    if (helixStatus(error) === 400) return { skip: "Twitch didn't time them out: they may be a mod or already banned." };
     return twitchFailure(error, "Timeout");
   }
   return { ok: true, message: `Timed them out for ${config.seconds} seconds` };

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import { type EventJob, type StepJob, stepJobId } from "@repo/workflows/queues";
@@ -143,6 +144,17 @@ describe("intake", () => {
   test("loop guard: our own chat messages are ignored", async () => {
     const own = harness({ own: true });
     expect((await own.intake.handle({ ...raidJob, event: twitchChatMessage.sample })).ignored).toBe("own_message");
+  });
+
+  test("loop guard: the bot's own message is ignored before its id is known", async () => {
+    const { sample } = twitchChatMessage;
+    const fromBot = { ...sample, data: { ...sample.data, user: { ...sample.data.user, id: STREAMWIZARD_BOT_USER_ID } } };
+    const h = harness({ own: false });
+    expect((await h.intake.handle({ ...raidJob, event: fromBot })).ignored).toBe("own_message");
+    expect(h.runs).toEqual([]);
+    // The streamer types too, so theirs still counts.
+    const fromStreamer = { ...sample, data: { ...sample.data, user: { ...sample.data.user, id: sample.broadcasterId } } };
+    expect((await h.intake.handle({ ...raidJob, event: fromStreamer })).started).toHaveLength(1);
   });
 
   test("loop guard: chat right after our own send counts deeper; past the limit the run is skipped with one line", async () => {

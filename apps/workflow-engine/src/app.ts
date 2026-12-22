@@ -135,6 +135,8 @@ export function createApp() {
     services: {
       twitch,
       rememberSentMessage: (id, broadcasterId, depth, chatterId) => rate.rememberSentMessage(id, broadcasterId, depth, chatterId),
+      findSentChat: (broadcasterId, senderId, text) => rate.findSentChat(broadcasterId, senderId, text),
+      lostAnswers: rate.lostAnswers,
       discordWebhook: executeDiscordWebhook,
       overlay: {
         isPlayer: (userId, itemId) => isUsableWorkflowPlayer(supabase, userId, itemId),

@@ -26,6 +26,10 @@
       "types": "./src/variables/*.ts",
       "default": "./src/variables/*.ts"
     },
+    "./sent-chat": {
+      "types": "./src/sent-chat.ts",
+      "default": "./src/sent-chat.ts"
+    },
     "./queues": {
       "types": "./src/queues.ts",
       "default": "./src/queues.ts"

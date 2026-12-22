@@ -74,6 +74,7 @@ export const warnHandler = defineHandler(twitchWarn, async ({ config, scope, ctx
   try {
     await services.twitch(ctx.broadcasterId).moderation.warnUser({ userId, reason: reason || "Please follow the chat rules." });
   } catch (error) {
+    if (helixStatus(error) === 400) return { skip: "Twitch didn't warn them: they may be a mod, or can't be warned." };
     return twitchFailure(error, "Warning");
   }
   return { ok: true, message: "Warned them" };

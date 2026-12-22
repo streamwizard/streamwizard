@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { sentChatKey } from "@repo/workflows/sent-chat";
 import { createRateLimits } from "./rate";
 import { memoryStore } from "./test-kit";
 
@@ -44,6 +45,17 @@ describe("rate limits", () => {
     await limits.rememberSentMessage("m1", "b1", 1, null);
     expect(await limits.isOwnMessage("m1")).toBe(true);
     expect(store.ttl.get("wf:sent:m1")).toBe(300);
+  });
+
+  test("a sent message we have no id for is found by its text, unless it's one we know", async () => {
+    const store = memoryStore();
+    const limits = createRateLimits(store);
+    expect(await limits.findSentChat("b1", "bot", "Hi there")).toBeNull();
+    await store.set(sentChatKey("b1", "bot", " Hi  there "), "m1", "EX", "300");
+    expect(await limits.findSentChat("b1", "bot", "Hi there")).toBe("m1");
+    expect(await limits.findSentChat("b1", "someone-else", "Hi there")).toBeNull();
+    await limits.rememberSentMessage("m1", "b1", 0, null);
+    expect(await limits.findSentChat("b1", "bot", "Hi there")).toBeNull();
   });
 
   test("the same chatter right after our answer to them counts one level deeper; others don't", async () => {

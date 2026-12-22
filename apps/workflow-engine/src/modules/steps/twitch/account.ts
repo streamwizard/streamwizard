@@ -2,6 +2,7 @@ import { BIO_MAX, CHAT_COLORS, twitchBio, twitchBlockUser, twitchChatColor, twit
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, isLoginRefused, twitchFailure } from "./errors";
+import { answerLost, MAYBE_DONE } from "./once";
 import { stepPersonId, stepText } from "./text";
 
 export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scope, ctx, services }) => {
@@ -20,6 +21,7 @@ export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scop
     if (status === 403 || status === 404) return { skip: "Twitch wouldn't deliver it: they may not take whispers from you." };
     // 429: mostly the 40-new-people-a-day cap, which a retry in a minute won't lift.
     if (status === 429) return { skip: "Twitch's whisper limit is reached (40 new people a day). Try again tomorrow." };
+    if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Whisper");
   }
   return { ok: true, message: "Sent the whisper" };

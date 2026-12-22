@@ -1,6 +1,7 @@
 import { twitchRunAd, twitchSnoozeAd } from "@repo/workflows/catalog/twitch-live";
 import { defineHandler } from "../types";
 import { helixStatus, isCooldown, twitchFailure } from "./errors";
+import { answerLost, MAYBE_DONE } from "./once";
 
 export const runAdHandler = defineHandler(twitchRunAd, async ({ config, ctx, services }) => {
   let ad: Awaited<ReturnType<ReturnType<typeof services.twitch>["ads"]["startCommercial"]>>;
@@ -22,6 +23,7 @@ export const snoozeAdHandler = defineHandler(twitchSnoozeAd, async ({ ctx, servi
     // 429: no snoozes left. 400: no ad scheduled.
     if (isCooldown(error)) return { skip: "You have no ad snoozes left." };
     if (helixStatus(error) === 400) return { skip: "There was no ad to snooze, or no snoozes left." };
+    if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Ad snooze");
   }
   return { ok: true, message: "Snoozed the next ad" };

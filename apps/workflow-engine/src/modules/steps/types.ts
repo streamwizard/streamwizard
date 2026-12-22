@@ -42,6 +42,10 @@ export type StepServices = {
   twitch(broadcasterId: string): TwitchApi;
   /** Loop guard: our own message can't trigger a workflow, and replies to it count one chain level deeper. */
   rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null): Promise<void>;
+  /** The id of a message this account sent in the channel that we have no answer for, or null: it isn't there. */
+  findSentChat(broadcasterId: string, senderId: string, text: string): Promise<string | null>;
+  /** When a step sent something whose answer got lost, by its idempotency key (steps/twitch/once). */
+  lostAnswers: { get(key: string): Promise<number | null>; save(key: string, sentAt: number): Promise<void> };
   /** Posts through a Discord webhook (@repo/discord-api); throws its rate-limit and gone errors. */
   discordWebhook(webhook: { id: string; token: string }, message: { content: string; username?: string }): Promise<{ id: string }>;
   overlay: {
