@@ -1,4 +1,5 @@
 import { getStep } from "@repo/workflows/catalog/registry";
+import type { StepDef } from "@repo/workflows/catalog/types";
 import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
@@ -73,6 +74,16 @@ export type StepOutcome =
       /** An error nobody expected (not a StepError the streamer can act on): the worker reports it. */
       unexpected?: unknown;
     };
+
+/**
+ * What a step that gave nothing (skipped, or a wait that timed out) leaves for
+ * later steps: every value it declares, empty. Their fallback applies then,
+ * while a value no step declares still fails the step that uses it.
+ */
+function withEmptyOutputs(outputs: StepOutputs, nodeId: string, step: StepDef): StepOutputs {
+  const declared = step.kind === "action" ? (step.outputs ?? []) : [];
+  return declared.length === 0 ? outputs : { ...outputs, [nodeId]: Object.fromEntries(declared.map((output) => [output.key, null])) };
+}
 
 function delayUntil(at: Date, now: number): number {
   return Math.max(0, at.getTime() - now);
@@ -178,7 +189,7 @@ export function createExecutor(deps: ExecutorDeps) {
         // The event got here first and already moved the run on.
         if (!(await deps.waits.consume(job.resume.waitId))) return { kind: "waiting" };
         await log("ok", "Time ran out");
-        return advance(job, nextNodeId(definition, node.id, "no"), job.outputs);
+        return advance(job, nextNodeId(definition, node.id, "no"), withEmptyOutputs(job.outputs, node.id, step));
       }
       // Start waiting. The wait id is the run and step, so a retried job saves the same wait.
       const waitId = deps.waits.idFor(job.runId, job.seq);
@@ -215,7 +226,7 @@ export function createExecutor(deps: ExecutorDeps) {
     // Scopes are checked on save too, but a token can lose one after that.
     if (missingScopesForStep(node.type, await deps.grantedScopes(job.userId)).length > 0) {
       await log("skipped", "Reconnect Twitch to use this step.", "reconnect_twitch");
-      return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
+      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }
 
     // A retry after the handler already ran (the bookkeeping below failed) reuses its result.
@@ -259,7 +270,7 @@ export function createExecutor(deps: ExecutorDeps) {
     }
     if ("skip" in result) {
       await log("skipped", result.skip, result.note);
-      return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
+      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }
     await log("ok", result.message ?? step.label, undefined, result.outputs);
     const outputs = result.outputs ? { ...job.outputs, [node.id]: result.outputs } : job.outputs;

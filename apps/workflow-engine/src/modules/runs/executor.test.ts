@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
+import { evaluateCondition } from "@repo/workflows/conditions/evaluate";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import { resolveTemplate, UnknownVariableError } from "@repo/workflows/variables/resolve";
 import type { StepResults } from "./step-results";
 import type { StepJob } from "@repo/workflows/queues";
 import type { BoundHandler, StepResult } from "@/modules/steps/types";
@@ -199,6 +201,24 @@ describe("executor", () => {
     expect(h.queued[0]?.job.nodeId).toBe("wait");
   });
 
+  test("a skipped step leaves its values empty: a fallback applies, a condition doesn't match, an unknown value still fails", async () => {
+    const skipped = harness({ actType: "twitch.create_clip", result: async () => ({ skip: "Clips only work while you're live." }) });
+    await skipped.executor.run(job("act", 2), false);
+    const { outputs, event } = skipped.queued[0]?.job ?? job("act");
+    expect(outputs).toEqual({ act: { clipId: null, clipUrl: null } });
+    const scope = { event: event.data, steps: outputs };
+    expect(resolveTemplate('Clip: {{ steps.act.clipUrl | "none" }}', scope)).toBe("Clip: none");
+    expect(resolveTemplate("Clip: {{ steps.act.clipUrl }}", scope)).toBe("Clip:");
+    expect(() => resolveTemplate("{{ steps.act.nope }}", scope)).toThrow(UnknownVariableError);
+    expect(evaluateCondition({ field: "steps.act.clipUrl", op: "exists" }, scope)).toBe(false);
+    expect(evaluateCondition({ field: "steps.act.clipUrl", op: "neq", value: "x" }, scope)).toBe(false);
+
+    const noScope = harness({ actType: "twitch.create_clip", scopes: [] });
+    await noScope.executor.run(job("act", 2), false);
+    expect(noScope.logs[0]?.outcome).toBe("skipped");
+    expect(noScope.queued[0]?.job.outputs).toEqual({ act: { clipId: null, clipUrl: null } });
+  });
+
   test("a rate limit runs the same step again later", async () => {
     const h = harness({ result: async () => ({ retryAt: new Date("2026-12-17T20:02:00Z"), reason: "cooldown" }) });
     expect(await h.executor.run(job("act", 2), false)).toEqual({ kind: "next", nodeId: "act", delayMs: 120_000 });
@@ -324,6 +344,8 @@ describe("executor", () => {
       const free = harness({ definition: waitFor });
       await free.executor.run(timeout, false);
       expect(free.queued[0]?.job.nodeId).toBe("no");
+      // Nobody did it: its values are there for later steps, but empty.
+      expect(free.queued[0]?.job.outputs).toEqual({ wf: { name: null, id: null, text: null } });
       const taken = harness({ definition: waitFor, waitFree: false });
       expect(await taken.executor.run(timeout, false)).toEqual({ kind: "waiting" });
       expect(taken.queued).toEqual([]);
