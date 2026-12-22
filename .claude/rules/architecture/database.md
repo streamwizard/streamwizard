@@ -20,7 +20,7 @@ Environment variables are in [env.md](env.md).
 | Route handlers that must set cookies on a response | `createRouteHandlerClient(req, res)` | `@repo/supabase/next/server` |
 | Client components | `supabase` / `createBrowserClient()` | `@repo/supabase/next/client` |
 | Next.js server code with no user session (overlay playback, admin ops) | `supabaseAdmin` (service role) | `@repo/supabase/next/admin` |
-| A fresh, non-singleton service-role client in Next server code | `createAdminClient()` | `@repo/supabase/next/admin` |
+| A fresh, non-singleton service-role client in Next server code, including public pages that show user data (the clip showcase): `anon` has no access to those tables | `createAdminClient()` | `@repo/supabase/next/admin` |
 | Server code outside a request (Next `unstable_cache` callbacks) that should see only anon RLS | `createAnonClient()` | `@repo/supabase/anon` |
 | `proxy.ts` session refresh | `updateSession` / `refreshSession` | `@repo/supabase/next/proxy` |
 | Bun/Hono routes acting as the signed-in user (cookie or bearer session, RLS applies) | `createRequestClient({ cookieHeader, authorizationHeader, setCookie })` | `@repo/supabase/request-client` |

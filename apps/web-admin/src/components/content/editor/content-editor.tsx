@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -71,6 +71,7 @@ import {
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { clearLocalDraft, parkOnLeave, writeLocalDraft } from "@/lib/cms/editor/local-draft";
+import { moveWithLock } from "@/lib/cms/editor/move";
 import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from "@/lib/cms/review";
@@ -87,11 +88,14 @@ import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-repl
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PublishControls } from "./publish-controls";
+import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { SearchPreview } from "@/components/content/editor/preview/search-preview";
 import { SectionList } from "./section-list";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
 
@@ -211,7 +215,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const [conflict, setConflict] = useState(false);
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
   const [tagOptions, setTagOptions] = useState(options.tags);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
@@ -268,7 +272,13 @@ export function ContentEditor(props: ContentEditorProps) {
     return true;
   };
 
-  const { status: saveStatus, flush, saveNow, hasUnsaved } = useAutosave(draft, (value) => save(value));
+  const {
+    status: saveStatus,
+    flush,
+    flushThen,
+    saveNow,
+    hasUnsaved,
+  } = useAutosave(draft, (value) => save(value));
 
   // A tab closed inside the debounce, or while a save is failing, still leaves
   // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
@@ -330,7 +340,8 @@ export function ContentEditor(props: ContentEditorProps) {
     });
 
   const saveVersion = () => {
-    const saving = saveNow((value) => save(value, "manual"));
+    // An autosave that fails says so in the status line. Asking for a version deserves an answer.
+    const saving = saveNow(async (value) => (await guardRequest(() => save(value, "manual"))) ?? false);
     if (!saving) return;
     start(async () => {
       if (await saving) toast.success("Version saved. Find it under Revisions.");
@@ -356,10 +367,16 @@ export function ContentEditor(props: ContentEditorProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const trash = () =>
+  const trash = (unsavedToo = false) =>
     start(async () => {
-      await flush();
-      const result = await trashContentAction(id, lock.current);
+      const move = () => trashContentAction(id, lock.current);
+      const result = unsavedToo ? await move() : await flushThen(move);
+      if (!result) {
+        // Someone who throws a post away may not care about its last edits, but it's theirs to say.
+        return void toast.error("Couldn't save your last changes, so it's not in the trash yet.", {
+          action: { label: "Trash it anyway", onClick: () => trash(true) },
+        });
+      }
       if (result.error) return void toast.error(result.error);
       toast.success(publishedSlug ? "Moved to the trash and taken off the site." : "Moved to the trash.");
       router.push("/content");
@@ -378,7 +395,8 @@ export function ContentEditor(props: ContentEditorProps) {
   };
 
   const createTag = async (name: string): Promise<PickerOption | null> => {
-    const result = await createTagAction(name);
+    const result = await guardRequest(() => createTagAction(name));
+    if (!result) return null;
     if (result.error || !result.tag) {
       toast.error(result.error ?? "Couldn't add the tag.");
       return null;
@@ -498,8 +516,7 @@ export function ContentEditor(props: ContentEditorProps) {
               liveUrl={props.liveUrl}
               readiness={readiness}
               publishAt={props.publishAt}
-              flush={flush}
-              lockVersion={() => lock.current}
+              move={(action) => flushThen(() => moveWithLock(lock, action))}
               disabled={pending || conflict || readOnly}
             />
             <DropdownMenu>
@@ -544,7 +561,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Keep it</AlertDialogCancel>
-                  <AlertDialogAction onClick={trash}>Move to trash</AlertDialogAction>
+                  <AlertDialogAction onClick={() => trash()}>Move to trash</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -1059,32 +1076,13 @@ export function ContentEditor(props: ContentEditorProps) {
                         {errors.length > 0 && (
                           <div className="space-y-2">
                             <p className="font-medium">Before it can go live</p>
-                            <ul className="space-y-1.5">
-                              {errors.map((item, index) => (
-                                <li key={index} className="flex gap-2">
-                                  <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-                                  <span>
-                                    {item.section !== undefined && (
-                                      <span className="text-muted-foreground">Section {item.section + 1}: </span>
-                                    )}
-                                    {item.message}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
+                            <ReadinessList items={errors} />
                           </div>
                         )}
                         {warnings.length > 0 && (
                           <div className="space-y-2">
                             <p className="font-medium">Worth a look</p>
-                            <ul className="space-y-1.5">
-                              {warnings.map((item, index) => (
-                                <li key={index} className="flex gap-2 text-muted-foreground">
-                                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
-                                  {item.message}
-                                </li>
-                              ))}
-                            </ul>
+                            <ReadinessList items={warnings} />
                           </div>
                         )}
                       </>

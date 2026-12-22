@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Copy, Eye, Link2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PREVIEW_DURATIONS_HOURS } from "@repo/cms";
@@ -19,6 +19,8 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 import { formatDateTime } from "@/lib/discord/tickets/tickets";
 import { linkToSavedDraft } from "@/lib/cms/editor/preview-link";
 
@@ -40,7 +42,7 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
   const [links, setLinks] = useState<CmsPreviewLink[]>([]);
   const [hours, setHours] = useState<number>(24);
   const [fresh, setFresh] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const preview = () => {
     // Opened now, filled in later: a window opened after an await counts as a popup.
@@ -50,7 +52,8 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
         tab?.close();
         return void toast.error("Save first: the preview shows the saved draft.");
       }
-      const result = await createPreviewLinkAction(contentId, 1);
+      const result = await guardRequest(() => createPreviewLinkAction(contentId, 1));
+      if (!result) return tab?.close();
       if (result.error || !result.url) {
         tab?.close();
         return void toast.error(result.error ?? "Couldn't make a preview link.");

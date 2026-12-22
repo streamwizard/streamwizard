@@ -1,6 +1,5 @@
 "use client";
 
-import { useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GitCompare, History, RotateCcw } from "lucide-react";
@@ -23,6 +22,7 @@ import { REVISION_KIND_LABELS, type RevisionKind } from "@/lib/cms/revisions/rev
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
 import { ConfirmButton } from "./confirm-button";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface RevisionRow {
   id: string;
@@ -42,7 +42,7 @@ export function RestoreButton({
   revision: RevisionRow;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const restore = () =>
     start(async () => {
       const result = await restoreRevisionAction(contentId, lockVersion, revision.id);

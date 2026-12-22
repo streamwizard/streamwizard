@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Copy, Images, Pencil, Search, SearchX, Trash2, Upload } from "lucide-react";
@@ -36,6 +36,7 @@ import { formatBytes } from "@/lib/users/users";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { ImageUploadDialog } from "./image-upload-dialog";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface MediaLibraryProps {
   items: CmsMediaItem[];
@@ -50,7 +51,7 @@ function AltDialog({ item, onClose }: { item: CmsMediaItem; onClose: (saved: boo
   const uid = useId();
   const [alt, setAlt] = useState(item.alt);
   const [decorative, setDecorative] = useState(item.decorative);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const save = () =>
     start(async () => {
@@ -102,7 +103,7 @@ function AltDialog({ item, onClose }: { item: CmsMediaItem; onClose: (saved: boo
 }
 
 function MediaCard({ item, onEdit, onChanged }: { item: CmsMediaItem; onEdit: () => void; onChanged: () => void }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const remove = () =>
     start(async () => {
