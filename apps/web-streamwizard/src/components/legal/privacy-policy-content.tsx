@@ -427,7 +427,8 @@ function NormalContent() {
             StreamWizard for 24 months, we delete your account and its data the
             same way as when you delete it yourself. We email you 30 days
             before; signing in once keeps your account. Accounts with an active
-            plan are not deleted this way.
+            plan, and accounts without an email address we can warn, are not
+            deleted this way.
           </li>
           <li>
             Analytics data (PostHog): data linked to your account is deleted 12
@@ -1063,8 +1064,8 @@ function GenZContent() {
           <li>
             ghosted us for 24 months (no sign-in, no stream with StreamWizard)?
             we delete ur account + data, same as if u did it urself. we email u
-            30 days before. sign in once and it stays. got an active plan? then
-            this doesn&apos;t touch u.
+            30 days before. sign in once and it stays. got an active plan, or no
+            email we can warn u on? then this doesn&apos;t touch u.
           </li>
           <li>
             analytics (PostHog): anything tied to ur account gets deleted 12
