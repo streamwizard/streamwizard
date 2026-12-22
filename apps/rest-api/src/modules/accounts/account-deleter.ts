@@ -31,6 +31,8 @@ export interface AccountDeleterDeps {
   revokeTwitchToken: (twitchUserId: string) => Promise<void>;
   deleteEventSubSubscriptions: (twitchUserId: string) => Promise<void>;
   removeVerifiedRole: (discordUserId: string) => Promise<void>;
+  /** Destroys the user's Cloud OBS instances on their nodes. */
+  destroyCloudObsInstances: (userId: string) => Promise<void>;
   /** Null when R2 isn't configured. */
   files: {
     deleteTicketAttachments: (discordUserId: string) => Promise<unknown>;
@@ -90,6 +92,11 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
 
     // Leaving the account doesn't remove them from the Discord server.
     if (discordUserId) await best("discord role", userId, () => deps.removeVerifiedRole(discordUserId), undefined);
+
+    // Stopped instances still hold a container, config and storage folders. The
+    // node needs the instance row to reach them, so this runs while the rows
+    // exist. The nightly sweeps remove what a node that is down leaves behind.
+    await best("cloud obs", userId, () => deps.destroyCloudObsInstances(userId), undefined);
 
     // delete_user_data can't reach R2, so the user's files go first: Discord
     // ticket screenshots (it only anonymises the messages) and media library

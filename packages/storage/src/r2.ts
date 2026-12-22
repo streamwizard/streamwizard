@@ -7,15 +7,19 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-// Server-only R2 wrapper. R2 speaks the S3 API at
-// https://{accountId}.r2.cloudflarestorage.com with region "auto".
+// Server-only S3 wrapper. R2 speaks the S3 API at
+// https://{accountId}.r2.cloudflarestorage.com with region "auto"; any other
+// S3-compatible store (the Cloud OBS MinIO) passes its own endpoint.
 
-export interface R2Config {
-  accountId: string;
+export type R2Config = {
   accessKeyId: string;
   secretAccessKey: string;
   bucket: string;
-}
+} & (
+  | { accountId: string }
+  /** MinIO and other S3 stores. They usually need path-style URLs. */
+  | { endpoint: string; region: string; forcePathStyle?: boolean }
+);
 
 export interface R2ObjectInfo {
   key: string;
@@ -30,8 +34,9 @@ export class R2Storage {
   constructor(config: R2Config) {
     this.bucket = config.bucket;
     this.client = new S3Client({
-      region: "auto",
-      endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+      ...("accountId" in config
+        ? { region: "auto", endpoint: `https://${config.accountId}.r2.cloudflarestorage.com` }
+        : { region: config.region, endpoint: config.endpoint, forcePathStyle: config.forcePathStyle ?? true }),
       credentials: {
         accessKeyId: config.accessKeyId,
         secretAccessKey: config.secretAccessKey,
@@ -106,6 +111,28 @@ export class R2Storage {
       continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
     } while (continuationToken);
     return objects;
+  }
+
+  /** The "folders" directly under a prefix (S3 common prefixes with a "/"
+   *  delimiter), each ending in "/". Paginates internally. */
+  async listFolders(prefix: string): Promise<string[]> {
+    const folders: string[] = [];
+    let continuationToken: string | undefined;
+    do {
+      const res = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix,
+          Delimiter: "/",
+          ContinuationToken: continuationToken,
+        }),
+      );
+      for (const p of res.CommonPrefixes ?? []) {
+        if (p.Prefix) folders.push(p.Prefix);
+      }
+      continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (continuationToken);
+    return folders;
   }
 
   /** Deletes every object under a prefix. Returns how many were removed. */

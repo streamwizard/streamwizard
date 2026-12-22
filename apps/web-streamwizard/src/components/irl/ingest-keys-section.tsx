@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { FaDiscord } from "react-icons/fa";
+import { RefreshCw, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,13 +23,9 @@ import {
   Input,
   Label,
 } from "@repo/ui";
-import { createIngestKey, deleteIngestKey, rotateIngestKey, sendIngestKeyDiscordDM } from "@/actions/irl/ingest-keys";
-import type { IngestStreamKey } from "@repo/supabase/queries/ingest/ingest";
-
-function copy(value: string, what: string) {
-  navigator.clipboard.writeText(value);
-  toast.success(`${what} copied`);
-}
+import { createIngestKey, deleteIngestKey, rotateIngestKey } from "@/actions/irl/ingest-keys";
+import { IngestKeyFields } from "@/components/irl/ingest-key-fields";
+import type { IngestStreamKey, RevealedIngestKey } from "@repo/supabase/queries/ingest/ingest";
 
 function formatLastUsed(value: string) {
   return new Date(value).toLocaleString("en-GB", {
@@ -43,12 +38,9 @@ function formatLastUsed(value: string) {
   });
 }
 
-function ingestFields(host: string, key: string) {
-  return [
-    { label: "SRT URL", value: `srt://${host}:8888` },
-    { label: "SRTLA URL", value: `srtla://${host}:5000` },
-    { label: "Stream ID", value: key },
-  ];
+/** Drops the plaintext so it doesn't stay in list state longer than the reveal. */
+function withoutKey({ stream_key: _key, ...key }: RevealedIngestKey): IngestStreamKey {
+  return key;
 }
 
 export function IngestKeysSection({
@@ -63,7 +55,9 @@ export function IngestKeysSection({
   const [keys, setKeys] = useState<IngestStreamKey[]>(initialKeys);
   const [label, setLabel] = useState("");
   const [isPending, setIsPending] = useState(false);
-  const [sendingDmId, setSendingDmId] = useState<string | null>(null);
+  // The plaintext of a key created or rotated in this visit. The server keeps
+  // only its hash, so after a reload this is gone for good.
+  const [revealed, setRevealed] = useState<{ id: string; streamKey: string } | null>(null);
 
   const activeKey = keys[0];
 
@@ -75,9 +69,10 @@ export function IngestKeysSection({
       toast.error(error ?? "Couldn't create that key. Try again.");
       return;
     }
-    setKeys((prev) => [data, ...prev]);
+    setKeys((prev) => [withoutKey(data), ...prev]);
+    setRevealed({ id: data.id, streamKey: data.stream_key });
     setLabel("");
-    toast.success("New ingest key ready. Paste it into your encoder.");
+    toast.success("New ingest key ready. Copy it into your encoder now, it's only shown once.");
   };
 
   const handleRotate = async (id: string) => {
@@ -86,8 +81,9 @@ export function IngestKeysSection({
       toast.error(error ?? "Couldn't rotate that key.");
       return;
     }
-    setKeys((prev) => prev.map((k) => (k.id === id ? data : k)));
-    toast.success("Key rotated. The old one stops working now — update your encoder.");
+    setKeys((prev) => prev.map((k) => (k.id === id ? withoutKey(data) : k)));
+    setRevealed({ id: data.id, streamKey: data.stream_key });
+    toast.success("Key rotated. The old one stops working now, so update your encoder.");
   };
 
   const handleDelete = async (id: string) => {
@@ -98,17 +94,6 @@ export function IngestKeysSection({
     }
     setKeys((prev) => prev.filter((k) => k.id !== id));
     toast.success("Key deleted.");
-  };
-
-  const handleSendDm = async (id: string) => {
-    setSendingDmId(id);
-    const { error } = await sendIngestKeyDiscordDM(id);
-    setSendingDmId(null);
-    if (error) {
-      toast.error(error);
-      return;
-    }
-    toast.success("Sent. Check your Discord DMs.");
   };
 
   return (
@@ -125,17 +110,11 @@ export function IngestKeysSection({
           {activeKey ? (
             <div className="space-y-3">
               <Label>Your ingest settings</Label>
-              {ingestFields(ingestHost, activeKey.stream_key).map(({ label: fieldLabel, value }) => (
-                <div key={fieldLabel} className="flex items-center gap-2">
-                  <Badge variant="secondary" className="w-24 justify-center">
-                    {fieldLabel}
-                  </Badge>
-                  <Input readOnly value={value} className="font-mono text-xs" />
-                  <Button size="icon" variant="ghost" onClick={() => copy(value, fieldLabel)}>
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
+              <IngestKeyFields
+                host={ingestHost}
+                streamKey={revealed?.id === activeKey.id ? revealed.streamKey : null}
+                prefix={activeKey.stream_key_prefix}
+              />
               <p className="text-muted-foreground text-xs">
                 Most encoders have separate fields for the URL and the stream ID. Paste the stream
                 ID into <code>streamid</code>. Got one that only takes a single line? Use{" "}
@@ -169,7 +148,9 @@ export function IngestKeysSection({
         <Card>
           <CardHeader>
             <CardTitle>Your keys</CardTitle>
-            <CardDescription>Rotate a key if it leaks. Delete one you&apos;re done with.</CardDescription>
+            <CardDescription>
+              Rotate a key if it leaks or you&apos;ve lost it. Delete one you&apos;re done with.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {keys.map((key) => (
@@ -183,30 +164,20 @@ export function IngestKeysSection({
                     {!key.is_active && <Badge variant="outline">disabled</Badge>}
                   </div>
                   <p className="text-muted-foreground truncate font-mono text-xs">
-                    {key.stream_key.slice(0, 12)}…
+                    {key.stream_key_prefix}…
                   </p>
                   <p className="text-muted-foreground text-xs">
                     {key.last_used_at ? `Last used ${formatLastUsed(key.last_used_at)}` : "Never used"}
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button size="icon" variant="ghost" onClick={() => copy(key.stream_key, "Stream key")}>
-                    <Copy className="h-4 w-4" />
-                  </Button>
                   <Button
                     size="icon"
                     variant="ghost"
-                    disabled={!canInteract || sendingDmId === key.id}
-                    onClick={() => handleSendDm(key.id)}
-                    title="Send to Discord"
+                    disabled={!canInteract}
+                    onClick={() => handleRotate(key.id)}
+                    title="Rotate key"
                   >
-                    {sendingDmId === key.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <FaDiscord className="h-4 w-4" />
-                    )}
-                  </Button>
-                  <Button size="icon" variant="ghost" disabled={!canInteract} onClick={() => handleRotate(key.id)}>
                     <RefreshCw className="h-4 w-4" />
                   </Button>
                   <AlertDialog>

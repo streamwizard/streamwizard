@@ -21,6 +21,7 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
     revokeTwitchToken: step("twitch token"),
     deleteEventSubSubscriptions: step("eventsub"),
     removeVerifiedRole: step("discord role"),
+    destroyCloudObsInstances: step("cloud obs"),
     files: { deleteTicketAttachments: step("ticket attachments"), deleteMedia: step("media") },
     deleteUserData: async (twitchUserId, reason) => {
       steps.push(`delete_user_data ${twitchUserId} ${reason}`);
@@ -55,6 +56,7 @@ describe("account deletion", () => {
       "twitch token",
       "eventsub",
       "discord role",
+      "cloud obs",
       "ticket attachments",
       "media",
       "delete_user_data tw1 inactive",
@@ -74,7 +76,7 @@ describe("account deletion", () => {
   it("logs user.deleted itself for an account without Twitch or Discord", async () => {
     const deleter = createAccountDeleter(deps({ getTwitchUserId: async () => null, getDiscordUserId: async () => null }));
     await deleter("u1", { reason: "inactive", revokeTwitch: true });
-    expect(steps).toEqual(["media", "user.deleted event inactive", "auth delete", "sockets"]);
+    expect(steps).toEqual(["cloud obs", "media", "user.deleted event inactive", "auth delete", "sockets"]);
   });
 
   it("goes on when an outside step fails, and reports it", async () => {
@@ -108,6 +110,7 @@ describe("account deletion", () => {
     expect(await createAccountDeleter(withObs)("u1", { reason: "twitch_revoked", revokeTwitch: false })).toEqual({
       status: "deleted",
     });
+    expect(steps).toContain("cloud obs");
   });
 
   it("touches nothing when the account is no longer due", async () => {

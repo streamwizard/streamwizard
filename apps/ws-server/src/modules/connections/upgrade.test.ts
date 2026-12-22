@@ -13,7 +13,6 @@ import {
 process.env.NODE_ENV = "development";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:54321";
 process.env.SUPABASE_SECRET_KEY ??= "test-secret";
-process.env.TOKEN_ENCRYPTION_KEY ??= "test-key";
 
 const calls = { getUser: 0, sceneLookup: 0 };
 
