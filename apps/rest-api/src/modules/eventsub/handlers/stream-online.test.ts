@@ -73,20 +73,6 @@ mock.module("@/lib/platform-events", () => ({
 mock.module("@/modules/streams/stream-video", () => ({
   findVideoIdForStream: async () => lookupResult,
 }));
-mock.module("@/modules/discord-live/posts", () => ({
-  postGoLive: async (posted: unknown) => {
-    livePosts.push(posted);
-    return "posted";
-  },
-  endGoLive: async () => "skipped",
-}));
-mock.module("@/modules/discord-live/target", () => ({
-  resolveLiveTarget: async () => null,
-}));
-mock.module("@/modules/discord-live/role", () => ({
-  grantLiveRole: async () => "skipped",
-  revokeLiveRole: async () => "skipped",
-}));
 mock.module("@/modules/workflows/intake", () => ({
   workflowIntake: null,
   streamWentLive: async (started: unknown) => {
