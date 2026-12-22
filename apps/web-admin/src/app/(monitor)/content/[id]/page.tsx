@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { asContentType, contentPath } from "@repo/cms";
+import { asContentType, contentPath, isValidSlug } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
@@ -79,7 +79,8 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
         })),
       }}
       linkablePosts={(related.data ?? [])
-        .filter((option) => option.id !== row.id && option.title.trim())
+        // A slug someone is still typing has no page to link to.
+        .filter((option) => option.id !== row.id && option.title.trim() && isValidSlug(option.slug))
         .map((option) => ({
           title: option.title.trim(),
           path: contentPath(asContentType(option.type), option.slug),

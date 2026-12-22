@@ -5084,6 +5084,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {

@@ -248,7 +248,7 @@ export const trashCmsContent = withMetrics(
     }),
 );
 
-/** Out of the trash, as a draft. Fails with a unique violation when the slug was taken meanwhile. */
+/** Out of the trash, as a draft. */
 export const untrashCmsContent = withMetrics("cms_content", "update", async (client: DBClient, contentId: string) =>
   client
     .from("cms_content")
@@ -289,6 +289,33 @@ export const listCmsContentOptions = withMetrics("cms_content", "select", async 
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
     .limit(300),
+);
+
+/** Posts of a type whose draft has this slug. Nothing keeps two drafts from sharing one. */
+export const listCmsDraftSlugHolders = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, type: CmsContentType, slug: string) =>
+    client
+      .from("cms_content")
+      .select("id, title, status")
+      .eq("type", type)
+      .eq("slug", slug)
+      .is("deleted_at", null)
+      .limit(20),
+);
+
+/** The post that is live at this slug: at most one per type. */
+export const selectCmsLiveSlugHolder = withMetrics(
+  "cms_content_published",
+  "select",
+  async (client: DBClient, type: CmsContentType, slug: string) =>
+    client
+      .from("cms_content_published")
+      .select("id:content_id, title")
+      .eq("type", type)
+      .eq("slug", slug)
+      .maybeSingle(),
 );
 
 /** The live author linked to an account, if any: the default byline for that admin's new posts. */

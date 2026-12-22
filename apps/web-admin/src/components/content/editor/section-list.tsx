@@ -7,6 +7,8 @@ import { SortableList, type SortableMove } from "@repo/ui/components/sortable-li
 import { cn } from "@/lib/utils";
 import { changeSection, emptyDoc, LIMITS, type DraftSection } from "@/lib/cms/draft";
 import { ConfirmButton } from "../confirm-button";
+import { fieldState } from "../form-field";
+import { TooLong } from "./counter";
 import { RichTextEditor } from "./rich-text-editor";
 
 interface SectionListProps {
@@ -67,7 +69,7 @@ function SectionCard({
         <Input
           id={`${uid}-title`}
           value={section.title}
-          maxLength={LIMITS.sectionTitle}
+          {...fieldState(`${uid}-title`, section.title.length > LIMITS.sectionTitle)}
           placeholder="Section title (an H2 on the page)"
           aria-label={`Section ${index + 1} title`}
           data-outline-section
@@ -116,6 +118,7 @@ function SectionCard({
           </Button>
         </ConfirmButton>
       </div>
+      <TooLong id={`${uid}-title`} value={section.title} max={LIMITS.sectionTitle} />
       {/* Folded text stays mounted: its editor keeps its undo history and the outline still finds its headings. */}
       <div id={`${uid}-body`} hidden={folded}>
         <RichTextEditor

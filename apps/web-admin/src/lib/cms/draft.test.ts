@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { CHALLENGE_BLOCKS, EMPTY_CHALLENGE_FIELDS, type Doc } from "@repo/cms";
-import { canonicalProblem, changeSection, deriveDraft, draftSchema, emptyDoc, type ContentDraft } from "./draft";
+import { canonicalProblem, changeSection, deriveDraft, draftSchema, emptyDoc, wholeNumber, type ContentDraft } from "./draft";
 
 const CATEGORY = "11111111-1111-4111-8111-111111111111";
 
@@ -174,7 +174,21 @@ describe("draftSchema", () => {
 
   it("refuses ids that aren't uuids and oversized text", () => {
     expect(draftSchema.safeParse(draft({ authorIds: ["nope"] })).success).toBe(false);
-    expect(draftSchema.safeParse(draft({ title: "x".repeat(201) })).success).toBe(false);
+    expect(draftSchema.safeParse(draft({ title: "x".repeat(10_001) })).success).toBe(false);
+  });
+
+  it("accepts what still has to be fixed before publishing", () => {
+    const long = "x".repeat(500);
+    for (const unfinished of [
+      { slug: "hello-" },
+      { slug: "" },
+      { slug: long },
+      { canonicalUrl: "htt" },
+      { title: long, excerpt: long, summary: long, seoTitle: long, seoDescription: long },
+      { prerequisites: Array.from({ length: 21 }, () => long) },
+      { sections: Array.from({ length: 51 }, () => ({ id: CATEGORY, title: long, anchor: null, body: emptyDoc() })) },
+    ])
+      expect(draftSchema.safeParse(draft(unfinished)).success).toBe(true);
   });
 
   it("drops the challenge fields a draft parked before the blocks still carries", () => {
@@ -192,6 +206,17 @@ describe("canonicalProblem", () => {
 
   it("refuses http and junk", () => {
     expect(canonicalProblem("http://example.com")).toContain("https://");
+    // The database compares the text itself, so this has to as well.
+    expect(canonicalProblem("HTTPS://example.com")).toContain("https://");
     expect(canonicalProblem("not a url")).toContain("isn't a full URL");
+  });
+});
+
+describe("wholeNumber", () => {
+  it("keeps a typed number inside what a post can hold", () => {
+    expect(wholeNumber("", 999)).toBeNull();
+    expect(wholeNumber("12", 999)).toBe(12);
+    expect(wholeNumber("0", 999)).toBe(1);
+    expect(wholeNumber("1000", 999)).toBe(999);
   });
 });
