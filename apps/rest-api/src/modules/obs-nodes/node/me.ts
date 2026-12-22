@@ -32,7 +32,7 @@ export async function getObsNodeMe(nodeId: string): Promise<NodeMePayload | null
     // its /obs route without ever holding the plaintext command key.
     const command_key_hash = await getNodeCommandKeyHash(supabase, nodeId);
     // Public keys only (schemas/env.ts refuses a private one). The node verifies the
-    // short-lived tokens web-admin and web-streamwizard sign with them.
+    // short-lived tokens our apps sign, and each key's svc says which app that is.
     return { ...node, command_key_hash, node_token_jwks: env.NODE_TOKEN_PUBLIC_JWKS };
   });
   return payload;
