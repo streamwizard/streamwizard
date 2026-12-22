@@ -17,11 +17,16 @@ export { END_STEP };
 /** Where a new step goes: after `from`, on its `kind` way out. */
 export type InsertPoint = { from: string; kind: EdgeKind };
 
+/**
+ * An id no step had before: "send_chat-3f9a1c07". Counting up would give a
+ * removed step's id to the next one, and with it the texts that still use the
+ * old step's values and the old step's runs.
+ */
 function nodeIdFor(def: WorkflowDefinition, type: string): string {
   const base = (type.split(".").pop() ?? "step").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30) || "step";
   const taken = new Set(def.nodes.map((node) => node.id));
-  for (let n = 1; ; n++) {
-    const id = `${base}-${n}`;
+  for (;;) {
+    const id = `${base}-${crypto.randomUUID().slice(0, 8)}`;
     if (!taken.has(id)) return id;
   }
 }
