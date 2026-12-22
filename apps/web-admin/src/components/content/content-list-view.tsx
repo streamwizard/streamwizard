@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, Box, FilePlus2, Newspaper, RotateCcw, Search, SearchX } from "lucide-react";
@@ -39,6 +39,8 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import type { PickerOption } from "./editor/chip-picker";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 /** What a new post starts from. Blank is a template like any other. */
 function TemplatePicker({
@@ -128,7 +130,7 @@ const CREATE_BUTTONS = [
 
 function Restore({ row }: { row: ContentRow }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   return (
     <Button
       variant="ghost"
@@ -199,7 +201,8 @@ export function ContentListView({
   const create = async (type: ContentType, templateId?: string) => {
     setCreating(type);
     setTemplateFor(null);
-    const result = await createContentAction(type, templateId);
+    const result = await guardRequest(() => createContentAction(type, templateId));
+    if (!result) return setCreating(null);
     if (result.error || !result.id) {
       setCreating(null);
       return void toast.error(result.error ?? "Couldn't create the draft.");

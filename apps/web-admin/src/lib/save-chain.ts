@@ -14,6 +14,12 @@ export interface SaveChain<T> {
   /** Saves until nothing is unsaved. Resolves to false when a save failed. */
   flush: (save: SaveDraft<T>) => Promise<boolean>;
   /**
+   * Flushes, then runs `job` before any later save can start. For an action
+   * that carries the lock version the last save left. Null when the save failed,
+   * and then `job` doesn't run.
+   */
+  flushThen: <R>(save: SaveDraft<T>, job: () => Promise<R>) => Promise<R | null>;
+  /**
    * Saves the newest text once, changed or not. Null when another forced save
    * is still waiting or running: that one already covers the request.
    */
@@ -26,9 +32,10 @@ export function createSaveChain<T>(initial: T): SaveChain<T> {
   let tail: Promise<unknown> = Promise.resolve();
   let forcing = false;
 
-  const enqueue = (job: () => Promise<boolean>): Promise<boolean> => {
+  const enqueue = <R>(job: () => Promise<R>): Promise<R> => {
     const run = tail.then(job);
-    tail = run;
+    // Whoever asked gets the error. The next in line still has its turn.
+    tail = run.catch(() => undefined);
     return run;
   };
 
@@ -42,19 +49,21 @@ export function createSaveChain<T>(initial: T): SaveChain<T> {
 
   const hasUnsaved = () => JSON.stringify(latest) !== saved;
 
+  const saveAll = async (save: SaveDraft<T>): Promise<boolean> => {
+    // Loops when something changed while a save was on its way.
+    while (hasUnsaved()) {
+      if (!(await attempt(save))) return false;
+    }
+    return true;
+  };
+
   return {
     change: (value) => {
       latest = value;
     },
     hasUnsaved,
-    flush: (save) =>
-      enqueue(async () => {
-        // Loops when something changed while a save was on its way.
-        while (hasUnsaved()) {
-          if (!(await attempt(save))) return false;
-        }
-        return true;
-      }),
+    flush: (save) => enqueue(() => saveAll(save)),
+    flushThen: (save, job) => enqueue(async () => ((await saveAll(save)) ? job() : null)),
     force: (save) => {
       if (forcing) return null;
       forcing = true;
