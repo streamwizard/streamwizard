@@ -1,0 +1,3 @@
+[test]
+# Loads React and the UI components with a DOM around. See test/setup.ts.
+preload = ["./test/setup.ts"]
