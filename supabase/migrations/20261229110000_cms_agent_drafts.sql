@@ -16,8 +16,9 @@ BEGIN
   END IF;
 END;
 $$;
--- Only a member can hand functions to a role.
-GRANT cms_agent TO CURRENT_USER;
+-- Only a member can hand functions to a role. By name, because some Supabase
+-- versions of Postgres can't handle CURRENT_USER here (supabase/postgres 2348).
+GRANT cms_agent TO postgres;
 GRANT USAGE ON SCHEMA public TO cms_agent;
 
 -- Which agent made a version. The name stays when the key is gone.
