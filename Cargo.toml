@@ -12,6 +12,11 @@ unsafe_op_in_unsafe_fn = "deny"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+# Light optimization: the simulations in crates/protocol/tests run many
+# times faster, and building it takes only seconds longer.
+[profile.dev.package.protocol]
+opt-level = 1
+
 # The crypto crates are slow unoptimized; optimize them even in dev/test builds
 # so the reliability simulations (crates/protocol/tests/sim.rs) stay fast.
 [profile.dev.package.chacha20]

@@ -414,7 +414,12 @@ impl SrtListener {
             };
         }
         let socket = SrtSocket { id };
-        socket.set_bool(sys::SRTO_RCVSYN, true, "SRTO_RCVSYN")?;
+        match socket.set_bool(sys::SRTO_RCVSYN, true, "SRTO_RCVSYN") {
+            Ok(()) => {}
+            // The caller closed right after it was taken.
+            Err(e) if e.kind() == ErrorKind::Disconnected => return Ok(None),
+            Err(e) => return Err(e),
+        }
         Ok(Some((socket, s.to_std(len as usize))))
     }
 
