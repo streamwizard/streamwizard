@@ -1,6 +1,7 @@
 "use client";
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
+import { OP_LABELS, TIME_OP_LABELS } from "@repo/workflows/conditions/labels";
 import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
@@ -22,34 +23,14 @@ type ConditionFieldProps = {
   onChange(value: Condition): void;
 };
 
-const OP_LABELS: Record<ConditionOp, string> = {
-  eq: "is",
-  neq: "is not",
-  gt: "is more than",
-  gte: "is at least",
-  lt: "is less than",
-  lte: "is at most",
-  contains: "contains",
-  not_contains: "doesn't contain",
-  starts_with: "starts with",
-  ends_with: "ends with",
-  in: "is one of",
-  not_in: "is none of",
-  exists: "has a value",
-  not_exists: "is empty",
-};
-
 const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
   string: ["eq", "neq", "contains", "not_contains", "starts_with", "ends_with", "in", "not_in", "exists", "not_exists"],
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "exists", "not_exists"],
   boolean: ["eq", "neq"],
 };
 
-/** A time of day asks before and after instead of more and less. */
-const TIME_OPS: Partial<Record<ConditionOp, string>> = { gt: "is after", gte: "is at or after", lt: "is before", lte: "is at or before", eq: "is exactly", neq: "is not" };
-
 function opOptions(variable: WorkflowVariable | undefined): { value: ConditionOp; label: string }[] {
-  if (variable?.format === "time") return (["gte", "lt", "gt", "lte", "eq", "neq"] as const).map((op) => ({ value: op, label: TIME_OPS[op] ?? OP_LABELS[op] }));
+  if (variable?.format === "time") return (["gte", "lt", "gt", "lte", "eq", "neq"] as const).map((op) => ({ value: op, label: TIME_OP_LABELS[op] ?? OP_LABELS[op] }));
   return OPS_BY_TYPE[variable?.type ?? "string"].map((op) => ({ value: op, label: OP_LABELS[op] }));
 }
 

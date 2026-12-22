@@ -55,6 +55,8 @@ export type FieldDef = {
   streamwizardRewards?: boolean;
   /** Holds a secret (a webhook URL's token): never shown back in full, and the panel's box hides it. */
   secret?: boolean;
+  /** Only means something on this streamer's own account (a scene's name in their OBS): left out of a shared workflow. */
+  ownAccount?: boolean;
   /** Text the engine prefixes with "[test] " in a Try it run (chat it posts); the Try it preview shows the same. */
   testTagged?: boolean;
   /** A template field holding a Twitch channel name or category: the panel checks typed text against Twitch and suggests matches. */

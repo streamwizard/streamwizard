@@ -45,6 +45,11 @@ export function templatePaths(template: string): string[] {
   return [...template.matchAll(TOKEN)].map((m) => m[1] as string);
 }
 
+/** A template with every value token replaced by `replace(path, fallback)`: for showing it, not for running it. */
+export function replaceValues(template: string, replace: (path: string, fallback: string | undefined) => string): string {
+  return template.replace(TOKEN, (_token, path: string, fallback: string | undefined) => replace(path, fallback));
+}
+
 function globalValue(name: string, options: ResolveOptions): string | undefined {
   const now = (options.now ?? (() => new Date()))();
   const timeZone = options.timeZone ?? "UTC";

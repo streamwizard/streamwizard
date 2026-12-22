@@ -29,6 +29,7 @@ build and save them. Pure TypeScript: no database, network or environment.
 | `@repo/workflows/conditions/evaluate` | `ConditionSchema`, `evaluateCondition` |
 | `@repo/workflows/conditions/paths` | "Choose a path": `PathsSchema`, `choosePath` (first match from the top, else Otherwise), `MAX_PATHS` |
 | `@repo/workflows/variables/resolve` | `{{ event.user.name }}` templates: `resolveTemplate`, `templatePaths` |
+| `@repo/workflows/library/shared-content`, `/library/outline` | A workflow for the public library: `makeShared` takes the maker's own things out, `copyShared` makes someone's own copy, `outlineOf` puts every step in plain words |
 | `@repo/workflows/queues` | Queue names, job schemas and deterministic job ids shared by the producers and the engine |
 
 ## Rules
