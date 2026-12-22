@@ -55,6 +55,8 @@ export const StepJobSchema = z.object({
   seq: z.number().int().min(1).max(MAX_RUN_JOBS),
   /** Steps this run has done so far: the plan's step budget. End and running a step again don't count. */
   stepsTaken: z.number().int().min(0).max(MAX_RUN_JOBS).default(0),
+  /** Times this step already ran in this run and was put off (a Twitch cooldown); 0 again for the next step. */
+  tries: z.number().int().min(0).max(MAX_RUN_JOBS).default(0),
   chainDepth: z.number().int().min(0).max(10),
   test: z.boolean(),
   event: NeutralEventSchema,

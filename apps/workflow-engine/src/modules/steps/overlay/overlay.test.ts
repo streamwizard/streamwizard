@@ -12,6 +12,7 @@ const ctx: StepContext = {
   broadcasterId: "12345",
   runId: "11111111-1111-4111-8111-111111111111",
   seq: 2,
+  tries: 0,
   idempotencyKey: "x",
   test: false,
   chainDepth: 0,

@@ -296,7 +296,7 @@ export const twitchShoutout = defineAction({
   category: "Chat",
   label: "Give a shoutout",
   icon: "hand-heart",
-  help: "Twitch's own shoutout. Twitch allows one every 2 minutes, and the same channel once an hour; we wait for the next free slot.",
+  help: "Twitch's own shoutout. Twitch allows one every 2 minutes, and the same channel once an hour. Too soon? We try again for about 6 minutes, then skip it.",
   config: z.object({
     /** Template that resolves to a Twitch user id, e.g. the raider's id. */
     userId: z.string().trim().min(1).max(200),

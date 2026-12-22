@@ -95,7 +95,7 @@ export function createExecutor(deps: ExecutorDeps) {
     if (nextId === null) return finish(job, "succeeded", null);
     const seq = job.seq + 1;
     const { resume: _done, ...rest } = job;
-    await deps.enqueue({ ...rest, nodeId: nextId, seq, stepsTaken: job.stepsTaken + 1, outputs }, { jobId: stepJobId(job.runId, seq), delayMs });
+    await deps.enqueue({ ...rest, nodeId: nextId, seq, stepsTaken: job.stepsTaken + 1, tries: 0, outputs }, { jobId: stepJobId(job.runId, seq), delayMs });
     return { kind: "next", nodeId: nextId, delayMs };
   }
 
@@ -229,6 +229,7 @@ export function createExecutor(deps: ExecutorDeps) {
           broadcasterId: job.event.broadcasterId,
           runId: job.runId,
           seq: job.seq,
+          tries: job.tries,
           idempotencyKey: `${job.runId}:${job.seq}`,
           test: job.test,
           chainDepth: job.chainDepth,
@@ -254,7 +255,7 @@ export function createExecutor(deps: ExecutorDeps) {
       // Same node again, as the next seq (each seq is one log line and one job id).
       const seq = job.seq + 1;
       const delayMs = delayUntil(result.retryAt, now());
-      await deps.enqueue({ ...job, seq }, { jobId: stepJobId(job.runId, seq), delayMs });
+      await deps.enqueue({ ...job, seq, tries: job.tries + 1 }, { jobId: stepJobId(job.runId, seq), delayMs });
       return { kind: "next", nodeId: node.id, delayMs };
     }
     if ("skip" in result) {

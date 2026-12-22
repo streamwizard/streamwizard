@@ -20,6 +20,8 @@ export type StepContext = {
   broadcasterId: string;
   runId: string;
   seq: number;
+  /** Times this step already ran in this run and was put off (`retryAt`): lets a handler give up after a few. */
+  tries: number;
   /** `${runId}:${seq}`: the same on every retry of this step. */
   idempotencyKey: string;
   /** "Try it": chat output is tagged [test]. */
