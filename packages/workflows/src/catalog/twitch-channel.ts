@@ -235,11 +235,13 @@ export const twitchEndPrediction = defineAction({
   label: "Lock, pick a winner or cancel a prediction",
   icon: "trophy",
   help: "Act on the prediction that's open now: stop new predictions, pay out a winning outcome, or cancel it and give the points back.",
-  config: z.object({
-    action: z.enum(["lock", "resolve", "cancel"]).default("lock"),
-    /** For "resolve": the winning outcome's name, or its number (1, 2, ...). Takes values. */
-    winner: z.string().trim().max(200).default(""),
-  }),
+  config: z
+    .object({
+      action: z.enum(["lock", "resolve", "cancel"]).default("lock"),
+      /** For "resolve": the winning outcome's name, or its number (1, 2, ...). Takes values. */
+      winner: z.string().trim().max(200).default(""),
+    })
+    .refine((c) => c.action !== "resolve" || c.winner !== "", { message: "Fill in the winner: the outcome's name or its number." }),
   fields: [
     {
       key: "action",

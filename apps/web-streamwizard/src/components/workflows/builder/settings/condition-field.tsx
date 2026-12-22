@@ -9,6 +9,7 @@ import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { type ConditionGroups, fromGroups, toGroups } from "./condition-groups";
 import { OptionPicker } from "./option-picker";
+import { parseValue, showValue } from "./condition-value";
 
 const YES_NO = [
   { value: "true", label: "Yes" },
@@ -42,22 +43,6 @@ const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "exists", "not_exists"],
   boolean: ["eq", "neq"],
 };
-
-function parseValue(raw: string, op: ConditionOp, type: WorkflowVariable["type"]): ConditionLeaf["value"] {
-  if (op === "exists" || op === "not_exists") return undefined;
-  if (op === "in" || op === "not_in") {
-    const items = raw.split(",").map((part) => part.trim()).filter(Boolean);
-    return type === "number" ? items.map(Number).filter(Number.isFinite) : items;
-  }
-  if (type === "number") return raw === "" ? 0 : Number(raw);
-  if (type === "boolean") return raw === "true";
-  return raw;
-}
-
-function showValue(value: ConditionLeaf["value"]): string {
-  if (value === undefined) return "";
-  return Array.isArray(value) ? value.join(", ") : String(value);
-}
 
 function LeafRow({
   leaf,
