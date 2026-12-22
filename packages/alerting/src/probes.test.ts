@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { publicTargets } from "./probes";
+import { meshTargets, publicTargets } from "./probes";
 
 const VARS = [
   "STREAMWIZARD_API_URL",
@@ -10,6 +10,7 @@ const VARS = [
   "DISCORD_BOT_HEALTH_URL",
   "OBS_AUTO_SWITCHER_HEALTH_URL",
   "STREAMWIZARD_BOT_HEALTH_URL",
+  "NETBIRD_URL",
 ] as const;
 const before = Object.fromEntries(VARS.map((k) => [k, process.env[k]]));
 
@@ -75,6 +76,21 @@ describe("publicTargets", () => {
     expect(publicTargets("dev")).toEqual([
       { id: "rest-api", url: "https://api.example.org/health" },
       { id: "ws-server", url: "https://ws.example.org/health" },
+    ]);
+  });
+});
+
+describe("meshTargets", () => {
+  test("nothing is probed without NETBIRD_URL", () => {
+    setEnv({});
+    expect(meshTargets()).toEqual([]);
+  });
+
+  test("the dashboard must load and /api/mcp must refuse an anonymous caller", () => {
+    setEnv({ NETBIRD_URL: "https://mesh.example.org/" });
+    expect(meshTargets()).toEqual([
+      { id: "mesh:dashboard", url: "https://mesh.example.org/" },
+      { id: "mesh:mcp", url: "https://mesh.example.org/api/mcp", expectStatus: 401 },
     ]);
   });
 });

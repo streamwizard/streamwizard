@@ -50,6 +50,17 @@ describe("supabaseAuth", () => {
     expect(reached).toBe(0);
   });
 
+  test("GoTrue failing (5xx or no answer) is a reported 503, not a 401 that counts toward the IP block", async () => {
+    for (const status of [500, 502, undefined, 0]) {
+      const res = await appWith(async () => ({ data: { user: null }, error: { message: `gotrue ${status}`, status } })).request("/me");
+      expect(res.status).toBe(503);
+      expect(Object.keys(await res.json()).sort()).toEqual(["error", "message"]);
+    }
+    expect(reached).toBe(0);
+    expect(reported.length).toBeGreaterThan(0);
+    expect(reported.every((r) => r === "auth: get user")).toBe(true);
+  });
+
   test("no user and no error (no session at all) is a 401", async () => {
     const res = await appWith(async () => ({ data: { user: null }, error: null })).request("/me");
     expect(res.status).toBe(401);

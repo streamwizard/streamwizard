@@ -13,6 +13,15 @@ mock.module("@repo/sentry", () => ({
     reported.push({ context, extra });
   },
 }));
+// Reports that only know the broadcaster go out under the user it maps to.
+mock.module("@repo/supabase", () => ({ supabase: {} }));
+mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
+  reportBroadcasterError: (_client: unknown, _error: unknown, context: string, broadcasterId: string, extra?: Record<string, unknown>) => {
+    reported.push({ context, extra: { ...extra, userId: `user-of-${broadcasterId}` } });
+  },
+  userIdForBroadcaster: async (_client: unknown, broadcasterId: string) => `user-of-${broadcasterId}`,
+  resetBroadcasterUserIds: () => {},
+}));
 mock.module("@repo/logger", () => ({ streamEventsLogger: { logTwitchEvent: () => logTwitchEvent() } }));
 mock.module("@repo/metrics", () => ({ trackEventSubReceived: () => {} }));
 mock.module("../functions/broadcastOverlayEvent", () => ({ broadcastOverlayEvent: () => broadcastOverlayEvent() }));
@@ -44,7 +53,7 @@ describe("HandlerRegistry error reporting", () => {
     await registry.processTwitchEvent("channel.update", notification("channel.update", { broadcaster_user_id: "b1" }));
     await registry.processTwitchEvent("channel.update", notification("channel.update", { broadcaster_user_id: "b1" }));
 
-    expect(reported).toEqual([{ context: "eventsub: handler", extra: { type: "channel.update", broadcasterId: "b1" } }]);
+    expect(reported).toEqual([{ context: "eventsub: handler", extra: { type: "channel.update", userId: "user-of-b1" } }]);
   });
 
   test("a payload that fails its schema skips the handler and is reported once per type", async () => {
@@ -56,7 +65,7 @@ describe("HandlerRegistry error reporting", () => {
     await registry.processTwitchEvent("channel.cheer", notification("channel.cheer", { bits: "lots" }));
 
     expect(handler).not.toHaveBeenCalled();
-    expect(reported).toEqual([{ context: "eventsub: schema mismatch", extra: { type: "channel.cheer", broadcasterId: "b1" } }]);
+    expect(reported).toEqual([{ context: "eventsub: schema mismatch", extra: { type: "channel.cheer", userId: "user-of-b1" } }]);
   });
 
   test("a failed event-log insert is reported once while it keeps failing", async () => {
@@ -69,7 +78,7 @@ describe("HandlerRegistry error reporting", () => {
     await registry.processTwitchEvent("channel.follow", notification("channel.follow", { broadcaster_user_id: "b1" }));
     await Bun.sleep(0);
 
-    expect(reported).toEqual([{ context: "eventsub: log event", extra: { type: "channel.follow", broadcasterId: "b1" } }]);
+    expect(reported).toEqual([{ context: "eventsub: log event", extra: { type: "channel.follow", userId: "user-of-b1" } }]);
   });
 
   test("a failed overlay broadcast is reported and the bot handler still runs", async () => {
@@ -83,6 +92,6 @@ describe("HandlerRegistry error reporting", () => {
     await registry.processTwitchEvent("channel.subscribe", notification("channel.subscribe", { broadcaster_user_id: "b1" }));
 
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(reported).toEqual([{ context: "eventsub: overlay broadcast", extra: { type: "channel.subscribe", broadcasterId: "b1" } }]);
+    expect(reported).toEqual([{ context: "eventsub: overlay broadcast", extra: { type: "channel.subscribe", userId: "user-of-b1" } }]);
   });
 });

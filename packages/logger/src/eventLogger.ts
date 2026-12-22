@@ -6,6 +6,7 @@ import {
   selectStreamStartedAt,
 } from "@repo/supabase/queries/stream/events";
 import type { EventSubSubscriptionType } from "@repo/types/eventsub";
+import { pickStreamEventData } from "./event-data-allowlist";
 
 type StreamEvent = {
   broadcaster_id: string;
@@ -81,10 +82,15 @@ class StreameventsLogger {
     return streamEvent;
   }
 
-  // log a twitch event. Returns null (no insert, no throw) when the
-  // broadcaster is offline; insert errors still throw.
+  // log a twitch event. Only the allow-listed fields of the payload are
+  // stored (see event-data-allowlist.ts). Returns null (no insert, no throw)
+  // when the type isn't stored or the broadcaster is offline; insert errors
+  // still throw.
   public async logTwitchEvent(event: StreamEvent) {
-    const streamEvent = await this.buildStreamEvent(event);
+    const eventData = pickStreamEventData(event.event_type, event.event_data);
+    if (!eventData) return null;
+
+    const streamEvent = await this.buildStreamEvent({ ...event, event_data: eventData });
     if (!streamEvent) return null;
 
     return await this.logEvent(streamEvent);

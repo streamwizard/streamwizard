@@ -1,4 +1,5 @@
 import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { upsertClips } from "@repo/supabase/queries/clips/clips";
 import { getLiveBroadcasters } from "@repo/supabase/queries/stream/live-status";
@@ -105,7 +106,7 @@ class ViewerCountPoller {
 
     const intervalId = setInterval(() => {
       this.tick(broadcasterId, generation).catch((error) =>
-        reportError(error, "viewer-count-poller.tick", { broadcasterId, streamId }),
+        reportBroadcasterError(supabase, error, "viewer-count-poller.tick", broadcasterId, { streamId }),
       );
     }, POLLING_INTERVAL_MS);
 
@@ -121,7 +122,7 @@ class ViewerCountPoller {
 
     // Record initial viewer count immediately
     this.tick(broadcasterId, generation).catch((error) =>
-      reportError(error, "viewer-count-poller.start", { broadcasterId, streamId }),
+      reportBroadcasterError(supabase, error, "viewer-count-poller.start", broadcasterId, { streamId }),
     );
   }
 
@@ -253,17 +254,17 @@ class ViewerCountPoller {
       try {
         await this.backfillVideoId(broadcasterId, generation, twitchApi);
       } catch (error) {
-        reportError(error, "viewer-count-poller.video-id", { broadcasterId, streamId });
+        reportBroadcasterError(supabase, error, "viewer-count-poller.video-id", broadcasterId, { streamId });
       }
 
       // Clip pull is best-effort and must never cost the viewer sample above.
       try {
         await this.syncLiveClips(broadcasterId, generation, streamStartedAt, now, twitchApi);
       } catch (error) {
-        reportError(error, "viewer-count-poller.clips", { broadcasterId, streamId });
+        reportBroadcasterError(supabase, error, "viewer-count-poller.clips", broadcasterId, { streamId });
       }
     } catch (error) {
-      reportError(error, "viewer-count-poller.record", { broadcasterId, streamId });
+      reportBroadcasterError(supabase, error, "viewer-count-poller.record", broadcasterId, { streamId });
     }
   }
 
@@ -293,7 +294,7 @@ class ViewerCountPoller {
       broadcasterId,
     );
     if (integrationError) {
-      reportError(integrationError, "viewer-count-poller.integration", { broadcasterId, streamId });
+      reportError(integrationError, "viewer-count-poller.integration", { streamId });
       return;
     }
     if (!integration) return;
@@ -331,7 +332,7 @@ class ViewerCountPoller {
 
     if (page === MAX_CLIP_PAGES_PER_TICK && cursor) {
       console.warn(
-        `[ViewerCountPoller] Clip page cap hit for ${broadcasterId}, stream ${streamId}: ` +
+        `[ViewerCountPoller] Clip page cap hit for stream ${streamId}: ` +
           `${total} clips in window, rest left to the sync on stream.offline`,
       );
     }

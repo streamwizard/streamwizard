@@ -1397,6 +1397,24 @@ export type Database = {
         }
         Relationships: []
       }
+      discord_activity_opt_outs: {
+        Row: {
+          created_at: string
+          guild_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          guild_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          guild_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       discord_activity_settings: {
         Row: {
           created_at: string
@@ -5230,6 +5248,10 @@ export type Database = {
         Returns: undefined
       }
       admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
+      delete_discord_member_activity: {
+        Args: { p_guild_id: string; p_opt_out?: boolean; p_user_id: string }
+        Returns: undefined
+      }
       delete_user_data: {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string

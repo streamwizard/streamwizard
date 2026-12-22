@@ -1,5 +1,6 @@
 "use client";
 
+import { fontStylesheetHref } from "@repo/fonts/stylesheet";
 import { useLayoutEffect } from "react";
 import { uploadedFontFaceCss, UPLOADED_FONT_PREFIX } from "../lib/font-ref";
 
@@ -9,7 +10,7 @@ function inject(family: string) {
   if (loadedFamilies.has(family)) return;
   loadedFamilies.add(family);
 
-  // A font from the media library: declare it, there is nothing to ask Google.
+  // A font from the media library: declare it, there is nothing to fetch.
   if (family.startsWith(UPLOADED_FONT_PREFIX)) {
     const css = uploadedFontFaceCss(family);
     if (!css) return;
@@ -26,11 +27,12 @@ function inject(family: string) {
   const link = document.createElement("link");
   link.id = id;
   link.rel = "stylesheet";
-  link.href = `https://fonts.googleapis.com/css2?family=${param}:wght@400;500;600;700&display=swap`;
+  // Through our own font proxy, so viewers never connect to Google.
+  link.href = fontStylesheetHref(family);
   document.head.appendChild(link);
 }
 
-/** Loads a Google font, or declares a font uploaded to the media library. */
+/** Loads a Google font (served by our font proxy), or declares a font uploaded to the media library. */
 export function useGoogleFont(family: string | undefined): void {
   useLayoutEffect(() => {
     const f = family?.trim();
