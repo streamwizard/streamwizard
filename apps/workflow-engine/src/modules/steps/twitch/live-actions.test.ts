@@ -67,4 +67,13 @@ describe("look up a viewer", () => {
     const result = await lookupViewerHandler.run({ config: { userId: "67890" }, scope, ctx, services });
     expect(result).toMatchObject({ outputs: { follows: false, followDays: 0, subTier: "", isSubscriber: false } });
   });
+
+  test("a follow check that fails is tried again, not read as no", async () => {
+    const services = servicesWith({
+      search: { lookupUser: async () => ({ id: "67890", display_name: "SampleViewer", created_at: new Date().toISOString() }) },
+      followers: { getFollowInfo: async () => Promise.reject(httpError(503)) },
+      subscriptions: { getViewerSubscriptionTier: async () => null },
+    });
+    await expect(lookupViewerHandler.run({ config: { userId: "67890" }, scope, ctx, services })).rejects.toMatchObject({ retryable: true });
+  });
 });
