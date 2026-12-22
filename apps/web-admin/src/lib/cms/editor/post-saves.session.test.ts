@@ -8,9 +8,12 @@ import { BUSY } from "./__fixtures__/post-server";
 // between. The seed is fixed, so a failure comes back; the message says which
 // session it was and what happened in it.
 
-const SESSIONS = 3_000;
-const STEPS = 18;
 const SEED = 672;
+const SESSIONS = 3_000;
+/** Each test plays this many, so its time limit catches one that hangs and not a busy machine. */
+const PER_TEST = 250;
+const FIRST_SEEDS = Array.from({ length: SESSIONS / PER_TEST }, (_, round) => SEED + round * PER_TEST);
+const STEPS = 18;
 
 afterAll(removeLocalStorage);
 
@@ -94,12 +97,12 @@ async function playSession(seed: number, others: boolean) {
 }
 
 describe("any writing session", () => {
-  test("alone: nothing is lost, and there is never a conflict", async () => {
-    for (let session = 0; session < SESSIONS; session++) await playSession(SEED + session, false);
+  test.each(FIRST_SEEDS)("alone, from %i: nothing is lost, and there is never a conflict", async (first) => {
+    for (let session = 0; session < PER_TEST; session++) await playSession(first + session, false);
   }, 30_000);
 
-  test("with someone else saving too: neither text is lost", async () => {
-    for (let session = 0; session < SESSIONS; session++) await playSession(SEED + session, true);
+  test.each(FIRST_SEEDS)("with someone else saving too, from %i: neither text is lost", async (first) => {
+    for (let session = 0; session < PER_TEST; session++) await playSession(first + session, true);
   }, 30_000);
 });
 
