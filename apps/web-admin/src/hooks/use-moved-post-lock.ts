@@ -7,13 +7,14 @@ interface PostVersion {
 
 /**
  * The version an open editor should hold after the page was refreshed. One
- * step that came with another status is a move, like the scheduler publishing
- * the post or giving up on it: the text is the same, so the editor can go on
- * from there. Any other step may be someone else's text, and has to stay a
- * conflict.
+ * step that took a scheduled post off its schedule is a move, like the
+ * scheduler publishing the post or giving up on it: the text is the same, so
+ * the editor can go on from there. Any other step may be someone else's text,
+ * and has to stay a conflict.
  */
 export function lockAfterRefresh(held: PostVersion, refreshed: PostVersion): number {
-  const moved = refreshed.status !== held.status && refreshed.lockVersion === held.lockVersion + 1;
+  const unscheduled = held.status === "scheduled" && refreshed.status !== "scheduled";
+  const moved = unscheduled && refreshed.lockVersion === held.lockVersion + 1;
   return moved ? refreshed.lockVersion : held.lockVersion;
 }
 
