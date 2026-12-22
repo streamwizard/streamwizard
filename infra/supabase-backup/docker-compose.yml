@@ -1,0 +1,15 @@
+services:
+  supabase-backup:
+    build: .
+    restart: always
+    volumes:
+      - /mnt/backups/supabase:/backups
+    environment:
+      - SUPABASE_URL=${SUPABASE_URL}
+      - PGPASSWORD=${PGPASSWORD}
+      - DISCORD_WEBHOOK=${DISCORD_WEBHOOK}
+      - BACKUP_PASSPHRASE=${BACKUP_PASSPHRASE}
+      - SCHEDULE_TIME=01:00
+      - KEEP_DAILY=7
+      - KEEP_WEEKLY=4
+      - KEEP_MONTHLY=3
