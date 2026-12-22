@@ -1,11 +1,11 @@
--- Workflows (20261217120000, 20261217190000, 20261217193000, 20261217200000, 20261217210000, 20261221120000): owners edit their own workflows and read their
+-- Workflows (20261217120000, 20261217190000, 20261217193000, 20261217200000, 20261217210000, 20261221120000, 20261222100000): owners edit their own workflows and read their
 -- own run history; only the engine (service role) writes runs, steps and
 -- waits; admins read for support; revisions are immutable; limits come from
 -- the plan; retention follows each owner's plan.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(56);
+SELECT plan(57);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('51700000-0000-4000-8000-0000000000a1', 'wf-a@test.local', '{"provider":"email"}', '{}'),
@@ -35,9 +35,12 @@ SELECT lives_ok(
 SELECT throws_ok(
   $$UPDATE public.workflows SET enabled = true WHERE id = '51700000-0000-4000-8000-0000000000a2'$$,
   '23514', NULL, 'a workflow without a saved revision cannot be switched on');
-SELECT lives_ok(
+SELECT throws_ok(
   $$INSERT INTO public.workflow_revisions (workflow_id, version, definition) VALUES ('51700000-0000-4000-8000-0000000000a2', 1, '{"schemaVersion":1}')$$,
-  'the owner saves a revision');
+  '42501', NULL, 'the owner cannot write a revision around the save function');
+RESET ROLE;
+INSERT INTO public.workflow_revisions (workflow_id, version, definition) VALUES ('51700000-0000-4000-8000-0000000000a2', 1, '{"schemaVersion":1}');
+SET LOCAL ROLE authenticated;
 SELECT lives_ok(
   $$UPDATE public.workflows SET current_version = 1, enabled = true WHERE id = '51700000-0000-4000-8000-0000000000a2'$$,
   'the owner points the workflow at it and switches it on');
@@ -48,9 +51,9 @@ SELECT lives_ok(
   $$INSERT INTO public.workflow_triggers (workflow_id, user_id, provider, event_type, trigger_type)
     VALUES ('51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000a1', 'twitch', 'stream.raid', 'twitch.raid')$$,
   'the owner writes the trigger index row');
-SELECT lives_ok(
+SELECT throws_ok(
   $$INSERT INTO public.workflow_resource_refs (workflow_id, kind, ref_id) VALUES ('51700000-0000-4000-8000-0000000000a2', 'overlay_item', 'item-1')$$,
-  'the owner records what the workflow uses');
+  '42501', NULL, 'the owner cannot write what a workflow uses around the save function');
 SELECT throws_ok(
   $$INSERT INTO public.workflow_runs (id, workflow_id, user_id, version, trigger_event)
     VALUES (gen_random_uuid(), '51700000-0000-4000-8000-0000000000a2', '51700000-0000-4000-8000-0000000000a1', 1, '{}')$$,
@@ -139,6 +142,7 @@ SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal2"}';
 SELECT isnt_empty('SELECT 1 FROM public.workflow_runs', 'a strong admin reads runs for support');
 SELECT isnt_empty('SELECT 1 FROM public.workflow_run_steps', 'a strong admin reads the step log');
+SELECT is_empty('SELECT 1 FROM public.workflow_revisions', 'an admin cannot read definitions: they can hold a Discord webhook link');
 SELECT results_eq('SELECT count(*)::int FROM public.workflow_templates', ARRAY[2], 'a strong admin sees draft templates');
 SET LOCAL "request.jwt.claims" TO '{"sub":"51700000-0000-4000-8000-0000000000c1","role":"authenticated","aal":"aal1"}';
 SELECT is_empty('SELECT 1 FROM public.workflow_runs', 'an admin without a strong session reads nothing');

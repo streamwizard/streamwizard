@@ -15,11 +15,35 @@ export async function getWorkflowRunInfo(client: DBClient, workflowId: string): 
   return data;
 }
 
+/** The workflow was saved somewhere else since the version the edits were made on. */
+export class WorkflowChangedError extends Error {
+  constructor() {
+    super("The workflow changed since it was loaded");
+    this.name = "WorkflowChangedError";
+  }
+}
+
+/** The plan doesn't allow one more workflow to be on. */
+export class WorkflowOnLimitError extends Error {
+  constructor() {
+    super("The plan's limit of workflows that are on is reached");
+    this.name = "WorkflowOnLimitError";
+  }
+}
+
+/** The database's own refusals (SQLSTATEs raised by the workflow functions) as errors a caller can tell apart. */
+export function workflowWriteError(error: { code?: string; message: string }, what: string): Error {
+  if (error.code === "WF409") return new WorkflowChangedError();
+  if (error.code === "WF402") return new WorkflowOnLimitError();
+  return new Error(`${what}: ${error.message}`);
+}
+
 /**
  * Saves a workflow version in one transaction (save_workflow_version): the
- * immutable revision, the trigger index row the bot reads, and the workflow
- * pointing at the new version. Creates the workflow when `workflowId` is null.
- * Runs as the caller, so RLS keeps it to their own workflows.
+ * immutable revision, the trigger index row the bot reads, the overlay items
+ * it uses, and the workflow pointing at the new version. Creates the workflow
+ * when `workflowId` is null. Keeps the last 10 versions. The function checks
+ * the owner itself. Throws WorkflowChangedError or WorkflowOnLimitError.
  */
 export async function saveWorkflowVersion(
   client: DBClient,
@@ -28,20 +52,26 @@ export async function saveWorkflowVersion(
     /** Only for a service-role client (the engine's local test script); a signed-in caller saves as themselves. */
     userId?: string;
     name: string;
-    enabled: boolean;
+    /** Null leaves On/Off as it is (a new workflow starts off). */
+    enabled: boolean | null;
+    /** The version the edits were made on; null saves over whatever is there. */
+    expectedVersion: number | null;
     definition: Json;
     schemaVersion: number;
     trigger: { provider: string; eventType: string; triggerType: string; config: Json };
     /** Other event types its steps wait for ("Wait for something"), so the producers forward them. */
     listensTo: string[];
+    /** The overlay items its steps use, so the overlay editor can warn before one is deleted. */
+    overlayItemIds: string[];
   },
-): Promise<{ workflowId: string; version: number }> {
+): Promise<{ workflowId: string; version: number; enabled: boolean }> {
   const { data, error } = await client
     .rpc("save_workflow_version", {
       // The generated Args type says string; the function takes null for a new workflow.
       p_workflow_id: input.workflowId as string,
       p_name: input.name,
-      p_enabled: input.enabled,
+      // Same here: null leaves it as it is.
+      p_enabled: input.enabled as boolean,
       p_definition: input.definition,
       p_schema_version: input.schemaVersion,
       p_provider: input.trigger.provider,
@@ -49,9 +79,25 @@ export async function saveWorkflowVersion(
       p_trigger_type: input.trigger.triggerType,
       p_trigger_config: input.trigger.config,
       p_listens_to: input.listensTo,
+      p_overlay_items: input.overlayItemIds,
+      ...(input.expectedVersion === null ? {} : { p_expected_version: input.expectedVersion }),
       ...(input.userId ? { p_user_id: input.userId } : {}),
     })
     .single();
-  if (error) throw new Error(`Couldn't save workflow: ${error.message}`);
-  return { workflowId: data.workflow_id, version: data.version };
+  if (error) throw workflowWriteError(error, "Couldn't save workflow");
+  return { workflowId: data.workflow_id, version: data.version, enabled: data.enabled };
+}
+
+/** Deletes versions past the last 10 that no busy run needs, of every workflow. Service role; returns how many. */
+export async function pruneWorkflowRevisions(client: DBClient): Promise<number> {
+  const { data, error } = await client.rpc("prune_workflow_revisions");
+  if (error) throw new Error(`Couldn't clean up workflow versions: ${error.message}`);
+  return data;
+}
+
+/** Switches off what is over its owner's plan limit; the ones changed last stay on. Service role; returns how many. */
+export async function switchOffWorkflowsOverLimit(client: DBClient): Promise<number> {
+  const { data, error } = await client.rpc("switch_off_workflows_over_limit");
+  if (error) throw new Error(`Couldn't apply workflow limits: ${error.message}`);
+  return data;
 }

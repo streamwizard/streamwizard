@@ -7,6 +7,7 @@ import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-sta
 import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
+import { pruneWorkflowRevisions, switchOffWorkflowsOverLimit } from "@repo/supabase/queries/workflows/workflows";
 import { failOrphanedWorkflowRuns, finishWorkflowRun, hasNoWorkflowRunSteps, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
 import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
@@ -157,7 +158,9 @@ export function createApp() {
     createMaintenanceWorker(
       {
         purgeExpiredRuns: (limit) => purgeExpiredWorkflowRuns(supabase, limit),
+        pruneRevisions: () => pruneWorkflowRevisions(supabase),
         failOrphanedRuns: () => failOrphanedWorkflowRuns(supabase),
+        switchOffOverLimit: () => switchOffWorkflowsOverLimit(supabase),
         scheduleTick: (now) =>
           runScheduleTick(
             {

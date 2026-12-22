@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { guidSchema } from "@repo/schemas/ids";
 import { listOverlayElements, WORKFLOW_PLAYER_ITEM_TYPE } from "@repo/supabase/queries/overlays/workflow-players";
 import { deleteWorkflow as deleteWorkflowRow, getWorkflowForEdit, setWorkflowEnabled as setEnabledRow } from "@repo/supabase/queries/workflows/manage";
+import { WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
 import { startInTimeZone } from "@repo/workflows/definition/time-zone";
@@ -11,7 +12,8 @@ import { ScheduleSchema } from "@repo/workflows/schedule/schedule";
 import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
-import { blockedReason, checkWorkflow, notifyWorkflowChanged, persistWorkflow } from "@/lib/workflows/persist";
+import { loadWorkflowLimits } from "@/lib/workflows/limits";
+import { blockedReason, checkWorkflow, notifyWorkflowChanged, onLimitMessage, persistWorkflow } from "@/lib/workflows/persist";
 import { setWorkflowEnabledSchema, templateSlugSchema } from "@/schemas/workflows";
 
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
@@ -31,7 +33,10 @@ export async function setWorkflowEnabled(workflowId: string, enabled: boolean): 
       const reason = blockedReason(check);
       if (reason) throw new ActionError(reason);
     }
-    const found = await setEnabledRow(ctx.supabase, ctx.user.id, parsed.data.workflowId, parsed.data.enabled);
+    const found = await setEnabledRow(ctx.supabase, ctx.user.id, parsed.data.workflowId, parsed.data.enabled).catch(async (error) => {
+      if (!(error instanceof WorkflowOnLimitError)) throw error;
+      throw new ActionError(onLimitMessage((await loadWorkflowLimits(ctx.user.id)).max_workflows));
+    });
     if (!found) throw new ActionError("That workflow doesn't exist.");
     await notifyWorkflowChanged(ctx.user.id, parsed.data.workflowId);
     revalidatePath("/dashboard/workflows");
@@ -78,6 +83,7 @@ export async function createWorkflowFromTemplate(slug: string): Promise<{ data: 
       name: template.name,
       definition: template.build({ overlayItemId: player?.id ?? null }),
       enabled: false,
+      expectedVersion: null,
     });
     revalidatePath("/dashboard/workflows");
     return { data: { workflowId: saved.workflowId }, error: null };
@@ -100,6 +106,7 @@ export async function createBlankWorkflow(triggerType: string, timeZone: string)
       name: step.label,
       definition: startInTimeZone(definitionWithTrigger(step.type), "trigger", zone.success ? zone.data : "UTC"),
       enabled: false,
+      expectedVersion: null,
     });
     revalidatePath("/dashboard/workflows");
     return { data: { workflowId: saved.workflowId }, error: null };

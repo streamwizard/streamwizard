@@ -5334,6 +5334,7 @@ export type Database = {
           enabled: boolean
           id: string
           name: string
+          off_reason: string | null
           template_id: string | null
           updated_at: string
           user_id: string
@@ -5344,6 +5345,7 @@ export type Database = {
           enabled?: boolean
           id?: string
           name: string
+          off_reason?: string | null
           template_id?: string | null
           updated_at?: string
           user_id: string
@@ -5354,6 +5356,7 @@ export type Database = {
           enabled?: boolean
           id?: string
           name?: string
+          off_reason?: string | null
           template_id?: string | null
           updated_at?: string
           user_id?: string
@@ -5799,26 +5802,31 @@ export type Database = {
       }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
       fail_orphaned_workflow_runs: { Args: { p_older_than?: unknown }; Returns: number }
+      prune_workflow_revisions: { Args: { p_workflow_id?: string }; Returns: number }
       purge_expired_workflow_runs: { Args: { p_limit?: number }; Returns: number }
       save_workflow_version: {
         Args: {
           p_definition: Json
           p_enabled: boolean
           p_event_type: string
+          p_expected_version?: number
+          p_listens_to?: string[]
           p_name: string
+          p_overlay_items?: string[]
           p_provider: string
           p_schema_version: number
           p_trigger_config: Json
-          p_listens_to?: string[]
           p_trigger_type: string
           p_user_id?: string
           p_workflow_id: string
         }
         Returns: {
+          enabled: boolean
           version: number
           workflow_id: string
         }[]
       }
+      switch_off_workflows_over_limit: { Args: never; Returns: number }
       workflow_limits_for_user: {
         Args: { p_user_id: string }
         Returns: {

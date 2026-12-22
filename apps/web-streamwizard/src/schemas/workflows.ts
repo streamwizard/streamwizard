@@ -6,7 +6,10 @@ export const saveWorkflowSchema = z.object({
   workflowId: guidSchema.nullable(),
   name: z.string().trim().min(1, "Give your workflow a name.").max(100, "Keep the name under 100 characters."),
   definition: z.unknown(),
-  enabled: z.boolean(),
+  /** Null leaves On/Off as it is. */
+  enabled: z.boolean().nullable(),
+  /** The version the edits were made on; null saves over whatever is there. */
+  expectedVersion: z.number().int().positive().nullable(),
 });
 export type SaveWorkflowInput = z.infer<typeof saveWorkflowSchema>;
 

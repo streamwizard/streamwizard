@@ -25,7 +25,8 @@ SELECT is_empty(
         'check_product_access(text)',
         'get_product_access(text)',
         'link_discord_integration(text,text,text,text)',
-        'increment_widget_installs(uuid)'
+        'increment_widget_installs(uuid)',
+        'save_workflow_version(uuid,text,boolean,jsonb,integer,text,text,text,jsonb,uuid,text[],text[],integer)'
       )$$,
   'signed-in users can execute only the known security definer functions');
 
