@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { act } from "react";
 import { installDom } from "@/lib/test-dom";
 import { RENEW_PREVIEW_AFTER_MS } from "@/lib/cms/editor/preview-link";
@@ -7,13 +7,16 @@ const dom = await installDom();
 
 const OPENED = Date.parse("2026-12-22T10:00:00Z");
 let made = 0;
+let site = "";
 let extended: string[] = [];
 let extension: () => Promise<{ error: string | null; extended: boolean }>;
 const actions = await import("@/actions/cms/preview");
-spyOn(actions, "createEditorPreviewLinkAction").mockImplementation(async () => {
+const nextLink: typeof actions.createEditorPreviewLinkAction = async () => {
   made++;
-  return { error: null, url: `about:blank#link-${made}`, id: `link-${made}` };
-});
+  return { error: null, url: `${site}#link-${made}`, id: `link-${made}` };
+};
+let link = nextLink;
+spyOn(actions, "createEditorPreviewLinkAction").mockImplementation((post) => link(post));
 spyOn(actions, "extendEditorPreviewLinkAction").mockImplementation(async (_post, id) => {
   extended.push(id);
   return extension();
@@ -22,7 +25,7 @@ const { PreviewPane } = await import("./preview-pane");
 
 const flush = async () => true;
 const show = (saves: number) =>
-  dom.render(<PreviewPane contentId="post" flush={flush} reloadKey={saves} onClose={() => {}} />);
+  dom.render(<PreviewPane contentId="post" flush={flush} version={saves} saving="saved" onClose={() => {}} />);
 const frame = () => document.querySelector("iframe");
 /** Coming back to the tab checks the link right away, like the timer does every minute. */
 const lookAgainAt = (time: number) => {
@@ -34,6 +37,8 @@ const lookAgainAt = (time: number) => {
 
 beforeEach(() => {
   made = 0;
+  site = "about:blank";
+  link = nextLink;
   extended = [];
   extension = async () => ({ error: null, extended: true });
   setSystemTime(OPENED);
@@ -111,4 +116,97 @@ test("another screen size keeps the page that's loaded", async () => {
   await dom.click("Phone, 390 pixels wide");
   expect(frame() === page).toBe(true);
   expect(made).toBe(1);
+});
+
+describe("the page in the pane", () => {
+  const SITE = "https://site.example";
+  const LATEST = "Showing your latest changes";
+  const REFRESH = [{ kind: "preview:refresh" }, SITE];
+  const ready = { kind: "preview:ready" };
+  const shown = (lockVersion: number) => ({ kind: "preview:shown", shows: { page: "draft", lockVersion } });
+
+  /** The window of the page that's in the frame now. The test DOM doesn't load one. */
+  const page = () => {
+    const element = frame()!;
+    if (!element.contentWindow) Object.defineProperty(element, "contentWindow", { value: { postMessage: mock() } });
+    return element.contentWindow as unknown as { postMessage: ReturnType<typeof mock> };
+  };
+  const receive = (data: unknown, over: object = {}) =>
+    act(async () => {
+      const event = Object.assign(new Event("message"), { source: page(), origin: SITE, data, ...over });
+      window.dispatchEvent(event);
+    });
+  const open = async () => {
+    await show(3);
+    await receive(ready);
+    await receive(shown(3));
+  };
+  beforeEach(() => {
+    site = `${SITE}/preview/token`;
+  });
+
+  test("is asked for each new save and stays where it is", async () => {
+    await open();
+    expect(dom.text()).toContain(LATEST);
+    const loaded = frame();
+    await show(4);
+    expect(page().postMessage.mock.calls).toEqual([REFRESH]);
+    expect(dom.text()).not.toContain(LATEST);
+    await receive(shown(4));
+    expect(dom.text()).toContain(LATEST);
+    expect(frame() === loaded).toBe(true);
+  });
+
+  test.each([
+    ["another window", { source: { postMessage: () => {} } }],
+    ["another origin", { origin: "https://other.example" }],
+  ])("isn't believed when the message comes from %s", async (_who, over) => {
+    await show(3);
+    await receive(ready, over);
+    await receive(shown(3), over);
+    expect(dom.text()).not.toContain(LATEST);
+  });
+
+  test("isn't believed when the message makes no sense", async () => {
+    await open();
+    await show(4);
+    await receive({ kind: "preview:shown", shows: { page: "draft", lockVersion: "4" } });
+    await receive("preview:shown");
+    expect(dom.text()).not.toContain(LATEST);
+  });
+
+  test("isn't asked twice for the same save", async () => {
+    await open();
+    await show(4);
+    await show(4);
+    await receive(shown(4));
+    expect(page().postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  test("can be tried again after a new link couldn't be made", async () => {
+    await open();
+    link = async () => ({ error: "No link today.", url: null, id: null });
+    extension = async () => ({ error: null, extended: false });
+    await lookAgainAt(OPENED + RENEW_PREVIEW_AFTER_MS);
+    expect(dom.text()).toContain("No link today.");
+    expect(dom.text()).not.toContain("Updating…");
+
+    link = nextLink;
+    const again = [...document.querySelectorAll("button")].find((button) => button.textContent === "Try again");
+    await act(async () => again?.click());
+    await receive(ready);
+    await receive(shown(3));
+    expect(dom.text()).toContain(LATEST);
+    expect(dom.text()).not.toContain("No link today.");
+  });
+
+  test("gets a new link when its own stopped working", async () => {
+    await open();
+    await receive({ kind: "preview:shown", shows: { page: "stopped" } });
+    expect(frame()?.getAttribute("src")).toBe(`${SITE}/preview/token#link-2`);
+    await receive(ready);
+    await receive(shown(3));
+    expect(dom.text()).toContain(LATEST);
+    expect(made).toBe(2);
+  });
 });

@@ -25,6 +25,8 @@ export interface PostSavesHandlers {
   send: (request: SaveRequest, kept: boolean) => Promise<SaveDraftResult | null>;
   /** `moved`: something else happened to the post since this editor last heard, like a publish. */
   onSaved: (draft: ContentDraft, result: SaveDraftResult, moved: boolean) => void;
+  /** The lock version this editor holds now, after a save, a move or a reload of the page. */
+  onVersion: (lockVersion: number) => void;
   /** Someone else changed the text. Nothing is sent anymore; what is typed stays in this browser. */
   onConflict: () => void;
   /** The server answered that it didn't save. `final`: it won't, as long as the text stays like this. */
@@ -59,6 +61,11 @@ export function createPostSaves({ opened, copy, ...first }: PostSavesOptions): P
   let saveNumber = 0;
   let stopped = false;
 
+  const hold = (lockVersion: number) => {
+    lock.current = lockVersion;
+    handlers.onVersion(lockVersion);
+  };
+
   const save: PostSaves["save"] = async (draft, kind, unsaved) => {
     // Kept here first: if the request never lands, or there won't be one, the text survives the tab.
     const kept = unsaved && copy.keep(draft, lock.current);
@@ -88,7 +95,7 @@ export function createPostSaves({ opened, copy, ...first }: PostSavesOptions): P
       return result.final ? false : "retry";
     }
     const moved = result.lockVersion !== lock.current + 1;
-    lock.current = result.lockVersion;
+    hold(result.lockVersion);
     contentVersion = result.contentVersion;
     copy.landed(result.savedAt);
     handlers.onSaved(draft, result, moved);
@@ -100,10 +107,10 @@ export function createPostSaves({ opened, copy, ...first }: PostSavesOptions): P
       handlers = next;
     },
     save,
-    move: (action) => moveWithLock(lock, action),
+    move: (action) => moveWithLock(lock, action).finally(() => handlers.onVersion(lock.current)),
     park: (draft, unsaved) => copy.leave(draft, lock.current, unsaved),
     follow: (page) => {
-      if (page.contentVersion === contentVersion && page.lockVersion > lock.current) lock.current = page.lockVersion;
+      if (page.contentVersion === contentVersion && page.lockVersion > lock.current) hold(page.lockVersion);
     },
     close: () => {
       stopped = true;

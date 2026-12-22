@@ -30,7 +30,7 @@ const GLOBALS = [
 ] as const;
 
 export async function installDom() {
-  const window = new Window({ url: "http://localhost/" });
+  const window = new Window({ url: "http://localhost/", settings: { disableIframePageLoading: true } });
   const scope = globalThis as unknown as Record<string, unknown>;
   const before = GLOBALS.map((name) => [name, Object.getOwnPropertyDescriptor(scope, name)] as const);
   for (const name of GLOBALS) {

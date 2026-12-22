@@ -7,7 +7,7 @@ interface SizedFrameProps extends ComponentProps<"iframe"> {
   title: string;
   size: PreviewSize;
   /** Another one loads the page again. Another size doesn't. */
-  load: string;
+  load: number;
 }
 
 /** A frame that fills the space it gets, at the width of the screen it stands for. */

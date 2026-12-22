@@ -179,6 +179,36 @@ describe("a refreshed page", () => {
   });
 });
 
+describe("the version the preview is compared with", () => {
+  const newest = (editor: ReturnType<typeof openPost>) => editor.server.page().lockVersion;
+
+  test("is the server's after a save, a publish and a refreshed page", async () => {
+    const editor = openPost();
+    editor.type("one");
+    await editor.pass(1_000);
+    expect([editor.seen.version, newest(editor)]).toEqual([1, 1]);
+
+    void editor.publish();
+    await editor.pass(200);
+    expect([editor.seen.version, newest(editor)]).toEqual([2, 2]);
+
+    editor.server.someoneMovesIt();
+    editor.post.follow(editor.server.page());
+    expect([editor.seen.version, newest(editor)]).toEqual([3, 3]);
+  });
+
+  test("is the server's after a save that landed without an answer", async () => {
+    const editor = openPost();
+    editor.network("answer lost");
+    editor.type("one");
+    await editor.pass(1_000);
+    expect(editor.seen.version).toBe(0);
+    editor.network("arrives");
+    await editor.pass(5_000);
+    expect([editor.seen.version, newest(editor)]).toEqual([2, 2]);
+  });
+});
+
 describe("someone else's text", () => {
   test("stops the saving, and what you type after it stays in this browser", async () => {
     const editor = openPost();
@@ -297,6 +327,7 @@ describe("a restored copy", () => {
       send: async (request) => server.save(request),
       onSaved: () => {},
       onConflict: () => {},
+      onVersion: () => {},
       onRefused: () => {},
     });
     expect(await post.save(draftOf("from the browser"), "manual", true)).toBe(true);

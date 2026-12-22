@@ -132,6 +132,7 @@ function draftRow(type: Type): DraftRow {
     first_published_at: LIVE_SINCE,
     content_updated_at: UPDATED,
     deleted_at: null,
+    lock_version: 7,
     sections: type === "guide" ? [...SECTIONS].reverse() : [],
     credits: [
       { position: 1, author_id: ALEX, author: author(ALEX) },
@@ -268,20 +269,26 @@ describe("the sharing page of a draft", () => {
   });
 });
 
+it("says which version of the draft both pages show", async () => {
+  draft = draftRow("blog");
+  expect(await loadPreview(TOKEN)).toMatchObject({ state: "active", lockVersion: 7 });
+  expect(await loadSharing(TOKEN)).toMatchObject({ state: "active", lockVersion: 7 });
+});
+
 describe("a link that doesn't work", () => {
   const answer = (row: object | null) =>
     spyOn(previewQueries, "getCmsPreviewByHash").mockImplementation((async () => ({ data: row, error: null })) as never);
   const link = { id: id("9", 1), purpose: "share", last_opened_at: null, expires_at: "2999-01-01T00:00:00Z", revoked_at: null };
 
   it.each([
-    ["missing", null],
-    ["missing", { ...link, content: { ...draftRow("blog"), deleted_at: UPDATED } }],
-    ["expired", { ...link, expires_at: "2020-01-01T00:00:00Z", content: draftRow("blog") }],
-    ["revoked", { ...link, revoked_at: UPDATED, content: draftRow("blog") }],
-  ])("is %s on both pages", async (state, row) => {
+    ["missing", null, {}],
+    ["missing", { ...link, content: { ...draftRow("blog"), deleted_at: UPDATED } }, {}],
+    ["expired", { ...link, expires_at: "2020-01-01T00:00:00Z", content: draftRow("blog") }, { purpose: "share" }],
+    ["revoked", { ...link, revoked_at: UPDATED, content: draftRow("blog") }, { purpose: "share" }],
+  ])("is %s on both pages", async (state, row, whose) => {
     answer(row);
-    expect(await loadPreview(TOKEN)).toEqual({ state } as never);
-    expect(await loadSharing(TOKEN)).toEqual({ state } as never);
+    expect(await loadPreview(TOKEN)).toEqual({ state, ...whose } as never);
+    expect(await loadSharing(TOKEN)).toEqual({ state, ...whose } as never);
     expect(await loadSharing("not-a-token")).toEqual({ state: "missing" });
   });
 });

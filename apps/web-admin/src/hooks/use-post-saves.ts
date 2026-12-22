@@ -38,8 +38,8 @@ export function usePostSaves({ id, type, draft, page, copy, readOnly, onLeftOut 
   const router = useRouter();
   const signIn = useSignInProblem();
   const [conflict, setConflict] = useState(false);
-  // Goes up with every save, so the side-by-side preview reloads.
-  const [saves, setSaves] = useState(0);
+  // The lock version this editor holds. The side-by-side preview compares what it shows with it.
+  const [version, setVersion] = useState(page.lockVersion);
   // When the last save here changed the content. The page's own time is from when it was rendered.
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
@@ -47,13 +47,13 @@ export function usePostSaves({ id, type, draft, page, copy, readOnly, onLeftOut 
     send: (request, kept) => signIn.watch(kept, () => saveDraftAction({ id, type, ...request })),
     onSaved: (saved, result, moved) => {
       toast.dismiss(SAVE_TOAST);
-      setSaves((count) => count + 1);
       setSavedAt(result.savedAt);
       if (result.leftOut) onLeftOut(saved, result.leftOut);
       if (result.removed > 0) toast.warning("Some pasted content isn't supported here and was left out when saving.");
       // Published, scheduled or taken down by someone else: show where the post is now.
       if (moved) router.refresh();
     },
+    onVersion: setVersion,
     onConflict: () => setConflict(true),
     onRefused: (message, final, kind) => {
       // The status line says that autosave goes on trying. The rest needs the admin.
@@ -127,7 +127,7 @@ export function usePostSaves({ id, type, draft, page, copy, readOnly, onLeftOut 
     status: autosave.status,
     conflict,
     refused: signIn.refused,
-    saves,
+    version,
     savedAt,
     flush,
     flushThen,

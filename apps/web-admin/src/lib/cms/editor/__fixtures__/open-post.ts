@@ -33,7 +33,14 @@ export function openPost(latency: () => number = () => 100) {
   let text = "";
   let typedAt = 0;
   let onTheirWay = 0;
-  const seen = { conflict: false, moved: 0, refused: [] as string[], sentAt: [] as number[], mostAtOnce: 0 };
+  const seen = {
+    version: server.page().lockVersion,
+    conflict: false,
+    moved: 0,
+    refused: [] as string[],
+    sentAt: [] as number[],
+    mostAtOnce: 0,
+  };
 
   const post = createPostSaves({
     opened: server.page(),
@@ -54,6 +61,7 @@ export function openPost(latency: () => number = () => 100) {
       }
     },
     onSaved: (_draft, _result, moved) => void (seen.moved += moved ? 1 : 0),
+    onVersion: (version) => void (seen.version = version),
     onConflict: () => void (seen.conflict = true),
     onRefused: (message) => void seen.refused.push(message),
   });

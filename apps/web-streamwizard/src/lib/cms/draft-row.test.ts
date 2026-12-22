@@ -34,6 +34,7 @@ const draft = (overrides: Partial<DraftRow> = {}): DraftRow => ({
   first_published_at: null,
   content_updated_at: null,
   deleted_at: null,
+  lock_version: 0,
   sections: [],
   credits: [],
   categories: [],

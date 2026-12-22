@@ -15,7 +15,7 @@ import type { PublicTaxonomy, PublishedRow } from "./published";
 
 type DraftContent = NonNullable<NonNullable<Awaited<ReturnType<typeof getCmsPreviewByHash>>["data"]>["content"]>;
 
-type StoppedPreview = { state: "missing" } | { state: Exclude<PreviewState, "active"> };
+type StoppedPreview = { state: "missing" } | { state: Exclude<PreviewState, "active">; purpose: string };
 
 interface ActivePreview {
   state: "active";
@@ -23,6 +23,8 @@ interface ActivePreview {
   contentId: string;
   /** On the site right now, in this version or an older one. */
   live: boolean;
+  /** Goes up with every save, so the editor can tell which one this is. */
+  lockVersion: number;
 }
 
 export type PreviewResult = StoppedPreview | (ActivePreview & BuiltArticle);
@@ -43,9 +45,10 @@ async function openLink(token: string): Promise<StoppedPreview | { preview: Acti
   const content = data?.content;
   if (!data || !content || content.deleted_at) return { state: "missing" };
   const state = previewState(data);
-  if (state !== "active") return { state };
+  if (state !== "active") return { state, purpose: data.purpose };
   const link = { id: data.id, purpose: data.purpose, lastOpenedAt: data.last_opened_at };
-  return { preview: { state, link, contentId: content.id, live: content.status === "published" }, content };
+  const { id: contentId, lock_version: lockVersion } = content;
+  return { preview: { state, link, contentId, live: content.status === "published", lockVersion }, content };
 }
 
 /** The post itself: what /preview/[token] shows. */

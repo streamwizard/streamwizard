@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import { Info, Lightbulb, TriangleAlert } from "lucide-react";
 import { isEmbedProvider, sanitizeHref, type CalloutVariant, type Doc, type DocMark, type DocNode } from "@repo/cms";
+import { blockKeys } from "@/lib/cms/block-keys";
 import { isChallengeBlock, renderChallengeBlock } from "@/components/public/minecraft/challenge-block";
 import type { ChallengeSummary } from "@/lib/cms/challenge";
 import { EmbedFrame } from "./embed-frame";
@@ -253,8 +254,9 @@ function splitProse(doc: Doc, ctx: Context, proseClassName: string): ReactNode[]
     );
     run = [];
   };
+  const keys = blockKeys(doc.content);
   doc.content.forEach((node, index) => {
-    const rendered = renderNode(node, ctx, String(index));
+    const rendered = renderNode(node, ctx, keys[index]!);
     if (!isChallengeBlock(node.type)) run.push(rendered);
     else if (rendered) {
       flush();
@@ -268,7 +270,8 @@ function splitProse(doc: Doc, ctx: Context, proseClassName: string): ReactNode[]
 export function CmsDocument({ doc, anchors, resolveImage, parentHost, challenge, proseClassName }: CmsDocumentProps) {
   const ctx: Context = { anchors, heading: 0, resolveImage, parentHost, challenge: challenge ?? null };
   if (proseClassName) return <>{splitProse(doc, ctx, proseClassName)}</>;
-  return <>{doc.content.map((node, index) => renderNode(node, ctx, String(index)))}</>;
+  const keys = blockKeys(doc.content);
+  return <>{doc.content.map((node, index) => renderNode(node, ctx, keys[index]!))}</>;
 }
 
 /**

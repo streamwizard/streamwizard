@@ -3,52 +3,56 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { Button, ToggleGroup, ToggleGroupItem } from "@repo/ui";
-import { frameAfterSave, previewSrc, type PreviewFrame, type PreviewView } from "@/lib/cms/editor/preview-link";
+import { linkStillOpens, linkWorks, previewSrc, type PreviewFrame, type PreviewView } from "@/lib/cms/editor/preview-link";
 import type { PreviewSize } from "@/lib/cms/editor/preview-size";
+import { previewStatus } from "@/lib/cms/editor/preview-sync";
 import { createEditorPreviewLinkAction, extendEditorPreviewLinkAction } from "@/actions/cms/preview";
 import { SizedFrame } from "@/components/content/editor/preview/sized-frame";
 import { SizeSwitch } from "@/components/content/editor/preview/size-switch";
+import type { AutosaveStatus } from "@/hooks/use-autosave";
+import { usePreviewSync } from "@/hooks/use-preview-sync";
 import { guardRequest } from "@/lib/actions/guard-request";
 
-// The saved draft as the site shows it, next to the editor. It reloads after
-// every save (the preview page keeps its scroll position), and keeps extending
-// its own one-hour preview link while it is open.
+// The saved draft as the site shows it, next to the editor. After every save
+// the page in it gets the new draft in place, or loads again when it can't
+// (lib/cms/editor/preview-sync.ts). The pane keeps extending its own one-hour
+// preview link while it is open.
 
 const CHECK_LINK_EVERY_MS = 60 * 1000;
-const LINK_WORKS_MS = 60 * 60 * 1000;
 
 export function PreviewPane({
   contentId,
   flush,
-  reloadKey,
+  version,
+  saving,
   onClose,
 }: {
   contentId: string;
   flush: () => Promise<boolean>;
-  /** Changes after every save. */
-  reloadKey: number;
+  /** The lock_version the editor holds: its last save, or its last publish. */
+  version: number;
+  saving: AutosaveStatus;
   onClose: () => void;
 }) {
   const [frame, setFrame] = useState<PreviewFrame | null>(null);
   const [view, setView] = useState<PreviewView>("page");
   const [size, setSize] = useState<PreviewSize>("fit");
   const [error, setError] = useState<string | null>(null);
-  const [renewals, setRenewals] = useState(0);
   const latest = useRef<PreviewFrame | null>(null);
+  const { sync, tell, frame: frameRef } = usePreviewSync(version, frame && frame.url);
+  const { renewals } = sync;
+  // Without a link there is nothing on screen to say anything about.
+  const status = error ? null : previewStatus(sync, saving);
 
   useEffect(() => {
-    const show = (next: PreviewFrame) => {
-      latest.current = next;
-      setFrame(next);
-    };
+    const held = latest.current;
+    if (held?.renewal === renewals && linkWorks(held, Date.now())) return tell({ type: "saved", version });
     // The old page stays on screen until there's a link that still works.
-    const reloaded = frameAfterSave(latest.current, reloadKey, Date.now());
-    if (reloaded) return show(reloaded);
-    // A link that still works stays on screen; the check below tries again in a minute.
-    const fail = (message: string) => {
-      if (!latest.current || Date.now() - latest.current.at >= LINK_WORKS_MS) setError(message);
-    };
     let cancelled = false;
+    const fail = (message: string) => {
+      if (held?.renewal !== renewals || !linkStillOpens(held, Date.now())) return setError(message);
+      tell({ type: "saved", version });
+    };
     void (async () => {
       await flush();
       // Closed, or the save above made this run again.
@@ -58,12 +62,15 @@ export function PreviewPane({
       if (!result) return fail("Couldn't load the preview.");
       if (result.error || !result.url || !result.id) return fail(result.error ?? "Couldn't make a preview link.");
       setError(null);
-      show({ url: result.url, linkId: result.id, at: Date.now(), save: reloadKey });
+      const next = { url: result.url, linkId: result.id, at: Date.now(), renewal: renewals };
+      latest.current = next;
+      setFrame(next);
+      tell({ type: "linked", version });
     })();
     return () => {
       cancelled = true;
     };
-  }, [contentId, flush, reloadKey, renewals]);
+  }, [contentId, flush, version, renewals, tell]);
 
   // Without a save the link runs out too, and "New tab" uses the same one. A
   // hidden tab doesn't extend it: the link may end, and a new one comes on return.
@@ -72,17 +79,14 @@ export function PreviewPane({
     let busy = false;
     let done = false;
     const extendWhenOld = async () => {
-      if (busy || document.hidden || frameAfterSave(frame, frame.save, Date.now())) return;
+      if (busy || document.hidden || linkWorks(frame, Date.now())) return;
       busy = true;
       // No answer: the link still works for now, so the next check asks again
       // without a word. If it does run out, making a new one says what's wrong.
       const result = await extendEditorPreviewLinkAction(contentId, frame.linkId).catch(() => null);
       busy = false;
       if (done || !result || result.error) return;
-      if (!result.extended) {
-        latest.current = null;
-        return setRenewals((count) => count + 1);
-      }
+      if (!result.extended) return tell({ type: "ended" });
       const extended = { ...frame, at: Date.now() };
       latest.current = extended;
       setFrame(extended);
@@ -95,7 +99,7 @@ export function PreviewPane({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [contentId, frame]);
+  }, [contentId, frame, tell]);
 
   return (
     <section aria-label="Preview" className="flex h-full flex-col gap-2">
@@ -107,7 +111,11 @@ export function PreviewPane({
             size="sm"
             value={view}
             // Pressing the one that's on would turn both off.
-            onValueChange={(next) => next && setView(next as PreviewView)}
+            onValueChange={(next) => {
+              if (!next) return;
+              setView(next as PreviewView);
+              tell({ type: "reload" });
+            }}
             aria-label="What to preview"
           >
             <ToggleGroupItem value="page" className="h-11 md:h-8">
@@ -139,15 +147,29 @@ export function PreviewPane({
           </Button>
         </div>
       </div>
+      <div className="flex min-h-5 flex-wrap items-center text-xs text-muted-foreground">
+        {/* Only what's wrong is read out: the rest changes with every pause in typing. */}
+        <p role="status">{status?.problem && status.text}</p>
+        {status && !status.problem && <p>{status.text}</p>}
+        {(error || status?.canRetry) && (
+          <Button
+            variant="link"
+            size="sm"
+            className="ml-3 h-11 px-0 text-xs md:h-5"
+            onClick={() => tell({ type: error ? "ended" : "reload" })}
+          >
+            Try again
+          </Button>
+        )}
+      </div>
       {error ? (
         <p role="alert" className="rounded-lg border border-destructive/50 p-4 text-sm">
           {error}
         </p>
       ) : frame ? (
         <SizedFrame
-          // Each save loads the page again with the saved draft. Extending the
-          // link leaves the page as it is.
-          load={`${frame.linkId}:${frame.save}:${view}`}
+          ref={frameRef}
+          load={sync.loads}
           size={size}
           src={previewSrc(frame, view)}
           title="Draft preview"

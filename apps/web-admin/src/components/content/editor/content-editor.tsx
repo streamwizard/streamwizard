@@ -659,7 +659,13 @@ export function ContentEditor(props: ContentEditorProps) {
 
           {beside && (
             <aside className="hidden min-w-0 xl:sticky xl:top-[4.5rem] xl:block xl:h-[calc(100dvh-5.5rem)] xl:self-start xl:pb-4">
-              <PreviewPane contentId={id} flush={flush} reloadKey={saving.saves} onClose={() => setBeside(false)} />
+              <PreviewPane
+                contentId={id}
+                flush={flush}
+                version={saving.version}
+                saving={saving.status}
+                onClose={() => setBeside(false)}
+              />
             </aside>
           )}
           <aside

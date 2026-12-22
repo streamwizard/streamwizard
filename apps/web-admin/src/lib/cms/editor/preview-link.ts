@@ -3,6 +3,7 @@
 
 /** A pane link works for an hour. Extended a bit before that, so it never runs out on screen. */
 export const RENEW_PREVIEW_AFTER_MS = 50 * 60 * 1000;
+const PREVIEW_LINK_ENDS_MS = 60 * 60 * 1000;
 
 /** The page the pane shows. */
 export interface PreviewFrame {
@@ -11,13 +12,18 @@ export interface PreviewFrame {
   linkId: string;
   /** When the link was made, or last extended. */
   at: number;
-  /** The save it was loaded after: a new one loads the page again. */
-  save: number;
+  /** Which of the pane's links this is. A higher number wanted means this one stopped working. */
+  renewal: number;
 }
 
-/** The frame to load after a save, or null when its link is too old and a new one has to come first. */
-export function frameAfterSave(frame: PreviewFrame | null, save: number, now: number): PreviewFrame | null {
-  return frame && now - frame.at < RENEW_PREVIEW_AFTER_MS ? { ...frame, save } : null;
+/** False when the link is about to run out, and has to be extended or replaced first. */
+export function linkWorks(frame: PreviewFrame, now: number): boolean {
+  return now - frame.at < RENEW_PREVIEW_AFTER_MS;
+}
+
+/** True for the last minutes too, when a new link is due but the page still loads. */
+export function linkStillOpens(frame: PreviewFrame, now: number): boolean {
+  return now - frame.at < PREVIEW_LINK_ENDS_MS;
 }
 
 /** What the pane shows of the draft: the post, or how it looks in lists, link previews and search results. */
