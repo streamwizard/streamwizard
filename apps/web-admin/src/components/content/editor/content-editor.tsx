@@ -25,7 +25,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
   Label,
 } from "@repo/ui";
@@ -54,11 +53,11 @@ import {
   type DraftDetails,
 } from "@/lib/cms/draft";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
+import { isShortcut } from "@/lib/cms/shortcuts";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@repo/cms/publish/slug-use";
-import { editorShortcut } from "@/lib/cms/editor/editor-shortcut";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
@@ -70,6 +69,7 @@ import { cn } from "@/lib/utils";
 import type { TheirVersion } from "@/types/cms";
 import { EditLockBanner } from "../edit-lock-banner";
 import { FormField, fieldState } from "../form-field";
+import { MenuShortcut } from "../menu-shortcut";
 import { Counter, TooLong } from "./counter";
 import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
@@ -274,11 +274,12 @@ export function ContentEditor(props: ContentEditorProps) {
   };
 
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    const shortcut = editorShortcut(event);
-    if (!shortcut) return;
+    const saves = isShortcut(event, "save");
+    if (!saves && !isShortcut(event, "find")) return;
+    // The browser has something of its own for both.
     event.preventDefault();
     if (readOnly || props.replacing) return;
-    if (shortcut === "save") saveVersion();
+    if (saves) saveVersion();
     else setFindOpen(true);
   });
   useEffect(() => {
@@ -453,13 +454,11 @@ export function ContentEditor(props: ContentEditorProps) {
               <DropdownMenuContent align="end" className="w-52 max-md:[&>[role=menuitem]]:min-h-11">
                 <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict || readOnly}>
                   <Save aria-hidden />
-                  Save version
-                  <DropdownMenuShortcut>Ctrl S</DropdownMenuShortcut>
+                  Save version <MenuShortcut name="save" />
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setFindOpen(true)} disabled={readOnly}>
                   <Search aria-hidden />
-                  Find and replace
-                  <DropdownMenuShortcut>Ctrl H</DropdownMenuShortcut>
+                  Find and replace <MenuShortcut name="find" />
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href={`/content/${id}/revisions`}>

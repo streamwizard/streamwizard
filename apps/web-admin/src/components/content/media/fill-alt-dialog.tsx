@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { needsAltText } from "@repo/cms";
-import { Button } from "@repo/ui";
+import { Button, useIsMac } from "@repo/ui";
 import { listImagesWithoutAltAction, updateCmsAssetAction } from "@/actions/cms/media";
 import {
   ResponsiveDialog,
@@ -15,6 +15,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
+import { describeShortcut, isShortcut } from "@/lib/cms/shortcuts";
 import { AltFields, type AltValue } from "./alt-fields";
 
 const EMPTY: AltValue = { alt: "", decorative: false };
@@ -28,6 +29,7 @@ export function FillAltDialog({ onClose }: { onClose: () => void }) {
   const [skipped, setSkipped] = useState(0);
   const [value, setValue] = useState(EMPTY);
   const [pending, start] = useActionTransition();
+  const keys = describeShortcut("submit", useIsMac());
   const seen = useRef(new Set<string>());
 
   const load = useCallback(
@@ -104,7 +106,7 @@ export function FillAltDialog({ onClose }: { onClose: () => void }) {
               save();
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) save();
+              if (isShortcut(event, "submit")) save();
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- big enough to describe, in an internal tool */}
@@ -117,7 +119,13 @@ export function FillAltDialog({ onClose }: { onClose: () => void }) {
               <Button type="button" variant="outline" onClick={skip} disabled={pending}>
                 Skip
               </Button>
-              <Button type="submit" disabled={pending || needsAltText(value)} title="Ctrl+Enter">
+              <Button
+                type="submit"
+                disabled={pending || needsAltText(value)}
+                title={keys.text}
+                // Read out instead of the title, which has symbols on a Mac.
+                aria-description={keys.spoken}
+              >
                 {pending ? "Saving…" : "Save and next"}
               </Button>
             </ResponsiveDialogFooter>

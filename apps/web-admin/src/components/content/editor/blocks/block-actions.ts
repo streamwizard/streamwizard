@@ -11,14 +11,6 @@ import { offerUndo } from "./undo-toast";
 
 export type BlockAction = "moveUp" | "moveDown" | "duplicate" | "delete";
 
-/** The keys, as the menus show them. block-keys.ts binds them. */
-export const BLOCK_SHORTCUTS: Record<BlockAction, string> = {
-  moveUp: "Alt Shift ↑",
-  moveDown: "Alt Shift ↓",
-  duplicate: "Ctrl D",
-  delete: "Alt Shift Backspace",
-};
-
 /** With a selection over several blocks, or none to begin with. */
 export const NO_BLOCK = "Put the cursor in one block first";
 

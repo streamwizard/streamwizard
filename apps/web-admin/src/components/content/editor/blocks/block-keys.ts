@@ -1,6 +1,7 @@
 import { Extension, isMacOS } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { outerBlockPos, selectAtomBeside, typeBelowAtom, type Direction } from "@/lib/cms/editor/block-edits";
+import { SHORTCUTS } from "@/lib/cms/shortcuts";
 import { runBlockAction, type BlockAction } from "./block-actions";
 
 // Keys that act on whole blocks. The rules live in lib/cms/editor/block-edits.
@@ -40,10 +41,11 @@ export const BlockKeys = Extension.create({
     };
     const mac = isMacOS();
     return {
-      "Alt-Shift-ArrowUp": act("moveUp"),
-      "Alt-Shift-ArrowDown": act("moveDown"),
-      "Mod-d": act("duplicate"),
-      "Alt-Shift-Backspace": act("delete"),
+      [SHORTCUTS.moveUp]: act("moveUp"),
+      [SHORTCUTS.moveDown]: act("moveDown"),
+      [SHORTCUTS.duplicate]: act("duplicate"),
+      [SHORTCUTS.delete]: act("delete"),
+      // The other delete key, where there is one. The menus show the first.
       "Alt-Shift-Delete": act("delete"),
       ...Object.fromEntries([...BACKWARD, ...(mac ? MAC_BACKWARD : [])].map((key) => [key, select(-1)])),
       ...Object.fromEntries([...FORWARD, ...(mac ? MAC_FORWARD : [])].map((key) => [key, select(1)])),

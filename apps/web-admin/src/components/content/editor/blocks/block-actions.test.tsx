@@ -102,15 +102,14 @@ describe("Block actions in the toolbar", () => {
     await caretIn("one");
     await openMenu();
     expect(document.querySelector('[role="menu"]')?.textContent).toStartWith("Normal text");
+    // What it shows, and what a screen reader hears.
     expect(items().map((one) => one.textContent)).toEqual([
-      "Move up Alt Shift ↑",
-      "Move down Alt Shift ↓",
-      "Duplicate Ctrl D",
-      "Delete Alt Shift Backspace",
+      "Move up Alt Shift ↑Alt Shift Up arrow",
+      "Move down Alt Shift ↓Alt Shift Down arrow",
+      "Duplicate Ctrl DControl D",
+      "Delete Alt Shift BackspaceAlt Shift Backspace",
     ]);
-    expect(items().filter((one) => one.getAttribute("aria-disabled") === "true").map((one) => one.textContent)).toEqual([
-      "Move up Alt Shift ↑",
-    ]);
+    expect(items().map((one) => one.getAttribute("aria-disabled"))).toEqual(["true", null, null, null]);
   });
 
   test("does it, and leaves the writer in the text", async () => {

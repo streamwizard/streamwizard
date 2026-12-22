@@ -15,6 +15,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  useIsMac,
 } from "@repo/ui";
 import { blockUnavailable, groupBlocks, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
 import {
@@ -23,6 +24,7 @@ import {
   findNodeOfType,
   isChallengeBlockType,
 } from "@/lib/cms/editor/challenge-nodes";
+import { describeShortcut } from "@/lib/cms/shortcuts";
 
 // The way in for anyone who doesn't know the toolbar icons by heart: a "+"
 // on every empty line, opening the same catalog a slash menu would show.
@@ -82,6 +84,7 @@ export function BlockInserter({
   onDialog: (dialog: "image" | "embed") => void;
 }) {
   const [open, setOpen] = useState(false);
+  const keys = describeShortcut("addBlock", useIsMac());
 
   return (
     <FloatingMenu
@@ -98,7 +101,7 @@ export function BlockInserter({
           <IconButton
             type="button"
             label="Add a block"
-            shortcut="/"
+            shortcut={keys}
             variant="ghost"
             // Small, so it doesn't sit on the placeholder. A finger still gets 44 px.
             className="relative size-7 rounded-full border bg-background text-muted-foreground shadow-xs after:absolute after:-inset-2 md:size-7 md:after:hidden"

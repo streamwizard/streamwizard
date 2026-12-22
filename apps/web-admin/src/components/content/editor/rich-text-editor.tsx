@@ -24,6 +24,7 @@ import { useOutsideText } from "@/hooks/use-outside-text";
 import { blocksFor, type BlockId } from "@/lib/cms/editor/blocks";
 import { canLink } from "@/lib/cms/editor/link-edits";
 import { sameContent } from "@/lib/cms/editor/same-content";
+import { isShortcut } from "@/lib/cms/shortcuts";
 import { cn } from "@/lib/utils";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { FormField } from "../form-field";
@@ -291,8 +292,7 @@ const TextEditor = memo(function TextEditor({
       scrollThreshold: BELOW_TOOLBAR,
       scrollMargin: BELOW_TOOLBAR,
       handleKeyDown: (view, event) => {
-        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k")
-          return false;
+        if (!isShortcut(event, "link")) return false;
         // Everywhere else this opens the admin search, which listens further up the page.
         event.stopPropagation();
         if (view.editable && canLink(view.state)) setDialog("link");

@@ -3,9 +3,10 @@
 import { getMarkRange } from "@tiptap/core";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { ExternalLink, Pencil, Unlink } from "lucide-react";
-import { Badge, IconButton, ToolbarItem } from "@repo/ui";
+import { Badge, IconButton, ToolbarItem, useIsMac } from "@repo/ui";
 import { useEditorWorkspace, useLinkTargets } from "@/components/content/editor/editor-workspace";
 import { describeLink } from "@/lib/cms/editor/links";
+import { describeShortcut } from "@/lib/cms/shortcuts";
 import { FloatingBar } from "./floating-bar";
 
 /** The link the caret is in: where it goes and where it starts. */
@@ -20,6 +21,7 @@ function linkAtCaret(editor: Editor): { href: string; from: number } | null {
 /** Below the link the caret is in: where it goes, without opening the dialog. */
 export function LinkBar({ editor, onEdit }: { editor: Editor; onEdit: () => void }) {
   const workspace = useEditorWorkspace();
+  const keys = describeShortcut("link", useIsMac());
   const targets = useLinkTargets();
   const link = useEditorState({ editor, selector: ({ editor: e }) => linkAtCaret(e) });
   if (!link) return null;
@@ -44,7 +46,7 @@ export function LinkBar({ editor, onEdit }: { editor: Editor; onEdit: () => void
         </Badge>
       )}
       <ToolbarItem>
-        <IconButton type="button" label="Edit link" shortcut="Ctrl K" variant="ghost" onClick={onEdit}>
+        <IconButton type="button" label="Edit link" shortcut={keys} variant="ghost" onClick={onEdit}>
           <Pencil aria-hidden />
         </IconButton>
       </ToolbarItem>

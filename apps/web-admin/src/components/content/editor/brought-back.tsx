@@ -11,6 +11,7 @@ import { bringBack, type Part } from "@/lib/cms/editor/bring-back";
 import { takeHandoff, type PartToBringBack } from "@/lib/cms/editor/handoff";
 import type { LocalCopy } from "@/lib/cms/editor/local-copy";
 import type { DraftImages } from "@/lib/cms/media/draft-images";
+import { isShortcut } from "@/lib/cms/shortcuts";
 import { formatLocalTime } from "@/lib/local-time";
 import { isReadableDraft } from "./blocks/readable";
 import { UNDO_MS } from "./blocks/undo-toast";
@@ -128,7 +129,7 @@ export function BroughtBack({ contentId, draft, setDraft, waiting, readOnly, ...
 
   // Ctrl+Z in a text field or a text editor is about what was typed there.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "z") return;
+    if (!isShortcut(event, "undo")) return;
     const last = undoing.current;
     if (!last || isEditable(document.activeElement)) return;
     event.preventDefault();
