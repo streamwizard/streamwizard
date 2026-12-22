@@ -92,7 +92,7 @@ SELECT throws_ok('SELECT 1 FROM public.overlay_items', '42501', NULL, 'anon cann
 SELECT throws_ok('SELECT 1 FROM public.overlay_widget_instances', '42501', NULL, 'anon cannot read widget instances');
 -- The group policy reads overlay_scenes, which anon has no grant on.
 SELECT throws_ok('SELECT 1 FROM public.overlay_item_groups', '42501', NULL, 'anon cannot read groups');
-SELECT is_empty('SELECT 1 FROM public.overlay_widgets', 'anon reads no custom widgets');
+SELECT throws_ok('SELECT 1 FROM public.overlay_widgets', '42501', NULL, 'anon reads no custom widgets');
 SELECT throws_ok(
   $$INSERT INTO public.overlay_widgets (user_id, name) VALUES ('50900000-0000-4000-8000-0000000003a1', 'anon')$$,
   '42501', NULL, 'anon cannot create widgets');

@@ -80,8 +80,8 @@ export const env = createEnv({
     CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
     // Ed25519 private JWK that signs the 60-second node tokens sent to OBS
     // nodes instead of the user's Supabase session (@repo/node-token). Secret,
-    // one per environment, never per node. Optional so the app boots without
-    // it; node calls fail with a clear error until it is set.
+    // this app's own key per environment, never per node. Optional so the app
+    // boots without it; node calls fail with a clear error until it is set.
     NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
     // Ed25519 private JWK that signs this app's ws-server tokens (broadcasts,
     // socket revokes; @repo/service-token reads it). Secret. Optional: without

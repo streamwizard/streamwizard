@@ -53,10 +53,11 @@ At most 25 deletions per run. The job is off unless `BANNED_ACCOUNT_DELETION_ENA
 
 ### 1.3 Automatic deletion of old rows
 
-The database deletes logs, ingest history and feedback after a fixed period (`purge_data_past_retention()`, pg_cron, every 15 minutes, at most 5000 rows per table per run). The privacy policy (section 5) names the same periods; change both together.
+The database deletes logs, ingest history and feedback after a fixed period (`purge_data_past_retention()`, pg_cron, every 15 minutes, at most 5000 rows per table per run, oldest first). The privacy policy (section 5) names the same periods; change both together.
 
 | Data | Period | Counts from |
 |------|--------|-------------|
+| `twitch_asset_cache` (public Twitch profiles, badges, emotes) | 1 day | when the copy expired |
 | `ingest_sessions.remote_ip` (cleared, the row stays) | 30 days | end of the session, or its start without one |
 | `ingest_session_stats` | 30 days | when it was recorded |
 | `system_events` | 30 days | when it was created |
@@ -64,6 +65,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `platform_events`, failed | 90 days | when it was created |
 | `platform_events`, pending | never deleted | |
 | `ingest_sessions` | 90 days | end of the session, or its start without one |
+| `stream_events` | 180 days | when it was created |
 | `alert_events` | 90 days | when it was created |
 | `backup_events` | 90 days | when it was received |
 | `discord_settings_audit` | 1 year | when it was created |
@@ -71,7 +73,9 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `obs_beta_feedback` | 1 year | when it was sent, or a draft's last change |
 | `setup_blocker_responses.details` (cleared, the row stays) | 1 year | when it was answered |
 
-Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
+Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`), and so does the text viewers typed in `stream_events` (`purge_stream_event_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
+
+An ingest session that nobody ends (its node crashed or was deleted) is ended by `close_stale_ingest_sessions()` (pg_cron, every 5 minutes) after 1 hour without stats. Its end is its last stats row, or its start without one, and the periods above count from there.
 
 ---
 

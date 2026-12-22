@@ -16,10 +16,10 @@ export const loadAdminUser = cache(async (id: string): Promise<AdminUserDetail> 
 });
 
 /** Twitch username first, then the account name unless it's the email fallback. */
-export function userDisplayName(user: { name: string; email: string; twitch: { username: string } | null }): string {
+export function userDisplayName(user: { name: string; email: string | null; twitch: { username: string } | null }): string {
   if (user.twitch) return user.twitch.username;
   const name = user.name?.trim();
-  return name && !name.includes("@") ? name : user.email;
+  return name && !name.includes("@") ? name : (user.email ?? name ?? "");
 }
 
 export function userAvatarUrl(user: { avatarUrl: string | null; twitch: { profileImageUrl: string | null } | null }): string | null {
