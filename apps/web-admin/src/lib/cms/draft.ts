@@ -224,8 +224,9 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
       og_asset_id: draft.ogAssetId,
       canonical_url: blankToNull(draft.canonicalUrl),
       noindex: draft.noindex,
+      // None picked, or the picked one was removed: the first one, as the editor's empty option says.
       primary_category_id:
-        draft.primaryCategoryId && draft.categoryIds.includes(draft.primaryCategoryId) ? draft.primaryCategoryId : null,
+        draft.categoryIds.find((id) => id === draft.primaryCategoryId) ?? draft.categoryIds[0] ?? null,
       is_featured: draft.isFeatured,
       pinned_rank: draft.pinnedRank,
       comments_enabled: draft.commentsEnabled,
