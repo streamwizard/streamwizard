@@ -15,7 +15,7 @@
 --    updates and removes rows, together with the container.
 -- 6. integrations_twitch / integrations_discord: users read their own row
 --    without the encrypted token columns. Which columns authenticated may
---    update is left to 20261222163000_twitch_token_writes_server_only.sql.
+--    update doesn't change here.
 -- 7. Fixed search_path on the five functions that had none.
 --
 -- Changes grants and policies only; no rows are read or written.
