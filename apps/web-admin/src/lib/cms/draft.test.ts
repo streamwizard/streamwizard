@@ -112,6 +112,16 @@ describe("deriveDraft", () => {
       deriveDraft("blog", draft({ primaryCategoryId: CATEGORY, categoryIds: [CATEGORY] })).fields.primary_category_id,
     ).toBe(CATEGORY);
   });
+
+  it("makes the first category primary when none is picked", () => {
+    const other = "22222222-2222-4222-8222-222222222222";
+    const primary = (over: Partial<ContentDraft>) => deriveDraft("blog", draft(over)).fields.primary_category_id;
+    expect(primary({ categoryIds: [CATEGORY] })).toBe(CATEGORY);
+    expect(primary({ categoryIds: [other, CATEGORY] })).toBe(other);
+    // The picked one stays, and gives way once it is taken off the post.
+    expect(primary({ categoryIds: [other, CATEGORY], primaryCategoryId: CATEGORY })).toBe(CATEGORY);
+    expect(primary({ categoryIds: [other], primaryCategoryId: CATEGORY })).toBe(other);
+  });
 });
 
 describe("deriveDraft for challenges", () => {

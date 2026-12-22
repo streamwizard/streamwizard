@@ -19,6 +19,7 @@ import {
   articleMeta,
   articleSchema,
   inOrder,
+  primaryCategoryId,
   publishedAssets,
   relatedByTopic,
   toArticle,
@@ -74,11 +75,12 @@ function trackingProps(row: PublishedRow, taxonomy: PublicTaxonomy): ContentProp
   const slugsOf = (ids: string[], from: Record<string, { slug: string }>) =>
     ids.flatMap((id) => (from[id] ? [from[id].slug] : []));
   const difficulty = row.difficulty as ContentProps["difficulty"];
+  const primary = primaryCategoryId(row);
   return {
     content_type: asContentType(row.type),
     content_id: row.content_id,
     slug: row.slug,
-    category: row.primary_category_id ? (taxonomy.categories[row.primary_category_id]?.slug ?? null) : null,
+    category: primary ? (taxonomy.categories[primary]?.slug ?? null) : null,
     categories: slugsOf(row.category_ids, taxonomy.categories),
     tags: slugsOf(row.tag_ids, taxonomy.tags),
     authors: slugsOf(row.author_ids, taxonomy.authors),
