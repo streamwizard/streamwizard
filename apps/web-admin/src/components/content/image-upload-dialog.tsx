@@ -12,16 +12,13 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
-import { guardRequest } from "@/lib/actions/guard-request";
+import { useFilePreview } from "@/hooks/use-file-preview";
 import { CMS_IMAGE_TYPES, MAX_ALT_LENGTH, type CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
-import { StalledError, untilStalled } from "@/lib/stall-guard";
 import { FormField } from "./form-field";
-import { uploadCmsImage } from "./upload-image";
+import { uploadFromDialog } from "./upload-from-dialog";
 
 const ACCEPT = Object.keys(CMS_IMAGE_TYPES).join(",");
-/** Without any progress for this long, the upload is given up. */
-const STALL_MS = 45_000;
 
 interface ImageUploadDialogProps {
   open: boolean;
@@ -43,28 +40,10 @@ export function ImageUploadDialog(props: ImageUploadDialogProps) {
 function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUploaded }: ImageUploadDialogProps) {
   const uid = useId();
   const [file, setFile] = useState<File | null>(initialFile ?? null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const preview = useFilePreview(file);
   const [alt, setAlt] = useState(defaultAlt);
   const [decorative, setDecorative] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
-
-  // A data URL rather than a blob URL: nothing to revoke, so a pasted file's
-  // preview survives the dialog mounting twice (React dev mode does that).
-  useEffect(() => {
-    if (!file) return;
-    let current = true;
-    const reader = new FileReader();
-    reader.onload = () => current && setPreview(String(reader.result));
-    reader.readAsDataURL(file);
-    return () => {
-      current = false;
-    };
-  }, [file]);
-
-  const choose = (next: File | null) => {
-    setFile(next);
-    if (!next) setPreview(null);
-  };
 
   const uploading = progress !== null;
 
@@ -76,27 +55,7 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
     if (!file) return;
     setProgress(0);
     const { signal } = (running.current = new AbortController());
-    const result = await guardRequest(() =>
-      untilStalled(
-        (alive, stop) =>
-          uploadCmsImage(file, {
-            alt,
-            decorative,
-            purpose,
-            signal: stop,
-            onProgress: (percent) => {
-              alive();
-              setProgress(percent);
-            },
-          }),
-        { ms: STALL_MS, signal },
-      ).catch((error: unknown) => {
-        if (error instanceof StalledError)
-          return { error: "The upload stalled. Check your connection and try again.", asset: null };
-        if (signal.aborted) return null;
-        throw error;
-      }),
-    );
+    const result = await uploadFromDialog(file, { alt, decorative, purpose, signal, onProgress: setProgress });
     if (signal.aborted) return;
     if (!result) return setProgress(null);
     if (result.error || !result.asset) {
@@ -133,7 +92,7 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
               type="file"
               accept={ACCEPT}
               disabled={uploading}
-              onChange={(event) => choose(event.target.files?.[0] ?? null)}
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             />
           </FormField>
 
