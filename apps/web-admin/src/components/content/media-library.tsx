@@ -33,13 +33,17 @@ import { PageHeader } from "@/components/shared/page/page-header";
 import { MAX_ALT_LENGTH } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { formatBytes } from "@/lib/users/users";
+import { CmsThumbnail } from "./cms-thumbnail";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { ImageUploadDialog } from "./image-upload-dialog";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
+/** `unused`: nothing uses it, so it is safe to delete. */
+type LibraryItem = CmsMediaItem & { unused: boolean };
+
 interface MediaLibraryProps {
-  items: CmsMediaItem[];
+  items: LibraryItem[];
   total: number;
   page: number;
   pageSize: number;
@@ -103,7 +107,7 @@ function AltDialog({ item, onClose }: { item: CmsMediaItem; onClose: (saved: boo
   );
 }
 
-function MediaCard({ item, onEdit, onChanged }: { item: CmsMediaItem; onEdit: () => void; onChanged: () => void }) {
+function MediaCard({ item, onEdit, onChanged }: { item: LibraryItem; onEdit: () => void; onChanged: () => void }) {
   const [pending, start] = useActionTransition();
 
   const remove = () =>
@@ -121,8 +125,7 @@ function MediaCard({ item, onEdit, onChanged }: { item: CmsMediaItem; onEdit: ()
 
   return (
     <li className="flex flex-col overflow-hidden rounded-lg border bg-card">
-      {/* eslint-disable-next-line @next/next/no-img-element -- CDN thumbnail in an internal tool */}
-      <img src={item.url} alt={item.alt} loading="lazy" className="aspect-video w-full bg-muted object-contain" />
+      <CmsThumbnail item={item} sizes="(min-width: 640px) 400px, 100vw" />
       <div className="flex flex-1 flex-col gap-1.5 p-3 text-sm">
         <div className="flex items-start justify-between gap-2">
           <span className="truncate font-medium" title={item.fileName}>
@@ -158,7 +161,7 @@ function MediaCard({ item, onEdit, onChanged }: { item: CmsMediaItem; onEdit: ()
           {item.unused && (
             <ConfirmButton
               title={`Delete ${item.fileName}?`}
-              description="Nothing uses it. It's removed from the CDN too. You can't undo this."
+              description="Nothing uses it. You can't undo this. Someone who already has its link may still see it for up to a year, because browsers and the CDN keep a copy."
               onConfirm={remove}
             >
               <Button

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, mock, spyOn } from "bun:test";
 import { bytes, gif, gifExtension, gifFrame } from "@/lib/cms/media/image-file/__fixtures__/images";
-import type { CmsUploadRequest } from "@/lib/cms/media/media";
+import { MAX_ANIMATED_BYTES, type CmsUploadRequest } from "@/lib/cms/media/media";
 
 // A GIF doesn't need a canvas, so the whole browser side runs here.
 
@@ -50,6 +50,20 @@ describe("uploadCmsImage", () => {
     expect(announced).toMatchObject([{ fileName: "a.gif", mimeType: "image/gif", size: picture.length, width: 6, height: 5 }]);
     expect(sent.map(({ type }) => type)).toEqual(["image/gif"]);
     expect(await sent[0]!.body.bytes()).toEqual(picture);
+  });
+
+  it("sends an animation only up to its own limit", async () => {
+    const frames = Array.from({ length: Math.ceil(MAX_ANIMATED_BYTES / gifFrame.length) }, () => gifFrame);
+    const upload = (...parts: Uint8Array[]) => {
+      announced = [];
+      sent = [];
+      return uploadCmsImage(new File([gif(...parts)], "a.gif", { type: "image/gif" }), options);
+    };
+    expect((await upload(...frames.slice(100))).error).toBeNull();
+    expect(sent).toHaveLength(1);
+
+    expect((await upload(...frames)).error).toContain("animated image is too big. The limit is 2 MB");
+    expect([announced, sent]).toEqual([[], []]);
   });
 
   it("sends nothing when it is stopped while the image is prepared", async () => {

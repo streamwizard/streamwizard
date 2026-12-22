@@ -59,13 +59,14 @@ import { createTagAction } from "@/actions/cms/taxonomy";
 import { LocalTime } from "@/components/shared/local-time";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
+import { useLeftOut } from "@/hooks/use-left-out";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
   DIFFICULTIES,
   LIMITS,
   canonicalProblem,
   deriveDraft,
-  slugForTitle,
+  slugAfterTitle,
   wholeNumber,
   type ContentDraft,
   type ContentType,
@@ -124,6 +125,8 @@ export interface ContentEditorProps {
   initial: ContentDraft;
   /** The live copy's slug, when the post is on the site. */
   publishedSlug: string | null;
+  /** It has been on the site at some point, also when it isn't now. */
+  wasPublic: boolean;
   /** The live page on the site, when published and the site URL is known. */
   liveUrl: string | null;
   /** When a scheduled post goes live. */
@@ -258,6 +261,8 @@ export function ContentEditor(props: ContentEditorProps) {
   const set = <K extends keyof ContentDraft>(key: K, value: ContentDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
+  const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
+
   const save = async (value: ContentDraft, kind: "autosave" | "manual" = "autosave"): Promise<boolean> => {
     if (readOnly) return false;
     // Parked here first: if the request never lands, or a conflict means there
@@ -277,6 +282,7 @@ export function ContentEditor(props: ContentEditorProps) {
     clearLocalDraft(id);
     forgetOpeningDraft(id);
     setSaves((count) => count + 1);
+    if (result.leftOut) dropLeftOut(value, result.leftOut);
     if (result.removed > 0) toast.warning("Some pasted content isn't supported here and was left out when saving.");
     return true;
   };
@@ -355,16 +361,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const [tab, setTab] = useState(() => (derived.toc.length > 1 ? "outline" : "details"));
 
   const setTitle = (title: string) =>
-    setDraft((current) => {
-      // The slug follows the title until the post has been on the site or the slug was set by hand.
-      const placeholder =
-        /^untitled-[0-9a-f]{8}$/.test(current.slug) || current.slug === slugForTitle(current.title, current.slug);
-      return {
-        ...current,
-        title,
-        slug: !publishedSlug && placeholder ? slugForTitle(title, current.slug) : current.slug,
-      };
-    });
+    setDraft((current) => ({ ...current, title, slug: slugAfterTitle(current, title, props.wasPublic) }));
 
   const saveVersion = () => {
     // An autosave that fails says so in the status line. Asking for a version deserves an answer.

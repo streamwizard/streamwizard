@@ -263,6 +263,16 @@ export function slugForTitle(title: string, fallback: string): string {
   return slugify(title) || fallback;
 }
 
+/**
+ * The slug after a title change. It follows the title until someone sets it by
+ * hand, or until the post has been on the site: people have that address, also
+ * while the post is off it.
+ */
+export function slugAfterTitle(draft: Pick<ContentDraft, "title" | "slug">, title: string, wasPublic: boolean): string {
+  const automatic = /^untitled-[0-9a-f]{8}$/.test(draft.slug) || draft.slug === slugForTitle(draft.title, draft.slug);
+  return automatic && !wasPublic ? slugForTitle(title, draft.slug) : draft.slug;
+}
+
 /** A whole number typed into a number input: at least 1, at most `max`, null when empty. */
 export function wholeNumber(value: string, max: number): number | null {
   return value ? Math.min(max, Math.max(1, Number.parseInt(value, 10) || 1)) : null;

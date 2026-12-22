@@ -11,11 +11,14 @@ import { withMetrics } from "../../lib/with-metrics";
 type DBClient = SupabaseClient<Database>;
 export type CmsAsset = Database["public"]["Tables"]["cms_assets"]["Row"];
 
-const ASSET_COLUMNS = "id, key, mime_type, size_bytes, width, height, alt, is_decorative, status, created_at";
+const ASSET_COLUMNS =
+  "id, key, original_name, mime_type, size_bytes, width, height, alt, is_decorative, status, created_at";
 
 export interface InsertPendingCmsAssetInput {
   id: string;
   key: string;
+  /** The file name as the admin picked it. */
+  originalName: string;
   mimeType: string;
   sizeBytes: number;
   width: number;
@@ -32,6 +35,7 @@ export const insertPendingCmsAsset = withMetrics(
     client.from("cms_assets").insert({
       id: input.id,
       key: input.key,
+      original_name: input.originalName,
       mime_type: input.mimeType,
       size_bytes: input.sizeBytes,
       width: input.width,
@@ -94,7 +98,7 @@ export const deleteClaimedCmsUpload = withMetrics("cms_assets", "delete", async 
 );
 
 export interface CmsAssetListFilters {
-  /** Matches the file name (it is part of the key) or the alt text. */
+  /** Every word has to be in the original file name or the alt text. */
   search?: string;
 }
 
@@ -111,8 +115,11 @@ export const listCmsAssets = withMetrics(
       // Images uploaded at the same moment keep one order on every page.
       .order("id")
       .range((page - 1) * pageSize, page * pageSize - 1);
-    const search = filters.search?.replace(/[%_,()]/g, " ").trim();
-    if (search) query = query.or(`key.ilike.%${search}%,alt.ilike.%${search}%`);
+    // Letters and digits only, so "obs settings" finds obs-settings.png and
+    // nothing typed can change the filter.
+    for (const word of filters.search?.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? []) {
+      query = query.or(`original_name.ilike.%${word}%,alt.ilike.%${word}%`);
+    }
     return query;
   },
 );

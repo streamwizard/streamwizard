@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 // getAdminSession gates every web-admin layout and, through assertAdmin, every
 // server action: the admin role plus a TOTP-verified (aal2) session. Each
@@ -26,8 +26,10 @@ mock.module("@repo/supabase/next/server", () => ({
 }));
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
-mock.module("@repo/supabase/next/admin", () => ({ supabaseAdmin: {} }));
-const realRoleQueries = await import("@repo/supabase/queries/auth/roles");
+const realAdmin = await import("@repo/supabase/next/admin");
+mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, supabaseAdmin: {} }));
+// A copy, so the real functions can be put back for the test files after this one.
+const realRoleQueries = { ...(await import("@repo/supabase/queries/auth/roles")) };
 mock.module("@repo/supabase/queries/auth/roles", () => ({
   ...realRoleQueries,
   getAdminRoleId: async (_client: unknown, userId: string) => {
@@ -38,6 +40,11 @@ mock.module("@repo/supabase/queries/auth/roles", () => ({
 }));
 
 const { getAdminSession } = await import("@/lib/auth/admin-session");
+
+afterAll(() => {
+  mock.module("@repo/supabase/queries/auth/roles", () => realRoleQueries);
+});
+
 // Other test files mock "@/lib/assert-admin" for the whole run (bun shares
 // module mocks across files); the query string loads this file's real module.
 const realAssertAdminSpecifier = "./assert-admin?real";

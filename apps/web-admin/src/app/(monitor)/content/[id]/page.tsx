@@ -66,6 +66,7 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
       lockVersion={row.lock_version}
       initial={initial}
       publishedSlug={row.published?.slug ?? null}
+      wasPublic={row.first_published_at !== null}
       publishAt={row.publish_at}
       liveUrl={row.published ? publicContentUrl(env.CMS_SITE_URL, contentType(row), row.published.slug) : null}
       unpublishedChanges={!!row.published && row.updated_at > row.published.snapshot_at}

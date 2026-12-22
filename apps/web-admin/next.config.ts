@@ -17,6 +17,11 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: turbopackRoot,
   },
+  images: {
+    remotePatterns: cmsImagePatterns(),
+    // 31 days. An image's address never gets another picture.
+    minimumCacheTTL: 2_678_400,
+  },
   experimental: {
     // Every CMS save sends the whole post. Next's own limit is 1 MB, which a
     // long guide can reach, and then none of its saves arrive.
@@ -68,6 +73,13 @@ const nextConfig: NextConfig = {
     ];
   },
 };
+
+// Thumbnails of CMS images are made here, from the copy on the CDN. Nothing
+// else is resized. Same variable as cmsAssetUrl in src/lib/cms/media/storage.ts.
+function cmsImagePatterns(): URL[] {
+  const cdnUrl = (process.env.NEXT_PUBLIC_CDN_URL ?? "").replace(/\/$/, "");
+  return URL.canParse(cdnUrl) ? [new URL(`${cdnUrl}/cms/**`)] : [];
+}
 
 export default process.env.NODE_ENV === "development"
   ? nextConfig

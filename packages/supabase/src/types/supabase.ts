@@ -552,6 +552,7 @@ export type Database = {
           is_decorative: boolean
           key: string
           mime_type: string
+          original_name: string | null
           size_bytes: number
           status: string
           updated_at: string
@@ -566,6 +567,7 @@ export type Database = {
           is_decorative?: boolean
           key: string
           mime_type: string
+          original_name?: string | null
           size_bytes: number
           status?: string
           updated_at?: string
@@ -580,6 +582,7 @@ export type Database = {
           is_decorative?: boolean
           key?: string
           mime_type?: string
+          original_name?: string | null
           size_bytes?: number
           status?: string
           updated_at?: string
@@ -670,6 +673,7 @@ export type Database = {
       cms_content: {
         Row: {
           body: Json
+          body_asset_ids: string[]
           body_text: string
           canonical_url: string | null
           challenge: Json | null
@@ -714,6 +718,7 @@ export type Database = {
         }
         Insert: {
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           canonical_url?: string | null
           challenge?: Json | null
@@ -758,6 +763,7 @@ export type Database = {
         }
         Update: {
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           canonical_url?: string | null
           challenge?: Json | null
@@ -1043,6 +1049,7 @@ export type Database = {
         Row: {
           anchor: string
           body: Json
+          body_asset_ids: string[]
           body_text: string
           content_id: string
           created_at: string
@@ -1054,6 +1061,7 @@ export type Database = {
         Insert: {
           anchor: string
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           content_id: string
           created_at?: string
@@ -1065,6 +1073,7 @@ export type Database = {
         Update: {
           anchor?: string
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           content_id?: string
           created_at?: string
@@ -1288,6 +1297,7 @@ export type Database = {
       }
       cms_revisions: {
         Row: {
+          asset_ids: string[]
           content_id: string
           created_at: string
           created_by: string | null
@@ -1296,6 +1306,7 @@ export type Database = {
           snapshot: Json
         }
         Insert: {
+          asset_ids?: string[]
           content_id: string
           created_at?: string
           created_by?: string | null
@@ -1304,6 +1315,7 @@ export type Database = {
           snapshot: Json
         }
         Update: {
+          asset_ids?: string[]
           content_id?: string
           created_at?: string
           created_by?: string | null
@@ -5230,6 +5242,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      cms_left_out: {
+        Args: { p_found: string[]; p_key: string; p_wanted: string[] }
+        Returns: Json
       }
       cms_lock_content: {
         Args: { p_content_id: string; p_expected_lock_version: number }

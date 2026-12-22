@@ -17,6 +17,7 @@ import {
 } from "@repo/supabase/queries/cms/assets";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import {
+  CMS_IMAGE_CACHE_CONTROL,
   MAX_ALT_LENGTH,
   MAX_CONTENT_IMAGE_BYTES,
   MAX_DIMENSION,
@@ -25,6 +26,7 @@ import {
   validateCmsUpload,
   type CmsUploadRequest,
 } from "@/lib/cms/media/media";
+import { readListPage } from "@/lib/cms/list-page";
 import { toMediaItem, type CmsMediaItem } from "@/lib/cms/media/media-items";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { requireCmsStorage } from "@/lib/cms/media/storage";
@@ -104,6 +106,7 @@ export async function createCmsUploadAction(rawRequest: CmsUploadRequest): Promi
     const { error } = await insertPendingCmsAsset(supabaseAdmin, {
       id,
       key,
+      originalName: request.fileName.normalize("NFC"),
       mimeType: request.mimeType,
       sizeBytes: request.size,
       width: request.width,
@@ -132,7 +135,7 @@ export async function confirmCmsUploadAction(rawId: string): Promise<ConfirmUplo
     const { data: row, error } = await selectCmsAsset(supabaseAdmin, id);
     if (error) throw error;
     if (!row) throw new CmsError(GONE);
-    if (row.status === "ready") return { error: null, asset: toMediaItem(row, true) };
+    if (row.status === "ready") return { error: null, asset: toMediaItem(row) };
 
     const r2 = storage();
     const head = await r2.headObject(row.key);
@@ -141,18 +144,25 @@ export async function confirmCmsUploadAction(rawId: string): Promise<ConfirmUplo
     // comes first: it bounds what is read. Throw a bad object away rather than
     // keep a surprise.
     const announced = head.size === row.size_bytes && head.contentType === row.mime_type;
-    const problem = announced ? checkStoredUpload(await r2.getObject(row.key), row) : UPLOAD_MISMATCH;
-    if (problem) {
+    const bytes = announced ? await r2.getObject(row.key) : null;
+    const problem = bytes ? checkStoredUpload(bytes, row) : UPLOAD_MISMATCH;
+    if (!bytes || problem) {
       await r2.deleteObject(row.key).catch((cleanup: unknown) => reportError(cleanup, "cms.discard-upload"));
       await deleteCmsAssetRow(supabaseAdmin, row.id);
-      throw new CmsError(problem);
+      throw new CmsError(problem ?? UPLOAD_MISMATCH);
     }
 
     const { data: ready, error: readyError } = await markCmsAssetReady(supabaseAdmin, row.id, head.size);
     if (readyError) throw readyError;
     if (!ready) throw new CmsError(GONE);
+    // Stored once more, with its cache lifetime. The browser can't send that
+    // with its upload: the bucket's CORS rules would have to allow the header.
+    // Without it the image still works, it is only fetched more often.
+    await r2
+      .putObject(ready.key, bytes, ready.mime_type, CMS_IMAGE_CACHE_CONTROL)
+      .catch((failed: unknown) => reportError(failed, "cms.cache-upload"));
     revalidatePath(MEDIA_PATH);
-    return { error: null, asset: toMediaItem(ready, true) };
+    return { error: null, asset: toMediaItem(ready) };
   } catch (error) {
     return { ...toCmsActionError(error, "confirm upload", "Couldn't finish the upload. Try again?"), asset: null };
   }
@@ -208,7 +218,10 @@ export async function deleteCmsAssetAction(rawId: string): Promise<CmsActionResu
 
 interface MediaPageResult extends CmsActionResult {
   items: CmsMediaItem[];
+  /** How many images match, on every page together. */
   total: number;
+  /** The page to ask for next, or null when this was the last one. */
+  nextPage: number | null;
 }
 
 /** One page of the library, for the image picker. */
@@ -216,13 +229,19 @@ export async function listCmsMediaAction(rawPage: number, rawSearch?: string): P
   try {
     await requireCmsAdmin();
     const { page, search } = parseCmsInput(listSchema, { page: rawPage, search: rawSearch });
-    const [{ data, count, error }, unused] = await Promise.all([
-      listCmsAssets(supabaseAdmin, { search }, page, PAGE_SIZE),
-      unusedIds(),
-    ]);
-    if (error) throw error;
-    return { error: null, items: (data ?? []).map((row) => toMediaItem(row, unused.has(row.id))), total: count ?? 0 };
+    const read = await readListPage(page, PAGE_SIZE, (target) =>
+      listCmsAssets(supabaseAdmin, { search }, target, PAGE_SIZE),
+    );
+    if (read.error) throw read.error;
+    const total = read.count ?? 0;
+    return {
+      error: null,
+      items: (read.data ?? []).map(toMediaItem),
+      total,
+      nextPage: read.page * PAGE_SIZE < total ? read.page + 1 : null,
+    };
   } catch (error) {
-    return { ...toCmsActionError(error, "list media", "Couldn't load the images. Try again?"), items: [], total: 0 };
+    const failure = toCmsActionError(error, "list media", "Couldn't load the images. Try again?");
+    return { ...failure, items: [], total: 0, nextPage: null };
   }
 }

@@ -17,6 +17,8 @@ export type CmsUploadPurpose = "content" | "avatar";
 
 export const MAX_CONTENT_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+/** Moving images reach visitors as they are: the site can't make a smaller copy. */
+export const MAX_ANIMATED_BYTES = 2 * 1024 * 1024;
 export const MAX_ALT_LENGTH = 300;
 export const MAX_DIMENSION = 12_000;
 export const WRONG_TYPE = "Use a JPG, PNG, WebP, AVIF or GIF image. SVG isn't allowed.";
@@ -52,6 +54,12 @@ export function validateCmsUpload(request: CmsUploadRequest): string | null {
   return null;
 }
 
+/** The problem with a moving image that's too heavy, as a message for the admin, or null. */
+export function animatedSizeProblem(image: { animated: boolean; bytes: Uint8Array }): string | null {
+  if (!image.animated || image.bytes.length <= MAX_ANIMATED_BYTES) return null;
+  return `That animated image is too big. The limit is ${MAX_ANIMATED_BYTES / (1024 * 1024)} MB. Make it shorter or smaller, or embed a video instead.`;
+}
+
 // cms/2026/10/<id>/obs-output-settings.png. The id makes every key unique, so
 // an object is never overwritten and the CDN can cache it forever.
 export function cmsAssetKey(id: string, fileName: string, mimeType: CmsImageType, now: Date = new Date()): string {
@@ -61,7 +69,10 @@ export function cmsAssetKey(id: string, fileName: string, mimeType: CmsImageType
   return `cms/${year}/${month}/${id}/${base}.${CMS_IMAGE_TYPES[mimeType]}`;
 }
 
-/** "obs-output-settings.png" for showing a key in the media library. */
+/** What the CDN and browsers are told about an image: its key is never used again, so keep it a year. */
+export const CMS_IMAGE_CACHE_CONTROL = "public, max-age=31536000, immutable";
+
+/** "obs-output-settings.png", for an image without a stored file name. */
 export function cmsAssetFileName(key: string): string {
   return key.slice(key.lastIndexOf("/") + 1);
 }

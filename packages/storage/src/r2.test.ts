@@ -42,6 +42,33 @@ describe("R2Storage.getObject (S3 endpoint)", () => {
   });
 });
 
+describe("R2Storage.putObject (S3 endpoint)", () => {
+  it("sends a cache lifetime only when it gets one", async () => {
+    const sent: (string | null)[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        sent.push(`${req.method} ${new URL(req.url).pathname}`, req.headers.get("cache-control"));
+        return new Response(null);
+      },
+    });
+    try {
+      const s3 = new R2Storage({
+        endpoint: `http://127.0.0.1:${server.port}`,
+        region: "us-east-1",
+        accessKeyId: "AKIATEST",
+        secretAccessKey: "secret",
+        bucket: "assets",
+      });
+      await s3.putObject("cms/a.png", new Uint8Array([1]), "image/png", "public, max-age=60");
+      await s3.putObject("banner.png", new Uint8Array([1]), "image/png");
+      expect(sent).toEqual(["PUT /assets/cms/a.png", "public, max-age=60", "PUT /assets/banner.png", null]);
+    } finally {
+      server.stop(true);
+    }
+  });
+});
+
 describe("R2Storage.listFolders (S3 endpoint)", () => {
   it("returns the common prefixes across pages", async () => {
     const seen: URLSearchParams[] = [];
