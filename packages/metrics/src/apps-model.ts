@@ -21,7 +21,7 @@ const SHARED_APPS = ["traefik", "influxdb", "dokploy", "dokploy-postgres", "dokp
 
 /**
  * Apps that should be on the server. The names are the app tags Telegraf
- * writes (telegraf repo, host/apps.star): add an app there and here.
+ * writes (infra/telegraf/host/apps.star): add an app there and here.
  */
 export const EXPECTED_APPS: readonly { env: AppEnv; app: string }[] = [
   ...MONOREPO_APPS.map((app) => ({ env: "prod" as const, app })),
