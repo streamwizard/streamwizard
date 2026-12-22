@@ -2,7 +2,7 @@ import { deriveDraft, type ContentDraft, type ContentType } from "@/lib/cms/draf
 import { withoutFiles } from "@/lib/cms/media/doc-images";
 
 /** JSON with the keys in one order: Postgres doesn't keep the order a body was sent in. */
-function orderedJson(value: unknown): string {
+export function orderedJson(value: unknown): string {
   return JSON.stringify(value, (_key, part: unknown) =>
     part && typeof part === "object" && !Array.isArray(part)
       ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))

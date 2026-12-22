@@ -15,16 +15,19 @@ export type RevisionImages = Record<string, string>;
 /** Name by id, per kind. A name that isn't here was deleted. */
 export type RevisionNames = Partial<Record<NameKind, Record<string, string>>>;
 
-function changedIds(diff: ContentDiff, kind: NameKind): string[] {
-  return diff.fields.flatMap((field) => (field.kind === "items" && field.of === kind ? field.items.map((change) => change.item) : []));
+export async function loadNames(diff: ContentDiff): Promise<RevisionNames> {
+  return loadNamesOf((kind) =>
+    diff.fields.flatMap((field) => (field.kind === "items" && field.of === kind ? field.items.map((change) => change.item) : [])),
+  );
 }
 
-export async function loadNames(diff: ContentDiff): Promise<RevisionNames> {
+/** What these are called. A kind without ids isn't looked up. */
+export async function loadNamesOf(idsOf: (kind: NameKind) => string[]): Promise<RevisionNames> {
   const read = async (
     kind: NameKind,
     load: (ids: string[]) => PromiseLike<{ data: { id: string; name: string }[] | null; error: unknown }>,
   ) => {
-    const ids = changedIds(diff, kind);
+    const ids = idsOf(kind);
     if (ids.length === 0) return [];
     const { data, error } = await load(ids);
     if (error) throw error;

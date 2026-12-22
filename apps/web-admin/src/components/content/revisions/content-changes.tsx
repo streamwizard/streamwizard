@@ -104,17 +104,20 @@ export function ContentChanges({
   names,
   images,
 }: {
-  version: VersionParts;
+  /** Offers to bring each part of it back. Left out: the changes only. */
+  version?: VersionParts;
   diff: ContentDiff;
   guide: boolean;
   names: RevisionNames;
   images: RevisionImages;
 }) {
   const back = (label: string, part: Part | null, shown: DraftImages = {}) =>
+    version &&
     part && (
       <BringBackButton contentId={version.contentId} label={label} part={part} versionOf={version.versionOf} images={shown} />
     );
   const fieldBack = (field: FieldChange) => {
+    if (!version) return null;
     const part = fieldPart(version.draft, field.key as FieldKey);
     if (field.kind !== "image" || !field.from) return back(field.label, part);
     // A picture that was deleted can't come back.
@@ -138,7 +141,7 @@ export function ContentChanges({
         </ChangeCard>
       )}
       {diff.body && (
-        <ChangeCard title={body} action={back(body, fieldPart(version.draft, "body"))}>
+        <ChangeCard title={body} action={version && back(body, fieldPart(version.draft, "body"))}>
           <BlockList diff={diff.body} images={images} />
         </ChangeCard>
       )}
@@ -149,7 +152,7 @@ export function ContentChanges({
             : []),
           ...(section.anchor ? [{ label: "Link to this section", value: <FromTo {...section.anchor} /> }] : []),
         ];
-        const old = section.kind === "added" ? null : sectionPart(version.draft, section.id, section.moved !== 0);
+        const old = !version || section.kind === "added" ? null : sectionPart(version.draft, section.id, section.moved !== 0);
         const name = old?.kind === "section" && old.section.title.trim();
         return (
           <ChangeCard

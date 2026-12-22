@@ -46,6 +46,7 @@ const { cmsExtensions } = await import("./blocks/extensions");
 const { BroughtBack } = await import("./brought-back");
 const { EditorWorkspace, useEditorWorkspace } = await import("./editor-workspace");
 const { usePostSaves } = await import("@/hooks/use-post-saves");
+const { useNewestState } = await import("@/hooks/use-newest-state");
 
 const doc = (text: string): Doc => ({
   type: "doc",
@@ -103,9 +104,19 @@ interface PageProps {
 }
 function Page({ initial, type = "blog", waiting = false, readOnly = false }: PageProps) {
   const [asking, setAsking] = useState(waiting);
-  const [current, setDraft] = useState(initial);
+  const [current, setDraft, newest] = useNewestState(initial);
   const [copy] = useState(() => createLocalCopy(POST, null));
-  const saving = usePostSaves({ id: POST, type, draft: current, page: PAGE, copy, readOnly, onLeftOut: () => {} });
+  const saving = usePostSaves({
+    id: POST,
+    type,
+    draft: current,
+    newest,
+    show: setDraft,
+    page: PAGE,
+    copy,
+    readOnly,
+    onLeftOut: () => {},
+  });
   useEffect(() => {
     draft = current;
     write = (change) => setDraft((now) => ({ ...now, ...change }));
@@ -247,7 +258,7 @@ test("unsaved text from this browser is decided on first, saved, and only then r
   expect(draft.title).toBe("Old title");
   await saved();
   expect(server.landed).toEqual(["Never saved", "Old title"]);
-  expect(server.versions).toEqual(["restore Never saved"]);
+  expect(server.versions()).toEqual(["restore Never saved"]);
 });
 
 test("nothing comes back while the last changes can't be saved", async () => {

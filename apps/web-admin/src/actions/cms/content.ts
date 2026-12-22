@@ -48,13 +48,13 @@ import {
 import {
   BAD_DRAFT,
   CHANGED,
-  GONE,
   saveDraft,
   saveDraftRequestSchema,
   saveDraftSchema,
   type SaveDraftRequest,
   type SaveDraftResult,
 } from "@/lib/cms/save-draft";
+import { GONE } from "@/lib/cms/their-version";
 import { actorIdentity } from "@/lib/platform-events";
 import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms";
 

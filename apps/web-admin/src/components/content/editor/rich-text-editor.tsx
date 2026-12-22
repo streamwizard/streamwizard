@@ -49,6 +49,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
+import { useOutsideText } from "@/hooks/use-outside-text";
 import { blocksFor, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
 import { removeCallout } from "@/lib/cms/editor/block-edits";
 import { canLink } from "@/lib/cms/editor/link-edits";
@@ -444,7 +445,10 @@ export function WorkspaceToolbar({ onFind }: { onFind: () => void }) {
 }
 
 interface RichTextEditorProps {
-  /** Starting content. The editor owns it from then on; remount (key) to replace it. */
+  /**
+   * Starting content. The editor owns it from then on. Another text than the
+   * ones it gave to `onChange` replaces what is in it, without an undo step.
+   */
   initial: Doc;
   onChange: (doc: Doc) => void;
   placeholder: string;
@@ -517,9 +521,12 @@ export function RichTextEditor({
     // and the save would drop or reset every one of them.
     onUpdate: ({ editor: e, transaction }) => {
       if (sameContent(transaction.before, e.state.doc)) return;
-      onChange(structuredClone(e.getJSON()) as Doc);
+      const text = structuredClone(e.getJSON()) as Doc;
+      ownText(text);
+      onChange(text);
     },
   });
+  const ownText = useOutsideText(editor, initial);
 
   useEffect(() => {
     editorRef.current = editor;

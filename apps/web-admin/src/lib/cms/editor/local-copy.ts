@@ -8,6 +8,8 @@ export interface LocalCopy {
   keep: (draft: ContentDraft, lockVersion: number) => boolean;
   /** A save landed: nothing left to keep. `savedAt` is the server's draft_saved_at after it. */
   landed: (savedAt: string | null) => void;
+  /** The text now builds on another save of the post, someone else's. It isn't saved itself yet. */
+  rebase: (savedAt: string | null) => void;
   /** The page goes away. Only unsaved text is kept: a copy of a saved post would be offered back as lost work. */
   leave: (draft: ContentDraft, lockVersion: number, unsaved: boolean) => void;
   /** The editor goes on with this copy. It stays stored until its text has been saved. */
@@ -39,6 +41,9 @@ export function createLocalCopy(contentId: string, openedAt: string | null): Loc
       key = own;
       baseSavedAt = savedAt;
       restored = false;
+    },
+    rebase: (savedAt) => {
+      baseSavedAt = savedAt;
     },
     leave: (draft, lockVersion, unsaved) => {
       if (unsaved) keep(draft, lockVersion);

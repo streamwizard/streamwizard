@@ -13,7 +13,8 @@ import {
   type CmsActionResult,
 } from "@/lib/cms/action";
 import { restoredSchema, restoreNotes } from "@/lib/cms/restore/restore-settings";
-import { CHANGED, GONE } from "@/lib/cms/save-draft";
+import { CHANGED } from "@/lib/cms/save-draft";
+import { GONE } from "@/lib/cms/their-version";
 import { cmsIdSchema, lockVersionSchema } from "@/schemas/cms";
 
 // Going back to what is on the site. Only the draft changes, never the site.

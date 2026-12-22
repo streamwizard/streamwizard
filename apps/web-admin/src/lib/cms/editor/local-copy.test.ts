@@ -26,6 +26,14 @@ test("a copy says which version it builds on, and goes once its text is saved", 
   expect(kept()).toEqual([["Two", LATER]]);
 });
 
+test("a copy with someone else's save in it builds on that one, and still isn't saved", () => {
+  const copy = createLocalCopy("post-1", OPENED);
+  copy.keep(text("Mine"), 1);
+  copy.rebase(LATER);
+  copy.keep(text("Mine and theirs"), 2);
+  expect(kept()).toEqual([["Mine and theirs", LATER]]);
+});
+
 describe("leaving the page", () => {
   test("keeps text the server doesn't have", () => {
     createLocalCopy("post-1", OPENED).leave(text("Unsaved"), 1, true);

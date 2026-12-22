@@ -24,11 +24,16 @@ const revisionActions = await import("@/actions/cms/revisions");
 const editorModule = await import("./content-editor");
 
 let server = postServer();
+/** The titles of the drafts that were replaced, as the history has them. */
+let kept: string[] = [];
 let saves: "work" | "fail" = "work";
 /** Holds an answer back until the test lets it go. */
 let hold: Promise<void> | null = null;
+/** How long every save takes, in ms. */
+let saveDelay = 0;
 spyOn(contentActions, "saveDraftAction").mockImplementation(async (request) => {
   await hold;
+  if (saveDelay) await new Promise((resolve) => realSetTimeout(resolve, saveDelay));
   if (saves === "fail") throw new TypeError("Failed to fetch");
   return server.save(request);
 });
@@ -36,7 +41,7 @@ spyOn(contentActions, "saveDraftAction").mockImplementation(async (request) => {
 const replace = (lockVersion: number, title: string) => {
   if (lockVersion !== server.page().lockVersion)
     return { error: "The post changed since you opened it.", lockVersion: null };
-  if (server.title() !== title) server.versions.push(server.title());
+  if (server.title() !== title) kept.push(server.title());
   server.someoneSaves(title);
   return { error: null, lockVersion: server.page().lockVersion };
 };
@@ -45,7 +50,7 @@ const discardAction = spyOn(revisionActions, "discardChangesAction").mockImpleme
   const result = replace(lockVersion, LIVE);
   return {
     ...result,
-    keptRevisionId: result.error || same ? null : server.title() && server.versions.at(-1)!,
+    keptRevisionId: result.error || same ? null : server.title() && kept.at(-1)!,
     notes: ["A note."],
   };
 });
@@ -79,6 +84,7 @@ const { useHeldDraft } = await import("@/hooks/use-held-draft");
 const { useDiscarded } = await import("@/hooks/use-discarded");
 const { DiscardDialog } = await import("@/components/content/discard-dialog");
 const { usePostSaves } = await import("@/hooks/use-post-saves");
+const { useNewestState } = await import("@/hooks/use-newest-state");
 const { takeHandoff } = await import("@/lib/cms/editor/handoff");
 
 let write: (title: string) => void;
@@ -93,12 +99,12 @@ function FakeEditor({
   setBeside,
 }: ContentEditorProps) {
   const [copy] = useState(() => createLocalCopy(POST, null));
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft, newest] = useNewestState(initial);
   const page = { lockVersion, contentVersion };
   const saving = usePostSaves({
     id: POST,
     type: "blog",
-    draft: useHeldDraft(draft, replacing),
+    ...useHeldDraft({ draft, newest, show: setDraft }, replacing),
     page,
     copy,
     readOnly: false,
@@ -143,9 +149,11 @@ const discard = async () => {
 
 beforeEach(() => {
   server = postServer();
+  kept = [];
   server.someoneSaves("Edited title");
   saves = "work";
   hold = null;
+  saveDelay = 0;
   refreshes = 0;
   toasts = [];
   undo = null;
@@ -166,7 +174,7 @@ test("what was just typed is saved and kept, then the editor opens on what is on
   await load();
   await type("Edited title, just now");
   await discard();
-  expect(server.versions).toEqual(["Edited title, just now"]);
+  expect(kept).toEqual(["Edited title, just now"]);
   // Until the page has the other text, nobody can type into this one.
   expect([title(), refreshes]).toEqual(["Edited title, just now", 1]);
   expect(dialog()).toContain("Discarding your changes…");
@@ -205,7 +213,7 @@ test("a save that is still on its way lands first, so it can't bring the text ba
   expect(discardAction).not.toHaveBeenCalled();
   await act(async () => arrive());
   expect(server.landed).toEqual(["On its way"]);
-  expect([server.title(), server.versions]).toEqual([LIVE, ["On its way"]]);
+  expect([server.title(), kept]).toEqual([LIVE, ["On its way"]]);
 });
 
 test("nothing is discarded while the last changes can't be saved", async () => {
@@ -227,6 +235,31 @@ test("a post someone else changed is refused, and the text stays", async () => {
   expect(toasts).toEqual(["The post changed since you opened it."]);
 });
 
+test("someone else's changes that just came in stop it, so they are read first", async () => {
+  await load();
+  server.someoneSaves((draft) => ({ ...draft, summary: "Theirs" }));
+  await type("Mine");
+  await discard();
+  expect(discardAction).not.toHaveBeenCalled();
+  expect(server.draft()).toMatchObject({ title: "Mine", summary: "Theirs" });
+  expect(toasts).toContain("Sam's changes were just added. Check them, then try again.");
+});
+
+test("while a discard waits, someone else's changes that came in aren't saved over", async () => {
+  await load();
+  server.someoneSaves((draft) => ({ ...draft, summary: "Theirs" }));
+  await type("Mine");
+  const landed = server.landed.length;
+  saveDelay = 50;
+  await discard();
+  // The page that a merge asks for comes in while the merged text is on its way.
+  await act(() => new Promise((resolve) => realSetTimeout(resolve, 70)));
+  await load();
+  await act(() => new Promise((resolve) => realSetTimeout(resolve, 200)));
+  expect(server.landed.slice(landed)).toEqual(["Mine"]);
+  expect(server.draft()).toMatchObject({ title: "Mine", summary: "Theirs" });
+});
+
 test("Undo brings the discarded draft back, and keeps what was typed since", async () => {
   await load();
   await discard();
@@ -235,7 +268,7 @@ test("Undo brings the discarded draft back, and keeps what was typed since", asy
   await act(async () => undo!());
   await load();
   expect([title(), server.title()]).toEqual(["Edited title", "Edited title"]);
-  expect(server.versions).toEqual(["Edited title", "Typed after it"]);
+  expect(kept).toEqual(["Edited title", "Typed after it"]);
   expect(toasts.at(-1)).toBe("Your changes are back.");
 });
 

@@ -5,10 +5,16 @@ import { toast } from "sonner";
 import { discardChangesAction } from "@/actions/cms/revisions";
 import type { ReplaceDraft } from "@/hooks/use-draft-replacement";
 import { leaveForEditor } from "@/lib/cms/editor/handoff";
-import type { MoveResult } from "@/lib/cms/editor/move";
+import type { MoveRefused, MoveResult } from "@/lib/cms/editor/move";
 
-/** Saves what is unsaved, then runs the action. Null when the save failed, and then the action didn't run. */
-export type MovePost = <R extends MoveResult>(action: (lockVersion: number) => Promise<R>) => Promise<R | null>;
+/**
+ * Saves what is unsaved, then runs the action. Null when the save failed, and
+ * then the action didn't run. It doesn't run either when that save brought in
+ * someone else's changes: those have to be read first.
+ */
+export type MovePost = <R extends MoveResult>(
+  action: (lockVersion: number) => Promise<R>,
+) => Promise<R | MoveRefused | null>;
 
 /**
  * Puts a draft back to what is on the site, after a question. The editor that

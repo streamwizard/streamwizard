@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import { keepBothAction } from "@/actions/cms/conflict";
+import { guardRequest } from "@/lib/actions/guard-request";
 import type { ContentDraft, ContentType } from "@/lib/cms/draft";
 import { createLocalCopy, type LocalCopy } from "@/lib/cms/editor/local-copy";
 import { clearLocalDraft, isDraftBehind, type LocalDraft } from "@/lib/cms/editor/local-draft";
@@ -84,11 +87,28 @@ export function useContentDraftRecovery(
     setRestored(true);
   };
 
+  // The question is answered right away. The copy itself only goes once the
+  // post's history has it: until then it is the only place with this text.
   const onDiscard = () => {
     if (!offered) return;
-    clearLocalDraft(offered.key);
-    forgetOpeningDraft(contentId, offered.key);
-    setDiscarded((keys) => [...keys, offered.key]);
+    const { key, stored } = offered;
+    const drop = () => {
+      clearLocalDraft(key);
+      forgetOpeningDraft(contentId, key);
+    };
+    setDiscarded((keys) => [...keys, key]);
+    void guardRequest(async () => {
+      const { error } = await keepBothAction({ id: contentId, type: opened.type, draft: stored.draft, contentVersion: null });
+      if (!error) {
+        drop();
+        toast.success("Your other changes are under Revisions.");
+        return;
+      }
+      toast.error(`Your other changes are still in this browser, because they couldn't be put under Revisions. ${error}`, {
+        action: { label: "Delete them", onClick: drop },
+        duration: 20_000,
+      });
+    });
   };
 
   return {

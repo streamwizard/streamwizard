@@ -166,3 +166,26 @@ describe("hasUnsaved", () => {
     expect(chain.hasUnsaved()).toBe(false);
   });
 });
+
+test("a save that put another text in place sends that one right away", async () => {
+  const chain = createSaveChain("a");
+  const received: string[] = [];
+  chain.change("mine");
+  const saved = await chain.flush(async (value) => {
+    received.push(value);
+    if (value !== "mine") return true;
+    chain.change("mine and theirs");
+    return "again";
+  });
+  expect([saved, received, chain.hasUnsaved()]).toEqual([true, ["mine", "mine and theirs"], false]);
+
+  // Also when it's back to what the server had before: that isn't there anymore.
+  chain.change("typo");
+  let sent = 0;
+  await chain.flush(async () => {
+    if (sent++ > 0) return true;
+    chain.change("mine and theirs");
+    return "again";
+  });
+  expect(sent).toBe(2);
+});

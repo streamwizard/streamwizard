@@ -75,7 +75,7 @@ interface PublishControlsProps {
    * Saves pending edits, then runs the action with the lock version that save
    * left. Null when saving failed, and then the action didn't run.
    */
-  move: <R extends MoveResult>(action: (lockVersion: number) => Promise<R>) => Promise<R | null>;
+  move: (action: (lockVersion: number) => Promise<MoveResult>) => Promise<MoveResult | null>;
   disabled: boolean;
 }
 

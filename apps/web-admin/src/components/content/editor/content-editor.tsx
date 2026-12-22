@@ -59,6 +59,7 @@ import { useHeldDraft } from "@/hooks/use-held-draft";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useLeftOut } from "@/hooks/use-left-out";
+import { useNewestState } from "@/hooks/use-newest-state";
 import { usePostSaves } from "@/hooks/use-post-saves";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
@@ -84,11 +85,14 @@ import type { Review } from "@/lib/cms/review";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import type { LinkTarget } from "@/lib/cms/editor/links";
+import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
+import type { TheirVersion } from "@/types/cms";
 import { FormField, fieldState } from "../form-field";
 import { Counter, TooLong } from "./counter";
 import { ImagePickerDialog } from "../image-picker-dialog";
 import { ChipPicker, type PickerOption } from "./chip-picker";
+import { ConflictBanner } from "./conflict-banner";
 import { SlugField } from "./slug-field";
 import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
 import { EditorOutline } from "./editor-outline";
@@ -248,13 +252,13 @@ function ImageField({
 /**
  * One blog post, guide or challenge. Everything autosaves into the working copy; the live
  * site only changes when it is published. A save that finds someone else's
- * newer version stops autosaving and asks for a reload instead of overwriting.
+ * newer version merges the two, or asks when both changed the same thing.
  */
 export function ContentEditor(props: ContentEditorProps) {
   const { id, type, status, publishedSlug, publishedAt, futureBody, options, beside, setBeside } = props;
   const uid = useId();
   const router = useRouter();
-  const [draft, setDraft] = useState<ContentDraft>(props.initial);
+  const [draft, setDraft, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
   const [readerCommentsOpen, setReaderCommentsOpen] = useState(props.readerCommentsOpen);
@@ -282,11 +286,14 @@ export function ContentEditor(props: ContentEditorProps) {
   const unreadable = useMemo(() => !isReadableDraft(type, mounted), [type, mounted]);
   const readOnly = futureBody || unreadable;
 
-  const restoreLocal = useCallback((recovered: ContentDraft) => {
-    setDraft(recovered);
-    setMounted(recovered);
-    setRestoreKey((key) => key + 1);
-  }, []);
+  const restoreLocal = useCallback(
+    (recovered: ContentDraft) => {
+      setDraft(recovered);
+      setMounted(recovered);
+      setRestoreKey((key) => key + 1);
+    },
+    [setDraft],
+  );
   const { copy, recovery } = useContentDraftRecovery(
     id,
     { type, draft: props.initial, savedAt: props.draftSavedAt, lockVersion: props.lockVersion },
@@ -298,10 +305,17 @@ export function ContentEditor(props: ContentEditorProps) {
 
   const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
 
+  const showMerged = (merged: ContentDraft, theirs: TheirVersion) => {
+    setDraft(merged);
+    setMounted(merged);
+    setImages((current) => ({ ...current, ...theirs.images }));
+    setTagOptions((current) => withNewTags(current, theirs));
+  };
+
   const saving = usePostSaves({
     id,
     type,
-    draft: useHeldDraft(draft, props.replacing),
+    ...useHeldDraft({ draft, newest: newestDraft, show: showMerged }, props.replacing),
     page: { lockVersion: props.lockVersion, contentVersion: props.contentVersion },
     copy,
     readOnly,
@@ -566,20 +580,16 @@ export function ContentEditor(props: ContentEditorProps) {
           </div>
         </div>
 
-        {conflict && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm"
-          >
-            <CircleAlert className="size-4 text-destructive" aria-hidden />
-            <span className="flex-1">
-              Someone else saved this post in another tab or session. Autosave is paused so nothing gets overwritten.
-              What you type stays in this browser, and you can bring it back after the reload.
-            </span>
-            <Button size="sm" className="h-11 md:h-8" onClick={() => window.location.reload()}>
-              Reload their version
-            </Button>
-          </div>
+        {saving.question && (
+          <ConflictBanner
+            type={type}
+            conflict={saving.question}
+            draft={draft}
+            names={optionNames({ ...options, tags: tagOptions })}
+            images={images}
+            onChoose={saving.choose}
+            busy={saving.choosing}
+          />
         )}
         {saving.refused && (
           <SignInBanner

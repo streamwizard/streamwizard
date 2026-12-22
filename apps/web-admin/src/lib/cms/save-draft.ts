@@ -19,16 +19,17 @@ import {
   type ContentType,
   type DraftSaveKind,
 } from "@/lib/cms/draft";
+import { NEWER } from "@/lib/cms/editor/conflict-text";
 import { leftOutSchema, type LeftOut } from "@/lib/cms/editor/left-out";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
+import { GONE, loadTheirVersion } from "@/lib/cms/their-version";
+import type { TheirVersion } from "@/types/cms";
 import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms";
 
 // Server-only: what both save actions do (actions/cms/content.ts).
 
-export const GONE = "That post doesn't exist anymore, or it's in the trash.";
 export const CHANGED = "The post changed since you opened it. Reload and try again.";
 export const BAD_DRAFT = "Something in the draft doesn't fit. Check the fields.";
-const NEWER = "This post was made with a newer version of the editor. Reload the page to edit it.";
 
 export const saveDraftSchema = z.object({
   id: cmsIdSchema(GONE),
@@ -42,6 +43,16 @@ export const saveDraftRequestSchema = saveDraftSchema.extend({
   editorId: z.uuid(),
   saveNumber: lockVersionSchema,
 });
+
+export const keepBothSchema = saveDraftSchema.omit({ kind: true }).extend({ contentVersion: lockVersionSchema.nullable() });
+
+export interface KeepBothRequest {
+  id: string;
+  type: ContentType;
+  draft: ContentDraft;
+  /** The version of the text the draft was compared with. Null: whatever is there now. */
+  contentVersion: number | null;
+}
 
 export interface SaveDraftRequest {
   id: string;
@@ -68,6 +79,8 @@ export interface SaveDraftResult extends CmsActionResult {
   removed: number;
   /** Tags, images and the like that were deleted since the editor loaded them. The rest is saved. */
   leftOut: LeftOut | null;
+  /** With a conflict: the post as they saved it. A tab from before it doesn't get it. */
+  theirs?: TheirVersion;
 }
 
 const savedSchema = z.object({
@@ -77,11 +90,28 @@ const savedSchema = z.object({
   left_out: leftOutSchema.optional(),
 });
 
+/** What a draft is in the arguments of the database functions that take one. */
+export function storedDraft(type: ContentType, draft: ContentDraft) {
+  const derived = deriveDraft(type, draft);
+  const args = {
+    fields: derived.fields as Record<string, Json>,
+    sections: (derived.sections as unknown as Json) ?? null,
+    authorIds: draft.authorIds,
+    categoryIds: draft.categoryIds,
+    tagIds: draft.tagIds,
+    relatedIds: draft.relatedIds,
+  };
+  return { args, removed: derived.removed.reduce((count, entry) => count + entry.issues.length, 0) };
+}
+
 /** Checks the admin, then saves what `parse` makes of the action's arguments. */
 export async function saveDraft(
   parse: () => z.output<typeof saveDraftSchema> & { expected: CmsDraftCheck },
 ): Promise<SaveDraftResult> {
-  const failed = (result: CmsActionResult, why: { conflict?: boolean; final: boolean }): SaveDraftResult => ({
+  const failed = (
+    result: CmsActionResult,
+    why: Pick<SaveDraftResult, "final"> & Partial<Pick<SaveDraftResult, "conflict" | "theirs">>,
+  ): SaveDraftResult => ({
     ...result,
     conflict: false,
     ...why,
@@ -105,25 +135,26 @@ export async function saveDraft(
     if (stampError) throw stampError;
     if (stored && [stored, ...stored.sections].some(isFutureDoc)) throw new CmsError(NEWER);
 
-    const derived = deriveDraft(type, draft as ContentDraft);
+    const { args, removed } = storedDraft(type, draft as ContentDraft);
     const { data, error } = await saveCmsDraft(supabaseAdmin, {
       contentId: id,
       actorId: actor,
       expected,
-      fields: derived.fields as Record<string, Json>,
-      sections: (derived.sections as unknown as Json) ?? null,
-      authorIds: draft.authorIds,
-      categoryIds: draft.categoryIds,
-      tagIds: draft.tagIds,
-      relatedIds: draft.relatedIds,
-      revision: kind,
+      ...args,
+      // Both sides of a conflict are in the history before anyone's choice is saved.
+      revision: kind === "resolved" ? "none" : kind,
     });
     if (error) {
       if (classifyContentError(error).kind === "conflict") {
         trackCmsEvent("save_conflict");
         return failed(
           { error: "Someone else saved this post. Reload to get their changes." },
-          { conflict: true, final: true },
+          {
+            conflict: true,
+            final: true,
+            // When it can't be read this isn't a conflict to answer but a save to try again.
+            ...("editorId" in expected ? { theirs: await loadTheirVersion(id, actor) } : {}),
+          },
         );
       }
       throwContentError(error, { conflict: CHANGED, notFound: GONE });
@@ -138,7 +169,7 @@ export async function saveDraft(
       lockVersion: result.lock_version,
       contentVersion: result.content_version,
       savedAt: saved?.draft_saved_at ?? result.updated_at,
-      removed: derived.removed.reduce((count, entry) => count + entry.issues.length, 0),
+      removed,
       leftOut: result.left_out ?? null,
     };
   } catch (error) {
