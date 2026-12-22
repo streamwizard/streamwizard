@@ -90,6 +90,7 @@ const EXPORT_TABLES: ExportSpec[] = [
     prepare: (row) => maskWebhooks(row),
   },
   { key: "workflow_triggers", table: "workflow_triggers", ownedBy: "user_id", orderBy: ["workflow_id"] },
+  { key: "shared_workflows", table: "shared_workflows", ownedBy: "user_id", orderBy: ["workflow_id"], pageSize: 50 },
   {
     // Each run with its steps. A run has at most a few hundred, so they never
     // reach the 1000 rows a response may nest.

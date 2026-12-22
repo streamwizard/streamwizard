@@ -19,12 +19,14 @@ export const cmsTags = {
   // Names and slugs of categories, tags and authors.
   taxonomy: "cms:taxonomy",
   sitemap: "cms:sitemap",
+  // The library of workflows streamers share: its list and every page in it.
+  workflows: "cms:workflows",
   comments: (contentId: string) => `cms:comments:${contentId}`,
 } as const;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CMS_TAG = new RegExp(
-  `^cms(?::(?:list:(?:blog|guide|all)|taxonomy|sitemap|(?:content|category|tag|author|comments):${UUID}))?$`,
+  `^cms(?::(?:list:(?:blog|guide|all)|taxonomy|sitemap|workflows|(?:content|category|tag|author|comments):${UUID}))?$`,
 );
 
 // The revalidate endpoint refuses anything else, so a leaked secret can't be

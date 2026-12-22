@@ -50,6 +50,7 @@ describe("exportUserData: workflows", () => {
       workflows: [{ id: "w1", name: "Raid thanks" }],
       workflow_revisions: [revision(1, { message: "Hi" })],
       workflow_triggers: [{ workflow_id: "w1", event_type: "stream.raid" }],
+      shared_workflows: [{ workflow_id: "w1", name: "Raid thanks" }],
       workflow_runs: [{ id: "r1", workflow_run_steps: [{ seq: 1, message: "Thanked in chat" }] }],
     };
     const { client, reads } = fakeClient(tables);
@@ -58,7 +59,7 @@ describe("exportUserData: workflows", () => {
     const read = (table: string) => reads.find((r) => r.table === table);
     // Every table is narrowed to the user in the query: an admin's RLS shows them everyone's rows.
     expect(read("workflow_revisions")?.owner).toEqual(["workflows.user_id", "user-1"]);
-    for (const table of ["workflows", "workflow_triggers", "workflow_runs"]) expect(read(table)?.owner).toEqual(["user_id", "user-1"]);
+    for (const table of ["workflows", "workflow_triggers", "shared_workflows", "workflow_runs"]) expect(read(table)?.owner).toEqual(["user_id", "user-1"]);
     expect(read("workflow_runs")?.columns).toContain("workflow_run_steps(");
   });
 
