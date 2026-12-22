@@ -114,6 +114,18 @@ export function emptyDoc(): Doc {
   return { ...EMPTY_DOC, content: [] };
 }
 
+/**
+ * One section changed. Takes only what changed, so a new title and a new text
+ * that arrive together (find and replace) both stay.
+ */
+export function changeSection(
+  sections: DraftSection[],
+  id: string,
+  change: Partial<Pick<DraftSection, "title" | "body">>,
+): DraftSection[] {
+  return sections.map((section) => (section.id === id ? { ...section, ...change } : section));
+}
+
 /** A draft with nothing in it: what a brand new post starts from. */
 export function emptyDraft(): ContentDraft {
   return {

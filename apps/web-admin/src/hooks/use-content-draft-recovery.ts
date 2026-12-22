@@ -5,28 +5,12 @@ import {
   clearLocalDraft,
   isDraftNewerThan,
   parseLocalDraft,
-  readLocalDraftRaw,
   type StoredContentDraft,
 } from "@/lib/cms/editor/local-draft";
+import { closeOpeningDraft, forgetOpeningDraft, openingDraftSnapshot } from "@/lib/cms/editor/opening-draft";
 import type { ContentDraft } from "@/lib/cms/draft";
 
-/**
- * What localStorage held when this post was opened.
- *
- * Cached because the editor writes a copy of its own on every change: reading
- * live would mean the prompt watched its own output, and `useSyncExternalStore`
- * needs a snapshot that stops changing.
- */
-const openingDraft = new Map<string, string | null>();
-
-function openingDraftSnapshot(contentId: string): string | null {
-  if (!openingDraft.has(contentId)) {
-    openingDraft.set(contentId, readLocalDraftRaw(contentId));
-  }
-  return openingDraft.get(contentId) ?? null;
-}
-
-/** The snapshot is fixed for the session; nothing to subscribe to. */
+/** The snapshot is fixed while the editor is open; nothing to subscribe to. */
 const subscribeToNothing = () => () => {};
 
 export interface DraftRecoveryPrompt {
@@ -62,12 +46,15 @@ export function useContentDraftRecovery(
 
   const [decided, setDecided] = useState(false);
 
+  // The next visit reads what this one left behind, not what it found.
+  useEffect(() => () => closeOpeningDraft(contentId), [contentId]);
+
   // A copy older than the server's is stale work; drop it rather than leave
   // it to be offered on some later visit.
   useEffect(() => {
     if (offered !== null || raw === null) return;
     clearLocalDraft(contentId);
-    openingDraft.set(contentId, null);
+    forgetOpeningDraft(contentId);
   }, [offered, raw, contentId]);
 
   const onRestore = useCallback(() => {
@@ -77,14 +64,9 @@ export function useContentDraftRecovery(
 
   const onDiscard = useCallback(() => {
     clearLocalDraft(contentId);
-    openingDraft.set(contentId, null);
+    forgetOpeningDraft(contentId);
     setDecided(true);
   }, [contentId]);
 
   return { open: !decided && offered !== null, savedAt: offered?.savedAt ?? null, onRestore, onDiscard };
-}
-
-/** After a save lands, the opening snapshot is history too. */
-export function forgetOpeningDraft(contentId: string) {
-  openingDraft.set(contentId, null);
 }

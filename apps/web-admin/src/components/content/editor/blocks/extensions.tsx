@@ -13,6 +13,7 @@ import {
   MAX_IMAGE_SIZE,
   MIN_HEADING_LEVEL,
   MIN_IMAGE_SIZE,
+  sanitizeDoc,
   sanitizeHref,
   type CalloutVariant,
   type ImageAlign,
@@ -21,10 +22,32 @@ import { Button, Checkbox, Label, Popover, PopoverContent, PopoverTrigger, Texta
 import { cn } from "@/lib/utils";
 import { HeadingAnchor } from "@/components/content/editor/blocks/heading-anchor";
 import { challengeExtensions } from "@/components/content/editor/blocks/challenge/challenge-extensions";
+import { OwnClipboard } from "@/components/content/editor/blocks/own-clipboard";
 
 // The editor's schema. It mirrors @repo/cms sanitizeDoc's allowlist: nothing
 // the public renderer can't draw can be typed or pasted in. Pasted <img> tags
 // are dropped on purpose; images only come from the media library.
+//
+// Copy, cut and dragging between two editors go through HTML, so every
+// attribute a block has must be written by its renderHTML and read back by its
+// parseHTML. extensions.test.ts checks that for every block.
+
+/**
+ * A block's attributes as read from clipboard HTML, checked the way a save
+ * checks them. False, so the block is left out, when they don't hold up.
+ */
+function checkedAttrs(type: string, attrs: Record<string, unknown>): Record<string, unknown> | false {
+  return sanitizeDoc({ type: "doc", content: [{ type, attrs }] }).doc.content[0]?.attrs ?? false;
+}
+
+function parseJsonAttrs(json: string | null): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(json ?? "");
+    return typeof parsed === "object" && parsed !== null ? { ...parsed } : {};
+  } catch {
+    return {};
+  }
+}
 
 const ALLOWED_LEVELS = Array.from(
   { length: MAX_HEADING_LEVEL - MIN_HEADING_LEVEL + 1 },
@@ -316,10 +339,17 @@ const CmsImage = Node.create({
     };
   },
   parseHTML() {
-    return [{ tag: "figure[data-cms-image]" }];
+    return [
+      {
+        tag: "figure[data-cms-image]",
+        getAttrs: (element) => checkedAttrs("image", parseJsonAttrs(element.getAttribute("data-cms-image"))),
+      },
+    ];
   },
   renderHTML({ node }) {
-    return ["figure", { "data-cms-image": node.attrs.assetId }, ["img", { src: node.attrs.src, alt: node.attrs.alt }]];
+    // The <img> is for other apps; our own editor reads the attributes.
+    const { src, alt } = node.attrs;
+    return ["figure", { "data-cms-image": JSON.stringify(node.attrs) }, ["img", { src, alt }]];
   },
   addNodeView() {
     return ReactNodeViewRenderer(ImageView);
@@ -426,7 +456,16 @@ const Embed = Node.create({
     return { provider: { default: null }, id: { default: null } };
   },
   parseHTML() {
-    return [{ tag: "div[data-embed]" }];
+    return [
+      {
+        tag: "div[data-embed]",
+        getAttrs: (element) =>
+          checkedAttrs("embed", {
+            provider: element.getAttribute("data-embed"),
+            id: element.getAttribute("data-id"),
+          }),
+      },
+    ];
   },
   renderHTML({ node }) {
     return ["div", { "data-embed": node.attrs.provider, "data-id": node.attrs.id }];
@@ -467,6 +506,7 @@ export function cmsExtensions(placeholder: string, { challenge = false }: { chal
     Placeholder.configure({ placeholder }),
     CharacterCount,
     HeadingAnchor,
+    OwnClipboard,
     CmsImage,
     Callout,
     Embed,

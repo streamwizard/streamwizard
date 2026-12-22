@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { Button, Input } from "@repo/ui";
 import { SortableList, type SortableMove } from "@repo/ui/components/sortable-list";
 import { cn } from "@/lib/utils";
-import { emptyDoc, LIMITS, type DraftSection } from "@/lib/cms/draft";
+import { changeSection, emptyDoc, LIMITS, type DraftSection } from "@/lib/cms/draft";
 import { ConfirmButton } from "../confirm-button";
 import { RichTextEditor } from "./rich-text-editor";
 
@@ -21,6 +21,7 @@ interface SectionListProps {
   /** Ids of the folded sections. */
   folded: string[];
   onFold: (folded: string[]) => void;
+  readOnly: boolean;
 }
 
 function SectionCard({
@@ -29,6 +30,7 @@ function SectionCard({
   words,
   folded,
   move,
+  readOnly,
   onFold,
   onChange,
   onRemove,
@@ -39,8 +41,10 @@ function SectionCard({
   folded: boolean;
   /** Drag does the same thing; these keep it reachable from the keyboard. */
   move: SortableMove;
+  readOnly: boolean;
   onFold: () => void;
-  onChange: (section: DraftSection) => void;
+  /** Only what changed: title and text can change in one go, before this card renders again. */
+  onChange: (change: Partial<Pick<DraftSection, "title" | "body">>) => void;
   onRemove: () => void;
 }) {
   const uid = useId();
@@ -68,7 +72,7 @@ function SectionCard({
           aria-label={`Section ${index + 1} title`}
           data-outline-section
           className="h-11 scroll-mt-32 text-lg font-semibold md:text-lg"
-          onChange={(event) => onChange({ ...section, title: event.target.value })}
+          onChange={(event) => onChange({ title: event.target.value })}
         />
         <span className="hidden w-20 shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block">
           {words} {words === 1 ? "word" : "words"}
@@ -116,9 +120,10 @@ function SectionCard({
       <div id={`${uid}-body`} hidden={folded}>
         <RichTextEditor
           initial={section.body}
-          onChange={(body) => onChange({ ...section, body })}
+          onChange={(body) => onChange({ body })}
           placeholder="Write this step. Use H3 for sub-steps."
           label={`Section ${index + 1} text`}
+          readOnly={readOnly}
         />
       </div>
     </div>
@@ -126,10 +131,7 @@ function SectionCard({
 }
 
 /** A guide's chapters, in order. Each one is an H2 on the page with its own text. */
-export function SectionList({ sections, onChange, words, folded, onFold }: SectionListProps) {
-  const update = (section: DraftSection) =>
-    onChange((current) => current.map((other) => (other.id === section.id ? section : other)));
-
+export function SectionList({ sections, onChange, words, folded, onFold, readOnly }: SectionListProps) {
   return (
     <div className="space-y-3">
       {/* Drag to reorder, or the arrows on each section: the same move either way. */}
@@ -150,10 +152,11 @@ export function SectionList({ sections, onChange, words, folded, onFold }: Secti
               words={words[index] ?? 0}
               folded={folded.includes(section.id)}
               move={move}
+              readOnly={readOnly}
               onFold={() =>
                 onFold(folded.includes(section.id) ? folded.filter((id) => id !== section.id) : [...folded, section.id])
               }
-              onChange={update}
+              onChange={(change) => onChange((current) => changeSection(current, section.id, change))}
               onRemove={() => onChange((current) => current.filter((other) => other.id !== section.id))}
             />
           );

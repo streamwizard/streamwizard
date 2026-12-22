@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import {
   cleanPastedHtml,
   parseEmbedUrl,
+  sanitizeDoc,
   sanitizeHref,
   type ContentType,
   type Doc,
@@ -52,6 +53,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import { blocksFor, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
+import { isOwnClipboard } from "@/lib/cms/editor/own-clipboard";
 import { activeTextStyle, TEXT_STYLES, textStyleLabel, type TextStyle, type TextStyleId } from "@/lib/cms/editor/text-styles";
 import { cn } from "@/lib/utils";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
@@ -526,6 +528,8 @@ interface RichTextEditorProps {
   label: string;
   /** The kind of post whose body this is: a challenge's body also offers the challenge blocks. */
   contentType?: ContentType;
+  /** Shows what this version can read of `initial`, and takes no edits. */
+  readOnly?: boolean;
   className?: string;
 }
 
@@ -546,7 +550,15 @@ function reportPaste(report: PasteReport, onAddImages: () => void) {
   }
 }
 
-export function RichTextEditor({ initial, onChange, placeholder, label, contentType, className }: RichTextEditorProps) {
+export function RichTextEditor({
+  initial,
+  onChange,
+  placeholder,
+  label,
+  contentType,
+  readOnly = false,
+  className,
+}: RichTextEditorProps) {
   const id = useId();
   const workspace = useEditorWorkspace();
   const register = workspace?.register;
@@ -577,7 +589,9 @@ export function RichTextEditor({ initial, onChange, placeholder, label, contentT
   );
   const editor = useEditor({
     extensions,
-    content: initial,
+    // One block it doesn't know and Tiptap shows nothing at all, so those are left out.
+    content: readOnly ? sanitizeDoc(initial).doc : initial,
+    editable: !readOnly,
     immediatelyRender: false,
     editorProps: {
       attributes: { class: SURFACE, "aria-label": label },
@@ -591,6 +605,7 @@ export function RichTextEditor({ initial, onChange, placeholder, label, contentT
       // it: what the schema drops afterwards can no longer be explained to
       // the writer, and pasted images are only visible here.
       transformPastedHTML: (html) => {
+        if (isOwnClipboard(html)) return html;
         const { html: clean, report } = cleanPastedHtml(html);
         // This runs inside ProseMirror's dispatch; toasts are React state.
         if (report.images.length > 0 || report.headingsRemapped > 0) {
@@ -640,8 +655,8 @@ export function RichTextEditor({ initial, onChange, placeholder, label, contentT
         />
       )}
       {/* Gone while one of this editor's dialogs is open, so it can't float over it. */}
-      {editor && !dialog && !incoming && <SelectionMenu editor={editor} onLink={() => setDialog("link")} />}
-      {editor && !dialog && !incoming && <BlockInserter editor={editor} blocks={blocks} onDialog={setDialog} />}
+      {editor && !readOnly && !dialog && !incoming && <SelectionMenu editor={editor} onLink={() => setDialog("link")} />}
+      {editor && !readOnly && !dialog && !incoming && <BlockInserter editor={editor} blocks={blocks} onDialog={setDialog} />}
       {editor && slash && (
         <SlashMenuList
           state={slash}
@@ -651,7 +666,7 @@ export function RichTextEditor({ initial, onChange, placeholder, label, contentT
           }}
         />
       )}
-      {editor && <BlockHandle editor={editor} />}
+      {editor && !readOnly && <BlockHandle editor={editor} />}
       <EditorContent editor={editor} />
 
       {editor && dialog === "link" && (
