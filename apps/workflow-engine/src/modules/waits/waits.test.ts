@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { twitchFollow } from "@repo/workflows/catalog/twitch";
 import type { StepJob } from "@repo/workflows/queues";
-import { keepWaitingJob, resumeWaitingRuns } from "./waits";
+import { claimTimeout, keepWaitingJob, resumeWaitingRuns } from "./waits";
 
 const RUN = "11111111-1111-4111-8111-111111111111";
 const WAIT = "22222222-2222-4222-8222-222222222222";
@@ -22,16 +22,34 @@ const waiting: StepJob = {
   outputs: {},
 };
 
-function harness(match: unknown, claimed = true) {
+function harness(match: unknown, opts: { failEnqueue?: number; failConsume?: number } = {}) {
   const kv = new Map<string, string>();
-  const store = { get: async (k: string) => kv.get(k) ?? null, set: async (k: string, v: string) => void kv.set(k, v) };
+  const store = {
+    get: async (k: string) => kv.get(k) ?? null,
+    set: async (k: string, v: string, ...options: string[]) => {
+      if (options.includes("NX") && kv.has(k)) return null;
+      kv.set(k, v);
+      return "OK";
+    },
+  };
   const enqueued: { job: StepJob; jobId: string }[] = [];
   const dropped: string[] = [];
+  let open = true;
+  let enqueueFailures = opts.failEnqueue ?? 0;
+  let consumeFailures = opts.failConsume ?? 0;
   const deps = {
-    openFor: async () => [{ id: WAIT, match: match as never }],
-    consume: async () => claimed,
+    openFor: async () => (open ? [{ id: WAIT, match: match as never }] : []),
+    consume: async () => {
+      if (consumeFailures-- > 0) throw new Error("db blip");
+      const was = open;
+      open = false;
+      return was;
+    },
     store,
-    enqueue: async (job: StepJob, jobId: string) => void enqueued.push({ job, jobId }),
+    enqueue: async (job: StepJob, jobId: string) => {
+      if (enqueueFailures-- > 0) throw new Error("redis blip");
+      enqueued.push({ job, jobId });
+    },
     dropTimeout: async (jobId: string) => void dropped.push(jobId),
   };
   return { deps, store, enqueued, dropped };
@@ -47,16 +65,65 @@ describe("resuming waiting runs", () => {
     expect(h.enqueued[0]?.job).toMatchObject({ nodeId: "wf", seq: 4, resume: { waitId: WAIT, outcome: "happened", values: { name: "SampleViewer" } } });
     expect(h.enqueued[0]?.jobId).toEndWith("_event");
     expect(h.dropped).toHaveLength(1);
+    // The next one, or the timeout job if it wasn't dropped, finds it taken.
+    expect(await resumeWaitingRuns(h.deps, followJob)).toBe(0);
+    expect(await claimTimeout(h.deps, WAIT)).toBe(false);
+    expect(h.enqueued).toHaveLength(1);
   });
 
   test("someone else, a claimed wait or a Try it sample moves nothing", async () => {
     const other = harness({ personId: "1" });
     await keepWaitingJob(other.store, WAIT, waiting, 300);
     expect(await resumeWaitingRuns(other.deps, followJob)).toBe(0);
-    const taken = harness({}, false);
-    await keepWaitingJob(taken.store, WAIT, waiting, 300);
-    expect(await resumeWaitingRuns(taken.deps, followJob)).toBe(0);
     const sample = harness({});
+    await keepWaitingJob(sample.store, WAIT, waiting, 300);
     expect(await resumeWaitingRuns(sample.deps, { ...followJob, test: true })).toBe(0);
+    // Listed as open a moment before the timeout claimed it.
+    const taken = harness({});
+    await keepWaitingJob(taken.store, WAIT, waiting, 300);
+    const listed = await taken.deps.openFor();
+    expect(await claimTimeout(taken.deps, WAIT)).toBe(true);
+    expect(await resumeWaitingRuns({ ...taken.deps, openFor: async () => listed }, followJob)).toBe(0);
+    expect(taken.enqueued).toEqual([]);
+  });
+
+  test("queueing It happened fails: the event's retry queues it", async () => {
+    const h = harness({}, { failEnqueue: 1 });
+    await keepWaitingJob(h.store, WAIT, waiting, 300);
+    await expect(resumeWaitingRuns(h.deps, followJob)).rejects.toThrow("redis blip");
+    expect(await resumeWaitingRuns(h.deps, followJob)).toBe(1);
+    expect(h.enqueued).toMatchObject([{ job: { seq: 4, resume: { outcome: "happened" } } }]);
+  });
+
+  test("queueing It happened fails and the time runs out: still It happened, not Time ran out", async () => {
+    const h = harness({}, { failEnqueue: 1 });
+    await keepWaitingJob(h.store, WAIT, waiting, 300);
+    await expect(resumeWaitingRuns(h.deps, followJob)).rejects.toThrow("redis blip");
+    expect(await claimTimeout(h.deps, WAIT)).toBe(false);
+    expect(h.enqueued).toMatchObject([{ job: { seq: 4, resume: { outcome: "happened" } } }]);
+  });
+
+  test("closing the row fails after It happened was queued: the retry doesn't queue it again", async () => {
+    const h = harness({}, { failConsume: 1 });
+    await keepWaitingJob(h.store, WAIT, waiting, 300);
+    await expect(resumeWaitingRuns(h.deps, followJob)).rejects.toThrow("db blip");
+    await resumeWaitingRuns(h.deps, followJob);
+    expect(h.enqueued).toHaveLength(1);
+    expect(await resumeWaitingRuns(h.deps, followJob)).toBe(0);
+  });
+
+  test("the timeout keeps its claim on a retry; an event can't take it back", async () => {
+    const h = harness({}, { failConsume: 1 });
+    await keepWaitingJob(h.store, WAIT, waiting, 300);
+    await expect(claimTimeout(h.deps, WAIT)).rejects.toThrow("db blip");
+    expect(await resumeWaitingRuns(h.deps, followJob)).toBe(0);
+    expect(await claimTimeout(h.deps, WAIT)).toBe(true);
+    expect(h.enqueued).toEqual([]);
+  });
+
+  test("an event that finds no kept job leaves the wait to the timeout", async () => {
+    const h = harness({});
+    expect(await resumeWaitingRuns(h.deps, followJob)).toBe(0);
+    expect(await claimTimeout(h.deps, WAIT)).toBe(true);
   });
 });

@@ -6,6 +6,7 @@ import type { StepResults } from "./step-results";
 import type { StepJob } from "@repo/workflows/queues";
 import type { BoundHandler } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
+import { claimTimeout } from "@/modules/waits/waits";
 import { createExecutor } from "./executor";
 
 const IDS = {
@@ -57,8 +58,10 @@ function harness(
     actType?: string;
     definition?: WorkflowDefinition;
     stepResults?: StepResults;
-    /** Whether a timeout job still finds its wait unclaimed. */
+    /** Whether a timeout job has its wait's claim. */
     waitFree?: boolean;
+    /** Stands in for `waitFree`: the real claim on a fake store. */
+    claimTimeout?: (waitId: string) => Promise<boolean>;
     /** The first step log write fails (a Supabase blip after the handler ran). */
     failFirstLog?: boolean;
   } = {},
@@ -66,6 +69,8 @@ function harness(
   const notified: string[] = [];
   let failedOnce = false;
   const waits: unknown[] = [];
+  /** What the wait step did, in order. */
+  const waitCalls: string[] = [];
   const logs: { seq: number; nodeId: string; outcome: string; message: string | null; detail?: unknown }[] = [];
   const finished: { status: string; error: string | null }[] = [];
   const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
@@ -78,9 +83,12 @@ function harness(
     stepResults: opts.stepResults ?? { get: async () => null, save: async () => {} },
     waits: {
       idFor: (runId, seq) => `${runId}-${seq}`,
-      create: async (wait) => void waits.push(wait),
-      keepJob: async () => {},
-      consume: async () => opts.waitFree ?? true,
+      create: async (wait) => {
+        waits.push(wait);
+        waitCalls.push("create");
+      },
+      keepJob: async () => void waitCalls.push("keepJob"),
+      claimTimeout: opts.claimTimeout ?? (async () => opts.waitFree ?? true),
     },
     handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,
@@ -111,7 +119,7 @@ function harness(
     },
     now: () => Date.parse("2026-12-17T20:00:00Z"),
   });
-  return { executor, logs, finished, queued, notified, waits };
+  return { executor, logs, finished, queued, notified, waits, waitCalls };
 }
 
 describe("executor", () => {
@@ -324,6 +332,8 @@ describe("executor", () => {
       expect(h.waits[0]).toMatchObject({ topic: "stream.follow", match: { personId: "67890" }, nodeId: "wf" });
       expect(h.queued[0]).toMatchObject({ delayMs: 300_000, job: { nodeId: "wf", seq: 2, resume: { outcome: "timeout" } } });
       expect(h.finished).toEqual([]);
+      // The job is kept before the wait can be found: an event needs it to move the run on.
+      expect(h.waitCalls).toEqual(["keepJob", "create"]);
     });
 
     test("the event came: down It happened, with who did it for later steps", async () => {
@@ -343,6 +353,29 @@ describe("executor", () => {
       expect(await taken.executor.run(timeout, false)).toEqual({ kind: "waiting" });
       expect(taken.queued).toEqual([]);
       expect(taken.logs).toEqual([]);
+    });
+
+    test("time ran out but the history line failed: the retry still goes down the other way", async () => {
+      const timeout = { ...job("wf", 2), resume: { waitId: IDS.run, outcome: "timeout" as const } };
+      const kv = new Map<string, string>();
+      const store = {
+        get: async (k: string) => kv.get(k) ?? null,
+        set: async (k: string, v: string) => (kv.has(k) ? null : kv.set(k, v)),
+      };
+      let open = true;
+      const consume = async () => {
+        const was = open;
+        open = false;
+        return was;
+      };
+      const h = harness({
+        definition: waitFor,
+        failFirstLog: true,
+        claimTimeout: (waitId) => claimTimeout({ store, consume, enqueue: async () => {} }, waitId),
+      });
+      await expect(h.executor.run(timeout, false)).rejects.toThrow("db blip");
+      await h.executor.run(timeout, false);
+      expect(h.queued.map((q) => q.job.nodeId)).toEqual(["no"]);
     });
   });
 });

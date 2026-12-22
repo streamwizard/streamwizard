@@ -33,12 +33,13 @@ type ExecutorDeps = {
   handler(type: string): BoundHandler | undefined;
   /** The owner's plan step cap, also the cap on steps one run may take. */
   maxSteps(userId: string): Promise<number>;
-  /** "Wait for something": save a wait, keep the waiting job, claim it on timeout (modules/waits). */
+  /** "Wait for something": keep the waiting job, save a wait, claim it on timeout (modules/waits). */
   waits: {
     idFor(runId: string, seq: number): string;
     create(wait: { id: string; runId: string; userId: string; nodeId: string; topic: string; match: Json; expiresAt: string }): Promise<void>;
     keepJob(waitId: string, job: StepJob, seconds: number): Promise<void>;
-    consume(waitId: string): Promise<boolean>;
+    /** True when the run goes down "Time ran out"; also on a retry of the timeout job that got it. */
+    claimTimeout(waitId: string): Promise<boolean>;
   };
   /** What a step's handler did, kept so a retried job doesn't run it twice (runs/step-results). */
   stepResults: StepResults;
@@ -176,13 +177,15 @@ export function createExecutor(deps: ExecutorDeps) {
       }
       if (job.resume?.outcome === "timeout") {
         // The event got here first and already moved the run on.
-        if (!(await deps.waits.consume(job.resume.waitId))) return { kind: "waiting" };
+        if (!(await deps.waits.claimTimeout(job.resume.waitId))) return { kind: "waiting" };
         await log("ok", "Time ran out");
         return advance(job, nextNodeId(definition, node.id, "no"), job.outputs);
       }
       // Start waiting. The wait id is the run and step, so a retried job saves the same wait.
       const waitId = deps.waits.idFor(job.runId, job.seq);
       const personId = waitFor.who === "same" ? eventPerson(job.event)?.id : undefined;
+      // The job first: an event may end the wait as soon as its row is there.
+      await deps.waits.keepJob(waitId, job, waitFor.seconds);
       await deps.waits.create({
         id: waitId,
         runId: job.runId,
@@ -192,7 +195,6 @@ export function createExecutor(deps: ExecutorDeps) {
         match: { ...(personId ? { personId } : {}), ...(waitFor.command ? { command: waitFor.command } : {}) },
         expiresAt: new Date(now() + waitFor.seconds * 1000).toISOString(),
       });
-      await deps.waits.keepJob(waitId, job, waitFor.seconds);
       const seq = job.seq + 1;
       await deps.enqueue({ ...job, seq, resume: { waitId, outcome: "timeout" } }, { jobId: stepJobId(job.runId, seq), delayMs: waitFor.seconds * 1000 });
       // Logged as the wait starts: the dashboard shows it as waiting until the next step logs.

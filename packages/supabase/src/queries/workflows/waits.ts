@@ -5,8 +5,8 @@ type DBClient = SupabaseClient<Database>;
 
 /**
  * "Wait for something to happen": one row per waiting run (engine only,
- * service role). Whoever sets consumed_at first, the event or the timeout,
- * moves the run on.
+ * service role). The engine decides in Redis who moves the run on, the event
+ * or the timeout, and closes the row here (consumed_at) after that.
  */
 
 /** Saves a wait under a caller-chosen id; saving the same id again (a retried step) changes nothing. */
@@ -35,7 +35,7 @@ export async function listOpenWorkflowWaits(client: DBClient, userId: string, to
   return data;
 }
 
-/** Claims a wait. True for the one caller that got it, false when the event or the timeout already did. */
+/** Closes a wait. True for the one caller that closed it, false when it was closed already. */
 export async function consumeWorkflowWait(client: DBClient, waitId: string): Promise<boolean> {
   const { data, error } = await client
     .from("workflow_waits")
@@ -43,6 +43,6 @@ export async function consumeWorkflowWait(client: DBClient, waitId: string): Pro
     .eq("id", waitId)
     .is("consumed_at", null)
     .select("id");
-  if (error) throw new Error(`Couldn't claim workflow wait: ${error.message}`);
+  if (error) throw new Error(`Couldn't close workflow wait: ${error.message}`);
   return data.length > 0;
 }
