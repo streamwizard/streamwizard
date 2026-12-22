@@ -32,8 +32,13 @@ workflow-maintenance worker ──► daily retention purge and orphaned-run cle
   and the cooldowns before a run is made. A message that doesn't pass is
   dropped without a history row; badge facts come first, follow age and sub
   tier from Helix only when a rule needs them (cached 10 min).
-- **Loop guard:** every chat message the engine sends is remembered for
-  5 minutes and its echo ignored (never the broadcaster's own messages); a
+- **Nothing happens twice after a lost answer:** when a call to Twitch breaks
+  off (they have a 15 s limit), the retry first checks whether it did happen:
+  polls and predictions at Twitch, chat among the messages the bot saw. Steps
+  that can't be checked aren't tried again, and the history says so.
+- **Loop guard:** chat from the bot's own account is ignored, and so is every
+  message the engine sent as the broadcaster (remembered for 5 minutes; what
+  they type themselves still counts); a
   chat run started within 5 s of our last send counts one level deeper, and
   past `MAX_CHAIN_DEPTH` the run is skipped with one history line.
 - **Scopes are checked at run time:** a step whose Twitch scopes the streamer

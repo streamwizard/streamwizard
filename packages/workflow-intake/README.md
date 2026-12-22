@@ -16,4 +16,5 @@ await intake?.close();
 - Only events some switched-on workflow of that streamer listens to become a job; which event types those are is cached 30 s per user.
 - Never throws into the caller. Failures go to Sentry (`workflows.intake`), at most once an hour per kind.
 - Job ids are `eventJobId(event)`, so a redelivered event is dropped by BullMQ.
+- With `botUserId`, chat from the bot and the streamer is remembered for 5 minutes (`@repo/workflows/sent-chat`), so the engine can see that a message it has no answer for did arrive.
 - `@repo/workflow-intake/intake` is the pure part (no Redis), for tests.
