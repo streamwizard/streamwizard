@@ -6,7 +6,7 @@
  *
  * Each app that renders overlays re-exports the two route handlers at the end
  * of this file:
- *   GET /api/fonts/css2?family=...       -> `handleFontCss`
+ *   GET /api/fonts/<css2|css|icon>?...   -> `handleFontCss`
  *   GET /api/fonts/files/<path>?<query>  -> `handleFontFile`
  */
 import { reportError } from "@repo/sentry";
@@ -30,22 +30,51 @@ const DAY_MS = 24 * 60 * 60_000;
 const CSS_CACHE_HEADER = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
 const FILE_CACHE_HEADER = "public, max-age=31536000, immutable";
 
-// A family name as the font picker allows it (isValidGoogleFontFamilyName),
-// then an optional axis spec like `wght@400;700` or `ital,wght@0,400;1,700`.
-const familyParam = z
-  .string()
-  .max(300)
-  .regex(/^[\p{L}\p{M}\p{N} '\-.,&()]+(?::[a-zA-Z,]+@[0-9.,;]+)?$/u);
-const cssQuery = z.object({
-  // The editor's font picker previews up to 60 search results in one sheet.
-  families: z.array(familyParam).min(1).max(80),
-  display: z.enum(["auto", "block", "swap", "fallback", "optional"]).default("swap"),
-});
+// Google's three stylesheet endpoints: the current one, and the two older ones
+// that widgets still link (`css?family=A:400,700|B`, `icon?family=Material+Icons`).
+const sheetName = z.enum(["css2", "css", "icon"]);
 
-// The two shapes of file URL Google's stylesheets use.
-const staticFilePath = z.string().max(200).regex(/^s\/[a-z0-9]+\/v\d+\/[A-Za-z0-9_-]+\.woff2$/);
+// A family name as the font picker allows it (isValidGoogleFontFamilyName).
+const FAMILY_NAME = "[\\p{L}\\p{M}\\p{N} '\\-.,&()]+";
+// An axis spec like `wght@400;700`, `ital,wght@0,400;1,700` or `GRAD@-50..200`.
+const AXES = "[a-zA-Z0-9,]+@[-0-9.,;]+";
+// Older style lists like `400,700italic`, with an optional subset list after it.
+const STYLES = "[a-zA-Z0-9,;. ]*(?::[a-z0-9,\\-]*)?";
+
+// The editor's font picker previews up to 60 search results in one sheet.
+const MAX_FAMILIES = 80;
+const css2Family = z.string().max(300).regex(new RegExp(`^${FAMILY_NAME}(?::${AXES})?$`, "u"));
+const olderFamily = z.string().max(300).regex(new RegExp(`^${FAMILY_NAME}(?::(?:${AXES}|${STYLES}))?$`, "u"));
+const olderFamilies = z
+  .string()
+  .max(4000)
+  // `A|B|` is a common typo that Google accepts.
+  .transform((list) => list.split("|").filter(Boolean))
+  .pipe(z.array(olderFamily).min(1).max(MAX_FAMILIES))
+  .transform((list) => list.join("|"));
+
+// Strict: a parameter we don't know is refused, not passed on or ignored.
+const sheetParams = z.strictObject({
+  display: z.enum(["auto", "block", "swap", "fallback", "optional"]).optional(),
+  subset: z.string().max(300).regex(/^[a-z0-9,-]+$/).optional(),
+  /** Only the glyphs this text needs. Its file URL grows with it, see `kitFileQuery`. */
+  text: z.string().max(1000).optional(),
+  effect: z.string().max(300).regex(/^[a-z0-9|-]+$/).optional(),
+  icon_names: z.string().max(3000).regex(/^[a-z0-9_,]+$/).optional(),
+});
+const css2Query = sheetParams.extend({ family: z.array(css2Family).min(1).max(MAX_FAMILIES) });
+const olderQuery = sheetParams.extend({ family: z.array(olderFamilies).min(1).max(MAX_FAMILIES) });
+
+// The two shapes of file URL Google's stylesheets use. Large fonts (Chinese,
+// Japanese, Korean, emoji) come in numbered slices, `<hash>.12.woff2`. Current
+// browsers get woff2; widgets with a pasted @font-face can carry woff or ttf.
+const staticFilePath = z
+  .string()
+  .max(500)
+  .regex(/^s\/[a-z0-9]+\/v\d+\/[A-Za-z0-9_-]+(?:\.\d+)?\.(?:woff2|woff|ttf)$/);
 const kitFileQuery = z.object({
-  kit: z.string().max(400).regex(/^[A-Za-z0-9_-]+$/),
+  // About 4 characters for each one in the stylesheet's `text`.
+  kit: z.string().max(5000).regex(/^[A-Za-z0-9_-]+$/),
   skey: z.string().max(64).regex(/^[a-f0-9]+$/),
   v: z.string().max(16).regex(/^v\d+$/),
 });
@@ -62,15 +91,53 @@ function plain(status: number, message: string): Response {
   return new Response(message, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
-function encodeFamily(family: string): string {
-  const [name = "", axes] = family.split(":");
-  const encoded = encodeURIComponent(name).replace(/%20/g, "+");
-  return axes ? `${encoded}:${axes}` : encoded;
+/** Encodes a value the way Google writes it: `Open+Sans:wght@400;700`. */
+function encodeParam(value: string): string {
+  return encodeURIComponent(value)
+    .replace(/%20/g, "+")
+    .replace(/%(?:3A|40|2C|3B|7C)/g, decodeURIComponent);
 }
 
-/** Points every gstatic URL in a stylesheet at our own file route. */
+/**
+ * The query as the schemas expect it. Two forms that Google shrugs off are
+ * evened out first: an empty parameter counts as absent, and `&amp;` pasted
+ * into CSS or JS (`amp;subset=latin`) counts as `&`.
+ */
+function readSheetQuery(searchParams: URLSearchParams): Record<string, string | string[]> {
+  const query = new Map<string, string | string[]>();
+  const families: string[] = [];
+  for (const [rawKey, value] of searchParams) {
+    const key = rawKey.replace(/^(?:amp;)+/, "");
+    if (!value) continue;
+    if (key === "family") families.push(value);
+    else if (!query.has(key)) query.set(key, value);
+  }
+  return Object.fromEntries(query.set("family", families));
+}
+
+/** The Google URL for a stylesheet request, or null when the request is refused. */
+function sheetUrl(sheet: string, searchParams: URLSearchParams): string | null {
+  const name = sheetName.safeParse(sheet);
+  if (!name.success) return null;
+  const parsed = (name.data === "css2" ? css2Query : olderQuery).safeParse(readSheetQuery(searchParams));
+  if (!parsed.success) return null;
+  const { family, ...rest } = parsed.data;
+  const query = [
+    ...family.map((f) => `family=${encodeParam(f)}`),
+    ...Object.entries(rest).map(([key, value]) => `${key}=${encodeParam(value)}`),
+  ];
+  return `${CSS_ORIGIN}/${name.data}?${query.join("&")}`;
+}
+
+/**
+ * Points every gstatic URL in a stylesheet at our own file route. Any other URL
+ * (the texture images of some `effect=` values) becomes `none`, so a proxied
+ * sheet never sends the browser anywhere else.
+ */
 export function rewriteFontCss(css: string): string {
-  return css.replaceAll(`${FILE_ORIGIN}/`, `${FONT_PROXY_PATH}/files/`);
+  return css.replace(/url\(\s*(["']?)([^)]*?)\1\s*\)/g, (_, _quote, url: string) =>
+    url.startsWith(`${FILE_ORIGIN}/`) ? `url(${FONT_PROXY_PATH}/files/${url.slice(FILE_ORIGIN.length + 1)})` : "none",
+  );
 }
 
 export function createFontProxy(options: FontProxyOptions = {}) {
@@ -89,6 +156,8 @@ export function createFontProxy(options: FontProxyOptions = {}) {
     const res = await fetchImpl(url, {
       headers: { "User-Agent": UPSTREAM_USER_AGENT },
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      // Only the two Google hosts, never where a redirect points.
+      redirect: "error",
     });
     // A 4xx is Google's answer (no such font): cache it as a miss. A 429 is
     // not an answer about the font, so it is retried like an outage.
@@ -102,26 +171,22 @@ export function createFontProxy(options: FontProxyOptions = {}) {
     return plain(502, "Font unavailable");
   }
 
-  async function css(searchParams: URLSearchParams): Promise<Response> {
-    const parsed = cssQuery.safeParse({
-      families: searchParams.getAll("family"),
-      display: searchParams.get("display") ?? undefined,
-    });
-    if (!parsed.success) return plain(400, "Bad font request");
+  /** `sheet` is the last path segment: `css2`, or the older `css` and `icon`. */
+  async function css(sheet: string, searchParams: URLSearchParams): Promise<Response> {
+    const url = sheetUrl(sheet, searchParams);
+    if (url === null) return plain(400, "Bad font request");
 
-    const query = [...parsed.data.families.map((f) => `family=${encodeFamily(f)}`), `display=${parsed.data.display}`];
-    const url = `${CSS_ORIGIN}/css2?${query.join("&")}`;
-    let sheet: string | null;
+    let body: string | null;
     try {
-      sheet = await cssCache.fetch(url, async () => {
+      body = await cssCache.fetch(url, async () => {
         const res = await upstream(url);
         return res ? rewriteFontCss(await res.text()) : null;
       });
     } catch (err) {
       return upstreamFailed(err, "font-proxy.css");
     }
-    if (sheet === null) return plain(404, "Font not found");
-    return new Response(sheet, {
+    if (body === null) return plain(404, "Font not found");
+    return new Response(body, {
       headers: {
         "Content-Type": "text/css; charset=utf-8",
         "Cache-Control": CSS_CACHE_HEADER,
@@ -171,9 +236,13 @@ export function createFontProxy(options: FontProxyOptions = {}) {
 /** The process-wide proxy the apps' route handlers use. */
 export const fontProxy = createFontProxy();
 
-/** Next.js route handler for `/api/fonts/css2`. */
-export function handleFontCss(request: Request): Promise<Response> {
-  return fontProxy.css(new URL(request.url).searchParams);
+/** Next.js route handler for `/api/fonts/[sheet]`. */
+export async function handleFontCss(
+  request: Request,
+  { params }: { params: Promise<{ sheet: string }> },
+): Promise<Response> {
+  const { sheet } = await params;
+  return fontProxy.css(sheet, new URL(request.url).searchParams);
 }
 
 /** Next.js route handler for `/api/fonts/files/[...path]`. */

@@ -329,4 +329,23 @@ describe("Google Fonts in widget code", () => {
     expect(srcdoc).toContain("@import url('/api/fonts/css2?family=Inter');");
     expect(srcdoc).toContain("var u = '/api/fonts/files/s/inter/v21/a.woff2';");
   });
+
+  test("the older css and icon links go through it too, in HTML, CSS and JS", () => {
+    const fields: WidgetFieldSchema = { font: { type: "googleFont", label: "Font", value: "Open Sans" } };
+    const srcdoc = buildWidgetSrcdoc(
+      `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+       <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+       <link rel="stylesheet" href="https://fonts.googleapis.com/css?family={{font}}:400,700|Roboto">`,
+      `link.href = 'https://fonts.googleapis.com/css?family=' + fieldData.font;`,
+      `@import url('//fonts.googleapis.com/css?family=Lato:300');`,
+      fields,
+      {},
+    );
+    expect(srcdoc).not.toContain("fonts.googleapis.com");
+    expect(srcdoc).not.toContain("fonts.gstatic.com");
+    expect(srcdoc).toContain(`href="/api/fonts/icon?family=Material+Icons"`);
+    expect(srcdoc).toContain(`href="/api/fonts/css?family=Open Sans:400,700|Roboto"`);
+    expect(srcdoc).toContain("link.href = '/api/fonts/css?family=' + fieldData.font;");
+    expect(srcdoc).toContain("@import url('/api/fonts/css?family=Lato:300');");
+  });
 });

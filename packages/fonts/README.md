@@ -10,17 +10,27 @@ and the responses carry long `Cache-Control` headers so browsers and the CDN kee
 
 | Import | Use it for |
 |--------|-----------|
-| `@repo/fonts/stylesheet` | Browser-safe. `fontStylesheetHref(families, axes?)` builds the stylesheet URL for one or more families; `proxyGoogleFontUrls(code)` points Google Fonts URLs in widget code at the proxy; `FONT_PROXY_PATH` is `/api/fonts`. |
-| `@repo/fonts/proxy` | Server-only. `handleFontCss` and `handleFontFile` are the route handlers for the two routes below; `fontProxy.css(searchParams)` and `fontProxy.file(path, searchParams)` do the work; `createFontProxy({ fetch })` builds one with its own caches (tests). |
+| `@repo/fonts/stylesheet` | Browser-safe. `fontStylesheetHref(families, axes?)` builds the stylesheet URL for one or more families; `proxyGoogleFontUrls(code)` points Google Fonts URLs in widget code (HTML, CSS, JS) at the proxy; `FONT_PROXY_PATH` is `/api/fonts`. |
+| `@repo/fonts/proxy` | Server-only. `handleFontCss` and `handleFontFile` are the route handlers for the two routes below; `fontProxy.css(sheet, searchParams)` and `fontProxy.file(path, searchParams)` do the work; `createFontProxy({ fetch })` builds one with its own caches (tests). |
 
 ## Routes an app mounts
 
 Every app that renders overlays or the font picker mounts both, each a one-line re-export:
 
-- `src/app/api/fonts/css2/route.ts`: `export { handleFontCss as GET } from "@repo/fonts/proxy";`
+- `src/app/api/fonts/[sheet]/route.ts`: `export { handleFontCss as GET } from "@repo/fonts/proxy";`
 - `src/app/api/fonts/files/[...path]/route.ts`: `export { handleFontFile as GET } from "@repo/fonts/proxy";`
 
 Mounted today in web-streamwizard and web-overlay.
+
+## What the proxy accepts
+
+- **Stylesheets:** `css2?`, and the older `css?` and `icon?` that many widgets still link. Known
+  parameters are `family`, `display`, `subset`, `text`, `effect` and `icon_names`; any other
+  parameter is a 400.
+- **Files:** `s/<font>/v<n>/<hash>.woff2` (also `<hash>.<slice>.woff2`, `.woff` and `.ttf`) and
+  `l/font?kit=...&skey=...&v=...`, the shapes Google's stylesheets use.
+- **Not covered:** a URL that a widget's JavaScript builds from smaller pieces at run time, or passes
+  to `new URL()`, can't be rewritten, so the page's CSP blocks it.
 
 ## Environment
 
