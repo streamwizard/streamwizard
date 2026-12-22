@@ -1,7 +1,7 @@
 "use client";
 
 import { getStep } from "@repo/workflows/catalog/registry";
-import type { FieldDef, StepDef } from "@repo/workflows/catalog/types";
+import { type FieldDef, isFieldShown, type StepDef } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label } from "@repo/ui";
 import { STEP_LABEL_MAX } from "@repo/workflows/definition/schema";
 import { ArrowLeft, ChevronDown, Info, Trash2 } from "lucide-react";
@@ -63,7 +63,7 @@ export function SettingsPanel() {
     );
   };
 
-  const fields = step?.fields ?? [];
+  const fields = (step?.fields ?? []).filter((field) => isFieldShown(field, config));
   const basic = fields.filter((f) => !f.advanced);
   const advanced = fields.filter((f) => f.advanced);
 

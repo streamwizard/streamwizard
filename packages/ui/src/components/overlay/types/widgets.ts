@@ -41,6 +41,11 @@ export const TIMER_COUNTDOWN_MODES = ["duration", "absolute", "stopwatch"] as co
 
 export type TimerCountdownMode = (typeof TIMER_COUNTDOWN_MODES)[number];
 
+/** Who sets the timer going: the overlay when it opens, or a workflow's "Control a timer" step. */
+export const TIMER_STARTERS = ["overlay", "workflow"] as const;
+
+export type TimerStarter = (typeof TIMER_STARTERS)[number];
+
 export const CLOCK_DATE_STYLES = ["short", "medium", "long"] as const;
 
 export type ClockDateStyle = (typeof CLOCK_DATE_STYLES)[number];
@@ -65,6 +70,8 @@ export interface TimerWidgetItemConfig extends OverlayTextStyle {
   targetAtIso: string;
   /** Shown when the countdown reaches zero. */
   finishedText: string;
+  /** Not for `absolute`, which counts to a date whatever happens. A timer waiting for a workflow stands still at its full time. */
+  startedBy: TimerStarter;
 }
 
 /** Live clock / date-time for the viewer's wall clock (optionally a specific IANA time zone). */
@@ -191,6 +198,7 @@ export const TIMER_WIDGET_CONFIG_DEFAULTS: TimerWidgetItemConfig = {
   durationSeconds: 300,
   targetAtIso: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   finishedText: "We're live!",
+  startedBy: "overlay",
   fontSize: 36,
   color: "#ffffff",
   align: "center",
@@ -220,6 +228,7 @@ export function normalizeTimerWidgetConfig(
     fontFamily: resolvedTextWidgetFontFamily(r),
     finishedText:
       typeof r.finishedText === "string" ? r.finishedText : base.finishedText,
+    startedBy: r.startedBy === "workflow" ? "workflow" : "overlay",
     fontSize:
       typeof r.fontSize === "number" && r.fontSize >= 8 ? r.fontSize : base.fontSize,
     color: typeof r.color === "string" ? r.color : base.color,

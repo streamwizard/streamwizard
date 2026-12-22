@@ -1,11 +1,14 @@
 import { z } from "zod";
+import { formatSeconds } from "./flow";
 import { defineAction, type StepDef } from "./types";
 
 /**
- * Overlay actions. Each one points at a "Workflow player" element the
- * streamer placed in an overlay (`overlay_items.id`); position, size and
- * look stay in the overlay editor. The engine sends a `workflow.overlay`
- * command (`@repo/schemas/workflow-overlay`) through ws-server.
+ * Overlay actions. The "in my overlay" ones play something in a "Workflow
+ * player" element the streamer placed in an overlay (`overlay_items.id`);
+ * position, size and look stay in the overlay editor. The engine sends a
+ * `workflow.overlay` command (`@repo/schemas/workflow-overlay`) through
+ * ws-server. The "Elements" ones change any other element while it's on
+ * stream (`@repo/schemas/overlay-live`), and that stays after a reload.
  */
 
 /** Empty until the streamer picks a player; the step then shows "missing a setting". */
@@ -17,6 +20,9 @@ const playerField = {
   input: "overlay_player",
   help: "A Workflow player in one of your overlays.",
 } as const;
+
+const elementId = z.guid({ message: "Pick an element." });
+const elementField = { key: "elementId", label: "Which element?" } as const;
 
 /** A file from the streamer's media library, picked, never typed. Empty until they pick one. */
 const mediaUrl = z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(2000)]).default("");
@@ -153,4 +159,100 @@ export const overlayPlayVideo = defineAction({
   summary: () => "Play a video in my overlay",
 });
 
-export const OVERLAY_STEPS: readonly StepDef[] = [overlayPlayClip, overlayShowMessage, overlayPlaySound, overlayPlayVideo];
+export const VISIBILITY_ACTIONS = ["show", "hide", "toggle"] as const;
+
+export const overlaySetVisibility = defineAction({
+  type: "overlay.set_visibility",
+  kind: "action",
+  provider: "overlay",
+  category: "Elements",
+  label: "Show or hide an element",
+  icon: "eye",
+  help: "Shows or hides an element of your overlay. It stays that way until a workflow changes it again or you change it in the overlay editor.",
+  config: z.object({ elementId, action: z.enum(VISIBILITY_ACTIONS).default("show") }),
+  fields: [
+    { ...elementField, input: "overlay_element" },
+    {
+      key: "action",
+      label: "What should happen?",
+      input: "select",
+      options: [
+        { value: "show", label: "Show it" },
+        { value: "hide", label: "Hide it" },
+        { value: "toggle", label: "Switch: show it when hidden, hide it when shown" },
+      ],
+    },
+  ],
+  overlayItemKeys: ["elementId"],
+  summary: (c) => ({ show: "Show an element", hide: "Hide an element", toggle: "Show or hide an element" })[c.action],
+});
+
+export const overlaySetText = defineAction({
+  type: "overlay.set_text",
+  kind: "action",
+  provider: "overlay",
+  category: "Elements",
+  label: "Change a text",
+  icon: "pencil",
+  help: "Changes what a Text element says, like the name of your last raider. It stays until a workflow changes it again or you change it in the overlay editor.",
+  config: z.object({ elementId, text: z.string().trim().max(500).default("") }),
+  fields: [
+    { ...elementField, input: "overlay_text" },
+    { key: "text", label: "New text", input: "template", help: "Leave it empty to put the text from your overlay back." },
+  ],
+  overlayItemKeys: ["elementId"],
+  summary: (c) => (c.text ? `Change a text to: ${c.text}` : "Put a text back"),
+});
+
+export const TIMER_ACTIONS = ["start", "pause", "restart", "add", "remove"] as const;
+
+export const overlayControlTimer = defineAction({
+  type: "overlay.control_timer",
+  kind: "action",
+  provider: "overlay",
+  category: "Elements",
+  label: "Control a timer",
+  icon: "timer",
+  help: "Starts, pauses or changes a Timer element that is set to be started by a workflow.",
+  config: z.object({
+    elementId,
+    action: z.enum(TIMER_ACTIONS).default("start"),
+    /** For add and remove. */
+    seconds: z.number().int().min(1).max(86_400).default(60),
+  }),
+  fields: [
+    { ...elementField, input: "overlay_timer" },
+    {
+      key: "action",
+      label: "What should happen?",
+      input: "select",
+      options: [
+        { value: "start", label: "Start it, or go on after a pause" },
+        { value: "pause", label: "Pause it" },
+        { value: "restart", label: "Start again from the beginning" },
+        { value: "add", label: "Add time" },
+        { value: "remove", label: "Take time off" },
+      ],
+    },
+    { key: "seconds", label: "How much time?", input: "duration_seconds", min: 1, max: 86_400, showWhen: { key: "action", in: ["add", "remove"] } },
+  ],
+  overlayItemKeys: ["elementId"],
+  summary: (c) =>
+    ({
+      start: "Start a timer",
+      pause: "Pause a timer",
+      restart: "Restart a timer",
+      add: `Add ${formatSeconds(c.seconds)} to a timer`,
+      remove: `Take ${formatSeconds(c.seconds)} off a timer`,
+    })[c.action],
+});
+
+export const OVERLAY_STEPS: readonly StepDef[] = [
+  overlayPlayClip,
+  overlayShowMessage,
+  overlayPlaySound,
+  overlayPlayVideo,
+  overlaySetVisibility,
+  overlaySetText,
+  overlayControlTimer,
+];

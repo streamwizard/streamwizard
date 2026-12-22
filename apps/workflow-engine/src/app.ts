@@ -1,7 +1,9 @@
 import { Hono } from "hono";
+import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import { serviceAuthHeader } from "@repo/service-token";
 import { supabase } from "@repo/supabase";
+import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
 import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
@@ -98,6 +100,14 @@ export function createApp() {
     return result.delivered === false ? "not_open" : "delivered";
   }
 
+  // The database holds the change; the message only tells overlays that are
+  // open now. One that isn't reads it when it opens.
+  async function changeElement(userId: string, itemId: string, change: OverlayLiveOp): Promise<OverlayLiveOpResult["outcome"]> {
+    const result = await applyOverlayItemLiveOp(supabase, userId, itemId, change);
+    if (result.outcome === "ok") void broadcastToUser(userId, OVERLAY_LIVE_STATE_EVENT, result.state, ws);
+    return result.outcome;
+  }
+
   // Every run's progress goes to the streamer's room: the builder lights its
   // cards for "Try it" runs, and an open history refreshes for real runs too.
   function notify(userId: string, message: WorkflowRunMessage): void {
@@ -128,6 +138,7 @@ export function createApp() {
       overlay: {
         isPlayer: (userId, itemId) => isUsableWorkflowPlayer(supabase, userId, itemId),
         send: sendToOverlay,
+        change: changeElement,
       },
     },
   });

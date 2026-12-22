@@ -1,15 +1,19 @@
 "use client";
 
+import type { OverlayElement } from "@repo/supabase/queries/overlays/workflow-players";
 import { createContext, useContext } from "react";
 
 /** Channel data the settings fields pick from, loaded once by the editor page. */
 export type BuilderOptions = {
-  players: { id: string; label: string; sceneName: string }[];
+  /** Every element in the streamer's overlays, for "Which element?" and "Where should it play?". */
+  elements: OverlayElement[];
+  /** The overlays a new Workflow player can go in. */
+  overlays: { id: string; name: string }[];
   /** Null when Twitch wouldn't list them (missing permission or a Twitch error). */
   rewards: { id: string; title: string; ours: boolean }[] | null;
 };
 
-const EMPTY: BuilderOptions = { players: [], rewards: null };
+const EMPTY: BuilderOptions = { elements: [], overlays: [], rewards: null };
 
 export const BuilderOptionsContext = createContext<BuilderOptions>(EMPTY);
 

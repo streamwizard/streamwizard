@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { guidSchema } from "@repo/schemas/ids";
-import { listWorkflowPlayers } from "@repo/supabase/queries/overlays/workflow-players";
+import { listOverlayElements, WORKFLOW_PLAYER_ITEM_TYPE } from "@repo/supabase/queries/overlays/workflow-players";
 import { deleteWorkflow as deleteWorkflowRow, getWorkflowForEdit, setWorkflowEnabled as setEnabledRow } from "@repo/supabase/queries/workflows/manage";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
@@ -71,7 +71,7 @@ export async function createWorkflowFromTemplate(slug: string): Promise<{ data: 
   if (!template) return { data: null, error: "That template doesn't exist." };
 
   try {
-    const players = template.needsOverlayPlayer ? await listWorkflowPlayers(ctx.supabase, ctx.user.id) : [];
+    const players = template.needsOverlayPlayer ? await listOverlayElements(ctx.supabase, ctx.user.id, WORKFLOW_PLAYER_ITEM_TYPE) : [];
     const player = players.find((p) => p.isVisible) ?? null;
     const saved = await persistWorkflow(ctx, {
       workflowId: null,

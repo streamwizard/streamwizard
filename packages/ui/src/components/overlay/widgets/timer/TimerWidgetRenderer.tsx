@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useGoogleFont } from "../../hooks/use-google-font";
 import { FitText } from "../goal/presets/shared";
 import { formatCountdownMs, formatElapsedMs } from "../../lib/format-countdown";
+import { liveTimerMs, type LiveEntry } from "../../live/live-state";
+import { useLiveEntry } from "../../live/live-timers";
 import {
   normalizeTimerWidgetConfig,
   resolvedTextWidgetFontFamily,
@@ -38,6 +40,14 @@ function computeDisplay(cfg: TimerWidgetItemConfig, anchorMs: number | null): st
   return formatCountdownMs(left);
 }
 
+/** A timer a workflow controls: what it was last set to, or its full time before that. */
+function computeControlledDisplay(cfg: TimerWidgetItemConfig, live: LiveEntry | null): string {
+  const stopwatch = cfg.countdownMode === "stopwatch";
+  const ms = (live && liveTimerMs(live, stopwatch, Date.now())) ?? (stopwatch ? 0 : cfg.durationSeconds * 1000);
+  if (stopwatch) return formatElapsedMs(ms);
+  return ms <= 0 ? cfg.finishedText : formatCountdownMs(ms);
+}
+
 export function TimerWidgetRenderer({ item }: WidgetRenderProps) {
   const cfg = normalizeTimerWidgetConfig(item.config);
   const fontFamily = resolvedTextWidgetFontFamily(cfg);
@@ -46,16 +56,18 @@ export function TimerWidgetRenderer({ item }: WidgetRenderProps) {
   // Empty until the browser ticks: the time left depends on Date.now(), which
   // differs between server and browser, and a first paint that differs fails hydration.
   const [display, setDisplay] = useState("");
+  const live = useLiveEntry(item.id);
 
   useEffect(() => {
     const c = normalizeTimerWidgetConfig(item.config);
-    const anchor = anchorMsFromConfig(c);
-    const tick = () => setDisplay(computeDisplay(c, anchor));
+    const controlled = c.startedBy === "workflow" && c.countdownMode !== "absolute";
+    const anchor = controlled ? null : anchorMsFromConfig(c);
+    const tick = () => setDisplay(controlled ? computeControlledDisplay(c, live) : computeDisplay(c, anchor));
 
     tick();
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
-  }, [item.config]);
+  }, [item.config, live]);
 
   return (
     <div

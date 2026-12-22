@@ -10,7 +10,7 @@ import {
   TIME_WINDOW_PRESETS,
   type DisplayFieldKey,
 } from "./components/overlay/types/clips";
-import { TEXT_WIDGET_LIMITS, TIMER_COUNTDOWN_MODES } from "./components/overlay/types/widgets";
+import { TEXT_WIDGET_LIMITS, TIMER_COUNTDOWN_MODES, TIMER_STARTERS } from "./components/overlay/types/widgets";
 import {
   ALERT_EVENT_TYPES,
   ALERT_ANIMATION_MAX_SECONDS,
@@ -255,6 +255,7 @@ const timerWidgetItemConfigSchemaInner = overlayTextStyleSchema.extend({
   countdownMode: z.enum(TIMER_COUNTDOWN_MODES),
   durationSeconds: z.number().int().min(10).max(604800),
   targetAtIso: z.string().min(1),
+  startedBy: z.enum(TIMER_STARTERS).default("overlay"),
 }).superRefine((data, ctx) => {
   if (data.countdownMode === "absolute" && Number.isNaN(Date.parse(data.targetAtIso))) {
     ctx.addIssue({

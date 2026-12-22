@@ -120,7 +120,7 @@ function harness(
       },
       rememberSentMessage: async () => {},
       discordWebhook: async () => ({ id: "" }),
-      overlay: { isPlayer: async () => true, send: async () => "delivered" },
+      overlay: { isPlayer: async () => true, send: async () => "delivered", change: async () => "ok" },
     },
     now: () => Date.parse("2026-12-17T20:00:00Z"),
   });

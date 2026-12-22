@@ -62,6 +62,7 @@ const EXPORT_TABLES: ExportSpec[] = [
       "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, email, created_at, updated_at",
   },
   { key: "overlay_scenes", table: "overlay_scenes", ownedBy: "user_id" },
+  { key: "overlay_live_changes", table: "overlay_item_live_states", ownedBy: "user_id", orderBy: ["item_id"] },
   { key: "widgets", table: "overlay_widgets", ownedBy: "user_id" },
   { key: "widget_library", table: "overlay_widget_library_entries", ownedBy: "user_id" },
   { key: "clips", table: "clips", ownedBy: "user_id" },

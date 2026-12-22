@@ -24,6 +24,9 @@ export type FieldInput =
   | "condition"
   | "audience" // "Who can use this?" (audience/schema.ts)
   | "cooldown" // global and per-user cooldown seconds
+  | "overlay_element" // any element of the streamer's overlays but a Workflow player
+  | "overlay_text" // a Text element
+  | "overlay_timer" // a Timer element
   | "overlay_player" // picks a Workflow player overlay element (overlay_items.id)
   | "reward" // picks one of the channel's channel point rewards
   | "paths" // "Choose a path": named paths, each with a condition; checked like "condition"
@@ -55,7 +58,14 @@ export type FieldDef = {
   /** Lowest and highest value a number or duration field accepts. */
   min?: number;
   max?: number;
+  /** Shown only while another setting has one of these values ("How much time?" only for adding or taking off). */
+  showWhen?: { key: string; in: readonly string[] };
 };
+
+/** Whether a field counts with these settings: without `showWhen` always. */
+export function isFieldShown(field: FieldDef, config: Record<string, unknown>): boolean {
+  return !field.showWhen || field.showWhen.in.includes(String(config[field.showWhen.key] ?? ""));
+}
 
 /** A value later steps can insert as a chip. */
 export type OutputDef = {

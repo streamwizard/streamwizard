@@ -4,7 +4,10 @@ import {
   getActiveOverlaySceneBySlugMaybe,
   getAllOverlayItemsByScene,
   getOverlaySceneByIdForEmbed,
+  getOverlaySceneBySubscriberToken,
 } from "@repo/supabase/queries/overlays/overlays";
+import { listOverlayLiveStates } from "@repo/supabase/queries/overlays/live-states";
+import type { OverlayItemLiveState } from "@repo/schemas/overlay-live";
 import type { Json } from "@repo/supabase";
 import type { OverlayItemRow, OverlaySceneRow } from "@/types/overlays";
 import {
@@ -27,7 +30,7 @@ type LoadOverlayErrorCode =
   | "DATABASE_ERROR";
 
 type LoadOverlayResult =
-  | { ok: true; scene: OverlaySceneRow; items: OverlayItemRow[] }
+  | { ok: true; scene: OverlaySceneRow; items: OverlayItemRow[]; liveStates: OverlayItemLiveState[] }
   | { ok: false; code: LoadOverlayErrorCode; message: string };
 
 // Overlay pages load once and then stay open, so a real visitor misses a slug
@@ -270,10 +273,14 @@ async function loadOverlayBySlugOrId(args: {
     };
   }
 
-  const { data: rawItems, error: itemsError } = await getAllOverlayItemsByScene(
-    supabaseAdmin,
-    scene.id,
-  );
+  const [{ data: rawItems, error: itemsError }, liveStates] = await Promise.all([
+    getAllOverlayItemsByScene(supabaseAdmin, scene.id),
+    // Without them the overlay shows the design, which beats no overlay.
+    listOverlayLiveStates(supabaseAdmin, scene.id).catch((error: unknown) => {
+      reportError(error, "overlay.loadOverlayBySlugOrId: live states query");
+      return [];
+    }),
+  ]);
 
   if (itemsError) {
     reportError(itemsError, "overlay.loadOverlayBySlugOrId: items query");
@@ -284,12 +291,24 @@ async function loadOverlayBySlugOrId(args: {
     };
   }
 
-  const visibleFirst = (rawItems ?? []).filter(
-    (row) => row.is_visible !== false,
-  );
+  // A workflow can show an element the design hides, and the other way around.
+  // What stays hidden isn't sent: this page is public.
+  const liveVisible = new Map(liveStates.map((state) => [state.itemId, state.visible]));
+  const visibleFirst = (rawItems ?? []).filter((row) => liveVisible.get(row.id) ?? row.is_visible !== false);
   const items = mergeDisplayChildrenIntoClipsWidgets(visibleFirst);
 
-  return { ok: true, scene, items };
+  return { ok: true, scene, items, liveStates };
+}
+
+/** The overlay a subscriber token belongs to, for the open page's own reload. */
+export async function loadOverlayBySubscriberToken(token: string): Promise<LoadOverlayResult> {
+  const { data: scene, error } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
+  if (error) {
+    reportError(error, "overlay.loadOverlayBySubscriberToken: scene query");
+    return { ok: false, code: "DATABASE_ERROR", message: OVERLAY_LOAD_FAILED };
+  }
+  if (!scene) return SLUG_NOT_FOUND;
+  return loadOverlayBySlugOrId({ sceneId: scene.id });
 }
 
 /**

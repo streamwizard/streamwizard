@@ -1,5 +1,6 @@
 import { noopHandler } from "./flow/noop";
 import { playClipHandler } from "./overlay/play-clip";
+import { controlTimerHandler, setTextHandler, setVisibilityHandler } from "./overlay/change-element";
 import { playSoundHandler, playVideoHandler } from "./overlay/play-media";
 import { showMessageHandler } from "./overlay/show-message";
 import { announcementHandler } from "./twitch/announcement";
@@ -87,6 +88,9 @@ const HANDLERS: readonly BoundHandler[] = [
   showMessageHandler,
   playSoundHandler,
   playVideoHandler,
+  setVisibilityHandler,
+  setTextHandler,
+  controlTimerHandler,
 ];
 
 const BY_TYPE = new Map(HANDLERS.map((h) => [h.type, h]));

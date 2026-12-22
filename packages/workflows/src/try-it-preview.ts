@@ -1,7 +1,7 @@
 import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import { formatSeconds } from "./catalog/flow";
 import { getStep } from "./catalog/registry";
-import type { FieldDef, TriggerDef } from "./catalog/types";
+import { type FieldDef, isFieldShown, type TriggerDef } from "./catalog/types";
 import { evaluateCondition, type Condition } from "./conditions/evaluate";
 import { choosePath, type WorkflowPath } from "./conditions/paths";
 import { pickRandomPath, type RandomPath } from "./conditions/random-split";
@@ -72,6 +72,12 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
       return Array.isArray(raw) ? raw.join(", ") : null;
     case "duration_seconds":
       return typeof raw === "number" ? formatSeconds(raw) : null;
+    case "overlay_element":
+      return "An element of your overlay";
+    case "overlay_text":
+      return "Your text element";
+    case "overlay_timer":
+      return "Your timer";
     case "image":
       return "A picture from your media";
     case "sound":
@@ -123,7 +129,7 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
     }
     if (step.provider !== "flow") {
       const details = step.fields.flatMap((field) => {
-        const value = fieldText(field, config[field.key], scope, event);
+        const value = isFieldShown(field, config) ? fieldText(field, config[field.key], scope, event) : null;
         return value === null ? [] : [{ label: field.label, value }];
       });
       actions.push({ nodeId: node.id, step: node.label ?? step.label, details });

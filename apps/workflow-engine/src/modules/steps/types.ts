@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { OverlayLiveOp, OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
@@ -47,6 +48,8 @@ export type StepServices = {
     /** A visible Workflow player in one of the user's overlays. */
     isPlayer(userId: string, itemId: string): Promise<boolean>;
     send(userId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery>;
+    /** Changes an element that is on stream, for good: it also counts for an overlay that opens later. */
+    change(userId: string, itemId: string, change: OverlayLiveOp): Promise<OverlayLiveOpResult["outcome"]>;
   };
 };
 
