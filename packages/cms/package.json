@@ -11,6 +11,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./content-types": {
+      "types": "./src/content-types.ts",
+      "default": "./src/content-types.ts"
+    },
     "./agent/*": {
       "types": "./src/agent/*.ts",
       "default": "./src/agent/*.ts"

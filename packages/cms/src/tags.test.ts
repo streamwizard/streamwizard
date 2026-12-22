@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { asContentType, cmsTags, isCmsTag, parseFootprint, tagsForChange, type PublicFootprint } from "./tags";
+import { cmsTags, isCmsTag, parseFootprint, tagsForChange, type PublicFootprint } from "./tags";
 
 const POST = "11111111-1111-4111-8111-111111111111";
 const CAT_A = "22222222-2222-4222-8222-222222222222";
@@ -108,23 +108,15 @@ describe("parseFootprint", () => {
     expect(parseFootprint({ id: "a", type: "blog" })?.noindex).toBeUndefined();
   });
 
-  it("is null for nothing or junk", () => {
+  it("is null for nothing or junk, and throws on a type it doesn't know", () => {
     expect(parseFootprint(null)).toBeNull();
-    expect(parseFootprint({ id: "a", type: "news" })).toBeNull();
+    expect(parseFootprint({ type: "blog" })).toBeNull();
+    expect(() => parseFootprint({ id: "a", type: "news" })).toThrow('Unknown content type: "news"');
   });
 
   it("accepts challenges", () => {
     expect(parseFootprint({ id: "a", type: "challenge", category_ids: null, tag_ids: null, author_ids: null })?.type).toBe(
       "challenge",
     );
-  });
-});
-
-describe("asContentType", () => {
-  it("keeps known types and reads anything else as a blog post", () => {
-    expect(asContentType("challenge")).toBe("challenge");
-    expect(asContentType("guide")).toBe("guide");
-    expect(asContentType("news")).toBe("blog");
-    expect(asContentType(null)).toBe("blog");
   });
 });

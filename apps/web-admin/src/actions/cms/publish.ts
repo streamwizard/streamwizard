@@ -62,6 +62,8 @@ async function loadForMove(id: string, lockVersion: number) {
   if (error) throw error;
   if (!row || row.deleted_at) throw new CmsError(GONE);
   if (row.lock_version !== lockVersion) throw new CmsError(MOVED);
+  // Throws on a type this version doesn't know, before anything moves.
+  contentType(row);
   return row;
 }
 

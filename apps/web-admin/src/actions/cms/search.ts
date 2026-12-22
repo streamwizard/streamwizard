@@ -1,7 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { asContentType } from "@repo/cms";
+import { withKnownType, type ContentType } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import { guidSchema } from "@repo/schemas/ids";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsContentByIds, type CmsContentListRow } from "@repo/supabase/queries/cms/content";
@@ -17,9 +18,13 @@ const MAX_RESULTS = 6;
 const querySchema = z.string().transform((query) => query.trim().slice(0, 300));
 const recentSchema = z.array(guidSchema).max(MAX_RECENT_POSTS);
 
-const palettePost = (row: CmsContentListRow): PalettePost => ({
+/** The rows the menu can show. */
+const shown = <Row extends CmsContentListRow>(rows: Row[]) =>
+  withKnownType(rows, (error) => reportError(error, "cms.palette"));
+
+const palettePost = (row: CmsContentListRow & { type: ContentType }): PalettePost => ({
   id: row.id,
-  type: asContentType(row.type),
+  type: row.type,
   status: row.status as PalettePost["status"],
   title: row.title,
   match: null,
@@ -35,7 +40,7 @@ export async function searchPostsForPalette(query: string): Promise<DataResult<P
     const { data, error } = await searchCmsContent(supabaseAdmin, { search }, 1, MAX_RESULTS);
     if (error) throw error;
     return {
-      data: data.map((row) => ({ ...palettePost(row), match: { section: row.section_title, snippet: row.snippet } })),
+      data: shown(data).map((row) => ({ ...palettePost(row), match: { section: row.section_title, snippet: row.snippet } })),
       error: null,
     };
   } catch (error) {
@@ -52,7 +57,7 @@ export async function recentPostsForPalette(ids: string[]): Promise<DataResult<P
 
     const { data, error } = await listCmsContentByIds(supabaseAdmin, wanted);
     if (error) throw error;
-    const byId = new Map(data.filter((row) => !row.deleted_at).map((row) => [row.id, palettePost(row)]));
+    const byId = new Map(shown(data).filter((row) => !row.deleted_at).map((row) => [row.id, palettePost(row)]));
     return { data: wanted.flatMap((id) => byId.get(id) ?? []), error: null };
   } catch (error) {
     return toDataError(error, "cms.palette-recent", "Couldn't load your recent posts.");

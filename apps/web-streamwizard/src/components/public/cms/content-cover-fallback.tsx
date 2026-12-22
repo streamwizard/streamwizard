@@ -21,7 +21,11 @@ function glowFor(seed: string): string {
   return GLOWS[hash % GLOWS.length]!;
 }
 
-const ICONS: Record<ContentType, LucideIcon> = { blog: Newspaper, guide: Compass, challenge: Pickaxe };
+const LOOKS: Record<ContentType, { icon: LucideIcon; background: "lines" | "blocks" }> = {
+  blog: { icon: Newspaper, background: "lines" },
+  guide: { icon: Compass, background: "lines" },
+  challenge: { icon: Pickaxe, background: "blocks" },
+};
 
 const BLOCK_COLS = 16;
 const BLOCK_ROWS = 9;
@@ -62,14 +66,14 @@ export function ContentCoverFallback({
   label: string | null;
   className?: string;
 }) {
-  const Icon = ICONS[type];
+  const { icon: Icon, background } = LOOKS[type];
   return (
     <div
       aria-hidden
       className={cn("relative overflow-hidden bg-neutral-950", className)}
       style={{ backgroundImage: glowFor(seed) }}
     >
-      {type === "challenge" ? (
+      {background === "blocks" ? (
         <BlockField seed={seed} />
       ) : (
         <div className="absolute inset-0 bg-[linear-gradient(to_right,rgb(255_255_255/0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgb(255_255_255/0.035)_1px,transparent_1px)] bg-[size:28px_28px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />

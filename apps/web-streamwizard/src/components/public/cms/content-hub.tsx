@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useDebounce } from "@uidotdev/usehooks";
 import { Check, ChevronDown, Search, Tags, X } from "lucide-react";
 import { captureEvent } from "@repo/posthog";
-import type { ContentType } from "@repo/cms";
+import { CONTENT_TYPES, type ContentType } from "@repo/cms/content-types";
 import {
   Button,
   cn,
@@ -54,12 +54,11 @@ interface ContentHubProps {
   facets: Facets;
   resultCount: number;
   total: number;
-  /** "post"/"posts", "guide"/"guides". */
-  noun: { one: string; many: string };
   children: ReactNode;
 }
 
-export function ContentHub({ type, path, filters, facets, resultCount, total, noun, children }: ContentHubProps) {
+export function ContentHub({ type, path, filters, facets, resultCount, total, children }: ContentHubProps) {
+  const { hasSections, noun } = CONTENT_TYPES[type];
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -170,7 +169,7 @@ export function ContentHub({ type, path, filters, facets, resultCount, total, no
           </ChipRow>
         )}
 
-        {type === "guide" && facets.levels.length > 1 && (
+        {hasSections && facets.levels.length > 1 && (
           <ChipRow label="Level">
             <ToggleGroup
               type="single"

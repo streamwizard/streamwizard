@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { contentIndexPath, type ContentType } from "@repo/cms";
+import { CONTENT_TYPES, contentIndexPath, type ContentType } from "@repo/cms";
 import { JsonLd } from "@/components/public/seo/json-ld";
 import { collectionPageSchema } from "@/lib/cms/collection-schema";
 import {
@@ -19,16 +19,15 @@ import { indexPage, indexPageHref, parsePageNumber } from "@/lib/cms/index-pages
 import { getPublicTaxonomy, listPublishedPosts } from "@/lib/cms/public";
 import { CONTENT_SECTION_NAMES, toCard } from "@/lib/cms/published";
 import { absoluteUrl, breadcrumbSchema } from "@/lib/seo/seo";
-import { ChallengeCard } from "@/components/public/minecraft/challenge-card";
 import { MoreComingTile } from "@/components/public/minecraft/more-coming-tile";
 import { PixelHorizon } from "@/components/public/minecraft/pixel-horizon";
 import { AnimatedGrid } from "./animated-grid";
-import { ContentCard } from "./content-card";
 import { ContentEmptyState } from "./content-empty-state";
 import { ContentIndexSkeleton } from "./content-grid-skeleton";
 import { ContentHub } from "./content-hub";
 import { ContentPagination } from "./content-pagination";
-import { FeaturedPost } from "./featured-post";
+import { FeaturedPost, type FeaturedWords } from "./featured-post";
+import { IndexCard } from "./index-card";
 
 // /blog, /guides and /minecraft-challenges: every published post of one type,
 // pinned first, with a featured post on top and search and filters from the
@@ -45,11 +44,13 @@ export const INDEX_COPY: Record<
     title: string;
     description: string;
     empty: string;
-    noun: { one: string; many: string };
     rest: string;
     /** Show the search and filters from this many items on. */
     filtersFrom: number;
-    featured: boolean;
+    /** The words on the post on top. Null: no such post. */
+    featured: FeaturedWords | null;
+    /** A blocky skyline under the headline, and a tile that says more are coming. */
+    minecraftLook: boolean;
   }
 > = {
   blog: {
@@ -58,10 +59,10 @@ export const INDEX_COPY: Record<
     title: "Notes from building StreamWizard",
     description: "What we shipped, why we built it that way, and what we learned about streaming along the way.",
     empty: "Nothing posted yet. The first one is on its way.",
-    noun: { one: "post", many: "posts" },
     rest: "More posts",
     filtersFrom: 1,
-    featured: true,
+    featured: { newest: "Latest post", open: "Read the post" },
+    minecraftLook: false,
   },
   guide: {
     name: CONTENT_SECTION_NAMES.guide,
@@ -69,10 +70,10 @@ export const INDEX_COPY: Record<
     title: "Set it up once. Stream with it every night.",
     description: "Step-by-step guides for overlays, alerts, clips and Cloud OBS, written by the people who built them.",
     empty: "No guides yet. The first ones are being written.",
-    noun: { one: "guide", many: "guides" },
     rest: "More guides",
     filtersFrom: 1,
-    featured: true,
+    featured: { newest: "Newest guide", open: "Start the guide" },
+    minecraftLook: false,
   },
   challenge: {
     name: CONTENT_SECTION_NAMES.challenge,
@@ -81,10 +82,10 @@ export const INDEX_COPY: Record<
     description:
       "Free Paper plugins and Fabric mods that twist the rules of Minecraft for your next stream. Download the jar, drop it in, type /challenge start.",
     empty: "No challenges out yet. The first one is still smelting.",
-    noun: { one: "challenge", many: "challenges" },
     rest: "More challenges",
     filtersFrom: 7,
-    featured: false,
+    featured: null,
+    minecraftLook: true,
   },
 };
 
@@ -149,15 +150,13 @@ async function ContentIndexView({ type, index }: { type: ContentType; index: Ret
   if (!view) notFound();
   const copy = INDEX_COPY[type];
   const path = contentIndexPath(type);
-  const challenge = type === "challenge";
   const { featured, grid, page, pageCount } = view;
   const onPage = new Set([featured, ...grid].map((card) => card?.id));
-  const Card = challenge ? ChallengeCard : ContentCard;
-  const items = grid.map((card) => ({ key: card.id, node: <Card card={card} headingLevel={3} /> }));
-  if (challenge && !filtered && page === pageCount) items.push({ key: "more-coming", node: <MoreComingTile /> });
+  const items = grid.map((card) => ({ key: card.id, node: <IndexCard card={card} /> }));
+  if (copy.minecraftLook && !filtered && page === pageCount) items.push({ key: "more-coming", node: <MoreComingTile /> });
   const gridView = (
     <div className="flex flex-col gap-12">
-      {featured && <FeaturedPost card={featured} />}
+      {featured && copy.featured && <FeaturedPost card={featured} words={copy.featured} />}
       {items.length > 0 && (
         <section aria-labelledby="content-grid-heading">
           <h2 id="content-grid-heading" className={featured ? "mb-6 text-xl font-semibold tracking-tight" : "sr-only"}>
@@ -190,8 +189,8 @@ async function ContentIndexView({ type, index }: { type: ContentType; index: Ret
           absoluteUrl,
         )}
       />
-      <section className={challenge ? "relative overflow-hidden pt-16 pb-20 md:pt-20 md:pb-24" : "pt-16 md:pt-20"}>
-        {challenge && (
+      <section className={copy.minecraftLook ? "relative overflow-hidden pt-16 pb-20 md:pt-20 md:pb-24" : "pt-16 md:pt-20"}>
+        {copy.minecraftLook && (
           <PixelHorizon className="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full [mask-image:linear-gradient(to_right,transparent,black_20%,black_80%,transparent)] md:h-20" />
         )}
         <div className="container relative mx-auto px-4">
@@ -216,10 +215,9 @@ async function ContentIndexView({ type, index }: { type: ContentType; index: Ret
             facets={facets}
             resultCount={results.length}
             total={cards.length}
-            noun={copy.noun}
           >
             {results.length === 0 ? (
-              <ContentEmptyState noun={copy.noun.many} clearHref={filtersHref(path, NO_FILTERS)} />
+              <ContentEmptyState noun={CONTENT_TYPES[type].noun.many} clearHref={filtersHref(path, NO_FILTERS)} />
             ) : (
               gridView
             )}

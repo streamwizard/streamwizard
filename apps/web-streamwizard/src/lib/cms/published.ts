@@ -1,4 +1,5 @@
 import {
+  CONTENT_TYPES,
   asContentType,
   authorPath,
   contentIndexPath,
@@ -181,9 +182,6 @@ export const CONTENT_SECTION_NAMES: Record<ContentType, string> = {
   challenge: "Minecraft challenges",
 };
 
-/** One item of a type, as the "Related" list labels it. */
-export const CONTENT_ITEM_LABELS: Record<ContentType, string> = { blog: "Blog", guide: "Guide", challenge: "Challenge" };
-
 export const DIFFICULTY_LABELS = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" } as const;
 export type Difficulty = keyof typeof DIFFICULTY_LABELS;
 
@@ -269,8 +267,8 @@ export function toArticle(
   imageUrl: ImageUrl,
 ): Omit<ArticleData, "related"> {
   const type = asContentType(row.type);
-  const guide = type === "guide";
-  const sections = guide && Array.isArray(row.sections) ? row.sections : [];
+  const { hasSections, hasChallengeBlocks } = CONTENT_TYPES[type];
+  const sections = hasSections && Array.isArray(row.sections) ? row.sections : [];
   const prerequisites = Array.isArray(row.prerequisites) ? row.prerequisites : [];
   const body = asDoc(row.body);
   return {
@@ -297,9 +295,9 @@ export function toArticle(
     readingMinutes: row.reading_time_minutes,
     publishedAt: row.first_published_at,
     updatedAt: row.content_updated_at,
-    difficulty: guide ? asDifficulty(row.difficulty) : null,
-    estimatedMinutes: guide ? row.estimated_minutes : null,
-    prerequisites: guide
+    difficulty: hasSections ? asDifficulty(row.difficulty) : null,
+    estimatedMinutes: hasSections ? row.estimated_minutes : null,
+    prerequisites: hasSections
       ? prerequisites.flatMap((item) => (isRecord(item) && typeof item.text === "string" ? [item.text] : []))
       : [],
     body,
@@ -314,13 +312,13 @@ export function toArticle(
           ]
         : [],
     ),
-    challenge: type === "challenge" ? toChallengeView(row.challenge ?? {}, body) : null,
+    challenge: hasChallengeBlocks ? toChallengeView(row.challenge ?? {}, body) : null,
   };
 }
 
 export function toCard(row: PublishedCardRow, taxonomy: PublicTaxonomy, imageUrl: ImageUrl): ContentCard {
   const type = asContentType(row.type);
-  const guide = type === "guide";
+  const { hasSections, hasChallengeBlocks } = CONTENT_TYPES[type];
   const categories = categoryTerms(row, taxonomy);
   return {
     id: row.content_id,
@@ -334,10 +332,10 @@ export function toCard(row: PublishedCardRow, taxonomy: PublicTaxonomy, imageUrl
     tags: (row.tag_ids ?? []).flatMap((id) => (taxonomy.tags[id] ? [taxonomy.tags[id]] : [])),
     authors: row.author_ids.flatMap((id) => (taxonomy.authors[id] ? [taxonomy.authors[id].name] : [])),
     readingMinutes: row.reading_time_minutes,
-    difficulty: guide ? asDifficulty(row.difficulty) : null,
-    estimatedMinutes: guide ? (row.estimated_minutes ?? null) : null,
-    prerequisiteCount: guide && Array.isArray(row.prerequisites) ? row.prerequisites.length : 0,
-    challenge: type === "challenge" ? toChallengeSummary(row.challenge ?? {}) : null,
+    difficulty: hasSections ? asDifficulty(row.difficulty) : null,
+    estimatedMinutes: hasSections ? (row.estimated_minutes ?? null) : null,
+    prerequisiteCount: hasSections && Array.isArray(row.prerequisites) ? row.prerequisites.length : 0,
+    challenge: hasChallengeBlocks ? toChallengeSummary(row.challenge ?? {}) : null,
     featured: row.is_featured === true,
     pinnedRank: row.pinned_rank ?? null,
     publishedAt: row.first_published_at,
@@ -426,7 +424,7 @@ export function authorPerson(author: PublicAuthor, absoluteUrl: (path: string) =
 const PROFICIENCY: Record<string, string> = { beginner: "Beginner", advanced: "Expert" };
 
 /**
- * BlogPosting for blog posts, TechArticle for guides. The summary is the
+ * What the list says a type is: BlogPosting, TechArticle. The summary is the
  * description: it is the answer-first text the page leads with, so the
  * schema and the page say the same thing.
  */
@@ -438,12 +436,12 @@ export function articleSchema(
   const meta = articleMeta(row, urls.absoluteUrl);
   const url = urls.absoluteUrl(meta.path);
   const image = shareImage(row);
-  const guide = row.type === "guide";
+  const { hasSections, schemaOrg } = CONTENT_TYPES[asContentType(row.type)];
   const categories = categoryTerms(row, taxonomy).map((term) => term.name);
   const tags = row.tag_ids.flatMap((id) => (taxonomy.tags[id] ? [taxonomy.tags[id].name] : []));
   return {
     "@context": "https://schema.org",
-    "@type": guide ? "TechArticle" : "BlogPosting",
+    "@type": schemaOrg,
     "@id": `${url}#article`,
     headline: row.title.slice(0, 110),
     description: row.summary?.trim() || meta.description,
@@ -464,10 +462,10 @@ export function articleSchema(
     ...(categories[0] ? { articleSection: categories[0] } : {}),
     ...(tags.length ? { keywords: tags.join(", ") } : {}),
     wordCount: row.word_count,
-    ...(guide && row.difficulty && PROFICIENCY[row.difficulty]
+    ...(hasSections && row.difficulty && PROFICIENCY[row.difficulty]
       ? { proficiencyLevel: PROFICIENCY[row.difficulty] }
       : {}),
-    ...(guide && row.estimated_minutes ? { timeRequired: `PT${row.estimated_minutes}M` } : {}),
+    ...(hasSections && row.estimated_minutes ? { timeRequired: `PT${row.estimated_minutes}M` } : {}),
   };
 }
 

@@ -2,10 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { listCmsLiveSlugs, listCmsOldSlugHolders, listCmsSlugHolders } from "@repo/supabase/queries/cms/links";
 import { getCmsSlugRedirect } from "@repo/supabase/queries/cms/published";
 import type { Database } from "@repo/supabase/types/supabase";
+import { CONTENT_TYPE_IDS, type ContentType } from "../content-types";
 import { linkAddress } from "../links";
 import { contentPath } from "../paths";
 import { isValidSlug } from "../slug";
-import { CONTENT_TYPES, type ContentType } from "../tags";
 import type { LinkTarget, OffSiteReason } from "./link-check";
 
 // Server-only: what the public site answers at the address of a post, in the
@@ -103,7 +103,7 @@ export async function loadLinkTargets(
     return address && (address.host === null || address.host === siteHost) ? [{ href, ...address }] : [];
   });
   const found = await Promise.all(
-    CONTENT_TYPES.map(async (type) => {
+    CONTENT_TYPE_IDS.map(async (type) => {
       const links = ours.filter((link) => link.type === type);
       const targets = await targetsOfType(client, type, [...new Set(links.map((link) => link.slug))]);
       return links.map((link) => [link.href, targets.get(link.slug)!] as const);

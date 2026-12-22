@@ -1,3 +1,4 @@
+import { CONTENT_TYPES } from "@repo/cms";
 import type { ContentType } from "@/lib/cms/draft";
 import type { Clash, DraftField } from "@/lib/cms/editor/merge-drafts";
 import type { Side } from "@/lib/cms/editor/post-saves";
@@ -60,7 +61,7 @@ export function clashSentences(type: ContentType, clashes: readonly Clash[], the
   const changed = clashes.flatMap((clash) => {
     if (clash.kind === "order") return ["the order of the sections"];
     if (clash.kind === "section") return clash.how === "changed" ? [sectionName(clash.title)] : [];
-    if (clash.field === "body") return [type === "guide" ? "the introduction" : "the text"];
+    if (clash.field === "body") return [CONTENT_TYPES[type].hasSections ? "the introduction" : "the text"];
     return [FIELD_NAMES[clash.field]];
   });
   const named = changed.length > MOST_NAMED ? [...changed.slice(0, MOST_NAMED - 1), `${changed.length - MOST_NAMED + 1} more things`] : changed;

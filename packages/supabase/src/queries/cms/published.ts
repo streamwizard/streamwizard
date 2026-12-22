@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
+import type { CmsContentType } from "./content";
 
 /**
  * The public site's reads: published posts and guides (cms_content_published,
@@ -11,7 +12,6 @@ import { withMetrics } from "../../lib/with-metrics";
  */
 
 type DBClient = SupabaseClient<Database>;
-export type CmsPublishedType = "blog" | "guide" | "challenge";
 
 /** Everything a detail page renders. Not `search`: the tsvector is for queries only. */
 const DETAIL_COLUMNS =
@@ -27,7 +27,7 @@ const LISTED_COLUMNS = `${CARD_COLUMNS}, noindex, canonical_url` as const;
 export const getPublishedCmsContent = withMetrics(
   "cms_content_published",
   "select",
-  async (client: DBClient, type: CmsPublishedType, slug: string) =>
+  async (client: DBClient, type: CmsContentType, slug: string) =>
     client.from("cms_content_published").select(DETAIL_COLUMNS).eq("type", type).eq("slug", slug).maybeSingle(),
 );
 
@@ -37,7 +37,7 @@ export const getCmsSlugRedirect = withMetrics(
   "select",
   async (
     client: DBClient,
-    type: CmsPublishedType,
+    type: CmsContentType,
     slug: string,
   ): Promise<{ data: { type: string; slug: string } | null; error: Error | null }> => {
     const redirect = await client
@@ -59,7 +59,7 @@ export const getCmsSlugRedirect = withMetrics(
 const listPublishedCmsContentPage = withMetrics(
   "cms_content_published",
   "select",
-  async (client: DBClient, type: CmsPublishedType, from: number, to: number) =>
+  async (client: DBClient, type: CmsContentType, from: number, to: number) =>
     client
       .from("cms_content_published")
       .select(CARD_COLUMNS)
@@ -71,7 +71,7 @@ const listPublishedCmsContentPage = withMetrics(
 );
 
 /** One type's whole index: pinned first (by rank), then newest. Throws on a failed read. */
-export function listPublishedCmsContent(client: DBClient, type: CmsPublishedType) {
+export function listPublishedCmsContent(client: DBClient, type: CmsContentType) {
   return fetchAllPages((from, to) => listPublishedCmsContentPage(client, type, from, to));
 }
 

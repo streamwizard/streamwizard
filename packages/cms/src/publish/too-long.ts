@@ -1,6 +1,6 @@
+import { CONTENT_TYPES, type ContentType } from "../content-types";
 import { LIMITS, type ContentDraft } from "../draft/content-draft";
 import { DRAFT_FIELDS, fieldInSentence } from "../draft/fields";
-import type { ContentType } from "../tags";
 import type { CheckPlace } from "./place";
 import type { ReadinessItem } from "./readiness";
 
@@ -8,7 +8,7 @@ const TEXT_FIELDS = ["title", "excerpt", "summary", "seoTitle", "seoDescription"
 
 /** What the draft stores in full but the site has no room for. */
 export function tooLong(type: ContentType, draft: ContentDraft): ReadinessItem[] {
-  const guide = type === "guide";
+  const { hasSections, noun } = CONTENT_TYPES[type];
   const texts: { name: string; value: string; max: number; place: CheckPlace }[] = [
     ...TEXT_FIELDS.map((field) => ({
       name: fieldInSentence(field),
@@ -16,7 +16,7 @@ export function tooLong(type: ContentType, draft: ContentDraft): ReadinessItem[]
       max: DRAFT_FIELDS[field].limit,
       place: { kind: "field", field } as const,
     })),
-    ...(guide
+    ...(hasSections
       ? [
           ...draft.sections.map(({ title }, section) => ({
             name: fieldInSentence("sectionTitle"),
@@ -39,18 +39,18 @@ export function tooLong(type: ContentType, draft: ContentDraft): ReadinessItem[]
     return [{ code: "too_long", severity: "error", message: `Shorten ${name}: ${length} of ${max} characters.`, place }];
   });
   // Both point at the first one that is over.
-  if (guide && draft.sections.length > LIMITS.sections)
+  if (hasSections && draft.sections.length > LIMITS.sections)
     items.push({
       code: "too_many_sections",
       severity: "error",
-      message: `A guide can have up to ${LIMITS.sections} sections.`,
+      message: `A ${noun.one} can have up to ${LIMITS.sections} sections.`,
       place: { kind: "section", section: LIMITS.sections },
     });
-  if (guide && draft.prerequisites.length > LIMITS.prerequisites)
+  if (hasSections && draft.prerequisites.length > LIMITS.prerequisites)
     items.push({
       code: "too_many_prerequisites",
       severity: "error",
-      message: `A guide can have up to ${LIMITS.prerequisites} things to have before you start.`,
+      message: `A ${noun.one} can have up to ${LIMITS.prerequisites} things to have before you start.`,
       place: { kind: "field", field: "prerequisites", index: LIMITS.prerequisites },
     });
   return items;

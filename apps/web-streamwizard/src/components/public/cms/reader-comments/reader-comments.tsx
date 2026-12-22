@@ -1,4 +1,4 @@
-import { contentPath, type ContentType } from "@repo/cms";
+import { CONTENT_TYPES, contentPath, type ContentType } from "@repo/cms";
 import { publicComments } from "@/server/reader-comments/public-comments";
 import { CommentsSection } from "./comments-section";
 
@@ -9,6 +9,6 @@ import { CommentsSection } from "./comments-section";
  * take other people's words for ours.
  */
 export async function ReaderComments({ contentId, type, slug }: { contentId: string; type: ContentType; slug: string }) {
-  if (type === "challenge" || !(await publicComments.isOpen(contentId))) return null;
+  if (!CONTENT_TYPES[type].hasReaderComments || !(await publicComments.isOpen(contentId))) return null;
   return <CommentsSection contentId={contentId} path={contentPath(type, slug)} />;
 }

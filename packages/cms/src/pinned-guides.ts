@@ -1,4 +1,4 @@
-import type { ContentType } from "./tags";
+import type { ContentType } from "./content-types";
 
 // Guides our own pages and docs link to by hand. Nothing in the database knows
 // about those links, so taking one of these guides down asks here. A guide that

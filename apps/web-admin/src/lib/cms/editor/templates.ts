@@ -1,4 +1,4 @@
-import { CHALLENGE_BLOCKS, CONTENT_TYPES, type Doc, type DocNode } from "@repo/cms";
+import { CHALLENGE_BLOCKS, CONTENT_TYPE_IDS, type Doc, type DocNode } from "@repo/cms";
 import { emptyDoc, type ContentType } from "@/lib/cms/draft";
 import { challengeBlockNode } from "@/lib/cms/editor/challenge-nodes";
 
@@ -47,7 +47,7 @@ export const CONTENT_TEMPLATES: readonly ContentTemplate[] = [
     id: "blank",
     name: "Blank",
     description: "Start from nothing.",
-    types: CONTENT_TYPES,
+    types: CONTENT_TYPE_IDS,
     build: () => ({ summary: "", body: emptyDoc(), sections: [], prerequisites: [] }),
   },
   {

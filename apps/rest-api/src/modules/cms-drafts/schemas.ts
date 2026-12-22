@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isValidSlug } from "@repo/cms";
+import { CONTENT_TYPE_IDS, isValidSlug } from "@repo/cms";
 import { plainTextProblem, type TextProblem } from "@repo/cms/agent/agent-text";
 import { LIMITS } from "@repo/cms/draft/content-draft";
 
@@ -76,7 +76,7 @@ export const proposalSchema = z.strictObject({
 export type Proposal = z.infer<typeof proposalSchema>;
 
 export const listQuerySchema = z.strictObject({
-  type: z.enum(["blog", "guide", "challenge"]).optional(),
+  type: z.enum(CONTENT_TYPE_IDS).optional(),
   status: z.enum(["draft", "scheduled", "published", "archived"]).optional(),
   page: z.coerce.number().int().min(1).max(1_000).default(1),
 });

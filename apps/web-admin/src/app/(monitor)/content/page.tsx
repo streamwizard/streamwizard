@@ -1,4 +1,5 @@
-import { CONTENT_TYPES, asContentType, scheduleFailureReason } from "@repo/cms";
+import { CONTENT_TYPE_IDS, scheduleFailureReason, withKnownType } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import {
@@ -48,7 +49,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const sort = readListSort(params.sort, !!search);
   const filters: ContentListFilters = {
     search,
-    type: pick<CmsContentType>(params.type, CONTENT_TYPES),
+    type: pick<CmsContentType>(params.type, CONTENT_TYPE_IDS),
     status: pick(params.status, STATUSES),
     reviewState: pick<Exclude<ReviewState, "none">>(params.review, REVIEW_FILTERS),
     authorId: params.author && isGuid(params.author) ? params.author : undefined,
@@ -76,7 +77,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
     listCmsCategories(supabaseAdmin),
   ]);
   if (error) throw error;
-  const startNew = pick<CmsContentType>(params.new, CONTENT_TYPES);
+  const startNew = pick<CmsContentType>(params.new, CONTENT_TYPE_IDS);
 
   return (
     <ContentListView
@@ -91,9 +92,9 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       viewsCounted={lastCounted(data ?? [])}
       authors={(authors.data ?? []).map((author) => ({ id: author.id, label: author.name }))}
       categories={(categories.data ?? []).map((category) => ({ id: category.id, label: category.name }))}
-      rows={(data ?? []).map((row) => ({
+      rows={withKnownType<NonNullable<typeof data>[number]>(data ?? [], (unknown) => reportError(unknown, "cms.list")).map((row) => ({
         id: row.id,
-        type: asContentType(row.type),
+        type: row.type,
         status: row.status as CmsContentStatus,
         review: reviewOf(row),
         title: row.title,

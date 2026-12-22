@@ -1,4 +1,4 @@
-import { CHALLENGE_BLOCKS, type ContentType } from "@repo/cms";
+import { CHALLENGE_BLOCKS, CONTENT_TYPES, type ContentType } from "@repo/cms";
 
 // Everything a writer can add to a page, named the way they'd ask for it.
 // One catalog, so the "+" button, the slash menu and the toolbar can never
@@ -113,9 +113,14 @@ export function groupBlocks(blocks: readonly BlockOption[]): BlockSection[] {
 /** Blocks a page can only hold once. */
 const SINGLE_BLOCKS: ReadonlySet<BlockId> = new Set([CHALLENGE_BLOCKS.download]);
 
+/** Whether an editor's text can hold challenge blocks. No type: the text of a section. */
+export function takesChallengeBlocks(type: ContentType | undefined): boolean {
+  return type !== undefined && CONTENT_TYPES[type].hasChallengeBlocks;
+}
+
 /** The blocks an editor offers: challenge blocks only in a challenge's body. */
 export function blocksFor(type: ContentType | undefined): BlockOption[] {
-  return BLOCKS.filter((block) => block.group !== "challenge" || type === "challenge");
+  return BLOCKS.filter((block) => block.group !== "challenge" || takesChallengeBlocks(type));
 }
 
 const CALLOUT_BLOCKS: Record<string, BlockId> = { info: "note", tip: "tip", warning: "warning" };

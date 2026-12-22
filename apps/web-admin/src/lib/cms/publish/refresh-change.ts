@@ -1,4 +1,5 @@
 import { MAX_REFRESH_TAGS, parseFootprint, tagsForChange } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import { z } from "zod";
 import { revalidateCms, type RevalidateMode } from "@/lib/cms/publish/revalidate";
 
@@ -33,7 +34,14 @@ export async function refreshMerge(cacheTags: string[], posts: z.infer<typeof me
   const tags = new Set(cacheTags);
   const queuedIds: number[] = [];
   for (const { before, after, refresh_id } of posts) {
-    const more = tagsForChange(parseFootprint(before), parseFootprint(after)).filter((tag) => !tags.has(tag));
+    let more: string[];
+    try {
+      more = tagsForChange(parseFootprint(before), parseFootprint(after)).filter((tag) => !tags.has(tag));
+    } catch (error) {
+      // The change is made. A post this version can't read stays queued as well.
+      reportError(error, "cms.refresh-change");
+      continue;
+    }
     if (tags.size + more.length > MAX_REFRESH_TAGS) continue;
     for (const tag of more) tags.add(tag);
     queuedIds.push(refresh_id);

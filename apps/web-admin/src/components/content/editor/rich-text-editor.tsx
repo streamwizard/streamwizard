@@ -21,7 +21,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import { useOutsideText } from "@/hooks/use-outside-text";
-import { blocksFor, type BlockId } from "@/lib/cms/editor/blocks";
+import { blocksFor, takesChallengeBlocks, type BlockId } from "@/lib/cms/editor/blocks";
 import { canLink } from "@/lib/cms/editor/link-edits";
 import { sameContent } from "@/lib/cms/editor/same-content";
 import { isShortcut } from "@/lib/cms/shortcuts";
@@ -275,7 +275,7 @@ const TextEditor = memo(function TextEditor({
   const blocks = useMemo(() => blocksFor(contentType), [contentType]);
   const extensions = useMemo(
     () => [
-      ...cmsExtensions(placeholder, { challenge: contentType === "challenge" }),
+      ...cmsExtensions(placeholder, { challenge: takesChallengeBlocks(contentType) }),
       ReadOnly,
       CheckMarks,
       SlashMenu.configure({ onChange: setSlash, onPick: pickBlock, blocks }),

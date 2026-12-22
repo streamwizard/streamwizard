@@ -5,7 +5,7 @@ import {
   selectCmsRedirectSlugHolder,
 } from "@repo/supabase/queries/cms/content";
 import type { Database } from "@repo/supabase/types/supabase";
-import type { ContentType } from "../tags";
+import type { ContentType } from "../content-types";
 import { slugUse, type SlugUse } from "./slug-use";
 
 /** Server-only: who else has post `id`'s slug, for the editor's hint and the publish check. */

@@ -1,4 +1,4 @@
-import { asContentType } from "@repo/cms";
+import { CONTENT_TYPES, asContentType } from "@repo/cms";
 import { focusPointOf, objectPosition } from "@repo/cms/focus-point";
 import type { getCmsPreviewByHash } from "@repo/supabase/queries/cms/preview";
 import type { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
@@ -25,8 +25,9 @@ export function toPublishedRow(draft: DraftRow, assets: DraftAsset[], now: Date)
     cover: draft.cover_asset_id ? { asset_id: draft.cover_asset_id } : null,
     og_image: draft.og_asset_id ? { asset_id: draft.og_asset_id } : null,
     body: draft.body,
-    sections:
-      asContentType(draft.type) === "guide" ? [...draft.sections].sort((a, b) => a.position - b.position) : [],
+    sections: CONTENT_TYPES[asContentType(draft.type)].hasSections
+      ? [...draft.sections].sort((a, b) => a.position - b.position)
+      : [],
     assets: Object.fromEntries(
       assets.map(({ id, is_decorative: decorative, ...asset }) => [id, { ...asset, decorative }]),
     ),

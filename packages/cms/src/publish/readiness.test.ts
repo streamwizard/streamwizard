@@ -1,8 +1,8 @@
 import { describe, expect, it, test } from "bun:test";
 import { CHALLENGE_BLOCKS } from "../challenge-blocks";
+import type { ContentType } from "../content-types";
 import type { Doc, DocNode } from "../doc";
 import type { ContentDraft } from "../draft/content-draft";
-import type { ContentType } from "../tags";
 import { FIXTURE_ID as ID, emptyDoc, readyDraft as ready } from "./post.fixture";
 import { blockingProblems, canPublish, itemSection, publishReadiness, type CheckCode, type ReadinessItem } from "./readiness";
 

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { asContentType } from "@repo/cms";
+import { withKnownType } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import { getCmsContentForEditor, listCmsContentOptions } from "@repo/supabase/queries/cms/content";
@@ -48,6 +49,7 @@ export default async function ContentEditorPage({
       areReaderCommentsOpen(supabaseAdmin, row.id),
       listOpenCmsProposals(supabaseAdmin, row.id),
     ]);
+  const posts = withKnownType(related.data ?? [], (unknown) => reportError(unknown, "cms.post-options"));
   const ownerOf = await loadCmsPeople((proposals.data ?? []).map((proposal) => proposal.created_by));
 
   return (
@@ -93,13 +95,13 @@ export default async function ContentEditorPage({
           .map((author) => ({ id: author.id, label: author.name, hint: author.deleted_at ? "deleted" : undefined })),
         categories: (categories.data ?? []).map((category) => ({ id: category.id, label: category.name })),
         tags: (tags.data ?? []).map((tag) => ({ id: tag.id, label: tag.name })),
-        related: (related.data ?? []).map((option) => ({
+        related: posts.map((option) => ({
           id: option.id,
           label: option.title.trim() || "Untitled",
-          hint: option.status === "published" ? asContentType(option.type) : option.status,
+          hint: option.status === "published" ? option.type : option.status,
         })),
       }}
-      linkablePosts={linkablePosts(row.id, related.data ?? [])}
+      linkablePosts={linkablePosts(row.id, posts)}
     />
   );
 }

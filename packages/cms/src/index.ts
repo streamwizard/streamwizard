@@ -3,6 +3,7 @@ export * from "./authors";
 export * from "./challenge";
 export * from "./challenge-blocks";
 export * from "./challenge-readme";
+export * from "./content-types";
 export * from "./doc";
 export * from "./doc-version";
 export * from "./embed";
