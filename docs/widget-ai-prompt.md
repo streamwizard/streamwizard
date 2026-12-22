@@ -264,7 +264,7 @@ channel.subscription.gift
 
 channel.subscription.message   (resub)
   user_id / user_login / user_name, tier
-  message.text, message.emotes[] { begin, end, id }
+  message.text, message.emotes[] { begin, end, id } (null without emotes)
   cumulative_months, streak_months (nullable), duration_months
 
 channel.cheer
