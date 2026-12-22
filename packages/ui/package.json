@@ -46,6 +46,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@repo/discord-message": "workspace:*",
+    "@repo/fonts": "workspace:*",
     "@repo/schemas": "workspace:*",
     "@repo/types": "workspace:*",
     "@uidotdev/usehooks": "^2.4.1",

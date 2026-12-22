@@ -45,6 +45,9 @@ const schema = z.object({
   DISCORD_BOT_HEALTH_URL: optionalUrl(),
   OBS_AUTO_SWITCHER_HEALTH_URL: optionalUrl(),
   STREAMWIZARD_BOT_HEALTH_URL: optionalUrl(),
+  // Base URL of the self-hosted NetBird server; probed (rule mesh.down) only
+  // when set.
+  NETBIRD_URL: optionalUrl(),
 
   // Dashboard URL for the "Open dashboard" button on Discord alerts.
   MONITOR_BASE_URL: z.string().url().optional(),
