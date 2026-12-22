@@ -39,6 +39,14 @@ export function describeEvent(event: NeutralEvent): string {
       return "A hype train started";
     case "stream.hype_train_end":
       return `The hype train ended at level ${event.data.level}`;
+    case "camera.connected":
+      return `${event.data.camera} connected`;
+    case "camera.lost":
+      return `${event.data.camera} lost its connection`;
+    case "camera.back":
+      return `${event.data.camera} came back after ${plural(event.data.awaySeconds, "second", "seconds")}`;
+    case "camera.bitrate_low":
+      return `${event.data.camera} dropped to ${event.data.kbps} kbps`;
     case "schedule.time":
       return `Scheduled: ${event.data.weekday} ${event.data.time}`;
   }

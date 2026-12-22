@@ -5,7 +5,8 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { Card, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Button } from "@repo/ui";
-import { listSteps } from "@repo/workflows/catalog/registry";
+import { listSteps, missingProduct } from "@repo/workflows/catalog/registry";
+import { STEP_PRODUCTS } from "@repo/workflows/catalog/types";
 import { WORKFLOW_TEMPLATES } from "@repo/workflows/templates/templates";
 import { createBlankWorkflow, createWorkflowFromTemplate } from "@/actions/workflows/manage";
 import { StepIcon } from "@/components/workflows/step-icon";
@@ -14,7 +15,7 @@ import { browserTimeZone } from "@/lib/workflows/time-zone";
 const TRIGGERS = listSteps({ kind: "trigger" });
 
 /** Ready-made recipes first, "start from scratch" last. Each makes the workflow and opens it in the builder. */
-export function NewWorkflowGallery({ atLimit }: { atLimit: boolean }) {
+export function NewWorkflowGallery({ atLimit, products }: { atLimit: boolean; products: readonly string[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -58,12 +59,20 @@ export function NewWorkflowGallery({ atLimit }: { atLimit: boolean }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="center">
-            {TRIGGERS.map((trigger) => (
-              <DropdownMenuItem key={trigger.type} onSelect={() => create(() => createBlankWorkflow(trigger.type, browserTimeZone()))}>
-                <StepIcon name={trigger.icon} className="mr-2 h-4 w-4" />
-                {trigger.label}
-              </DropdownMenuItem>
-            ))}
+            {TRIGGERS.map((trigger) => {
+              const missing = missingProduct(trigger, products);
+              return (
+                <DropdownMenuItem
+                  key={trigger.type}
+                  disabled={missing !== null}
+                  onSelect={() => create(() => createBlankWorkflow(trigger.type, browserTimeZone()))}
+                >
+                  <StepIcon name={trigger.icon} className="mr-2 h-4 w-4" />
+                  {trigger.label}
+                  {missing && <span className="ml-auto pl-4 text-xs">Comes with {STEP_PRODUCTS[missing]}</span>}
+                </DropdownMenuItem>
+              );
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
       </Card>

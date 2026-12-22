@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
+import { cameraLost } from "@repo/workflows/catalog/camera";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import { type EventJob, type StepJob, stepJobId } from "@repo/workflows/queues";
@@ -40,6 +41,12 @@ type Opts = {
   testChatConfig?: Json;
   /** Two workflows on the event: WF, whose follow check fails, then this one for everyone. */
   followCheckFails?: string;
+  /** The camera workflow's owner has Cloud OBS; the channel is live. */
+  product?: boolean;
+  live?: boolean;
+  cameraConfig?: Json;
+  /** Asking whether the channel is live fails. */
+  liveFails?: boolean;
   /** Set: the revision fails the engine's check with this problem. */
   invalid?: string;
 };
@@ -66,6 +73,8 @@ function harness(opts: Opts = {}) {
             { workflow_id: WF, trigger_type: "twitch.chat_message", config: { who: { roles: ["follower"] } }, version: 3 },
             { workflow_id: opts.followCheckFails, trigger_type: "twitch.chat_message", config: {}, version: 3 },
           ]
+        : type === "camera.lost"
+        ? [{ workflow_id: WF, trigger_type: "camera.lost", config: opts.cameraConfig ?? {}, version: 3 }]
         : type === "stream.raid" || type === "stream.chat_message"
         ? [
             {
@@ -91,6 +100,11 @@ function harness(opts: Opts = {}) {
     }),
     passCooldown: opts.limits?.passCooldown ?? (async () => opts.cooldownOpen ?? true),
     definition: async () => (opts.invalid ? { ok: false, problem: opts.invalid } : { ok: true, definition: raidFlow }),
+    hasProduct: async () => opts.product ?? true,
+    isLive: async () => {
+      if (opts.liveFails) throw new Error("db blip");
+      return opts.live ?? true;
+    },
     maxRunsPerMinute: async () => (opts.limits ? 1 : 30),
     allowRun: opts.limits?.allowRun ?? (async () => opts.allow ?? true),
     startRun: async (run) => {
@@ -234,5 +248,24 @@ describe("intake", () => {
     const h = harness();
     const follow: EventJob = { ...raidJob, event: twitchFollow.sample };
     expect(await h.intake.handle(follow)).toEqual({ started: [], skipped: [] });
+  });
+});
+
+describe("camera triggers", () => {
+  const lost: EventJob = { event: cameraLost.sample, userId: USER, chainDepth: 0, test: false, workflowId: WF };
+
+  test("start only with the product, and by default only while live", async () => {
+    expect((await harness().intake.handle(lost)).started).toHaveLength(1);
+    expect((await harness({ product: false }).intake.handle(lost)).skipped).toEqual([{ workflowId: WF, reason: "not_allowed" }]);
+    expect((await harness({ live: false }).intake.handle(lost)).skipped).toEqual([{ workflowId: WF, reason: "not_allowed" }]);
+    expect((await harness({ live: false, cameraConfig: { onlyLive: false } }).intake.handle(lost)).started).toHaveLength(1);
+  });
+
+  test("a failed live check is tried again, and the history says so at the end", async () => {
+    const h = harness({ liveFails: true });
+    await expect(h.intake.handle(lost)).rejects.toThrow("db blip");
+    expect(h.runs).toEqual([]);
+    await expect(h.intake.handle(lost, true)).rejects.toThrow("db blip");
+    expect(h.runs[0]?.finished).toEqual({ status: "skipped", error: "Skipped: we couldn't check whether this may run now." });
   });
 });

@@ -43,9 +43,9 @@ export function SettingsPanel() {
 
   const renderField = (field: FieldDef) => {
     const id = `${node.id}-${field.key}`;
-    // An unset choice shows what the step will use, the way the saved step gets it.
+    // An unset choice or switch shows what the step will use, the way the saved step gets it.
     const fallback = fieldDefault(step, field.key);
-    const value = config[field.key] ?? (field.input === "select" ? fallback : undefined);
+    const value = config[field.key] ?? (field.input === "select" || field.input === "boolean" ? fallback : undefined);
     const note = fieldNote(definition, node.type, field.key, value);
     // An empty number box shows what it counts as.
     const drawn = typeof fallback === "number" && !field.placeholder ? { ...field, placeholder: String(fallback) } : field;

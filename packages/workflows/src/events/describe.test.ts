@@ -18,6 +18,11 @@ describe("describeEvent", () => {
     expect(describeEvent({ ...event, data: { ...event.data, user: null, bits: 1 } })).toBe("Someone cheered 1 bit");
   });
 
+  test("says which camera came back, and after how long", () => {
+    expect(describeEvent(sample("camera.back"))).toBe("Camera 1 came back after 42 seconds");
+    expect(describeEvent(sample("camera.bitrate_low"))).toBe("Camera 1 dropped to 850 kbps");
+  });
+
   test("cuts long chat messages", () => {
     const event = sample("twitch.chat_message");
     if (event.type !== "stream.chat_message") throw new Error("expected a chat sample");

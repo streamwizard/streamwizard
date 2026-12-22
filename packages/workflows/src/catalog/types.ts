@@ -9,7 +9,7 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  * imports. What a step *does* lives in the engine's handler for the same type.
  */
 
-export type StepProvider = "twitch" | "overlay" | "obs" | "discord" | "live" | "flow";
+export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow";
 /** The paid products a step can need, with the name the streamer knows them by. */
 export const STEP_PRODUCTS = { cloud_obs: "Cloud OBS" } as const;
 export type StepProduct = keyof typeof STEP_PRODUCTS;
@@ -136,8 +136,11 @@ export type StepBranch = { kind: EdgeKind; label: string | null };
 
 export type TriggerDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   kind: "trigger";
-  /** Scopes the token needs before Twitch sends this event at all (its EventSub subscription's scope). */
-  requires?: { scopes?: readonly TwitchScope[] };
+  /**
+   * `scopes`: what the token needs before Twitch sends this event at all (its EventSub subscription's scope).
+   * `product`: a paid product the streamer needs besides their workflow plan.
+   */
+  requires?: { scopes?: readonly TwitchScope[]; product?: StepProduct };
   event: NeutralEventType;
   outputs: readonly OutputDef[];
   /** Used by "Try it" and by the catalog tests. */

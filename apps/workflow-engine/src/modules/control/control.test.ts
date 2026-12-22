@@ -19,10 +19,14 @@ describe("control feed", () => {
   test("a test request becomes a test event job for that workflow; a change clears the cache", async () => {
     const queued: { job: EventJob; jobId: string }[] = [];
     const forgotten: string[] = [];
-    const control = createControl({ queueEvent: async (job, jobId) => void queued.push({ job, jobId }), forget: (u, w) => void forgotten.push(`${u}/${w}`) });
+    const cameras: string[] = [];
+    const control = createControl({ queueEvent: async (job, jobId) => void queued.push({ job, jobId }), forget: (u, w) => void forgotten.push(`${u}/${w}`), camera: (event) => void cameras.push(event.type) });
     await control.handle({ type: "workflow.test", userId: USER, payload: { workflowId: WF, event: twitchRaid.sample, source: "try_it" } });
     expect(queued[0]).toEqual({ job: { event: twitchRaid.sample, userId: USER, chainDepth: 0, test: true, workflowId: WF }, jobId: "evt_twitch_sample" });
     await control.handle({ type: "workflow.changed", userId: USER, payload: { workflowId: WF } });
     expect(forgotten).toEqual([`${USER}/${WF}`]);
+    await control.handle({ type: "streamwizard.ingest_session_ended", userId: USER, payload: { session_id: WF } });
+    expect(cameras).toEqual(["streamwizard.ingest_session_ended"]);
+    expect(queued).toHaveLength(1);
   });
 });

@@ -13,6 +13,7 @@ type TriggerConfig = {
   who?: Audience;
   cooldown?: Cooldown;
   filter?: Condition;
+  onlyLive?: boolean;
 };
 
 function parseConfig(trigger: StoredTrigger, event: NeutralEvent): TriggerConfig | null {
@@ -51,4 +52,9 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
 export function chatRules(trigger: StoredTrigger, event: NeutralEvent): { who: Audience; cooldown: Cooldown } | null {
   const config = parseConfig(trigger, event);
   return config?.who && config.cooldown ? { who: config.who, cooldown: config.cooldown } : null;
+}
+
+/** Whether this trigger only wants the event while the streamer is live on Twitch (the camera triggers have the setting). */
+export function onlyWhileLive(trigger: StoredTrigger, event: NeutralEvent): boolean {
+  return parseConfig(trigger, event)?.onlyLive ?? false;
 }
