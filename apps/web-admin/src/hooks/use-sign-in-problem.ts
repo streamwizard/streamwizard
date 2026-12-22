@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { signInProblemOf, type SignInProblem } from "@/lib/auth/sign-in-problem";
 
-interface Refused {
+export interface Refused {
   problem: SignInProblem;
   /** The text is stored in this browser, so it's safe to go and sign in. */
   kept: boolean;

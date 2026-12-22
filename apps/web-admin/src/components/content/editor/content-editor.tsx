@@ -47,16 +47,14 @@ import {
   TabsTrigger,
   Textarea,
 } from "@repo/ui";
-import { saveContentDraftAction, trashContentAction } from "@/actions/cms/content";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { LocalTime } from "@/components/shared/local-time";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
-import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
+import type { AutosaveStatus } from "@/hooks/use-autosave";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useLeftOut } from "@/hooks/use-left-out";
-import { useSignInProblem } from "@/hooks/use-sign-in-problem";
-import { useSignInRetry } from "@/hooks/use-sign-in-retry";
+import { usePostSaves } from "@/hooks/use-post-saves";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
   DIFFICULTIES,
@@ -68,11 +66,9 @@ import {
   type ContentDraft,
   type ContentType,
   type Difficulty,
-  type DraftSaveKind,
 } from "@/lib/cms/draft";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
-import { moveWithLock } from "@/lib/cms/editor/move";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { rememberPost } from "@/lib/cms/recent-posts";
@@ -111,7 +107,6 @@ import { ScheduleBanner } from "./schedule-banner";
 import { SearchPreview } from "@repo/ui/components/search-preview";
 import { SectionList } from "./section-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
-import { useMovedPostLock } from "@/hooks/use-moved-post-lock";
 import { guardRequest } from "@/lib/actions/guard-request";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
@@ -128,6 +123,8 @@ export interface ContentEditorProps {
   type: ContentType;
   status: ContentStatus;
   lockVersion: number;
+  /** The version of the text in `initial`. */
+  contentVersion: number;
   initial: ContentDraft;
   /** The live copy's slug, when the post is on the site. */
   publishedSlug: string | null;
@@ -168,6 +165,13 @@ const STATUS_LABELS: Record<ContentStatus, string> = {
   archived: "Archived",
 };
 
+const SAVE_STATUS: Record<Exclude<AutosaveStatus, "idle">, string> = {
+  saving: "Saving…",
+  saved: "Saved",
+  error: "Couldn't save · kept on this device",
+  retrying: "Couldn't save · kept on this device, trying again",
+};
+
 function SaveStatus({ status, conflict }: { status: AutosaveStatus; conflict: boolean }) {
   if (conflict) return null;
   if (status === "idle") return null;
@@ -175,8 +179,10 @@ function SaveStatus({ status, conflict }: { status: AutosaveStatus; conflict: bo
     <span className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status" aria-live="polite">
       {status === "saving" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
       {status === "saved" && <Check className="size-3.5" aria-hidden />}
-      {status === "error" && <AlertTriangle className="size-3.5 text-destructive" aria-hidden />}
-      {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : "Couldn't save · kept on this device"}
+      {(status === "error" || status === "retrying") && (
+        <AlertTriangle className="size-3.5 text-destructive" aria-hidden />
+      )}
+      {SAVE_STATUS[status]}
     </span>
   );
 }
@@ -232,7 +238,6 @@ export function ContentEditor(props: ContentEditorProps) {
   const router = useRouter();
   const [draft, setDraft] = useState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
-  const [conflict, setConflict] = useState(false);
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
   const [tagOptions, setTagOptions] = useState(options.tags);
   const [pending, start] = useActionTransition();
@@ -240,22 +245,14 @@ export function ContentEditor(props: ContentEditorProps) {
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
-  // The side-by-side preview, on wide screens. `saves` ticks after every save so it reloads.
+  // The side-by-side preview, on wide screens.
   const [beside, setBeside] = useState(false);
-  const [saves, setSaves] = useState(0);
-  // When the last save here changed the content. The page's own time is from when it was rendered.
-  const [savedAt, setSavedAt] = useState<string | null>(null);
-  const unpublishedChanges = [props.draftSavedAt, savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
   // Bumped by a restore: the editors own their content after mount, so the
   // only way to put different text in them is to mount them again.
   const [restoreKey, setRestoreKey] = useState(0);
   const [mounted, setMounted] = useState<ContentDraft>(props.initial);
   const [commentsOpen, setCommentsOpen] = useState(props.linkedComment !== null);
   const [openComments, setOpenComments] = useState<number | null>(null);
-  const lock = useRef(props.lockVersion);
-  useMovedPostLock(props, (follow) => {
-    lock.current = follow(lock.current);
-  });
   const writing = useRef<HTMLDivElement>(null);
   const summaryField = useRef<HTMLTextAreaElement>(null);
   const publishDialogs = useRef<PublishDialogs>(null);
@@ -284,71 +281,17 @@ export function ContentEditor(props: ContentEditorProps) {
 
   const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
 
-  const signIn = useSignInProblem();
-
-  const save = async (value: ContentDraft, kind: DraftSaveKind = "autosave"): Promise<boolean> => {
-    if (readOnly) return false;
-    // Parked here first: if the request never lands, or a conflict means there
-    // won't be one, the text survives the tab.
-    const kept = hasUnsaved() && copy.keep(value, lock.current);
-    if (conflict) return false;
-    // A version asked for right after a restore is a second save: the first keeps what the restore replaces.
-    if (kind === "manual" && copy.isRestored() && !(await save(value, "restore"))) return false;
-    const result = await signIn.watch(kept, () =>
-      saveContentDraftAction(id, type, lock.current, value, copy.isRestored() ? "restore" : kind),
-    );
-    if (!result) return false;
-    if (result.conflict) {
-      setConflict(true);
-      return false;
-    }
-    if (result.error || result.lockVersion === null) {
-      toast.error(result.error ?? "Couldn't save.");
-      return false;
-    }
-    lock.current = result.lockVersion;
-    copy.landed(result.savedAt);
-    setSaves((count) => count + 1);
-    setSavedAt(result.savedAt);
-    if (result.leftOut) dropLeftOut(value, result.leftOut);
-    if (result.removed > 0) toast.warning("Some pasted content isn't supported here and was left out when saving.");
-    return true;
-  };
-
-  const {
-    status: saveStatus,
-    flush,
-    flushThen,
-    saveNow,
-    hasUnsaved,
-  } = useAutosave(draft, (value) => save(value));
-
-  // A tab closed inside the debounce, or while a save is failing, still leaves
-  // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
-  // bfcache), and localStorage is synchronous, so it always completes.
-  const park = useEffectEvent(() => copy.leave(draft, lock.current, hasUnsaved()));
-  useEffect(() => {
-    const onLeave = () => park();
-    window.addEventListener("pagehide", onLeave);
-    return () => window.removeEventListener("pagehide", onLeave);
-  }, []);
-
-  // Back online, or back from signing in on another tab: send what's waiting
-  // instead of sitting on "Couldn't save" until the next keystroke.
-  useEffect(() => {
-    const retry = () => {
-      if (hasUnsaved()) void flush();
-    };
-    window.addEventListener("online", retry);
-    window.addEventListener("focus", retry);
-    return () => {
-      window.removeEventListener("online", retry);
-      window.removeEventListener("focus", retry);
-    };
-  }, [flush, hasUnsaved]);
-
-  // With nothing left to save there is nothing to wait for either.
-  useSignInRetry(signIn.refused !== null, () => (hasUnsaved() ? void flush() : signIn.forget()));
+  const saving = usePostSaves({
+    id,
+    type,
+    draft,
+    page: { lockVersion: props.lockVersion, contentVersion: props.contentVersion },
+    copy,
+    readOnly,
+    onLeftOut: dropLeftOut,
+  });
+  const { conflict, flush, flushThen } = saving;
+  const unpublishedChanges = [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
 
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
@@ -389,11 +332,10 @@ export function ContentEditor(props: ContentEditorProps) {
     setDraft((current) => ({ ...current, title, slug: slugAfterTitle(current, title, props.wasPublic) }));
 
   const saveVersion = () => {
-    // An autosave that fails says so in the status line. Asking for a version deserves an answer.
-    const saving = saveNow(async (value) => (await guardRequest(() => save(value, "manual"))) ?? false);
-    if (!saving) return;
+    const version = saving.saveVersion();
+    if (!version) return;
     start(async () => {
-      if (await saving) toast.success("Version saved. Find it under Revisions.");
+      if (await version) toast.success("Version saved. Find it under Revisions.");
     });
   };
 
@@ -418,8 +360,7 @@ export function ContentEditor(props: ContentEditorProps) {
 
   const trash = (unsavedToo = false) =>
     start(async () => {
-      const move = () => trashContentAction(id, lock.current);
-      const result = unsavedToo ? await move() : await flushThen(move);
+      const result = await saving.trash(unsavedToo);
       if (!result) {
         // Someone who throws a post away may not care about its last edits, but it's theirs to say.
         return void toast.error("Couldn't save your last changes, so it's not in the trash yet.", {
@@ -510,7 +451,7 @@ export function ContentEditor(props: ContentEditorProps) {
             <span className="tabular-nums">
               {labels.name} · {derived.words} words · {derived.minutes} min read
             </span>
-            <SaveStatus status={saveStatus} conflict={conflict} />
+            <SaveStatus status={saving.status} conflict={conflict} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ReviewMenu contentId={id} review={props.review} draft={draft} flushThen={flushThen} start={start} />
@@ -541,7 +482,7 @@ export function ContentEditor(props: ContentEditorProps) {
               liveUrl={props.liveUrl}
               readiness={readiness}
               publishAt={props.publishAt}
-              move={(action) => flushThen(() => moveWithLock(lock, action))}
+              move={saving.move}
               disabled={pending || conflict || readOnly}
             />
             <DropdownMenu>
@@ -603,10 +544,10 @@ export function ContentEditor(props: ContentEditorProps) {
             </Button>
           </div>
         )}
-        {signIn.refused && (
+        {saving.refused && (
           <SignInBanner
-            problem={signIn.refused.problem}
-            safe={signIn.refused.kept ? "Your text is safe on this device." : undefined}
+            problem={saving.refused.problem}
+            safe={saving.refused.kept ? "Your text is safe on this device." : undefined}
           />
         )}
         <ScheduleBanner
@@ -718,7 +659,7 @@ export function ContentEditor(props: ContentEditorProps) {
 
           {beside && (
             <aside className="hidden min-w-0 xl:sticky xl:top-[4.5rem] xl:block xl:h-[calc(100dvh-5.5rem)] xl:self-start xl:pb-4">
-              <PreviewPane contentId={id} flush={flush} reloadKey={saves} onClose={() => setBeside(false)} />
+              <PreviewPane contentId={id} flush={flush} reloadKey={saving.saves} onClose={() => setBeside(false)} />
             </aside>
           )}
           <aside

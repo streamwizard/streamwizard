@@ -1,15 +1,24 @@
 // The order of an editor's saves. Every save of one draft goes through one
-// chain, so two of them are never on their way at the same time: the second
-// would carry the lock version the first one just used up, and be refused as
-// if someone else had saved. Pure: the hook (use-autosave) adds React and the
-// timer.
+// chain, so two of them are never on their way at the same time: they could
+// arrive in the wrong order, and an action like publishing needs the lock
+// version the last one left. Pure, like the timers around it (autosave.ts).
 
-export type SaveDraft<T> = (value: T) => Promise<boolean>;
+/**
+ * How a save ended. "retry": no answer, or a failure that can pass, so the same
+ * text is worth sending again. False: the server said no, and nothing was saved.
+ */
+export type SaveOutcome = boolean | "retry";
+
+/** `unsaved` is false when the server already has this text, for a version of an unchanged post. */
+export type SaveDraft<T> = (value: T, unsaved: boolean) => Promise<SaveOutcome>;
 
 export interface SaveChain<T> {
   /** The newest text. Every save reads it when it starts, never earlier. */
   change: (value: T) => void;
-  /** Text the server doesn't have yet, a save that is still on its way included. */
+  /**
+   * Text the server doesn't have yet, or may not have: a save that is still on
+   * its way, or whose answer never came.
+   */
   hasUnsaved: () => boolean;
   /** Saves until nothing is unsaved. Resolves to false when a save failed. */
   flush: (save: SaveDraft<T>) => Promise<boolean>;
@@ -28,7 +37,10 @@ export interface SaveChain<T> {
 
 export function createSaveChain<T>(initial: T): SaveChain<T> {
   let latest = initial;
-  let saved = JSON.stringify(initial);
+  /** What the server has. Null after a save without an answer: it may have that text now, or not. */
+  let saved: string | null = JSON.stringify(initial);
+  /** The text of the save that is running. */
+  let onItsWay: string | null = null;
   let tail: Promise<unknown> = Promise.resolve();
   let forcing = false;
 
@@ -42,12 +54,18 @@ export function createSaveChain<T>(initial: T): SaveChain<T> {
   /** One save of the text as it is now. A save that throws counts as failed, so the chain never breaks. */
   const attempt = async (save: SaveDraft<T>): Promise<boolean> => {
     const snapshot = JSON.stringify(latest);
-    const ok = await save(latest).catch(() => false);
-    if (ok) saved = snapshot;
-    return ok;
+    const unsaved = hasUnsaved();
+    onItsWay = snapshot;
+    const outcome = await save(latest, unsaved).catch(() => null);
+    onItsWay = null;
+    if (outcome === true) saved = snapshot;
+    else if (outcome !== false) saved = null;
+    return outcome === true;
   };
 
-  const hasUnsaved = () => JSON.stringify(latest) !== saved;
+  // Text that was taken back while it is on its way counts too: once that save
+  // lands, the server has something else than what is on screen.
+  const hasUnsaved = () => JSON.stringify(latest) !== saved || (onItsWay !== null && onItsWay !== saved);
 
   const saveAll = async (save: SaveDraft<T>): Promise<boolean> => {
     // Loops when something changed while a save was on its way.

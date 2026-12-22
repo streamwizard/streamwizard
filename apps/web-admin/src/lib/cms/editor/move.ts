@@ -7,7 +7,7 @@ export interface MoveResult {
 
 /**
  * Runs an action that moves a post with the lock version the editor holds, and
- * keeps the one it returns: a move raises it, and the next save has to carry
+ * keeps the one it returns: a move raises it, and the next move has to carry
  * the new number or it is refused as someone else's.
  */
 export async function moveWithLock<R extends MoveResult>(

@@ -53,6 +53,7 @@ export default async function ContentEditorPage({
       type={contentType(row)}
       status={row.status as ContentStatus}
       lockVersion={row.lock_version}
+      contentVersion={row.content_version}
       initial={initial}
       publishedSlug={row.published?.slug ?? null}
       wasPublic={row.first_published_at !== null}

@@ -3,18 +3,15 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { EMPTY_CHALLENGE_FIELDS, asContentType, isFutureDoc, parseFootprint, pathsForChange, tagsForChange } from "@repo/cms";
-import { trackCmsEvent } from "@repo/metrics";
+import { EMPTY_CHALLENGE_FIELDS, asContentType, parseFootprint, pathsForChange, tagsForChange } from "@repo/cms";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import {
-  getCmsBodyStamps,
   getCmsContentSummary,
   insertCmsContent,
   restoreCmsRevision,
   saveCmsDraft,
-  selectCmsDraftSavedAt,
   selectCmsAuthorForUser,
   selectCmsRevisionSettings,
   selectCmsSettings,
@@ -31,16 +28,13 @@ import {
 } from "@/lib/cms/action";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
 import {
-  DRAFT_SAVE_KINDS,
   deriveDraft,
-  draftSchema,
   emptyDraft,
   placeholderSlug,
   type ContentDraft,
   type ContentType,
   type DraftSaveKind,
 } from "@/lib/cms/draft";
-import { leftOutSchema, type LeftOut } from "@/lib/cms/editor/left-out";
 import { findTemplate } from "@/lib/cms/editor/templates";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import {
@@ -51,6 +45,16 @@ import {
   type RestoreOption,
   type RestoreSetting,
 } from "@/lib/cms/restore/restore-settings";
+import {
+  BAD_DRAFT,
+  CHANGED,
+  GONE,
+  saveDraft,
+  saveDraftRequestSchema,
+  saveDraftSchema,
+  type SaveDraftRequest,
+  type SaveDraftResult,
+} from "@/lib/cms/save-draft";
 import { actorIdentity } from "@/lib/platform-events";
 import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms";
 
@@ -59,23 +63,11 @@ import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms
 // Publishing lives in its own actions.
 
 const CONTENT_PATH = "/content";
-const GONE = "That post doesn't exist anymore, or it's in the trash.";
-
 const REVISION_GONE = "That revision doesn't exist anymore.";
-const CHANGED = "The post changed since you opened it. Reload and try again.";
-
-const NEWER = "This post was made with a newer version of the editor. Reload the page to edit it.";
 
 const idSchema = cmsIdSchema(GONE);
 
 const createSchema = z.object({ type: contentTypeSchema, templateId: z.string().max(80).optional() });
-const saveDraftSchema = z.object({
-  id: idSchema,
-  type: contentTypeSchema,
-  lockVersion: lockVersionSchema,
-  draft: draftSchema,
-  kind: z.enum(DRAFT_SAVE_KINDS),
-});
 const revisionSchema = z.object({ id: idSchema, revisionId: cmsIdSchema(REVISION_GONE) });
 const restoreSchema = revisionSchema.extend({
   lockVersion: lockVersionSchema,
@@ -124,7 +116,7 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
       await saveCmsDraft(supabaseAdmin, {
         contentId: data.id,
         actorId: actor,
-        expectedLockVersion: 0,
+        expected: { lockVersion: 0 },
         fields: derived ? (derived.fields as Record<string, Json>) : {},
         sections: derived && type === "guide" ? (derived.sections as unknown as Json) : null,
         authorIds: author ? [author.id] : null,
@@ -141,21 +133,10 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
   }
 }
 
-interface SaveDraftResult extends CmsActionResult {
-  /** Someone else saved since this editor loaded it. Nothing was written. */
-  conflict: boolean;
-  lockVersion: number | null;
-  /** When the content last changed. Older than this save when it changed nothing. */
-  savedAt: string | null;
-  /** Blocks or links the cleaner had to drop. */
-  removed: number;
-  /** Tags, images and the like that were deleted since the editor loaded them. The rest is saved. */
-  leftOut: LeftOut | null;
-}
-
-const savedSchema = z.object({ lock_version: z.number(), updated_at: z.string(), left_out: leftOutSchema.optional() });
-
-/** Saves the whole draft in one transaction. */
+/**
+ * Saves the whole draft in one transaction, checked on lock_version. Only for
+ * tabs opened before saveDraftAction: delete it a release later.
+ */
 export async function saveContentDraftAction(
   rawId: string,
   rawType: ContentType,
@@ -163,67 +144,22 @@ export async function saveContentDraftAction(
   rawDraft: ContentDraft,
   rawKind: DraftSaveKind,
 ): Promise<SaveDraftResult> {
-  const failed = (result: CmsActionResult, conflict = false): SaveDraftResult => ({
-    ...result,
-    conflict,
-    lockVersion: null,
-    savedAt: null,
-    removed: 0,
-    leftOut: null,
-  });
-  // A session that ended isn't a save that failed.
-  let admin = false;
-  try {
-    const actor = await requireCmsAdmin();
-    admin = true;
-    const { id, type, lockVersion, draft, kind } = parseCmsInput(
-      saveDraftSchema,
+  return saveDraft(() => {
+    const { lockVersion, ...input } = parseCmsInput(
+      saveDraftSchema.extend({ lockVersion: lockVersionSchema }),
       { id: rawId, type: rawType, lockVersion: rawLockVersion, draft: rawDraft, kind: rawKind },
-      "Something in the draft doesn't fit. Check the fields.",
+      BAD_DRAFT,
     );
+    return { ...input, expected: { lockVersion } };
+  });
+}
 
-    // What a newer deploy stored holds parts this one can't read, and saving
-    // here would drop them. A newer save after this check raises the lock
-    // version, so it ends as a conflict below.
-    const { data: stored, error: stampError } = await getCmsBodyStamps(supabaseAdmin, id);
-    if (stampError) throw stampError;
-    if (stored && [stored, ...stored.sections].some(isFutureDoc)) throw new CmsError(NEWER);
-
-    const derived = deriveDraft(type, draft as ContentDraft);
-    const { data, error } = await saveCmsDraft(supabaseAdmin, {
-      contentId: id,
-      actorId: actor,
-      expectedLockVersion: lockVersion,
-      fields: derived.fields as Record<string, Json>,
-      sections: (derived.sections as unknown as Json) ?? null,
-      authorIds: draft.authorIds,
-      categoryIds: draft.categoryIds,
-      tagIds: draft.tagIds,
-      relatedIds: draft.relatedIds,
-      revision: kind,
-    });
-    if (error) {
-      if (classifyContentError(error).kind === "conflict") {
-        trackCmsEvent("save_conflict");
-        return failed({ error: "Someone else saved this post. Reload to get their changes." }, true);
-      }
-      throwContentError(error, { conflict: CHANGED, notFound: GONE });
-    }
-    const result = savedSchema.parse(data);
-    // The save landed either way: without this time, its own is close enough.
-    const { data: saved } = await selectCmsDraftSavedAt(supabaseAdmin, id, result.lock_version);
-    return {
-      error: null,
-      conflict: false,
-      lockVersion: result.lock_version,
-      savedAt: saved?.draft_saved_at ?? result.updated_at,
-      removed: derived.removed.reduce((count, entry) => count + entry.issues.length, 0),
-      leftOut: result.left_out ?? null,
-    };
-  } catch (error) {
-    if (admin) trackCmsEvent("save_failed");
-    return failed(toCmsActionError(error, "save draft", "Couldn't save. Your changes are still here, try again?"));
-  }
+/** Saves the whole draft in one transaction, checked on the version of the text it was written on. */
+export async function saveDraftAction(raw: SaveDraftRequest): Promise<SaveDraftResult> {
+  return saveDraft(() => {
+    const { contentVersion, editorId, saveNumber, ...input } = parseCmsInput(saveDraftRequestSchema, raw, BAD_DRAFT);
+    return { ...input, expected: { contentVersion, editorId, saveNumber } };
+  });
 }
 
 export interface RestoreOptionsResult extends CmsActionResult {

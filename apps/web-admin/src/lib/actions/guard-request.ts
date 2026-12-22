@@ -4,6 +4,17 @@ import { reportError } from "@repo/sentry";
 import { SIGN_IN_PROBLEMS, signInProblemOf } from "@/lib/auth/sign-in-problem";
 import { classifyRequestFailure, REQUEST_FAILURE_MESSAGES } from "./request-failure";
 
+/** Says in a toast why a request failed. With `id` it replaces the last toast with that id. */
+export function tellRequestFailure(error: unknown, id?: string) {
+  // Redirects and "not found" travel as errors too. Those belong to Next.js.
+  unstable_rethrow(error);
+  const signIn = signInProblemOf(error);
+  if (signIn) return void toast.error(SIGN_IN_PROBLEMS[signIn].message, { id });
+  const failure = classifyRequestFailure(error, unstable_isUnrecognizedActionError);
+  if (failure === "unknown") reportError(error, "actions.request");
+  toast.error(REQUEST_FAILURE_MESSAGES[failure], { id });
+}
+
 /**
  * Runs client code that calls server actions. When the request itself fails
  * it says so in a toast and resolves to null, instead of letting the error
@@ -13,16 +24,7 @@ export async function guardRequest<T>(job: () => Promise<T>): Promise<T | null> 
   try {
     return await job();
   } catch (error) {
-    // Redirects and "not found" travel as errors too. Those belong to Next.js.
-    unstable_rethrow(error);
-    const signIn = signInProblemOf(error);
-    if (signIn) {
-      toast.error(SIGN_IN_PROBLEMS[signIn].message);
-      return null;
-    }
-    const failure = classifyRequestFailure(error, unstable_isUnrecognizedActionError);
-    if (failure === "unknown") reportError(error, "actions.request");
-    toast.error(REQUEST_FAILURE_MESSAGES[failure]);
+    tellRequestFailure(error);
     return null;
   }
 }
