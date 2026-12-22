@@ -33,7 +33,7 @@ export async function ChallengeCard({ card, headingLevel = 2 }: { card: ContentC
         <div className="mt-auto flex items-center justify-between gap-3 pt-2 text-sm">
           {release ? (
             <span className="inline-flex items-center gap-1.5 text-foreground/85 tabular-nums">
-              <Download aria-hidden className="size-4 text-[var(--color-three)]" />
+              <Download aria-hidden className="size-4 text-muted-foreground dark:text-[var(--color-three)]" />
               Version {release.version}
               {release.prerelease && <BetaBadge className="ml-1" />}
             </span>

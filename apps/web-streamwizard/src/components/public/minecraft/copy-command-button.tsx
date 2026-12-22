@@ -49,9 +49,9 @@ export function CopyCommandButton({ command, className }: { command: string; cla
         title={label}
         className={cn(
           "grid size-9 shrink-0 place-items-center rounded-xs text-muted-foreground transition-colors",
-          "hover:bg-white/[0.08] hover:text-foreground active:translate-y-px",
+          "hover:bg-foreground/[0.08] hover:text-foreground active:translate-y-px",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          state === "copied" && "text-[var(--color-three)] hover:text-[var(--color-three)]",
+          state === "copied" && "text-foreground dark:text-[var(--color-three)] dark:hover:text-[var(--color-three)]",
           className,
         )}
       >

@@ -4,12 +4,12 @@ import { Skeleton } from "@repo/ui/components/ui/skeleton";
 // featured post and a grid, in the same boxes the real page uses so nothing
 // jumps when it lands.
 
-const BONE = "bg-white/[0.06]";
+const BONE = "bg-foreground/[0.06]";
 
 function CardSkeleton() {
   return (
     <li className="flex">
-      <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02]">
+      <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-foreground/[0.08] bg-foreground/[0.02]">
         <Skeleton className={`aspect-video rounded-none ${BONE}`} />
         <div className="flex flex-col gap-3 p-5">
           <div className="flex gap-3">

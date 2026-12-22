@@ -6,7 +6,7 @@ import { TEXT_LINK } from "./styles";
 // and {version} (inlineTextParts in @repo/cms). Built from parts, so no HTML
 // from the CMS ever reaches the page; links were checked by sanitizeHref.
 
-export const INLINE_CODE = "rounded-xs bg-white/[0.07] px-1.5 py-0.5 font-mono text-[0.9em] text-foreground";
+export const INLINE_CODE = "rounded-xs bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-[0.9em] text-foreground";
 
 export function InlineCode({
   text,

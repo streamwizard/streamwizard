@@ -208,7 +208,7 @@ async function ContentIndexView({ type, index }: { type: ContentType; index: Ret
         )}
         <div className="container relative mx-auto px-4">
           <div className="mx-auto max-w-3xl text-center">
-            <p className="font-mono text-xs uppercase tracking-widest text-purple-300">{copy.eyebrow}</p>
+            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground dark:text-purple-300">{copy.eyebrow}</p>
             <h1 className="mt-3 text-balance text-4xl font-bold tracking-tight sm:text-5xl">{copy.title}</h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">{copy.description}</p>
           </div>
@@ -217,7 +217,7 @@ async function ContentIndexView({ type, index }: { type: ContentType; index: Ret
 
       <section className="container mx-auto px-4 py-16">
         {cards.length === 0 ? (
-          <p className="mx-auto max-w-md rounded-2xl border border-dashed border-white/[0.12] p-10 text-center text-muted-foreground">
+          <p className="mx-auto max-w-md rounded-2xl border border-dashed border-foreground/[0.12] p-10 text-center text-muted-foreground">
             {copy.empty}
           </p>
         ) : toolbar ? (

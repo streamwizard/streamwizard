@@ -16,7 +16,7 @@ const ROW =
 export function ChallengeCommands({ commands, loader }: { commands: ChallengeCommand[]; loader: ChallengeLoader }) {
   return (
     <div>
-      <ul className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
+      <ul className="divide-y divide-foreground/[0.06] rounded-xl border border-foreground/[0.08] bg-foreground/[0.02]">
         {commands.map((item, index) => (
           <li key={`${index}-${item.command}`} className={ROW}>
             <CommandText command={item.command} className="pt-1.5 text-sm leading-6 [grid-area:cmd]" />

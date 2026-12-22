@@ -9,13 +9,13 @@ import { BlockTile } from "./block-tile";
 // where to pitch one. Keeps a short list from ending on an empty slot.
 
 const LINK =
-  "inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-foreground underline decoration-[var(--color-three)] decoration-2 underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
+  "inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-foreground underline decoration-muted-foreground decoration-2 underline-offset-4 hover:decoration-foreground dark:decoration-[var(--color-three)] dark:hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
 
 export function MoreComingTile() {
   return (
-    <div className="flex h-full w-full flex-col justify-between gap-8 rounded-2xl border-2 border-dashed border-white/[0.1] p-6">
+    <div className="flex h-full w-full flex-col justify-between gap-8 rounded-2xl border-2 border-dashed border-foreground/[0.1] p-6">
       <div>
-        <BlockTile className="text-[var(--color-three)]">
+        <BlockTile className="text-muted-foreground dark:text-[var(--color-three)]">
           <Pickaxe aria-hidden className="size-5" />
         </BlockTile>
         <h3 className="mt-5 text-lg font-semibold tracking-tight">More challenges on the way</h3>
