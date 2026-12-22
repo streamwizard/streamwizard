@@ -61,7 +61,7 @@ export function createApp() {
   };
 
   const waitDeps: WaitDeps = {
-    openFor: (userId, topic) => listOpenWorkflowWaits(supabase, userId, topic),
+    openFor: (userId, topic, personId) => listOpenWorkflowWaits(supabase, userId, topic, personId),
     consume: (waitId) => consumeWorkflowWait(supabase, waitId),
     store: redis,
     enqueue: (step, jobId) => enqueue(step, { jobId, delayMs: 0 }),
