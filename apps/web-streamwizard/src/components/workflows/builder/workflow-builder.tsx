@@ -21,7 +21,7 @@ import { useLeavingLinkGuard } from "@/hooks/use-leaving-link-guard";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
-import { applyRunMessage } from "@/lib/workflows/try-it-outcomes";
+import { followTestRun, NO_TEST_RUN, nextTestRun } from "@/lib/workflows/try-it-outcomes";
 import { planTryIt } from "@/lib/workflows/try-it-plan";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
 import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
@@ -61,7 +61,9 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const undo = useWorkflowBuilderStore((s) => s.undo);
   const select = useWorkflowBuilderStore((s) => s.select);
   const [enabled, setEnabled] = useState(initialEnabled);
-  const [outcomes, setOutcomes] = useState<BuilderStatus["outcomes"]>(new Map());
+  // The test run on the cards. A ref beside the state: a message is judged against the last one, not the last render.
+  const testRun = useRef(NO_TEST_RUN);
+  const [outcomes, setOutcomes] = useState<BuilderStatus["outcomes"]>(NO_TEST_RUN.outcomes);
   const [busy, startTransition] = useTransition();
 
   const showHistory = useWorkflowBuilderStore((s) => s.showHistory);
@@ -116,7 +118,11 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         if (!message.test) return;
         const isWait = (nodeId: string) =>
           isWaitingStep(useWorkflowBuilderStore.getState().definition.nodes.find((n) => n.id === nodeId)?.type ?? "");
-        setOutcomes((prev) => applyRunMessage(prev, message, isWait));
+        const next = followTestRun(testRun.current, message, isWait);
+        // A late message of an older test.
+        if (next === testRun.current) return;
+        testRun.current = next;
+        setOutcomes(next.outcomes);
         if (message.kind === "finished" && message.status === "failed") {
           toast.error(message.error ?? "The run failed. Check the red step.");
         }
@@ -183,7 +189,8 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const [confirming, setConfirming] = useState<{ values: TryItValues; actions: PreviewAction[]; savesFirst: boolean } | null>(null);
 
   const runTest = async (values: TryItValues) => {
-    setOutcomes(new Map());
+    testRun.current = nextTestRun(testRun.current);
+    setOutcomes(testRun.current.outcomes);
     const { error } = await tryWorkflow(workflowId, values);
     if (error) toast.error(error);
     else toast.success("Running it now. Its actions are real; chat messages are tagged [test].");
