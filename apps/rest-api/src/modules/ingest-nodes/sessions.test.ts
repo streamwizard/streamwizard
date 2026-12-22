@@ -204,13 +204,16 @@ describe("POST /sessions/:id/end", () => {
   });
 });
 
+/** A time in the stats tests, in seconds after the first sample. */
+const statsTime = (second: number) => new Date(Date.UTC(2026, 10, 2, 10, 0, 0) + second * 1000).toISOString();
+
 describe("POST /session-stats", () => {
   it("keeps rows for the node's own sessions, fills user_id, drops the rest", async () => {
     const { session_id: mine } = (await (await open()).json()) as { session_id: string };
     const { session_id: theirs } = (await (await open(NODE_B_KEY)).json()) as { session_id: string };
-    const row = (session_id: string) => ({ session_id, protocol: "srt", recorded_at: "2026-11-02T10:00:00.000Z", kbps: 4000 });
+    const row = (session_id: string, second = 0) => ({ session_id, protocol: "srt", recorded_at: statsTime(second), kbps: 4000 });
     const res = await post("/session-stats", {
-      rows: [row(mine), row(theirs), row("5e550000-0000-4000-8000-0000000000ff"), row(mine)],
+      rows: [row(mine), row(theirs), row("5e550000-0000-4000-8000-0000000000ff"), row(mine, 10)],
     });
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ ok: true, inserted: 2 });
@@ -220,10 +223,74 @@ describe("POST /session-stats", () => {
     ]);
   });
 
+  it("stores a 30 s batch of 1 s samples as one row per 10 s", async () => {
+    const { session_id } = (await (await open()).json()) as { session_id: string };
+    // Newest first: the order in the batch must not matter.
+    const rows = Array.from({ length: 30 }, (_, i) => 29 - i).map((second) => ({
+      session_id,
+      protocol: "srt",
+      recorded_at: statsTime(second),
+      kbps: second < 10 ? 1000 + second : 3000,
+      mbps_recv_rate: second < 10 ? 1 : 3,
+      mbps_bandwidth: null,
+      rtt_ms: second === 4 ? 250 : 40,
+      pkt_recv_loss: 1,
+      pkt_recv_loss_total: second + 1,
+      byte_recv_total: (second + 1) * 100,
+    }));
+    const res = await post("/session-stats", { rows });
+    expect(await res.json()).toEqual({ ok: true, inserted: 3 });
+    expect(statsInserted.map((r) => r.recorded_at)).toEqual([statsTime(9), statsTime(19), statsTime(29)]);
+    expect(statsInserted[0]).toEqual({
+      session_id,
+      user_id: USER,
+      protocol: "srt",
+      recorded_at: statsTime(9),
+      kbps: 1005, // 1004.5: the column is an integer
+      mbps_recv_rate: 1,
+      mbps_bandwidth: null,
+      rtt_ms: 250,
+      pkt_recv_loss: 10,
+      pkt_recv_drop: null,
+      pkt_recv_retrans: null,
+      pkt_recv_loss_total: 10,
+      byte_recv_total: 1000,
+    });
+    expect(statsInserted[2]).toMatchObject({ kbps: 3000, rtt_ms: 40, pkt_recv_loss_total: 30, byte_recv_total: 3000 });
+  });
+
+  it("gives 3 rows for a batch off the 10 s grid, and leaves missing fields out of the sums", async () => {
+    const { session_id } = (await (await open()).json()) as { session_id: string };
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      session_id,
+      protocol: "srt",
+      recorded_at: statsTime(5 + i),
+      ...(i % 2 === 0 ? { kbps: 2000, pkt_recv_drop: 2, byte_recv_total: i * 10 } : { pkt_recv_drop: null }),
+    }));
+    expect(await (await post("/session-stats", { rows })).json()).toEqual({ ok: true, inserted: 3 });
+    expect(statsInserted.map((r) => r.recorded_at)).toEqual([statsTime(14), statsTime(24), statsTime(34)]);
+    // Samples 0 to 9: five of them carry a drop count, the last byte total is sample 8's.
+    expect(statsInserted[0]).toMatchObject({ kbps: 2000, pkt_recv_drop: 10, byte_recv_total: 80, pkt_recv_loss: null });
+  });
+
+  it("never mixes two sessions, and keeps RTMP rows that only carry throughput", async () => {
+    const { session_id: first } = (await (await open()).json()) as { session_id: string };
+    const { session_id: second } = (await (await open()).json()) as { session_id: string };
+    const rows = [0, 1, 2].flatMap((s) => [
+      { session_id: first, protocol: "rtmp", recorded_at: statsTime(s), kbps: 1000 },
+      { session_id: second, protocol: "srt", recorded_at: statsTime(s), kbps: 5000 },
+    ]);
+    expect(await (await post("/session-stats", { rows })).json()).toEqual({ ok: true, inserted: 2 });
+    expect(statsInserted.map((r) => [r.session_id, r.protocol, r.kbps, r.rtt_ms])).toEqual([
+      [first, "rtmp", 1000, null],
+      [second, "srt", 5000, null],
+    ]);
+  });
+
   it("accepts rows for a session that already ended", async () => {
     const { session_id } = (await (await open()).json()) as { session_id: string };
     await post(`/sessions/${session_id}/end`, { last_bitrate_kbps: null });
-    const res = await post("/session-stats", { rows: [{ session_id, protocol: "srt", recorded_at: "2026-11-02T10:00:00.000Z" }] });
+    const res = await post("/session-stats", { rows: [{ session_id, protocol: "srt", recorded_at: statsTime(0) }] });
     expect(await res.json()).toEqual({ ok: true, inserted: 1 });
   });
 

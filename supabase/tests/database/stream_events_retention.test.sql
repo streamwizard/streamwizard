@@ -1,6 +1,6 @@
 -- stream_events retention (GDPR F1): free text is cleared after 30 days
--- (20261216210000) and rows are deleted after 180 days (20261222152000). Both
--- purge functions are service role only.
+-- (20261216210000) and rows are deleted after 180 days, by the shared purge
+-- since 20261222181000 (its access is in data_retention.test.sql).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -9,10 +9,9 @@ SELECT plan(14);
 -- Grants and jobs -----------------------------------------------------------------
 SELECT ok(NOT has_function_privilege('anon', 'public.purge_stream_event_text()', 'EXECUTE'), 'anon cannot purge event text');
 SELECT ok(NOT has_function_privilege('authenticated', 'public.purge_stream_event_text()', 'EXECUTE'), 'authenticated cannot purge event text');
-SELECT ok(NOT has_function_privilege('anon', 'public.purge_old_stream_events()', 'EXECUTE'), 'anon cannot purge old events');
-SELECT ok(NOT has_function_privilege('authenticated', 'public.purge_old_stream_events()', 'EXECUTE'), 'authenticated cannot purge old events');
+SELECT hasnt_function('public', 'purge_old_stream_events', 'the old row purge is gone');
 SELECT isnt_empty($$SELECT 1 FROM cron.job WHERE jobname = 'purge-stream-event-text'$$, 'the text purge is scheduled');
-SELECT isnt_empty($$SELECT 1 FROM cron.job WHERE jobname = 'purge-stream-events'$$, 'the row purge is scheduled');
+SELECT is_empty($$SELECT 1 FROM cron.job WHERE jobname = 'purge-stream-events'$$, 'the old row purge job is gone');
 
 -- Fixtures: one channel, one stream ------------------------------------------------
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
@@ -33,6 +32,8 @@ INSERT INTO public.stream_events (event_type, provider, broadcaster_id, stream_i
    '{"user_name":"NewCheer","bits":50,"message":"Cheer50 yo"}', now() - interval '29 days'),
   ('channel.follow', 'twitch', '9510001001', 'swf1-stream',
    '{"user_name":"OldFollow"}', now() - interval '181 days'),
+  ('channel.follow', 'twitch', '9510001001', 'swf1-stream',
+   '{"user_name":"LimitFollow"}', now() - interval '180 days'),
   ('channel.follow', 'twitch', '9510001001', 'swf1-stream',
    '{"user_name":"RecentFollow"}', now() - interval '179 days');
 
@@ -71,14 +72,14 @@ SELECT is(
   4, 'a second run changes nothing');
 
 -- Row purge ---------------------------------------------------------------------------
-SET LOCAL ROLE service_role;
-SELECT public.purge_old_stream_events();
-RESET ROLE;
+SELECT public.purge_data_past_retention();
 
 SELECT results_eq(
   $$SELECT event_data->>'user_name' FROM public.stream_events
-    WHERE broadcaster_id = '9510001001' AND event_type = 'channel.follow'$$,
-  ARRAY['RecentFollow'], 'rows older than 180 days are deleted, younger ones stay');
+    WHERE broadcaster_id = '9510001001' AND event_type = 'channel.follow' ORDER BY created_at$$,
+  ARRAY['LimitFollow', 'RecentFollow'], 'rows older than 180 days are deleted; one of exactly 180 days and younger ones stay');
+SELECT is((SELECT count(*)::int FROM public.stream_events WHERE broadcaster_id = '9510001001' AND event_type <> 'channel.follow'), 5,
+  'rows of 31 days stay after their text is cleared');
 
 SELECT * FROM finish();
 ROLLBACK;
