@@ -64,6 +64,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `platform_events`, failed | 90 days | when it was created |
 | `platform_events`, pending | never deleted | |
 | `ingest_sessions` | 90 days | end of the session, or its start without one |
+| `stream_events` (own job: `purge_old_stream_events()`, nightly, all rows at once) | 180 days | when it was created |
 | `alert_events` | 90 days | when it was created |
 | `backup_events` | 90 days | when it was received |
 | `discord_settings_audit` | 1 year | when it was created |
@@ -71,7 +72,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `obs_beta_feedback` | 1 year | when it was sent, or a draft's last change |
 | `setup_blocker_responses.details` (cleared, the row stays) | 1 year | when it was answered |
 
-Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
+Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`), and so does the text viewers typed in `stream_events` (`purge_stream_event_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
 
 ---
 
