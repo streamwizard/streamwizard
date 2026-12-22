@@ -2,7 +2,7 @@
 -- periods stay as they are.
 --
 -- purge_data_past_retention() takes two more tables:
---   90 days  stream_events        created_at. Same period as before; it had its
+--   180 days stream_events        created_at. Same period as before; it had its
 --                                 own nightly job that deleted everything in
 --                                 one statement. Now it goes in batches too.
 --   1 day    twitch_asset_cache   after expires_at. Reads skip expired rows, so
@@ -72,13 +72,6 @@ BEGIN
   v_result := v_result || jsonb_build_object('platform_events', v_count);
 
   -- 90 days ---------------------------------------------------------------
-  DELETE FROM public.stream_events WHERE id = ANY (ARRAY(
-    SELECT id FROM public.stream_events
-    WHERE created_at < now() - interval '90 days'
-    ORDER BY created_at LIMIT p_batch));
-  GET DIAGNOSTICS v_count = ROW_COUNT;
-  v_result := v_result || jsonb_build_object('stream_events', v_count);
-
   -- Deleting a session cascades to its stats. Waiting until they are gone
   -- keeps the batch small, and keeps a session that is still sending.
   DELETE FROM public.ingest_sessions WHERE id = ANY (ARRAY(
@@ -102,6 +95,14 @@ BEGIN
     ORDER BY received_at LIMIT p_batch));
   GET DIAGNOSTICS v_count = ROW_COUNT;
   v_result := v_result || jsonb_build_object('backup_events', v_count);
+
+  -- 180 days --------------------------------------------------------------
+  DELETE FROM public.stream_events WHERE id = ANY (ARRAY(
+    SELECT id FROM public.stream_events
+    WHERE created_at < now() - interval '180 days'
+    ORDER BY created_at LIMIT p_batch));
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  v_result := v_result || jsonb_build_object('stream_events', v_count);
 
   -- 1 year ----------------------------------------------------------------
   DELETE FROM public.discord_settings_audit WHERE id = ANY (ARRAY(
@@ -141,7 +142,8 @@ $$;
 ALTER FUNCTION public.purge_data_past_retention(integer) OWNER TO "postgres";
 REVOKE ALL ON FUNCTION public.purge_data_past_retention(integer) FROM PUBLIC, anon, authenticated, service_role;
 
--- Replaces 20261216210100_stream_events_retention.sql.
+-- Replaces 20261216210100_stream_events_retention.sql and
+-- 20261222152000_stream_events_180_days.sql.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'purge-stream-events') THEN

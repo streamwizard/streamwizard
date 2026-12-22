@@ -448,6 +448,12 @@ function NormalContent() {
           </li>
           <li>Feedback you send us from the dashboard: deleted after 1 year.</li>
           <li>
+            Events on your channel, such as follows, subs, bits, raids and
+            channel point redemptions, including the name of the viewer:
+            deleted after 180 days. Text a viewer typed with one is deleted
+            after 30 days.
+          </li>
+          <li>
             IRL streams: the IP address is deleted 30 days after the stream
             ended and the connection measurements 30 days after they were
             taken. The record of the stream itself is deleted after 90 days.
@@ -1086,6 +1092,11 @@ function GenZContent() {
             account and goes when it goes. anything u typed: gone after 1 year.
           </li>
           <li>feedback u send us from the dashboard: gone after 1 year.</li>
+          <li>
+            stuff that happens on ur channel (follows, subs, bits, raids,
+            channel points) + the name of who did it: gone after 180 days.
+            whatever they typed with it: 30 days.
+          </li>
           <li>
             IRL streams: the IP is gone 30 days after the stream ended, the
             connection numbers 30 days after we took them. the record of the

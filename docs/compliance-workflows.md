@@ -53,7 +53,7 @@ At most 25 deletions per run. The job is off unless `BANNED_ACCOUNT_DELETION_ENA
 
 ### 1.3 Automatic deletion of old rows
 
-The database deletes logs, ingest history and feedback after a fixed period (`purge_data_past_retention()`, pg_cron, every 15 minutes, at most 5000 rows per table per run, oldest first). The privacy policy (section 5) names the same periods, except the one for `stream_events`; change both together.
+The database deletes logs, ingest history and feedback after a fixed period (`purge_data_past_retention()`, pg_cron, every 15 minutes, at most 5000 rows per table per run, oldest first). The privacy policy (section 5) names the same periods; change both together.
 
 | Data | Period | Counts from |
 |------|--------|-------------|
@@ -65,7 +65,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `platform_events`, failed | 90 days | when it was created |
 | `platform_events`, pending | never deleted | |
 | `ingest_sessions` | 90 days | end of the session, or its start without one |
-| `stream_events` | 90 days | when it was created |
+| `stream_events` | 180 days | when it was created |
 | `alert_events` | 90 days | when it was created |
 | `backup_events` | 90 days | when it was received |
 | `discord_settings_audit` | 1 year | when it was created |
