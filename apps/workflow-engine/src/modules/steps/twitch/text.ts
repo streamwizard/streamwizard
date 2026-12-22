@@ -1,4 +1,5 @@
 import { TEST_CHAT_TAG } from "@repo/workflows/try-it-preview";
+import { readPath } from "@repo/workflows/lib/path";
 import { resolveTemplate, type TemplateScope, UnknownVariableError } from "@repo/workflows/variables/resolve";
 import { StepError } from "../types";
 
@@ -20,4 +21,17 @@ export function stepText(template: string, scope: TemplateScope, test: boolean, 
 export function stepPersonId(template: string, scope: TemplateScope): string | null {
   const id = stepText(template, scope, false, 50);
   return /^\d{1,20}$/.test(id) ? id : null;
+}
+
+const NAME_TOKEN = /^\{\{\s*([A-Za-z0-9_.-]+)\.name\s*\}\}$/;
+
+/**
+ * The account id next to an inserted name ("{{ event.from.name }}"), or null
+ * for typed text. A display name can be in another script than the username,
+ * so it can't always be looked up.
+ */
+export function stepNamedPersonId(template: string, scope: TemplateScope): string | null {
+  const person = NAME_TOKEN.exec(template.trim())?.[1];
+  const id = person ? readPath(scope, `${person}.id`) : undefined;
+  return typeof id === "string" && /^\d{1,20}$/.test(id) ? id : null;
 }

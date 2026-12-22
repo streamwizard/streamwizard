@@ -56,8 +56,10 @@ export function createApp() {
 
   // Token scopes change only when the streamer reconnects Twitch.
   const scopes = new TtlCache<string[]>({ ttlMs: 60_000, maxEntries: 5000 });
-  const grantedScopes = async (userId: string) =>
-    scopes.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_scopes ?? null);
+  const grantedScopes = async (userId: string, fresh = false) => {
+    if (fresh) scopes.delete(userId);
+    return scopes.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_scopes ?? null);
+  };
 
   const enqueue = async (job: Parameters<typeof queues.steps.add>[1], opts: { jobId: string; delayMs: number }) => {
     await queues.steps.add("step", job, { jobId: opts.jobId, delay: opts.delayMs });

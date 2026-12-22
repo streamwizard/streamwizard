@@ -60,6 +60,7 @@ function harness(
     enabled?: boolean;
     maxSteps?: number;
     scopes?: string[];
+    freshScopes?: string[];
     actType?: string;
     definition?: WorkflowDefinition;
     stepResults?: StepResults;
@@ -110,7 +111,7 @@ function harness(
     enqueue: async (j, o) => {
       queued.push({ job: j, ...o });
     },
-    grantedScopes: async () => opts.scopes ?? null,
+    grantedScopes: async (_userId, fresh) => (fresh ? opts.freshScopes : undefined) ?? opts.scopes ?? null,
     notify: (_userId, message) => {
       notified.push(message.kind);
     },
@@ -130,6 +131,9 @@ describe("executor", () => {
     const h = harness({ actType: "twitch.shoutout", scopes: ["user:write:chat"] });
     expect(await h.executor.run(job("act", 2), false)).toEqual({ kind: "next", nodeId: "wait", delayMs: 0 });
     expect(h.logs[0]).toMatchObject({ outcome: "skipped", message: "Reconnect Twitch to use this step." });
+    const reconnected = harness({ actType: "twitch.shoutout", scopes: [], freshScopes: ["moderator:manage:shoutouts"] });
+    await reconnected.executor.run(job("act", 2), false);
+    expect(reconnected.logs[0]?.outcome).toBe("ok");
     const ok = harness({ actType: "twitch.shoutout", scopes: ["moderator:manage:shoutouts"] });
     await ok.executor.run(job("act", 2), false);
     expect(ok.logs[0]?.outcome).toBe("ok");

@@ -59,7 +59,7 @@ type ExecutorDeps = {
   finishRun(runId: string, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<void>;
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
   /** The scopes on the owner's Twitch token (null: recorded before scopes were tracked). */
-  grantedScopes(userId: string): Promise<readonly string[] | null>;
+  grantedScopes(userId: string, fresh?: boolean): Promise<readonly string[] | null>;
   /** Live progress for the builder ("Try it") and history. Best effort: must not throw. */
   notify(userId: string, message: WorkflowRunMessage): void;
   services: StepServices;
@@ -238,7 +238,9 @@ export function createExecutor(deps: ExecutorDeps) {
     }
 
     // Scopes are checked on save too, but a token can lose one after that.
-    if (missingScopesForStep(node.type, await deps.grantedScopes(job.userId)).length > 0) {
+    // They may have reconnected just now, so a missing one is looked up again.
+    const lacksScopes = async (fresh: boolean) => missingScopesForStep(node.type, await deps.grantedScopes(job.userId, fresh)).length > 0;
+    if ((await lacksScopes(false)) && (await lacksScopes(true))) {
       await log("skipped", "Reconnect Twitch to use this step.", "reconnect_twitch");
       return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }

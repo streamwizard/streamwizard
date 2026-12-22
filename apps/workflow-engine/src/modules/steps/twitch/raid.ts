@@ -1,7 +1,7 @@
 import { twitchCancelRaid, twitchStartRaid } from "@repo/workflows/catalog/twitch-live";
 import { defineHandler } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
-import { stepText } from "./text";
+import { stepNamedPersonId, stepText } from "./text";
 
 /** A Twitch username as typed: "@Some Name" becomes "somename". */
 const LOGIN = /^[a-z0-9_]{1,25}$/;
@@ -9,7 +9,7 @@ const LOGIN = /^[a-z0-9_]{1,25}$/;
 export const startRaidHandler = defineHandler(twitchStartRaid, async ({ config, scope, ctx, services }) => {
   const raw = stepText(config.to, scope, false, 50);
   const twitch = services.twitch(ctx.broadcasterId);
-  let targetId = /^\d{1,20}$/.test(raw) ? raw : null;
+  let targetId = stepNamedPersonId(config.to, scope) ?? (/^\d{1,20}$/.test(raw) ? raw : null);
   if (!targetId) {
     const login = raw.replace(/^@/, "").replace(/\s+/g, "").toLowerCase();
     if (!LOGIN.test(login)) return { skip: `"${raw}" isn't a Twitch channel name.` };
