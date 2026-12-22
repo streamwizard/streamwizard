@@ -60,6 +60,52 @@ export async function removeIgnoredChannel(client: DBClient, guildId: string, ch
 }
 
 // ---------------------------------------------------------------------------
+// Member privacy: opt-outs and erasure
+// ---------------------------------------------------------------------------
+
+export async function getOptedOutUserIds(client: DBClient, guildId: string): Promise<string[]> {
+  const { data, error } = await client.from("discord_activity_opt_outs").select("user_id").eq("guild_id", guildId);
+
+  if (error) throw error;
+  return (data ?? []).map((row) => row.user_id);
+}
+
+export async function isOptedOutOfActivity(client: DBClient, guildId: string, userId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("discord_activity_opt_outs")
+    .select("user_id")
+    .eq("guild_id", guildId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data !== null;
+}
+
+// Erases a member's daily activity, voice sessions and member row in one guild.
+// With `optOut` the member is also opted out of tracking, in the same transaction.
+export async function deleteMemberActivity(
+  client: DBClient,
+  guildId: string,
+  userId: string,
+  options: { optOut: boolean }
+): Promise<void> {
+  const { error } = await client.rpc("delete_discord_member_activity", {
+    p_guild_id: guildId,
+    p_user_id: userId,
+    p_opt_out: options.optOut,
+  });
+
+  if (error) throw error;
+}
+
+export async function optInToActivity(client: DBClient, guildId: string, userId: string): Promise<void> {
+  const { error } = await client.from("discord_activity_opt_outs").delete().eq("guild_id", guildId).eq("user_id", userId);
+
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------
 
