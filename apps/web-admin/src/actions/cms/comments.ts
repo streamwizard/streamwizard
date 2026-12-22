@@ -3,14 +3,15 @@
 import { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
+  addCmsComment,
   deleteCmsComment,
-  insertCmsComment,
   listCmsComments,
   selectCmsCommentParent,
   setCmsCommentResolved,
   setCmsReviewState,
 } from "@repo/supabase/queries/cms/comments";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
+import { commentHeading } from "@/lib/cms/comment-heading";
 import { REVIEW_STATES, type ReviewState } from "@/lib/cms/review";
 import { cmsIdSchema } from "@/schemas/cms";
 import type { CmsCommentView } from "@/types/cms";
@@ -31,6 +32,9 @@ function blankAsNull<T extends z.ZodType>(schema: T) {
 }
 
 const addCommentSchema = z.object({
+  /** Made by the browser, the same one when it tries again: that is what keeps a comment from being posted twice. */
+  // Optional for tabs opened before it existed. Required from the release after.
+  id: commentIdSchema.optional(),
   contentId: contentIdSchema,
   body: z.string().trim().min(1, "Write something first.").max(4000, "That comment is too long."),
   /** The heading it is about, if any. */
@@ -117,13 +121,15 @@ export async function addContentCommentAction(rawInput: AddCommentInput): Promis
       parentId = parent.parent_id ?? parent.id;
     }
 
-    const { data, error } = await insertCmsComment(supabaseAdmin, {
+    const { data, error } = await addCmsComment(supabaseAdmin, {
+      id: input.id ?? crypto.randomUUID(),
       contentId: input.contentId,
       sectionId: input.sectionId ?? null,
       anchor: input.anchor ?? null,
       parentId,
       body: input.body,
       authorId: actor,
+      heading: input.anchor ? await commentHeading(input.contentId, input.anchor) : null,
     });
     if (error) throw error;
     return { error: null, comment: view(data, actor) };

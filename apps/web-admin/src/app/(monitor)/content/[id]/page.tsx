@@ -36,8 +36,14 @@ async function loadImages(ids: (string | null)[]): Promise<Record<string, Editor
   return images;
 }
 
-export default async function ContentEditorPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function ContentEditorPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ comment?: string | string[] }>;
+}) {
+  const [{ id }, { comment }] = await Promise.all([params, searchParams]);
   if (!isGuid(id)) notFound();
   const { data: row, error } = await getCmsContentForEditor(supabaseAdmin, id);
   if (error) throw error;
@@ -75,6 +81,8 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
       futureBody={rowHasFutureBody(row)}
       savedAt={row.draft_saved_at ?? row.updated_at}
       review={reviewOf(row)}
+      // Where the Discord message about a comment links to.
+      linkedComment={isGuid(comment) ? comment : null}
       images={images}
       options={{
         authors: (authors.data ?? [])

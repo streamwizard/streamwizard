@@ -18,27 +18,33 @@ export const listCmsComments = withMetrics("cms_comments", "select", async (clie
 );
 
 export interface NewCmsComment {
+  /** Made by whoever sends it. Sending the same one again returns the stored comment. */
+  id: string;
   contentId: string;
   sectionId?: string | null;
   anchor?: string | null;
   parentId?: string | null;
   body: string;
   authorId: string;
+  /** The text of the heading at `anchor`, for the Discord message. Not stored. */
+  heading?: string | null;
+  /** Users to notify in Discord. The database leaves out everyone who isn't an admin, and the author. */
+  mentions?: string[];
 }
 
-export const insertCmsComment = withMetrics("cms_comments", "insert", async (client: DBClient, input: NewCmsComment) =>
-  client
-    .from("cms_comments")
-    .insert({
-      content_id: input.contentId,
-      section_id: input.sectionId ?? null,
-      anchor: input.anchor ?? null,
-      parent_id: input.parentId ?? null,
-      body: input.body,
-      created_by: input.authorId,
-    })
-    .select(COMMENT_COLUMNS)
-    .single(),
+/** Stores a comment and queues its content.commented event, both or neither. */
+export const addCmsComment = withMetrics("cms_comments", "insert", async (client: DBClient, input: NewCmsComment) =>
+  client.rpc("cms_add_comment", {
+    p_id: input.id,
+    p_content_id: input.contentId,
+    p_author: input.authorId,
+    p_body: input.body,
+    p_section_id: input.sectionId ?? undefined,
+    p_anchor: input.anchor ?? undefined,
+    p_parent_id: input.parentId ?? undefined,
+    p_section: input.heading ?? undefined,
+    p_mentions: input.mentions ?? [],
+  }),
 );
 
 /** The comment a reply would hang off: it must exist here and not be a reply itself. */
@@ -84,7 +90,10 @@ export const deleteCmsComment = withMetrics(
     client.rpc("cms_delete_comment", { p_content_id: contentId, p_comment_id: commentId, p_actor: actorId }),
 );
 
-/** Where the draft stands, and who said so. Returns false when the post is gone. */
+/**
+ * Where the draft stands, and who said so. Returns false when the post is gone.
+ * Queues a content.review_changed event when it starts asking for a read or for changes.
+ */
 export const setCmsReviewState = withMetrics(
   "cms_content",
   "update",
