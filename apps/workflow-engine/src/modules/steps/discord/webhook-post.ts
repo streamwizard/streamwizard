@@ -1,4 +1,4 @@
-import { DiscordRateLimitError, DiscordWebhookGoneError } from "@repo/discord-api";
+import { DiscordRateLimitError, DiscordWebhookGoneError, DiscordWebhookRefusedError } from "@repo/discord-api";
 import { parseDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import { discordWebhookPost } from "@repo/workflows/catalog/discord";
 import { stepText } from "../twitch/text";
@@ -32,6 +32,9 @@ export const webhookPostHandler = defineHandler(discordWebhookPost, async ({ con
     }
     if (error instanceof DiscordWebhookGoneError) {
       throw new StepError("Discord says that webhook doesn't exist anymore.", false, { cause: error, note: "discord_webhook_gone" });
+    }
+    if (error instanceof DiscordWebhookRefusedError) {
+      throw new StepError("Discord refused the post. Check the name, picture and embed.", false, { cause: error });
     }
     // Network trouble or Discord having a bad moment: BullMQ tries again. The message holds no token.
     throw new StepError("Posting to Discord failed.", true, { cause: error });

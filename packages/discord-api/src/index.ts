@@ -16,7 +16,7 @@ export {
   DiscordRateLimitError,
   DiscordUnknownMessageError,
 } from "./channel";
-export { executeDiscordWebhook, DiscordWebhookGoneError, type DiscordWebhookMessage } from "./webhook";
+export { executeDiscordWebhook, DiscordWebhookGoneError, DiscordWebhookRefusedError, type DiscordWebhookMessage } from "./webhook";
 export {
   DiscordChannelType,
   DiscordNotFoundError,

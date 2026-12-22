@@ -11,6 +11,14 @@ import type { DiscordEmbed } from "./dm";
 const WEBHOOK_ID = /^\d{17,20}$/;
 const WEBHOOK_TOKEN = /^[A-Za-z0-9_-]{60,100}$/;
 
+/** Discord won't take this post as it is (a name it doesn't allow, a picture or embed it can't use): sending it again won't help. */
+export class DiscordWebhookRefusedError extends Error {
+  constructor(readonly status: number) {
+    super(`Discord refused the webhook post: ${status}`);
+    this.name = "DiscordWebhookRefusedError";
+  }
+}
+
 /** The webhook was deleted or its token reset: posting again won't help. */
 export class DiscordWebhookGoneError extends Error {
   constructor() {
@@ -68,6 +76,7 @@ export async function executeDiscordWebhook(webhook: { id: string; token: string
     throw new DiscordRateLimitError(body.retry_after ?? 1);
   }
   if (res.status === 404 || res.status === 401) throw new DiscordWebhookGoneError();
+  if (res.status >= 400 && res.status < 500) throw new DiscordWebhookRefusedError(res.status);
   if (!res.ok) throw new Error(`Discord webhook post failed: ${res.status}`);
   const body = (await res.json().catch(() => ({}))) as { id?: unknown };
   return { id: typeof body.id === "string" ? body.id : "" };
