@@ -114,7 +114,7 @@ export function CommandPalette() {
             <CommandGroup heading="Users">
               {users.map((user) => (
                 // The query is in the value so cmdk's own filter keeps server matches (a Twitch name can match without appearing here).
-                <CommandItem key={user.id} value={`user ${user.name} ${user.email} ${term}`} onSelect={() => go(`/users/${user.id}`)}>
+                <CommandItem key={user.id} value={`user ${user.name} ${user.email ?? ""} ${term}`} onSelect={() => go(`/users/${user.id}`)}>
                   <User aria-hidden />
                   <span className="min-w-0 truncate">{user.name}</span>
                   <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{user.email}</span>

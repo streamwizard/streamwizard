@@ -7,7 +7,6 @@ import {
   CalendarClock,
   CalendarX,
   ChevronDown,
-  CircleAlert,
   ExternalLink,
   FileText,
   Rocket,
@@ -43,6 +42,7 @@ import type { MoveResult } from "@/lib/cms/editor/move";
 import type { ReadinessItem } from "@/lib/cms/publish/readiness";
 import { defaultScheduleTime, fromLocalInputValue, toLocalInputValue } from "@/lib/cms/publish/schedule-time";
 import type { ContentStatus } from "./content-editor";
+import { ReadinessList } from "./readiness-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
 const SCHEDULE_FORMAT = new Intl.DateTimeFormat("en-GB", {
@@ -70,22 +70,6 @@ interface PublishControlsProps {
    */
   move: <R extends MoveResult>(action: (lockVersion: number) => Promise<R>) => Promise<R | null>;
   disabled: boolean;
-}
-
-function BlockingList({ errors }: { errors: ReadinessItem[] }) {
-  return (
-    <ul className="space-y-1.5 text-sm">
-      {errors.map((item, index) => (
-        <li key={index} className="flex gap-2">
-          <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-          <span>
-            {item.section !== undefined && <span className="text-muted-foreground">Section {item.section + 1}: </span>}
-            {item.message}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /**
@@ -250,7 +234,7 @@ export function PublishControls(props: PublishControlsProps) {
           </ResponsiveDialogHeader>
 
           {errors.length > 0 ? (
-            <BlockingList errors={errors} />
+            <ReadinessList items={errors} />
           ) : (
             <div className="space-y-4 text-sm">
               {warnings.length > 0 && (
@@ -302,7 +286,7 @@ export function PublishControls(props: PublishControlsProps) {
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
           {errors.length > 0 ? (
-            <BlockingList errors={errors} />
+            <ReadinessList items={errors} />
           ) : (
             <div className="space-y-2">
               <Label htmlFor={`${contentId}-publish-at`}>Goes live</Label>

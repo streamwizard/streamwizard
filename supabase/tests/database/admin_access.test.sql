@@ -92,8 +92,8 @@ RESET ROLE;
 -- Visitors ---------------------------------------------------------------------
 SET LOCAL ROLE anon;
 SET LOCAL "request.jwt.claims" TO '{"role":"anon"}';
-SELECT is_empty('SELECT 1 FROM public.alert_events', 'anon reads no alert events');
-SELECT is_empty('SELECT 1 FROM public.user_subscriptions', 'anon reads no subscriptions');
+SELECT throws_ok('SELECT 1 FROM public.alert_events', '42501', NULL, 'anon reads no alert events');
+SELECT throws_ok('SELECT 1 FROM public.user_subscriptions', '42501', NULL, 'anon reads no subscriptions');
 RESET ROLE;
 
 SELECT * FROM finish();

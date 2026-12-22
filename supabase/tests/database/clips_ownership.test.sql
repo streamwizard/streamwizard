@@ -6,7 +6,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(44);
+SELECT plan(46);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000005a1', 'sw509-clips-a@test.local', '{"provider":"email"}', '{}'),
@@ -107,15 +107,17 @@ RESET ROLE;
 -- Visitors ---------------------------------------------------------------------
 SET LOCAL ROLE anon;
 SET LOCAL "request.jwt.claims" TO '{"role":"anon"}';
-SELECT is_empty('SELECT 1 FROM public.twitch_clip_syncs', 'anon reads no sync state');
-SELECT is_empty('SELECT 1 FROM public.clip_folders', 'anon reads no folders');
+SELECT throws_ok('SELECT 1 FROM public.twitch_clip_syncs', '42501', NULL, 'anon reads no sync state');
+SELECT throws_ok('SELECT 1 FROM public.clip_folders', '42501', NULL, 'anon reads no folders');
 SELECT throws_ok($$UPDATE public.twitch_clip_syncs SET clip_count = 0$$,
   '42501', NULL, 'anon cannot write sync state');
-SELECT is_empty('SELECT 1 FROM public.clips', 'anon reads no clip rows');
+SELECT throws_ok('SELECT 1 FROM public.clips', '42501', NULL, 'anon reads no clip rows');
 SELECT throws_ok($$SELECT * FROM public.get_all_clips_with_folders()$$,
   '42501', NULL, 'anon cannot call the clip browser');
 SELECT throws_ok($$SELECT * FROM public.get_showcase_clips(8, 2)$$,
   '42501', NULL, 'anon cannot call the showcase function (the web app reads it server-side)');
+SELECT throws_ok($$SELECT public.get_stream_data('sw509-vod')$$,
+  '42501', NULL, 'anon cannot call the VOD page''s stream data function');
 RESET ROLE;
 
 -- Grants -----------------------------------------------------------------------
@@ -123,6 +125,8 @@ SELECT ok(NOT has_table_privilege(r, 'public.clips', 'INSERT, UPDATE, DELETE, TR
   r || ' has no write privilege on clips')
   FROM unnest(ARRAY['anon', 'authenticated']) AS r;
 SELECT ok(has_table_privilege('authenticated', 'public.clips', 'SELECT'), 'authenticated keeps its read grant on clips');
+SELECT ok(has_function_privilege('authenticated', 'public.get_stream_data(text)', 'EXECUTE'),
+  'authenticated still calls the stream data function');
 
 -- Showcase, as the server calls it ---------------------------------------------
 -- A has channel 9509000501 connected, B has no channel. Every row but
