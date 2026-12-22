@@ -50,6 +50,48 @@ In the build log, check the context transfer near the top:
 - ❌ Wrong (app folder): `transferring context: ~68 kB` and `.dockerignore`
   shows `2B` — the context is the app directory and `packages/` is missing.
 
+## Server actions key (web-streamwizard, web-admin, web-overlay)
+
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` keeps Next.js server action ids the same
+from build to build. Without it every build makes a new key, and a tab that was
+open during a deploy can't save anymore until it is reloaded. The variable is
+optional: a build without it works as before.
+
+Make one key per app and per environment. Never share one between apps:
+
+```bash
+openssl rand -base64 32
+```
+
+Then set it in **one** of these places:
+
+1. **Doppler** (preferred), in that app's config. The Dockerfile runs both the
+   build and the server under `doppler run`, so this covers both.
+2. **Dokploy build secret** (Environment tab, build-time secrets, *not* build
+   arguments) with the id `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, for an app whose
+   Doppler config doesn't have it. By hand it is:
+
+   ```bash
+   docker build --secret id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY -f apps/web-admin/Dockerfile .
+   ```
+
+   Next writes the key into the server files of the build, so the server doesn't
+   need it at runtime.
+
+If both are set, Doppler's value wins, at build and at runtime.
+
+- Docker doesn't rebuild a cached layer because a secret or a Doppler value
+  changed. Deploy a new commit, or build without cache, after adding the key.
+- The first deploy with the key still gives every action a new id. Tabs stay
+  usable from the deploy after that.
+- To change the key, change it and deploy. Don't only restart the container: the
+  running server would then use another key than its build. Tabs open at that
+  moment need a reload.
+- The key ends up inside the built image, as the generated one always did.
+  Treat images as private.
+- The apps' env check refuses a value that isn't base64 of 16, 24 or 32 bytes,
+  and the app doesn't work until it is fixed.
+
 ## How many copies each app may run
 
 Run every backend service as **one** copy unless this table says otherwise.

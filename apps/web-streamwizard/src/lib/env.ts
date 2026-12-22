@@ -1,6 +1,7 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
 import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk"
+import { serverActionsKeySchema } from "@repo/schemas/server-actions-key"
 
 // Derive NEXT_PUBLIC_ vars from their non-prefixed Doppler counterparts so they
 // exist in process.env before createEnv validates them. The next.config.ts env:
@@ -56,6 +57,10 @@ export const env = createEnv({
     STREAMWIZARD_API_URL: z.string().url(),
     SENTRY_DSN: z.string().url().optional(),
     SENTRY_RELEASE: z.string().optional(),
+    // Next reads this itself, at build and at runtime. The same key in every
+    // build keeps server action ids the same, so a tab opened before a deploy
+    // can still save after it. Secret, one per app and environment.
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: serverActionsKeySchema.optional(),
     // Comma-separated account ids that objected to server-side analytics.
     // Nothing is sent to PostHog for them.
     POSTHOG_OPT_OUT_USER_IDS: z.string().optional(),
@@ -140,6 +145,7 @@ export const env = createEnv({
     STREAMWIZARD_API_URL: process.env.STREAMWIZARD_API_URL,
     SENTRY_DSN: process.env.SENTRY_DSN,
     SENTRY_RELEASE: process.env.SENTRY_RELEASE,
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
     POSTHOG_OPT_OUT_USER_IDS: process.env.POSTHOG_OPT_OUT_USER_IDS,
     R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
     R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,

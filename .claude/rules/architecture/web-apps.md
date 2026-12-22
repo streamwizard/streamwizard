@@ -36,6 +36,11 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
   - web-streamwizard: `getAuthContext()` / `tryAuthContext()` (`src/lib/auth.ts`).
   - web-admin: `requireAdmin()`, `requireAdminContext()` (gives `{ userId, adminClient }`) or `tryAdminContext()` (returns `null`) from `src/lib/auth/admin-context.ts`, all built on `assertAdmin()` (`src/lib/auth/assert-admin.ts`). CMS and Discord actions use the section wrappers `requireCmsAdmin()` / `parseCmsInput` (`lib/cms/action.ts`) and `requireDiscordAdmin()` / `parseInput` / `parseId` (`lib/discord/action.ts`).
   - web-overlay (no user session): parse the subscriber token and item id with Zod, then call `resolveOverlayItem(subscriberToken, itemId)` (`src/lib/overlay-item-auth.ts`). The owner and config come from that lookup, never from arguments.
+- **An open tab calls the next release's actions with this release's arguments.** So for one release:
+  - New input goes in as an **optional field of an object the action already takes**, and the action does something sensible without it. Make it required in the release after.
+  - **Don't add or remove a parameter** on an action that open tabs save with, not even an optional one. Next puts the parameters in the action's id, so the id changes and the old tab gets "Failed to find Server Action". Renaming or moving the action changes the id too.
+  - If the signature has to change, add a new action next to the old one and delete the old one a release later. New actions that may grow take one object.
+  - Ids only stay the same between builds when `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is set at build time (`docs/dokploy-deploy.md`).
 - **Layout:** `src/actions/<domain>/<file>.ts`, the domain named after the route section (`clips/`, `discord/`, `nodes/`). No loose files at the `actions/` root, and split a folder once it holds about 15 files. Every file in `actions/` (tests aside) is `"use server"`; helpers without it go to `src/lib/<domain>/`.
 - **Don't wrap a route handler in a server action, call our own API from a server action, or import a server action into a route handler.** Both call the same server-only helper (`src/server/`, `src/lib/`) or `@repo/supabase/queries/*` function.
 - **Backend services** (rest-api, ws-server, bots) are not Next.js apps. Calls between services stay HTTP with service tokens.

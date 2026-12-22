@@ -3,6 +3,7 @@ import { requireAdminSession } from "@/lib/auth/admin-session";
 import { MonitorHeader } from "@/components/layout/monitor-header";
 import { MonitorSidebar } from "@/components/layout/monitor-sidebar";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
+import { NewVersionNotice } from "@/components/layout/new-version-notice";
 import { NavTabs } from "@/components/shared/page/page-tabs";
 import { CrumbsProvider } from "@/lib/nav/crumbs";
 import { SidebarInset, SidebarProvider } from "@repo/ui/components/ui/sidebar";
@@ -50,6 +51,7 @@ export default async function MonitorLayout({ children }: { children: React.Reac
                 </div>
               </SidebarInset>
               <MobileBottomNav />
+              <NewVersionNotice />
             </CrumbsProvider>
           </SidebarProvider>
         </BandwidthUnitProvider>
