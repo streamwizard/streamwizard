@@ -4,7 +4,7 @@ import { conditionFields, type Condition } from "../conditions/evaluate";
 import { templatePaths } from "../variables/resolve";
 import { branchesOf, isBranching, isCountedStep } from "./graph";
 import { type WorkflowDefinition, WorkflowDefinitionSchema } from "./schema";
-import { listVariables } from "./variables";
+import { listVariables, variablesBefore } from "./variables";
 
 /**
  * Save-time checks. The dashboard runs them for the red dots on the canvas,
@@ -214,16 +214,18 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     issues.push({ code: "too_many_steps", message: `Your plan allows ${limits.maxSteps} steps; this workflow has ${stepCount}.` });
   }
 
-  const known = new Set(listVariables(definition).map((v) => v.path));
+  const every = listVariables(definition);
   for (const node of nodes) {
     const step = steps.get(node.id);
     if (!step) continue;
-    for (const path of variablesUsed(step, node.config)) {
-      if (!known.has(path)) {
-        issues.push({ code: "unknown_variable", message: "A value used here isn't available. Pick it again.", nodeId: node.id });
-        break;
-      }
-    }
+    // A step has the values from before it; the trigger's own filter reads the event it starts on.
+    const available = step.kind === "trigger" ? every.filter((v) => v.nodeId === undefined || v.nodeId === node.id) : variablesBefore(definition, node.id);
+    const missing = variablesUsed(step, node.config).find((path) => !available.some((v) => v.path === path));
+    if (missing === undefined) continue;
+    const message = every.some((v) => v.path === missing)
+      ? "A value used here comes from a step that doesn't run before this one. Pick another value, or move the step."
+      : "A value used here isn't available. Pick it again.";
+    issues.push({ code: "unknown_variable", message, nodeId: node.id });
   }
 
   if (limits.picturePrefix !== undefined) {

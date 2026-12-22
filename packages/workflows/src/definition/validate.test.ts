@@ -106,11 +106,58 @@ describe("validateDefinition", () => {
     (def.nodes[2] as { config: unknown }).config = { message: "Hi {{ event.user.name }}" };
     expect(codes(def)).toContain("unknown_variable");
     const ok = raidWelcome();
-    (ok.nodes[4] as { config: unknown }).config = { message: "{{ steps.chat-big.messageId }} {{ global.time }}" };
+    ok.nodes[3] = { id: "so", type: "twitch.send_chat", config: { message: "{{ steps.chat-big.messageId }} {{ global.time }}" } };
     expect(codes(ok)).toEqual([]);
     const cond = raidWelcome();
     (cond.nodes[1] as { config: unknown }).config = { when: { field: "event.bits", op: "gt", value: 1 } };
     expect(codes(cond)).toContain("unknown_variable");
+  });
+
+  test("a value must come from a step that runs before: not a later one, itself or the other branch", () => {
+    const usingMessageIdOf = (index: number, from: string) => {
+      const def = raidWelcome();
+      def.nodes[3] = { id: "so", type: "twitch.send_chat", config: { message: "Bye" } };
+      (def.nodes[index] as { config: unknown }).config = { message: `{{ steps.${from}.messageId }}` };
+      return validateDefinition(def, limits).issues;
+    };
+    expect(usingMessageIdOf(3, "chat-big")).toEqual([]);
+    for (const [index, from] of [[2, "so"], [2, "chat-big"], [4, "chat-big"]] as const) {
+      expect(usingMessageIdOf(index, from)).toEqual([
+        {
+          code: "unknown_variable",
+          message: "A value used here comes from a step that doesn't run before this one. Pick another value, or move the step.",
+          nodeId: raidWelcome().nodes[index]?.id,
+        },
+      ]);
+    }
+  });
+
+  test("a condition and a path only check values from before them", () => {
+    const later = { all: [{ field: "steps.chat-big.messageId", op: "exists" }] };
+    const cond = raidWelcome();
+    (cond.nodes[1] as { config: unknown }).config = { when: later };
+    expect(codes(cond)).toEqual(["unknown_variable"]);
+    const paths = raidWelcome();
+    (paths.nodes[1] as { type: string; config: unknown }).type = "flow.choose_path";
+    (paths.nodes[1] as { config: unknown }).config = { paths: [{ id: "p1", name: "Big", when: later }] };
+    expect(codes(paths)).toContain("unknown_variable");
+  });
+
+  test("a trigger's filter reads its own event, and nothing from the steps", () => {
+    const def = raidWelcome();
+    (def.nodes[0] as { config: unknown }).config = { filter: { field: "event.viewers", op: "gte", value: 5 } };
+    expect(codes(def)).toEqual([]);
+    (def.nodes[0] as { config: unknown }).config = { filter: { field: "steps.chat-big.messageId", op: "exists" } };
+    expect(codes(def)).toEqual(["unknown_variable"]);
+  });
+
+  test("the values of Wait for something can be used on both ways out", () => {
+    const def = raidWelcome();
+    (def.nodes[1] as { type: string; config: unknown }).type = "flow.wait_for";
+    (def.nodes[1] as { config: unknown }).config = { event: "stream.follow", seconds: 60 };
+    (def.nodes[2] as { config: unknown }).config = { message: "Thanks {{ steps.c.name }}" };
+    (def.nodes[4] as { config: unknown }).config = { message: 'Hi {{ steps.c.name | "you" }}' };
+    expect(codes(def)).toEqual([]);
   });
 
   test("values inside a Discord embed are checked too", () => {

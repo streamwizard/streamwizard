@@ -191,6 +191,14 @@ describe("moveStep", () => {
     expect(validateDefinition(moved, LIMITS).ok).toBe(true);
   });
 
+  test("a step moved to before the step whose value it uses needs another value", () => {
+    const { def, chatId, waitId } = chain();
+    const reply = insertStep(def, { from: waitId, kind: "next" }, "twitch.send_chat", { ...chat, message: `{{ steps.${chatId}.messageId }}` });
+    expect(validateDefinition(reply.definition, LIMITS).ok).toBe(true);
+    const moved = moveStep(reply.definition, reply.nodeId, { from: "trigger", kind: "next" });
+    expect(validateDefinition(moved, LIMITS).issues.map((i) => [i.code, i.nodeId])).toEqual([["unknown_variable", reply.nodeId]]);
+  });
+
   test("into a branch, before what was there", () => {
     const { def, chatId } = chain();
     const cond = insertStep(def, { from: chatId, kind: "next" }, "flow.condition", {

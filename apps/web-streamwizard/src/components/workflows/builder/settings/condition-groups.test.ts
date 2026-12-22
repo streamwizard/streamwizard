@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { ConditionLeaf } from "@repo/workflows/conditions/evaluate";
-import { fromGroups, toGroups } from "./condition-groups";
+import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
+import { pickableVariables } from "@repo/workflows/definition/variables";
+import { fromGroups, toGroups, valuesToCheck } from "./condition-groups";
 
 const a: ConditionLeaf = { field: "event.from.login", op: "eq", value: "jochemwhite" };
 const b: ConditionLeaf = { field: "event.tier", op: "eq", value: "3" };
@@ -26,4 +28,12 @@ describe("condition groups", () => {
     expect(toGroups({ not: a })).toBeNull();
     expect(toGroups({ any: [{ any: [a] }] })).toBeNull();
   });
+});
+
+test("a new check starts on a value from before its step, not on one from a step after it", () => {
+  // Going offline gives no values of its own, so the first one in the workflow is the look-up's.
+  const check = insertStep(definitionWithTrigger("twitch.stream_offline"), { from: "trigger", kind: "next" }, "flow.condition");
+  const after = insertStep(check.definition, { from: check.nodeId, kind: "yes" }, "twitch.stream_now");
+  expect(pickableVariables(valuesToCheck(after.definition, null))[0]?.nodeId).toBe(after.nodeId);
+  expect(pickableVariables(valuesToCheck(after.definition, check.nodeId))[0]?.path.startsWith("global.")).toBe(true);
 });
