@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { DOC_VERSION } from "@repo/cms";
+import { emptyDraft } from "@/lib/cms/draft";
+
+// A post stored by a newer deploy holds parts this one can't read. Saving from
+// here would drop them, so the action refuses, whatever the editor did.
+
+const ACTOR = "aaaaaaaa-0000-4000-8000-000000000001";
+const POST = "bbbbbbbb-0000-4000-8000-000000000002";
+
+interface Stamp {
+  attrs: { v: number } | null;
+}
+
+let stored: { data: (Stamp & { sections: Stamp[] }) | null; error: unknown };
+let rpcs: string[] = [];
+
+/** Just the two calls a save makes: reading the format stamps, then cms_save_draft. */
+const fakeClient = {
+  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => stored }) }) }),
+  rpc: async (name: string) => {
+    rpcs.push(name);
+    return { data: { lock_version: 5, updated_at: "2026-12-22T10:00:00Z" }, error: null };
+  },
+};
+
+const realAssertAdmin = await import("@/lib/auth/assert-admin");
+mock.module("@/lib/auth/assert-admin", () => ({ ...realAssertAdmin, assertAdmin: async () => ACTOR }));
+const realAdmin = await import("@repo/supabase/next/admin");
+mock.module("@repo/supabase/next/admin", () => ({
+  ...realAdmin,
+  supabaseAdmin: fakeClient,
+  createAdminClient: () => fakeClient,
+}));
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
+
+const { saveContentDraftAction } = await import("./content");
+
+const save = () => saveContentDraftAction(POST, "guide", 4, { ...emptyDraft(), title: "Hi", slug: "hi" }, "autosave");
+const stamp = (v: number): Stamp => ({ attrs: { v } });
+
+beforeEach(() => {
+  rpcs = [];
+});
+
+describe("saveContentDraftAction", () => {
+  test("saves over this version, an older one, and a body from before versions", async () => {
+    for (const body of [stamp(DOC_VERSION), stamp(1), { attrs: null }]) {
+      rpcs = [];
+      stored = { data: { ...body, sections: [stamp(DOC_VERSION)] }, error: null };
+      expect(await save()).toMatchObject({ error: null, conflict: false, lockVersion: 5 });
+      expect(rpcs).toEqual(["cms_save_draft"]);
+    }
+  });
+
+  test("refuses when the body or any section was stored by a newer version", async () => {
+    for (const row of [
+      { ...stamp(DOC_VERSION + 1), sections: [] },
+      { ...stamp(DOC_VERSION), sections: [stamp(DOC_VERSION), stamp(DOC_VERSION + 1)] },
+    ]) {
+      stored = { data: row, error: null };
+      expect(await save()).toMatchObject({
+        error: "This post was made with a newer version of the editor. Reload the page to edit it.",
+        conflict: false,
+        lockVersion: null,
+      });
+    }
+    expect(rpcs).toEqual([]);
+  });
+
+  test("doesn't save when the version can't be read", async () => {
+    stored = { data: null, error: new Error("down") };
+    expect(await save()).toMatchObject({ error: "Couldn't save. Your changes are still here, try again?" });
+    expect(rpcs).toEqual([]);
+  });
+});

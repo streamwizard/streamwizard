@@ -58,7 +58,7 @@ import { setContentReviewStateAction } from "@/actions/cms/comments";
 import { saveContentDraftAction, trashContentAction } from "@/actions/cms/content";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
-import { forgetOpeningDraft, useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
+import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import {
   DIFFICULTIES,
   LIMITS,
@@ -70,7 +70,8 @@ import {
 } from "@/lib/cms/draft";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
-import { clearLocalDraft, writeLocalDraft } from "@/lib/cms/editor/local-draft";
+import { clearLocalDraft, parkOnLeave, writeLocalDraft } from "@/lib/cms/editor/local-draft";
+import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from "@/lib/cms/review";
 import { PageCrumb } from "@/lib/nav/crumbs";
@@ -87,6 +88,7 @@ import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PublishControls } from "./publish-controls";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
+import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { SearchPreview } from "@/components/content/editor/preview/search-preview";
 import { SectionList } from "./section-list";
@@ -224,23 +226,31 @@ export function ContentEditor(props: ContentEditorProps) {
   const [openComments, setOpenComments] = useState<number | null>(null);
   const [review, setReview] = useState<ReviewState>(props.reviewState);
   const lock = useRef(props.lockVersion);
-  const latest = useRef(props.initial);
   const writing = useRef<HTMLDivElement>(null);
   const summaryField = useRef<HTMLTextAreaElement>(null);
   const guide = type === "guide";
   const labels = CONTENT_TYPE_LABELS[type];
 
-  useEffect(() => {
-    latest.current = draft;
-  });
+  // This version can't show all of it, so nothing here may be saved over it.
+  const unreadable = useMemo(() => !isReadableDraft(type, mounted), [type, mounted]);
+  const readOnly = futureBody || unreadable;
+
+  const restoreLocal = useCallback((recovered: ContentDraft) => {
+    setDraft(recovered);
+    setMounted(recovered);
+    setRestoreKey((key) => key + 1);
+  }, []);
+  const recovery = useContentDraftRecovery(id, props.updatedAt, restoreLocal);
 
   const set = <K extends keyof ContentDraft>(key: K, value: ContentDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
   const save = async (value: ContentDraft, kind: "autosave" | "manual" = "autosave"): Promise<boolean> => {
-    if (conflict) return false;
-    // Parked here first: if the request never lands, the text survives the tab.
+    if (readOnly) return false;
+    // Parked here first: if the request never lands, or a conflict means there
+    // won't be one, the text survives the tab.
     writeLocalDraft(id, value, lock.current);
+    if (conflict) return false;
     const result = await saveContentDraftAction(id, type, lock.current, value, kind);
     if (result.conflict) {
       setConflict(true);
@@ -258,16 +268,19 @@ export function ContentEditor(props: ContentEditorProps) {
     return true;
   };
 
-  const { status: saveStatus, flush } = useAutosave(draft, (value) => save(value));
+  const { status: saveStatus, flush, saveNow, hasUnsaved } = useAutosave(draft, (value) => save(value));
 
   // A tab closed inside the debounce, or while a save is failing, still leaves
   // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
   // bfcache), and localStorage is synchronous, so it always completes.
+  const park = useEffectEvent(() =>
+    parkOnLeave(id, draft, lock.current, { unsaved: hasUnsaved(), asking: recovery.open }),
+  );
   useEffect(() => {
-    const park = () => writeLocalDraft(id, latest.current, lock.current);
-    window.addEventListener("pagehide", park);
-    return () => window.removeEventListener("pagehide", park);
-  }, [id]);
+    const onLeave = () => park();
+    window.addEventListener("pagehide", onLeave);
+    return () => window.removeEventListener("pagehide", onLeave);
+  }, []);
 
   // Back online: send what's waiting instead of sitting on "Couldn't save"
   // until the next keystroke.
@@ -276,13 +289,6 @@ export function ContentEditor(props: ContentEditorProps) {
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, [flush]);
-
-  const restoreLocal = useCallback((recovered: ContentDraft) => {
-    setDraft(recovered);
-    setMounted(recovered);
-    setRestoreKey((key) => key + 1);
-  }, []);
-  const recovery = useContentDraftRecovery(id, props.updatedAt, restoreLocal);
 
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
@@ -323,11 +329,13 @@ export function ContentEditor(props: ContentEditorProps) {
       };
     });
 
-  const saveVersion = () =>
+  const saveVersion = () => {
+    const saving = saveNow((value) => save(value, "manual"));
+    if (!saving) return;
     start(async () => {
-      if (!(await flush())) return;
-      if (await save(draft, "manual")) toast.success("Version saved. Find it under Revisions.");
+      if (await saving) toast.success("Version saved. Find it under Revisions.");
     });
+  };
 
   // Ctrl/Cmd+S saves a version instead of opening the browser's save dialog.
   // Ctrl/Cmd+H opens find and replace, like in most editors.
@@ -339,7 +347,7 @@ export function ContentEditor(props: ContentEditorProps) {
       saveVersion();
     } else if (key === "h") {
       event.preventDefault();
-      setFindOpen(true);
+      if (!readOnly) setFindOpen(true);
     }
   });
   useEffect(() => {
@@ -410,7 +418,8 @@ export function ContentEditor(props: ContentEditorProps) {
   return (
     <EditorWorkspace linkTargets={linkTargets}>
       <div className="flex flex-col gap-6">
-        <RestoreDraftDialog {...recovery} />
+        {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
+        <RestoreDraftDialog {...recovery} open={recovery.open && !readOnly} />
         <CommentsSheet
           contentId={id}
           open={commentsOpen}
@@ -491,7 +500,7 @@ export function ContentEditor(props: ContentEditorProps) {
               publishAt={props.publishAt}
               flush={flush}
               lockVersion={() => lock.current}
-              disabled={pending || conflict}
+              disabled={pending || conflict || readOnly}
             />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -500,12 +509,12 @@ export function ContentEditor(props: ContentEditorProps) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict}>
+                <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict || readOnly}>
                   <Save aria-hidden />
                   Save version
                   <DropdownMenuShortcut>Ctrl S</DropdownMenuShortcut>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setFindOpen(true)}>
+                <DropdownMenuItem onSelect={() => setFindOpen(true)} disabled={readOnly}>
                   <Search aria-hidden />
                   Find and replace
                   <DropdownMenuShortcut>Ctrl H</DropdownMenuShortcut>
@@ -550,6 +559,7 @@ export function ContentEditor(props: ContentEditorProps) {
             <CircleAlert className="size-4 text-destructive" aria-hidden />
             <span className="flex-1">
               Someone else saved this post in another tab or session. Autosave is paused so nothing gets overwritten.
+              What you type stays in this browser, and you can bring it back after the reload.
             </span>
             <Button size="sm" className="h-11 md:h-8" onClick={() => window.location.reload()}>
               Reload their version
@@ -562,16 +572,17 @@ export function ContentEditor(props: ContentEditorProps) {
           </div>
         )}
 
-        {futureBody && (
+        {readOnly && (
           <div role="alert" className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm">
-            This post was last edited on a newer version of the admin. Saving it here could drop parts of it. Reload
-            once this deploy has caught up.
+            This post was made with a newer version of the editor, so it&apos;s read-only here and parts of it may be
+            missing. Reload the page to edit it.
           </div>
         )}
 
-        <div
+        <fieldset
+          disabled={readOnly}
           className={cn(
-            "grid gap-6",
+            "grid min-w-0 gap-6",
             beside ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "xl:grid-cols-[minmax(0,1fr)_22rem]",
           )}
         >
@@ -623,6 +634,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 placeholder={guide ? "What will the reader have built by the end?" : "Start writing…"}
                 label={guide ? "Intro" : "Body"}
                 contentType={type}
+                readOnly={readOnly}
               />
             </div>
 
@@ -650,6 +662,7 @@ export function ContentEditor(props: ContentEditorProps) {
                   words={(derived.sections ?? []).map((section) => countWords(section.body_text))}
                   folded={folded}
                   onFold={setFolded}
+                  readOnly={readOnly}
                 />
               </div>
             )}
@@ -1081,7 +1094,7 @@ export function ContentEditor(props: ContentEditorProps) {
               </TabsContent>
             </Tabs>
           </aside>
-        </div>
+        </fieldset>
 
         <ImagePickerDialog
           open={picker !== null}

@@ -44,6 +44,31 @@ describe("anchorUpdates", () => {
     expect(updates).toEqual([{ pos: 10, anchor: "set-up-obs-2" }]);
   });
 
+  it("gives a copied heading its own anchor and leaves the first one alone", () => {
+    const updates = anchorUpdates([
+      heading({ pos: 0, text: "Getting started", anchor: "set-up-obs" }),
+      heading({ pos: 10, text: "Getting started", anchor: "set-up-obs" }),
+    ]);
+    expect(updates).toEqual([{ pos: 10, anchor: "getting-started" }]);
+  });
+
+  it("clears a copied anchor while that heading is still being typed", () => {
+    const updates = anchorUpdates([
+      heading({ pos: 0, anchor: "set-up-obs" }),
+      heading({ pos: 10, anchor: "set-up-obs", holdsSelection: true }),
+    ]);
+    expect(updates).toEqual([{ pos: 10, anchor: null }]);
+  });
+
+  it("lets the text keep the anchor when a heading is split at its start", () => {
+    // Enter before the first letter leaves an empty heading above the real one.
+    const updates = anchorUpdates([
+      heading({ pos: 0, text: "", anchor: "set-up-obs" }),
+      heading({ pos: 10, anchor: "set-up-obs", holdsSelection: true }),
+    ]);
+    expect(updates).toEqual([{ pos: 0, anchor: null }]);
+  });
+
   it("skips a heading whose words make no slug", () => {
     expect(anchorUpdates([heading({ text: "!!! ???" })])).toEqual([]);
   });

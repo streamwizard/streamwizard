@@ -126,6 +126,18 @@ export const getCmsContentSummary = withMetrics("cms_content", "select", async (
     .maybeSingle(),
 );
 
+/**
+ * The format stamp (`{ v }`) of every body a post has stored, without loading
+ * the bodies: this runs on every autosave.
+ */
+export const getCmsBodyStamps = withMetrics("cms_content", "select", async (client: DBClient, id: string) =>
+  client
+    .from("cms_content")
+    .select("attrs:body->attrs, sections:cms_guide_sections(attrs:body->attrs)")
+    .eq("id", id)
+    .maybeSingle(),
+);
+
 export interface SaveCmsDraftInput {
   contentId: string;
   actorId: string;
