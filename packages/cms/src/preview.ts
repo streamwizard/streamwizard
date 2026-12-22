@@ -6,6 +6,9 @@
 export const PREVIEW_DURATIONS_HOURS = [1, 24, 168] as const;
 export type PreviewDurationHours = (typeof PREVIEW_DURATIONS_HOURS)[number];
 
+/** The longest "What's it for?" a shared link takes (cms_preview_tokens_label_check). */
+export const PREVIEW_LABEL_MAX = 80;
+
 /** 32 random bytes, base64url: 43 characters. */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 

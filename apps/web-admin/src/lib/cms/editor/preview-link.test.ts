@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import { frameAfterSave, linkToSavedDraft, RENEW_PREVIEW_AFTER_MS, UNSAVED_SHARE } from "./preview-link";
 
 const MADE_AT = Date.parse("2026-12-22T10:00:00Z");
-const frame = { url: "https://site.example/preview/token", at: MADE_AT, save: 3 };
+const frame = { url: "https://site.example/preview/token", linkId: "1", at: MADE_AT, save: 3 };
 
 describe("frameAfterSave", () => {
   test("loads the same link again while it works", () => {

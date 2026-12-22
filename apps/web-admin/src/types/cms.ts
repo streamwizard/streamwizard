@@ -24,11 +24,16 @@ export interface CmsCommentView {
   canDelete: boolean;
 }
 
-/** An active preview link for a draft. */
+/** A shared preview link that still works. */
 export interface CmsPreviewLink {
   id: string;
+  /** What it's for, when the admin who made it said so. */
+  label: string | null;
+  /** Who made it. Null when that account is gone. */
+  madeBy: string | null;
   expiresAt: string;
-  createdAt: string;
+  /** Null until someone opens it. */
+  lastOpenedAt: string | null;
 }
 
 /** Who wrote a version or a comment. */

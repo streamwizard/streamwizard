@@ -1099,6 +1099,9 @@ export type Database = {
           created_by: string | null
           expires_at: string
           id: string
+          label: string | null
+          last_opened_at: string | null
+          purpose: string
           revoked_at: string | null
           token_hash: string
         }
@@ -1108,6 +1111,9 @@ export type Database = {
           created_by?: string | null
           expires_at: string
           id?: string
+          label?: string | null
+          last_opened_at?: string | null
+          purpose?: string
           revoked_at?: string | null
           token_hash: string
         }
@@ -1117,6 +1123,9 @@ export type Database = {
           created_by?: string | null
           expires_at?: string
           id?: string
+          label?: string | null
+          last_opened_at?: string | null
+          purpose?: string
           revoked_at?: string | null
           token_hash?: string
         }

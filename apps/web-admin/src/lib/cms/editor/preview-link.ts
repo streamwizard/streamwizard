@@ -1,13 +1,15 @@
 // What the preview pane and the Share dialog do with a preview link. Pure:
 // saving and making the link come in as functions, the time as a number.
 
-/** A pane link works for an hour. Renewed a bit before that, so it never runs out on screen. */
+/** A pane link works for an hour. Extended a bit before that, so it never runs out on screen. */
 export const RENEW_PREVIEW_AFTER_MS = 50 * 60 * 1000;
 
 /** The page the pane shows. */
 export interface PreviewFrame {
   url: string;
-  /** When the link was made. */
+  /** The link's id, to extend it with. */
+  linkId: string;
+  /** When the link was made, or last extended. */
   at: number;
   /** The save it was loaded after: a new one loads the page again. */
   save: number;

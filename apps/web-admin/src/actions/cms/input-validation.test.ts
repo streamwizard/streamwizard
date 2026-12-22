@@ -111,7 +111,7 @@ describe("cms actions refuse bad input before the database", () => {
   test("merging a tag into itself, a bad schedule time, a bad preview length", async () => {
     expect(await mergeTagsAction(POST, POST)).toEqual({ error: "Pick a different tag to merge into." });
     expect((await scheduleContentAction(POST, 1, "tomorrow")).error).toBe("Pick a date and time.");
-    expect((await createPreviewLinkAction(POST, 2)).error).toBe("Pick 1 hour, 24 hours or 7 days.");
+    expect((await createPreviewLinkAction(POST, 2, "")).error).toBe("Pick 1 hour, 24 hours or 7 days.");
     expect(dbCalls).toEqual([]);
     expect(reports).toEqual([]);
   });

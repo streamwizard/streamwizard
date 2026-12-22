@@ -4,16 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { Button } from "@repo/ui";
 import { frameAfterSave, type PreviewFrame } from "@/lib/cms/editor/preview-link";
-import { createPreviewLinkAction } from "@/actions/cms/preview";
+import { createEditorPreviewLinkAction, extendEditorPreviewLinkAction } from "@/actions/cms/preview";
 import { guardRequest } from "@/lib/actions/guard-request";
 
 // The saved draft as the site shows it, next to the editor. It reloads after
-// every save (the preview page keeps its scroll position), and renews its own
-// one-hour preview link before the old one runs out.
+// every save (the preview page keeps its scroll position), and keeps extending
+// its own one-hour preview link while it is open.
 
 const CHECK_LINK_EVERY_MS = 60 * 1000;
-const LINK_HOURS = 1;
-const LINK_WORKS_MS = LINK_HOURS * 60 * 60 * 1000;
+const LINK_WORKS_MS = 60 * 60 * 1000;
 
 export function PreviewPane({
   contentId,
@@ -47,33 +46,51 @@ export function PreviewPane({
     let cancelled = false;
     void (async () => {
       await flush();
-      const result = await guardRequest(() => createPreviewLinkAction(contentId, LINK_HOURS));
+      // Closed, or the save above made this run again.
+      if (cancelled) return;
+      const result = await guardRequest(() => createEditorPreviewLinkAction(contentId));
       if (cancelled) return;
       if (!result) return fail("Couldn't load the preview.");
-      if (result.error || !result.url) return fail(result.error ?? "Couldn't make a preview link.");
+      if (result.error || !result.url || !result.id) return fail(result.error ?? "Couldn't make a preview link.");
       setError(null);
-      show({ url: result.url, at: Date.now(), save: reloadKey });
+      show({ url: result.url, linkId: result.id, at: Date.now(), save: reloadKey });
     })();
     return () => {
       cancelled = true;
     };
   }, [contentId, flush, reloadKey, renewals]);
 
-  // Without a save the link runs out too, and "New tab" uses the same one. Asks
-  // again every minute until there is a new frame.
+  // Without a save the link runs out too, and "New tab" uses the same one. A
+  // hidden tab doesn't extend it: the link may end, and a new one comes on return.
   useEffect(() => {
     if (!frame) return;
-    const renewWhenOld = () => {
-      if (document.hidden || frameAfterSave(frame, frame.save, Date.now())) return;
-      setRenewals((count) => count + 1);
+    let busy = false;
+    let done = false;
+    const extendWhenOld = async () => {
+      if (busy || document.hidden || frameAfterSave(frame, frame.save, Date.now())) return;
+      busy = true;
+      // No answer: the link still works for now, so the next check asks again
+      // without a word. If it does run out, making a new one says what's wrong.
+      const result = await extendEditorPreviewLinkAction(contentId, frame.linkId).catch(() => null);
+      busy = false;
+      if (done || !result || result.error) return;
+      if (!result.extended) {
+        latest.current = null;
+        return setRenewals((count) => count + 1);
+      }
+      const extended = { ...frame, at: Date.now() };
+      latest.current = extended;
+      setFrame(extended);
     };
-    const timer = setInterval(renewWhenOld, CHECK_LINK_EVERY_MS);
-    document.addEventListener("visibilitychange", renewWhenOld);
+    const check = () => void extendWhenOld();
+    const timer = setInterval(check, CHECK_LINK_EVERY_MS);
+    document.addEventListener("visibilitychange", check);
     return () => {
+      done = true;
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", renewWhenOld);
+      document.removeEventListener("visibilitychange", check);
     };
-  }, [frame]);
+  }, [contentId, frame]);
 
   return (
     <section aria-label="Preview" className="flex h-full flex-col gap-2">
@@ -106,7 +123,8 @@ export function PreviewPane({
       ) : frame ? (
         <iframe
           // A new key after each save loads the page again with the saved draft.
-          key={`${frame.at}:${frame.save}`}
+          // Extending the link leaves the page as it is.
+          key={`${frame.linkId}:${frame.save}`}
           src={frame.url}
           title="Draft preview"
           allow="fullscreen"

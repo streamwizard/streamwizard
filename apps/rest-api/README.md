@@ -62,6 +62,10 @@ The target layout is in [backend-services.md](../../.claude/rules/architecture/b
 
 It doesn't look for files under `cms/` without a row. The key doesn't say which environment a file belongs to, so one database can't tell that a file is nobody's.
 
+## Ended preview links
+
+`modules/cms/ended-preview-links.ts` deletes blog and guide preview links that no longer work, once a day (first pass 3 minutes after boot): the editor's own a day after they ended, shared ones after 30 days. Until then the page behind a shared link says it expired or was turned off; after that it's a 404. Always on, no variables. A run that removed something logs how many.
+
 ## Inactive accounts
 
 `jobs/inactive-accounts.ts` (rules in `modules/accounts/inactivity-sweep.ts`) warns accounts without activity for 24 months by email and deletes them at least 30 days after PostHog accepted that email. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Accounts with a paid or admin-granted plan, or without an email address, are left alone. Right before each deletion the database checks again that the warning was sent, the 30 days have passed and the account is still inactive.

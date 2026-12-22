@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { ContentArticle } from "@/components/public/cms/content-article";
 import { PreviewScrollKeeper } from "@/components/public/cms/preview-scroll-keeper";
 import { PreviewLinks } from "@/components/public/cms/preview-links";
 import { imageResolver } from "@/lib/cms/images";
 import { loadPreview } from "@/lib/cms/preview";
+import { notePreviewOpened } from "@/lib/cms/preview-opened";
 import { previewNotice } from "@/lib/cms/preview-page";
 
 // A draft blog post, guide or challenge, for whoever has the link. Never indexed, never
@@ -35,7 +37,11 @@ export default async function PreviewPage({ params }: { params: Promise<{ token:
     );
   }
 
-  const host = ((await headers()).get("host") ?? "streamwizard.org").replace(/:\d+$/, "");
+  const requestHeaders = await headers();
+  const userAgent = requestHeaders.get("user-agent");
+  after(() => notePreviewOpened(preview.link, userAgent));
+
+  const host = (requestHeaders.get("host") ?? "streamwizard.org").replace(/:\d+$/, "");
   return (
     <>
       <div
