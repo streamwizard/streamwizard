@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { sanitizeDoc, type Doc } from "./doc";
-import { DOC_VERSION, docVersion, migrateDoc, stampDoc } from "./doc-version";
+import { DOC_VERSION, docVersion, isFutureDoc, migrateDoc, stampDoc } from "./doc-version";
 
 const doc = (...content: Doc["content"]): Doc => ({ type: "doc", content });
 const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
@@ -25,6 +25,14 @@ describe("docVersion", () => {
     expect(docVersion(null)).toBe(1);
     expect(docVersion("doc")).toBe(1);
     expect(docVersion([])).toBe(1);
+  });
+});
+
+describe("isFutureDoc", () => {
+  it("is only true above the current version", () => {
+    expect(isFutureDoc({ type: "doc", attrs: { v: DOC_VERSION + 1 }, content: [] })).toBe(true);
+    expect(isFutureDoc(stampDoc(doc(p("hello"))))).toBe(false);
+    expect(isFutureDoc(doc(p("old")))).toBe(false);
   });
 });
 

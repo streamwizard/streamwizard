@@ -26,15 +26,18 @@ export interface AnchorUpdate {
 const MAX_ANCHOR_LENGTH = 60;
 
 /**
- * What to change about the headings in one editor. Nothing is ever renamed:
- * the only moves are stamping a heading that has no anchor and clearing one
- * that has lost its text.
+ * What to change about the headings in one editor. A heading keeps its anchor
+ * whatever it is reworded to; the moves are stamping one that has none,
+ * clearing one that has lost its text, and giving a copy its own. Splitting,
+ * duplicating or pasting a heading copies the anchor with it: the first on the
+ * page keeps the link, so readers land where they always did.
  */
 export function anchorUpdates(headings: readonly HeadingState[]): AnchorUpdate[] {
   const updates: AnchorUpdate[] = [];
   // Only within this editor: a guide's intro and each section are separate
   // editors, and pageOutline settles collisions across the whole page.
   const taken = new Set(headings.flatMap((heading) => (heading.anchor ? [heading.anchor] : [])));
+  const kept = new Set<string>();
 
   for (const heading of headings) {
     const text = heading.text.trim();
@@ -46,12 +49,17 @@ export function anchorUpdates(headings: readonly HeadingState[]): AnchorUpdate[]
       continue;
     }
 
-    if (heading.anchor) continue;
-    // Stamping mid-word would freeze "Setup" as "s" on the first keystroke.
-    if (heading.holdsSelection) continue;
+    if (heading.anchor && !kept.has(heading.anchor)) {
+      kept.add(heading.anchor);
+      continue;
+    }
 
     const base = slugify(text, MAX_ANCHOR_LENGTH);
-    if (!isValidSlug(base)) continue;
+    // Stamping mid-word would freeze "Setup" as "s" on the first keystroke.
+    if (heading.holdsSelection || !isValidSlug(base)) {
+      if (heading.anchor) updates.push({ pos: heading.pos, anchor: null });
+      continue;
+    }
 
     let anchor = base;
     for (let n = 2; taken.has(anchor); n++) anchor = `${base}-${n}`;

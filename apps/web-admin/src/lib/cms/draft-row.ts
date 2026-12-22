@@ -1,4 +1,4 @@
-import { asContentType, migrateDoc, type Doc } from "@repo/cms";
+import { asContentType, isFutureDoc, migrateDoc, type Doc } from "@repo/cms";
 import type { getCmsContentForEditor } from "@repo/supabase/queries/cms/content";
 import type { ContentDraft, ContentType, Difficulty } from "./draft";
 
@@ -13,7 +13,7 @@ const asDoc = (value: unknown): Doc => migrateDoc(value).doc;
  * back at this deploy's version and quietly drop whatever it couldn't read.
  */
 export function rowHasFutureBody(row: EditorRow): boolean {
-  return migrateDoc(row.body).future || row.sections.some((section) => migrateDoc(section.body).future);
+  return [row, ...row.sections].some((part) => isFutureDoc(part.body));
 }
 
 export function draftFromRow(row: EditorRow): ContentDraft {

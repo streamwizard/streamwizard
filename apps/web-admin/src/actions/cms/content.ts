@@ -3,11 +3,12 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { EMPTY_CHALLENGE_FIELDS, asContentType, parseFootprint, tagsForChange } from "@repo/cms";
+import { EMPTY_CHALLENGE_FIELDS, asContentType, isFutureDoc, parseFootprint, tagsForChange } from "@repo/cms";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import {
+  getCmsBodyStamps,
   getCmsContentSummary,
   insertCmsContent,
   restoreCmsRevision,
@@ -40,6 +41,8 @@ const GONE = "That post doesn't exist anymore, or it's in the trash.";
 
 const REVISION_GONE = "That revision doesn't exist anymore.";
 const CHANGED = "The post changed since you opened it. Reload and try again.";
+
+const NEWER = "This post was made with a newer version of the editor. Reload the page to edit it.";
 
 const idSchema = cmsIdSchema(GONE);
 
@@ -149,6 +152,13 @@ export async function saveContentDraftAction(
     );
     const canonical = canonicalProblem(draft.canonicalUrl);
     if (canonical) throw new CmsError(canonical);
+
+    // What a newer deploy stored holds parts this one can't read, and saving
+    // here would drop them. A newer save after this check raises the lock
+    // version, so it ends as a conflict below.
+    const { data: stored, error: stampError } = await getCmsBodyStamps(supabaseAdmin, id);
+    if (stampError) throw stampError;
+    if (stored && [stored, ...stored.sections].some(isFutureDoc)) throw new CmsError(NEWER);
 
     const derived = deriveDraft(type, draft as ContentDraft);
     const { data, error } = await saveCmsDraft(supabaseAdmin, {

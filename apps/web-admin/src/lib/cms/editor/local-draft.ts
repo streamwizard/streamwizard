@@ -80,6 +80,21 @@ export function writeLocalDraft(contentId: string, draft: ContentDraft, lockVers
   }
 }
 
+/**
+ * The copy made when the page goes away. Only for text the server doesn't
+ * have: a copy of a saved post would be offered back as if it were lost work.
+ * And not while the restore question is open, because the copy it offers is
+ * still the only one.
+ */
+export function parkOnLeave(
+  contentId: string,
+  draft: ContentDraft,
+  lockVersion: number,
+  { unsaved, asking }: { unsaved: boolean; asking: boolean },
+) {
+  if (unsaved && !asking) writeLocalDraft(contentId, draft, lockVersion);
+}
+
 export function clearLocalDraft(contentId: string) {
   if (typeof window === "undefined") return;
   try {

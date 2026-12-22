@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { CHALLENGE_BLOCKS, EMPTY_CHALLENGE_FIELDS, type Doc } from "@repo/cms";
-import { canonicalProblem, deriveDraft, draftSchema, emptyDoc, type ContentDraft } from "./draft";
+import { canonicalProblem, changeSection, deriveDraft, draftSchema, emptyDoc, type ContentDraft } from "./draft";
 
 const CATEGORY = "11111111-1111-4111-8111-111111111111";
 
@@ -147,6 +147,23 @@ describe("deriveDraft for challenges", () => {
   it("never sends challenge fields for other types", () => {
     expect(deriveDraft("blog", draft({ body: doc(download) })).fields).not.toHaveProperty("challenge");
     expect(deriveDraft("guide", draft({ body: doc(download) })).fields).not.toHaveProperty("challenge");
+  });
+});
+
+describe("changeSection", () => {
+  it("keeps a new title and a new text that come in one go", () => {
+    // Find and replace changes the title first; the section's own editor
+    // reports its text right after, without having seen the new title.
+    const sections = [
+      { id: "a", title: "Old title", anchor: "old-title", body: doc(paragraph("Old text")) },
+      { id: "b", title: "Other", anchor: null, body: emptyDoc() },
+    ];
+    const renamed = changeSection(sections, "a", { title: "New title" });
+    const changed = changeSection(renamed, "a", { body: doc(paragraph("New text")) });
+    expect(changed).toEqual([
+      { id: "a", title: "New title", anchor: "old-title", body: doc(paragraph("New text")) },
+      sections[1]!,
+    ]);
   });
 });
 

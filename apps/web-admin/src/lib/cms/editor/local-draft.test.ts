@@ -2,6 +2,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import {
   clearLocalDraft,
   isDraftNewerThan,
+  parkOnLeave,
   parseLocalDraft,
   readLocalDraft,
   writeLocalDraft,
@@ -103,6 +104,22 @@ test("rejects an envelope from another version or shape", () => {
   expect(parseLocalDraft(JSON.stringify({ ...stored(), lockVersion: "3" }), "post-1")).toBeNull();
   expect(parseLocalDraft("not json", "post-1")).toBeNull();
   expect(parseLocalDraft(null, "post-1")).toBeNull();
+});
+
+test("leaving keeps text the server doesn't have", () => {
+  parkOnLeave("post-1", makeDraft("Unsaved"), 1, { unsaved: true, asking: false });
+  expect(readLocalDraft("post-1")?.draft.title).toBe("Unsaved");
+});
+
+test("leaving an unchanged post keeps nothing, so it isn't offered back", () => {
+  parkOnLeave("post-1", makeDraft(), 1, { unsaved: false, asking: false });
+  expect(readLocalDraft("post-1")).toBeNull();
+});
+
+test("leaving while the restore question is open keeps the copy it offers", () => {
+  writeLocalDraft("post-1", makeDraft("Offered"), 1);
+  parkOnLeave("post-1", makeDraft("The server's"), 2, { unsaved: true, asking: true });
+  expect(readLocalDraft("post-1")?.draft.title).toBe("Offered");
 });
 
 test("a post too big to store leaves nothing behind", () => {
