@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { DiscordRateLimitError } from "./channel";
-import { DiscordWebhookGoneError, executeDiscordWebhook } from "./webhook";
+import { DiscordWebhookGoneError, DiscordWebhookRefusedError, executeDiscordWebhook } from "./webhook";
 
 const webhook = { id: "123456789012345678", token: "t".repeat(68) };
 const realFetch = globalThis.fetch;
@@ -31,6 +31,15 @@ describe("executeDiscordWebhook", () => {
     answer(200, { id: "m2" });
     await executeDiscordWebhook(webhook, { content: "", avatarUrl: "https://cdn.example/a.png", embeds: [{ title: "Live", color: 0x9e7aff }] });
     expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({ avatar_url: "https://cdn.example/a.png", embeds: [{ title: "Live", color: 0x9e7aff }] });
+  });
+
+  test("a post Discord won't take is told apart from Discord having trouble", async () => {
+    answer(400, { code: 50035, message: "Invalid Form Body" });
+    await expect(executeDiscordWebhook(webhook, { content: "x", username: "discord" })).rejects.toBeInstanceOf(DiscordWebhookRefusedError);
+    answer(503, {});
+    const down = await executeDiscordWebhook(webhook, { content: "x" }).catch((e: Error) => e);
+    expect(down).toBeInstanceOf(Error);
+    expect(down).not.toBeInstanceOf(DiscordWebhookRefusedError);
   });
 
   test("a deleted webhook, a rate limit and a bad id each say so; no error holds the token", async () => {
