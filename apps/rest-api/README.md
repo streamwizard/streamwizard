@@ -1,20 +1,20 @@
 # rest-api
 
-The API gateway. Twitch EventSub webhooks, clip sync, and analytics endpoints — built on [Hono](https://hono.dev/) over the [Bun](https://bun.sh/) runtime, so it stays fast even when a big stream dumps a burst of events on it.
+The StreamWizard API. Twitch, our own servers and some background jobs all go through here. Built with [Hono](https://hono.dev) on [Bun](https://bun.sh).
 
 ## What it does
 
-- **Twitch webhooks** — the HMAC-verified entry point for EventSub notifications.
-- **Clip sync** — `src/modules/streams/clip-sync.ts` is the canonical sync, used by both the HTTP route and the `stream.offline` handler.
-- **Analytics** — serves historical viewer-count data.
-- **Auth** — Supabase-backed middleware on the user-facing endpoints.
+- **Twitch webhooks:** Twitch tells us here when a stream starts or stops.
+- **Clips:** keeps the clips of every channel up to date.
+- **Servers:** cloud OBS and ingest servers report here and get their settings.
+- **Jobs:** viewer counts, backups, clean-ups and more, on a timer.
 
 ## Key routes
 
-- `POST /webhooks/twitch/eventsub` — entry point for all Twitch events.
-- `POST /api/clips/sync` — manually trigger a clip sync.
-- `GET /api/clips/sync-status` — current sync status.
-- `/internal/backups` — backup state for web-admin's `/backups` page. Server-to-server only: web-admin signs a 60-second service token (`@repo/service-token`, scope `backups`, audience `rest-api`) per request, checked against the public keys in `REST_API_SERVICE_JWKS`. Without that (or, until the follow-up release, the old `REST_API_INTERNAL_SECRET`) the routes answer 404.
+- `POST /webhooks/twitch/eventsub`: entry point for all Twitch events.
+- `POST /api/clips/sync`: manually trigger a clip sync.
+- `GET /api/clips/sync-status`: current sync status.
+- `/internal/backups`: backup state for web-admin's `/backups` page. Server-to-server only: web-admin signs a 60-second service token (`@repo/service-token`, scope `backups`, audience `rest-api`) per request, checked against the public keys in `REST_API_SERVICE_JWKS`. Without that (or, until the follow-up release, the old `REST_API_INTERNAL_SECRET`) the routes answer 404.
 - `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against `REST_API_SERVICE_JWKS`; without that variable the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
 - `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
 
@@ -123,18 +123,16 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 5. **Refresh token:** open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), click the gear icon, tick **Use your own OAuth credentials** and enter the client id and secret. In *Step 1* type both scopes above into the box, press **Authorize APIs**, sign in and pick the StreamWizard channel (if it is a Brand Account, choose that one, not your personal channel). In *Step 2* press **Exchange authorization code for tokens** and copy the **refresh token**.
 6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to rest-api's Doppler config for staging and production (they share one, so staging fills its own database too, which is harmless), and to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
 
-## Development notes
+## Good to know
 
-**EventSub webhooks are disabled in development** (`NODE_ENV=development`). Twitch requires HTTPS for webhook delivery, which your local HTTP setup can't provide, so the `POST /webhooks/twitch/eventsub` route isn't registered.
+Twitch webhooks are off on your computer, because Twitch only sends them to HTTPS addresses. So `POST /webhooks/twitch/eventsub` doesn't exist locally. Events over a WebSocket ([`packages/twitch-eventsub`](../../packages/twitch-eventsub)) work everywhere.
 
-EventSub **WebSocket** transport (`packages/twitch-eventsub`) is unaffected and works everywhere.
+## Run it
 
-## Running locally
-
-From the repo root:
+It needs more keys than the other apps. All of them are in [`src/schemas/env.ts`](./src/schemas/env.ts). On the team, with Doppler, in the main folder:
 
 ```bash
 bun dev --filter=@repo/rest-api
 ```
 
-Listens on port `8080` (override with `PORT`).
+It answers on `http://localhost:8080`. Set `PORT` to change that.

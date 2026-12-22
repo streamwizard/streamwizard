@@ -25,7 +25,7 @@ Both must point at the repository root, **not** the app folder:
 > at `/apps/<app-name>`. When that happens, Dokploy resolves the build context
 > *and* the Dockerfile path inside the app folder, so `packages/` is never sent
 > to the build and `bun install` fails with "Workspace dependency not found".
-> Setting Docker Context Path alone does not fix it — check Build Path too.
+> Setting Docker Context Path alone does not fix it: check Build Path too.
 
 Examples:
 
@@ -48,7 +48,7 @@ In the build log, check the context transfer near the top:
 - ✅ Correct (repo root): `transferring context: <several> MB` and the
   `.dockerignore` load shows a few hundred bytes (the repo-root `.dockerignore`).
 - ❌ Wrong (app folder): `transferring context: ~68 kB` and `.dockerignore`
-  shows `2B` — the context is the app directory and `packages/` is missing.
+  shows `2B`: the context is the app directory and `packages/` is missing.
 
 ## Server actions key (web-streamwizard, web-admin, web-overlay)
 

@@ -1,0 +1,147 @@
+<!doctype html>
+<!--
+  Source of the README images in .github/assets.
+
+  1. Serve the repo root:  python3 -m http.server 8899
+  2. Open http://localhost:8899/scripts/readme-images/ and take a 2x screenshot
+     of each <section>. Its id is the file name: #banner is .github/assets/banner.webp.
+  3. Save them as WebP (quality 90).
+
+  Follows docs/branding.md: #0a0a0a background, Wizard purple #9e7aff, Geist,
+  the mark as it is, demo data only.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>README images</title>
+    <style>
+      @font-face {
+        font-family: Geist;
+        src: url("../../apps/web-streamwizard/src/app/fonts/GeistVF.woff2") format("woff2");
+        font-weight: 100 900;
+      }
+      * { box-sizing: border-box; margin: 0; }
+      body { background: #333; font-family: Geist, sans-serif; color: #fafafa; }
+      section { position: relative; width: 1280px; overflow: hidden; background: #0a0a0a; margin-bottom: 24px; }
+      img { display: block; }
+
+      /* Banners: one layout, only the words differ. */
+      .banner { height: 320px; padding: 0 72px; display: flex; flex-direction: column; justify-content: center; }
+      .banner.small { height: 220px; }
+      .banner::before {
+        content: ""; position: absolute; inset: 0;
+        background:
+          radial-gradient(circle at 78% 0%, #9e7aff38, transparent 46%),
+          radial-gradient(circle at 104% 70%, #fe8bbb2e, transparent 42%),
+          radial-gradient(circle at 62% 118%, #ffbd7a1c, transparent 40%);
+      }
+      .banner > * { position: relative; }
+      .eyebrow { display: flex; align-items: center; gap: 12px; font-size: 23px; color: #a1a1aa; letter-spacing: -0.3px; }
+      .eyebrow::before { content: ""; width: 13px; height: 13px; border-radius: 99px; background: #9e7aff; }
+      .banner h1 { font-size: 76px; font-weight: 600; letter-spacing: -3px; line-height: 1.05; margin-top: 16px; }
+      .banner.small h1 { font-size: 56px; letter-spacing: -2px; margin-top: 10px; }
+      .banner p { font-size: 26px; color: #a1a1aa; letter-spacing: -0.4px; margin-top: 14px; }
+      .banner.small p { font-size: 22px; margin-top: 10px; }
+      .banner hr { border: 0; width: 180px; height: 6px; border-radius: 99px; background: #9e7aff; margin-top: 24px; }
+      .banner.small hr { width: 130px; height: 5px; margin-top: 18px; }
+      .banner .mark {
+        position: absolute; right: 100px; top: 50%; translate: 0 -50%; width: 116px; aspect-ratio: 2980 / 4489;
+        background: #fafafa; mask: url("../../apps/docs/logo/dark.png") center / auto 100% no-repeat;
+      }
+      .banner.small .mark { width: 84px; }
+
+      /* Product shots */
+      .frame { border: 1px solid #ffffff1f; border-radius: 14px; overflow: hidden; background: #0a0a0a; }
+      #product { height: 690px; }
+      #product .desk { position: absolute; left: 44px; top: 44px; width: 1010px; height: 602px; }
+      #product .desk img { width: 100%; }
+      #product .phone { position: absolute; right: 44px; bottom: 44px; width: 236px; border-radius: 28px; border: 6px solid #232326; }
+      #product .phone img { width: 100%; }
+
+      #overlays { height: 560px; padding: 36px; display: grid; gap: 20px; grid-template-columns: repeat(12, 1fr); grid-template-rows: 1fr 1fr; }
+      .tile { position: relative; background: #0a0b10; display: grid; place-items: center; }
+      .tile span { position: absolute; left: 18px; bottom: 13px; font-size: 17px; color: #a1a1aa; }
+      .crop { background-repeat: no-repeat; }
+
+      #irl { height: 250px; display: flex; align-items: center; justify-content: space-between; padding: 0 52px; }
+      .step { width: 226px; height: 146px; padding: 24px 22px; border-radius: 14px; background: #171717; border: 1px solid #ffffff1a; }
+      .step b { display: block; font-size: 25px; font-weight: 600; letter-spacing: -0.6px; }
+      .step small { display: block; margin-top: 9px; font-size: 18px; line-height: 1.35; color: #a1a1aa; }
+      .step.ours { border-color: #9e7aff; }
+      .arrow { color: #a1a1aa; font-size: 15px; text-align: center; width: 84px; }
+      .arrow i { display: block; height: 2px; background: #9e7aff; margin-top: 7px; position: relative; }
+      .arrow i::after { content: ""; position: absolute; right: 0; top: -4px; border: 5px solid transparent; border-left: 8px solid #9e7aff; border-right: 0; }
+    </style>
+  </head>
+  <body>
+    <section class="banner" id="banner">
+      <div class="eyebrow">StreamWizard</div>
+      <h1>Your stream, organized.</h1>
+      <p>Cloud OBS, overlays, clips and analytics. Open source.</p>
+      <hr />
+      <div class="mark"></div>
+    </section>
+
+    <section class="banner small" id="banner-contributing">
+      <div class="eyebrow">StreamWizard</div>
+      <h1>Contributing</h1>
+      <p>Your first pull request starts here.</p>
+      <hr />
+      <div class="mark"></div>
+    </section>
+
+    <section class="banner small" id="banner-live">
+      <div class="eyebrow">StreamWizard Live</div>
+      <h1>IRL from your phone</h1>
+      <p>Android app, ingest server and OBS plugin. In development.</p>
+      <hr />
+      <div class="mark"></div>
+    </section>
+
+    <section class="banner small" id="banner-docs">
+      <div class="eyebrow">StreamWizard</div>
+      <h1>Developer docs</h1>
+      <p>How it's built, and where to find things.</p>
+      <hr />
+      <div class="mark"></div>
+    </section>
+
+    <section id="product">
+      <div class="frame desk"><img src="../../apps/docs/images/dashboard/overview.png" alt="" /></div>
+      <div class="frame phone"><img src="../../apps/docs/images/irl/deck-01-main.png" alt="" /></div>
+    </section>
+
+    <section id="overlays">
+      <div class="frame tile" style="grid-column: span 7">
+        <div class="crop" style="width: 580px; height: 206px; margin-top: -22px; background-image: url(../../apps/docs/images/overlays/hype-train-widget.png); background-size: 1010px; background-position: -34px -26px"></div>
+        <span>Hype train</span>
+      </div>
+      <div class="frame tile" style="grid-column: span 5">
+        <img src="../../apps/docs/images/overlays/poll-widget.png" alt="" style="width: 336px; margin-top: 4px" />
+        <span>Polls</span>
+      </div>
+      <div class="frame tile" style="grid-column: span 4">
+        <img src="../../apps/docs/images/overlays/alert-widget.png" alt="" style="width: 480px; margin: -10px -60px 0" />
+        <span>Alerts</span>
+      </div>
+      <div class="frame tile" style="grid-column: span 4">
+        <img src="../../apps/docs/images/overlays/goal-widget.png" alt="" style="width: 330px; margin-top: -44px" />
+        <span>Goals</span>
+      </div>
+      <div class="frame tile" style="grid-column: span 4">
+        <img src="../../apps/docs/images/overlays/emote-combo-widget.png" alt="" style="width: 400px; margin: -14px -20px 0" />
+        <span>Emote combos</span>
+      </div>
+    </section>
+
+    <section id="irl">
+      <div class="step"><b>Your phone</b><small>IRL Pro, Moblin or BELABOX</small></div>
+      <div class="arrow">SRT(LA)<i></i></div>
+      <div class="step ours"><b>Ingest server</b><small>Catches the shaky connection</small></div>
+      <div class="arrow">&nbsp;<i></i></div>
+      <div class="step ours"><b>Cloud OBS</b><small>Scenes, alerts, auto switcher</small></div>
+      <div class="arrow">&nbsp;<i></i></div>
+      <div class="step"><b>Twitch</b><small>Live to your viewers</small></div>
+    </section>
+  </body>
+</html>

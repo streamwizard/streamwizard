@@ -106,6 +106,7 @@ Use `logo-black.png` only where a mask cannot be applied and the background is g
 | App icons | `apps/{web-streamwizard,web-overlay,web-admin}/src/app/favicon.ico`, `icon.png`, `apple-icon.png` | Next.js metadata icons, one set per app |
 | Deck PWA icons | `apps/web-streamwizard/public/deck-icon-{192,512}.png` | Deck home screen icon |
 | Deck maskable icons | `apps/web-streamwizard/public/deck-icon-maskable-{192,512}.png` | Android adaptive icon |
+| README images | `.github/assets/*.webp` | GitHub READMEs, see [README images](#readme-images) |
 
 Maskable icons get cropped to a circle or squircle by the OS. Keep all meaningful content inside the center 80% safe zone, and let the padding be background.
 
@@ -299,6 +300,15 @@ Layout, top to bottom:
 Routes supply copy and an accent. They never fork the layout. One layout is the point: every share looks like it came from the same place.
 
 **A page must not define its own `openGraph` block.** It replaces the root one and silently detaches the generated card, which then falls back to nothing. This has already happened once.
+
+### README images
+
+The banners and pictures in our GitHub READMEs are in `.github/assets/`. They are drawn from one page, `scripts/readme-images/index.html`, so a text or color change is an edit there plus a new export. The comment at the top of that file says how to export them.
+
+- 1280px wide, exported at 2x as WebP, under 100 KB each.
+- Always the dark theme: `#0a0a0a` with faint purple and pink glows, a `#fafafa` title and an `#a1a1aa` subline.
+- One full-width banner at the top of the main pages only (README, contributing, developer docs, StreamWizard Live). App and package READMEs are text.
+- Real screenshots with demo data. Give every image an alt text that says what's on it.
 
 ### Motion
 

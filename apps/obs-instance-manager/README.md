@@ -1,12 +1,14 @@
-# OBS Cloud Panel API
+# obs-instance-manager
 
-REST API backend that manages OBS cloud containers on demand. Each container runs a headless OBS Studio instance (Xvfb, NVIDIA GPU, Selkies viewer) and is owned by a single StreamWizard user. The backend also streams per-container and host resource metrics in real time over SSE.
+Runs on every cloud OBS server. It starts, stops and watches the OBS containers of our users.
 
-Instance containers publish no ports to the host at all — the Selkies viewer
+Each container runs a headless OBS Studio instance (Xvfb, NVIDIA GPU, Selkies viewer) and is owned by a single StreamWizard user. This program also streams per-container and host resource metrics in real time over SSE.
+
+Instance containers publish no ports to the host at all: the Selkies viewer
 and the OBS websocket are reached by proxying through this API itself
 (`/instances/:id/selkies/`, `/instances/:id/obsws`) over a Docker-internal
 network. The only port a node exposes is the API's own (`3000`), bound to
-loopback and to the node's Tailscale address — never the LAN or a public
+loopback and to the node's Tailscale address, never the LAN or a public
 interface. Browsers and the panel apps reach it through a Cloudflare Tunnel
 running on the node (`cloudflared` origin `http://localhost:3000`, hostname
 set as the node's `api_url` in web-admin); tailnet hosts such as the alert
@@ -66,7 +68,7 @@ sudo -u obs bash -c 'cd /opt/obs-instance-manager && docker compose pull && dock
 ```
 
 Production nodes track the `:latest` tag, so this picks up whatever the last
-release built. Note that a plain restart or host reboot re-uses the cached image — a
+release built. Note that a plain restart or host reboot re-uses the cached image: a
 node only moves forward on an explicit `pull`.
 
 To pin a node to a specific build instead, set `OBS_IMAGE_TAG` in
@@ -91,7 +93,7 @@ By default it leaves Docker, the NVIDIA Container Toolkit, Tailscale, and ufw
 installed (other things on the host may depend on them). Pass
 `--purge-docker`, `--purge-nvidia-toolkit`, `--purge-tailscale`,
 `--remove-ufw-rule`, `--remove-dns`, and/or `--disable-ufw` (or `--all` for
-all six) to fully reset a host back to a pre-`install.sh` state — useful when
+all six) to fully reset a host back to a pre-`install.sh` state, useful when
 testing the installer itself. `--remove-static-ip` (never part of `--all`,
 since the address may change under your SSH session) drops the netplan file
 `--static-ip` wrote. Run `scripts/uninstall.sh --help` for all options; it
@@ -99,7 +101,7 @@ always asks for confirmation first unless `--yes` is given.
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) (v1.3+) — only needed for local dev outside Docker
+- [Bun](https://bun.sh) (v1.3+), only needed for local dev outside Docker
 - Docker, with the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) installed and the `nvidia` runtime registered with the Docker daemon
 - `nvidia-smi` available on the host running this API (used directly via the CLI for GPU metrics)
 - [cAdvisor](https://github.com/google/cadvisor) running on the host, used for per-container CPU/RAM metrics (see below)
@@ -108,7 +110,7 @@ always asks for confirmation first unless `--yes` is given.
 
 ## Running everything with Docker Compose
 
-The included `docker-compose.yml` pulls the prebuilt API image and runs it alongside cAdvisor — this is the recommended way to run on the host.
+The included `docker-compose.yml` pulls the prebuilt API image and runs it alongside cAdvisor: this is the recommended way to run on the host.
 
 ```bash
 cp .env.example .env
@@ -119,17 +121,17 @@ docker compose up -d
 In a checkout, `docker-compose.override.yml` sits next to `docker-compose.yml`
 and adds `build: .` back to the `api` service, so `docker compose up -d --build`
 still builds from local source for development. Compose merges that file
-automatically and only ever finds it in a checkout — nodes receive just
+automatically and only ever finds it in a checkout: nodes receive just
 `docker-compose.yml`, so they always run the prebuilt image.
 
 This starts:
 
-- **`api`** — the REST API, from `ghcr.io/streamwizard/obs-instance-manager` (built from the included `Dockerfile`), with the host's Docker socket mounted (so it can manage sibling OBS containers) and GPU access passed through (`gpus: all`) for `nvidia-smi`. It joins both the internal-only `internal` network (to reach cAdvisor) and `obs-net` (to reach the instance containers it creates).
-- **`cadvisor`** — used for per-container CPU/RAM metrics. It sits on an internal-only `internal` Docker network shared with `api` and has no port published to the host — only the `api` container can reach it, at `http://cadvisor:8080` (already wired up via the `CADVISOR_URL` env var in the compose file).
+- **`api`**: the REST API, from `ghcr.io/streamwizard/obs-instance-manager` (built from the included `Dockerfile`), with the host's Docker socket mounted (so it can manage sibling OBS containers) and GPU access passed through (`gpus: all`) for `nvidia-smi`. It joins both the internal-only `internal` network (to reach cAdvisor) and `obs-net` (to reach the instance containers it creates).
+- **`cadvisor`**: used for per-container CPU/RAM metrics. It sits on an internal-only `internal` Docker network shared with `api` and has no port published to the host: only the `api` container can reach it, at `http://cadvisor:8080` (already wired up via the `CADVISOR_URL` env var in the compose file).
 
-Requirements on the host: Docker with the NVIDIA Container Toolkit installed (so `gpus: all` and `nvidia-smi` work inside the `api` container), `nvidia-smi`-capable drivers installed on the host itself, and the `obs-net` Docker network created (`docker network create obs-net` — `scripts/install.sh` does this for you).
+Requirements on the host: Docker with the NVIDIA Container Toolkit installed (so `gpus: all` and `nvidia-smi` work inside the `api` container), `nvidia-smi`-capable drivers installed on the host itself, and the `obs-net` Docker network created (`docker network create obs-net`: `scripts/install.sh` does this for you).
 
-GPU/VRAM metrics are unaffected by any of this — cAdvisor has no per-process GPU support, so VRAM-per-container still comes from cross-referencing `nvidia-smi --query-compute-apps` PIDs against each container's process list (via Docker `top`), run directly inside the `api` container.
+GPU/VRAM metrics are unaffected by any of this: cAdvisor has no per-process GPU support, so VRAM-per-container still comes from cross-referencing `nvidia-smi --query-compute-apps` PIDs against each container's process list (via Docker `top`), run directly inside the `api` container.
 
 ## Running the whole stack on a dev box (WSL2 + Docker Desktop)
 
@@ -196,7 +198,7 @@ It creates the `obs_nodes` and `obs_instances` tables, enables RLS on both (`obs
 nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader
 ```
 
-For multi-node setups, see `docs/PANEL_INTEGRATION.md` — it documents the
+For multi-node setups, see `docs/PANEL_INTEGRATION.md`: it documents the
 schema changes (dropping the now-unused per-instance port-range columns) and
 the node-claim handshake a future panel would implement.
 
@@ -212,7 +214,7 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 
 | Variable | Description |
 |---|---|
-| `NODE_ID` | The `obs_nodes.id` row this process represents. Required — every instance-manager process serves exactly one node. |
+| `NODE_ID` | The `obs_nodes.id` row this process represents. Required: every instance-manager process serves exactly one node. |
 | `NODE_API_KEY` | This node's key for authenticating to `streamwizard-api` (issued by the panel at claim time) |
 | `REST_API_URL` | Base URL of the panel's `streamwizard-api` |
 | `PORT` | Port the API listens on (default `3000`) |
@@ -253,7 +255,7 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 ### `POST /instances`
 
 - **Auth:** required
-- **Body:** `{ "resolution"?: string }` — defaults to `"1920x1080"`.
+- **Body:** `{ "resolution"?: string }`, defaults to `"1920x1080"`.
 - **Behavior:** loads this node's config (`NODE_ID`), checks `max_instances` and `total_vram_mb` capacity, creates and starts the Docker container on its own `obs-net-<instanceId>` network (no host ports published), and persists the instance row.
 - **Response:** `201` with the full instance row. `409` if the node is at capacity or VRAM would be exceeded.
 
@@ -332,4 +334,4 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 ### `GET /admin/metrics/stream`
 
 - **Auth:** a single-use `?ticket=` from `POST /admin/ws-ticket` (scope `metrics`), which itself needs an `admin:ws-ticket` node token and the `admin` role in `user_roles`.
-- **Behavior:** WebSocket. Pushes a `MetricsPayload` immediately on connect and then every 3 seconds, covering **every** instance on this node (not scoped to one user) — this is what a panel's admin Nodes page consumes. Since the ticket is minted per admin, the admin's browser can connect directly — no server-side relay needed.
+- **Behavior:** WebSocket. Pushes a `MetricsPayload` immediately on connect and then every 3 seconds, covering **every** instance on this node (not scoped to one user): this is what a panel's admin Nodes page consumes. Since the ticket is minted per admin, the admin's browser can connect directly, no server-side relay needed.

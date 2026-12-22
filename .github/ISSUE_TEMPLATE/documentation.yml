@@ -6,9 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Bad docs waste more time than bad code. If something's wrong, missing, or just confusing — tell us.
+        Bad docs waste more time than bad code. If something's wrong, missing, or just confusing, tell us.
 
-        You can also file docs issues from Discord using the StreamWizard bot — `/docs` in the [StreamWizard Discord](https://discord.streamwizard.org).
+        You can also file docs issues from Discord using the StreamWizard bot: `/docs` in the [StreamWizard Discord](https://discord.streamwizard.org).
 
   - type: input
     id: location

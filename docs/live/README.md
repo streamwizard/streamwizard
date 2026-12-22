@@ -1,12 +1,23 @@
-# StreamWizard Live
+<p align="center">
+  <img src="../../.github/assets/banner-live.webp" alt="StreamWizard Live. IRL from your phone: Android app, ingest server and OBS plugin. In development." width="100%">
+</p>
 
-A phone app for IRL streaming, and the two programs on the other end: the ingest
-server that receives the stream, and an OBS plugin that shows it. They share one
-bonded UDP protocol, written in Rust.
+Stream outside with your phone, and keep the stream alive when your connection drops.
 
-**Status:** in development. The app is not in the Play Store yet, there is no download
-of the plugin, and some server parts the design pages describe (live sessions, plugin
-login) are not in `apps/rest-api` yet.
+StreamWizard Live has three parts:
+
+1. **The app** films and sends the video, over Wi-Fi and mobile data at the same time.
+2. **The ingest server** receives it.
+3. **The OBS plugin** shows it in OBS.
+
+They talk to each other over our own protocol, written in Rust.
+
+> [!NOTE]
+> This is in development. The app is not in the Play Store yet, and there is no
+> download of the plugin. Some server parts the design pages describe (live
+> sessions, plugin login) are not in `apps/rest-api` yet.
+
+## Where to find things
 
 | Part | Where | What |
 |---|---|---|
@@ -18,7 +29,7 @@ login) are not in `apps/rest-api` yet.
 | Auto switcher | `crates/{switcher-core,switcher}` | Switches scenes when the connection drops. |
 | Docker | `infra/docker` | Images, and the full stack on one PC (`full-stack/up.sh`). |
 
-Read next:
+## Read next
 
 - [architecture.md](architecture.md): index of the design, one file per topic.
 - [dev/local-development.md](dev/local-development.md): phone, ingest and OBS on one PC.
