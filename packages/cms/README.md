@@ -24,3 +24,9 @@ and web-streamwizard (rendering). No I/O: everything here is pure and tested.
 - Preview links: `PREVIEW_DURATIONS_HOURS`, `isPreviewToken`, `previewState`,
   `redactPreviewPaths` from `@repo/cms`; creating and hashing tokens
   (node:crypto) from `@repo/cms/preview-token`, server only.
+- Comparing two versions: `diffDocs` from `@repo/cms/diff/diff-docs` (what
+  changed, block by block), `changeNotes` and `blockName` from
+  `@repo/cms/diff/describe` (the same in words). Only web-admin needs it, so it
+  isn't in `@repo/cms`. A new block, mark or attribute needs a name in
+  `diff/attributes.ts` and a value in `__fixtures__/every-block.ts`; a test
+  fails until it has both.
