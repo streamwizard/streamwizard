@@ -4,7 +4,7 @@ import { previewStatus, previewSync, startPreview, type PreviewEvent, type Previ
 const LATEST = "Showing your latest changes";
 const draft = (lockVersion: number): PreviewEvent => ({ type: "shown", shows: { page: "draft", lockVersion } });
 const saved = (version: number): PreviewEvent => ({ type: "saved", version });
-const [ready, timeout, reload] = [{ type: "ready" }, { type: "timeout" }, { type: "reload" }] as const;
+const [ready, timeout, reload] = [{ type: "ready", live: true }, { type: "timeout" }, { type: "reload" }] as const;
 const stopped: PreviewEvent = { type: "shown", shows: { page: "stopped" } };
 
 const after = (state: PreviewSync, ...events: PreviewEvent[]) => events.reduce(previewSync, state);
@@ -102,6 +102,40 @@ describe("a site that never answers", () => {
     const waited = after(next, timeout);
     expect(did(waited, after(waited, saved(5)))).toEqual({ ...nothing, loads: 1 });
     for (const state of [loading, next, waited]) expect(says(state)).toBeNull();
+  });
+});
+
+describe("the live version", () => {
+  const live: PreviewEvent = { type: "shown", shows: { page: "live" } };
+  const toLive = after(open, { type: "view", view: "live" });
+  const onLive = after(toLive, ready, live);
+
+  test("loads its own page, and never passes for the draft", () => {
+    expect(did(open, toLive)).toEqual({ ...nothing, loads: 1 });
+    expect(says(toLive)).toBe("Loading…");
+    expect(says(onLive)).toBe("Showing what's on the site now, without your changes");
+  });
+
+  test("stays as it is when the draft is saved, which the draft then shows", () => {
+    const onward = after(onLive, saved(4));
+    expect(did(onLive, onward)).toEqual(nothing);
+    const back = after(onward, { type: "view", view: "page" }, ready, draft(3));
+    expect(did(onward, back)).toEqual({ ...nothing, loads: 1, asks: 1 });
+    expect(says(back)).toBe("Updating…");
+  });
+
+  test("isn't mixed up with a late answer from the other page", () => {
+    expect(says(after(toLive, draft(3)))).toBe("Loading…");
+    expect(says(after(onLive, { type: "view", view: "page" }, live))).toBe("Updating…");
+  });
+
+  test("says so when it doesn't come", () => {
+    const status = previewStatus(after(toLive, timeout), "saved");
+    expect(status).toEqual({ text: "Couldn't show the live version.", problem: true, canRetry: true });
+  });
+
+  test("keeps the page that's open when the same one is picked again", () => {
+    expect(after(onLive, { type: "view", view: "live" })).toBe(onLive);
   });
 });
 

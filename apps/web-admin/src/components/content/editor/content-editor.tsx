@@ -664,6 +664,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 flush={flush}
                 version={saving.version}
                 saving={saving.status}
+                live={props.status === "published" && unpublishedChanges}
                 onClose={() => setBeside(false)}
               />
             </aside>

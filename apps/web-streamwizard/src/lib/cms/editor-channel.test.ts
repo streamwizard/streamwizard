@@ -2,7 +2,7 @@ import { describe, expect, it, mock } from "bun:test";
 import { onEditorRefresh, tellEditor, whenDrawn } from "./editor-channel";
 
 const EDITOR = "https://admin.example";
-const ready = { kind: "preview:ready" } as const;
+const ready = { kind: "preview:ready", live: true } as const;
 
 function openPage(framed = true) {
   const page = Object.assign(new EventTarget(), { parent: { postMessage: mock() } });

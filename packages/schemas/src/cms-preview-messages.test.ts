@@ -11,10 +11,14 @@ const read = (over?: object, sender: Parameters<typeof readMessage>[2] = from) =
 describe("readMessage", () => {
   test("reads a message from the right window and origin", () => {
     expect(read()).toEqual(shown as never);
-    expect(read({ data: { kind: "preview:ready" } })).toEqual({ kind: "preview:ready" });
+    expect(read({ data: { kind: "preview:ready", live: true } })).toEqual({ kind: "preview:ready", live: true });
     expect(read({ data: { kind: "preview:shown", shows: { page: "stopped" } } })).toMatchObject({
       shows: { page: "stopped" },
     });
+  });
+
+  test("takes a site that says nothing about the live version for one without it", () => {
+    expect(read({ data: { kind: "preview:ready" } })).toEqual({ kind: "preview:ready", live: false });
   });
 
   test("refuses another window on the same origin", () => {

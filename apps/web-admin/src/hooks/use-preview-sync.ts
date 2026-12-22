@@ -24,7 +24,7 @@ export function usePreviewSync(version: number, url: string | null) {
     if (!origin) return;
     const listen = (event: MessageEvent) => {
       const message = readMessage(previewMessageSchema, event, { window: frame.current?.contentWindow, origin });
-      if (message?.kind === "preview:ready") tell({ type: "ready" });
+      if (message?.kind === "preview:ready") tell({ type: "ready", live: message.live });
       if (message?.kind === "preview:shown") tell({ type: "shown", shows: message.shows });
     };
     window.addEventListener("message", listen);

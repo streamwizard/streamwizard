@@ -26,11 +26,14 @@ export function linkStillOpens(frame: PreviewFrame, now: number): boolean {
   return now - frame.at < PREVIEW_LINK_ENDS_MS;
 }
 
-/** What the pane shows of the draft: the post, or how it looks in lists, link previews and search results. */
-export type PreviewView = "page" | "sharing";
+/**
+ * What the pane shows: the draft, how the draft looks in lists, link previews
+ * and search results, or the version readers see now.
+ */
+export type PreviewView = "page" | "sharing" | "live";
 
 export function previewSrc(frame: PreviewFrame, view: PreviewView): string {
-  return view === "sharing" ? `${frame.url}/sharing` : frame.url;
+  return view === "page" ? frame.url : `${frame.url}/${view}`;
 }
 
 export const UNSAVED_SHARE = "Your latest changes aren't saved, so the link would show an older draft. Fix that first.";

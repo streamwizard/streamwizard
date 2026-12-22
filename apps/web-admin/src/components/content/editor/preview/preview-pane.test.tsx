@@ -24,9 +24,12 @@ spyOn(actions, "extendEditorPreviewLinkAction").mockImplementation(async (_post,
 const { PreviewPane } = await import("./preview-pane");
 
 const flush = async () => true;
-const show = (saves: number) =>
-  dom.render(<PreviewPane contentId="post" flush={flush} version={saves} saving="saved" onClose={() => {}} />);
+const show = (saves: number, live = false) =>
+  dom.render(
+    <PreviewPane contentId="post" flush={flush} version={saves} saving="saved" live={live} onClose={() => {}} />,
+  );
 const frame = () => document.querySelector("iframe");
+const button = (name: string) => [...document.querySelectorAll("button")].find((found) => found.textContent === name);
 /** Coming back to the tab checks the link right away, like the timer does every minute. */
 const lookAgainAt = (time: number) => {
   setSystemTime(time);
@@ -87,6 +90,21 @@ test("no answer keeps the page and asks again", async () => {
   await lookAgainAt(OPENED + RENEW_PREVIEW_AFTER_MS + 60_000);
   expect(extended).toEqual(["link-1", "link-1"]);
   expect(made).toBe(1);
+});
+
+test("a save that can't get a new link shows up under the old one for as long as that works", async () => {
+  await show(0);
+  link = async () => ({ error: "No link today.", url: null, id: null });
+  setSystemTime(OPENED + RENEW_PREVIEW_AFTER_MS + 60_000);
+  const before = frame();
+  await show(1);
+  expect(frame()?.getAttribute("src")).toBe("about:blank#link-1");
+  expect(frame() === before).toBe(false);
+  expect(dom.text()).not.toContain("No link today.");
+
+  setSystemTime(OPENED + 60 * 60_000);
+  await show(2);
+  expect(dom.text()).toContain("No link today.");
 });
 
 test("switches between the page and how it's shared, under the same link", async () => {
@@ -192,8 +210,7 @@ describe("the page in the pane", () => {
     expect(dom.text()).not.toContain("Updating…");
 
     link = nextLink;
-    const again = [...document.querySelectorAll("button")].find((button) => button.textContent === "Try again");
-    await act(async () => again?.click());
+    await act(async () => button("Try again")?.click());
     await receive(ready);
     await receive(shown(3));
     expect(dom.text()).toContain(LATEST);
@@ -208,5 +225,33 @@ describe("the page in the pane", () => {
     await receive(shown(3));
     expect(dom.text()).toContain(LATEST);
     expect(made).toBe(2);
+  });
+
+  test("can be the live version, until that is the same as the draft", async () => {
+    await show(3, true);
+    await receive({ ...ready, live: true });
+    await receive(shown(3));
+    await act(async () => button("Live")?.click());
+    expect(frame()?.getAttribute("src")).toContain("/live");
+    await receive({ ...ready, live: true });
+    await receive({ kind: "preview:shown", shows: { page: "live" } });
+    expect(dom.text()).toContain("what's on the site now");
+
+    await show(4, false);
+    expect(frame()?.getAttribute("src")).not.toContain("/live");
+    expect(button("Live")).toBeUndefined();
+  });
+
+  test("has no live version to pick on a site without one", async () => {
+    await show(3, true);
+    await receive(ready);
+    await receive(shown(3));
+    expect(button("Live")).toBeUndefined();
+  });
+
+  test("has no live version to pick when it's the same as the draft", async () => {
+    await show(3, false);
+    await receive({ ...ready, live: true });
+    expect(button("Live")).toBeUndefined();
   });
 });

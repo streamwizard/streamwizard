@@ -12,7 +12,7 @@ import { editorOriginFor } from "@/lib/cms/admin-origin";
 import { cmsImageUrl } from "@/lib/cms/images";
 import { loadSharing } from "@/lib/cms/preview";
 import { notePreviewOpened } from "@/lib/cms/preview-opened";
-import { isFramed } from "@/lib/cms/preview-page";
+import { isFramed, previewNotice } from "@/lib/cms/preview-page";
 import { articleMeta, socialUpload, toCard } from "@/lib/cms/published";
 import { absoluteUrl } from "@/lib/seo/seo";
 
@@ -41,7 +41,7 @@ export default async function SharingPreviewPage({ params }: { params: Promise<{
   const upload = socialUpload(row);
   return (
     <>
-      <PreviewBar token={token} view="sharing" live={sharing.live} framed={isFramed(requestHeaders)} />
+      <PreviewBar token={token} view="sharing" notice={previewNotice(sharing.live)} framed={isFramed(requestHeaders)} />
       <SharingPreview
         // The post has no address of its own yet, so its card opens the preview.
         card={{ ...toCard(row, taxonomy, cmsImageUrl), path: `/preview/${token}` }}

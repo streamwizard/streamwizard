@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { Button, ToggleGroup, ToggleGroupItem } from "@repo/ui";
-import { linkStillOpens, linkWorks, previewSrc, type PreviewFrame, type PreviewView } from "@/lib/cms/editor/preview-link";
+import { linkStillOpens, linkWorks, previewSrc, type PreviewFrame } from "@/lib/cms/editor/preview-link";
 import type { PreviewSize } from "@/lib/cms/editor/preview-size";
 import { previewStatus } from "@/lib/cms/editor/preview-sync";
 import { createEditorPreviewLinkAction, extendEditorPreviewLinkAction } from "@/actions/cms/preview";
@@ -25,6 +25,7 @@ export function PreviewPane({
   flush,
   version,
   saving,
+  live,
   onClose,
 }: {
   contentId: string;
@@ -32,15 +33,17 @@ export function PreviewPane({
   /** The lock_version the editor holds: its last save, or its last publish. */
   version: number;
   saving: AutosaveStatus;
+  /** Readers see an older version than the draft, so there's something to compare it with. */
+  live: boolean;
   onClose: () => void;
 }) {
   const [frame, setFrame] = useState<PreviewFrame | null>(null);
-  const [view, setView] = useState<PreviewView>("page");
   const [size, setSize] = useState<PreviewSize>("fit");
   const [error, setError] = useState<string | null>(null);
   const latest = useRef<PreviewFrame | null>(null);
   const { sync, tell, frame: frameRef } = usePreviewSync(version, frame && frame.url);
-  const { renewals } = sync;
+  const { renewals, view } = sync;
+  const canCompare = live && sync.hasLive;
   // Without a link there is nothing on screen to say anything about.
   const status = error ? null : previewStatus(sync, saving);
 
@@ -71,6 +74,11 @@ export function PreviewPane({
       cancelled = true;
     };
   }, [contentId, flush, version, renewals, tell]);
+
+  // Published, or taken off the site: the draft is all there is to show.
+  useEffect(() => {
+    if (view === "live" && !canCompare) tell({ type: "view", view: "page" });
+  }, [view, canCompare, tell]);
 
   // Without a save the link runs out too, and "New tab" uses the same one. A
   // hidden tab doesn't extend it: the link may end, and a new one comes on return.
@@ -109,13 +117,9 @@ export function PreviewPane({
             type="single"
             variant="outline"
             size="sm"
-            value={view}
+            value={view === "sharing" ? "sharing" : "page"}
             // Pressing the one that's on would turn both off.
-            onValueChange={(next) => {
-              if (!next) return;
-              setView(next as PreviewView);
-              tell({ type: "reload" });
-            }}
+            onValueChange={(next) => next && tell({ type: "view", view: next === "sharing" ? "sharing" : "page" })}
             aria-label="What to preview"
           >
             <ToggleGroupItem value="page" className="h-11 md:h-8">
@@ -125,6 +129,23 @@ export function PreviewPane({
               Sharing
             </ToggleGroupItem>
           </ToggleGroup>
+          {canCompare && view !== "sharing" && (
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={view}
+              onValueChange={(next) => next && tell({ type: "view", view: next === "live" ? "live" : "page" })}
+              aria-label="Which version to preview"
+            >
+              <ToggleGroupItem value="page" className="h-11 md:h-8">
+                Draft
+              </ToggleGroupItem>
+              <ToggleGroupItem value="live" className="h-11 md:h-8">
+                Live
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
           <SizeSwitch size={size} onChange={setSize} />
         </div>
         <div className="flex items-center gap-1">
@@ -172,7 +193,7 @@ export function PreviewPane({
           load={sync.loads}
           size={size}
           src={previewSrc(frame, view)}
-          title="Draft preview"
+          title={view === "live" ? "Live version" : "Draft preview"}
           allow="fullscreen"
           sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         />

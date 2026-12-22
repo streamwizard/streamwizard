@@ -9,14 +9,16 @@ import { z } from "zod";
 const shownSchema = z.discriminatedUnion("page", [
   /** The draft as it was at this lock_version. */
   z.object({ page: z.literal("draft"), lockVersion: z.number().int().min(0) }),
+  /** The version readers see now. */
+  z.object({ page: z.literal("live") }),
   /** The link ran out or was turned off. */
   z.object({ page: z.literal("stopped") }),
 ]);
 
 /** From the preview to the editor. */
 export const previewMessageSchema = z.discriminatedUnion("kind", [
-  /** It listens from now on. */
-  z.object({ kind: z.literal("preview:ready") }),
+  /** It listens from now on. `live`: this site also has a page for the live version, at <link>/live. */
+  z.object({ kind: z.literal("preview:ready"), live: z.boolean().default(false) }),
   /** This is on screen now. */
   z.object({ kind: z.literal("preview:shown"), shows: shownSchema }),
 ]);

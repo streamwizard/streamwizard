@@ -23,7 +23,7 @@ export function PreviewBridge({ editorOrigin, shows }: PreviewBridgeProps) {
 
   useEffect(() => {
     const stop = onEditorRefresh(window, editorOrigin, () => startRefresh(() => router.refresh()));
-    tellEditor(window, editorOrigin, { kind: "preview:ready" });
+    tellEditor(window, editorOrigin, { kind: "preview:ready", live: true });
     return stop;
   }, [editorOrigin, router]);
 

@@ -4,10 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-interface PreviewNavProps {
+export interface PreviewNavProps {
   token: string;
-  view: "page" | "sharing";
-  /** Shown inside the editor, which has its own switch between the two. */
+  view: "page" | "sharing" | "live";
+  /** Shown inside the editor, which has its own switch between them. */
   framed: boolean;
 }
 
