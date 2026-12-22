@@ -13,6 +13,7 @@ import type { PickerOption } from "../chip-picker";
 import type { ContentEditorProps, EditorImage } from "../content-editor";
 import { useOverview } from "../draft-overview";
 import { EditorOutline } from "../editor-outline";
+import { useLocked } from "../lockable";
 import { PerformanceTab } from "../performance-tab";
 import { ReadinessList } from "../readiness-list";
 import { DetailsTab } from "./details-tab";
@@ -73,6 +74,7 @@ export const EditorSidebar = memo(function EditorSidebar({
   hidden,
 }: EditorSidebarProps) {
   const { toc, minutes, readiness } = useOverview();
+  const locked = useLocked();
   const guide = type === "guide";
   // A post with some structure opens on its outline; a fresh one on its details.
   const [tab, setTab] = useState(() => (toc.length > 1 ? "outline" : "details"));
@@ -211,7 +213,7 @@ export const EditorSidebar = memo(function EditorSidebar({
         )}
       </Tabs>
       <ImagePickerDialog
-        open={picker !== null}
+        open={picker !== null && !locked}
         onOpenChange={(open) => !open && setPicker(null)}
         purpose="content"
         defaultAlt={draft.title}

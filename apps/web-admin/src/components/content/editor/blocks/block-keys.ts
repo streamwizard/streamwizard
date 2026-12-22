@@ -1,14 +1,17 @@
 import { Extension, isMacOS } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import {
-  moveBlock,
-  outerBlockPos,
-  selectAtomBeside,
-  typeBelowAtom,
-  type Direction,
-} from "@/lib/cms/editor/block-edits";
+import { outerBlockPos, selectAtomBeside, typeBelowAtom, type Direction } from "@/lib/cms/editor/block-edits";
+import { runBlockAction, type BlockAction } from "./block-actions";
 
 // Keys that act on whole blocks. The rules live in lib/cms/editor/block-edits.
+//
+// Move, duplicate and delete are keys that nothing here needs otherwise:
+// - Alt+Shift with an arrow moves a paragraph in Word too.
+// - Ctrl+D duplicates in most editors. In the text it replaces the browser's
+//   bookmark key, which still works everywhere else on the page.
+// - Not Ctrl+Shift+Backspace or Delete: that is where Chrome and Firefox
+//   clear the browsing data.
+// Screen readers use Insert, Caps Lock or Ctrl+Alt (Ctrl+Option on a Mac).
 
 /** Tiptap's own keys for removing something before and after the caret. */
 const BACKWARD = ["Backspace", "Mod-Backspace", "Shift-Backspace"];
@@ -23,11 +26,9 @@ export const BlockKeys = Extension.create({
 
   addKeyboardShortcuts() {
     const { editor } = this;
-    const move = (direction: Direction) => () => {
-      const pos = outerBlockPos(editor.state);
-      if (pos === null) return false;
-      editor.commands.command(({ tr }) => moveBlock(tr, pos, direction));
-      // Also at the first and last block, where the key would select text instead.
+    const act = (action: BlockAction) => () => {
+      runBlockAction(editor, action, outerBlockPos(editor.state));
+      // Also when it can't be done: the browser has something else for each of these keys.
       return true;
     };
     const select = (direction: Direction) => () => {
@@ -39,8 +40,11 @@ export const BlockKeys = Extension.create({
     };
     const mac = isMacOS();
     return {
-      "Alt-Shift-ArrowUp": move(-1),
-      "Alt-Shift-ArrowDown": move(1),
+      "Alt-Shift-ArrowUp": act("moveUp"),
+      "Alt-Shift-ArrowDown": act("moveDown"),
+      "Mod-d": act("duplicate"),
+      "Alt-Shift-Backspace": act("delete"),
+      "Alt-Shift-Delete": act("delete"),
       ...Object.fromEntries([...BACKWARD, ...(mac ? MAC_BACKWARD : [])].map((key) => [key, select(-1)])),
       ...Object.fromEntries([...FORWARD, ...(mac ? MAC_FORWARD : [])].map((key) => [key, select(1)])),
     };

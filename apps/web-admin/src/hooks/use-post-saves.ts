@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import type { ReadOnlyReason } from "@repo/cms/edit-lock";
 import { keepBothAction } from "@/actions/cms/conflict";
 import { saveDraftAction, trashContentAction } from "@/actions/cms/content";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
@@ -20,7 +21,7 @@ import {
   createPostSaves,
   type Conflict,
   type PostSavesHandlers,
-  type PostVersion,
+  type PostPage,
   type Side,
 } from "@/lib/cms/editor/post-saves";
 import type { SaveOutcome } from "@/lib/save-chain";
@@ -40,9 +41,12 @@ interface OpenPost {
   /** Puts another text on screen: this one, with someone else's changes in it. */
   show: (merged: ContentDraft, theirs: TheirVersion) => void;
   /** The post's versions as the page has them. A refresh can bring newer ones. */
-  page: PostVersion;
+  page: PostPage;
   copy: LocalCopy;
+  /** Nothing is sent. What was typed before that stays in this browser, and is saved once this ends. */
   readOnly: boolean;
+  /** The post can't be edited anymore, and why. Null: it can again. */
+  onLocked: (reason: ReadOnlyReason | null) => void;
   onLeftOut: (saved: ContentDraft, leftOut: LeftOut) => void;
 }
 
@@ -51,7 +55,7 @@ interface OpenPost {
  * version", publishing and its relatives, the trash, and the last save when
  * the editor closes. Also what the editor shows about it.
  */
-export function usePostSaves({ id, type, draft, newest, show, page, copy, readOnly, onLeftOut }: OpenPost) {
+export function usePostSaves({ id, type, draft, newest, show, page, copy, readOnly, onLocked, onLeftOut }: OpenPost) {
   const router = useRouter();
   const signIn = useSignInProblem();
   const [question, setQuestion] = useState<Conflict | null>(null);
@@ -61,6 +65,9 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
   // When the last save here changed the content. The page's own time is from when it was rendered.
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
+  // Read-only with unsaved text: whether this browser has it. Null without any.
+  const [held, setHeld] = useState<boolean | null>(null);
+
   const isReadable = (theirs: TheirVersion | null | undefined) => !theirs || isReadableDraft(type, theirs.draft);
 
   const handlers: PostSavesHandlers = {
@@ -68,11 +75,11 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
     send: async (request, kept) => {
       const result = await signIn.watch(kept, () => saveDraftAction({ id, type, ...request }));
       if (!result || isReadable(result.theirs)) return result;
-      return { ...result, conflict: false, final: true, error: NEWER };
+      return { ...result, conflict: false, final: true, error: NEWER, locked: "newer" as const };
     },
     keepBoth: async (request, kept) => {
       const result = await signIn.watch(kept, () => keepBothAction({ id, type, ...request }));
-      return !result || isReadable(result.theirs) ? result : { ...result, theirs: null, error: NEWER };
+      return !result || isReadable(result.theirs) ? result : { ...result, theirs: null, error: NEWER, locked: "newer" as const };
     },
     onSaved: (saved, result, moved) => {
       toast.dismiss(SAVE_TOAST);
@@ -96,6 +103,11 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
       router.refresh();
     },
     onConflict: setQuestion,
+    onLocked: (reason) => {
+      onLocked(reason);
+      // The page knows more than this answer does, like that the post is off the site now.
+      if (reason === "trash") router.refresh();
+    },
     onNotKept: (message) => toast.error(message, { id: SAVE_TOAST }),
     onRefused: (message, final, kind) => {
       // The status line says that autosave goes on trying. The rest needs the admin.
@@ -106,7 +118,12 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
   useEffect(() => post.update(handlers));
 
   const save = async (value: ContentDraft, unsaved: boolean, kind: DraftSaveKind): Promise<SaveOutcome> => {
-    if (readOnly) return false;
+    if (readOnly) {
+      const kept = post.park(value, unsaved);
+      setHeld(unsaved ? kept : null);
+      return false;
+    }
+    setHeld(null);
     try {
       return await post.save(value, kind, unsaved);
     } catch (error) {
@@ -119,14 +136,20 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
   const autosave = useAutosave(
     draft,
     (value, unsaved) => save(value, unsaved, "autosave"),
-    (value, unsaved) => {
-      if (!readOnly) post.park(value, unsaved);
-    },
+    (value, unsaved) => void post.park(value, unsaved),
   );
   const { flush, flushThen, saveNow, hasUnsaved, park } = autosave;
 
-  const { lockVersion, contentVersion } = page;
-  useEffect(() => post.follow({ lockVersion, contentVersion }), [post, lockVersion, contentVersion]);
+  const { lockVersion, contentVersion, inTrash } = page;
+  useEffect(
+    () => post.follow({ lockVersion, contentVersion, inTrash }),
+    [post, lockVersion, contentVersion, inTrash],
+  );
+
+  // Read-only from here on: keeps what is unsaved in this browser. Editable again: sends it.
+  useEffect(() => {
+    if (hasUnsaved()) void flush();
+  }, [readOnly, hasUnsaved, flush]);
 
   // pagehide fires where beforeunload doesn't (iOS, bfcache), and localStorage
   // is synchronous, so it always completes.
@@ -186,6 +209,7 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
     conflict: question !== null,
     /** What both changed, for as long as nobody chose. */
     question,
+    held,
     /** A choice is on its way. */
     choosing,
     choose,

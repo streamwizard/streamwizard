@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isFutureDoc } from "@repo/cms";
+import type { ReadOnlyReason } from "@repo/cms/edit-lock";
 import { trackCmsEvent } from "@repo/metrics";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
@@ -10,7 +11,7 @@ import {
   type CmsDraftCheck,
 } from "@repo/supabase/queries/cms/content";
 import { ActionError } from "@/lib/actions/action-error";
-import { CmsError, requireCmsAdmin, throwContentError, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
+import { lockedBy, requireCmsAdmin, throwContentError, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import {
   DRAFT_SAVE_KINDS,
   deriveDraft,
@@ -19,10 +20,9 @@ import {
   type ContentType,
   type DraftSaveKind,
 } from "@/lib/cms/draft";
-import { NEWER } from "@/lib/cms/editor/conflict-text";
 import { leftOutSchema, type LeftOut } from "@/lib/cms/editor/left-out";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
-import { GONE, loadTheirVersion } from "@/lib/cms/their-version";
+import { GONE, inTheTrash, loadTheirVersion, needsNewerEditor } from "@/lib/cms/their-version";
 import type { TheirVersion } from "@/types/cms";
 import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms";
 
@@ -81,6 +81,8 @@ export interface SaveDraftResult extends CmsActionResult {
   leftOut: LeftOut | null;
   /** With a conflict: the post as they saved it. A tab from before it doesn't get it. */
   theirs?: TheirVersion;
+  /** Nothing was saved because nothing in this post can be changed now. */
+  locked?: ReadOnlyReason;
 }
 
 const savedSchema = z.object({
@@ -110,7 +112,7 @@ export async function saveDraft(
 ): Promise<SaveDraftResult> {
   const failed = (
     result: CmsActionResult,
-    why: Pick<SaveDraftResult, "final"> & Partial<Pick<SaveDraftResult, "conflict" | "theirs">>,
+    why: Pick<SaveDraftResult, "final"> & Partial<Pick<SaveDraftResult, "conflict" | "theirs" | "locked">>,
   ): SaveDraftResult => ({
     ...result,
     conflict: false,
@@ -133,7 +135,7 @@ export async function saveDraft(
     // so it ends as a conflict below.
     const { data: stored, error: stampError } = await getCmsBodyStamps(supabaseAdmin, id);
     if (stampError) throw stampError;
-    if (stored && [stored, ...stored.sections].some(isFutureDoc)) throw new CmsError(NEWER);
+    if (stored && [stored, ...stored.sections].some(isFutureDoc)) throw needsNewerEditor();
 
     const { args, removed } = storedDraft(type, draft as ContentDraft);
     const { data, error } = await saveCmsDraft(supabaseAdmin, {
@@ -145,7 +147,9 @@ export async function saveDraft(
       revision: kind === "resolved" ? "none" : kind,
     });
     if (error) {
-      if (classifyContentError(error).kind === "conflict") {
+      const { kind: why } = classifyContentError(error);
+      if (why === "not_found") throw inTheTrash();
+      if (why === "conflict") {
         trackCmsEvent("save_conflict");
         return failed(
           { error: "Someone else saved this post. Reload to get their changes." },
@@ -177,6 +181,7 @@ export async function saveDraft(
     // A CmsError is a known no. Anything else can pass: the database was busy, the connection broke.
     return failed(toCmsActionError(error, "save draft", "Couldn't save. Your changes are still here, try again?"), {
       final: error instanceof ActionError,
+      ...lockedBy(error),
     });
   }
 }

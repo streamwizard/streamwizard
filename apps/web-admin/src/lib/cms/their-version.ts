@@ -1,6 +1,6 @@
 import { getCmsContentForEditor } from "@repo/supabase/queries/cms/content";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { CmsError } from "@/lib/cms/action";
+import { LockedPostError } from "@/lib/cms/action";
 import { draftFromRow, rowHasFutureBody } from "@repo/cms/draft/draft-row";
 import { NEWER } from "@/lib/cms/editor/conflict-text";
 import { withPageLinks } from "@/lib/cms/editor/page-links";
@@ -13,12 +13,16 @@ import type { TheirVersion } from "@/types/cms";
 
 export const GONE = "That post doesn't exist anymore, or it's in the trash.";
 
+/** What the database's cms_not_found means for a post that was open: nothing deletes one for good. */
+export const inTheTrash = () => new LockedPostError(GONE, "trash");
+export const needsNewerEditor = () => new LockedPostError(NEWER, "newer");
+
 /** The post as it is now, the way the editor opens it. `actor` is the admin who runs into it. */
 export async function loadTheirVersion(id: string, actor: string): Promise<TheirVersion> {
   const { data: row, error } = await getCmsContentForEditor(supabaseAdmin, id);
   if (error) throw error;
-  if (!row || row.deleted_at) throw new CmsError(GONE);
-  if (rowHasFutureBody(row)) throw new CmsError(NEWER);
+  if (!row || row.deleted_at) throw inTheTrash();
+  if (rowHasFutureBody(row)) throw needsNewerEditor();
 
   const stored = draftFromRow(row);
   const ids = { author: stored.authorIds, category: stored.categoryIds, tag: stored.tagIds, post: stored.relatedIds };

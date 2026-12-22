@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, Check } from "lucide-react";
+import type { EditLock } from "@repo/cms/edit-lock";
 import { Button } from "@repo/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
 import { PageHeader } from "@/components/shared/page/page-header";
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { RevisionImages, RevisionNames } from "@/lib/cms/revisions/names";
 import type { CmsPerson } from "@/types/cms";
 import { DiscardButton } from "./discard-button";
+import { EditLockBanner } from "./edit-lock-banner";
 import { PersonName } from "./person-name";
 import { ContentChanges, type VersionParts } from "./revisions/content-changes";
 import { RestoreButton } from "./restore-button";
@@ -45,6 +47,7 @@ export function RevisionCompare({
   contentId,
   title,
   lockVersion,
+  lock,
   live,
   goesLiveAt,
   revision,
@@ -58,6 +61,8 @@ export function RevisionCompare({
   contentId: string;
   title: string;
   lockVersion: number;
+  /** Why nothing can be brought back now. */
+  lock: EditLock | null;
   /** The version is the one that is on the site. */
   live: boolean;
   /** When a scheduled post goes live. */
@@ -71,6 +76,7 @@ export function RevisionCompare({
   names: RevisionNames;
   images: RevisionImages;
 }) {
+  const editable = !lock?.readOnly;
   return (
     <div className="flex flex-col gap-6">
       <PageCrumb label={title} href={`/content/${contentId}`} />
@@ -92,9 +98,10 @@ export function RevisionCompare({
             All revisions
           </Link>
         </Button>
-        {!live && <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />}
-        {live && diff.changed && <DiscardButton contentId={contentId} lockVersion={lockVersion} />}
+        {editable && !live && <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />}
+        {editable && live && diff.changed && <DiscardButton contentId={contentId} lockVersion={lockVersion} />}
       </PageHeader>
+      {lock?.readOnly && <EditLockBanner contentId={contentId} reason={lock.reason} />}
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <Side
@@ -117,7 +124,7 @@ export function RevisionCompare({
 
       {diff.changed ? (
         <ContentChanges
-          version={{ ...version, contentId, versionOf: live ? null : revision.createdAt }}
+          version={editable ? { ...version, contentId, versionOf: live ? null : revision.createdAt } : undefined}
           diff={diff}
           guide={guide}
           names={names}

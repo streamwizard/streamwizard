@@ -94,9 +94,15 @@ describe("a save that came second", () => {
 
   test("is refused for good when the post is gone, or made by a newer version", async () => {
     row = { data: stored({ deleted_at: "2026-12-22T15:00:00Z" }), error: null };
-    expect(await save()).toMatchObject({ conflict: false, final: true, error: "That post doesn't exist anymore, or it's in the trash." });
+    expect(await save()).toMatchObject({ conflict: false, final: true, locked: "trash", error: "That post doesn't exist anymore, or it's in the trash." });
     row = { data: stored({ body: body(DOC_VERSION + 1) }), error: null };
-    expect(await save()).toMatchObject({ conflict: false, final: true, error: expect.stringContaining("newer version") });
+    expect(await save()).toMatchObject({ conflict: false, final: true, locked: "newer", error: expect.stringContaining("newer version") });
+    row = { data: stored(), error: null };
+    expect((await save()).locked).toBeUndefined();
+    refused = { message: "cms_not_found" };
+    expect(await save()).toMatchObject({ conflict: false, final: true, locked: "trash" });
+    refused = { message: "connection lost" };
+    expect((await save()).locked).toBeUndefined();
   });
 
   test("of a tab from before this still gets a plain conflict", async () => {
@@ -132,7 +138,7 @@ describe("keepBothAction", () => {
     refused = { message: "connection lost" };
     expect(await keep()).toEqual({ error: "Couldn't keep your version, so nothing changed. Try again?", theirs: null, final: false });
     refused = { message: "cms_not_found" };
-    expect(await keep()).toEqual({ error: "That post doesn't exist anymore, or it's in the trash.", theirs: null, final: true });
+    expect(await keep()).toEqual({ error: "That post doesn't exist anymore, or it's in the trash.", theirs: null, final: true, locked: "trash" });
   });
 
   test("takes nothing from someone who isn't an admin, or that isn't a draft", async () => {

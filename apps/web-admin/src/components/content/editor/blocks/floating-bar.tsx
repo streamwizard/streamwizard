@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { autoUpdate, computePosition, flip, hide, offset, shift, type Placement } from "@floating-ui/dom";
 import type { Editor } from "@tiptap/react";
-import { Kbd } from "@repo/ui";
+import { Kbd, Toolbar } from "@repo/ui";
+import { focusText } from "@/components/content/editor/toolbar/focus-text";
 
 // A bar beside the thing the caret is in: a table, a link. Unlike the menu
 // over a selection it can be used from the keyboard: Alt+F10 goes to it, the
@@ -57,15 +58,29 @@ export function FloatingBars({ editor, children }: { editor: Editor; children: R
   );
 }
 
-/** Alt+F10 on the element around the editor and its bars: to the first bar, or from one to the next. */
-export function focusFloatingBar(event: React.KeyboardEvent<HTMLElement>) {
+/**
+ * Alt+F10 on the element around the editor and its bars: to the first bar, or
+ * from one to the next. The formatting toolbar is the last, and the only one
+ * in plain text.
+ */
+export function focusNextBar(event: React.KeyboardEvent<HTMLElement>) {
   if (event.key !== "F10" || !event.altKey) return;
   const bars = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-floating-bar]")];
+  const toolbar = document.querySelector<HTMLElement>("[data-editor-toolbar]");
+  if (toolbar) bars.push(toolbar);
   if (bars.length === 0) return;
   event.preventDefault();
   const current = bars.findIndex((bar) => bar.contains(document.activeElement));
-  bars[(current + 1) % bars.length]!.querySelector<HTMLElement>("button, a")?.focus();
+  bars[(current + 1) % bars.length]!.focus();
 }
+
+/** Esc in a toolbar: back to the text. */
+export const escapeToText = (editor: Editor) => (event: React.KeyboardEvent<HTMLElement>) => {
+  // Keys in a menu the bar opened belong to that menu.
+  if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) return;
+  event.preventDefault();
+  focusText(editor);
+};
 
 export function FloatingBar({
   editor,
@@ -120,38 +135,21 @@ export function FloatingBar({
     };
   }, [editor, placement]);
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    // Keys in a menu the bar opened belong to that menu.
-    if (!event.currentTarget.contains(event.target as Node)) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      editor.commands.focus(null, { scrollIntoView: false });
-      return;
-    }
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>("button, a")];
-    const next = items.indexOf(document.activeElement as HTMLElement) + step;
-    items[(next + items.length) % items.length]?.focus();
-  };
-
   return (
-    <div
+    <Toolbar
       ref={bar}
-      role="toolbar"
-      aria-label={label}
+      label={label}
       aria-keyshortcuts="Alt+F10"
       data-floating-bar
       // Out of sight until it is placed.
       style={{ visibility: "hidden" }}
       className="absolute left-0 top-0 z-[4] flex w-max max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-lg border bg-popover p-1 shadow-md"
-      onKeyDown={onKeyDown}
+      onKeyDown={escapeToText(editor)}
     >
       {children}
       <Kbd className="mx-1 hidden md:inline-flex" title="Alt+F10 moves between the text and this bar" aria-hidden>
         Alt F10
       </Kbd>
-    </div>
+    </Toolbar>
   );
 }

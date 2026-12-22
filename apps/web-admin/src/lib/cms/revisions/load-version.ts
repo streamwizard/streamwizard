@@ -18,7 +18,7 @@ export async function loadVersion(contentId: string, revisionId: string) {
   ]);
   if (error) throw error;
   if (revision.error) throw revision.error;
-  if (!row || row.deleted_at || !revision.data || (live && !row.published)) return null;
+  if (!row || !revision.data || (live && !row.published)) return null;
 
   const draft = draftFromRow(row);
   const version = readSnapshot(revision.data.snapshot, row, draft);

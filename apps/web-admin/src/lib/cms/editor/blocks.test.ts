@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { getSchema } from "@tiptap/core";
 import { CHALLENGE_BLOCKS } from "@repo/cms";
-import { BLOCKS, blockUnavailable, blocksFor, matchBlocks } from "@/lib/cms/editor/blocks";
+import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
+import { BLOCKS, blockOf, blockUnavailable, blocksFor, matchBlocks } from "@/lib/cms/editor/blocks";
 
 describe("BLOCKS", () => {
   it("names everything in the writer's words", () => {
@@ -11,6 +13,24 @@ describe("BLOCKS", () => {
   it("has unique ids", () => {
     const ids = BLOCKS.map((block) => block.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("blockOf", () => {
+  const name = (type: string, attrs = {}) => blockOf({ type: { name: type }, attrs })?.label;
+
+  it("finds the writer's word for what is in the document", () => {
+    expect(name("paragraph")).toBe("Normal text");
+    expect(name("heading", { level: 2 })).toBe("Heading");
+    expect(name("callout", { variant: "tip" })).toBe("Tip");
+    expect(name("blockquote")).toBe("Quote");
+  });
+
+  it("knows every block that can be at the top of a page", () => {
+    const schema = getSchema(cmsExtensions(""));
+    const top = Object.values(schema.nodes).filter((type) => type.isInGroup("block"));
+    const nameless = top.filter((type) => !["heading", "callout"].includes(type.name) && !name(type.name));
+    expect(nameless.map((type) => type.name)).toEqual([]);
   });
 });
 

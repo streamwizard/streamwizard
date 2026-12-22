@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { GitCompare, History } from "lucide-react";
+import type { EditLock } from "@repo/cms/edit-lock";
 import {
   Badge,
   Button,
@@ -19,6 +20,7 @@ import type { CmsPerson } from "@/types/cms";
 import { REVISION_KIND_LABELS, type RevisionKind } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { LocalTime } from "@/components/shared/local-time";
+import { EditLockBanner } from "./edit-lock-banner";
 import { PersonName } from "./person-name";
 import { RevisionPager } from "./revisions/revision-pager";
 import { RestoreButton } from "./restore-button";
@@ -39,6 +41,7 @@ export function RevisionList({
   contentId,
   title,
   lockVersion,
+  lock,
   revisions,
   page,
   hasOlder,
@@ -46,6 +49,8 @@ export function RevisionList({
   contentId: string;
   title: string;
   lockVersion: number;
+  /** Why no version can be restored now. */
+  lock: EditLock | null;
   revisions: RevisionRow[];
   page: number;
   hasOlder: boolean;
@@ -94,6 +99,7 @@ export function RevisionList({
         title="Revisions"
         description={`${title}. Earlier versions of the draft: one per 10 minutes of writing, and one before someone else edits it or most of the text goes. Saved versions and publishes are all kept.`}
       />
+      {lock?.readOnly && <EditLockBanner contentId={contentId} reason={lock.reason} />}
       {revisions.length === 0 && page === 1 ? (
         <Empty className="border">
           <EmptyHeader>
@@ -119,7 +125,7 @@ export function RevisionList({
                       Compare
                     </Link>
                   </Button>
-                  <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />
+                  {!lock?.readOnly && <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />}
                 </>
               )}
             />

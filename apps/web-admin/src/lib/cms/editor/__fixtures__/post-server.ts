@@ -1,5 +1,5 @@
 import { emptyDraft, type ContentDraft } from "@/lib/cms/draft";
-import type { PostVersion, SaveRequest } from "@/lib/cms/editor/post-saves";
+import type { PostPage, SaveRequest } from "@/lib/cms/editor/post-saves";
 import { orderedJson } from "@/lib/cms/editor/same-draft";
 import type { KeepBothRequest, SaveDraftResult } from "@/lib/cms/save-draft";
 import type { TheirVersion } from "@/types/cms";
@@ -16,6 +16,7 @@ const ANSWER: SaveDraftResult = {
 };
 export const BUSY: SaveDraftResult = { ...ANSWER, error: "Couldn't save." };
 export const REFUSED: SaveDraftResult = { ...ANSWER, error: "Too long.", final: true };
+const IN_TRASH = { error: "That post is in the trash.", final: true, locked: "trash" } as const;
 
 export const draftOf = (title: string): ContentDraft => ({ ...emptyDraft(), title });
 
@@ -25,7 +26,7 @@ export const draftOf = (title: string): ContentDraft => ({ ...emptyDraft(), titl
  * (supabase/tests/database/cms_content_version.test.sql, cms_keep_both.test.sql).
  */
 export function postServer(opened: ContentDraft = draftOf("")) {
-  let post = { draft: opened, contentVersion: 0, lockVersion: 0, editor: "", number: 0, writer: "" };
+  let post = { draft: opened, contentVersion: 0, lockVersion: 0, editor: "", number: 0, writer: "", inTrash: false };
   const landed: string[] = [];
   /** Every version in the history, the oldest first. */
   const history: { kind: string; draft: ContentDraft }[] = [];
@@ -35,6 +36,7 @@ export function postServer(opened: ContentDraft = draftOf("")) {
   const store = (draft: ContentDraft, editor: string, number: number, writer: string) => {
     const changed = orderedJson(draft) !== orderedJson(post.draft);
     post = {
+      ...post,
       draft,
       contentVersion: post.contentVersion + (changed ? 1 : 0),
       lockVersion: post.lockVersion + 1,
@@ -59,6 +61,7 @@ export function postServer(opened: ContentDraft = draftOf("")) {
 
   return {
     save: ({ draft, kind, contentVersion, editorId, saveNumber }: SaveRequest): SaveDraftResult => {
+      if (post.inTrash) return { ...ANSWER, ...IN_TRASH };
       const refused = post.editor === editorId ? saveNumber <= post.number : contentVersion !== post.contentVersion;
       if (refused) return { ...ANSWER, error: "Someone else saved this post.", conflict: true, final: true, theirs: theirs() };
       const replaced = post.draft;
@@ -71,6 +74,7 @@ export function postServer(opened: ContentDraft = draftOf("")) {
       return { ...ANSWER, lockVersion: post.lockVersion, contentVersion: post.contentVersion, savedAt: savedAt() };
     },
     keepBoth: ({ draft, contentVersion }: Pick<KeepBothRequest, "draft" | "contentVersion">) => {
+      if (post.inTrash) return { ...IN_TRASH, theirs: null };
       if (contentVersion !== null && contentVersion !== post.contentVersion)
         return { error: "The post changed.", theirs: theirs(), final: true };
       keep("conflict", post.draft);
@@ -89,9 +93,16 @@ export function postServer(opened: ContentDraft = draftOf("")) {
     someoneMovesIt: () => {
       post = { ...post, lockVersion: post.lockVersion + 1 };
     },
+    /** cms_trash raises the lock version. Restoring the post leaves it as it is. */
+    trash: () => {
+      post = { ...post, inTrash: true, lockVersion: post.lockVersion + 1 };
+    },
+    untrash: () => {
+      post = { ...post, inTrash: false };
+    },
     title: () => post.draft.title,
     draft: () => post.draft,
-    page: (): PostVersion => ({ lockVersion: post.lockVersion, contentVersion: post.contentVersion }),
+    page: (): PostPage => ({ lockVersion: post.lockVersion, contentVersion: post.contentVersion, inTrash: post.inTrash }),
     /** The titles that were stored, in order. */
     landed,
     history,

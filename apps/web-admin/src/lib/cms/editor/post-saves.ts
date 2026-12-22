@@ -1,3 +1,4 @@
+import type { ReadOnlyReason } from "@repo/cms/edit-lock";
 import type { ContentDraft, ContentType, DraftSaveKind } from "@/lib/cms/draft";
 import { mergedFirstText } from "@/lib/cms/editor/conflict-text";
 import type { LocalCopy } from "@/lib/cms/editor/local-copy";
@@ -26,6 +27,11 @@ export interface PostVersion {
   contentVersion: number;
 }
 
+/** The post as the page has it, which a refresh can bring up to date. */
+export interface PostPage extends PostVersion {
+  inTrash: boolean;
+}
+
 export type SaveRequest = Omit<SaveDraftRequest, "id" | "type">;
 
 /** The side of a conflict the draft goes on with. */
@@ -50,7 +56,7 @@ export interface PostSavesHandlers {
   keepBoth: (
     request: Pick<KeepBothRequest, "draft" | "contentVersion">,
     kept: boolean,
-  ) => Promise<{ error: string | null; theirs: TheirVersion | null } | null>;
+  ) => Promise<{ error: string | null; theirs: TheirVersion | null; locked?: ReadOnlyReason } | null>;
   /** `moved`: something else happened to the post since this editor last heard, like a publish. */
   onSaved: (draft: ContentDraft, result: SaveDraftResult, moved: boolean) => void;
   /** The lock version this editor holds now, after a save, a move, a merge or a reload of the page. */
@@ -64,6 +70,8 @@ export interface PostSavesHandlers {
   onConflict: (conflict: Conflict) => void;
   /** The server answered that it didn't save. `final`: it won't, as long as the text stays like this. */
   onRefused: (message: string, final: boolean, kind: DraftSaveKind) => void;
+  /** The post can't be edited anymore, and why. Null: it can again. What is typed stays in this browser. */
+  onLocked: (reason: ReadOnlyReason | null) => void;
   /** The two sides couldn't be kept, so the choice doesn't count and nothing changed. */
   onNotKept: (message: string) => void;
 }
@@ -90,11 +98,14 @@ export interface PostSaves {
    * added before it runs, it doesn't: nobody publishes text they haven't seen.
    */
   move: <R extends MoveResult>(action: (lockVersion: number) => Promise<R>) => () => Promise<R | MoveRefused>;
-  /** Keeps the text in this browser while it is unsaved, and lets the copy go when it isn't. */
-  park: (draft: ContentDraft, unsaved: boolean) => void;
-  /** The page was loaded again. A post that was only moved since is followed; newer text comes with the next save. */
-  follow: (page: PostVersion) => void;
-  /** The post is in the trash: nothing is sent anymore. */
+  /** Keeps the text in this browser while it is unsaved, and lets the copy go when it isn't. True when it is kept. */
+  park: (draft: ContentDraft, unsaved: boolean) => boolean;
+  /**
+   * The page was loaded again. A post that was only moved since is followed;
+   * newer text comes with the next save. One that came back from the trash is saved again.
+   */
+  follow: (page: PostPage) => void;
+  /** The post went to the trash: nothing is sent until it is back. */
   close: () => void;
 }
 
@@ -111,7 +122,8 @@ export function createPostSaves({ type, draft: openedWith, opened, copy, ...firs
   const lock = { current: opened.lockVersion };
   let contentVersion = opened.contentVersion;
   let saveNumber = 0;
-  let stopped = false;
+  /** Why nothing is sent, and the lock version this editor held by then. */
+  let stopped: { reason: ReadOnlyReason; at: number } | null = null;
   /** The last text both this editor and the server had. */
   let base = openedWith;
   /** What was sent since without hearing whether it landed. */
@@ -128,6 +140,11 @@ export function createPostSaves({ type, draft: openedWith, opened, copy, ...firs
   const hold = (lockVersion: number) => {
     lock.current = lockVersion;
     handlers.onVersion(lockVersion);
+  };
+
+  const stop = (reason: ReadOnlyReason) => {
+    stopped = { reason, at: lock.current };
+    handlers.onLocked(reason);
   };
 
   /**
@@ -205,6 +222,7 @@ export function createPostSaves({ type, draft: openedWith, opened, copy, ...firs
     // Without their version there is nothing to compare with yet.
     if (result.conflict) return result.theirs ? settle(result.theirs) : "retry";
     if (result.error || result.lockVersion === null || result.contentVersion === null) {
+      if (result.locked) stop(result.locked);
       handlers.onRefused(result.error ?? "Couldn't save.", result.final, kind);
       return result.final ? false : "retry";
     }
@@ -236,6 +254,7 @@ export function createPostSaves({ type, draft: openedWith, opened, copy, ...firs
       // They saved again: this is another question, or none anymore.
       if (result.theirs) return settle(result.theirs);
       if (result.error) {
+        if (result.locked) stop(result.locked);
         handlers.onNotKept(result.error);
         return false;
       }
@@ -271,10 +290,13 @@ export function createPostSaves({ type, draft: openedWith, opened, copy, ...firs
     },
     park: (draft, unsaved) => copy.leave(draft, lock.current, unsaved),
     follow: (page) => {
+      // Every trip to the trash raises the lock version, so a page from before it says nothing.
+      if (stopped?.reason === "trash" && !page.inTrash && page.lockVersion > stopped.at) {
+        stopped = null;
+        handlers.onLocked(null);
+      }
       if (page.contentVersion === contentVersion && page.lockVersion > lock.current) hold(page.lockVersion);
     },
-    close: () => {
-      stopped = true;
-    },
+    close: () => stop("trash"),
   };
 }

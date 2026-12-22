@@ -10,8 +10,8 @@ export interface LocalCopy {
   landed: (savedAt: string | null) => void;
   /** The text now builds on another save of the post, someone else's. It isn't saved itself yet. */
   rebase: (savedAt: string | null) => void;
-  /** The page goes away. Only unsaved text is kept: a copy of a saved post would be offered back as lost work. */
-  leave: (draft: ContentDraft, lockVersion: number, unsaved: boolean) => void;
+  /** The page goes away. Only unsaved text is kept: a copy of a saved post would be offered back as lost work. True when it is kept. */
+  leave: (draft: ContentDraft, lockVersion: number, unsaved: boolean) => boolean;
   /** The editor goes on with this copy. It stays stored until its text has been saved. */
   restore: (copy: LocalDraft) => void;
   /** Older text goes into the editor next: the save that stores it has to keep the version it replaces. */
@@ -46,8 +46,9 @@ export function createLocalCopy(contentId: string, openedAt: string | null): Loc
       baseSavedAt = savedAt;
     },
     leave: (draft, lockVersion, unsaved) => {
-      if (unsaved) keep(draft, lockVersion);
-      else clear();
+      if (unsaved) return keep(draft, lockVersion);
+      clear();
+      return false;
     },
     restore: (copy) => {
       key = copy.key;

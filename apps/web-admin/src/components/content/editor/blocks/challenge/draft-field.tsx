@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ChangeEvent, type ComponentProps, type KeyboardEvent } from "react";
-import { Input, Textarea } from "@repo/ui";
+import { Input, Textarea } from "@/components/content/editor/lockable";
 import { cn } from "@/lib/utils";
 
 // Text fields inside a block's node view. The block's attrs reach the view a

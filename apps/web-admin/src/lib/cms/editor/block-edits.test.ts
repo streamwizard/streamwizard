@@ -3,7 +3,15 @@ import { getSchema } from "@tiptap/core";
 import { EditorState, NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { DocNode } from "@repo/cms";
 import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
-import { moveBlock, outerBlockPos, removeCallout, selectAtomBeside, typeBelowAtom } from "./block-edits";
+import {
+  deleteBlock,
+  duplicateBlock,
+  moveBlock,
+  outerBlockPos,
+  removeCallout,
+  selectAtomBeside,
+  typeBelowAtom,
+} from "./block-edits";
 
 const schema = getSchema(cmsExtensions(""));
 
@@ -65,6 +73,41 @@ function move(state: EditorState, index: number, direction: -1 | 1): string {
 }
 
 const apply = (state: EditorState, tr: Transaction | null) => (tr ? show(state.apply(tr)) : null);
+
+function change(edit: typeof deleteBlock, state: EditorState, index: number): string {
+  const { tr } = state;
+  edit(tr, posOf(state, index));
+  tr.doc.check();
+  return show(state.apply(tr));
+}
+
+describe("duplicateBlock", () => {
+  test("puts the copy below, with the caret at its end", () => {
+    expect(change(duplicateBlock, edit(p("|A"), p("B")), 0)).toBe("A / A| / B");
+    expect(change(duplicateBlock, edit(p("A"), p("|B")), 1)).toBe("A / B / B|");
+    expect(change(duplicateBlock, edit(list("o|ne", "two"), p("B")), 0)).toBe("list(one / two) / list(one / two|) / B");
+  });
+
+  test("selects the copy of an image", () => {
+    expect(change(duplicateBlock, edit(p("A|"), image), 1)).toBe("A / image / [image]");
+  });
+});
+
+describe("deleteBlock", () => {
+  test("leaves the caret in the next block, or in the one before the last", () => {
+    expect(change(deleteBlock, edit(p("A"), p("|B"), p("C")), 1)).toBe("A / |C");
+    expect(change(deleteBlock, edit(p("A"), p("|B")), 1)).toBe("A|");
+  });
+
+  test("takes the whole list or callout", () => {
+    expect(change(deleteBlock, edit(p("A"), list("o|ne", "two"), p("C")), 1)).toBe("A / |C");
+  });
+
+  test("leaves an empty line when it was the only block", () => {
+    expect(change(deleteBlock, edit(p("A|")), 0)).toBe("|");
+    expect(change(deleteBlock, edit(image), 0)).toBe("|");
+  });
+});
 
 describe("moveBlock", () => {
   const long = "A long paragraph";

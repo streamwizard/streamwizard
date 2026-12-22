@@ -18,12 +18,26 @@ import {
   type CalloutVariant,
   type ImageAlign,
 } from "@repo/cms";
-import { Button, Checkbox, Label, Popover, PopoverContent, PopoverTrigger, Textarea } from "@repo/ui";
+import {
+  Button,
+  Checkbox,
+  IconButton,
+  Label,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Textarea,
+  Toolbar,
+  ToolbarItem,
+} from "@repo/ui";
 import { cn } from "@/lib/utils";
+import { useLocked } from "@/components/content/editor/lockable";
 import { BlockKeys } from "@/components/content/editor/blocks/block-keys";
+import { escapeToText } from "@/components/content/editor/blocks/floating-bar";
 import { HeadingAnchor } from "@/components/content/editor/blocks/heading-anchor";
 import { challengeExtensions } from "@/components/content/editor/blocks/challenge/challenge-extensions";
 import { OwnClipboard } from "@/components/content/editor/blocks/own-clipboard";
+import { focusText } from "@/components/content/editor/toolbar/focus-text";
 
 // The editor's schema. It mirrors @repo/cms sanitizeDoc's allowlist: nothing
 // the public renderer can't draw can be typed or pasted in. Pasted <img> tags
@@ -78,7 +92,10 @@ function sizeOf(attrs: Record<string, unknown>): number {
 // text was written when it was uploaded; it can still be changed from the
 // small bar that shows while the image is selected, next to the size presets,
 // the caption and remove. Dragging either side handle resizes it.
-function ImageView({ node, updateAttributes, deleteNode, selected }: ReactNodeViewProps) {
+function ImageView({ editor, node, updateAttributes, deleteNode, selected: picked }: ReactNodeViewProps) {
+  const locked = useLocked();
+  // Its bar and handles only change it.
+  const selected = picked && !locked;
   const uid = useId();
   const { src, alt, decorative, caption } = node.attrs as {
     src: string | null;
@@ -95,6 +112,11 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: ReactNodeVi
   const missingAlt = !decorative && !alt.trim();
   const showCaption = captionOpen || Boolean(caption);
 
+  const remove = () => {
+    deleteNode();
+    // The button goes with the image, and focus would go nowhere.
+    focusText(editor);
+  };
   const commit = (next: number) => updateAttributes({ size: next >= MAX_IMAGE_SIZE ? null : next });
 
   // Drag a side handle: the image stays centred, so it grows on both sides.
@@ -143,26 +165,32 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: ReactNodeVi
       as="figure"
       ref={figure}
       className={cn(
-        "my-6 flex flex-col",
+        "relative my-6 flex flex-col",
         align === "left" ? "items-start" : align === "right" ? "items-end" : "items-center",
       )}
       data-drag-handle
     >
-      <div className="group/image relative" style={{ width: `${size}%` }}>
-        {selected && (
-          <div
-            contentEditable={false}
-            role="toolbar"
-            aria-label="Image"
-            className="absolute top-2 left-1/2 z-[1] flex -translate-x-1/2 items-center gap-0.5 rounded-lg border bg-popover p-1 shadow-md"
-          >
-            {SIZE_PRESETS.map((preset) => (
+      {selected && (
+        <Toolbar
+          contentEditable={false}
+          label="Image"
+          aria-keyshortcuts="Alt+F10"
+          data-floating-bar
+          onKeyDown={escapeToText(editor)}
+          // On the side the image is on, and never wider than the text: it can be wider than the image.
+          className={cn(
+            "absolute top-2 z-[1] flex w-max max-w-[calc(100%-1rem)] items-center gap-0.5 rounded-lg border bg-popover p-1 shadow-md",
+            "overflow-x-auto overscroll-x-contain [scrollbar-width:none] *:shrink-0",
+            align === "left" ? "left-2" : align === "right" ? "right-2" : "inset-x-0 mx-auto",
+          )}
+        >
+          {SIZE_PRESETS.map((preset) => (
+            <ToolbarItem key={preset.label}>
               <Button
-                key={preset.label}
                 type="button"
                 variant={stored === preset.size ? "secondary" : "ghost"}
                 size="sm"
-                className="h-8 px-2 text-xs"
+                className="h-11 min-w-11 px-2 text-xs md:h-8 md:min-w-0"
                 aria-label={preset.name}
                 aria-pressed={stored === preset.size}
                 onMouseDown={(event) => event.preventDefault()}
@@ -170,30 +198,30 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: ReactNodeVi
               >
                 {preset.label}
               </Button>
-            ))}
-            <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
-            {ALIGNMENTS.map((option) => (
-              <Button
-                key={option.value}
+            </ToolbarItem>
+          ))}
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+          {ALIGNMENTS.map((option) => (
+            <ToolbarItem key={option.value}>
+              <IconButton
                 type="button"
-                variant={align === option.value ? "secondary" : "ghost"}
-                size="icon"
-                className="size-8"
-                aria-label={option.name}
-                aria-pressed={align === option.value}
-                title={
+                label={
                   stored >= MAX_IMAGE_SIZE ? `${option.name} (make it smaller to see the difference)` : option.name
                 }
+                variant={align === option.value ? "secondary" : "ghost"}
+                aria-pressed={align === option.value}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => updateAttributes({ align: option.value === "center" ? null : option.value })}
               >
-                <option.icon className="size-4" />
-              </Button>
-            ))}
-            <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
-            <Popover>
+                <option.icon />
+              </IconButton>
+            </ToolbarItem>
+          ))}
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+          <Popover>
+            <ToolbarItem>
               <PopoverTrigger asChild>
-                <Button type="button" variant="ghost" size="sm" className="relative h-8 px-2 text-xs">
+                <Button type="button" variant="ghost" size="sm" className="relative h-11 px-2 text-xs md:h-8">
                   Alt text
                   {missingAlt && (
                     <span
@@ -203,38 +231,40 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: ReactNodeVi
                   )}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-80 space-y-3" align="center">
-                <div className="space-y-1.5">
-                  <Label htmlFor={`${uid}-alt`} className="text-xs">
-                    Alt text
-                  </Label>
-                  <Textarea
-                    id={`${uid}-alt`}
-                    value={decorative ? "" : alt}
-                    disabled={decorative}
-                    maxLength={300}
-                    rows={3}
-                    placeholder="What does the image show?"
-                    onChange={(event) => updateAttributes({ alt: event.target.value })}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id={`${uid}-decorative`}
-                    checked={decorative}
-                    onCheckedChange={(checked) => updateAttributes({ decorative: checked === true })}
-                  />
-                  <Label htmlFor={`${uid}-decorative`} className="text-xs font-normal">
-                    Decorative, screen readers skip it
-                  </Label>
-                </div>
-              </PopoverContent>
-            </Popover>
+            </ToolbarItem>
+            <PopoverContent className="w-80 space-y-3" align="center">
+              <div className="space-y-1.5">
+                <Label htmlFor={`${uid}-alt`} className="text-xs">
+                  Alt text
+                </Label>
+                <Textarea
+                  id={`${uid}-alt`}
+                  value={decorative ? "" : alt}
+                  disabled={decorative}
+                  maxLength={300}
+                  rows={3}
+                  placeholder="What does the image show?"
+                  onChange={(event) => updateAttributes({ alt: event.target.value })}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${uid}-decorative`}
+                  checked={decorative}
+                  onCheckedChange={(checked) => updateAttributes({ decorative: checked === true })}
+                />
+                <Label htmlFor={`${uid}-decorative`} className="text-xs font-normal">
+                  Decorative, screen readers skip it
+                </Label>
+              </div>
+            </PopoverContent>
+          </Popover>
+          <ToolbarItem>
             <Button
               type="button"
               variant={showCaption ? "secondary" : "ghost"}
               size="sm"
-              className="h-8 px-2 text-xs"
+              className="h-11 min-w-11 px-2 text-xs md:h-8 md:min-w-0"
               aria-pressed={showCaption}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
@@ -246,20 +276,22 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: ReactNodeVi
             >
               Caption
             </Button>
-            <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
-            <Button
+          </ToolbarItem>
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+          <ToolbarItem>
+            <IconButton
               type="button"
+              label="Remove image"
               variant="ghost"
-              size="icon"
-              className="size-8"
-              aria-label="Remove image"
               onMouseDown={(event) => event.preventDefault()}
-              onClick={deleteNode}
+              onClick={remove}
             >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
-        )}
+              <Trash2 />
+            </IconButton>
+          </ToolbarItem>
+        </Toolbar>
+      )}
+      <div className="group/image relative" style={{ width: `${size}%` }}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element -- CDN image inside the editor
           <img
@@ -277,7 +309,7 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: ReactNodeVi
             Image
           </div>
         )}
-        {(["left", "right"] as const).map((side) => (
+        {(locked ? [] : (["left", "right"] as const)).map((side) => (
           <button
             key={side}
             type="button"
@@ -303,12 +335,18 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: ReactNodeVi
       {showCaption && (
         <input
           contentEditable={false}
+          readOnly={locked}
           value={caption ?? ""}
           maxLength={300}
           autoFocus={captionOpen && !caption}
           placeholder="Write a caption"
           aria-label="Caption"
           onChange={(event) => updateAttributes({ caption: event.target.value || null })}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+            event.preventDefault();
+            focusText(editor);
+          }}
           className={cn(
             "mt-2 w-full bg-transparent text-sm text-muted-foreground outline-none placeholder:text-muted-foreground/60 focus-visible:text-foreground",
             align === "left" ? "text-left" : align === "right" ? "text-right" : "text-center",
@@ -366,6 +404,7 @@ const CALLOUT_STYLES: Record<CalloutVariant, string> = {
 export const CALLOUT_LABELS: Record<CalloutVariant, string> = { info: "Note", tip: "Tip", warning: "Warning" };
 
 function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
+  const locked = useLocked();
   const variant = (node.attrs.variant as CalloutVariant) ?? "info";
   const Icon = CALLOUT_ICONS[variant];
   return (
@@ -374,6 +413,7 @@ function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
         <Icon className="size-4" aria-hidden />
         <select
           value={variant}
+          disabled={locked}
           onChange={(event) => updateAttributes({ variant: event.target.value })}
           aria-label="Callout type"
           className="rounded border bg-background px-1 text-xs"
@@ -421,7 +461,8 @@ export const EMBED_LABELS: Record<string, string> = {
   twitch_video: "Twitch VOD",
 };
 
-function EmbedView({ node, deleteNode, selected }: ReactNodeViewProps) {
+function EmbedView({ editor, node, deleteNode, selected }: ReactNodeViewProps) {
+  const locked = useLocked();
   const { provider, id } = node.attrs as { provider: string; id: string };
   return (
     <NodeViewWrapper
@@ -436,14 +477,19 @@ function EmbedView({ node, deleteNode, selected }: ReactNodeViewProps) {
         <p className="font-medium">{EMBED_LABELS[provider] ?? provider}</p>
         <p className="truncate text-xs text-muted-foreground">{id}</p>
       </div>
-      <button
+      <IconButton
         type="button"
-        onClick={deleteNode}
-        className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
-        aria-label="Remove embed"
+        label="Remove video"
+        variant="ghost"
+        className="text-muted-foreground"
+        disabled={locked}
+        onClick={() => {
+          deleteNode();
+          focusText(editor);
+        }}
       >
-        <X className="size-4" />
-      </button>
+        <X />
+      </IconButton>
     </NodeViewWrapper>
   );
 }

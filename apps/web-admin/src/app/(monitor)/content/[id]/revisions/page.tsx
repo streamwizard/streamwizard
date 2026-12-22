@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { rowHasFutureBody } from "@repo/cms/draft/draft-row";
+import { editLock } from "@repo/cms/edit-lock";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getCmsContentForEditor, listCmsRevisions } from "@repo/supabase/queries/cms/content";
 import { RevisionList } from "@/components/content/revision-list";
@@ -27,7 +29,7 @@ export default async function RevisionsPage({
   ]);
   if (error) throw error;
   if (revisions.error) throw revisions.error;
-  if (!row || row.deleted_at) notFound();
+  if (!row) notFound();
   const shown = (revisions.data ?? []).slice(0, PAGE_SIZE);
   const personOf = await loadCmsPeople(shown.map((revision) => revision.created_by));
 
@@ -36,6 +38,7 @@ export default async function RevisionsPage({
       contentId={row.id}
       title={row.title.trim() || "Untitled"}
       lockVersion={row.lock_version}
+      lock={editLock({ inTrash: row.deleted_at !== null, newer: rowHasFutureBody(row), conflict: false })}
       page={page}
       hasOlder={(revisions.data ?? []).length > PAGE_SIZE}
       revisions={shown.map((revision) => ({

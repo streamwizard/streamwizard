@@ -33,6 +33,7 @@ export function useSectionActions(
   onChange: (update: (sections: DraftSection[]) => DraftSection[]) => void,
   /** Every link on the page. */
   anchors: readonly string[],
+  readOnly: boolean,
 ): SectionActions {
   const latest = useRef({ sections, anchors });
   useEffect(() => {
@@ -53,6 +54,13 @@ export function useSectionActions(
     const shown = undos.current;
     return () => shown.forEach((_, id) => toast.dismiss(id));
   }, []);
+
+  // There is nothing to undo in a post that can't be edited.
+  useEffect(() => {
+    if (!readOnly) return;
+    undos.current.forEach((_, id) => toast.dismiss(id));
+    undos.current.clear();
+  }, [readOnly]);
 
   return useMemo(() => {
     const menuOf = (id: string) => `[data-section-id="${id}"] [data-section-menu]`;

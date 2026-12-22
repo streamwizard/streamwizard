@@ -1,4 +1,4 @@
-import { Card, CardContent, Input, Label, NativeSelect, NativeSelectOption, Switch, Textarea } from "@repo/ui";
+import { Card, CardContent, Label, NativeSelectOption } from "@repo/ui";
 import { useId } from "react";
 import { LIMITS, wholeNumber, type ContentType } from "@/lib/cms/draft";
 import type { SlugUse } from "@repo/cms/publish/slug-use";
@@ -7,6 +7,7 @@ import { ChipPicker, type PickerOption } from "../chip-picker";
 import type { ContentEditorProps, EditorImage } from "../content-editor";
 import { Counter } from "../counter";
 import { LinkedFromList } from "../linked-from";
+import { Input, NativeSelect, Switch, Textarea } from "../lockable";
 import { ReaderCommentsSwitch } from "../reader-comments-switch";
 import { SlugField } from "../slug-field";
 import type { DetailsProps } from "./editor-sidebar";

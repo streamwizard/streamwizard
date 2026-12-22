@@ -5,7 +5,7 @@ import { FloatingMenu } from "@tiptap/react/menus";
 import type { Editor } from "@tiptap/react";
 import { Plus } from "lucide-react";
 import {
-  Button,
+  IconButton,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -95,16 +95,16 @@ export function BlockInserter({
     >
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button
+          <IconButton
             type="button"
+            label="Add a block"
+            shortcut="/"
             variant="ghost"
-            size="icon"
-            className="size-7 rounded-full border bg-background text-muted-foreground shadow-xs"
-            aria-label="Add a block"
-            title="Add a block"
+            // Small, so it doesn't sit on the placeholder. A finger still gets 44 px.
+            className="relative size-7 rounded-full border bg-background text-muted-foreground shadow-xs after:absolute after:-inset-2 md:size-7 md:after:hidden"
           >
-            <Plus className="size-4" />
-          </Button>
+            <Plus />
+          </IconButton>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-0">
           <Command>

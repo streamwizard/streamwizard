@@ -21,7 +21,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@repo/ui";
-import { createContentAction, untrashContentAction } from "@/actions/cms/content";
+import { createContentAction } from "@/actions/cms/content";
 import { ScheduleBadges } from "@/components/content/schedule-badges";
 import { PageTabs } from "@/components/shared/page/page-tabs";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
@@ -52,8 +52,8 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import type { PickerOption } from "./editor/chip-picker";
-import { useActionTransition } from "@/hooks/use-action-transition";
 import { useDuplicateContent } from "@/hooks/use-duplicate-content";
+import { useRestorePost } from "@/hooks/use-restore-post";
 import { guardRequest } from "@/lib/actions/guard-request";
 import { cn } from "@/lib/utils";
 
@@ -144,23 +144,9 @@ const CREATE_BUTTONS = [
 ] as const satisfies readonly { type: ContentType; icon: unknown; variant: "outline" | "default" }[];
 
 function Restore({ row }: { row: ContentRow }) {
-  const router = useRouter();
-  const [pending, start] = useActionTransition();
+  const [pending, restore] = useRestorePost(row.id);
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="h-11 md:h-8"
-      disabled={pending}
-      onClick={() =>
-        start(async () => {
-          const result = await untrashContentAction(row.id);
-          if (result.error) return void toast.error(result.error);
-          toast.success("Restored as a draft.");
-          router.refresh();
-        })
-      }
-    >
+    <Button variant="ghost" size="sm" className="h-11 md:h-8" disabled={pending} onClick={restore}>
       <RotateCcw aria-hidden />
       Restore
     </Button>
@@ -530,7 +516,7 @@ export function ContentListView({
             <DataList
               rows={rows}
               rowKey={(row) => row.id}
-              rowHref={filters.trash ? undefined : (row) => `/content/${row.id}`}
+              rowHref={(row) => `/content/${row.id}`}
               columns={columns}
               actions={(row) => (filters.trash ? <Restore row={row} /> : <Duplicate row={row} />)}
             />

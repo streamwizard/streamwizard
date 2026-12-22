@@ -31,10 +31,11 @@ interface ReviewMenuProps {
   flushThen: <R>(job: () => Promise<R>) => Promise<R | null>;
   /** The editor's transition. */
   start: (job: () => Promise<void>) => void;
+  disabled: boolean;
 }
 
 /** Where this draft stands with the other admins, and the menu to change it. */
-export function ReviewMenu({ contentId, review, draft, flushThen, start }: ReviewMenuProps) {
+export function ReviewMenu({ contentId, review, draft, flushThen, start, disabled }: ReviewMenuProps) {
   const [server, setServer] = useState(review);
   const [standing, setStanding] = useState<Pick<Review, "state" | "outdated">>(review);
   // The draft `standing` was about.
@@ -69,7 +70,7 @@ export function ReviewMenu({ contentId, review, draft, flushThen, start }: Revie
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-11 md:h-9">
+        <Button variant="ghost" className="h-11 md:h-9" disabled={disabled}>
           <Badge variant={reviewBadge(shown)}>{reviewLabel(shown)}</Badge>
         </Button>
       </DropdownMenuTrigger>

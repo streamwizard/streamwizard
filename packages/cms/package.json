@@ -35,6 +35,10 @@
       "types": "./src/publish/*.ts",
       "default": "./src/publish/*.ts"
     },
+    "./edit-lock": {
+      "types": "./src/edit-lock.ts",
+      "default": "./src/edit-lock.ts"
+    },
     "./preview-token": {
       "types": "./src/preview-token.ts",
       "default": "./src/preview-token.ts"
