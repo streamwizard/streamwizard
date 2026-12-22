@@ -1,3 +1,4 @@
+import { reportError } from "@repo/sentry";
 import { twitchSendChat } from "@repo/workflows/catalog/twitch";
 import { defineHandler, StepError } from "../types";
 import { isNotAllowed, twitchFailure } from "./errors";
@@ -20,7 +21,12 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
   if (!result?.is_sent) {
     throw new StepError(`Twitch didn't send the message${result?.drop_reason ? `: ${result.drop_reason.message}` : "."}`, false);
   }
-  // Our own message must not trigger a workflow again (loop guard).
-  await services.rememberSentMessage(result.message_id, ctx.broadcasterId, ctx.chainDepth, ctx.chatterId);
+  // Our own message must not trigger a workflow again (loop guard). It is in
+  // chat by now, so a failure here must not fail the step: a retry would send it twice.
+  try {
+    await services.rememberSentMessage(result.message_id, ctx.broadcasterId, ctx.chainDepth, ctx.chatterId);
+  } catch (error) {
+    reportError(error, "steps.remember_message", { runId: ctx.runId, seq: ctx.seq });
+  }
   return { ok: true, message: "Sent a chat message", outputs: { messageId: result.message_id } };
 });

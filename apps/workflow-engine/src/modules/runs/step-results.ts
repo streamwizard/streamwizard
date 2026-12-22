@@ -1,3 +1,4 @@
+import { reportError } from "@repo/sentry";
 import { OutcomeNoteSchema } from "@repo/workflows/outcome-notes";
 import { z } from "zod";
 import type { CounterStore } from "@/modules/limits/rate";
@@ -24,6 +25,7 @@ type FinishedResult = Exclude<StepResult, { retryAt: Date }>;
 
 export type StepResults = {
   get(runId: string, seq: number): Promise<FinishedResult | null>;
+  /** Never throws: the step has run by now, and failing it here would run it again. */
   save(runId: string, seq: number, result: FinishedResult): Promise<void>;
 };
 
@@ -41,7 +43,11 @@ export function createStepResults(store: Pick<CounterStore, "get" | "set">): Ste
       }
     },
     async save(runId, seq, result) {
-      await store.set(key(runId, seq), JSON.stringify(result), "EX", String(RESULT_TTL_SECONDS));
+      try {
+        await store.set(key(runId, seq), JSON.stringify(result), "EX", String(RESULT_TTL_SECONDS));
+      } catch (error) {
+        reportError(error, "steps.save_result", { runId, seq });
+      }
     },
   };
 }
