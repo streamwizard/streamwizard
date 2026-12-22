@@ -9,16 +9,16 @@ import { createWorkflowIntake, type TwitchNotificationInput } from "./intake";
 
 /**
  * The live workflow intake for a service: the workflow-events queue in Redis,
- * plus a 30 s cache of which event types each streamer has workflows for (a
- * new workflow can take that long to start firing; a streamer with none is
- * the common case). Never throws into the caller: a workflow problem must not
+ * plus a 30 s cache of which event types each streamer has workflows or
+ * waiting runs for (a new workflow can take that long to start firing; a
+ * streamer with none is the common case). Never throws into the caller: a workflow problem must not
  * hold up the overlay, chat or stream handlers.
  */
 
 export type LiveWorkflowIntakeOptions = {
   /** The engine's Redis. Unset: no intake (returns null). */
   redisUrl: string | undefined;
-  /** Service-role client, to read which event types have workflows. */
+  /** Service-role client, to read which event types have workflows or waiting runs. */
   client: Parameters<typeof listActiveWorkflowEventTypes>[0];
   resolveUserId(broadcasterId: string): Promise<string | null>;
   /** Tag for Sentry and logs: "bot", "rest-api". */

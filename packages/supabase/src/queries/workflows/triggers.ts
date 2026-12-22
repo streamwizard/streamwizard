@@ -56,19 +56,49 @@ export async function getWorkflowTriggerForTest(
 }
 
 /**
- * The neutral event types one user has a switched-on workflow for: its
- * trigger's, and the ones its steps wait for. The producers read it (cached)
- * to queue only the events some workflow listens to.
+ * The event types a user's runs are waiting for right now. Jumps from one type
+ * to the next along workflow_waits_open_idx, so it costs one small query per
+ * type (and one for the end) however many runs wait.
+ */
+async function listAwaitedEventTypes(client: DBClient, userId: string): Promise<string[]> {
+  const openAt = new Date().toISOString();
+  const topics: string[] = [];
+  for (;;) {
+    const { data, error } = await client
+      .from("workflow_waits")
+      .select("topic")
+      .eq("user_id", userId)
+      .is("consumed_at", null)
+      .gt("expires_at", openAt)
+      .gt("topic", topics.at(-1) ?? "")
+      .order("topic")
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(`Couldn't load awaited event types: ${error.message}`);
+    if (!data) return topics;
+    topics.push(data.topic);
+  }
+}
+
+/**
+ * The neutral event types one user's workflows need: a switched-on workflow's
+ * trigger, the ones its steps wait for, and the ones a run is waiting for now
+ * (it may be on an older version, or a "Try it" of a workflow that's off). The
+ * producers read it (cached) to queue only the events some workflow listens
+ * to. Service role: waits are the engine's own rows.
  */
 export async function listActiveWorkflowEventTypes(client: DBClient, userId: string): Promise<string[]> {
-  const { data, error } = await client
-    .from("workflow_triggers")
-    .select("event_type, listens_to, workflows!inner(enabled)")
-    .eq("user_id", userId)
-    .eq("workflows.enabled", true)
-    .limit(200);
+  const [{ data, error }, awaited] = await Promise.all([
+    client
+      .from("workflow_triggers")
+      .select("event_type, listens_to, workflows!inner(enabled)")
+      .eq("user_id", userId)
+      .eq("workflows.enabled", true)
+      .limit(200),
+    listAwaitedEventTypes(client, userId),
+  ]);
   if (error) throw new Error(`Couldn't load workflow event types: ${error.message}`);
-  return [...new Set(data.flatMap((row) => [row.event_type, ...row.listens_to]))];
+  return [...new Set([...data.flatMap((row) => [row.event_type, ...row.listens_to]), ...awaited])];
 }
 
 /** A switched-on "On a schedule" workflow, with its owner's Twitch channel (what Twitch steps act on). */
