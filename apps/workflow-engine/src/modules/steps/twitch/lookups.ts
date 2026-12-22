@@ -16,9 +16,8 @@ export function percentOf(part: number, whole: number): number {
   return whole > 0 ? Math.floor((part / whole) * 100) : 0;
 }
 
-export const randomChatterHandler = defineHandler(twitchRandomChatter, async ({ config, scope, ctx, services }) => {
-  const starter = (scope.event as { user?: { id?: unknown }; from?: { id?: unknown } } | null) ?? null;
-  const starterId = config.skipStarter ? String(starter?.user?.id ?? starter?.from?.id ?? "") : "";
+export const randomChatterHandler = defineHandler(twitchRandomChatter, async ({ config, ctx, services }) => {
+  const starterId = config.skipStarter ? ctx.starterId : null;
   let found: Awaited<ReturnType<ReturnType<typeof services.twitch>["chat"]["getChatters"]>>;
   try {
     found = await services.twitch(ctx.broadcasterId).chat.getChatters();

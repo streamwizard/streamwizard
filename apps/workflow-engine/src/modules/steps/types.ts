@@ -30,6 +30,8 @@ export type StepContext = {
   chainDepth: number;
   /** Who started the run in chat, when a chat message did (loop guard, per chatter). */
   chatterId: string | null;
+  /** The viewer behind the event that started the run (`eventPerson`); null when there is none or they're anonymous. */
+  starterId: string | null;
 };
 
 /** What happened to an overlay command. */

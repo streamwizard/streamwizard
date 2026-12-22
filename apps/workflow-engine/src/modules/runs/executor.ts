@@ -257,6 +257,7 @@ export function createExecutor(deps: ExecutorDeps) {
           test: job.test,
           chainDepth: job.chainDepth,
           chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
+          starterId: eventPerson(job.event)?.id ?? null,
         },
         services: deps.services,
       });
