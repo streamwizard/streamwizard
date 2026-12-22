@@ -9,16 +9,23 @@ import type { Json } from "@repo/supabase/types/supabase";
 import { buildArticle, type BuiltArticle } from "./article";
 import type { DraftAsset, DraftRow } from "./draft-row";
 import { imageResolver } from "./images";
-import { loadPreview } from "./preview";
+import { loadPreview, loadSharing } from "./preview";
 import * as site from "./public";
-import type { PublicTaxonomy, PublishedCardRow, PublishedRow } from "./published";
+import {
+  articleMeta,
+  socialUpload,
+  toCard,
+  type PublicTaxonomy,
+  type PublishedCardRow,
+  type PublishedRow,
+} from "./published";
 
 // The same post as a draft (what the preview reads) and as the row cms_publish
 // makes of it (what the live page reads) has to give the same page.
 
 const id = (kind: string, n: number) => `${kind}0000000-0000-4000-8000-00000000000${n}`;
 const [POST, PICKED, SIMILAR, NEVER_LIVE] = [1, 2, 3, 4].map((n) => id("e", n)) as [string, string, string, string];
-const [COVER, INLINE] = [id("a", 1), id("a", 2)];
+const [COVER, INLINE, SOCIAL] = [1, 2, 3].map((n) => id("a", n)) as [string, string, string];
 const [SAM, ALEX] = [id("b", 1), id("b", 2)];
 const [OBS, OVERLAYS] = [id("c", 1), id("c", 2)];
 const [ALERTS, AUDIO] = [id("d", 1), id("d", 2)];
@@ -52,11 +59,30 @@ const SECTIONS = [
   { id: id("f", 1), position: 0, title: "First step", anchor: "first-step", body: doc(text("Do this")) },
   { id: id("f", 2), position: 1, title: "Second step", anchor: "second-step", body: doc(image) },
 ];
-const FIELDS = { title: "Set up alerts", summary: "Add the alert box.", reading_time_minutes: 3 };
-const ASSETS: DraftAsset[] = [
-  { id: COVER, key: "cms/cover.png", width: 1600, height: 900, alt: "The alert box", is_decorative: false },
-  { id: INLINE, key: "cms/inline.png", width: 800, height: 600, alt: "", is_decorative: false },
-];
+const FIELDS = {
+  slug: "set-up-alerts",
+  title: "Set up alerts",
+  excerpt: "Alerts on screen in ten minutes.",
+  summary: "Add the alert box.",
+  word_count: 420,
+  reading_time_minutes: 3,
+  seo_title: "Twitch alerts in OBS",
+  seo_description: null,
+  canonical_url: null,
+  noindex: false,
+  is_featured: false,
+  pinned_rank: null,
+};
+const file = (key: string, width: number, height: number, alt: string) => ({
+  ...{ key: `cms/${key}`, mime_type: `image/${key.split(".")[1]}` },
+  ...{ width, height, alt },
+});
+const FILES = {
+  [COVER]: file("cover.png", 1600, 900, "The alert box"),
+  [INLINE]: file("inline.png", 800, 600, ""),
+  [SOCIAL]: file("social.webp", 1200, 630, ""),
+};
+const ASSETS: DraftAsset[] = Object.entries(FILES).map(([key, asset]) => ({ id: key, ...asset, is_decorative: false }));
 const TAXONOMY: PublicTaxonomy = {
   authors: {
     [SAM]: { id: SAM, slug: "sam", name: "Sam", roleTitle: "Editor", avatarKey: "cms/sam.png", sameAs: [] },
@@ -72,27 +98,15 @@ function publishedRow(type: Type): PublishedRow {
     ...TYPES[type],
     content_id: POST,
     type,
-    slug: "set-up-alerts",
-    excerpt: null,
     cover: { asset_id: COVER },
-    og_image: null,
+    og_image: { asset_id: SOCIAL },
     sections: type === "guide" ? SECTIONS : [],
-    assets: {
-      [COVER]: { key: "cms/cover.png", width: 1600, height: 900, alt: "The alert box", decorative: false },
-      [INLINE]: { key: "cms/inline.png", width: 800, height: 600, alt: "", decorative: false },
-    },
-    word_count: 420,
-    seo_title: null,
-    seo_description: null,
-    canonical_url: null,
-    noindex: false,
+    assets: Object.fromEntries(Object.entries(FILES).map(([key, asset]) => [key, { ...asset, decorative: false }])),
     author_ids: [SAM, ALEX],
     category_ids: [OBS, OVERLAYS],
     tag_ids: [ALERTS, AUDIO],
     related_ids: [PICKED, NEVER_LIVE],
     primary_category_id: OVERLAYS,
-    is_featured: false,
-    pinned_rank: null,
     first_published_at: LIVE_SINCE,
     content_updated_at: UPDATED,
   };
@@ -112,6 +126,7 @@ function draftRow(type: Type): DraftRow {
     type,
     status: "published",
     cover_asset_id: COVER,
+    og_asset_id: SOCIAL,
     primary_category_id: OVERLAYS,
     publish_at: null,
     first_published_at: LIVE_SINCE,
@@ -226,5 +241,47 @@ describe("a draft preview", () => {
     expect(article.authors.map((author) => author.name)).toEqual(["Sam", "Alex"]);
     expect(article.categories).toEqual(["Overlays", "OBS"]);
     expect(article.tags).toEqual(["Alerts", "Audio"]);
+  });
+});
+
+describe("the sharing page of a draft", () => {
+  it.each(["blog", "guide", "challenge"] as const)("shows the card, link and search result of a %s as they go live", async (type) => {
+    draft = draftRow(type);
+    const sharing = await loadSharing(TOKEN);
+    if (sharing.state !== "active") throw new Error(sharing.state);
+    const live = publishedRow(type);
+    const imageUrl = (key: string) => `https://cdn.example/${key}`;
+    const siteUrl = (path: string) => `https://site.example${path}`;
+    expect(toCard(sharing.row, sharing.taxonomy, imageUrl)).toMatchObject(toCard(live, TAXONOMY, imageUrl));
+    expect(articleMeta(sharing.row, siteUrl)).toEqual(articleMeta(live, siteUrl));
+    expect(articleMeta(sharing.row, siteUrl)).toMatchObject({ title: "Twitch alerts in OBS", description: FIELDS.excerpt });
+    expect(socialUpload(sharing.row)).toEqual({ key: "cms/social.webp", fits: false });
+  });
+
+  it("works for a draft that has nothing yet", async () => {
+    const empty = { title: "", slug: "", excerpt: null, summary: null, seo_title: null, body: doc() };
+    draft = { ...draftRow("blog"), ...empty, cover_asset_id: null, og_asset_id: null, credits: [], categories: [] };
+    const sharing = await loadSharing(TOKEN);
+    if (sharing.state !== "active") throw new Error(sharing.state);
+    expect(toCard(sharing.row, sharing.taxonomy, (key) => key)).toMatchObject({ title: "", cover: null, authors: [] });
+    expect(socialUpload(sharing.row)).toBeNull();
+  });
+});
+
+describe("a link that doesn't work", () => {
+  const answer = (row: object | null) =>
+    spyOn(previewQueries, "getCmsPreviewByHash").mockImplementation((async () => ({ data: row, error: null })) as never);
+  const link = { id: id("9", 1), purpose: "share", last_opened_at: null, expires_at: "2999-01-01T00:00:00Z", revoked_at: null };
+
+  it.each([
+    ["missing", null],
+    ["missing", { ...link, content: { ...draftRow("blog"), deleted_at: UPDATED } }],
+    ["expired", { ...link, expires_at: "2020-01-01T00:00:00Z", content: draftRow("blog") }],
+    ["revoked", { ...link, revoked_at: UPDATED, content: draftRow("blog") }],
+  ])("is %s on both pages", async (state, row) => {
+    answer(row);
+    expect(await loadPreview(TOKEN)).toEqual({ state } as never);
+    expect(await loadSharing(TOKEN)).toEqual({ state } as never);
+    expect(await loadSharing("not-a-token")).toEqual({ state: "missing" });
   });
 });

@@ -20,6 +20,13 @@ export function frameAfterSave(frame: PreviewFrame | null, save: number, now: nu
   return frame && now - frame.at < RENEW_PREVIEW_AFTER_MS ? { ...frame, save } : null;
 }
 
+/** What the pane shows of the draft: the post, or how it looks in lists, link previews and search results. */
+export type PreviewView = "page" | "sharing";
+
+export function previewSrc(frame: PreviewFrame, view: PreviewView): string {
+  return view === "sharing" ? `${frame.url}/sharing` : frame.url;
+}
+
 export const UNSAVED_SHARE = "Your latest changes aren't saved, so the link would show an older draft. Fix that first.";
 
 /** Makes a link to share, but only when it would show what's on screen. */

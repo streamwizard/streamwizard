@@ -83,3 +83,22 @@ test("no answer keeps the page and asks again", async () => {
   expect(extended).toEqual(["link-1", "link-1"]);
   expect(made).toBe(1);
 });
+
+test("switches between the page and how it's shared, under the same link", async () => {
+  const pick = (name: string) => {
+    const option = [...document.querySelectorAll("button")].find((button) => button.textContent === name);
+    return act(async () => option?.click());
+  };
+  const opensInTab = () => document.querySelector('a[target="_blank"]')?.getAttribute("href");
+  await show(0);
+  await pick("Sharing");
+  expect(frame()?.getAttribute("src")).toBe("about:blank#link-1/sharing");
+  expect(opensInTab()).toBe("about:blank#link-1/sharing");
+  await pick("Sharing");
+  expect(frame()?.getAttribute("src")).toBe("about:blank#link-1/sharing");
+  await show(1);
+  expect(frame()?.getAttribute("src")).toBe("about:blank#link-1/sharing");
+  await pick("Page");
+  expect(frame()?.getAttribute("src")).toBe("about:blank#link-1");
+  expect(made).toBe(1);
+});

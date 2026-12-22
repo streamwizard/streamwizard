@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, X } from "lucide-react";
-import { Button } from "@repo/ui";
-import { frameAfterSave, type PreviewFrame } from "@/lib/cms/editor/preview-link";
+import { Button, ToggleGroup, ToggleGroupItem } from "@repo/ui";
+import { frameAfterSave, previewSrc, type PreviewFrame, type PreviewView } from "@/lib/cms/editor/preview-link";
 import { createEditorPreviewLinkAction, extendEditorPreviewLinkAction } from "@/actions/cms/preview";
 import { guardRequest } from "@/lib/actions/guard-request";
 
@@ -27,6 +27,7 @@ export function PreviewPane({
   onClose: () => void;
 }) {
   const [frame, setFrame] = useState<PreviewFrame | null>(null);
+  const [view, setView] = useState<PreviewView>("page");
   const [error, setError] = useState<string | null>(null);
   const [renewals, setRenewals] = useState(0);
   const latest = useRef<PreviewFrame | null>(null);
@@ -95,11 +96,22 @@ export function PreviewPane({
   return (
     <section aria-label="Preview" className="flex h-full flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">Preview</p>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={view}
+          // Pressing the one that's on would turn both off.
+          onValueChange={(next) => next && setView(next as PreviewView)}
+          aria-label="What to preview"
+        >
+          <ToggleGroupItem value="page">Page</ToggleGroupItem>
+          <ToggleGroupItem value="sharing">Sharing</ToggleGroupItem>
+        </ToggleGroup>
         <div className="flex items-center gap-1">
           {frame && (
             <Button variant="ghost" size="sm" className="h-11 md:h-8" asChild>
-              <a href={frame.url} target="_blank" rel="noopener noreferrer">
+              <a href={previewSrc(frame, view)} target="_blank" rel="noopener noreferrer">
                 <ExternalLink aria-hidden />
                 New tab
               </a>
@@ -124,8 +136,8 @@ export function PreviewPane({
         <iframe
           // A new key after each save loads the page again with the saved draft.
           // Extending the link leaves the page as it is.
-          key={`${frame.linkId}:${frame.save}`}
-          src={frame.url}
+          key={`${frame.linkId}:${frame.save}:${view}`}
+          src={previewSrc(frame, view)}
           title="Draft preview"
           allow="fullscreen"
           sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"

@@ -97,7 +97,7 @@ import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { ScheduleBanner } from "./schedule-banner";
-import { SearchPreview } from "@/components/content/editor/preview/search-preview";
+import { SearchPreview } from "@repo/ui/components/search-preview";
 import { SectionList } from "./section-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useMovedPostLock } from "@/hooks/use-moved-post-lock";
@@ -890,11 +890,14 @@ export function ContentEditor(props: ContentEditorProps) {
               <TabsContent value="seo">
                 <Card>
                   <CardContent className="space-y-5">
-                    <SearchPreview
-                      title={draft.seoTitle.trim() || draft.title.trim()}
-                      description={draft.seoDescription.trim() || draft.excerpt.trim() || draft.summary.trim()}
-                      path={contentPath(type, draft.slug)}
-                    />
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium">In search results</p>
+                      <SearchPreview
+                        title={draft.seoTitle.trim() || draft.title.trim()}
+                        description={draft.seoDescription.trim() || draft.excerpt.trim() || draft.summary.trim()}
+                        path={contentPath(type, draft.slug)}
+                      />
+                    </div>
                     <FormField
                       label="SEO title"
                       htmlFor={`${uid}-seo-title`}

@@ -1,4 +1,4 @@
-import { asContentType, contentIndexPath, contentPath, migrateDoc, type ContentType, type Doc } from "@repo/cms";
+import { asContentType, contentIndexPath, contentPath, fitsShareCard, migrateDoc, type ContentType, type Doc } from "@repo/cms";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { toChallengeSummary, toChallengeView, type ChallengeSummary } from "./challenge";
 import type { AssetRecord } from "./images";
@@ -365,6 +365,15 @@ export function articleMeta(row: PublishedRow, absoluteUrl: (path: string) => st
 export function shareImage(row: Pick<PublishedRow, "og_image" | "cover" | "assets">): PublishedAsset | null {
   const assets = publishedAssets(row.assets);
   return referencedAsset(row.og_image, assets) ?? referencedAsset(row.cover, assets);
+}
+
+/**
+ * The image uploaded for link previews, and whether it can be one. next/og
+ * can't draw every type (see fitsShareCard); those get the generated card.
+ */
+export function socialUpload(row: Pick<PublishedRow, "og_image" | "assets">): { key: string; fits: boolean } | null {
+  const upload = referencedAsset(row.og_image, publishedAssets(row.assets));
+  return upload ? { key: upload.key, fits: upload.mimeType !== null && fitsShareCard(upload.mimeType) } : null;
 }
 
 const PROFICIENCY: Record<string, string> = { beginner: "Beginner", advanced: "Expert" };

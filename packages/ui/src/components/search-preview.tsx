@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useSyncExternalStore } from "react";
 
-// Roughly how a post shows up in a search result. Search engines cut titles
-// and descriptions by rendered width, not by characters, so the text is
-// measured in the font and size they use and cut where they would.
+// Roughly how a post shows up in a search result: in the CMS editor's SEO tab
+// and on the site's draft preview. Search engines cut titles and descriptions
+// by rendered width, not by characters, so the text is measured in the font
+// and size they use and cut where they would. Only a browser can measure, so
+// the server and the first render show the whole text.
 
 const TITLE = { font: "20px Arial, sans-serif", width: 600 };
 const DESCRIPTION = { font: "14px Arial, sans-serif", width: 920 };
@@ -13,9 +15,11 @@ const TITLE_SUFFIX = " – StreamWizard";
 
 let canvas: HTMLCanvasElement | null = null;
 
+const never = () => () => {};
+const useInBrowser = () => useSyncExternalStore(never, () => true, () => false);
+
 /** The text as it would show, cut with an ellipsis where it runs out of room. */
 function fit(text: string, { font, width }: { font: string; width: number }): { shown: string; cut: boolean } {
-  if (typeof document === "undefined") return { shown: text, cut: false };
   canvas ??= document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context) return { shown: text, cut: false };
@@ -27,13 +31,14 @@ function fit(text: string, { font, width }: { font: string; width: number }): { 
 }
 
 export function SearchPreview({ title, description, path }: { title: string; description: string; path: string }) {
-  const shownTitle = useMemo(() => fit(`${title || "Untitled"}${TITLE_SUFFIX}`, TITLE), [title]);
-  const shownDescription = useMemo(() => fit(description, DESCRIPTION), [description]);
+  const inBrowser = useInBrowser();
+  const show = (text: string, room: typeof TITLE) => (inBrowser ? fit(text, room) : { shown: text, cut: false });
+  const shownTitle = show(`${title || "Untitled"}${TITLE_SUFFIX}`, TITLE);
+  const shownDescription = show(description, DESCRIPTION);
   const crumbs = path.split("/").filter(Boolean);
 
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">In search results</p>
       <div className="space-y-1 rounded-md border bg-muted/30 p-3" aria-label="Search result preview">
         <p className="truncate text-xs text-muted-foreground">streamwizard.org{crumbs.map((crumb) => ` › ${crumb}`)}</p>
         <p className="text-base leading-snug text-sky-700 dark:text-sky-300">{shownTitle.shown}</p>

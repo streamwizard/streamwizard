@@ -139,8 +139,9 @@ export const getCmsPreviewByHash = withMetrics(
       .select(
         `id, purpose, last_opened_at, expires_at, revoked_at,
        content:cms_content(
-         id, type, status, title, summary, body, reading_time_minutes, difficulty, estimated_minutes,
-         prerequisites, challenge, cover_asset_id, primary_category_id, publish_at, first_published_at,
+         id, type, status, slug, title, excerpt, summary, body, word_count, reading_time_minutes, difficulty,
+         estimated_minutes, prerequisites, challenge, cover_asset_id, og_asset_id, seo_title, seo_description,
+         canonical_url, noindex, primary_category_id, is_featured, pinned_rank, publish_at, first_published_at,
          content_updated_at, deleted_at,
          sections:cms_guide_sections(id, position, title, anchor, body),
          credits:cms_content_authors(position, author_id,

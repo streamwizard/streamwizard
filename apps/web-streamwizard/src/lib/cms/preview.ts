@@ -3,34 +3,40 @@ import { asContentType, migrateDoc } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
 import { getCmsPreviewByHash } from "@repo/supabase/queries/cms/preview";
-import type { ArticleData } from "@/components/public/cms/cms-article";
-import type { ChallengeRelease } from "@/lib/minecraft/releases";
-import { buildArticle } from "./article";
+import { buildArticle, type BuiltArticle } from "./article";
 import { toPublishedRow, withDraftTaxonomy } from "./draft-row";
-import { docAssetIds, type AssetRecord } from "./images";
+import { docAssetIds } from "./images";
 import type { OpenedLink } from "./preview-opened";
 import { getPublicTaxonomy } from "./public";
+import type { PublicTaxonomy, PublishedRow } from "./published";
 
-// Server-only. What /preview/[token] shows: the saved draft behind a valid
-// link, read with the service role (anon can't see drafts at all).
-
-export type PreviewResult =
-  | { state: "missing" }
-  | { state: Exclude<PreviewState, "active"> }
-  | {
-      state: "active";
-      link: OpenedLink;
-      contentId: string;
-      /** On the site right now, in this version or an older one. */
-      live: boolean;
-      article: ArticleData;
-      assets: Map<string, AssetRecord>;
-      release: ChallengeRelease | null;
-    };
+// Server-only. What the pages under /preview/[token] show: the saved draft
+// behind a valid link, read with the service role (anon can't see drafts at all).
 
 type DraftContent = NonNullable<NonNullable<Awaited<ReturnType<typeof getCmsPreviewByHash>>["data"]>["content"]>;
 
-export async function loadPreview(token: string): Promise<PreviewResult> {
+type StoppedPreview = { state: "missing" } | { state: Exclude<PreviewState, "active"> };
+
+interface ActivePreview {
+  state: "active";
+  link: OpenedLink;
+  contentId: string;
+  /** On the site right now, in this version or an older one. */
+  live: boolean;
+}
+
+export type PreviewResult = StoppedPreview | (ActivePreview & BuiltArticle);
+
+export type SharingResult =
+  | StoppedPreview
+  | (ActivePreview & {
+      /** Only the cover and the social image are looked up, not the ones in the text. */
+      row: PublishedRow;
+      taxonomy: PublicTaxonomy;
+    });
+
+/** The draft behind a link, when the link still works. */
+async function openLink(token: string): Promise<StoppedPreview | { preview: ActivePreview; content: DraftContent }> {
   if (!isPreviewToken(token)) return { state: "missing" };
   const { data, error } = await getCmsPreviewByHash(supabaseAdmin, toPgBytea(hashPreviewToken(token)));
   if (error) throw error;
@@ -38,29 +44,40 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
   if (!data || !content || content.deleted_at) return { state: "missing" };
   const state = previewState(data);
   if (state !== "active") return { state };
-  return {
-    ...(await loadDraft(content)),
-    state,
-    link: { id: data.id, purpose: data.purpose, lastOpenedAt: data.last_opened_at },
-    contentId: content.id,
-    live: content.status === "published",
-  };
+  const link = { id: data.id, purpose: data.purpose, lastOpenedAt: data.last_opened_at };
+  return { preview: { state, link, contentId: content.id, live: content.status === "published" }, content };
 }
 
-async function loadDraft(content: DraftContent) {
-  const type = asContentType(content.type);
-  const guide = type === "guide";
-  const docs = [content.body, ...(guide ? content.sections.map((section) => section.body) : [])];
-  const ids = new Set(docAssetIds(docs.map((doc) => migrateDoc(doc).doc)));
-  if (content.cover_asset_id) ids.add(content.cover_asset_id);
+/** The post itself: what /preview/[token] shows. */
+export async function loadPreview(token: string): Promise<PreviewResult> {
+  const opened = await openLink(token);
+  if ("state" in opened) return opened;
+  const { row, taxonomy } = await loadDraft(opened.content, textImages(opened.content));
+  return { ...opened.preview, ...(await buildArticle(row, taxonomy)) };
+}
 
-  const [images, taxonomy] = await Promise.all([
-    ids.size > 0 ? selectCmsAssetsByIds(supabaseAdmin, [...ids]) : { data: [], error: null },
+/** What lists, link previews and search engines show of it: /preview/[token]/sharing. */
+export async function loadSharing(token: string): Promise<SharingResult> {
+  const opened = await openLink(token);
+  if ("state" in opened) return opened;
+  return { ...opened.preview, ...(await loadDraft(opened.content, [opened.content.og_asset_id])) };
+}
+
+function textImages(content: DraftContent): string[] {
+  const sections = asContentType(content.type) === "guide" ? content.sections : [];
+  return docAssetIds([content, ...sections].map(({ body }) => migrateDoc(body).doc));
+}
+
+/** The row publishing would make of the draft, with its cover and these images. */
+async function loadDraft(content: DraftContent, images: (string | null)[]) {
+  const ids = [...new Set([content.cover_asset_id, ...images])].filter((id) => id !== null);
+  const [assets, taxonomy] = await Promise.all([
+    ids.length > 0 ? selectCmsAssetsByIds(supabaseAdmin, ids) : { data: [], error: null },
     getPublicTaxonomy(),
   ]);
-  if (images.error) throw images.error;
-  const row = toPublishedRow(content, images.data ?? [], new Date());
-  const { article, assets, release } = await buildArticle(row, withDraftTaxonomy(taxonomy, content));
-
-  return { state: "active", article, assets, release };
+  if (assets.error) throw assets.error;
+  return {
+    row: toPublishedRow(content, assets.data ?? [], new Date()),
+    taxonomy: withDraftTaxonomy(taxonomy, content),
+  };
 }
