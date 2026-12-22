@@ -14,7 +14,9 @@ let user: { id: string; email?: string; factors?: Factor[] } | null;
 let admins: Set<string>;
 let adminLookups: string[];
 
+const realServer = await import("@repo/supabase/next/server");
 mock.module("@repo/supabase/next/server", () => ({
+  ...realServer,
   createClient: async () => ({
     auth: {
       getClaims: async () => ({ data: claims ? { claims } : null, error: claimsError }),
