@@ -57,16 +57,16 @@ export function withDraftTaxonomy(site: PublicTaxonomy, draft: DraftRow): Public
     tags: { ...site.tags },
   };
   for (const { author } of draft.credits) {
-    if (author.deleted_at) delete taxonomy.authors[author.id];
-    else
-      taxonomy.authors[author.id] = {
-        id: author.id,
-        slug: author.slug,
-        name: author.name,
-        roleTitle: author.role_title,
-        avatarKey: author.avatar?.key ?? null,
-        sameAs: [],
-      };
+    // Shown the way the live page shows one, so the site's copy stays as it is.
+    if (author.deleted_at) continue;
+    taxonomy.authors[author.id] = {
+      id: author.id,
+      slug: author.slug,
+      name: author.name,
+      roleTitle: author.role_title,
+      avatarKey: author.avatar?.key ?? null,
+      sameAs: [],
+    };
   }
   for (const { category } of draft.categories) taxonomy.categories[category.id] = category;
   for (const { tag } of draft.tags) taxonomy.tags[tag.id] = tag;

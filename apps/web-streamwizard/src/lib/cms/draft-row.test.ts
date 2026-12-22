@@ -54,13 +54,20 @@ describe("the dates of a preview", () => {
 });
 
 describe("withDraftTaxonomy", () => {
-  it("leaves out an author who was removed, like the site does", () => {
+  it("shows a deleted author the way the site does: as it has them, or not at all", () => {
     const sam = { id: AUTHOR, slug: "sam", name: "Sam" };
     const author = { ...sam, role_title: null, avatar: null, deleted_at: NOW.toISOString() };
-    const known = { ...sam, roleTitle: null, avatarKey: null, sameAs: [] };
-    const site = { authors: { [AUTHOR]: known }, categories: {}, tags: {} };
     const content = draft({ credits: [{ position: 0, author_id: AUTHOR, author }] });
-    expect(withDraftTaxonomy(site, content).authors).toEqual({});
-    expect(site.authors[AUTHOR]).toEqual(known);
+    const known = { [AUTHOR]: { ...sam, name: "Sam on the site", roleTitle: null, avatarKey: null, sameAs: [] } };
+    expect(withDraftTaxonomy({ authors: known, categories: {}, tags: {} }, content).authors).toEqual(known);
+    expect(withDraftTaxonomy({ authors: {}, categories: {}, tags: {} }, content).authors).toEqual({});
+  });
+
+  it("takes an author from the draft without changing the site's copy", () => {
+    const author = { id: AUTHOR, slug: "sam", name: "Sam", role_title: null, avatar: null, deleted_at: null };
+    const site = { authors: {}, categories: {}, tags: {} };
+    const { authors } = withDraftTaxonomy(site, draft({ credits: [{ position: 0, author_id: AUTHOR, author }] }));
+    expect(authors).toMatchObject({ [AUTHOR]: { name: "Sam" } });
+    expect(site.authors).toEqual({});
   });
 });
