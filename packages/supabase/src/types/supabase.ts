@@ -5130,6 +5130,13 @@ export type Database = {
           scheduled_by: string
         }[]
       }
+      cms_claim_unfinished_uploads: {
+        Args: { p_limit: number; p_older_than: string }
+        Returns: {
+          id: string
+          key: string
+        }[]
+      }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
       cms_is_valid_slug: { Args: { p_slug: string }; Returns: boolean }
       cms_jsonb_asset_ids: { Args: { p_value: Json }; Returns: string[] }
@@ -5219,6 +5226,12 @@ export type Database = {
           p: Database["public"]["Tables"]["cms_content_published"]["Row"]
         }
         Returns: Json
+      }
+      cms_referenced_asset_ids: {
+        Args: never
+        Returns: {
+          asset_id: string
+        }[]
       }
       cms_restore_revision: {
         Args: {

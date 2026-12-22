@@ -18,6 +18,7 @@ import { bannedAccounts } from "@/jobs/banned-accounts";
 import { inactiveAccounts } from "@/jobs/inactive-accounts";
 import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
+import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 
 initMetrics(BUCKETS.restApi);
@@ -45,6 +46,7 @@ const shutdown = async () => {
   inactiveAccounts?.stop();
   await socialStatsSync?.stop();
   obsStorageSweeper?.stop();
+  await unfinishedCmsUploads?.stop();
   await flushTracking();
   await flushSentry();
   process.exit(0);
@@ -80,6 +82,12 @@ cmsScheduler.start();
 if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
+}
+// Blog and guide images whose upload was never finished. Null (off) unless the
+// R2 env vars are set.
+if (unfinishedCmsUploads) {
+  unfinishedCmsUploads.start();
+  console.log("[cms-unfinished-uploads] active");
 }
 // Cloud OBS storage folders whose instance row is gone (an account deletion
 // while the node was down). Daily. Null (off) unless OBS_STORAGE_SWEEP_ENABLED.
