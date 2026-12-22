@@ -8,7 +8,8 @@
 //! on the host (a host-wide sysctl, not settable per container). When the
 //! kernel grants less, that part is skipped with a `SKIPPED` message on
 //! stderr (`cargo test -- --nocapture` shows it); the stall line and the
-//! drop count are still checked, now with real drops. Set
+//! drop count are still checked, with real drops when the grant is too small
+//! for the pause. Set
 //! `SWL_TEST_REQUIRE_RCVBUF=1` to fail instead of skipping (a host that is
 //! set up for it).
 //!
@@ -149,12 +150,15 @@ async fn one_second_pause_at_6_mbps_loses_nothing_to_the_socket_buffer() {
     );
 
     if granted < asked {
+        // A grant that can't hold the pause's data must have dropped some. One
+        // in between (GitHub's runners: 2 MiB) may hold all of it.
+        let paused_bytes = RATE_BPS / 8 * PAUSE.as_secs();
         assert!(
-            s.socket_drops > 0,
-            "a short buffer dropped during the pause"
+            s.socket_drops > 0 || granted >= paused_bytes,
+            "a {granted}-byte buffer dropped during a pause of {paused_bytes} bytes"
         );
         assert!(
-            log.contains("kernel dropped datagrams of the phone socket"),
+            s.socket_drops == 0 || log.contains("kernel dropped datagrams of the phone socket"),
             "the drops are logged:\n{log}"
         );
         assert!(
