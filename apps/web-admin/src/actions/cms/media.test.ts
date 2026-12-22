@@ -219,7 +219,7 @@ describe("listCmsMediaAction", () => {
   }));
 
   test("reaches every image, without checking which are used", async () => {
-    const usage = spyOn(assets, "selectUnreferencedCmsAssets");
+    const usage = spyOn(assets, "listCmsAssetUsage");
     spyOn(assets, "listCmsAssets").mockImplementation((async (_: unknown, __: unknown, page: number, size: number) => ({
       data: rows.slice((page - 1) * size, page * size),
       count: TOTAL,

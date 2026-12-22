@@ -7,15 +7,23 @@ import { cmsTags } from "@repo/cms";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
+  deleteCmsAssetFromVersions,
   deleteCmsAssetRow,
   insertPendingCmsAsset,
   listCmsAssets,
+  listCmsAssetUsage,
   markCmsAssetReady,
   selectCmsAsset,
-  selectUnreferencedCmsAssets,
   updateCmsAssetAlt,
 } from "@repo/supabase/queries/cms/assets";
-import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
+import {
+  CmsError,
+  parseCmsInput,
+  requireCmsAdmin,
+  throwContentError,
+  toCmsActionError,
+  type CmsActionResult,
+} from "@/lib/cms/action";
 import {
   CMS_IMAGE_CACHE_CONTROL,
   MAX_ALT_LENGTH,
@@ -26,6 +34,7 @@ import {
   validateCmsUpload,
   type CmsUploadRequest,
 } from "@/lib/cms/media/media";
+import { imageUses, usageState } from "@/lib/cms/media/usage";
 import { readListPage } from "@/lib/cms/list-page";
 import { toMediaItem, type CmsMediaItem } from "@/lib/cms/media/media-items";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
@@ -42,6 +51,7 @@ const PRESIGN_EXPIRY_SECONDS = 300;
 const MEDIA_PATH = "/content/media";
 const GONE = "That image doesn't exist anymore.";
 
+const STILL_USED = "This image is still used by a post or an author.";
 const PAGE_SIZE = 24;
 const UNREADABLE = "Couldn't read that image. Try another file.";
 
@@ -83,10 +93,18 @@ function storage() {
   }
 }
 
-async function unusedIds(): Promise<Set<string>> {
-  const { data, error } = await selectUnreferencedCmsAssets(supabaseAdmin);
-  if (error) throw error;
-  return new Set((data ?? []).map((row) => row.id));
+async function usageOf(id: string) {
+  return usageState(imageUses(await listCmsAssetUsage(supabaseAdmin, [id])).get(id) ?? []);
+}
+
+/** The file of an image whose row is gone. A file that stays behind isn't the admin's problem. */
+async function removeFile(key: string) {
+  try {
+    await storage().deleteObject(key);
+  } catch (cleanup) {
+    reportError(cleanup, "cms.delete-object");
+  }
+  revalidatePath(MEDIA_PATH);
 }
 
 interface CreateUploadResult extends CmsActionResult {
@@ -198,18 +216,35 @@ export async function deleteCmsAssetAction(rawId: string): Promise<CmsActionResu
     const { data: row, error } = await selectCmsAsset(supabaseAdmin, id);
     if (error) throw error;
     if (!row) return { error: null };
-    if (row.status === "ready" && !(await unusedIds()).has(row.id)) {
-      throw new CmsError("This image is still used by a post, an author or an old revision.");
+    const used = row.status === "ready" ? await usageOf(row.id) : "unused";
+    if (used === "used") throw new CmsError(STILL_USED);
+    if (used === "versions") {
+      throw new CmsError("Old versions of a post still have this image. Reload the page, then delete it anyway.");
     }
 
-    // Row first, then the object: a failed object delete leaves an orphan
-    // the reconciler removes, never a row pointing at nothing.
+    // Row first, then the object: a failed object delete leaves a file nobody
+    // points at, never a row pointing at nothing.
     const { error: deleteError } = await deleteCmsAssetRow(supabaseAdmin, row.id);
     if (deleteError) throw deleteError;
-    await storage()
-      .deleteObject(row.key)
-      .catch((cleanup: unknown) => reportError(cleanup, "cms.delete-object"));
-    revalidatePath(MEDIA_PATH);
+    await removeFile(row.key);
+    return { error: null };
+  } catch (error) {
+    return toCmsActionError(error, "delete asset", "Couldn't delete the image. Try again?");
+  }
+}
+
+/**
+ * Deletes an image that only old versions use. Restoring one of them leaves it
+ * out. The database refuses when a post started using it meanwhile.
+ */
+export async function deleteCmsAssetFromVersionsAction(input: { id: string }): Promise<CmsActionResult> {
+  try {
+    await requireCmsAdmin();
+    const { id } = parseCmsInput(z.object({ id: idSchema }), input);
+    if ((await usageOf(id)) === "used") throw new CmsError(STILL_USED);
+    const { data: key, error } = await deleteCmsAssetFromVersions(supabaseAdmin, id);
+    if (error) throwContentError(error, { conflict: STILL_USED, notFound: GONE });
+    if (key) await removeFile(key);
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "delete asset", "Couldn't delete the image. Try again?");

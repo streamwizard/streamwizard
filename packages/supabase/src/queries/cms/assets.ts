@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
 
 /**
@@ -10,6 +11,7 @@ import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
 export type CmsAsset = Database["public"]["Tables"]["cms_assets"]["Row"];
+export type CmsAssetUsageRow = Database["public"]["Functions"]["cms_asset_usage"]["Returns"][number];
 
 const ASSET_COLUMNS =
   "id, key, original_name, mime_type, size_bytes, width, height, alt, is_decorative, status, created_at";
@@ -124,16 +126,25 @@ export const listCmsAssets = withMetrics(
   },
 );
 
-/**
- * Ready images nothing references (no post, section, revision, published copy
- * or avatar). Same rule the cleanup job uses, so "Unused" in the media
- * library means exactly "safe to delete".
- */
-export const selectUnreferencedCmsAssets = withMetrics(
+const listCmsAssetUsagePage = withMetrics(
   "cms_assets",
   "select",
-  async (client: DBClient, olderThan: string = "0 seconds") =>
-    client.rpc("cms_unreferenced_assets", { p_older_than: olderThan }),
+  async (client: DBClient, ids: string[], from: number, to: number) =>
+    client.rpc("cms_asset_usage", { p_asset_ids: ids }).order("asset_id").order("used_by").range(from, to),
+);
+
+/**
+ * Where these images are used, a row per image and post or author. An image
+ * without a row is safe to delete: the database checks the same list then.
+ * Throws on a failed read.
+ */
+export function listCmsAssetUsage(client: DBClient, ids: string[]): Promise<CmsAssetUsageRow[]> {
+  return fetchAllPages((from, to) => listCmsAssetUsagePage(client, ids, from, to));
+}
+
+/** Deletes an image that only saved versions use. The key of its file, or null when the image was gone already. */
+export const deleteCmsAssetFromVersions = withMetrics("cms_assets", "delete", async (client: DBClient, id: string) =>
+  client.rpc("cms_delete_asset_from_versions", { p_asset_id: id }),
 );
 
 /** Ready images by id, for resolving the images a draft points at (with its cover's alt text). */

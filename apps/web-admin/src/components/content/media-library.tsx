@@ -19,7 +19,7 @@ import {
   Label,
   Textarea,
 } from "@repo/ui";
-import { deleteCmsAssetAction, updateCmsAssetAction } from "@/actions/cms/media";
+import { deleteCmsAssetAction, deleteCmsAssetFromVersionsAction, updateCmsAssetAction } from "@/actions/cms/media";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
 import {
   ResponsiveDialog,
@@ -32,15 +32,20 @@ import {
 import { PageHeader } from "@/components/shared/page/page-header";
 import { MAX_ALT_LENGTH } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
+import { usageLabel, usageState, type ImageUse } from "@/lib/cms/media/usage";
 import { formatBytes } from "@/lib/users/users";
 import { CmsThumbnail } from "./cms-thumbnail";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { ImageUploadDialog } from "./image-upload-dialog";
+import { ImageUsesDialog } from "./image-uses";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
-/** `unused`: nothing uses it, so it is safe to delete. */
-type LibraryItem = CmsMediaItem & { unused: boolean };
+/** `uses`: every post and author with the image. Without any it is safe to delete. */
+type LibraryItem = CmsMediaItem & { uses: ImageUse[] };
+
+const STAYS_CACHED =
+  "You can't undo this. Someone who already has its link may still see it for up to a year, because browsers and the CDN keep a copy.";
 
 interface MediaLibraryProps {
   items: LibraryItem[];
@@ -107,12 +112,22 @@ function AltDialog({ item, onClose }: { item: CmsMediaItem; onClose: (saved: boo
   );
 }
 
-function MediaCard({ item, onEdit, onChanged }: { item: LibraryItem; onEdit: () => void; onChanged: () => void }) {
+interface MediaCardProps {
+  item: LibraryItem;
+  onEdit: () => void;
+  onShowUses: () => void;
+  onChanged: () => void;
+}
+
+function MediaCard({ item, onEdit, onShowUses, onChanged }: MediaCardProps) {
   const [pending, start] = useActionTransition();
+  const usage = usageState(item.uses);
 
   const remove = () =>
     start(async () => {
-      const result = await deleteCmsAssetAction(item.id);
+      const result = await (usage === "versions"
+        ? deleteCmsAssetFromVersionsAction({ id: item.id })
+        : deleteCmsAssetAction(item.id));
       if (result.error) return void toast.error(result.error);
       toast.success("Deleted.");
       onChanged();
@@ -131,9 +146,9 @@ function MediaCard({ item, onEdit, onChanged }: { item: LibraryItem; onEdit: () 
           <span className="truncate font-medium" title={item.fileName}>
             {item.fileName}
           </span>
-          {item.unused && (
+          {usage === "unused" && (
             <Badge variant="outline" className="shrink-0 text-xs">
-              Unused
+              {usageLabel(item.uses)}
             </Badge>
           )}
         </div>
@@ -144,6 +159,16 @@ function MediaCard({ item, onEdit, onChanged }: { item: LibraryItem; onEdit: () 
         <p className={item.decorative ? "text-xs italic text-muted-foreground" : "line-clamp-2 text-xs"}>
           {item.decorative ? "Decorative" : item.alt}
         </p>
+        {usage !== "unused" && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-11 justify-start self-start px-0 text-xs md:h-6"
+            onClick={onShowUses}
+          >
+            {usageLabel(item.uses)}
+          </Button>
+        )}
         <div className="mt-auto flex items-center gap-1 pt-1">
           <Button variant="ghost" size="sm" className="h-11 md:h-8" onClick={onEdit}>
             <Pencil aria-hidden />
@@ -158,10 +183,15 @@ function MediaCard({ item, onEdit, onChanged }: { item: LibraryItem; onEdit: () 
           >
             <Copy />
           </Button>
-          {item.unused && (
+          {usage !== "used" && (
             <ConfirmButton
               title={`Delete ${item.fileName}?`}
-              description="Nothing uses it. You can't undo this. Someone who already has its link may still see it for up to a year, because browsers and the CDN keep a copy."
+              description={
+                usage === "versions"
+                  ? `Only old versions use it. If you delete it, restoring one of them leaves a gap. ${STAYS_CACHED}`
+                  : `Nothing uses it. ${STAYS_CACHED}`
+              }
+              confirmLabel={usage === "versions" ? "Delete anyway" : "Delete"}
               onConfirm={remove}
             >
               <Button
@@ -186,6 +216,7 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
   const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editing, setEditing] = useState<CmsMediaItem | null>(null);
+  const [showingUses, setShowingUses] = useState<LibraryItem | null>(null);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const refresh = () => router.refresh();
 
@@ -200,7 +231,7 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Media"
-        description="Images for blog posts, guides and author avatars. Unused ones can be deleted."
+        description="Images for blog posts, guides and author avatars. See where each one is used, and delete the ones that aren't."
       >
         <Button className="h-11 md:h-9" onClick={() => setUploadOpen(true)} disabled={!uploadsEnabled}>
           <Upload aria-hidden />
@@ -254,7 +285,13 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
       ) : (
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {items.map((item) => (
-            <MediaCard key={item.id} item={item} onEdit={() => setEditing(item)} onChanged={refresh} />
+            <MediaCard
+              key={item.id}
+              item={item}
+              onEdit={() => setEditing(item)}
+              onShowUses={() => setShowingUses(item)}
+              onChanged={refresh}
+            />
           ))}
         </ul>
       )}
@@ -285,6 +322,7 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
       )}
 
       <ImageUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} purpose="content" onUploaded={refresh} />
+      {showingUses && <ImageUsesDialog item={showingUses} onClose={() => setShowingUses(null)} />}
       {editing && (
         <AltDialog
           item={editing}

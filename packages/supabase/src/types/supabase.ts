@@ -5276,6 +5276,20 @@ export type Database = {
         }
       }
       cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
+      cms_asset_usage: {
+        Args: { p_asset_ids: string[] }
+        Returns: {
+          asset_id: string
+          deleted: boolean
+          places: string[]
+          sections: string[]
+          status: string
+          title: string
+          type: string
+          used_by: string
+          versions: number
+        }[]
+      }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {
@@ -5297,6 +5311,10 @@ export type Database = {
       }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
       cms_doc_hrefs: { Args: { p_doc: Json }; Returns: string[] }
+      cms_delete_asset_from_versions: {
+        Args: { p_asset_id: string }
+        Returns: string
+      }
       cms_href_path: {
         Args: { p_href: string; p_site_host: string }
         Returns: string
