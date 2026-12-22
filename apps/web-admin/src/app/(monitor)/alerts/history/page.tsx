@@ -9,6 +9,7 @@ import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@repo/ui
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
 import { DataList } from "@/components/shared/data-list";
 import { FilterPanel } from "@/components/shared/filter-panel";
+import { LocalTime } from "@/components/shared/local-time";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { StatusIndicator, type IndicatorStatus } from "@/components/shared/status-indicator";
 import { homeEnv } from "@/lib/home-env";
@@ -30,16 +31,6 @@ const EVENT_BADGE_CLASSES: Record<string, string> = {
 
 function severityStatus(severity: string | null): IndicatorStatus {
   return severity === "crit" ? "crit" : severity === "warn" ? "warn" : "muted";
-}
-
-function formatTimestamp(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
 }
 
 /** One place builds the URL, so paging keeps the filters and filtering drops the cursor. */
@@ -124,7 +115,13 @@ export default async function AlertHistoryPage({
       <Card>
         <CardHeader className="px-4 pb-2 sm:px-6">
           <CardTitle className="text-sm font-medium text-muted-foreground">
-            {before ? `Events before ${formatTimestamp(before)}` : "Most recent events"}
+            {before ? (
+              <>
+                Events before <LocalTime iso={before} format="seconds" />
+              </>
+            ) : (
+              "Most recent events"
+            )}
           </CardTitle>
         </CardHeader>
         {/* Phone cards run edge to edge; the table keeps the card's padding. */}
@@ -142,7 +139,7 @@ export default async function AlertHistoryPage({
                   key: "time",
                   header: "Time",
                   className: "whitespace-nowrap tabular-nums text-muted-foreground",
-                  cell: (e) => <span className="tabular-nums">{formatTimestamp(e.created_at)}</span>,
+                  cell: (e) => <LocalTime iso={e.created_at} format="seconds" />,
                 },
                 {
                   key: "event",

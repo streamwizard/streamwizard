@@ -26,7 +26,7 @@ import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { FilterPanel } from "@/components/shared/filter-panel";
 import { PageHeader } from "@/components/shared/page/page-header";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { ContentType } from "@/lib/cms/draft";
 import { REVIEW_BADGE, REVIEW_FILTER_STATES, REVIEW_LABELS, type ReviewState } from "@/lib/cms/review";
@@ -247,9 +247,7 @@ export function ContentListView({
             {STATUS_LABELS[row.status]}
           </Badge>
           {row.status === "scheduled" && row.publishAt && (
-            <time dateTime={row.publishAt} className="text-xs text-muted-foreground">
-              {formatDateTime(row.publishAt)}
-            </time>
+            <LocalTime iso={row.publishAt} className="text-xs text-muted-foreground" />
           )}
           {row.reviewState !== "none" && (
             <Badge variant={REVIEW_BADGE[row.reviewState]} className="text-xs">
@@ -281,9 +279,7 @@ export function ContentListView({
       headClassName: "text-right",
       className: "text-right text-muted-foreground",
       cell: (row) => (
-        <time dateTime={row.updatedAt} title={formatDateTime(row.updatedAt)} className="whitespace-nowrap tabular-nums">
-          {formatRelativeTime(row.updatedAt)}
-        </time>
+        <LocalTime iso={row.updatedAt} format="relative" className="whitespace-nowrap tabular-nums" />
       ),
     },
   ];

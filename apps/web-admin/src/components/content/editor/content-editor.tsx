@@ -57,6 +57,7 @@ import {
 import { setContentReviewStateAction } from "@/actions/cms/comments";
 import { saveContentDraftAction, trashContentAction } from "@/actions/cms/content";
 import { createTagAction } from "@/actions/cms/taxonomy";
+import { LocalTime } from "@/components/shared/local-time";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import {
@@ -197,14 +198,6 @@ function ImageField({
  * site only changes when it is published. A save that finds someone else's
  * newer version stops autosaving and asks for a reload instead of overwriting.
  */
-const SCHEDULED_AT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
 export function ContentEditor(props: ContentEditorProps) {
   const { id, type, status, publishedSlug, unpublishedChanges, scheduleError, futureBody, options } = props;
   const uid = useId();
@@ -444,10 +437,7 @@ export function ContentEditor(props: ContentEditorProps) {
             <Badge variant={status === "published" ? "default" : "outline"}>{STATUS_LABELS[status]}</Badge>
             {status === "scheduled" && props.publishAt && (
               <span className="text-xs">
-                Goes live {/* The server renders in its own timezone; the browser corrects it to the admin's. */}
-                <time dateTime={props.publishAt} suppressHydrationWarning>
-                  {SCHEDULED_AT.format(new Date(props.publishAt))}
-                </time>
+                Goes live <LocalTime iso={props.publishAt} format="weekday" />
               </span>
             )}
             {publishedSlug && unpublishedChanges && <Badge variant="secondary">Unpublished changes</Badge>}

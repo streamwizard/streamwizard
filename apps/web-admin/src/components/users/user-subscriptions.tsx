@@ -6,14 +6,13 @@ import { Badge, Card, CardContent } from "@repo/ui";
 import { EditDialog, RevokeDialog } from "@/components/users/subscriptions/subscription-dialogs";
 import type { SubscriptionRow, UserRow } from "@/components/users/subscriptions/types";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
+import { LocalTime } from "@/components/shared/local-time";
 import { SectionHeading } from "@/components/shared/page/section-heading";
 import { LIVE_PLAN_STATUSES, PLAN_STATUS_LABELS, planStatusVariant } from "@/lib/users/users";
 import { GrantAccessButton } from "./grant-access";
 
 // DataList is a container: these follow the list's own width, like its table/card switch at @2xl.
 const WIDE_ONLY = "hidden @4xl:table-cell";
-
-const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 function toRow(userId: string, sub: AdminUserSubscription): SubscriptionRow {
   return {
@@ -87,14 +86,14 @@ export function UserSubscriptions({
       key: "until",
       header: "Until",
       className: "whitespace-nowrap",
-      cell: (sub) => (sub.currentPeriodEnd ? date(sub.currentPeriodEnd) : <span className="text-muted-foreground">No end</span>),
+      cell: (sub) => (sub.currentPeriodEnd ? <LocalTime iso={sub.currentPeriodEnd} format="date" /> : <span className="text-muted-foreground">No end</span>),
     },
     {
       key: "updated",
       header: "Updated",
       headClassName: WIDE_ONLY,
       className: `${WIDE_ONLY} whitespace-nowrap text-muted-foreground`,
-      cell: (sub) => date(sub.updatedAt),
+      cell: (sub) => <LocalTime iso={sub.updatedAt} format="date" />,
     },
   ];
 

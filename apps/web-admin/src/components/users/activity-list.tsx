@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide-react";
 import type { UserActivityRow } from "@repo/supabase/queries/users/admin-users";
 import { PLATFORM_EVENT_LABELS } from "@repo/schemas/platform-events";
 import { Badge } from "@repo/ui/components/ui/badge";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { cn } from "@/lib/utils";
 
 const BAD_STATUSES = new Set(["failed", "error"]);
@@ -41,18 +41,20 @@ export function ActivityList({ rows }: { rows: UserActivityRow[] }) {
                   {/* In a narrow list the status and time get their own line instead of squeezing the label. */}
                   <span className="mt-0.5 flex gap-2 text-xs @sm:hidden">
                     <span className={statusClass}>{row.status}</span>
-                    <span className="text-muted-foreground tabular-nums">{formatRelativeTime(row.createdAt)}</span>
+                    <LocalTime iso={row.createdAt} format="relative" className="text-muted-foreground tabular-nums" />
                   </span>
                 </span>
                 <span className={cn("hidden text-xs @sm:inline", statusClass)}>{row.status}</span>
-                <time dateTime={row.createdAt} className="hidden w-20 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums @sm:inline">
-                  {formatRelativeTime(row.createdAt)}
-                </time>
+                <LocalTime
+                  iso={row.createdAt}
+                  format="relative"
+                  className="hidden w-20 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums @sm:inline"
+                />
                 <ChevronDown aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 @sm:mt-0" />
               </summary>
               <div className="space-y-2 pb-3 pl-5">
                 <p className="text-xs text-muted-foreground">
-                  <time dateTime={row.createdAt}>{formatDateTime(row.createdAt)}</time>
+                  <LocalTime iso={row.createdAt} />
                 </p>
                 {row.error && <p className="text-xs [overflow-wrap:anywhere] text-red-600 dark:text-red-400">{row.error}</p>}
                 <pre className="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(row.detail, null, 2)}</pre>

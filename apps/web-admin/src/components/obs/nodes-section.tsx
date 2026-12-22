@@ -19,6 +19,7 @@ import {
   ResponsiveDialogTrigger,
 } from "@/components/shared/responsive-dialog";
 import { obsNodeCapacitySchema } from "@/schemas/obs-node";
+import { LocalTime } from "@/components/shared/local-time";
 import { formatMb } from "@/lib/format";
 import { nodeHealthLabel, nodeHealthVariant, nodeStatusVariant } from "@/lib/nodes/node-ui";
 
@@ -212,8 +213,7 @@ export function NodesSection({
       mobile: "hidden",
       className: "hidden text-muted-foreground @7xl:table-cell",
       headClassName: "hidden @7xl:table-cell",
-      // Formatted in the viewer's time zone, which the server render cannot know.
-      cell: (node) => <span suppressHydrationWarning>{new Date(node.created_at).toLocaleDateString("en-US")}</span>,
+      cell: (node) => <LocalTime iso={node.created_at} format="date" />,
     },
   ];
 

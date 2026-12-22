@@ -20,7 +20,7 @@ import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { REVISION_KIND_LABELS, type RevisionKind } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { ConfirmButton } from "./confirm-button";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
@@ -83,11 +83,7 @@ export function RevisionList({
       key: "when",
       header: "When",
       mobile: "title",
-      cell: (revision) => (
-        <time dateTime={revision.createdAt} title={formatDateTime(revision.createdAt)}>
-          {formatRelativeTime(revision.createdAt)}
-        </time>
-      ),
+      cell: (revision) => <LocalTime iso={revision.createdAt} format="relative" />,
     },
     {
       key: "kind",
