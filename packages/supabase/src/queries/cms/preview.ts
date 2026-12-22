@@ -62,13 +62,15 @@ export const getCmsPreviewByHash = withMetrics(
       .select(
         `expires_at, revoked_at,
        content:cms_content(
-         id, type, status, title, slug, excerpt, summary, body, toc, reading_time_minutes, word_count,
-         difficulty, estimated_minutes, prerequisites, challenge, updated_at, first_published_at, deleted_at,
-         cover:cms_assets!cms_content_cover_asset_id_fkey(key, alt, is_decorative, width, height),
+         id, type, status, title, summary, body, reading_time_minutes, difficulty, estimated_minutes,
+         prerequisites, challenge, cover_asset_id, primary_category_id, publish_at, first_published_at,
+         content_updated_at, deleted_at,
          sections:cms_guide_sections(id, position, title, anchor, body),
-         credits:cms_content_authors(position, author:cms_authors(id, slug, name, role_title, avatar:cms_assets(key))),
-         categories:cms_content_categories(category:cms_categories(id, slug, name)),
-         tags:cms_content_tags(tag:cms_tags(id, slug, name))
+         credits:cms_content_authors(position, author_id,
+           author:cms_authors(id, slug, name, role_title, deleted_at, avatar:cms_assets(key))),
+         categories:cms_content_categories(category_id, category:cms_categories(id, slug, name)),
+         tags:cms_content_tags(tag_id, tag:cms_tags(id, slug, name)),
+         related:cms_related_content!cms_related_content_content_id_fkey(position, related_id)
        )`,
       )
       .eq("token_hash", tokenHash)

@@ -48,6 +48,31 @@ export interface PublishedRow {
   content_updated_at: string;
 }
 
+/** What the article itself shows of a row. The rest is for the head, the JSON-LD and the lists. */
+export type ArticleRow = Pick<
+  PublishedRow,
+  | "content_id"
+  | "type"
+  | "title"
+  | "summary"
+  | "cover"
+  | "body"
+  | "sections"
+  | "assets"
+  | "reading_time_minutes"
+  | "difficulty"
+  | "estimated_minutes"
+  | "prerequisites"
+  | "challenge"
+  | "author_ids"
+  | "category_ids"
+  | "tag_ids"
+  | "related_ids"
+  | "primary_category_id"
+  | "first_published_at"
+  | "content_updated_at"
+>;
+
 /** The columns a card reads. */
 export type PublishedCardRow = Pick<
   PublishedRow,
@@ -174,7 +199,7 @@ function referencedAsset(value: unknown, assets: Map<string, PublishedAsset>): P
   return assets.get(value.asset_id) ?? null;
 }
 
-function coverImage(row: Pick<PublishedRow, "cover" | "assets" | "title">, imageUrl: ImageUrl) {
+function coverImage(row: Pick<PublishedRow, "cover" | "assets">, imageUrl: ImageUrl) {
   const asset = referencedAsset(row.cover, publishedAssets(row.assets));
   if (!asset) return null;
   return {
@@ -199,7 +224,12 @@ function categoryNames(row: Pick<PublishedRow, "category_ids" | "primary_categor
   return categoryTerms(row, taxonomy).map((term) => term.name);
 }
 
-export function toArticle(row: PublishedRow, taxonomy: PublicTaxonomy, imageUrl: ImageUrl): ArticleData {
+/** Everything but the related posts, which take a read of their own: see buildArticle (article.ts). */
+export function toArticle(
+  row: ArticleRow,
+  taxonomy: PublicTaxonomy,
+  imageUrl: ImageUrl,
+): Omit<ArticleData, "related"> {
   const type = asContentType(row.type);
   const guide = type === "guide";
   const sections = guide && Array.isArray(row.sections) ? row.sections : [];
