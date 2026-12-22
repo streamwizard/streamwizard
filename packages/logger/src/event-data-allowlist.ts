@@ -13,7 +13,7 @@ import type { EventSubSubscriptionType } from "@repo/types/eventsub";
  *
  * Free text kept here (resub, cheer and chat notification messages,
  * redemption input, ban reasons) is cleared after 30 days by the
- * `purge-stream-event-text` cron job, and every row is deleted after 90 days
+ * `purge-stream-event-text` cron job, and every row is deleted after 180 days
  * by `purge-stream-events`.
  */
 
