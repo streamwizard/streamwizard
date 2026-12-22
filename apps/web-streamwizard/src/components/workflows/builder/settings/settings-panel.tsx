@@ -71,7 +71,10 @@ export function SettingsPanel() {
     // One panel per step: text typed for one step and a Twitch answer still on its way never reach the next.
     <aside key={node.id} className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
       <Button type="button" variant="ghost" size="sm" className="text-muted-foreground m-2 mb-0 self-start" onClick={() => select(null)}>
-        <ArrowLeft className="h-4 w-4" /> All steps
+        <ArrowLeft className="h-4 w-4" />
+        {/* On a phone this leads to the canvas, not to the list. */}
+        <span className="md:hidden">Back</span>
+        <span className="hidden md:inline">All steps</span>
       </Button>
       <div className="flex items-start gap-3 border-b p-4">
         <div className="bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">

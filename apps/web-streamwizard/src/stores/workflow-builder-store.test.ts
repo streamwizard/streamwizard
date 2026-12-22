@@ -1,6 +1,6 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
-import { useWorkflowBuilderStore } from "./workflow-builder-store";
+import { listFillsPhone, useWorkflowBuilderStore } from "./workflow-builder-store";
 
 const store = () => useWorkflowBuilderStore.getState();
 
@@ -38,6 +38,44 @@ test("a + aims the list and leaves the settings; picking a step selects it", () 
   expect(store().selectedId).not.toBeNull();
 });
 
+describe("on a phone the step list covers the canvas", () => {
+  const openList = () => {
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    expect(listFillsPhone(store())).toBe(false);
+    store().openPicker({ mode: "step", at: { from: "trigger", kind: "next" } });
+    expect(listFillsPhone(store())).toBe(true);
+  };
+
+  test("closing a new step's settings leads to the canvas, with the list still aimed after that step", () => {
+    openList();
+    store().pick("flow.wait");
+    const added = store().selectedId;
+    store().select(null);
+    expect(listFillsPhone(store())).toBe(false);
+    expect(store().picker).toEqual({ mode: "step", at: { from: added ?? "", kind: "next" } });
+  });
+
+  test("so does removing the new step, and closing the list without a pick", () => {
+    openList();
+    store().pick("flow.wait");
+    store().remove(store().selectedId ?? "");
+    expect(listFillsPhone(store())).toBe(false);
+
+    openList();
+    store().openPicker(null);
+    expect(listFillsPhone(store())).toBe(false);
+  });
+
+  test("a changed trigger leads to the canvas too", () => {
+    openList();
+    store().openPicker({ mode: "trigger" });
+    expect(listFillsPhone(store())).toBe(true);
+    store().pick("twitch.follow");
+    store().select(null);
+    expect(listFillsPhone(store())).toBe(false);
+  });
+});
+
 describe("a click adds a step only at a picked +", () => {
   test("with no + picked, a click adds nothing", () => {
     store().load("Raid", definitionWithTrigger("twitch.raid"));
@@ -73,6 +111,88 @@ test("moving a card is one undo step and keeps it selected", () => {
   expect(store().definition.edges).toContainEqual({ from: wait, to: chat, kind: "next" });
   store().undo();
   expect(store().definition).toEqual(before);
+});
+
+describe("undo takes back the last thing the streamer did", () => {
+  afterEach(() => setSystemTime());
+
+  /** A raid workflow with a chat message step, and what its settings hold. */
+  function openChat() {
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    store().insertAt({ from: "trigger", kind: "next" }, "twitch.send_chat");
+    const id = store().selectedId ?? "";
+    return { id, step: () => store().definition.nodes.find((n) => n.id === id) };
+  }
+
+  /** Types a text letter by letter, 100 ms apart. */
+  function typeText(text: string, set: (typed: string) => void) {
+    for (let i = 1; i <= text.length; i++) {
+      setSystemTime(new Date(Date.now() + 100));
+      set(text.slice(0, i));
+    }
+  }
+
+  test("a message typed after removing a step goes first, as one piece", () => {
+    setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    const chat = openChat();
+    store().insertAt({ from: chat.id, kind: "next" }, "flow.wait");
+    const wait = store().selectedId ?? "";
+    store().remove(wait);
+    const message = chat.step()?.config.message;
+    typeText("Thanks for the raid", (typed) => store().setConfig(chat.id, { ...chat.step()?.config, message: typed }));
+
+    store().undo();
+    expect(chat.step()?.config.message).toBe(message);
+    expect(store().definition.nodes.some((n) => n.id === wait)).toBe(false);
+    store().undo();
+    expect(store().definition.nodes.some((n) => n.id === wait)).toBe(true);
+  });
+
+  test("another field, or a pause, starts a new entry", () => {
+    setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    const chat = openChat();
+    typeText("Hi", (typed) => store().rename(chat.id, typed));
+    typeText("Raid!", (typed) => store().setName(typed));
+    setSystemTime(new Date(Date.now() + 5000));
+    store().setName("Raid!!");
+
+    store().undo();
+    expect(store().name).toBe("Raid!");
+    store().undo();
+    expect(store().name).toBe("Raid");
+    expect(chat.step()?.label).toBe("Hi");
+    store().undo();
+    expect(chat.step()?.label).toBeUndefined();
+  });
+
+  test("typing right after an undo is a new entry", () => {
+    setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    store().setName("Raid 1");
+    store().undo();
+    store().setName("Raid 2");
+    store().undo();
+    expect(store().name).toBe("Raid");
+    expect(store().dirty).toBe(false);
+  });
+
+  test("settings that stay the same are nothing to undo", () => {
+    const chat = openChat();
+    const entries = store().past.length;
+    store().setConfig(chat.id, { ...chat.step()?.config });
+    expect(store().past).toHaveLength(entries);
+  });
+
+  test("it keeps the last 50 entries", () => {
+    setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    for (let i = 1; i <= 60; i++) {
+      setSystemTime(new Date(Date.now() + 5000));
+      store().setName(`Raid ${i}`);
+    }
+    expect(store().past).toHaveLength(50);
+    expect(store().past[0]?.name).toBe("Raid 10");
+  });
 });
 
 test("an edit made while a save is on its way stays unsaved", () => {

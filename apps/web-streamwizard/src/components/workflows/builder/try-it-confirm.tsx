@@ -33,18 +33,28 @@ function markWarningSeen(): void {
 
 type TryItConfirmProps = {
   actions: PreviewAction[] | null;
+  /** There are unsaved edits, which confirming saves before the test runs. */
+  savesFirst: boolean;
+  /** The workflow is on, so what is saved is live. */
+  live: boolean;
   onConfirm(): void;
   onCancel(): void;
 };
 
-/** "This test is real": every action the test will take, with its text filled in, before it runs. */
-export function TryItConfirm({ actions, onConfirm, onCancel }: TryItConfirmProps) {
+/** "This test is real": every action the test will take, with its text filled in, and whether it saves first, before it runs. */
+export function TryItConfirm({ actions, savesFirst, live, onConfirm, onCancel }: TryItConfirmProps) {
   return (
     <AlertDialog open={actions !== null} onOpenChange={(open) => !open && onCancel()}>
       <AlertDialogContent className="max-w-lg">
         <AlertDialogHeader>
-          <AlertDialogTitle data-record="true">This test does it for real</AlertDialogTitle>
+          <AlertDialogTitle data-record="true">{savesFirst ? "Save your changes and try it?" : "This test does it for real"}</AlertDialogTitle>
           <AlertDialogDescription data-record="true">
+            {savesFirst && (
+              <span className="text-foreground mb-2 block">
+                Try it runs the saved version, so your changes are saved first.
+                {live && " This workflow is on, so your viewers get them too."}
+              </span>
+            )}
             Try it runs your workflow on your real channel. A name you typed is that real Twitch account. This is what it will do:
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -76,7 +86,7 @@ export function TryItConfirm({ actions, onConfirm, onCancel }: TryItConfirmProps
         )}
 
         <p className="text-muted-foreground text-xs" data-record="true">
-          You see this once per session. Chat messages are tagged [test].
+          {!savesFirst && "You see this once per session. "}Chat messages are tagged [test].
         </p>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -86,7 +96,7 @@ export function TryItConfirm({ actions, onConfirm, onCancel }: TryItConfirmProps
               onConfirm();
             }}
           >
-            Run it for real
+            {savesFirst ? "Save and try it" : "Run it for real"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -2,8 +2,8 @@
 
 import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import type { StepDef } from "@repo/workflows/catalog/types";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, cn, Input } from "@repo/ui";
-import { GripVertical, Search } from "lucide-react";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Button, cn, Input } from "@repo/ui";
+import { GripVertical, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { filterSteps, groupSteps, slotLabel } from "@/lib/workflows/step-sheet";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
@@ -72,6 +72,7 @@ export function StepsPanel() {
   const picker = useWorkflowBuilderStore((s) => s.picker);
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const pick = useWorkflowBuilderStore((s) => s.pick);
+  const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
   const [query, setQuery] = useState("");
   // Providers the streamer opened, kept in this browser. All closed at first; a search opens them all.
   const [opened, setOpened] = useState<readonly string[]>([]);
@@ -99,7 +100,13 @@ export function StepsPanel() {
   return (
     <aside className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
       <div className="space-y-1 border-b p-4">
-        <p className="font-medium">{forTrigger ? "What starts this workflow?" : "Steps"}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-medium">{forTrigger ? "What starts this workflow?" : "Steps"}</p>
+          {/* On a phone the list covers the canvas; this is the way back. */}
+          <Button type="button" variant="ghost" size="icon" className="-my-2 -mr-2 md:hidden" onClick={() => openPicker(null)} aria-label="Close the step list">
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
         <p className="text-muted-foreground text-sm">{where}</p>
         <div className="relative pt-2">
           <Search className="text-muted-foreground absolute top-1/2 left-2.5 mt-1 h-4 w-4 -translate-y-1/2" />
