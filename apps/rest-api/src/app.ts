@@ -11,6 +11,8 @@ import { securityMiddleware } from "@/middleware/security";
 import { supabaseMiddleware } from "@/middleware/auth";
 import { obsNodeAuthCacheStats } from "@/middleware/obs-node-auth";
 import { ingestNodeAuthCacheStats } from "@/middleware/ingest-node-auth";
+import { createAutoSwitcherRoutes } from "@/modules/auto-switcher/routes";
+import { userAutoSwitcherRoutes } from "@/modules/auto-switcher/user-routes";
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
@@ -103,6 +105,10 @@ export function createApp(): Hono {
   // "/api/*" CORS + Supabase middleware: no browser and no user session here.
   app.route("/internal/backups", internalBackups);
 
+  // The auto scene switcher (service token of obs-auto-switcher). Same
+  // reason: server to server, before the "/api/*" middleware.
+  app.route("/internal/auto-switcher", createAutoSwitcherRoutes(env.REST_API_SERVICE_JWKS));
+
   // Node claim handshake -- called by obs-instance-manager's install script
   // from a fresh, untrusted VM with a one-time token, no Supabase session
   // involved. Registered before the cookie/CORS-oriented "/api/*" middleware
@@ -132,6 +138,9 @@ export function createApp(): Hono {
 
   // Clip sync for the signed-in user, behind the CORS and Supabase middleware above.
   app.route("/api/clips", clipSyncRoutes);
+
+  // The signed-in user's own auto switcher (place, frozen time, hold) for the phone app (SWIRL-491).
+  app.route("/api/auto-switcher", userAutoSwitcherRoutes);
 
   return app;
 }

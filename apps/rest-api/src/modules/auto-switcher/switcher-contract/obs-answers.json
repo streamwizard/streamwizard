@@ -1,0 +1,14 @@
+{
+  "read": {"results": [{"ok": true, "response": {"sceneName": "BRB", "sceneUuid": "10000000-0000-4000-8000-000000000004", "currentProgramSceneName": "BRB", "currentProgramSceneUuid": "10000000-0000-4000-8000-000000000004"}}]},
+  "set_ok": {"results": [{"ok": true, "response": null}]},
+  "scene_guard": {"results": [{"ok": false, "error": "scene_guard", "current_scene": {"uuid": "10000000-0000-4000-8000-000000000009", "name": "Chatting"}}]},
+  "scene_guard_unknown": {"results": [{"ok": false, "error": "scene_guard", "current_scene": {"uuid": null, "name": null}}]},
+  "timeout": {"results": [{"ok": false, "error": "timeout"}]},
+  "missing": {"results": [{"ok": false, "error": "No scene was found by the name of `x`.", "code": 600}]},
+  "not_streaming": {"results": [{"ok": false, "error": "The output is not running.", "code": 501}]},
+  "skipped": {"results": [{"ok": false, "error": "skipped"}]},
+  "scene_items": {"results": [{"ok": true, "response": {"sceneItems": [{"sceneItemId": 3, "sourceName": "Camera", "sourceUuid": "30000000-0000-4000-8000-000000000001"}, {"sceneItemId": 7, "sourceName": "Unstable connection", "sourceUuid": "30000000-0000-4000-8000-000000000002"}]}}]},
+  "obs_not_running_409": {"error": "obs_not_running"},
+  "node_timeout_504": {"error": "node_timeout"},
+  "node_busy_503": {"error": "node_busy"}
+}

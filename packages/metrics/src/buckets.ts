@@ -60,6 +60,8 @@ export const MEASUREMENT_BUCKETS = {
   ws_message_drop: [BUCKETS.wsServer],
   ws_room: [BUCKETS.wsServer],
   auto_switcher: [BUCKETS.autoSwitcher],
+  // Every switcher decision per user (SWIRL-498): switched, failed, skipped, dry_run.
+  auto_switcher_decision: [BUCKETS.autoSwitcher],
   host_system: [BUCKETS.ingestNodes],
   ingest_stream: [BUCKETS.ingestNodes],
   obs_node: [BUCKETS.obsNodes],
