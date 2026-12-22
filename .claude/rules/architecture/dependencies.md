@@ -2,6 +2,7 @@
 paths:
   - "**/package.json"
   - "bun.lock"
+  - "bunfig.toml"
   - ".github/dependabot.yml"
   - ".github/workflows/**"
   - "apps/*/Dockerfile"
@@ -18,6 +19,8 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Commit `bun.lock` with every dependency change.** CI (`pr-check.yml`, `docs-check.yml`) and every Dockerfile run `bun install --frozen-lockfile`, so a PR whose lockfile doesn't match fails before merge.
 - **Vet a new package:** maintained, widely used, a license compatible with MIT, no install scripts you didn't expect, and a real reason to exist in our code. Check the name for typos before installing.
 - **Install scripts only run for `trustedDependencies`.** Add a package there only when it needs its install script (native builds like `sharp`), and say why in the PR.
+- **New versions wait 3 days.** `bunfig.toml` makes Bun skip releases younger than that. For an urgent security fix, add the package to `minimumReleaseAgeExcludes` and take it out again afterwards.
+- **No known serious vulnerabilities.** `package-audit.yml` runs `bun audit` on every PR that changes packages and every Monday. Fix a failure by updating the package, or the package that pulls it in. Ignore an advisory only when it can't reach a running app and no fix exists, with the reason in the workflow.
 - **Pin versions** of CLI tools run through `bunx`. GitHub Actions are pinned by full commit SHA with the version in a comment (`uses: owner/action@<sha> # vX.Y.Z`), never by a tag like `@v7`.
 - **One Bun version per runtime:** `packageManager` in the root `package.json`, `bun-version` in the workflows and the `oven/bun` tag in each Dockerfile move together. If an app needs a newer Bun (the Next apps on 1.4.x), its Dockerfile says why in a comment.
 - **Root `overrides`** are for two things only: a security fix (the version that fixes it) and pinning a library that must be a single copy across workspaces (next, `@sentry/*`). Say which in the PR. Remove an override once nothing needs it.

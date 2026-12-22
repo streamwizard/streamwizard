@@ -15,7 +15,8 @@ area() {
 # A change to the CI setup itself runs everything.
 ci='^\.github/workflows/ci\.yml$|^\.github/scripts/changed-areas\.sh$'
 
-area code "$ci|^(apps|packages)/|^(package\.json|bun\.lock|turbo\.json|\.jscpd\.json|tsconfig[^/]*\.json)$|^\.github/workflows/pr-check\.yml$"
+area code "$ci|^(apps|packages)/|^(package\.json|bun\.lock|bunfig\.toml|turbo\.json|\.jscpd\.json|tsconfig[^/]*\.json)$|^\.github/workflows/pr-check\.yml$"
+area packages "$ci|(^|/)package\.json$|^(bun\.lock|bunfig\.toml)$|^\.github/workflows/package-audit\.yml$"
 area db "$ci|^supabase/|^\.github/scripts/check-migrations\.sh$|^\.github/workflows/db-check\.yml$"
 area docs "$ci|^apps/docs/|^\.github/workflows/docs-check\.yml$"
 
