@@ -1,7 +1,7 @@
 -- Going on or off the site queues a cache refresh. Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(20);
+SELECT plan(24);
 
 INSERT INTO cms_authors (id, slug, name) VALUES ('b7500000-0000-4000-8000-000000000001', 'pgtap-refresh', 'Author');
 INSERT INTO cms_content (id, type, title, slug, status, publish_at) VALUES
@@ -25,7 +25,8 @@ SELECT is(
 SELECT is((SELECT q.before FROM cms_revalidate_queue q), NULL, 'the post was not on the site before');
 SELECT is((SELECT q.after FROM cms_revalidate_queue q), jsonb_build_object(
   'id', 'e7500000-0000-4000-8000-000000000001', 'type', 'blog', 'slug', 'pgtap-one',
-  'category_ids', '[]'::jsonb, 'tag_ids', '[]'::jsonb, 'author_ids', jsonb_build_array('b7500000-0000-4000-8000-000000000001')
+  'category_ids', '[]'::jsonb, 'tag_ids', '[]'::jsonb, 'author_ids', jsonb_build_array('b7500000-0000-4000-8000-000000000001'),
+  'noindex', false
 ), 'and this is what it looks like now');
 SELECT is((SELECT row(mode, tags, attempts)::text FROM cms_revalidate_queue), '(immediate,{},0)', 'without tag names');
 SELECT is((SELECT next_attempt_at FROM cms_revalidate_queue), now() + interval '30 seconds', 'due in 30 seconds');
@@ -53,6 +54,27 @@ SELECT is(
   (SELECT concat_ws(' ', q.before->>'slug', q.after IS NULL) FROM cms_revalidate_queue q
     WHERE q.id = (SELECT (v->>'refresh_id')::bigint FROM r WHERE step = 'trash')),
   'pgtap-moved t', 'trashing a live post does too');
+
+-- Marked noindex, and what the queue says about it ----------------------------------
+CREATE FUNCTION pg_temp.marks(p_step text) RETURNS text LANGUAGE sql AS $$
+  SELECT concat_ws(' ', coalesce(q.before->>'noindex', '-'), coalesce(q.after->>'noindex', '-'))
+  FROM cms_revalidate_queue q WHERE q.id = (SELECT (v->>'refresh_id')::bigint FROM r WHERE step = p_step)
+$$;
+UPDATE cms_content SET deleted_at = NULL WHERE id = 'e7500000-0000-4000-8000-000000000001';
+SELECT cms_publish('e7500000-0000-4000-8000-000000000001', NULL, NULL);
+UPDATE cms_content SET noindex = true WHERE id = 'e7500000-0000-4000-8000-000000000001';
+INSERT INTO r SELECT 'mark', cms_publish('e7500000-0000-4000-8000-000000000001', NULL, NULL);
+SELECT is(pg_temp.marks('mark'), 'false true', 'an update that hides a post says so on both sides');
+SELECT is((SELECT v->'after'->'noindex' FROM r WHERE step = 'mark'), 'true'::jsonb, 'and to the caller');
+-- The draft can say something else than the live post, which is the one that counts.
+UPDATE cms_content SET noindex = false WHERE id = 'e7500000-0000-4000-8000-000000000001';
+INSERT INTO r SELECT 'unpublish-marked', cms_unpublish('e7500000-0000-4000-8000-000000000001', NULL, NULL, 'draft');
+SELECT is(pg_temp.marks('unpublish-marked'), 'true -', 'unpublishing keeps the mark of the live post');
+UPDATE cms_content SET noindex = true WHERE id = 'e7500000-0000-4000-8000-000000000001';
+SELECT cms_publish('e7500000-0000-4000-8000-000000000001', NULL, NULL);
+UPDATE cms_content SET noindex = false WHERE id = 'e7500000-0000-4000-8000-000000000001';
+INSERT INTO r SELECT 'trash-marked', cms_trash('e7500000-0000-4000-8000-000000000001', NULL, NULL);
+SELECT is(pg_temp.marks('trash-marked'), 'true -', 'and so does the trash');
 
 -- No change on the site, no row ----------------------------------------------------
 DELETE FROM cms_revalidate_queue;

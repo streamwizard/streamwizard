@@ -1,7 +1,8 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { fakeCmsLinks, type CmsLinkTables } from "@/lib/cms/publish/link-tables.fixture";
 
 // The link check runs again on the server, for publishing and for scheduling.
+// And what the site is asked to tell search engines once a post has moved.
 
 const ACTOR = "aaaaaaaa-0000-4000-8000-000000000001";
 const POST = "bbbbbbbb-0000-4000-8000-000000000002";
@@ -11,6 +12,8 @@ const MOVED_ON = "reached the database";
 let tables: CmsLinkTables;
 let failLinks = false;
 let rpcs: string[] = [];
+/** What the database function answers. By default the tests only look at whether it was reached. */
+let answer: unknown = null;
 
 const link = (href: string) => ({
   type: "doc",
@@ -55,7 +58,7 @@ const fakeClient = {
   },
   rpc: async (name: string) => {
     rpcs.push(name);
-    return { data: null, error: new Error(MOVED_ON) };
+    return answer ? { data: answer, error: null } : { data: null, error: new Error(MOVED_ON) };
   },
 };
 
@@ -65,7 +68,18 @@ const realAdmin = await import("@repo/supabase/next/admin");
 mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, supabaseAdmin: fakeClient }));
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
-const { publishContentAction, scheduleContentAction } = await import("./publish");
+const realCache = await import("next/cache");
+mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
+const realEnv = await import("@/lib/env");
+const env: { CMS_SITE_URL?: string; CMS_REVALIDATE_SECRET?: string } = { ...realEnv.env, CMS_REVALIDATE_SECRET: "test" };
+mock.module("@/lib/env", () => ({ ...realEnv, env }));
+let sent: { tags: string[]; indexNow?: string[] }[] = [];
+const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (_url: unknown, init: RequestInit) => {
+  sent.push(JSON.parse(String(init.body)));
+  return new Response("{}");
+}) as unknown as typeof fetch);
+const { publishContentAction, scheduleContentAction, unpublishContentAction } = await import("./publish");
+const { trashContentAction } = await import("./content");
 const inAnHour = () => new Date(Date.now() + 3_600_000).toISOString();
 const moves = [
   ["publish", "cms_publish", () => publishContentAction(POST, 4)],
@@ -73,12 +87,17 @@ const moves = [
 ] as const;
 
 afterAll(() => {
+  fetchSpy.mockRestore();
+  delete env.CMS_SITE_URL;
   mock.restore();
 });
 
 beforeEach(() => {
   rpcs = [];
   failLinks = false;
+  answer = null;
+  sent = [];
+  delete env.CMS_SITE_URL;
   tables = { cms_content: [row], cms_content_published: [], cms_slug_redirects: [] };
 });
 
@@ -98,5 +117,31 @@ describe.each(moves)("%s", (_name, rpc, move) => {
     failLinks = true;
     await move();
     expect(rpcs).toEqual([rpc]);
+  });
+});
+
+describe("search engines", () => {
+  const side = (slug: string, noindex = false) => ({ id: POST, type: "blog", slug, noindex });
+  const live = { ...row, status: "published", body: { type: "doc", content: [] }, published: { slug: "hello" } };
+  const draft = { ...live, status: "draft", published: null };
+  const moved = [
+    ["publishing", draft, () => publishContentAction(POST, 4), null, side("hello"), ["/blog/hello", "/blog"]],
+    ["a new address", live, () => publishContentAction(POST, 4), side("hi"), side("hello"), ["/blog/hi", "/blog", "/blog/hello"]],
+    ["unpublishing", live, () => unpublishContentAction(POST, 4, "draft"), side("hello"), null, ["/blog/hello", "/blog"]],
+    ["trashing a live post", live, () => trashContentAction(POST, 4), side("hello"), null, ["/blog/hello", "/blog"]],
+    ["trashing a draft", draft, () => trashContentAction(POST, 4), null, null, null],
+    ["publishing with noindex", draft, () => publishContentAction(POST, 4), null, side("hello", true), undefined],
+    ["adding noindex", live, () => publishContentAction(POST, 4), side("hello"), side("hello", true), ["/blog/hello", "/blog"]],
+    ["unpublishing with noindex", live, () => unpublishContentAction(POST, 4, "archived"), side("hello", true), null, undefined],
+    ["trashing with noindex", live, () => trashContentAction(POST, 4), side("hello", true), null, undefined],
+  ] as const;
+
+  /** What the site hears: the pages, undefined for none, null when it isn't called at all. */
+  test.each(moved)("%s", async (_name, stored, move, before, after, paths) => {
+    env.CMS_SITE_URL = "https://site.test";
+    tables.cms_content = [stored];
+    answer = { before, after, lock_version: 5, first_publish: false };
+    expect(await move()).toMatchObject({ error: null });
+    expect(sent.map((request) => request.indexNow)).toEqual(paths === null ? [] : [paths && [...paths]]);
   });
 });

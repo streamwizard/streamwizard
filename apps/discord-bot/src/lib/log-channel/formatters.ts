@@ -189,6 +189,8 @@ const contentKind = (payload: ContentPayload) =>
 // The title, linked to the live page when there is one. Brackets would end
 // the markdown link early, so they're dropped from a linked title.
 function contentTitle(payload: ContentPayload): string {
+  // Looked up and not found: the admin's search finds a post by its id.
+  if (payload.title === null && payload.content_id) return code(payload.content_id) ?? "Untitled";
   // A draft can hold a title of any length; an embed can't.
   const title = truncate(payload.title?.trim() || "Untitled", 200);
   const url = httpsUrl(payload.url);
@@ -559,7 +561,7 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
   "content.schedule_failed": (payload, event) =>
     withActor(base(event, "content.schedule_failed"), payload)
       .setDescription(
-        `The ${contentKind(payload)} ${contentTitle(payload)} didn't go live at its time. It's a draft again.`,
+        `The ${contentKind(payload)} ${contentTitle(payload)} didn't go live at ${discordDateTime(payload.publish_at, "its time")}. It's a draft again.`,
       )
       .addFields([...field("Why", plain(payload.error), false), ...contentFields(payload)]),
 

@@ -102,6 +102,12 @@ describe("parseFootprint", () => {
     expect(parseFootprint({ id: "a", type: "blog", slug: 3 })?.slug).toBeUndefined();
   });
 
+  it("knows whether search engines may list it, when the database says so", () => {
+    expect(parseFootprint({ id: "a", type: "blog", noindex: true })?.noindex).toBe(true);
+    expect(parseFootprint({ id: "a", type: "blog", noindex: false })?.noindex).toBe(false);
+    expect(parseFootprint({ id: "a", type: "blog" })?.noindex).toBeUndefined();
+  });
+
   it("is null for nothing or junk", () => {
     expect(parseFootprint(null)).toBeNull();
     expect(parseFootprint({ id: "a", type: "news" })).toBeNull();

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { EMPTY_CHALLENGE_FIELDS, asContentType, isFutureDoc, parseFootprint, tagsForChange } from "@repo/cms";
+import { EMPTY_CHALLENGE_FIELDS, asContentType, isFutureDoc, parseFootprint, pathsForChange, tagsForChange } from "@repo/cms";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
@@ -293,7 +293,10 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
     }
     const trashed = data as { before?: unknown; refresh_id?: number | null } | null;
     const before = parseFootprint(trashed?.before);
-    await revalidateCms(tagsForChange(before, null), "immediate", { queuedId: trashed?.refresh_id });
+    await revalidateCms(tagsForChange(before, null), "immediate", {
+      indexNow: pathsForChange(before, null),
+      queuedId: trashed?.refresh_id,
+    });
     if (summary) {
       await logPlatformEvent(
         supabaseAdmin,

@@ -52,8 +52,9 @@ export interface PublicFootprint {
   categoryIds: readonly string[];
   tagIds: readonly string[];
   authorIds: readonly string[];
-  // Only what a queued refresh stores; see pathsForChange.
+  // For pathsForChange. A queued refresh from before a field existed doesn't have it.
   slug?: string;
+  noindex?: boolean;
 }
 
 // The tags to refresh when a post goes from `before` to `after` on the public
@@ -80,6 +81,7 @@ interface DbFootprint {
   tag_ids: string[] | null;
   author_ids: string[] | null;
   slug?: string;
+  noindex?: boolean;
 }
 
 /** A footprint as the database functions return it ({ id, type, category_ids, … }), or null. */
@@ -94,5 +96,6 @@ export function parseFootprint(value: unknown): PublicFootprint | null {
     tagIds: raw.tag_ids ?? [],
     authorIds: raw.author_ids ?? [],
     ...(typeof raw.slug === "string" ? { slug: raw.slug } : {}),
+    ...(typeof raw.noindex === "boolean" ? { noindex: raw.noindex } : {}),
   };
 }

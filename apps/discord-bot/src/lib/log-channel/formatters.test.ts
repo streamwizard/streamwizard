@@ -101,6 +101,27 @@ describe("log channel formatters", () => {
     expect(embed.color).toBe(DANGER_RED);
   });
 
+  test("content schedule failed: the time it missed", () => {
+    const failed = (extra: Record<string, unknown>) =>
+      formatPlatformEvent(
+        event("content.schedule_failed", { content_type: "guide", title: "Alerts", slug: "alerts", error: "No.", ...extra }),
+      ).toJSON().description;
+    expect(failed({ publish_at: "2026-10-20T09:00:00.000Z" })).toBe(
+      "The guide **Alerts** didn't go live at <t:1792486800:f> (<t:1792486800:R>). It's a draft again.",
+    );
+    expect(failed({ publish_at: null })).toBe("The guide **Alerts** didn't go live at its time. It's a draft again.");
+  });
+
+  test("content: the id of a post nobody could look up", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const describe = (title: string | null) =>
+      formatPlatformEvent(
+        event("content.schedule_failed", { content_id: id, content_type: null, title, slug: "", error: "No." }),
+      ).toJSON().description;
+    expect(describe(null)).toBe(`The post \`${id}\` didn't go live at its time. It's a draft again.`);
+    expect(describe("")).toBe("The post **Untitled** didn't go live at its time. It's a draft again.");
+  });
+
   test("content trashed: unlinked title and red", () => {
     const embed = formatPlatformEvent(
       event("content.trashed", { content_type: "blog", title: "Old news", slug: "old-news", was_public: true }),

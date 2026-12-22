@@ -3,13 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
-  contentIndexPath,
-  contentPath,
   parseFootprint,
+  pathsForChange,
   tagsForChange,
   transition,
   type ContentStatus,
-  type ContentType,
 } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
@@ -97,12 +95,6 @@ async function assertPublishable(row: EditorRow): Promise<void> {
   if (blocked) throw new CmsError(blocked);
 }
 
-/** The pages to tell IndexNow about: the post, its old URL after a slug change, and its index. */
-function indexNowPaths(type: ContentType, slugs: (string | null | undefined)[]): string[] {
-  const paths = slugs.flatMap((slug) => (slug ? [contentPath(type, slug)] : []));
-  return [...new Set([...paths, contentIndexPath(type)])];
-}
-
 /** What every content.* log line carries about the post and who moved it. */
 async function eventBase(id: string, row: EditorRow, actor: string) {
   return {
@@ -156,8 +148,9 @@ export async function publishContentAction(
 
     // Immediate, not stale-while-revalidate: the next visit is usually the
     // admin's own "View on site", and it has to show what they just pushed.
-    await revalidateCms(tagsForChange(parseFootprint(result.before), parseFootprint(result.after)), "immediate", {
-      indexNow: indexNowPaths(type, [row.slug, row.published?.slug]),
+    const [before, after] = [parseFootprint(result.before), parseFootprint(result.after)];
+    await revalidateCms(tagsForChange(before, after), "immediate", {
+      indexNow: pathsForChange(before, after),
       queuedId: result.refresh_id,
     });
     const url = publicContentUrl(env.CMS_SITE_URL, type, row.slug);
@@ -197,9 +190,9 @@ export async function unpublishContentAction(
     if (error) throwDbError(error);
     const result = data as { before?: unknown; lock_version: number; refresh_id?: number | null };
 
-    const type = contentType(row);
-    await revalidateCms(tagsForChange(parseFootprint(result.before), null), "immediate", {
-      indexNow: indexNowPaths(type, [row.published?.slug ?? row.slug]),
+    const before = parseFootprint(result.before);
+    await revalidateCms(tagsForChange(before, null), "immediate", {
+      indexNow: pathsForChange(before, null),
       queuedId: result.refresh_id,
     });
     await logPlatformEvent(
