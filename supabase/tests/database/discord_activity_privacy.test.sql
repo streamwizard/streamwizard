@@ -1,6 +1,6 @@
 -- delete_discord_member_activity erases one member's activity in one guild and
 -- can opt them out; increment_daily_activity ignores opted-out members.
--- Both are service role only (20261216210000).
+-- Both are service role only (20261222141000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
