@@ -75,7 +75,8 @@ export function withDraftTaxonomy(site: PublicTaxonomy, draft: DraftRow): Public
       name: author.name,
       roleTitle: author.role_title,
       avatarKey: author.avatar?.key ?? null,
-      sameAs: [],
+      // So the byline links to their page here too.
+      profile: site.authors[author.id]?.profile ?? { bio: null, links: [] },
     };
   }
   for (const { category } of draft.categories) taxonomy.categories[category.id] = category;

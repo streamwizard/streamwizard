@@ -856,14 +856,6 @@ export function ContentEditor(props: ContentEditorProps) {
                           onChange={(event) => set("pinnedRank", wholeNumber(event.target.value, LIMITS.pinnedRank))}
                         />
                       </FormField>
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor={`${uid}-comments`}>Comments</Label>
-                        <Switch
-                          id={`${uid}-comments`}
-                          checked={draft.commentsEnabled}
-                          onCheckedChange={(checked) => set("commentsEnabled", checked)}
-                        />
-                      </div>
                     </div>
                   </CardContent>
                 </Card>

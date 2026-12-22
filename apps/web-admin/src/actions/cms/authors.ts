@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { cmsTags, isValidSlug, slugify } from "@repo/cms";
+import { cmsTags, isValidSlug, MAX_BIO_LENGTH, parseSocialLinks, slugify } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listUsers } from "@repo/supabase/queries/users/admin-users";
 import { saveCmsAuthor, setCmsAuthorDeleted } from "@repo/supabase/queries/cms/authors";
@@ -15,7 +15,6 @@ import {
   toCmsActionError,
   type CmsActionResult,
 } from "@/lib/cms/action";
-import { MAX_BIO_LENGTH, parseSocialLinks } from "@/lib/cms/authors";
 import { refreshChange, savedSchema } from "@/lib/cms/publish/refresh-change";
 import { userAvatarUrl, userDisplayName } from "@/lib/users/users";
 import { cmsIdSchema } from "@/schemas/cms";

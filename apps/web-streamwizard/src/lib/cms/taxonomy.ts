@@ -1,4 +1,5 @@
 import { createAnonClient } from "@repo/supabase/anon";
+import { profileLinks } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
   listDeletedCmsBylines,
@@ -6,7 +7,7 @@ import {
   listPublicCmsCategories,
   listPublicCmsTags,
 } from "@repo/supabase/queries/cms/published";
-import { authorSameAs, type PublicTaxonomy } from "./published";
+import type { PublicTaxonomy } from "./published";
 
 /**
  * Server-only, uncached: call getPublicTaxonomy in public.ts instead. Authors,
@@ -27,8 +28,12 @@ export async function loadPublicTaxonomy(): Promise<PublicTaxonomy> {
   if (categories.error) throw categories.error;
   if (tags.error) throw tags.error;
   const taxonomy: PublicTaxonomy = { authors: {}, categories: {}, tags: {} };
-  const deleted = (bylines.data ?? []).map((author) => ({ ...author, social_links: null }));
-  for (const author of [...(authors.data ?? []), ...deleted]) {
+  const live = (authors.data ?? []).map((author) => ({
+    ...author,
+    profile: { bio: author.bio, links: profileLinks(author.social_links) },
+  }));
+  const deleted = (bylines.data ?? []).map((author) => ({ ...author, profile: undefined }));
+  for (const author of [...live, ...deleted]) {
     const avatar = Array.isArray(author.avatar) ? author.avatar[0] : author.avatar;
     taxonomy.authors[author.id] = {
       id: author.id,
@@ -36,7 +41,7 @@ export async function loadPublicTaxonomy(): Promise<PublicTaxonomy> {
       name: author.name,
       roleTitle: author.role_title,
       avatarKey: avatar?.key ?? null,
-      sameAs: authorSameAs(author.social_links),
+      profile: author.profile,
     };
   }
   for (const category of categories.data ?? [])

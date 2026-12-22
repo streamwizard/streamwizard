@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUp, ChevronDown } from "lucide-react";
@@ -8,6 +9,7 @@ import { CONTENT_ITEM_LABELS, DIFFICULTY_LABELS, LONG_DATE, type ContentCard } f
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
 import { ArticleToc } from "./article-toc";
+import { AuthorAvatar } from "./author-avatar";
 import { CMS_PROSE, CmsDocument, type ResolvedImage } from "./cms-document";
 
 // One blog post or guide, laid out for reading. The draft preview and the
@@ -23,6 +25,8 @@ export interface ArticleAuthor {
   name: string;
   roleTitle: string | null;
   avatarUrl: string | null;
+  /** Their page. Null for a deleted author, who has none. */
+  path: string | null;
 }
 
 export interface ArticleData {
@@ -52,25 +56,15 @@ function formatDate(iso: string): string {
   return LONG_DATE.format(new Date(iso));
 }
 
-function AuthorAvatar({ author }: { author: ArticleAuthor }) {
-  if (author.avatarUrl) {
-    return (
-      <Image
-        src={author.avatarUrl}
-        alt=""
-        width={40}
-        height={40}
-        className="size-10 rounded-full border-2 border-background object-cover"
-      />
-    );
-  }
+const META_LINK =
+  "rounded-sm hover:underline hover:decoration-[var(--color-three)] hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
+
+function AuthorName({ author }: { author: ArticleAuthor }) {
+  if (!author.path) return author.name;
   return (
-    <span
-      aria-hidden
-      className="inline-flex size-10 items-center justify-center rounded-full border-2 border-background bg-muted text-sm font-medium uppercase text-muted-foreground"
-    >
-      {author.name.trim().charAt(0) || "?"}
-    </span>
+    <Link href={author.path} className={META_LINK}>
+      {author.name}
+    </Link>
   );
 }
 
@@ -133,7 +127,6 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
   const showToc = guide ? toc.length > 1 : toc.length >= 3;
   const hasFacts = guide && Boolean(data.difficulty || data.estimatedMinutes || data.prerequisites.length > 0);
   const hasRail = showToc || hasFacts || related.length > 0;
-  const byline = data.authors.map((author) => author.name).join(", ");
   const updated = data.updatedAt && data.publishedAt && data.updatedAt.slice(0, 10) !== data.publishedAt.slice(0, 10);
 
   return (
@@ -165,12 +158,21 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
               {data.authors.length > 0 && (
                 <span className="flex shrink-0 -space-x-2">
                   {data.authors.map((author) => (
-                    <AuthorAvatar key={author.name} author={author} />
+                    <AuthorAvatar key={author.name} name={author.name} avatarUrl={author.avatarUrl} />
                   ))}
                 </span>
               )}
               <div className="min-w-0">
-                {byline && <p className="font-medium text-foreground">{byline}</p>}
+                {data.authors.length > 0 && (
+                  <p className="font-medium text-foreground">
+                    {data.authors.map((author, index) => (
+                      <Fragment key={author.name}>
+                        {index > 0 && ", "}
+                        <AuthorName author={author} />
+                      </Fragment>
+                    ))}
+                  </p>
+                )}
                 <p className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
                   {data.categories.length > 0 && <span>{data.categories.join(", ")}</span>}
                   {data.publishedAt && <time dateTime={data.publishedAt}>{formatDate(data.publishedAt)}</time>}
@@ -269,9 +271,11 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
                 <ul className="space-y-4" aria-label="Written by">
                   {data.authors.map((author) => (
                     <li key={author.name} className="flex items-center gap-3 text-sm">
-                      <AuthorAvatar author={author} />
+                      <AuthorAvatar name={author.name} avatarUrl={author.avatarUrl} />
                       <span>
-                        <span className="block font-medium text-foreground">{author.name}</span>
+                        <span className="block font-medium text-foreground">
+                          <AuthorName author={author} />
+                        </span>
                         {author.roleTitle && <span className="block text-muted-foreground">{author.roleTitle}</span>}
                       </span>
                     </li>

@@ -6,10 +6,11 @@ import {
   getCmsSlugRedirect,
   getPublishedCmsContent,
   listPublishedCmsContent,
+  listPublishedCmsContentByAuthor,
   listPublishedCmsContentByIds,
   listPublishedCmsSitemap,
 } from "@repo/supabase/queries/cms/published";
-import type { PublishedCardRow, PublishedRow } from "./published";
+import { isListable, type ListedRow, type PublishedCardRow, type PublishedRow } from "./published";
 import { loadPublicTaxonomy } from "./taxonomy";
 
 // Server-only. Every read the public blog, guides and challenges make, cached per
@@ -59,6 +60,17 @@ export const listPublishedPosts = (type: ContentType) =>
     { tags: [cmsTags.all, cmsTags.list(type)], revalidate: HOUR },
   )();
 
+/** An author's published posts of every type, newest first. Look the id up first: a made-up one would get an entry too. */
+export const listAuthorPosts = (authorId: string) =>
+  unstable_cache(
+    async (): Promise<ListedRow[]> => {
+      const rows = await listPublishedCmsContentByAuthor(createAnonClient(), authorId);
+      return (rows as ListedRow[]).map(slimCardRow);
+    },
+    ["cms-author", authorId],
+    { tags: [cmsTags.all, cmsTags.author(authorId)], revalidate: HOUR },
+  )();
+
 export const listPostsById = (ids: string[]) => {
   const unique = [...new Set(ids)].sort();
   if (unique.length === 0) return Promise.resolve([] as PublishedCardRow[]);
@@ -82,19 +94,21 @@ export const getPublicTaxonomy = unstable_cache(loadPublicTaxonomy, ["cms-taxono
 export interface SitemapEntry {
   type: ContentType;
   slug: string;
+  authorIds: string[];
   lastModified: string;
 }
 
-/** Indexable published posts. A post with its own canonical elsewhere isn't ours to list. */
+/** Indexable published posts. */
 export const listSitemapEntries = unstable_cache(
   async (): Promise<SitemapEntry[]> => {
     const { data, error } = await listPublishedCmsSitemap(createAnonClient());
     if (error) throw error;
     return (data ?? [])
-      .filter((row) => !row.noindex && !row.canonical_url)
+      .filter(isListable)
       .map((row) => ({
         type: asContentType(row.type),
         slug: row.slug,
+        authorIds: row.author_ids,
         lastModified: row.content_updated_at,
       }));
   },

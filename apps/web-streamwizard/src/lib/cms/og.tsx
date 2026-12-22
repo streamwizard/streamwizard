@@ -2,7 +2,8 @@ import { ImageResponse } from "next/og";
 import type { ContentType } from "@repo/cms";
 import { OG_SIZE, renderOgImage } from "@/lib/seo/og-image";
 import { cmsImageUrl } from "./images";
-import { getPublishedPost } from "./public";
+import { findAuthor } from "./author-page";
+import { getPublicTaxonomy, getPublishedPost } from "./public";
 import { LOADER_LABELS, toChallengeSummary } from "./challenge";
 import { DIFFICULTY_LABELS, socialUpload, type PublishedRow } from "./published";
 import { splitTitle } from "./split-title";
@@ -14,11 +15,21 @@ import { splitTitle } from "./split-title";
 
 export async function renderContentOgImage(type: ContentType, slug: string) {
   const row = await getPublishedPost(type, slug);
-  if (!row) {
-    return renderOgImage({ eyebrow: "StreamWizard", title: ["Nothing here.", "Try the blog or guides."], subline: "" });
-  }
+  return row ? drawShareCard(row) : nothingHere();
+}
 
-  return drawShareCard(row);
+export async function renderAuthorOgImage(slug: string) {
+  const author = findAuthor(await getPublicTaxonomy(), slug);
+  if (!author) return nothingHere();
+  return renderOgImage({
+    eyebrow: "Author",
+    title: splitTitle(author.name),
+    subline: author.roleTitle ?? "Posts and guides on StreamWizard",
+  });
+}
+
+function nothingHere() {
+  return renderOgImage({ eyebrow: "StreamWizard", title: ["Nothing here.", "Try the blog or guides."], subline: "" });
 }
 
 export async function drawShareCard(row: PublishedRow) {

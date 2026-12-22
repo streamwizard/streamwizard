@@ -69,7 +69,7 @@ describe("withDraftTaxonomy", () => {
     const sam = { id: AUTHOR, slug: "sam", name: "Sam" };
     const author = { ...sam, role_title: null, avatar: null, deleted_at: NOW.toISOString() };
     const content = draft({ credits: [{ position: 0, author_id: AUTHOR, author }] });
-    const known = { [AUTHOR]: { ...sam, name: "Sam on the site", roleTitle: null, avatarKey: null, sameAs: [] } };
+    const known = { [AUTHOR]: { ...sam, name: "Sam on the site", roleTitle: null, avatarKey: null } };
     expect(withDraftTaxonomy({ authors: known, categories: {}, tags: {} }, content).authors).toEqual(known);
     expect(withDraftTaxonomy({ authors: {}, categories: {}, tags: {} }, content).authors).toEqual({});
   });

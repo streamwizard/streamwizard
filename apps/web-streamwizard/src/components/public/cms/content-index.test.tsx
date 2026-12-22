@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from "bun:test";
+import { afterAll, describe, expect, it, mock } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PublishedCardRow } from "@/lib/cms/published";
 import { ContentPagination } from "./content-pagination";
@@ -16,12 +16,14 @@ const row = (n: number) =>
   }) as unknown as PublishedCardRow;
 
 // The cached reads are the only edge: 130 posts, so the featured one plus 60, 60 and 9.
-const real = await import("@/lib/cms/public");
+const real = { ...(await import("@/lib/cms/public")) };
 mock.module("@/lib/cms/public", () => ({
   ...real,
   listPublishedPosts: async () => Array.from({ length: 130 }, (_, n) => row(n)),
   getPublicTaxonomy: async () => ({ authors: {}, categories: {}, tags: {} }),
 }));
+// Other test files read the real ones.
+afterAll(() => void mock.module("@/lib/cms/public", () => real));
 const { ContentIndex, contentIndexMetadata } = await import("./content-index");
 
 const canonical = async (params: Record<string, string>) =>
