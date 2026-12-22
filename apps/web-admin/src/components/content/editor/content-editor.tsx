@@ -88,6 +88,7 @@ import { EditorWorkspace, type LinkTarget } from "./editor-workspace";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
+import { PageLinks } from "./page-links";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { useLinkCheck } from "@/hooks/use-link-check";
@@ -469,6 +470,7 @@ export function ContentEditor(props: ContentEditorProps) {
 
   return (
     <EditorWorkspace linkTargets={linkTargets}>
+      {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
       <div className="flex flex-col gap-6">
         {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
         <RestoreDraftDialog {...recovery} open={recovery.open && !readOnly} />
