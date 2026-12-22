@@ -1,15 +1,16 @@
 import { ImageResponse } from "next/og";
-import { fitsShareCard, type ContentType } from "@repo/cms";
+import type { ContentType } from "@repo/cms";
 import { OG_SIZE, renderOgImage } from "@/lib/seo/og-image";
 import { cmsImageUrl } from "./images";
 import { getPublishedPost } from "./public";
 import { LOADER_LABELS, toChallengeSummary } from "./challenge";
-import { DIFFICULTY_LABELS, shareImage } from "./published";
+import { DIFFICULTY_LABELS, socialUpload, type PublishedRow } from "./published";
 import { splitTitle } from "./split-title";
 
 // The share card of one post, guide or challenge: the OG image uploaded for it, or else
 // the site's card with the post's title. Only a type fitsShareCard() allows is
-// used as is; the CMS warns about the others.
+// used as is; the CMS warns about the others. A draft's card, on the preview's
+// sharing page, is drawn by the same code.
 
 export async function renderContentOgImage(type: ContentType, slug: string) {
   const row = await getPublishedPost(type, slug);
@@ -17,8 +18,12 @@ export async function renderContentOgImage(type: ContentType, slug: string) {
     return renderOgImage({ eyebrow: "StreamWizard", title: ["Nothing here.", "Try the blog or guides."], subline: "" });
   }
 
-  const upload = row.og_image ? shareImage({ ...row, cover: null }) : null;
-  if (upload && upload.mimeType && fitsShareCard(upload.mimeType)) {
+  return drawShareCard(row);
+}
+
+export async function drawShareCard(row: PublishedRow) {
+  const upload = socialUpload(row);
+  if (upload?.fits) {
     return new ImageResponse(
       // eslint-disable-next-line @next/next/no-img-element -- Satori draws plain <img>
       <img
@@ -32,7 +37,7 @@ export async function renderContentOgImage(type: ContentType, slug: string) {
     );
   }
 
-  if (type === "challenge") {
+  if (row.type === "challenge") {
     const challenge = toChallengeSummary(row.challenge);
     return renderOgImage({
       eyebrow: "Minecraft challenge",
@@ -45,7 +50,7 @@ export async function renderContentOgImage(type: ContentType, slug: string) {
     });
   }
 
-  const guide = type === "guide";
+  const guide = row.type === "guide";
   const level =
     guide && row.difficulty && row.difficulty in DIFFICULTY_LABELS
       ? DIFFICULTY_LABELS[row.difficulty as keyof typeof DIFFICULTY_LABELS]

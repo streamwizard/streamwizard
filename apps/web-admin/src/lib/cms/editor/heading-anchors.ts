@@ -31,13 +31,17 @@ const MAX_ANCHOR_LENGTH = 60;
  * clearing one that has lost its text, and giving a copy its own. Splitting,
  * duplicating or pasting a heading copies the anchor with it: the first on the
  * page keeps the link, so readers land where they always did.
+ *
+ * `elsewhere`: anchors that belong to other parts of the page. A guide's intro
+ * and each section are separate editors, see createPageAnchors.
  */
-export function anchorUpdates(headings: readonly HeadingState[]): AnchorUpdate[] {
+export function anchorUpdates(
+  headings: readonly HeadingState[],
+  elsewhere: ReadonlySet<string> = new Set(),
+): AnchorUpdate[] {
   const updates: AnchorUpdate[] = [];
-  // Only within this editor: a guide's intro and each section are separate
-  // editors, and pageOutline settles collisions across the whole page.
-  const taken = new Set(headings.flatMap((heading) => (heading.anchor ? [heading.anchor] : [])));
-  const kept = new Set<string>();
+  const taken = new Set([...elsewhere, ...headings.flatMap((heading) => (heading.anchor ? [heading.anchor] : []))]);
+  const kept = new Set(elsewhere);
 
   for (const heading of headings) {
     const text = heading.text.trim();

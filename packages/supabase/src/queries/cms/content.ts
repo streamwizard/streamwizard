@@ -172,7 +172,7 @@ export interface SaveCmsDraftInput {
   categoryIds: string[] | null;
   tagIds: string[] | null;
   relatedIds: string[] | null;
-  revision: "autosave" | "manual" | "none";
+  revision: "autosave" | "manual" | "restore" | "none";
 }
 
 /** One transaction behind the lock check: fields, sections and credits. Returns { lock_version, updated_at, left_out }. */
@@ -191,15 +191,27 @@ export const saveCmsDraft = withMetrics("cms_content", "update", async (client: 
   }),
 );
 
+/**
+ * Restores a version into the draft: the content, and of its settings only the
+ * columns named in `settings`. Returns { lock_version, updated_at, left_out, slug_taken_by }.
+ */
 export const restoreCmsRevision = withMetrics(
   "cms_revisions",
   "update",
-  async (client: DBClient, contentId: string, actorId: string, expectedLockVersion: number, revisionId: string) =>
+  async (
+    client: DBClient,
+    contentId: string,
+    actorId: string,
+    expectedLockVersion: number,
+    revisionId: string,
+    settings: string[],
+  ) =>
     client.rpc("cms_restore_revision", {
       p_content_id: contentId,
       p_actor: actorId,
       p_expected_lock_version: expectedLockVersion,
       p_revision_id: revisionId,
+      p_settings: settings,
     }),
 );
 
@@ -314,6 +326,30 @@ export const getCmsRevision = withMetrics(
 /** The titles of these posts, trashed ones included. */
 export const listCmsContentTitles = withMetrics("cms_content", "select", async (client: DBClient, ids: string[]) =>
   client.from("cms_content").select("id, title").in("id", ids),
+);
+
+/** The settings a restore leaves alone unless asked, as the post has them now. */
+export const selectCmsSettings = withMetrics("cms_content", "select", async (client: DBClient, id: string) =>
+  client
+    .from("cms_content")
+    .select("status, publish_at, slug, canonical_url, noindex, is_featured, pinned_rank, comments_enabled")
+    .eq("id", id)
+    .maybeSingle(),
+);
+
+/** The same settings as a version has them. */
+export const selectCmsRevisionSettings = withMetrics(
+  "cms_revisions",
+  "select",
+  async (client: DBClient, contentId: string, revisionId: string) =>
+    client
+      .from("cms_revisions")
+      .select(
+        "slug:snapshot->slug, canonical_url:snapshot->canonical_url, noindex:snapshot->noindex, is_featured:snapshot->is_featured, pinned_rank:snapshot->pinned_rank, comments_enabled:snapshot->comments_enabled",
+      )
+      .eq("content_id", contentId)
+      .eq("id", revisionId)
+      .maybeSingle(),
 );
 
 /** Posts and guides to pick as related posts. */

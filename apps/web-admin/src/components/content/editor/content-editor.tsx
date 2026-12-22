@@ -63,14 +63,14 @@ import {
   type ContentDraft,
   type ContentType,
   type Difficulty,
+  type DraftSaveKind,
 } from "@/lib/cms/draft";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
-import { clearLocalDraft, parkOnLeave, writeLocalDraft } from "@/lib/cms/editor/local-draft";
 import { moveWithLock } from "@/lib/cms/editor/move";
-import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
+import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@/lib/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { Review } from "@/lib/cms/review";
@@ -88,8 +88,10 @@ import { EditorWorkspace, type LinkTarget } from "./editor-workspace";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
+import { PageLinks } from "./page-links";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
+import { useLinkCheck } from "@/hooks/use-link-check";
 import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
@@ -98,7 +100,7 @@ import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { ScheduleBanner } from "./schedule-banner";
-import { SearchPreview } from "@/components/content/editor/preview/search-preview";
+import { SearchPreview } from "@repo/ui/components/search-preview";
 import { SectionList } from "./section-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useMovedPostLock } from "@/hooks/use-moved-post-lock";
@@ -247,6 +249,8 @@ export function ContentEditor(props: ContentEditorProps) {
   const publishDialogs = useRef<PublishDialogs>(null);
   const guide = type === "guide";
   const labels = CONTENT_TYPE_LABELS[type];
+  // "Recent posts" in the command palette.
+  useEffect(() => rememberPost(id), [id]);
 
   // This version can't show all of it, so nothing here may be saved over it.
   const unreadable = useMemo(() => !isReadableDraft(type, mounted), [type, mounted]);
@@ -257,20 +261,26 @@ export function ContentEditor(props: ContentEditorProps) {
     setMounted(recovered);
     setRestoreKey((key) => key + 1);
   }, []);
-  const recovery = useContentDraftRecovery(id, props.draftSavedAt, restoreLocal);
+  const { copy, recovery } = useContentDraftRecovery(
+    id,
+    { type, draft: props.initial, savedAt: props.draftSavedAt, lockVersion: props.lockVersion },
+    restoreLocal,
+  );
 
   const set = <K extends keyof ContentDraft>(key: K, value: ContentDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
   const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
 
-  const save = async (value: ContentDraft, kind: "autosave" | "manual" = "autosave"): Promise<boolean> => {
+  const save = async (value: ContentDraft, kind: DraftSaveKind = "autosave"): Promise<boolean> => {
     if (readOnly) return false;
     // Parked here first: if the request never lands, or a conflict means there
     // won't be one, the text survives the tab.
-    writeLocalDraft(id, value, lock.current);
+    if (hasUnsaved()) copy.keep(value, lock.current);
     if (conflict) return false;
-    const result = await saveContentDraftAction(id, type, lock.current, value, kind);
+    // A version asked for right after a restore is a second save: the first keeps what the restore replaces.
+    if (kind === "manual" && copy.isRestored() && !(await save(value, "restore"))) return false;
+    const result = await saveContentDraftAction(id, type, lock.current, value, copy.isRestored() ? "restore" : kind);
     if (result.conflict) {
       setConflict(true);
       return false;
@@ -280,8 +290,7 @@ export function ContentEditor(props: ContentEditorProps) {
       return false;
     }
     lock.current = result.lockVersion;
-    clearLocalDraft(id);
-    forgetOpeningDraft(id);
+    copy.landed(result.savedAt);
     setSaves((count) => count + 1);
     setSavedAt(result.savedAt);
     if (result.leftOut) dropLeftOut(value, result.leftOut);
@@ -307,9 +316,7 @@ export function ContentEditor(props: ContentEditorProps) {
   // A tab closed inside the debounce, or while a save is failing, still leaves
   // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
   // bfcache), and localStorage is synchronous, so it always completes.
-  const park = useEffectEvent(() =>
-    parkOnLeave(id, draft, lock.current, { unsaved: hasUnsaved(), asking: recovery.open }),
-  );
+  const park = useEffectEvent(() => copy.leave(draft, lock.current, hasUnsaved()));
   useEffect(() => {
     const onLeave = () => park();
     window.addEventListener("pagehide", onLeave);
@@ -334,14 +341,16 @@ export function ContentEditor(props: ContentEditorProps) {
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
   const og = draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null;
   const slugUse = useSlugUse(id, type, draft.slug);
+  const links = useLinkCheck(type, draft);
   const readiness = useMemo(
     () =>
       publishReadiness(type, draft, {
         coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined,
         slugUse,
         socialImageType: og?.mimeType,
+        links,
       }),
-    [type, draft, cover, slugUse, og],
+    [type, draft, cover, og, slugUse, links],
   );
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
@@ -461,6 +470,7 @@ export function ContentEditor(props: ContentEditorProps) {
 
   return (
     <EditorWorkspace linkTargets={linkTargets}>
+      {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
       <div className="flex flex-col gap-6">
         {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
         <RestoreDraftDialog {...recovery} open={recovery.open && !readOnly} />
@@ -888,11 +898,14 @@ export function ContentEditor(props: ContentEditorProps) {
               <TabsContent value="seo">
                 <Card>
                   <CardContent className="space-y-5">
-                    <SearchPreview
-                      title={draft.seoTitle.trim() || draft.title.trim()}
-                      description={draft.seoDescription.trim() || draft.excerpt.trim() || draft.summary.trim()}
-                      path={contentPath(type, draft.slug)}
-                    />
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium">In search results</p>
+                      <SearchPreview
+                        title={draft.seoTitle.trim() || draft.title.trim()}
+                        description={draft.seoDescription.trim() || draft.excerpt.trim() || draft.summary.trim()}
+                        path={contentPath(type, draft.slug)}
+                      />
+                    </div>
                     <FormField
                       label="SEO title"
                       htmlFor={`${uid}-seo-title`}

@@ -78,4 +78,10 @@ describe("anchorUpdates", () => {
     expect(anchor.length).toBeLessThanOrEqual(60);
     expect(anchor.length).toBeGreaterThan(0);
   });
+
+  it("leaves an anchor to the part of the page that has it", () => {
+    const elsewhere = new Set(["set-up-obs", "set-up-obs-2"]);
+    expect(anchorUpdates([heading({ anchor: "set-up-obs" })], elsewhere)).toEqual([{ pos: 0, anchor: "set-up-obs-3" }]);
+    expect(anchorUpdates([heading()], elsewhere)).toEqual([{ pos: 0, anchor: "set-up-obs-3" }]);
+  });
 });

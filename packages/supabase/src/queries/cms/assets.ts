@@ -138,5 +138,5 @@ export const selectUnreferencedCmsAssets = withMetrics(
 
 /** Ready images by id, for resolving the images a draft points at (with its cover's alt text). */
 export const selectCmsAssetsByIds = withMetrics("cms_assets", "select", async (client: DBClient, ids: string[]) =>
-  client.from("cms_assets").select("id, key, width, height, alt, is_decorative").in("id", ids).eq("status", "ready"),
+  client.from("cms_assets").select("id, key, mime_type, width, height, alt, is_decorative").in("id", ids).eq("status", "ready"),
 );

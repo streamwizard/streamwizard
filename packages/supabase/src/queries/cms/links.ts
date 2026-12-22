@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { withMetrics } from "../../lib/with-metrics";
+import type { CmsContentType } from "./content";
 
-/** Links between posts: who links to one, and where it lives. Service-role client only. */
+/** Links between posts: who links to one, and what lives at an address. Service-role client only. */
 
 type DBClient = SupabaseClient<Database>;
 export type CmsLinkedFromRow = Database["public"]["Functions"]["cms_linked_from"]["Returns"][number];
@@ -44,4 +45,32 @@ export const getCmsAddresses = withMetrics(
       .eq("id", contentId)
       .abortSignal(signal)
       .maybeSingle(),
+);
+
+/** Which of these slugs have a live post. */
+export const listCmsLiveSlugs = withMetrics(
+  "cms_content_published",
+  "select",
+  async (client: DBClient, type: CmsContentType, slugs: string[]) =>
+    client.from("cms_content_published").select("slug").eq("type", type).in("slug", slugs),
+);
+
+/** The posts whose draft has one of these slugs, the trash included. Two drafts can share one. */
+export const listCmsSlugHolders = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, type: CmsContentType, slugs: string[]) =>
+    client.from("cms_content").select("slug, title, status, deleted_at").eq("type", type).in("slug", slugs),
+);
+
+/** The posts that used to live at one of these slugs, also when they are off the site now. */
+export const listCmsOldSlugHolders = withMetrics(
+  "cms_slug_redirects",
+  "select",
+  async (client: DBClient, type: CmsContentType, slugs: string[]) =>
+    client
+      .from("cms_slug_redirects")
+      .select("slug:old_slug, post:cms_content(title, status, deleted_at)")
+      .eq("type", type)
+      .in("old_slug", slugs),
 );

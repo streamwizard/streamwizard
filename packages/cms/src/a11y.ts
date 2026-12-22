@@ -1,4 +1,5 @@
 import { inlineText, walk, type Doc, type DocNode } from "./doc";
+import { linkRuns } from "./links";
 
 export type A11yIssueCode =
   | "image_missing_alt"
@@ -21,28 +22,8 @@ export interface A11yIssue {
 // (screen readers list links on their own).
 const VAGUE_LINK_TEXT = new Set(["click here", "here", "this", "link", "read more", "more", "this link", "click"]);
 
-function linkHref(node: DocNode): string | null {
-  const link = node.marks?.find((mark) => mark.type === "link");
-  return typeof link?.attrs?.href === "string" ? link.attrs.href : null;
-}
-
-// Consecutive text nodes with the same href are one link on the page.
 function checkLinks(container: DocNode, path: number[], issues: A11yIssue[]): void {
-  const children = container.content ?? [];
-  let index = 0;
-  while (index < children.length) {
-    const child = children[index]!;
-    const href = child.type === "text" ? linkHref(child) : null;
-    if (!href) {
-      index++;
-      continue;
-    }
-    const start = index;
-    let text = "";
-    while (index < children.length && children[index]!.type === "text" && linkHref(children[index]!) === href) {
-      text += children[index]!.text ?? "";
-      index++;
-    }
+  for (const { text, start } of linkRuns(container)) {
     const label = text
       .trim()
       .toLowerCase()

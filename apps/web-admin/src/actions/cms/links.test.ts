@@ -32,7 +32,7 @@ const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (error: unknown) => void reports.push(error) }));
 
 spyOn(await import("@/lib/cms/publish/site-host"), "siteHost").mockImplementation(() => "site.test");
-const { linkedFromAction } = await import("./links");
+const { checkLinksAction, linkedFromAction } = await import("./links");
 
 afterAll(() => {
   mock.restore();
@@ -87,5 +87,18 @@ describe("linkedFromAction", () => {
   test("a bad id never reaches the database", async () => {
     expect((await linkedFromAction("nope")).linked).toBeNull();
     expect(rpcs).toEqual([]);
+  });
+});
+
+describe("checkLinksAction", () => {
+  test("a bad list never reaches the database, and says the check failed", async () => {
+    const tooMany = Array.from({ length: 501 }, () => "/blog/a");
+    for (const hrefs of [["x".repeat(2049)], tooMany]) {
+      expect(await checkLinksAction(hrefs)).toMatchObject({ error: expect.any(String), targets: null });
+    }
+  });
+
+  test("links that aren't ours need no lookup", async () => {
+    expect(await checkLinksAction(["https://other.test/blog/a", "/pricing"])).toEqual({ error: null, targets: {} });
   });
 });

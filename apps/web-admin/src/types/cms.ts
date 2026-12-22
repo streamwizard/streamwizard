@@ -1,3 +1,6 @@
+import type { ContentType } from "@repo/cms";
+import type { CmsContentStatus } from "@repo/supabase/queries/cms/content";
+
 // Shapes the Content section's server actions hand to its components.
 
 /** An account an author can be linked to, from the author editor's search. */
@@ -6,6 +9,13 @@ export interface CmsAccountOption {
   name: string;
   email: string | null;
   avatarUrl: string | null;
+}
+
+/** An admin who can be mentioned in a comment. */
+export interface CmsMentionOption extends CmsPerson {
+  id: string;
+  /** Why mentioning them notifies nobody. Null when it reaches them in Discord. */
+  problem: "no-discord" | "shared-name" | null;
 }
 
 /** An admin's note on a draft, as the comments sheet shows it. */
@@ -40,4 +50,14 @@ export interface CmsPreviewLink {
 export interface CmsPerson {
   name: string;
   avatarUrl: string | null;
+}
+
+/** One post in the command palette: a search hit, or one opened lately. */
+export interface PalettePost {
+  id: string;
+  type: ContentType;
+  status: CmsContentStatus;
+  title: string;
+  /** Where the search found it. */
+  match: { section: string | null; snippet: string | null } | null;
 }

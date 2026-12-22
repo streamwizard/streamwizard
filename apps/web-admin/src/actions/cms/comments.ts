@@ -12,6 +12,7 @@ import {
 } from "@repo/supabase/queries/cms/comments";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import { commentHeading } from "@/lib/cms/comment-heading";
+import { findMentions } from "@/lib/cms/mentionable-admins";
 import { REVIEW_STATES, type ReviewState } from "@/lib/cms/review";
 import { cmsIdSchema } from "@/schemas/cms";
 import type { CmsCommentView } from "@/types/cms";
@@ -121,6 +122,10 @@ export async function addContentCommentAction(rawInput: AddCommentInput): Promis
       parentId = parent.parent_id ?? parent.id;
     }
 
+    const [heading, mentions] = await Promise.all([
+      input.anchor ? commentHeading(input.contentId, input.anchor) : null,
+      findMentions(input.body, actor),
+    ]);
     const { data, error } = await addCmsComment(supabaseAdmin, {
       id: input.id ?? crypto.randomUUID(),
       contentId: input.contentId,
@@ -129,7 +134,8 @@ export async function addContentCommentAction(rawInput: AddCommentInput): Promis
       parentId,
       body: input.body,
       authorId: actor,
-      heading: input.anchor ? await commentHeading(input.contentId, input.anchor) : null,
+      heading,
+      mentions,
     });
     if (error) throw error;
     return { error: null, comment: view(data, actor) };

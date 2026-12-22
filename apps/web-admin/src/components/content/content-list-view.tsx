@@ -23,15 +23,17 @@ import {
 } from "@repo/ui";
 import { createContentAction, untrashContentAction } from "@/actions/cms/content";
 import { ScheduleBadges } from "@/components/content/schedule-badges";
+import { PageTabs } from "@/components/shared/page/page-tabs";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { FilterPanel } from "@/components/shared/filter-panel";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { LocalTime } from "@/components/shared/local-time";
 import { SearchMatch, type SearchMatchText } from "@/components/shared/search-match";
-import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
+import { CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { ContentType } from "@/lib/cms/draft";
 import { defaultListSort, listSortOptions, type ListSort } from "@/lib/cms/list-sort";
+import { listViews } from "@/lib/cms/list-views";
 import {
   REVIEW_FILTER_STATES,
   REVIEW_LABELS,
@@ -93,7 +95,7 @@ function TemplatePicker({
 export interface ContentListFilters {
   search?: string;
   type?: ContentType;
-  status?: ContentRow["status"] | "schedule_failed";
+  status?: ContentRow["status"] | "schedule_failed" | "changed";
   /** Only the states worth filtering by: every post that isn't in review is 'none'. */
   reviewState?: Exclude<ReviewState, "none">;
   authorId?: string;
@@ -119,13 +121,6 @@ export interface ContentRow {
   unpublishedChanges: boolean;
   authors: string[];
 }
-
-const STATUS_LABELS: Record<ContentRow["status"], string> = {
-  draft: "Draft",
-  scheduled: "Scheduled",
-  published: "Published",
-  archived: "Archived",
-};
 
 const SELECT = "h-11 text-base md:h-9 md:text-sm";
 
@@ -168,6 +163,8 @@ export function ContentListView({
   filters,
   authors,
   categories,
+  myAuthorId,
+  startNew,
 }: {
   rows: ContentRow[];
   total: number;
@@ -176,11 +173,15 @@ export function ContentListView({
   filters: ContentListFilters;
   authors: PickerOption[];
   categories: PickerOption[];
+  /** The author profile of the admin who is looking, for the "My drafts" view. */
+  myAuthorId: string | null;
+  /** Opens with the template picker for this type, for "New guide" in the command palette. */
+  startNew?: ContentType;
 }) {
   const router = useRouter();
   const [creating, setCreating] = useState<ContentType | null>(null);
   /** Which kind of post the template picker is open for. */
-  const [templateFor, setTemplateFor] = useState<ContentType | null>(null);
+  const [templateFor, setTemplateFor] = useState<ContentType | null>(startNew ?? null);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const defaultSort = defaultListSort(!!filters.search);
   const activeFilters =
@@ -189,17 +190,21 @@ export function ContentListView({
     (filters.sort !== defaultSort ? 1 : 0);
   const filtered = !!(filters.search || activeFilters);
 
+  /** The filters as they are in the address, but for the search and the order. */
+  const params = {
+    type: filters.type,
+    status: filters.status,
+    review: filters.reviewState,
+    author: filters.authorId,
+    category: filters.categoryId,
+    trash: filters.trash ? "1" : undefined,
+  };
   const query = (overrides: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
     const values: Record<string, string | undefined> = {
       q: filters.search,
-      type: filters.type,
-      status: filters.status,
-      review: filters.reviewState,
-      author: filters.authorId,
-      category: filters.categoryId,
+      ...params,
       sort: filters.sort !== defaultSort ? filters.sort : undefined,
-      trash: filters.trash ? "1" : undefined,
       ...overrides,
     };
     for (const [key, value] of Object.entries(values)) if (value) next.set(key, value);
@@ -216,7 +221,8 @@ export function ContentListView({
       setCreating(null);
       return void toast.error(result.error ?? "Couldn't create the draft.");
     }
-    router.push(`/content/${result.id}`);
+    // Back goes to the list, not to the template picker it opened with.
+    router[startNew ? "replace" : "push"](`/content/${result.id}`);
   };
 
   const columns: DataColumn<ContentRow>[] = [
@@ -254,7 +260,7 @@ export function ContentListView({
       cell: (row) => (
         <span className="flex flex-wrap gap-1">
           <Badge variant={row.status === "published" ? "default" : "secondary"} className="text-xs">
-            {STATUS_LABELS[row.status]}
+            {CONTENT_STATUS_LABELS[row.status]}
           </Badge>
           {row.status === "scheduled" && row.publishAt && (
             <LocalTime iso={row.publishAt} className="text-xs text-muted-foreground" />
@@ -300,11 +306,6 @@ export function ContentListView({
             : "Blog posts, guides and Minecraft challenges for streamwizard.org."
         }
       >
-        <Button variant="ghost" className="h-11 md:h-9" asChild>
-          <Link href={filters.trash ? "/content" : "/content?trash=1"}>
-            {filters.trash ? "Back to posts" : "Trash"}
-          </Link>
-        </Button>
         {!filters.trash && (
           <>
             {CREATE_BUTTONS.map(({ type, icon: Icon, variant }) => (
@@ -325,12 +326,26 @@ export function ContentListView({
 
       <TemplatePicker
         type={templateFor}
-        onClose={() => setTemplateFor(null)}
+        onClose={() => {
+          setTemplateFor(null);
+          if (startNew) router.replace(query({}));
+        }}
         onPick={(templateId) => templateFor && void create(templateFor, templateId)}
       />
 
+      <PageTabs label="Views" variant="pills" tabs={listViews(params, myAuthorId)} />
+
       <TicketFiltersForm
         action="/content"
+        values={{
+          q: filters.search ?? "",
+          type: filters.type ?? "",
+          status: filters.status ?? "",
+          review: filters.reviewState ?? "",
+          author: filters.authorId ?? "",
+          category: filters.categoryId ?? "",
+          sort: filters.sort === defaultSort ? "" : filters.sort,
+        }}
         className="flex flex-wrap items-center gap-2 [&_[data-slot=native-select-wrapper]]:w-full sm:[&_[data-slot=native-select-wrapper]]:w-auto"
       >
         {filters.trash && <input type="hidden" name="trash" value="1" />}
@@ -366,12 +381,13 @@ export function ContentListView({
             className={`${SELECT} w-full sm:w-36`}
           >
             <NativeSelectOption value="">Any status</NativeSelectOption>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
+            {Object.entries(CONTENT_STATUS_LABELS).map(([value, label]) => (
               <NativeSelectOption key={value} value={value}>
                 {label}
               </NativeSelectOption>
             ))}
             <NativeSelectOption value="schedule_failed">Schedule failed</NativeSelectOption>
+            <NativeSelectOption value="changed">Changed since publish</NativeSelectOption>
           </NativeSelect>
           <NativeSelect
             name="review"

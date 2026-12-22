@@ -14,10 +14,14 @@ and web-streamwizard (rendering). No I/O: everything here is pure and tested.
   a page, body and guide sections together, with page-unique anchors. The
   editor stores it and the renderer calls it again, so TOC links and heading
   ids always match.
+- `stampAnchors` / `stampShownAnchors`: write those anchors into the content, so
+  a link stays put whatever is added, renamed or moved around it.
 - `checkAccessibility`: alt text, heading outline, link text, table headers.
   Errors block publishing, warnings only show in the editor.
 - `slugify`, `isValidSlug`; `contentPath`, `contentIndexPath` for public URLs
   (`/blog/…`, `/guides/…`).
+- `docLinks`, `linkAddress`: the links in a body, and which post an address belongs
+  to. `checkAccessibility` reads the same links.
 - `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to
   by hand. Add a guide there when you link to one, so web-admin can mention it
   before someone takes the guide down; a test compares the list with the docs.

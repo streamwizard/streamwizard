@@ -6,6 +6,7 @@ export * from "./doc";
 export * from "./doc-version";
 export * from "./embed";
 export * from "./inline-text";
+export * from "./links";
 export * from "./paste-html";
 export * from "./paths";
 export * from "./pinned-guides";

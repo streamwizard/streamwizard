@@ -1,15 +1,20 @@
 "use server";
 
+import { z } from "zod";
 import { asContentType, CONTENT_BASE_PATHS, pinnedPlaces, type ContentStatus } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getCmsAddresses, listCmsLinkedFrom } from "@repo/supabase/queries/cms/links";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
+import type { LinkCheck } from "@/lib/cms/publish/link-check";
+import { loadLinkTargets } from "@/lib/cms/publish/load-link-targets";
 import { linkingPosts, type LinkedFrom } from "@/lib/cms/publish/linked-from";
 import { siteHost } from "@/lib/cms/publish/site-host";
 import { cmsIdSchema } from "@/schemas/cms";
 
 const GONE = "That post doesn't exist anymore.";
 const idSchema = cmsIdSchema(GONE);
+/** As long as sanitizeHref lets a link be, and more links than a post has. */
+const hrefsSchema = z.array(z.string().max(2048)).max(500);
 
 /** The browser runs one action at a time, so a slow lookup would hold up the take-down itself. */
 const LOOKUP_TIMEOUT_MS = 4_000;
@@ -47,5 +52,20 @@ export async function linkedFromAction(rawId: string): Promise<LinkedFromResult>
     };
   } catch (error) {
     return { ...toCmsActionError(error, "linked from", "Couldn't check which posts link here."), linked: null };
+  }
+}
+
+interface LinkCheckResult extends CmsActionResult {
+  /** Null when the lookup failed. */
+  targets: LinkCheck;
+}
+
+/** Where these links lead, for the ones that go to a post on our site: the editor's Checks tab. */
+export async function checkLinksAction(rawHrefs: string[]): Promise<LinkCheckResult> {
+  try {
+    await requireCmsAdmin();
+    return { error: null, targets: await loadLinkTargets(parseCmsInput(hrefsSchema, rawHrefs)) };
+  } catch (error) {
+    return { ...toCmsActionError(error, "check links", "Couldn't check the links to other posts."), targets: null };
   }
 }

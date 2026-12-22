@@ -1,7 +1,7 @@
 import { asContentType } from "@repo/cms";
 import type { getCmsPreviewByHash } from "@repo/supabase/queries/cms/preview";
 import type { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
-import type { ArticleRow, PublicTaxonomy } from "./published";
+import type { PublicTaxonomy, PublishedRow } from "./published";
 
 // Pure: the row cms_publish would write for a draft, so the preview goes
 // through the same code as the live page. Keep it in step with that function
@@ -11,22 +11,30 @@ type PreviewQuery = NonNullable<Awaited<ReturnType<typeof getCmsPreviewByHash>>[
 export type DraftRow = NonNullable<PreviewQuery["content"]>;
 export type DraftAsset = NonNullable<Awaited<ReturnType<typeof selectCmsAssetsByIds>>["data"]>[number];
 
-export function toPublishedRow(draft: DraftRow, assets: DraftAsset[], now: Date): ArticleRow {
+export function toPublishedRow(draft: DraftRow, assets: DraftAsset[], now: Date): PublishedRow {
   // The dates the site shows. A post that was never out gets its planned date, else today.
   const publishedAt = draft.first_published_at ?? draft.publish_at ?? now.toISOString();
   return {
     content_id: draft.id,
     type: draft.type,
+    slug: draft.slug,
     title: draft.title,
+    excerpt: draft.excerpt,
     summary: draft.summary,
     cover: draft.cover_asset_id ? { asset_id: draft.cover_asset_id } : null,
+    og_image: draft.og_asset_id ? { asset_id: draft.og_asset_id } : null,
     body: draft.body,
     sections:
       asContentType(draft.type) === "guide" ? [...draft.sections].sort((a, b) => a.position - b.position) : [],
     assets: Object.fromEntries(
       assets.map(({ id, is_decorative: decorative, ...asset }) => [id, { ...asset, decorative }]),
     ),
+    word_count: draft.word_count,
     reading_time_minutes: draft.reading_time_minutes,
+    seo_title: draft.seo_title,
+    seo_description: draft.seo_description,
+    canonical_url: draft.canonical_url,
+    noindex: draft.noindex,
     difficulty: draft.difficulty,
     estimated_minutes: draft.estimated_minutes,
     prerequisites: draft.prerequisites,
@@ -36,6 +44,8 @@ export function toPublishedRow(draft: DraftRow, assets: DraftAsset[], now: Date)
     tag_ids: draft.tags.map((link) => link.tag_id).sort(),
     related_ids: byPosition(draft.related, (link) => link.related_id),
     primary_category_id: draft.primary_category_id,
+    is_featured: draft.is_featured,
+    pinned_rank: draft.pinned_rank,
     first_published_at: publishedAt,
     content_updated_at: draft.content_updated_at ?? publishedAt,
   };

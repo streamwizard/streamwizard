@@ -8,6 +8,7 @@ import {
   readingStats,
   sanitizeDoc,
   slugify,
+  stampAnchors,
   type ContentType,
   type Doc,
   type SanitizeIssue,
@@ -31,7 +32,7 @@ export interface DraftSection {
   /** Made in the browser for a new section, so it stays the same across saves. */
   id: string;
   title: string;
-  /** The anchor it already has on the page. Kept so renaming the section doesn't move its link. */
+  /** The anchor it already has on the page. Kept so renaming the section doesn't move its link. Null until it has a title. */
   anchor: string | null;
   body: Doc;
 }
@@ -61,6 +62,14 @@ export interface ContentDraft {
   tagIds: string[];
   relatedIds: string[];
 }
+
+/**
+ * How a save treats the version it replaces: "autosave" keeps it when it would
+ * be a loss (the rules are in cms_save_draft), "restore" always keeps it,
+ * "manual" ("Save version") also stores the new text as a version.
+ */
+export const DRAFT_SAVE_KINDS = ["autosave", "manual", "restore"] as const;
+export type DraftSaveKind = (typeof DRAFT_SAVE_KINDS)[number];
 
 /** What a post may have when it goes live (cms_assert_publishable has the same numbers). A draft can go over. */
 export const LIMITS = {
@@ -202,15 +211,11 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
       return { id: section.id, title: section.title.trim(), anchor: section.anchor, body: clean.doc };
     });
   }
-  const outline = pageOutline(body.doc, cleanSections);
-  const toc = outline.toc;
+  // Stored with everything's anchor written down, so nothing added later can take one.
+  const stamped = stampAnchors(body.doc, cleanSections);
+  const { toc } = pageOutline(stamped.body, stamped.sections);
   if (type === "guide") {
-    sections = cleanSections.map((section, index) => ({
-      ...section,
-      // Its own anchor when it had one, otherwise the one pageOutline just handed out.
-      anchor: outline.sections[index]!.anchor,
-      body_text: extractText(section.body),
-    }));
+    sections = stamped.sections.map((section) => ({ ...section, body_text: extractText(section.body) }));
   }
 
   const stats = readingStats(docs);
@@ -223,7 +228,7 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
       excerpt: blankToNull(draft.excerpt),
       summary: blankToNull(draft.summary),
       cover_asset_id: draft.coverAssetId,
-      body: body.doc,
+      body: stamped.body,
       body_text: extractText(body.doc),
       toc,
       word_count: stats.words,

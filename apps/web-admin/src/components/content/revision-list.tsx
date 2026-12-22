@@ -1,9 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { GitCompare, History, RotateCcw } from "lucide-react";
-import { toast } from "sonner";
+import { GitCompare, History } from "lucide-react";
 import {
   Badge,
   Button,
@@ -15,17 +13,15 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@repo/ui";
-import { restoreRevisionAction } from "@/actions/cms/content";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
 import type { CmsPerson } from "@/types/cms";
 import { REVISION_KIND_LABELS, type RevisionKind } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { LocalTime } from "@/components/shared/local-time";
-import { ConfirmButton } from "./confirm-button";
-import { useActionTransition } from "@/hooks/use-action-transition";
 import { PersonName } from "./person-name";
 import { RevisionPager } from "./revisions/revision-pager";
+import { RestoreButton } from "./restore-button";
 
 export interface RevisionRow {
   id: string;
@@ -35,41 +31,6 @@ export interface RevisionRow {
   words: number;
   /** Who the version is credited to. Null when it doesn't say. */
   person: CmsPerson | null;
-}
-
-export function RestoreButton({
-  contentId,
-  lockVersion,
-  revision,
-}: {
-  contentId: string;
-  lockVersion: number;
-  revision: RevisionRow;
-}) {
-  const router = useRouter();
-  const [pending, start] = useActionTransition();
-  const restore = () =>
-    start(async () => {
-      const result = await restoreRevisionAction(contentId, lockVersion, revision.id);
-      if (result.error) return void toast.error(result.error);
-      toast.success("Restored into the draft. Nothing changed on the site.");
-      router.push(`/content/${contentId}`);
-      router.refresh();
-    });
-  return (
-    <ConfirmButton
-      title="Restore this version?"
-      description="It replaces the current draft. The current draft is kept as a revision, so you can go back. The live site doesn't change until you publish."
-      confirmLabel="Restore"
-      cancelLabel="Cancel"
-      onConfirm={restore}
-    >
-      <Button variant="ghost" size="sm" className="h-11 md:h-8" disabled={pending}>
-        <RotateCcw aria-hidden />
-        Restore
-      </Button>
-    </ConfirmButton>
-  );
 }
 
 export function RevisionList({

@@ -4,11 +4,15 @@ import type { CmsPerson } from "@/types/cms";
 
 // Server-only. The admins behind a post's versions and comments.
 
-/** Twitch name first, then the account name. Never the email address some accounts have as a name. */
+/** Twitch name first, then the account name. Never the email address some accounts have as a name: null for those. */
+export function cmsPersonName(identity: UserIdentity): string | null {
+  return identity.twitch?.username ?? identityDisplayName(identity);
+}
+
 export function toCmsPerson(identity: UserIdentity | undefined): CmsPerson {
   if (!identity) return { name: "An admin", avatarUrl: null };
   return {
-    name: identity.twitch?.username ?? identityDisplayName(identity) ?? "An admin",
+    name: cmsPersonName(identity) ?? "An admin",
     avatarUrl: identityAvatarUrl(identity),
   };
 }

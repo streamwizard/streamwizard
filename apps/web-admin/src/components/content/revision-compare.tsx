@@ -8,11 +8,12 @@ import { REVISION_KIND_LABELS, REVISION_PERSON_LABELS } from "@/lib/cms/revision
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { LocalTime } from "@/components/shared/local-time";
 import { cn } from "@/lib/utils";
-import { RestoreButton, type RevisionRow } from "./revision-list";
 import type { RevisionImages, RevisionNames } from "@/lib/cms/revisions/names";
 import type { CmsPerson } from "@/types/cms";
 import { PersonName } from "./person-name";
 import { ContentChanges } from "./revisions/content-changes";
+import { RestoreButton } from "./restore-button";
+import type { RevisionRow } from "./revision-list";
 
 // One revision next to the current draft: what was there then (struck through)
 // and what's there now (underlined), settings included.

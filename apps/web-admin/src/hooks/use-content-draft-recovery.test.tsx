@@ -1,36 +1,30 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { emptyDraft } from "@/lib/cms/draft";
-import { readLocalDraft, writeLocalDraft } from "@/lib/cms/editor/local-draft";
+import { newLocalDraftKey, readLocalDrafts, writeLocalDraft } from "@/lib/cms/editor/local-draft";
 import { installDom } from "@/lib/test-dom";
 
 const dom = await installDom();
 const { useContentDraftRecovery } = await import("./use-content-draft-recovery");
 
-const BEFORE = "2026-12-22T10:00:00+00:00";
-const LATER = "2999-01-01T00:00:00+00:00";
+const POST = "bbbbbbbb-0000-4000-8000-000000000002";
+const draftOf = (title: string) => ({ ...emptyDraft(), title });
 
 let open = false;
-function Probe({ id, savedAt }: { id: string; savedAt: string }) {
-  open = useContentDraftRecovery(id, savedAt, () => {}).open;
+function Probe({ server, savedAt }: { server: string; savedAt: string | null }) {
+  const post = { type: "blog" as const, draft: draftOf(server), savedAt, lockVersion: 3 };
+  open = useContentDraftRecovery(POST, post, () => {}).recovery.open;
   return null;
 }
 
 afterEach(dom.unmount);
 afterAll(dom.restore);
 
-test("the page being rendered again doesn't throw away the copy that is being offered", async () => {
-  writeLocalDraft("offered", { ...emptyDraft(), title: "Never saved" }, 1);
-  await dom.render(<Probe id="offered" savedAt={BEFORE} />);
+test("a copy stays on offer when the page is rendered again, with a newer save", async () => {
+  writeLocalDraft(newLocalDraftKey(POST), { contentId: POST, lockVersion: 1, baseSavedAt: null, draft: draftOf("only here") } as never);
+  await dom.render(<Probe server="server" savedAt={null} />);
   expect(open).toBe(true);
-  // A scheduled post going live renders the page again, with a newer time.
-  await dom.render(<Probe id="offered" savedAt={LATER} />);
+  // A scheduled post going live does this, for one.
+  await dom.render(<Probe server="only here" savedAt="2999-01-01T00:00:00+00:00" />);
   expect(open).toBe(true);
-  expect(readLocalDraft("offered")?.draft.title).toBe("Never saved");
-});
-
-test("a copy older than what the server had when the editor opened is dropped", async () => {
-  writeLocalDraft("stale", { ...emptyDraft(), title: "Old" }, 1);
-  await dom.render(<Probe id="stale" savedAt={LATER} />);
-  expect(open).toBe(false);
-  expect(readLocalDraft("stale")).toBeNull();
+  expect(readLocalDrafts(POST).map(({ stored }) => stored.draft.title)).toEqual(["only here"]);
 });

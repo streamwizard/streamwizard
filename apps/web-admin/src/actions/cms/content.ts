@@ -15,6 +15,8 @@ import {
   saveCmsDraft,
   selectCmsDraftSavedAt,
   selectCmsAuthorForUser,
+  selectCmsRevisionSettings,
+  selectCmsSettings,
   trashCmsContent,
   untrashCmsContent,
 } from "@repo/supabase/queries/cms/content";
@@ -27,10 +29,26 @@ import {
   type CmsActionResult,
 } from "@/lib/cms/action";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
-import { deriveDraft, draftSchema, emptyDraft, type ContentDraft, type ContentType } from "@/lib/cms/draft";
+import {
+  DRAFT_SAVE_KINDS,
+  deriveDraft,
+  draftSchema,
+  emptyDraft,
+  type ContentDraft,
+  type ContentType,
+  type DraftSaveKind,
+} from "@/lib/cms/draft";
 import { leftOutSchema, type LeftOut } from "@/lib/cms/editor/left-out";
 import { findTemplate } from "@/lib/cms/editor/templates";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
+import {
+  RESTORE_SETTINGS,
+  restoredSchema,
+  restoreNotes,
+  restoreOptions,
+  type RestoreOption,
+  type RestoreSetting,
+} from "@/lib/cms/restore/restore-settings";
 import { actorIdentity } from "@/lib/platform-events";
 import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms";
 
@@ -54,9 +72,13 @@ const saveDraftSchema = z.object({
   type: contentTypeSchema,
   lockVersion: lockVersionSchema,
   draft: draftSchema,
-  kind: z.enum(["autosave", "manual"]),
+  kind: z.enum(DRAFT_SAVE_KINDS),
 });
-const restoreSchema = z.object({ id: idSchema, lockVersion: lockVersionSchema, revisionId: cmsIdSchema(REVISION_GONE) });
+const revisionSchema = z.object({ id: idSchema, revisionId: cmsIdSchema(REVISION_GONE) });
+const restoreSchema = revisionSchema.extend({
+  lockVersion: lockVersionSchema,
+  settings: z.array(z.enum(RESTORE_SETTINGS)).max(RESTORE_SETTINGS.length),
+});
 const trashSchema = z.object({ id: idSchema, lockVersion: lockVersionSchema.nullable() });
 
 interface CreateContentResult extends CmsActionResult {
@@ -132,17 +154,13 @@ interface SaveDraftResult extends CmsActionResult {
 
 const savedSchema = z.object({ lock_version: z.number(), updated_at: z.string(), left_out: leftOutSchema.optional() });
 
-/**
- * Saves the whole draft in one transaction. `kind`: autosave (the text it
- * replaces becomes a revision when it would be a loss, see cms_save_draft) or
- * manual ("Save version", always a revision).
- */
+/** Saves the whole draft in one transaction. */
 export async function saveContentDraftAction(
   rawId: string,
   rawType: ContentType,
   rawLockVersion: number,
   rawDraft: ContentDraft,
-  rawKind: "autosave" | "manual",
+  rawKind: DraftSaveKind,
 ): Promise<SaveDraftResult> {
   const failed = (result: CmsActionResult, conflict = false): SaveDraftResult => ({
     ...result,
@@ -201,24 +219,62 @@ export async function saveContentDraftAction(
   }
 }
 
+export interface RestoreOptionsResult extends CmsActionResult {
+  /** The version's settings that differ from now. Null when they couldn't be loaded. */
+  settings: RestoreOption[] | null;
+  /** When a scheduled post goes live, and a restored version with it. */
+  goesLiveAt: string | null;
+}
+
+/** What the restore dialog lists: the settings that only come back when asked. */
+export async function loadRestoreOptionsAction(rawId: string, rawRevisionId: string): Promise<RestoreOptionsResult> {
+  try {
+    await requireCmsAdmin();
+    const { id, revisionId } = parseCmsInput(revisionSchema, { id: rawId, revisionId: rawRevisionId });
+    const [now, then] = await Promise.all([
+      selectCmsSettings(supabaseAdmin, id),
+      selectCmsRevisionSettings(supabaseAdmin, id, revisionId),
+    ]);
+    if (now.error) throw now.error;
+    if (then.error) throw then.error;
+    if (!now.data) throw new CmsError(GONE);
+    if (!then.data) throw new CmsError(REVISION_GONE);
+    return {
+      error: null,
+      settings: restoreOptions(then.data, now.data),
+      goesLiveAt: now.data.status === "scheduled" ? now.data.publish_at : null,
+    };
+  } catch (error) {
+    const failure = toCmsActionError(error, "load restore options", "Couldn't load that revision. Try again?");
+    return { ...failure, settings: null, goesLiveAt: null };
+  }
+}
+
+interface RestoreResult extends CmsActionResult {
+  /** What didn't come back, a sentence each. */
+  notes: string[];
+}
+
 export async function restoreRevisionAction(
   rawId: string,
   rawLockVersion: number,
   rawRevisionId: string,
-): Promise<CmsActionResult> {
+  rawSettings: RestoreSetting[],
+): Promise<RestoreResult> {
   try {
     const actor = await requireCmsAdmin();
-    const { id, lockVersion, revisionId } = parseCmsInput(restoreSchema, {
+    const { id, lockVersion, revisionId, settings } = parseCmsInput(restoreSchema, {
       id: rawId,
       lockVersion: rawLockVersion,
       revisionId: rawRevisionId,
+      settings: rawSettings,
     });
-    const { error } = await restoreCmsRevision(supabaseAdmin, id, actor, lockVersion, revisionId);
+    const { data, error } = await restoreCmsRevision(supabaseAdmin, id, actor, lockVersion, revisionId, settings);
     if (error) throwContentError(error, { conflict: CHANGED, notFound: REVISION_GONE });
     revalidatePath(`${CONTENT_PATH}/${id}`, "layout");
-    return { error: null };
+    return { error: null, notes: restoreNotes(restoredSchema.parse(data)) };
   } catch (error) {
-    return toCmsActionError(error, "restore revision", "Couldn't restore that revision. Try again?");
+    return { ...toCmsActionError(error, "restore revision", "Couldn't restore that revision. Try again?"), notes: [] };
   }
 }
 

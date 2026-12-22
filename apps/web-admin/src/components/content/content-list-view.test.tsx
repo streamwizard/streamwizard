@@ -34,6 +34,7 @@ const show = (filters: Partial<ContentListFilters>, rows: ContentRow[] = [row]) 
       filters={{ sort: "updated", trash: false, ...filters }}
       authors={[]}
       categories={[]}
+      myAuthorId={null}
     />,
   );
 const sortMenu = () => document.querySelector<HTMLSelectElement>('select[name="sort"]')!;
@@ -55,4 +56,16 @@ test("a result shows the guide section and the text it was found in", async () =
     { ...row, match: { section: "Audio settings", snippet: "Add the noise filter." } },
   ]);
   expect(dom.text()).toContain("In “Audio settings”: Add the noise filter.");
+});
+
+test("a view's link moves the filters, over what was picked in them before", async () => {
+  const field = (name: string) => document.querySelector<HTMLSelectElement>(`form [name="${name}"]`)!;
+  await show({});
+  field("type").value = "guide";
+  field("q").value = "half a sea";
+
+  await show({ status: "scheduled" });
+  expect(["q", "type", "status"].map((name) => field(name).value)).toEqual(["", "", "scheduled"]);
+  await show({ status: "changed" });
+  expect(field("status").selectedOptions[0]?.textContent).toBe("Changed since publish");
 });

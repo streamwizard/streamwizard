@@ -3,12 +3,14 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { ContentArticle } from "@/components/public/cms/content-article";
-import { PreviewScrollKeeper } from "@/components/public/cms/preview-scroll-keeper";
-import { PreviewLinks } from "@/components/public/cms/preview-links";
+import { PreviewBar } from "@/components/public/cms/preview/preview-bar";
+import { PreviewLinks } from "@/components/public/cms/preview/preview-links";
+import { PreviewScrollKeeper } from "@/components/public/cms/preview/preview-scroll-keeper";
+import { PreviewStopped } from "@/components/public/cms/preview/preview-stopped";
 import { imageResolver } from "@/lib/cms/images";
 import { loadPreview } from "@/lib/cms/preview";
 import { notePreviewOpened } from "@/lib/cms/preview-opened";
-import { previewNotice } from "@/lib/cms/preview-page";
+import { isFramed } from "@/lib/cms/preview-page";
 
 // A draft blog post, guide or challenge, for whoever has the link. Never indexed, never
 // cached, never tracked (PostHog drops events here; see @repo/posthog scrub),
@@ -25,17 +27,7 @@ export default async function PreviewPage({ params }: { params: Promise<{ token:
   const { token } = await params;
   const preview = await loadPreview(token);
   if (preview.state === "missing") notFound();
-
-  if (preview.state !== "active") {
-    return (
-      <div className="mx-auto max-w-xl px-4 py-24 text-center">
-        <h1 className="text-2xl font-semibold">This preview link stopped working</h1>
-        <p className="mt-3 text-muted-foreground">
-          {preview.state === "expired" ? "It expired." : "It was turned off."} Ask whoever sent it for a new one.
-        </p>
-      </div>
-    );
-  }
+  if (preview.state !== "active") return <PreviewStopped state={preview.state} />;
 
   const requestHeaders = await headers();
   const userAgent = requestHeaders.get("user-agent");
@@ -44,12 +36,7 @@ export default async function PreviewPage({ params }: { params: Promise<{ token:
   const host = (requestHeaders.get("host") ?? "streamwizard.org").replace(/:\d+$/, "");
   return (
     <>
-      <div
-        role="status"
-        className="border-b border-amber-400/30 bg-amber-400/10 px-4 py-2 text-center text-sm text-foreground"
-      >
-        {previewNotice(preview.live)}
-      </div>
+      <PreviewBar token={token} view="page" live={preview.live} framed={isFramed(requestHeaders)} />
       <ContentArticle
         data={preview.article}
         resolveImage={imageResolver(preview.assets)}
