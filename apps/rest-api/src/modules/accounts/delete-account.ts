@@ -1,7 +1,9 @@
+import { cmsTags } from "@repo/cms";
 import { DiscordApi } from "@repo/discord-api";
 import { trackServer } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
+import { queueCmsRevalidation } from "@repo/supabase/queries/cms/schedule";
 import { getDiscordUserIdForUser, getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { getPlatformEventIdentity, logPlatformEvent, toPlatformEventIdentity } from "@repo/supabase/queries/platform/events";
 import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
@@ -78,6 +80,11 @@ export const deleteAccount = createAccountDeleter({
   },
   deleteAuthUser: async (userId) => {
     const { error } = await supabase.auth.admin.deleteUser(userId);
+    if (error) throw error;
+  },
+  // The CMS scheduler passes it on to the site within a minute.
+  refreshWorkflowLibrary: async () => {
+    const { error } = await queueCmsRevalidation(supabase, { tags: [cmsTags.workflows], mode: "immediate" });
     if (error) throw error;
   },
   revokeSockets: revokeAllUserSockets,

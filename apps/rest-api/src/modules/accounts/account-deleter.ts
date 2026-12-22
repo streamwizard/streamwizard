@@ -44,6 +44,8 @@ export interface AccountDeleterDeps {
   logDeleted: (userId: string, reason: DeleteAccountReason) => Promise<void>;
   /** Removes the sign-in account and ends every session. Throws on failure. */
   deleteAuthUser: (userId: string) => Promise<void>;
+  /** Takes the workflows they shared off the cached public library pages. */
+  refreshWorkflowLibrary: () => Promise<void>;
   revokeSockets: (userId: string) => Promise<void>;
   /** Takes the email and name off the analytics person and records the deletion. */
   trackDeleted: (userId: string, props: { account_age_days: number | null; reason: DeleteAccountReason }) => void;
@@ -120,6 +122,7 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
     }
 
     await deps.deleteAuthUser(userId);
+    await best("workflow library", userId, () => deps.refreshWorkflowLibrary(), undefined);
     await best("sockets", userId, () => deps.revokeSockets(userId), undefined);
 
     // The rest of the account's analytics follows the 12-month retention, like

@@ -30,6 +30,7 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
       steps.push(`user.deleted event ${reason}`);
     },
     deleteAuthUser: step("auth delete"),
+    refreshWorkflowLibrary: step("workflow library"),
     revokeSockets: step("sockets"),
     trackDeleted: (_userId, props) => {
       tracked.push(props);
@@ -61,6 +62,7 @@ describe("account deletion", () => {
       "media",
       "delete_user_data tw1 inactive",
       "auth delete",
+      "workflow library",
       "sockets",
     ]);
     expect(tracked).toEqual([{ account_age_days: 10, reason: "inactive" }]);
@@ -76,7 +78,7 @@ describe("account deletion", () => {
   it("logs user.deleted itself for an account without Twitch or Discord", async () => {
     const deleter = createAccountDeleter(deps({ getTwitchUserId: async () => null, getDiscordUserId: async () => null }));
     await deleter("u1", { reason: "inactive", revokeTwitch: true });
-    expect(steps).toEqual(["cloud obs", "media", "user.deleted event inactive", "auth delete", "sockets"]);
+    expect(steps).toEqual(["cloud obs", "media", "user.deleted event inactive", "auth delete", "workflow library", "sockets"]);
   });
 
   it("goes on when an outside step fails, and reports it", async () => {
