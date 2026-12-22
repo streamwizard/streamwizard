@@ -71,6 +71,7 @@ import {
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { clearLocalDraft, parkOnLeave, writeLocalDraft } from "@/lib/cms/editor/local-draft";
+import { moveWithLock } from "@/lib/cms/editor/move";
 import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from "@/lib/cms/review";
@@ -268,7 +269,13 @@ export function ContentEditor(props: ContentEditorProps) {
     return true;
   };
 
-  const { status: saveStatus, flush, saveNow, hasUnsaved } = useAutosave(draft, (value) => save(value));
+  const {
+    status: saveStatus,
+    flush,
+    flushThen,
+    saveNow,
+    hasUnsaved,
+  } = useAutosave(draft, (value) => save(value));
 
   // A tab closed inside the debounce, or while a save is failing, still leaves
   // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
@@ -498,8 +505,7 @@ export function ContentEditor(props: ContentEditorProps) {
               liveUrl={props.liveUrl}
               readiness={readiness}
               publishAt={props.publishAt}
-              flush={flush}
-              lockVersion={() => lock.current}
+              move={(action) => flushThen(() => moveWithLock(lock, action))}
               disabled={pending || conflict || readOnly}
             />
             <DropdownMenu>
