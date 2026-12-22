@@ -5196,6 +5196,11 @@ export type Database = {
         }[]
       }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
+      cms_doc_hrefs: { Args: { p_doc: Json }; Returns: string[] }
+      cms_href_path: {
+        Args: { p_href: string; p_site_host: string }
+        Returns: string
+      }
       cms_is_valid_slug: { Args: { p_slug: string }; Returns: boolean }
       cms_jsonb_asset_ids: { Args: { p_value: Json }; Returns: string[] }
       cms_claim_revalidations: {
@@ -5220,6 +5225,23 @@ export type Database = {
       cms_delete_comment: {
         Args: { p_actor: string; p_comment_id: string; p_content_id: string }
         Returns: string
+      }
+      cms_linked_from: {
+        Args: {
+          p_base_paths: Json
+          p_content_id: string
+          p_site_host?: string
+        }
+        Returns: {
+          content_id: string
+          draft_link: boolean
+          draft_related: boolean
+          live_link: boolean
+          live_related: boolean
+          status: string
+          title: string
+          type: string
+        }[]
       }
       cms_list_comments: {
         Args: { p_content_id: string; p_limit?: number }
