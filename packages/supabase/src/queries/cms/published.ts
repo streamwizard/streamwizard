@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
 
 /**
@@ -52,19 +53,24 @@ export const getCmsSlugRedirect = withMetrics(
   },
 );
 
-/** One type's index: pinned first (by rank), then newest. */
-export const listPublishedCmsContent = withMetrics(
+const listPublishedCmsContentPage = withMetrics(
   "cms_content_published",
   "select",
-  async (client: DBClient, type: CmsPublishedType, limit: number) =>
+  async (client: DBClient, type: CmsPublishedType, from: number, to: number) =>
     client
       .from("cms_content_published")
       .select(CARD_COLUMNS)
       .eq("type", type)
       .order("pinned_rank", { ascending: true, nullsFirst: false })
       .order("first_published_at", { ascending: false })
-      .limit(limit),
+      .order("content_id")
+      .range(from, to),
 );
+
+/** One type's whole index: pinned first (by rank), then newest. Throws on a failed read. */
+export function listPublishedCmsContent(client: DBClient, type: CmsPublishedType) {
+  return fetchAllPages((from, to) => listPublishedCmsContentPage(client, type, from, to));
+}
 
 /** Cards for a known set of posts (related posts). Order is the caller's. */
 export const listPublishedCmsContentByIds = withMetrics(
