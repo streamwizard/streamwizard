@@ -138,7 +138,7 @@ The Checks look up where a post's own links to our posts lead (`load-link-target
 
 | Var | Required | Purpose |
 |---|---|---|
-| `INFLUXDB_URL/TOKEN/ORG` | yes | metrics source (org per env, buckets fixed in `packages/metrics/src/buckets.ts`; the `webserver` bucket behind `/apps` exists in the prod org only) |
+| `INFLUXDB_URL/TOKEN/ORG` | yes | metrics source, and where `cms_event` is written (failed saves and conflicts in the CMS, counts only), so the token needs write access to the `rest-api` bucket (org per env, buckets fixed in `packages/metrics/src/buckets.ts`; the `webserver` bucket behind `/apps` exists in the prod org only) |
 | `SUPABASE_URL`, `SUPABASE_PUBLIC_KEY`, `SUPABASE_SECRET_KEY` | yes | auth + service-role |
 | `STREAMWIZARD_API_URL` | yes | embedded in node install commands (`/obs`, `/ingest`) |
 | `TOKEN_ENCRYPTION_KEY` | yes | encrypt/decrypt OBS WS passwords — **must be byte-identical to web-streamwizard's** |

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { EMPTY_CHALLENGE_FIELDS, asContentType, isFutureDoc, parseFootprint, pathsForChange, tagsForChange } from "@repo/cms";
+import { trackCmsEvent } from "@repo/metrics";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
@@ -170,8 +171,11 @@ export async function saveContentDraftAction(
     removed: 0,
     leftOut: null,
   });
+  // A session that ended isn't a save that failed.
+  let admin = false;
   try {
     const actor = await requireCmsAdmin();
+    admin = true;
     const { id, type, lockVersion, draft, kind } = parseCmsInput(
       saveDraftSchema,
       { id: rawId, type: rawType, lockVersion: rawLockVersion, draft: rawDraft, kind: rawKind },
@@ -199,8 +203,10 @@ export async function saveContentDraftAction(
       revision: kind,
     });
     if (error) {
-      if (classifyContentError(error).kind === "conflict")
+      if (classifyContentError(error).kind === "conflict") {
+        trackCmsEvent("save_conflict");
         return failed({ error: "Someone else saved this post. Reload to get their changes." }, true);
+      }
       throwContentError(error, { conflict: CHANGED, notFound: GONE });
     }
     const result = savedSchema.parse(data);
@@ -215,6 +221,7 @@ export async function saveContentDraftAction(
       leftOut: result.left_out ?? null,
     };
   } catch (error) {
+    if (admin) trackCmsEvent("save_failed");
     return failed(toCmsActionError(error, "save draft", "Couldn't save. Your changes are still here, try again?"));
   }
 }

@@ -102,5 +102,5 @@ An independent long-running Bun service. It runs `@repo/alerting`; rule and noti
 ## Observability
 
 - Errors go to Sentry through each app's `src/sentry.ts` (built on `@repo/sentry`), preloaded with `bun --preload` so it initialises before any other module loads, or the Next `sentry.*.config.ts` and `instrumentation*.ts` files. rest-api is the exception: `@sentry/hono`'s `sentry(app, …)` middleware in `index.ts` initialises the SDK and must be the only init, so rest-api's `sentry.ts` only re-exports the SDK, and errors thrown while its modules load are not captured.
-- Product events go through `@repo/posthog`; metrics through `@repo/metrics`.
+- Product events go through `@repo/posthog`; metrics through `@repo/metrics`. A service turns its metrics on with `initMetrics(<its bucket>)`. web-admin has no bucket and never calls it; the one thing it writes is `cms_event` (`trackCmsEvent`), which names rest-api's bucket itself. That measurement counts failed saves, conflicts, failed schedules and missed cache refreshes, without the admin or the post.
 - Operational events that admins or Discord log channels should see go through the platform events queue (`queries/platform/events`).

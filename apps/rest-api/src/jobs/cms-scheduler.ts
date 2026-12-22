@@ -6,7 +6,7 @@ import {
   tagsForChange,
   type ContentType,
 } from "@repo/cms";
-import { trackJobRun } from "@repo/metrics";
+import { trackCmsEvent, trackJobRun, type CmsEvent } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { getCmsContentSummary } from "@repo/supabase/queries/cms/content";
@@ -84,6 +84,8 @@ export interface CmsSchedulerDeps {
   actor: (userId: string | null) => Promise<{ actor_twitch_username: string | null; actor_avatar_url: string | null }>;
   /** Tells the alerting that due posts were handled. Silence for a few minutes raises an alert. */
   reportRun: () => void;
+  /** Counts what went wrong, for the metrics and the alert on missed refreshes. */
+  count: (event: CmsEvent) => void;
   /** web-streamwizard's origin, for links in the log channel. */
   siteUrl?: string;
   now?: () => number;
@@ -156,6 +158,7 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
 
     if (!row.ok) {
       result.failed += 1;
+      deps.count("schedule_failed");
       const publishAt = await deps.missedTime(row.content_id).catch((error) => {
         reportError(error, "cms-scheduler: missed time", { contentId: row.content_id });
         return null;
@@ -215,6 +218,7 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
       if (now() - new Date(row.created_at).getTime() > RETRY_GIVE_UP_MS) {
         // The cached copies have expired by themselves by now.
         result.dropped += 1;
+        deps.count("refresh_missed");
         await deps.deleteRetry(row.id);
         continue;
       }
@@ -307,7 +311,10 @@ export const cmsScheduler = createCmsScheduler({
       mode: request.mode,
       indexNowPaths: request.indexNow,
     });
-    if (error) reportError(error, "cms-scheduler: queue revalidate");
+    if (!error) return;
+    // Nothing is left to try it again.
+    trackCmsEvent("refresh_missed");
+    reportError(error, "cms-scheduler: queue revalidate");
   },
   claimRetries: async (limit, leaseSeconds) => {
     const { data, error } = await claimCmsRevalidations(supabase, limit, leaseSeconds);
@@ -333,5 +340,6 @@ export const cmsScheduler = createCmsScheduler({
     }
   },
   reportRun: () => trackJobRun("cms-scheduler"),
+  count: trackCmsEvent,
   siteUrl: env.CMS_SITE_URL,
 });

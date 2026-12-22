@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { getRuleCatalog } from "../rules";
-import { schedulerSilentBreaches } from "./cms";
+import { refreshMissedBreaches, schedulerSilentBreaches } from "./cms";
 
 const NOW = Date.parse("2026-11-03T09:12:00Z");
 const run = (minutesAgo: number, job = "cms-scheduler") => ({
@@ -38,6 +38,31 @@ describe("cms.scheduler_silent", () => {
       defaultEnabled: true,
       defaultEnvs: ["prod", "staging"],
       crit: { default: 5 },
+    });
+  });
+});
+
+describe("cms.refresh_missed", () => {
+  test("fires on the first refresh the site never confirmed", () => {
+    const [breach, ...rest] = refreshMissedBreaches([{ event: "refresh_missed", count: 1 }], 0);
+    expect(rest).toEqual([]);
+    expect(breach).toMatchObject({ entityId: "", severity: "warn", value: 1 });
+    expect(breach?.message).toContain("1 change to");
+    expect(refreshMissedBreaches([{ event: "refresh_missed", count: 3 }], 2)).toHaveLength(1);
+  });
+
+  test("stays quiet without one, whatever else went wrong", () => {
+    expect(refreshMissedBreaches([], 0)).toEqual([]);
+    expect(refreshMissedBreaches([{ event: "save_conflict", count: 40 }], 0)).toEqual([]);
+    expect(refreshMissedBreaches([{ event: "refresh_missed", count: 2 }], 2)).toEqual([]);
+  });
+
+  test("ships in the catalog", () => {
+    expect(getRuleCatalog().find((rule) => rule.id === "cms.refresh_missed")).toMatchObject({
+      group: "Blog and guides",
+      defaultEnabled: true,
+      defaultEnvs: ["prod", "staging"],
+      warn: { default: 0 },
     });
   });
 });

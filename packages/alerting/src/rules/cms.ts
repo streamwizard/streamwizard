@@ -1,7 +1,7 @@
-import { queryLastWriteByTag, type LastWriteByTag } from "@repo/metrics";
+import { queryCmsEvents, queryLastWriteByTag, type CmsEventCount, type LastWriteByTag } from "@repo/metrics";
 import type { AlertRule, Breach, RuleOverrides } from "../types";
 import { customRule } from "./builders";
-import { CMS_SCHEDULER_SILENT_MIN } from "./thresholds";
+import { CMS_REFRESH_MISSED_WARN, CMS_REFRESH_MISSED_WINDOW, CMS_SCHEDULER_SILENT_MIN } from "./thresholds";
 
 /** The job tag rest-api's CMS scheduler writes on job_run. */
 const SCHEDULER_JOB = "cms-scheduler";
@@ -26,6 +26,25 @@ export function schedulerSilentBreaches(lastRuns: LastWriteByTag[], nowMs: numbe
   ];
 }
 
+/**
+ * cms.refresh_missed: the site didn't confirm a refresh of its cached pages in
+ * an hour of trying. The pages expire on their own by then, but the next
+ * change will be just as late.
+ */
+export function refreshMissedBreaches(events: CmsEventCount[], allowed: number): Breach[] {
+  const missed = events.find(({ event }) => event === "refresh_missed")?.count ?? 0;
+  if (missed <= allowed) return [];
+  const subject = missed === 1 ? "1 change" : `${missed} changes`;
+  return [
+    {
+      entityId: "",
+      severity: "warn",
+      value: missed,
+      message: `The site never confirmed ${subject} to blog posts or guides; visitors saw the old pages for up to an hour. Check that it is up and that CMS_REVALIDATE_SECRET is the same everywhere`,
+    },
+  ];
+}
+
 /** Blog and guides rules. */
 export function cmsRules(overrides: RuleOverrides): AlertRule[] {
   return [
@@ -38,6 +57,19 @@ export function cmsRules(overrides: RuleOverrides): AlertRule[] {
         crit: { default: CMS_SCHEDULER_SILENT_MIN, unit: "min", direction: "above" },
         async evaluate(ctx, t) {
           return schedulerSilentBreaches(await queryLastWriteByTag("job_run", "job", "24h"), ctx.now.getTime(), t.crit);
+        },
+      },
+      overrides,
+    ),
+    customRule(
+      {
+        id: "cms.refresh_missed",
+        title: "Site missed a CMS refresh",
+        forTicks: 1,
+        envs: ["prod", "staging"],
+        warn: { default: CMS_REFRESH_MISSED_WARN, unit: "", direction: "above" },
+        async evaluate(_ctx, t) {
+          return refreshMissedBreaches(await queryCmsEvents(CMS_REFRESH_MISSED_WINDOW), t.warn);
         },
       },
       overrides,

@@ -56,6 +56,8 @@ export const MEASUREMENT_BUCKETS = {
   eventsub_shard: [BUCKETS.bot],
   // One point per finished run of a background job, tagged with its name.
   job_run: [BUCKETS.restApi],
+  // What went wrong in the CMS, from rest-api and web-admin (see cms-metrics.ts).
+  cms_event: [BUCKETS.restApi],
   ws_connection: [BUCKETS.wsServer],
   ws_message: [BUCKETS.wsServer],
   ws_auth_failure: [BUCKETS.wsServer],

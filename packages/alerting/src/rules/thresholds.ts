@@ -64,6 +64,10 @@ export const EVENTSUB_SHARDS_DEGRADED_MIN_SHARDS = 2;
 /** The CMS scheduler finishes a run every 30s. One slow run (a site that
  * doesn't answer) can take a few minutes, so this is ten missed ones. */
 export const CMS_SCHEDULER_SILENT_MIN = 5;
+/** Refreshes the site may miss before it's an alert. Each was tried for an hour. */
+export const CMS_REFRESH_MISSED_WARN = 0;
+/** How long a missed refresh stays an alert. */
+export const CMS_REFRESH_MISSED_WINDOW = "1h";
 // Stream output (stream.* rules), from the obs_output stats OBS reports.
 /** Share of frames the network output dropped within the lookback. */
 export const STREAM_DROPPED_WARN_PCT = 1;

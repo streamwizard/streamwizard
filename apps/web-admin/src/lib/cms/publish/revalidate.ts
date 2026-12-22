@@ -1,3 +1,4 @@
+import { trackCmsEvent } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { deleteCmsRevalidation, queueCmsRevalidation } from "@repo/supabase/queries/cms/schedule";
@@ -59,6 +60,7 @@ function warnQueued(cause: unknown) {
 async function queueRetry(tags: string[], mode: RevalidateMode, indexNow: string[], cause: unknown) {
   const { error } = await queueCmsRevalidation(supabaseAdmin, { tags, mode, indexNowPaths: indexNow });
   // Only worth a Sentry event when it can't even be retried.
-  if (error) reportError(cause, "cms.revalidate", { queueError: error.message });
-  else warnQueued(cause);
+  if (!error) return warnQueued(cause);
+  trackCmsEvent("refresh_missed");
+  reportError(cause, "cms.revalidate", { queueError: error.message });
 }

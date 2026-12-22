@@ -35,6 +35,7 @@ function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; ret
     retriedAt: [] as [number, string][],
     logged: [] as EmitPlatformEventInput[],
     runs: 0,
+    counted: [] as string[],
   };
   const deps: CmsSchedulerDeps = {
     claimDue: async () => overrides.due ?? [],
@@ -51,6 +52,7 @@ function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; ret
     log: async (event) => void calls.logged.push(event),
     actor: async () => ({ actor_twitch_username: "jochemwhite", actor_avatar_url: null }),
     reportRun: () => void calls.runs++,
+    count: (event) => void calls.counted.push(event),
     siteUrl: "https://streamwizard.org",
     now: () => NOW,
     ...overrides,
@@ -232,6 +234,7 @@ describe("cms scheduler", () => {
       due: [{ ...published, ok: false, result: null, error: "cms_invalid: at least one author is required" }],
     });
     expect((await scheduler.tick()).failed).toBe(1);
+    expect(calls.counted).toEqual(["schedule_failed"]);
     expect(calls.revalidated).toEqual([]);
     expect(calls.logged[0]).toMatchObject({
       type: "content.schedule_failed",
@@ -306,6 +309,7 @@ describe("cms scheduler", () => {
     await scheduler.tick();
     expect(calls.retriedAt).toEqual([[7, new Date(NOW + 2 * 60_000).toISOString()]]);
     expect(calls.deleted).toEqual([]);
+    expect(calls.counted).toEqual([]);
   });
 
   it("drops a retry older than the site's own hourly refresh", async () => {
@@ -315,6 +319,7 @@ describe("cms scheduler", () => {
     });
     expect((await scheduler.tick()).dropped).toBe(1);
     expect(calls.deleted).toEqual([7]);
+    expect(calls.counted).toEqual(["refresh_missed"]);
   });
 
   it("keeps publishing when the retry queue is broken", async () => {
