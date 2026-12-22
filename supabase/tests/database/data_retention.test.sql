@@ -1,15 +1,16 @@
--- Data retention (20261222143000): purge_data_past_retention deletes or trims
+-- Data retention (20261222143000, extended in 20261222181000): purge_data_past_retention deletes or trims
 -- what is past its period and keeps everything newer. Each table gets one row
 -- just inside and one just past its period. Pending platform events stay.
+-- stream_events has its own file (stream_events_retention.test.sql).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(27);
+SELECT plan(30);
 
 -- Access and schedule ------------------------------------------------------------
 SELECT ok(NOT has_function_privilege('anon', 'public.purge_data_past_retention(integer)', 'EXECUTE'), 'anon cannot run the purge');
 SELECT ok(NOT has_function_privilege('authenticated', 'public.purge_data_past_retention(integer)', 'EXECUTE'), 'authenticated cannot run the purge');
-SELECT ok(has_function_privilege('service_role', 'public.purge_data_past_retention(integer)', 'EXECUTE'), 'the service role can run the purge');
+SELECT ok(NOT has_function_privilege('service_role', 'public.purge_data_past_retention(integer)', 'EXECUTE'), 'the service role cannot run the purge, only the job can');
 SELECT isnt_empty($$SELECT 1 FROM cron.job WHERE jobname = 'purge-data-past-retention'$$, 'the job is scheduled');
 SELECT is_empty($$SELECT 1 FROM cron.job WHERE jobname = 'purge-backup-events'$$, 'the old backup events job is gone');
 
@@ -84,16 +85,39 @@ INSERT INTO public.setup_blocker_responses (user_id, answer, details, answered_a
   ('52000000-0000-4000-8000-0000000000a1', 'other', 'past details', now() - interval '1 year 1 day'),
   ('52000000-0000-4000-8000-0000000000b1', 'other', 'inside details', now() - interval '1 year' + interval '1 day');
 
+INSERT INTO public.twitch_asset_cache (cache_key, payload, expires_at) VALUES
+  ('swtest:past', '{}', now() - interval '25 hours'),
+  ('swtest:limit', '{}', now() - interval '1 day'),
+  ('swtest:inside', '{}', now() - interval '23 hours'),
+  ('swtest:warm', '{}', now() + interval '1 hour');
+
+-- Exactly at the limit: these stay until the next run.
+INSERT INTO public.system_events (event_type, provider, created_at) VALUES
+  ('swlimit.system', 'system', now() - interval '30 days');
+INSERT INTO public.platform_events (event_type, status, created_at) VALUES
+  ('swlimit.delivered', 'delivered', now() - interval '30 days'),
+  ('swlimit.failed', 'failed', now() - interval '90 days');
+INSERT INTO public.alert_events (rule_id, env, event_type, created_at) VALUES
+  ('swlimit.alert', 'dev', 'fired', now() - interval '90 days');
+
 -- A batch takes the oldest rows first and leaves the rest for the next run -------
-SET LOCAL ROLE service_role;
-SELECT lives_ok('SELECT public.purge_data_past_retention(1)', 'the purge runs as the service role');
-RESET ROLE;
+SELECT lives_ok('SELECT public.purge_data_past_retention(1)', 'the purge runs');
 SELECT is((SELECT count(*)::int FROM public.ingest_sessions WHERE user_id = '52000000-0000-4000-8000-0000000000a1'), 8,
   'a batch of one deletes one session');
 SELECT is_empty($$SELECT 1 FROM public.platform_events WHERE event_type = 'swtest.failed_past'$$, 'a batch starts with the oldest row');
 SELECT isnt_empty($$SELECT 1 FROM public.platform_events WHERE event_type = 'swtest.delivered_past'$$, 'the rest waits for the next run');
 
 SELECT lives_ok('SELECT public.purge_data_past_retention()', 'the next run takes the rest');
+
+-- Exactly at the limit -------------------------------------------------------------
+SELECT results_eq($$SELECT event_type FROM public.system_events WHERE event_type LIKE 'swlimit.%'
+  UNION ALL SELECT event_type FROM public.platform_events WHERE event_type LIKE 'swlimit.%'
+  UNION ALL SELECT rule_id FROM public.alert_events WHERE rule_id LIKE 'swlimit.%' ORDER BY 1$$,
+  ARRAY['swlimit.alert', 'swlimit.delivered', 'swlimit.failed', 'swlimit.system'], 'a row exactly at its period stays');
+
+-- 1 day --------------------------------------------------------------------------
+SELECT results_eq($$SELECT cache_key FROM public.twitch_asset_cache WHERE cache_key LIKE 'swtest:%' ORDER BY expires_at$$,
+  ARRAY['swtest:limit', 'swtest:inside', 'swtest:warm'], 'twitch_asset_cache: 1 day after it expired');
 
 -- 30 days ------------------------------------------------------------------------
 SELECT results_eq($$SELECT right(id::text, 1) FROM public.ingest_sessions
@@ -135,6 +159,15 @@ SELECT results_eq($$SELECT details FROM public.setup_blocker_responses WHERE use
   ARRAY[NULL, 'inside details'], 'setup_blocker_responses: typed text goes after 1 year');
 SELECT results_eq($$SELECT answer FROM public.setup_blocker_responses WHERE user_id::text LIKE '52000000-%'$$,
   ARRAY['other', 'other'], 'setup_blocker_responses: the row and its chosen answer stay');
+
+-- Rows without a stored date --------------------------------------------------------
+SELECT is_empty($$SELECT table_name || '.' || column_name FROM information_schema.columns
+  WHERE table_schema = 'public' AND is_nullable = 'YES' AND (table_name, column_name) IN (
+    ('stream_events', 'created_at'), ('twitch_asset_cache', 'expires_at'), ('system_events', 'created_at'),
+    ('platform_events', 'created_at'), ('alert_events', 'created_at'), ('backup_events', 'received_at'),
+    ('discord_settings_audit', 'created_at'), ('feedback', 'created_at'), ('obs_beta_feedback', 'updated_at'),
+    ('ingest_sessions', 'started_at'), ('ingest_session_stats', 'recorded_at'))$$,
+  'the dates the purge counts from are required, so no row is kept for lack of one');
 
 SELECT is((SELECT sum(value::int)::int FROM jsonb_each_text(public.purge_data_past_retention())), 0, 'a run with nothing past its period changes nothing');
 

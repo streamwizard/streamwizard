@@ -4031,6 +4031,7 @@ export type Database = {
           installs: number
           is_approved: boolean
           likes: number
+          source: Json | null
           tags: string[]
           title: string
           user_id: string
@@ -4043,6 +4044,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          source?: Json | null
           tags?: string[]
           title: string
           user_id: string
@@ -4055,6 +4057,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          source?: Json | null
           tags?: string[]
           title?: string
           user_id?: string
@@ -4066,6 +4069,32 @@ export type Database = {
             columns: ["widget_id"]
             isOneToOne: false
             referencedRelation: "overlay_widgets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      overlay_widget_library_installs: {
+        Row: {
+          created_at: string
+          entry_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          entry_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          entry_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "overlay_widget_library_installs_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "overlay_widget_library_entries"
             referencedColumns: ["id"]
           },
         ]
@@ -5018,7 +5047,7 @@ export type Database = {
         Row: {
           avatar_url: string | null
           created_at: string
-          email: string
+          email: string | null
           id: string
           name: string
           role: string
@@ -5027,7 +5056,7 @@ export type Database = {
         Insert: {
           avatar_url?: string | null
           created_at?: string
-          email: string
+          email?: string | null
           id: string
           name: string
           role?: string
@@ -5036,7 +5065,7 @@ export type Database = {
         Update: {
           avatar_url?: string | null
           created_at?: string
-          email?: string
+          email?: string | null
           id?: string
           name?: string
           role?: string
@@ -5368,6 +5397,10 @@ export type Database = {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string
       }
+      overlay_widget_source_snapshot: {
+        Args: { p_widget_id: string }
+        Returns: Json
+      }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       emit_twitch_token_refresh_failed: {
         Args: { p_twitch_user_id: string; p_error: string; p_status?: number }
@@ -5465,14 +5498,10 @@ export type Database = {
         Args: { entry_id: string }
         Returns: undefined
       }
-      insert_discord_integration: {
-        Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
-      }
       insert_integration: { Args: { p_user_id: string }; Returns: undefined }
       insert_twitch_integration: {
         Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
+        Returns: boolean
       }
       jwt_broadcaster_id: { Args: never; Returns: string }
       link_discord_integration: {
@@ -5508,6 +5537,7 @@ export type Database = {
           returned_channel_id: string
         }[]
       }
+      upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
     }
     Enums: {
