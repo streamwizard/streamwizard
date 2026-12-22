@@ -92,6 +92,7 @@ import { ScheduleBanner } from "./schedule-banner";
 import { SectionList } from "./section-list";
 import { TitleFields } from "./title-fields";
 import { EditorSidebar } from "./sidebar/editor-sidebar";
+import { SideColumn, type Side } from "./sidebar/side-column";
 import { BroughtBack } from "./brought-back";
 import { UnpublishedChanges } from "./unpublished-changes";
 import { useActionTransition } from "@/hooks/use-action-transition";
@@ -151,7 +152,7 @@ export interface ContentEditorProps {
   siteUrl: string | null;
   /** Other posts and guides, for the link search. */
   linkablePosts: LinkablePost[];
-  /** The side-by-side preview, on wide screens. */
+  /** The preview is open next to the text. The settings can be in front of it. */
   beside: boolean;
   setBeside: (beside: boolean) => void;
   /** Puts other text in the draft on the server, and opens a new editor on it. */
@@ -183,6 +184,9 @@ export function ContentEditor(props: ContentEditorProps) {
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
+  // Which of the two shows while the preview is open.
+  const [inFront, setInFront] = useState<Side>("preview");
+  const side = beside ? inFront : "settings";
   // Bumped by a restore: the editors own their content after mount, so the
   // only way to put different text in them is to mount them again.
   const [restoreKey, setRestoreKey] = useState(0);
@@ -327,7 +331,11 @@ export function ContentEditor(props: ContentEditorProps) {
   const openFind = useCallback(() => setFindOpen(true), []);
   const findIn = useSameValue(plainFields(draft, hasSections));
   const unfold = useCallback((id: string) => setFolded((current) => current.filter((other) => other !== id)), []);
-  const showSidebar = useCallback(() => setBeside(false), [setBeside]);
+  const showSidebar = useCallback(() => setInFront("settings"), []);
+  const showSide = (next: Side) => {
+    if (next === "preview") setBeside(true);
+    setInFront(next);
+  };
   // The checks say where in the text a problem is, so they get the text that is on screen.
   const shown = useMemo(() => (unreadable ? readablePart(draft) : draft), [unreadable, draft]);
 
@@ -404,13 +412,13 @@ export function ContentEditor(props: ContentEditorProps) {
             </Button>
             <PreviewMenu contentId={id} live={status === "published"} flush={flush} readOnly={readOnly} canShare={!inTrash} />
             <Button
-              variant={beside ? "secondary" : "ghost"}
+              variant={side === "preview" ? "secondary" : "ghost"}
               size="icon"
               className="hidden xl:inline-flex"
-              aria-pressed={beside}
+              aria-pressed={side === "preview"}
               aria-label="Preview next to the editor"
               title="Preview next to the editor"
-              onClick={() => setBeside(!beside)}
+              onClick={() => (side === "preview" ? setBeside(false) : showSide("preview"))}
             >
               <PanelRight />
             </Button>
@@ -564,40 +572,45 @@ export function ContentEditor(props: ContentEditorProps) {
             )}
           </div>
 
-          {beside && (
-            <aside className="hidden min-w-0 xl:sticky xl:top-[4.5rem] xl:block xl:h-[calc(100dvh-5.5rem)] xl:self-start xl:pb-4">
-              <PreviewPane
-                // The trash ends every preview link, so this one needs another.
-                key={String(inTrash)}
-                contentId={id}
-                flush={flush}
-                version={saving.version}
-                saving={saving.status}
-                live={props.status === "published" && unpublishedChanges}
-                onClose={() => setBeside(false)}
-              />
-            </aside>
-          )}
-          <EditorSidebar
-            id={id}
-            type={type}
-            draft={details}
-            set={set}
-            publishedSlug={publishedSlug}
-            wasPublic={props.wasPublic}
-            stats={props.stats}
-            readerCommentsOpen={props.readerCommentsOpen}
-            slugUse={slugUse}
-            options={options}
-            tagOptions={tagOptions}
-            onCreateTag={createTag}
-            cover={draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null}
-            og={draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null}
-            onImage={rememberImage}
-            writing={writing}
-            onUnfold={unfold}
-            hidden={beside}
-          />
+          <SideColumn
+            side={side}
+            onSide={showSide}
+            preview={
+              beside && (
+                <PreviewPane
+                  // The trash ends every preview link, so this one needs another.
+                  key={String(inTrash)}
+                  contentId={id}
+                  flush={flush}
+                  version={saving.version}
+                  saving={saving.status}
+                  live={props.status === "published" && unpublishedChanges}
+                  onClose={() => setBeside(false)}
+                />
+              )
+            }
+          >
+            <EditorSidebar
+              id={id}
+              type={type}
+              draft={details}
+              set={set}
+              publishedSlug={publishedSlug}
+              wasPublic={props.wasPublic}
+              stats={props.stats}
+              readerCommentsOpen={props.readerCommentsOpen}
+              slugUse={slugUse}
+              options={options}
+              tagOptions={tagOptions}
+              onCreateTag={createTag}
+              cover={draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null}
+              og={draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null}
+              onImage={rememberImage}
+              writing={writing}
+              onUnfold={unfold}
+              hidden={side === "preview"}
+            />
+          </SideColumn>
         </Lockable>
 
         <FindReplaceDialog

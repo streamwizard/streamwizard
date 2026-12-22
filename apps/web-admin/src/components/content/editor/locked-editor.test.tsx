@@ -189,7 +189,7 @@ afterAll(async () => {
 
 /** Controls that stay on: they only show or fold something, or talk about the post. */
 const HARMLESS = [
-  /^(Comments|Preview|Preview next to the editor|More actions)$/,
+  /^(Comments|Preview|Settings|Preview next to the editor|More actions)$/,
   /^(Restore|Reload)$/,
   // Not of a post in the trash: sharing ends there.
   /^Share a preview link$/,

@@ -47,7 +47,7 @@ interface DraftOverviewProps extends Omit<DraftOverviewInput, "publishing"> {
   siteUrl: string | null;
   /** Opens a folded guide section. */
   onUnfold: (sectionId: string) => void;
-  /** Makes room for the sidebar when the preview has its place. */
+  /** Shows the sidebar when the preview has its place. */
   onShowSidebar: () => void;
   children: React.ReactNode;
 }
