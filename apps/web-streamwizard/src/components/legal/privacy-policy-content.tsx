@@ -459,6 +459,12 @@ function NormalContent() {
             taken. The record of the stream itself is deleted after 90 days.
           </li>
           <li>
+            Public Twitch details we look up for your overlays, such as the
+            name and profile picture of someone in your chat, badges and
+            emotes: we use a copy for 7 days at most and delete it 1 day after
+            that.
+          </li>
+          <li>
             IRL GPS readings: deleted 30 days after they are saved, or right
             away if you delete your account.
           </li>
@@ -1095,6 +1101,11 @@ function GenZContent() {
             IRL streams: the IP is gone 30 days after the stream ended, the
             connection numbers 30 days after we took them. the record of the
             stream itself: 90 days.
+          </li>
+          <li>
+            public Twitch stuff we look up for ur overlays (names + pics of
+            ppl in ur chat, badges, emotes): we use a copy for 7 days max and
+            it&apos;s gone 1 day after that.
           </li>
           <li>
             GPS readings: gone 30 days after we save them, or straight away if
