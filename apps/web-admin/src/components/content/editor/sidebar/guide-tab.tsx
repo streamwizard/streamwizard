@@ -1,8 +1,9 @@
 import { useId } from "react";
 import { Plus, X } from "lucide-react";
-import { Card, CardContent, Label, NativeSelectOption } from "@repo/ui";
+import { Card, CardContent, NativeSelectOption } from "@repo/ui";
 import { DIFFICULTIES, LIMITS, wholeNumber, type Difficulty } from "@/lib/cms/draft";
 import { FormField, fieldState } from "../../form-field";
+import { useFields } from "../checks/field-checks";
 import { TooLong } from "../counter";
 import { EditButton, Input, NativeSelect } from "../lockable";
 import type { DetailsProps } from "./editor-sidebar";
@@ -15,10 +16,11 @@ interface GuideTabProps extends DetailsProps {
 /** What only a guide has: difficulty, time and what to do first. */
 export function GuideTab({ draft, set, minutes }: GuideTabProps) {
   const uid = useId();
+  const field = useFields();
   return (
     <Card>
       <CardContent className="space-y-5">
-        <FormField label="Difficulty" htmlFor={`${uid}-difficulty`}>
+        <FormField {...field("difficulty")} htmlFor={`${uid}-difficulty`}>
           <NativeSelect
             id={`${uid}-difficulty`}
             value={draft.difficulty ?? ""}
@@ -34,7 +36,7 @@ export function GuideTab({ draft, set, minutes }: GuideTabProps) {
           </NativeSelect>
         </FormField>
         <FormField
-          label="Time to complete (minutes)"
+          {...field("estimatedMinutes")}
           htmlFor={`${uid}-minutes`}
           hint={`Reading alone takes about ${minutes} min.`}
         >
@@ -47,8 +49,7 @@ export function GuideTab({ draft, set, minutes }: GuideTabProps) {
             onChange={(event) => set("estimatedMinutes", wholeNumber(event.target.value, LIMITS.estimatedMinutes))}
           />
         </FormField>
-        <div className="space-y-2">
-          <Label>Before you start</Label>
+        <FormField {...field("prerequisites")} id={`${uid}-prerequisites`}>
           <ul className="space-y-2">
             {draft.prerequisites.map((item, index) => (
               <li key={index} className="flex gap-2">
@@ -100,7 +101,7 @@ export function GuideTab({ draft, set, minutes }: GuideTabProps) {
             <Plus aria-hidden />
             Add prerequisite
           </EditButton>
-        </div>
+        </FormField>
       </CardContent>
     </Card>
   );

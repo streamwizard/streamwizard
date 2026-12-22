@@ -1,44 +1,57 @@
 import { LIMITS, type ContentDraft } from "../draft/content-draft";
+import { DRAFT_FIELDS, fieldInSentence } from "../draft/fields";
 import type { ContentType } from "../tags";
+import type { CheckPlace } from "./place";
+import type { ReadinessItem } from "./readiness";
 
-interface TooLongItem {
-  message: string;
-  /** The guide section it is in, when it is in one. */
-  section?: number;
-}
+const TEXT_FIELDS = ["title", "excerpt", "summary", "seoTitle", "seoDescription"] as const;
 
 /** What the draft stores in full but the site has no room for. */
-export function tooLong(type: ContentType, draft: ContentDraft): TooLongItem[] {
+export function tooLong(type: ContentType, draft: ContentDraft): ReadinessItem[] {
   const guide = type === "guide";
-  const texts: { name: string; value: string; max: number; section?: number }[] = [
-    { name: "the title", value: draft.title, max: LIMITS.title },
-    { name: "the excerpt", value: draft.excerpt, max: LIMITS.excerpt },
-    { name: "the summary", value: draft.summary, max: LIMITS.summary },
-    { name: "the SEO title", value: draft.seoTitle, max: LIMITS.seoTitle },
-    { name: "the meta description", value: draft.seoDescription, max: LIMITS.seoDescription },
+  const texts: { name: string; value: string; max: number; place: CheckPlace }[] = [
+    ...TEXT_FIELDS.map((field) => ({
+      name: fieldInSentence(field),
+      value: draft[field],
+      max: DRAFT_FIELDS[field].limit,
+      place: { kind: "field", field } as const,
+    })),
     ...(guide
       ? [
           ...draft.sections.map(({ title }, section) => ({
-            name: "the section title",
+            name: fieldInSentence("sectionTitle"),
             value: title,
-            max: LIMITS.sectionTitle,
-            section,
+            max: DRAFT_FIELDS.sectionTitle.limit,
+            place: { kind: "section", section } as const,
           })),
           ...draft.prerequisites.map((value, index) => ({
             name: `prerequisite ${index + 1}`,
             value,
-            max: LIMITS.prerequisite,
+            max: DRAFT_FIELDS.prerequisites.limit,
+            place: { kind: "field", field: "prerequisites", index } as const,
           })),
         ]
       : []),
   ];
-  const items: TooLongItem[] = texts.flatMap(({ name, value, max, section }) => {
+  const items: ReadinessItem[] = texts.flatMap(({ name, value, max, place }): ReadinessItem[] => {
     const length = value.trim().length;
-    return length > max ? [{ message: `Shorten ${name}: ${length} of ${max} characters.`, section }] : [];
+    if (length <= max) return [];
+    return [{ code: "too_long", severity: "error", message: `Shorten ${name}: ${length} of ${max} characters.`, place }];
   });
+  // Both point at the first one that is over.
   if (guide && draft.sections.length > LIMITS.sections)
-    items.push({ message: `A guide can have up to ${LIMITS.sections} sections.` });
+    items.push({
+      code: "too_many_sections",
+      severity: "error",
+      message: `A guide can have up to ${LIMITS.sections} sections.`,
+      place: { kind: "section", section: LIMITS.sections },
+    });
   if (guide && draft.prerequisites.length > LIMITS.prerequisites)
-    items.push({ message: `A guide can have up to ${LIMITS.prerequisites} things to have before you start.` });
+    items.push({
+      code: "too_many_prerequisites",
+      severity: "error",
+      message: `A guide can have up to ${LIMITS.prerequisites} things to have before you start.`,
+      place: { kind: "field", field: "prerequisites", index: LIMITS.prerequisites },
+    });
   return items;
 }

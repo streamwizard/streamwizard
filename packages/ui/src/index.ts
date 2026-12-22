@@ -73,6 +73,7 @@ export * from "./components/ui/toolbar";
 export * from "./components/ui/tooltip";
 
 // Hooks
+export * from "./hooks/use-is-mac";
 export * from "./hooks/use-mobile";
 
 // Overlay widget types, utilities, hooks, and renderers

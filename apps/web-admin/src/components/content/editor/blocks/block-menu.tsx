@@ -8,10 +8,10 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
 } from "@repo/ui";
+import { MenuShortcut } from "@/components/content/menu-shortcut";
 import { useLocked } from "@/components/content/editor/lockable";
-import { BLOCK_SHORTCUTS, NO_BLOCK, blockPlace, runBlockAction, type BlockAction } from "./block-actions";
+import { NO_BLOCK, blockPlace, runBlockAction, type BlockAction } from "./block-actions";
 
 const ITEMS: { action: BlockAction; label: string; icon: LucideIcon }[] = [
   { action: "moveUp", label: "Move up", icon: ArrowUp },
@@ -53,7 +53,7 @@ export function BlockMenuItems({
           >
             <Icon aria-hidden />
             {label}{" "}
-            <DropdownMenuShortcut className="max-md:hidden">{BLOCK_SHORTCUTS[action]}</DropdownMenuShortcut>
+            <MenuShortcut name={action} />
           </DropdownMenuItem>
         </Fragment>
       ))}

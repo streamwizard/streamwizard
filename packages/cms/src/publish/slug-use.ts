@@ -55,7 +55,7 @@ export function slugNote(use: SlugUse | null): string | null {
 export function slugProblem(slug: string): string | null {
   const trimmed = slug.trim();
   if (isValidSlug(trimmed)) return null;
-  if (trimmed.length > MAX_SLUG_LENGTH)
-    return `${trimmed.length} of ${MAX_SLUG_LENGTH} characters. Shorten it before you publish.`;
-  return `${SLUG_FORMAT} Fix it before you publish.`;
+  return trimmed.length > MAX_SLUG_LENGTH
+    ? `Shorten the slug: ${trimmed.length} of ${MAX_SLUG_LENGTH} characters.`
+    : SLUG_FORMAT;
 }

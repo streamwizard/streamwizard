@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { useSectionActions, type SectionActions } from "@/hooks/use-section-actions";
 import { changeSection, LIMITS, type DraftSection } from "@/lib/cms/draft";
 import { moveSection } from "@/lib/cms/editor/sections";
-import { fieldState } from "../form-field";
+import { FieldError, fieldState } from "../form-field";
+import { useSectionChecks } from "./checks/field-checks";
 import { TooLong } from "./counter";
 import { useOverview, useWordCounts } from "./draft-overview";
 import { EditButton, Input } from "./lockable";
@@ -43,9 +44,11 @@ const SectionCard = memo(function SectionCard({
   isLast,
   full,
   readOnly,
+  titleError,
   onFold,
   onMove,
   onChange,
+  onLeaveTitle,
   actions,
 }: {
   section: DraftSection;
@@ -56,11 +59,13 @@ const SectionCard = memo(function SectionCard({
   /** The guide has as many sections as it can hold. */
   full: boolean;
   readOnly: boolean;
+  titleError: string | null;
   onFold: (id: string) => void;
   /** Drag does the same thing; this keeps it reachable from the keyboard. */
   onMove: (id: string, by: -1 | 1) => void;
   /** Only what changed: title and text can change in one go, before this card renders again. */
   onChange: (id: string, change: SectionChange) => void;
+  onLeaveTitle: (id: string) => void;
   actions: SectionActions;
 }) {
   const uid = useId();
@@ -85,12 +90,13 @@ const SectionCard = memo(function SectionCard({
         <Input
           id={`${uid}-title`}
           value={section.title}
-          {...fieldState(`${uid}-title`, section.title.length > LIMITS.sectionTitle)}
+          {...fieldState(`${uid}-title`, section.title.length > LIMITS.sectionTitle || titleError !== null)}
           placeholder="Section title (an H2 on the page)"
           aria-label={`Section ${index + 1} title`}
           data-outline-section
           className="h-11 scroll-mt-4 text-lg font-semibold md:text-lg"
           onChange={(event) => onChange(id, { title: event.target.value })}
+          onBlur={() => onLeaveTitle(id)}
         />
         <span className="hidden w-20 shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block">
           {words} {words === 1 ? "word" : "words"}
@@ -127,6 +133,7 @@ const SectionCard = memo(function SectionCard({
           onDelete={() => actions.remove(id)}
         />
       </div>
+      <FieldError id={`${uid}-title`}>{titleError}</FieldError>
       <TooLong id={`${uid}-title`} value={section.title} max={LIMITS.sectionTitle} />
       {/* Folded text stays mounted: its editor keeps its undo history and the outline still finds its headings. */}
       <div id={`${uid}-body`} hidden={folded}>
@@ -147,6 +154,7 @@ const SectionCard = memo(function SectionCard({
 export const SectionList = memo(function SectionList({ sections, onChange, folded, onFold, readOnly }: SectionListProps) {
   const { toc } = useOverview();
   const { sectionWords } = useWordCounts();
+  const { errorOf, leave } = useSectionChecks();
   // A copied section's headings get other links than these.
   const anchors = useMemo(() => toc.map((entry) => entry.anchor), [toc]);
   const root = useRef<HTMLDivElement>(null);
@@ -173,13 +181,15 @@ export const SectionList = memo(function SectionList({ sections, onChange, folde
         isLast={index === count - 1}
         full={full}
         readOnly={readOnly}
+        titleError={errorOf(section.id, index)}
         onFold={fold}
         onMove={move}
         onChange={change}
+        onLeaveTitle={leave}
         actions={actions}
       />
     ),
-    [sectionWords, folded, count, full, readOnly, fold, move, change, actions],
+    [sectionWords, folded, count, full, readOnly, errorOf, fold, move, change, leave, actions],
   );
 
   return (
@@ -196,17 +206,19 @@ export const SectionList = memo(function SectionList({ sections, onChange, folde
       >
         {card}
       </SortableList>
-      <EditButton
-        type="button"
-        variant="outline"
-        className="h-11 md:h-9"
-        disabled={full}
-        data-add-section
-        onClick={actions.addLast}
-      >
-        <Plus aria-hidden />
-        Add section
-      </EditButton>
+      <div data-check-field="sections">
+        <EditButton
+          type="button"
+          variant="outline"
+          className="h-11 md:h-9"
+          disabled={full}
+          data-add-section
+          onClick={actions.addLast}
+        >
+          <Plus aria-hidden />
+          Add section
+        </EditButton>
+      </div>
     </div>
   );
 });

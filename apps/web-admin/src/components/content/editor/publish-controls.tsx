@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useLayoutEffect, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Archive,
@@ -40,6 +40,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import type { MoveResult } from "@/lib/cms/editor/move";
+import type { ReadinessItem } from "@repo/cms/publish/readiness";
 import { updateNote } from "@/lib/cms/publish/publish";
 import {
   defaultScheduleTime,
@@ -49,6 +50,7 @@ import {
 } from "@/lib/cms/publish/schedule-time";
 import { formatLocalTime } from "@/lib/local-time";
 import type { ContentStatus } from "./content-editor";
+import { useCheckJump } from "./checks/check-jumps";
 import { useOverview } from "./draft-overview";
 import { TakeDownCheck } from "./linked-from";
 import { ReadinessList } from "./readiness-list";
@@ -104,6 +106,23 @@ export const PublishControls = memo(function PublishControls(props: PublishContr
   // Before the dialog is on screen, so it never says a post is ready that no longer is.
   const asking = open || scheduleOpen;
   useLayoutEffect(() => setPublishing(asking), [asking, setPublishing]);
+
+  // The dialog holds on to the focus until it is gone, so the jump to a check waits for that.
+  const jump = useCheckJump();
+  const jumpTo = useRef<ReadinessItem | null>(null);
+  const closeAndJump = (item: ReadinessItem) => {
+    jumpTo.current = item;
+    setOpen(false);
+    setScheduleOpen(false);
+  };
+  const onClosed = (event: Event) => {
+    const item = jumpTo.current;
+    jumpTo.current = null;
+    if (!item) return;
+    // The focus goes with the jump, not back to where it was.
+    event.preventDefault();
+    jump(item);
+  };
 
   const done = (message: string) => {
     toast.success(message);
@@ -232,7 +251,7 @@ export const PublishControls = memo(function PublishControls(props: PublishContr
       </div>
 
       <ResponsiveDialog open={open} onOpenChange={setOpen}>
-        <ResponsiveDialogContent>
+        <ResponsiveDialogContent onCloseAutoFocus={onClosed}>
           <ResponsiveDialogHeader>
             <ResponsiveDialogTitle>
               {errors.length > 0 ? "Not ready yet" : live ? "Update the live page?" : "Publish it?"}
@@ -249,7 +268,7 @@ export const PublishControls = memo(function PublishControls(props: PublishContr
           </ResponsiveDialogHeader>
 
           {errors.length > 0 ? (
-            <ReadinessList items={errors} />
+            <ReadinessList items={errors} onJump={closeAndJump} />
           ) : (
             <div className="space-y-4 text-sm">
               {addressNote && <p className="text-amber-600 dark:text-amber-400">{addressNote}</p>}
@@ -292,7 +311,7 @@ export const PublishControls = memo(function PublishControls(props: PublishContr
       </ResponsiveDialog>
 
       <ResponsiveDialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
-        <ResponsiveDialogContent>
+        <ResponsiveDialogContent onCloseAutoFocus={onClosed}>
           <ResponsiveDialogHeader>
             <ResponsiveDialogTitle>{errors.length > 0 ? "Not ready yet" : "Schedule it"}</ResponsiveDialogTitle>
             <ResponsiveDialogDescription>
@@ -302,7 +321,7 @@ export const PublishControls = memo(function PublishControls(props: PublishContr
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
           {errors.length > 0 ? (
-            <ReadinessList items={errors} />
+            <ReadinessList items={errors} onJump={closeAndJump} />
           ) : (
             <div className="space-y-2">
               {addressNote && <p className="text-sm text-amber-600 dark:text-amber-400">{addressNote}</p>}

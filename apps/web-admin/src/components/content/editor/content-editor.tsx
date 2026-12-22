@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,7 +25,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
   Label,
 } from "@repo/ui";
@@ -46,7 +45,6 @@ import { usePostSaves } from "@/hooks/use-post-saves";
 import { useSameValue } from "@/hooks/use-same-value";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
-  LIMITS,
   draftDetails,
   slugAfterTitle,
   type ContentDraft,
@@ -54,12 +52,13 @@ import {
   type DraftDetails,
 } from "@/lib/cms/draft";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
+import { isShortcut } from "@/lib/cms/shortcuts";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@repo/cms/publish/slug-use";
-import { editorShortcut } from "@/lib/cms/editor/editor-shortcut";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
+import { plainFields, replaceInPlainFields } from "@/lib/cms/editor/replace-limits";
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
 import type { CmsProposal } from "@/types/cms";
@@ -69,12 +68,11 @@ import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
 import type { TheirVersion } from "@/types/cms";
 import { EditLockBanner } from "../edit-lock-banner";
-import { FormField, fieldState } from "../form-field";
-import { Counter, TooLong } from "./counter";
+import { MenuShortcut } from "../menu-shortcut";
 import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
 import { DraftOverview, ReadingTime } from "./draft-overview";
-import { Lockable, Textarea } from "./lockable";
+import { Lockable } from "./lockable";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
@@ -86,12 +84,13 @@ import { PublishControls } from "./publish-controls";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
 import { DiscardDialog } from "../discard-dialog";
-import { isReadableDraft } from "@/components/content/editor/blocks/readable";
+import { isReadableDraft, readablePart } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { SaveStatus } from "./save-status";
 import { ScheduleBanner } from "./schedule-banner";
 import { SectionList } from "./section-list";
+import { TitleFields } from "./title-fields";
 import { EditorSidebar } from "./sidebar/editor-sidebar";
 import { BroughtBack } from "./brought-back";
 import { UnpublishedChanges } from "./unpublished-changes";
@@ -175,7 +174,6 @@ const STATUS_LABELS: Record<ContentStatus, string> = {
  */
 export function ContentEditor(props: ContentEditorProps) {
   const { id, type, status, publishedSlug, publishedAt, inTrash, options, beside, setBeside } = props;
-  const uid = useId();
   const router = useRouter();
   const [draft, setText, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
@@ -192,7 +190,6 @@ export function ContentEditor(props: ContentEditorProps) {
   const [commentsOpen, setCommentsOpen] = useState(props.linkedComment !== null);
   const [openComments, setOpenComments] = useState<number | null>(null);
   const writing = useRef<HTMLDivElement>(null);
-  const summaryField = useRef<HTMLTextAreaElement>(null);
   const publishDialogs = useRef<PublishDialogs>(null);
   const guide = type === "guide";
   const labels = CONTENT_TYPE_LABELS[type];
@@ -274,11 +271,12 @@ export function ContentEditor(props: ContentEditorProps) {
   };
 
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    const shortcut = editorShortcut(event);
-    if (!shortcut) return;
+    const saves = isShortcut(event, "save");
+    if (!saves && !isShortcut(event, "find")) return;
+    // The browser has something of its own for both.
     event.preventDefault();
     if (readOnly || props.replacing) return;
-    if (shortcut === "save") saveVersion();
+    if (saves) saveVersion();
     else setFindOpen(true);
   });
   useEffect(() => {
@@ -322,43 +320,27 @@ export function ContentEditor(props: ContentEditorProps) {
     return option;
   }, []);
 
-  const plainFields = useSameValue([
-    { label: "Title", value: draft.title },
-    { label: "Summary", value: draft.summary },
-    { label: "Excerpt", value: draft.excerpt },
-    { label: "SEO title", value: draft.seoTitle },
-    { label: "Meta description", value: draft.seoDescription },
-    ...(guide
-      ? [
-          ...draft.sections.map((section, index) => ({ label: `Section ${index + 1} title`, value: section.title })),
-          ...draft.prerequisites.map((item, index) => ({ label: `Prerequisite ${index + 1}`, value: item })),
-        ]
-      : []),
-  ]);
   const replaceInFields = useCallback(
-    (replace: (text: string) => string) =>
-      setDraft((current) => ({
-        ...current,
-        title: replace(current.title),
-        summary: replace(current.summary),
-        excerpt: replace(current.excerpt),
-        seoTitle: replace(current.seoTitle),
-        seoDescription: replace(current.seoDescription),
-        sections: current.sections.map((section) => ({ ...section, title: replace(section.title) })),
-        prerequisites: current.prerequisites.map(replace),
-      })),
+    (replace: (text: string) => string) => setDraft((current) => replaceInPlainFields(current, replace)),
     [setDraft],
   );
   const openFind = useCallback(() => setFindOpen(true), []);
+  const findIn = useSameValue(plainFields(draft, guide));
+  const unfold = useCallback((id: string) => setFolded((current) => current.filter((other) => other !== id)), []);
+  const showSidebar = useCallback(() => setBeside(false), [setBeside]);
+  // The checks say where in the text a problem is, so they get the text that is on screen.
+  const shown = useMemo(() => (unreadable ? readablePart(draft) : draft), [unreadable, draft]);
 
   return (
     <DraftOverview
       type={type}
-      draft={draft}
+      draft={shown}
       images={images}
       slugUse={slugUse}
       linkablePosts={props.linkablePosts}
       siteUrl={props.siteUrl}
+      onUnfold={unfold}
+      onShowSidebar={showSidebar}
     >
       {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
       <BroughtBack
@@ -453,13 +435,11 @@ export function ContentEditor(props: ContentEditorProps) {
               <DropdownMenuContent align="end" className="w-52 max-md:[&>[role=menuitem]]:min-h-11">
                 <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict || readOnly}>
                   <Save aria-hidden />
-                  Save version
-                  <DropdownMenuShortcut>Ctrl S</DropdownMenuShortcut>
+                  Save version <MenuShortcut name="save" />
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setFindOpen(true)} disabled={readOnly}>
                   <Search aria-hidden />
-                  Find and replace
-                  <DropdownMenuShortcut>Ctrl H</DropdownMenuShortcut>
+                  Find and replace <MenuShortcut name="find" />
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href={`/content/${id}/revisions`}>
@@ -532,42 +512,13 @@ export function ContentEditor(props: ContentEditorProps) {
           )}
         >
           <div ref={writing} className="min-w-0 space-y-6">
-            <Textarea
-              value={draft.title}
-              {...fieldState(`${uid}-title`, draft.title.length > LIMITS.title)}
-              rows={1}
-              // A title is one line on the site: Enter moves on to the summary.
-              onChange={(event) => setTitle(event.target.value.replace(/\s*\n\s*/g, " "))}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  summaryField.current?.focus();
-                }
-              }}
-              placeholder={guide ? "How to …" : type === "challenge" ? "Minecraft, but …" : "Title"}
-              aria-label="Title"
-              className="min-h-0 resize-none rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-2xl leading-tight font-semibold tracking-tight shadow-none focus-visible:border-ring focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+            <TitleFields
+              type={type}
+              title={draft.title}
+              summary={draft.summary}
+              onTitle={setTitle}
+              onSummary={(summary) => set("summary", summary)}
             />
-            <TooLong id={`${uid}-title`} value={draft.title} max={LIMITS.title} />
-            <FormField
-              label="Summary"
-              htmlFor={`${uid}-summary`}
-              hint={
-                <>
-                  The short, direct answer at the top of the page. AI assistants and search snippets quote it.{" "}
-                  <Counter value={draft.summary} max={LIMITS.summary} />
-                </>
-              }
-            >
-              <Textarea
-                ref={summaryField}
-                id={`${uid}-summary`}
-                value={draft.summary}
-                {...fieldState(`${uid}-summary`, draft.summary.length > LIMITS.summary)}
-                rows={2}
-                onChange={(event) => set("summary", event.target.value)}
-              />
-            </FormField>
 
             <WorkspaceToolbar onFind={openFind} />
 
@@ -644,7 +595,7 @@ export function ContentEditor(props: ContentEditorProps) {
             og={draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null}
             onImage={rememberImage}
             writing={writing}
-            onFold={setFolded}
+            onUnfold={unfold}
             hidden={beside}
           />
         </Lockable>
@@ -652,7 +603,7 @@ export function ContentEditor(props: ContentEditorProps) {
         <FindReplaceDialog
           open={findOpen && !readOnly}
           onOpenChange={setFindOpen}
-          fields={plainFields}
+          fields={findIn}
           onReplaceFields={replaceInFields}
         />
       </div>

@@ -2,19 +2,20 @@
 
 import { toast } from "sonner";
 import { Button } from "@repo/ui";
-import { hasHeaderRow, setHeaderRow, tableAtPath } from "@/lib/cms/editor/table-edits";
+import { nodeAtPlace, type BlockPlace } from "@/lib/cms/editor/check-place";
+import { hasHeaderRow, setHeaderRow } from "@/lib/cms/editor/table-edits";
 import { useEditorWorkspace } from "./editor-workspace";
 import { useLocked } from "./lockable";
 
 /** Fixes a table the checks found without a header row, wherever in the post it is. */
-export function HeaderRowButton({ section, path }: { section?: number; path: number[] }) {
-  const editor = useEditorWorkspace()?.editors.find((handle) => handle.section === section)?.editor;
+export function HeaderRowButton({ place }: { place: BlockPlace }) {
+  const editor = useEditorWorkspace()?.editors.find((handle) => handle.section === place.section)?.editor;
   const locked = useLocked();
   if (locked || !editor?.isEditable) return null;
 
   const fix = () => {
     const found = editor.commands.command(({ tr }) => {
-      const table = tableAtPath(tr.doc, path);
+      const table = nodeAtPlace(tr.doc, place);
       if (!table || hasHeaderRow(table.node)) return false;
       setHeaderRow(tr, table, true);
       return true;

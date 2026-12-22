@@ -1,24 +1,25 @@
 import { ImagePlus, X } from "lucide-react";
 import { objectPosition } from "@repo/cms/focus-point";
 import type { EditorImage } from "../content-editor";
+import { FormField } from "../../form-field";
 import { EditButton } from "../lockable";
 
 export function ImageField({
-  label,
+  id,
   hint,
   image,
   onPick,
   onClear,
+  ...field
 }: {
-  label: string;
   hint: string;
   image: EditorImage | null;
   onPick: () => void;
   onClear: () => void;
-}) {
+  id: string;
+} & Pick<React.ComponentProps<typeof FormField>, "label" | "field" | "error" | "onLeave">) {
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">{label}</p>
+    <FormField id={id} hint={hint} {...field}>
       {image ? (
         // eslint-disable-next-line @next/next/no-img-element -- CDN image in an internal tool
         <img
@@ -33,7 +34,14 @@ export function ImageField({
         </div>
       )}
       <div className="flex gap-2">
-        <EditButton type="button" variant="outline" size="sm" className="h-11 md:h-8" onClick={onPick}>
+        <EditButton
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-11 md:h-8"
+          onClick={onPick}
+          aria-describedby={`${id}-hint ${id}-error`}
+        >
           {image ? "Change" : "Choose"}
         </EditButton>
         {image && (
@@ -43,7 +51,6 @@ export function ImageField({
           </EditButton>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
+    </FormField>
   );
 }

@@ -29,7 +29,9 @@ import {
   Textarea,
   Toolbar,
   ToolbarItem,
+  useIsMac,
 } from "@repo/ui";
+import { describeShortcut } from "@/lib/cms/shortcuts";
 import { cn } from "@/lib/utils";
 import { useLocked } from "@/components/content/editor/lockable";
 import { BlockKeys } from "@/components/content/editor/blocks/block-keys";
@@ -97,6 +99,7 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected: picke
   // Its bar and handles only change it.
   const selected = picked && !locked;
   const uid = useId();
+  const mac = useIsMac();
   const { src, alt, decorative, caption } = node.attrs as {
     src: string | null;
     alt: string;
@@ -174,7 +177,7 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected: picke
         <Toolbar
           contentEditable={false}
           label="Image"
-          aria-keyshortcuts="Alt+F10"
+          aria-keyshortcuts={describeShortcut("bars", mac).aria}
           data-floating-bar
           onKeyDown={escapeToText(editor)}
           // On the side the image is on, and never wider than the text: it can be wider than the image.
@@ -221,7 +224,13 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected: picke
           <Popover>
             <ToolbarItem>
               <PopoverTrigger asChild>
-                <Button type="button" variant="ghost" size="sm" className="relative h-11 px-2 text-xs md:h-8">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="relative h-11 px-2 text-xs md:h-8"
+                  data-alt-text
+                >
                   Alt text
                   {missingAlt && (
                     <span

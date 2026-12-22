@@ -51,6 +51,6 @@ describe("slug messages", () => {
     expect(slugProblem("set-up-obs")).toBeNull();
     expect(slugProblem(" set-up-obs ")).toBeNull();
     for (const slug of ["hello-", "Hello", "a b", ""]) expect(slugProblem(slug)).toContain("lowercase letters");
-    expect(slugProblem("x".repeat(90))).toBe("90 of 80 characters. Shorten it before you publish.");
+    expect(slugProblem("x".repeat(90))).toBe("Shorten the slug: 90 of 80 characters.");
   });
 });

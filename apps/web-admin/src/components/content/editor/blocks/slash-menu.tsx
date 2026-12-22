@@ -8,6 +8,7 @@ import type { Editor } from "@tiptap/react";
 import Suggestion, { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { BLOCKS, type BlockId, type BlockOption, type BlockSection } from "@/lib/cms/editor/blocks";
 import { opensSlashMenu, slashSections } from "@/lib/cms/editor/slash-query";
+import { SHORTCUTS } from "@/lib/cms/shortcuts";
 import { unavailableIn } from "@/components/content/editor/blocks/block-inserter";
 import { cn } from "@/lib/utils";
 
@@ -76,7 +77,7 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
     return [
       Suggestion<BlockOption, BlockOption>({
         editor: this.editor,
-        char: "/",
+        char: SHORTCUTS.addBlock,
         allowSpaces: false,
         startOfLine: false,
         allow: ({ editor, state, range }) => opensSlashMenu(state.doc, range.from, range.to, offered(editor)),

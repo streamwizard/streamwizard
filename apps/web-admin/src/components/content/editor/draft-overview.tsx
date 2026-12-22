@@ -7,6 +7,9 @@ import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { LinkTarget } from "@/lib/cms/editor/links";
 import type { ReadinessItem } from "@repo/cms/publish/readiness";
+import { BlockMarks } from "./checks/block-marks";
+import { CheckJumps } from "./checks/check-jumps";
+import { FieldChecks } from "./checks/field-checks";
 import { EditorWorkspace } from "./editor-workspace";
 
 interface Overview {
@@ -42,6 +45,10 @@ export function useWordCounts(): WordCounts {
 interface DraftOverviewProps extends Omit<DraftOverviewInput, "publishing"> {
   linkablePosts: LinkablePost[];
   siteUrl: string | null;
+  /** Opens a folded guide section. */
+  onUnfold: (sectionId: string) => void;
+  /** Makes room for the sidebar when the preview has its place. */
+  onShowSidebar: () => void;
   children: React.ReactNode;
 }
 
@@ -50,8 +57,17 @@ interface DraftOverviewProps extends Omit<DraftOverviewInput, "publishing"> {
  * that to the parts that show it. A component of its own, because the overview
  * follows a key press in a second render, and that one skips everything else.
  */
-export function DraftOverview({ linkablePosts, siteUrl, children, ...input }: DraftOverviewProps) {
+export function DraftOverview({
+  linkablePosts,
+  siteUrl,
+  onUnfold,
+  onShowSidebar,
+  children,
+  ...input
+}: DraftOverviewProps) {
   const [publishing, setPublishing] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  if (publishing && !attempted) setAttempted(true);
   const { toc, readiness, sectionWords, words, minutes } = useDraftOverview({ ...input, publishing });
   const overview = useMemo(
     () => ({ toc, readiness, minutes, setPublishing }),
@@ -76,7 +92,10 @@ export function DraftOverview({ linkablePosts, siteUrl, children, ...input }: Dr
     <OverviewContext.Provider value={overview}>
       <WordCountsContext.Provider value={counts}>
         <EditorWorkspace linkTargets={linkTargets} siteUrl={siteUrl}>
-          {children}
+          <BlockMarks />
+          <CheckJumps onUnfold={onUnfold} onShowSidebar={onShowSidebar}>
+            <FieldChecks attempted={attempted}>{children}</FieldChecks>
+          </CheckJumps>
         </EditorWorkspace>
       </WordCountsContext.Provider>
     </OverviewContext.Provider>

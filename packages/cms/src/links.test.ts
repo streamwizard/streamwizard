@@ -42,7 +42,17 @@ describe("docLinks", () => {
           { type: "challengeDownload", attrs },
         ],
       }),
-    ).toEqual([{ href: "/guides/a", text: "the guide", inField: true }]);
+    ).toEqual([{ href: "/guides/a", text: "the guide", inField: true, path: [0], node: "challengeQuickStart" }]);
+  });
+
+  test("says where a link's text starts", () => {
+    const list: DocNode = {
+      type: "bulletList",
+      content: [{ type: "listItem", content: [paragraph("See ", link("the ", "/blog/a"), link("mics", "/blog/a", "bold"))] }],
+    };
+    expect(docLinks({ type: "doc", content: [paragraph("Hi"), list] })).toMatchObject([
+      { text: "the mics", path: [1, 0, 0, 1], node: "text" },
+    ]);
   });
 });
 

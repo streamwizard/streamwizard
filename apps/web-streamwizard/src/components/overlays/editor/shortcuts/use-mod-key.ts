@@ -1,9 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-
-/** The platform never changes mid-session, so there is nothing to subscribe to. */
-const subscribeToNothing = () => () => {};
+import { useIsMac } from "@repo/ui";
 
 /**
  * What the `"Mod"` token in a shortcut renders as: Cmd on a Mac, Ctrl anywhere
@@ -11,10 +8,5 @@ const subscribeToNothing = () => () => {};
  * first client render both say Ctrl and the Mac label lands on hydration.
  */
 export function useModKeyLabel(): "Cmd" | "Ctrl" {
-  const isMac = useSyncExternalStore(
-    subscribeToNothing,
-    () => /Mac|iPhone|iPad|iPod/.test(navigator.userAgent),
-    () => false
-  );
-  return isMac ? "Cmd" : "Ctrl";
+  return useIsMac() ? "Cmd" : "Ctrl";
 }

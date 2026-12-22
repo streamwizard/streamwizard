@@ -15,6 +15,8 @@ export interface A11yIssue {
   severity: "error" | "warning";
   // Child indexes from the root, so the editor can scroll to the node.
   path: number[];
+  /** The type of the node at `path`. */
+  node: string;
   message: string;
 }
 
@@ -39,6 +41,7 @@ function checkLinks(container: DocNode, path: number[], issues: A11yIssue[]): vo
         code: "link_text_empty",
         severity: "error",
         path: at,
+        node: "text",
         message: "This link has no text. Add words that say where it goes.",
       });
     } else if (VAGUE_LINK_TEXT.has(label)) {
@@ -46,6 +49,7 @@ function checkLinks(container: DocNode, path: number[], issues: A11yIssue[]): vo
         code: "link_text_vague",
         severity: "warning",
         path: at,
+        node: "text",
         message: `"${text.trim()}" doesn't say where the link goes. Try something like "OBS setup guide".`,
       });
     }
@@ -79,6 +83,7 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
             code: "image_missing_alt",
             severity: "error",
             path,
+            node: node.type,
             message: "This image needs alt text. Describe what it shows, or mark it as decorative.",
           });
         }
@@ -90,6 +95,7 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
             code: "heading_empty",
             severity: "error",
             path,
+            node: node.type,
             message: "This heading is empty. Add text or remove it.",
           });
         }
@@ -98,6 +104,7 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
             code: "heading_skipped_level",
             severity: "error",
             path,
+            node: node.type,
             message: `This heading jumps from H${previousLevel} to H${level}. Use H${previousLevel + 1} here.`,
           });
         }
@@ -115,6 +122,7 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
             code: "table_without_header",
             severity: "warning",
             path,
+            node: node.type,
             message:
               "This table has no header row. Turn the first row into headers so screen readers can label each column.",
           });

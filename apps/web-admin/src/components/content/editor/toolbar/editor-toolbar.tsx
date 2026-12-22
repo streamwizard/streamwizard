@@ -27,21 +27,23 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
   Toolbar,
   ToolbarItem,
+  useIsMac,
 } from "@repo/ui";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { removeCallout } from "@/lib/cms/editor/block-edits";
 import type { BlockOption } from "@/lib/cms/editor/blocks";
 import { canLink } from "@/lib/cms/editor/link-edits";
 import { activeTextStyle, TEXT_STYLES, textStyleLabel, type TextStyle, type TextStyleId } from "@/lib/cms/editor/text-styles";
+import { describeShortcut } from "@/lib/cms/shortcuts";
 import { cn } from "@/lib/utils";
 import { escapeToText } from "@/components/content/editor/blocks/floating-bar";
 import { insertBlock } from "@/components/content/editor/blocks/block-inserter";
 import { ChallengeInsertMenu } from "@/components/content/editor/blocks/challenge/challenge-insert-menu";
 import { CODE_LANGUAGES } from "@/components/content/editor/blocks/extensions";
+import { MenuShortcut } from "@/components/content/menu-shortcut";
 import { useLocked } from "@/components/content/editor/lockable";
 import { BlockActionsMenu } from "./block-actions-menu";
 import { useMenuToText } from "./focus-text";
@@ -88,8 +90,7 @@ function TextStyleMenu({
             )}
           >
             {style.label}{" "}
-            {/* Tiptap's own keys: 0 for normal text, the level for a heading. */}
-            <DropdownMenuShortcut className="max-md:hidden">{`Ctrl Alt ${style.level ?? 0}`}</DropdownMenuShortcut>
+            <MenuShortcut name={style.id} />
           </DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>
@@ -122,6 +123,7 @@ export function EditorToolbar({
   // First in the row there, or undoing a slip means scrolling past everything else.
   const onPhone = useWideScreen() === false;
   const locked = useLocked();
+  const mac = useIsMac();
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -152,14 +154,14 @@ export function EditorToolbar({
     <>
       <ToolButton
         label="Undo"
-        shortcut="Ctrl Z"
+        shortcut="undo"
         icon={Undo}
         disabled={!state.canUndo}
         onClick={() => chain().undo().run()}
       />
       <ToolButton
         label="Redo"
-        shortcut="Ctrl Shift Z"
+        shortcut="redo"
         icon={Redo}
         disabled={!state.canRedo}
         onClick={() => chain().redo().run()}
@@ -170,7 +172,7 @@ export function EditorToolbar({
   return (
     <Toolbar
       label="Formatting"
-      aria-keyshortcuts="Alt+F10"
+      aria-keyshortcuts={describeShortcut("bars", mac).aria}
       data-editor-toolbar
       onKeyDown={escapeToText(editor)}
       // Nothing in it works on a post that can only be read, so it is no Tab stop either.
@@ -197,25 +199,25 @@ export function EditorToolbar({
       />
       <BlockActionsMenu editor={editor} />
       {DIVIDER}
-      <ToolButton label="Bold" shortcut="Ctrl B" icon={Bold} active={state.bold} onClick={() => chain().toggleBold().run()} />
-      <ToolButton label="Italic" shortcut="Ctrl I" icon={Italic} active={state.italic} onClick={() => chain().toggleItalic().run()} />
+      <ToolButton label="Bold" shortcut="bold" icon={Bold} active={state.bold} onClick={() => chain().toggleBold().run()} />
+      <ToolButton label="Italic" shortcut="italic" icon={Italic} active={state.italic} onClick={() => chain().toggleItalic().run()} />
       <ToolButton
         label="Strikethrough"
-        shortcut="Ctrl Shift S"
+        shortcut="strike"
         icon={Strikethrough}
         active={state.strike}
         onClick={() => chain().toggleStrike().run()}
       />
       <ToolButton
         label="Inline code"
-        shortcut="Ctrl E"
+        shortcut="code"
         icon={Code}
         active={state.code}
         onClick={() => chain().toggleCode().run()}
       />
       <ToolButton
         label="Link"
-        shortcut="Ctrl K"
+        shortcut="link"
         icon={LinkIcon}
         active={state.link}
         disabled={!state.canLink}
@@ -224,21 +226,21 @@ export function EditorToolbar({
       {DIVIDER}
       <ToolButton
         label="Bulleted list"
-        shortcut="Ctrl Shift 8"
+        shortcut="bulletList"
         icon={List}
         active={state.bulletList}
         onClick={() => chain().toggleBulletList().run()}
       />
       <ToolButton
         label="Numbered list"
-        shortcut="Ctrl Shift 7"
+        shortcut="orderedList"
         icon={ListOrdered}
         active={state.orderedList}
         onClick={() => chain().toggleOrderedList().run()}
       />
       <ToolButton
         label="Quote"
-        shortcut="Ctrl Shift B"
+        shortcut="blockquote"
         icon={Quote}
         active={state.blockquote}
         onClick={() => chain().toggleBlockquote().run()}
@@ -257,7 +259,7 @@ export function EditorToolbar({
       />
       <ToolButton
         label="Code block"
-        shortcut="Ctrl Alt C"
+        shortcut="codeBlock"
         icon={SquareCode}
         active={state.codeBlock}
         onClick={() => chain().toggleCodeBlock().run()}
@@ -299,7 +301,7 @@ export function EditorToolbar({
       />
       <ToolButton label="Import a Word file" icon={FileUp} onClick={onImport} />
       <span className="ml-auto" />
-      {onFind && <ToolButton label="Find and replace" shortcut="Ctrl H" icon={Search} onClick={onFind} />}
+      {onFind && <ToolButton label="Find and replace" shortcut="find" icon={Search} onClick={onFind} />}
       {!onPhone && history}
     </Toolbar>
   );

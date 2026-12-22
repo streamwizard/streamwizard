@@ -3,6 +3,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { TocEntry } from "@repo/cms";
 import { cn } from "@/lib/utils";
+import { showPlace } from "./show-place";
 
 // The page's headings as a list the writer can jump around with. The
 // entries come from the draft (same outline the site builds); the elements
@@ -59,18 +60,7 @@ export function EditorOutline({
   const jump = (index: number) => {
     const target = root.current?.querySelectorAll<HTMLElement>(OUTLINE_TARGETS)[index];
     if (!target) return;
-    const folded = target.closest<HTMLElement>("[data-folded]");
-    if (folded?.dataset.sectionId && onUnfold) {
-      onUnfold(folded.dataset.sectionId);
-      // Scroll once the section's text is back on screen.
-      return void requestAnimationFrame(() => requestAnimationFrame(() => show(target)));
-    }
-    show(target);
-  };
-
-  const show = (target: HTMLElement) => {
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    showPlace(target, onUnfold);
     // A section title is an input: put the caret there, ready to edit.
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
       target.focus({ preventScroll: true });

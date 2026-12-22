@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { autoUpdate, computePosition, flip, hide, offset, shift, type Placement } from "@floating-ui/dom";
 import type { Editor } from "@tiptap/react";
-import { Kbd, Toolbar } from "@repo/ui";
+import { Kbd, Toolbar, useIsMac } from "@repo/ui";
 import { focusText } from "@/components/content/editor/toolbar/focus-text";
+import { describeShortcut, isShortcut } from "@/lib/cms/shortcuts";
 
 // A bar beside the thing the caret is in: a table, a link. Unlike the menu
 // over a selection it can be used from the keyboard: Alt+F10 goes to it, the
@@ -64,7 +65,7 @@ export function FloatingBars({ editor, children }: { editor: Editor; children: R
  * in plain text.
  */
 export function focusNextBar(event: React.KeyboardEvent<HTMLElement>) {
-  if (event.key !== "F10" || !event.altKey) return;
+  if (!isShortcut(event, "bars")) return;
   const bars = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-floating-bar]")];
   const toolbar = document.querySelector<HTMLElement>("[data-editor-toolbar]");
   if (toolbar) bars.push(toolbar);
@@ -96,6 +97,7 @@ export function FloatingBar({
   placement: Placement;
   children: React.ReactNode;
 }) {
+  const keys = describeShortcut("bars", useIsMac());
   const bar = useRef<HTMLDivElement>(null);
   const find = useRef(anchor);
   useEffect(() => {
@@ -139,7 +141,7 @@ export function FloatingBar({
     <Toolbar
       ref={bar}
       label={label}
-      aria-keyshortcuts="Alt+F10"
+      aria-keyshortcuts={keys.aria}
       data-floating-bar
       // Out of sight until it is placed.
       style={{ visibility: "hidden" }}
@@ -147,8 +149,8 @@ export function FloatingBar({
       onKeyDown={escapeToText(editor)}
     >
       {children}
-      <Kbd className="mx-1 hidden md:inline-flex" title="Alt+F10 moves between the text and this bar" aria-hidden>
-        Alt F10
+      <Kbd className="mx-1 hidden md:inline-flex" title={`${keys.text} moves between the text and this bar`} aria-hidden>
+        {keys.text}
       </Kbd>
     </Toolbar>
   );

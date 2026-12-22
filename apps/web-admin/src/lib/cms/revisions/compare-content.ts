@@ -2,6 +2,7 @@ import type { Doc } from "@repo/cms";
 import { diffDocs, type DocDiff } from "@repo/cms/diff/diff-docs";
 import { diffIds } from "@repo/cms/diff/sequence";
 import { diffPlainText, type TextPart } from "@repo/cms/diff/text";
+import { DRAFT_FIELDS } from "@repo/cms/draft/fields";
 import { DIFFICULTIES, emptyDoc, type ContentDraft, type DraftSection } from "@/lib/cms/draft";
 import { withoutFiles } from "@/lib/cms/media/doc-images";
 
@@ -49,10 +50,10 @@ export interface ContentDiff {
 }
 
 type FieldSpec =
-  | { label: string; kind: "text" }
-  | { label: string; kind: "value"; show?: (value: never) => string }
-  | { label: string; kind: "image" }
-  | { label: string; kind: "items"; of: NameKind | null; ordered: boolean }
+  | { kind: "text" }
+  | { kind: "value"; show?: (value: never) => string }
+  | { kind: "image" }
+  | { kind: "items"; of: NameKind | null; ordered: boolean }
   /** A stored field that does nothing: whether readers can comment isn't part of the draft. */
   | { kind: "unused" }
   /** Compared on its own below. */
@@ -62,35 +63,34 @@ const onOff = (value: boolean) => (value ? "On" : "Off");
 
 /** Every field of a draft, in the order the page lists them. A new one doesn't compile until it's here. */
 const FIELDS: Record<keyof ContentDraft, FieldSpec> = {
-  title: { label: "Title", kind: "text" },
-  slug: { label: "Address", kind: "value" },
-  summary: { label: "Summary", kind: "text" },
-  excerpt: { label: "Excerpt", kind: "text" },
+  title: { kind: "text" },
+  slug: { kind: "value" },
+  summary: { kind: "text" },
+  excerpt: { kind: "text" },
   body: { kind: "body" },
   sections: { kind: "sections" },
-  coverAssetId: { label: "Cover image", kind: "image" },
-  authorIds: { label: "Authors", kind: "items", of: "author", ordered: true },
-  categoryIds: { label: "Categories", kind: "items", of: "category", ordered: false },
-  primaryCategoryId: { label: "Primary category", kind: "items", of: "category", ordered: false },
-  tagIds: { label: "Tags", kind: "items", of: "tag", ordered: false },
-  relatedIds: { label: "Related", kind: "items", of: "post", ordered: true },
-  isFeatured: { label: "Featured", kind: "value", show: onOff },
-  pinnedRank: { label: "Pin position", kind: "value" },
+  coverAssetId: { kind: "image" },
+  authorIds: { kind: "items", of: "author", ordered: true },
+  categoryIds: { kind: "items", of: "category", ordered: false },
+  primaryCategoryId: { kind: "items", of: "category", ordered: false },
+  tagIds: { kind: "items", of: "tag", ordered: false },
+  relatedIds: { kind: "items", of: "post", ordered: true },
+  isFeatured: { kind: "value", show: onOff },
+  pinnedRank: { kind: "value" },
   commentsEnabled: { kind: "unused" },
-  seoTitle: { label: "SEO title", kind: "text" },
-  seoDescription: { label: "Meta description", kind: "text" },
-  ogAssetId: { label: "Social image", kind: "image" },
-  canonicalUrl: { label: "Canonical URL", kind: "value" },
-  noindex: { label: "Hide from search engines", kind: "value", show: onOff },
-  difficulty: { label: "Difficulty", kind: "value", show: (value: keyof typeof DIFFICULTIES) => DIFFICULTIES[value] },
-  estimatedMinutes: { label: "Time to complete (minutes)", kind: "value" },
-  prerequisites: { label: "Prerequisites", kind: "items", of: null, ordered: true },
+  seoTitle: { kind: "text" },
+  seoDescription: { kind: "text" },
+  ogAssetId: { kind: "image" },
+  canonicalUrl: { kind: "value" },
+  noindex: { kind: "value", show: onOff },
+  difficulty: { kind: "value", show: (value: keyof typeof DIFFICULTIES) => DIFFICULTIES[value] },
+  estimatedMinutes: { kind: "value" },
+  prerequisites: { kind: "items", of: null, ordered: true },
 };
 
+/** What the editor calls a field. A guide's body is its intro. */
 export function fieldLabel(key: keyof ContentDraft, guide: boolean): string {
-  const spec = FIELDS[key];
-  if ("label" in spec) return spec.label;
-  return key === "sections" ? "Sections" : guide ? "Intro" : "Body";
+  return key === "body" && guide ? "Intro" : DRAFT_FIELDS[key].label;
 }
 
 const asList = (value: unknown): string[] => (Array.isArray(value) ? value : value ? [value] : []) as string[];
@@ -109,19 +109,20 @@ function fieldChange(key: keyof ContentDraft, before: ContentDraft, after: Conte
   const spec = FIELDS[key];
   const from = before[key];
   const to = after[key];
+  const { label } = DRAFT_FIELDS[key];
   switch (spec.kind) {
     case "text":
-      return from === to ? [] : [{ key, label: spec.label, kind: "text", parts: diffPlainText(from as string, to as string) }];
+      return from === to ? [] : [{ key, label, kind: "text", parts: diffPlainText(from as string, to as string) }];
     case "value": {
       const show = (value: unknown) =>
         value === null || value === "" ? "" : ((spec.show as ((value: unknown) => string) | undefined)?.(value) ?? String(value));
-      return from === to ? [] : [{ key, label: spec.label, kind: "value", from: show(from), to: show(to) }];
+      return from === to ? [] : [{ key, label, kind: "value", from: show(from), to: show(to) }];
     }
     case "image":
-      return from === to ? [] : [{ key, label: spec.label, kind: "image", from: from as string | null, to: to as string | null }];
+      return from === to ? [] : [{ key, label, kind: "image", from: from as string | null, to: to as string | null }];
     case "items": {
       const items = itemChanges(from, to, spec.ordered);
-      return items.length > 0 ? [{ key, label: spec.label, kind: "items", of: spec.of, items }] : [];
+      return items.length > 0 ? [{ key, label, kind: "items", of: spec.of, items }] : [];
     }
     default:
       return [];

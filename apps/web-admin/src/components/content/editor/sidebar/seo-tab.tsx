@@ -2,9 +2,10 @@ import { useId } from "react";
 import { contentPath } from "@repo/cms";
 import { Card, CardContent, Label } from "@repo/ui";
 import { SearchPreview } from "@repo/ui/components/search-preview";
-import { LIMITS, canonicalProblem, type ContentType } from "@/lib/cms/draft";
+import { LIMITS, type ContentType } from "@/lib/cms/draft";
 import { FormField, fieldState } from "../../form-field";
 import type { EditorImage } from "../content-editor";
+import { useFields } from "../checks/field-checks";
 import { Counter } from "../counter";
 import { Checkbox, Input, Textarea } from "../lockable";
 import type { DetailsProps } from "./editor-sidebar";
@@ -19,6 +20,7 @@ interface SeoTabProps extends DetailsProps {
 /** What search engines and link previews show. */
 export function SeoTab({ type, draft, set, og, onPickOg }: SeoTabProps) {
   const uid = useId();
+  const field = useFields();
   return (
     <Card>
       <CardContent className="space-y-5">
@@ -31,7 +33,7 @@ export function SeoTab({ type, draft, set, og, onPickOg }: SeoTabProps) {
           />
         </div>
         <FormField
-          label="SEO title"
+          {...field("seoTitle")}
           htmlFor={`${uid}-seo-title`}
           hint={
             <>
@@ -49,7 +51,7 @@ export function SeoTab({ type, draft, set, og, onPickOg }: SeoTabProps) {
           />
         </FormField>
         <FormField
-          label="Meta description"
+          {...field("seoDescription")}
           htmlFor={`${uid}-seo-description`}
           hint={
             <>
@@ -68,23 +70,23 @@ export function SeoTab({ type, draft, set, og, onPickOg }: SeoTabProps) {
           />
         </FormField>
         <ImageField
-          label="Social image"
+          {...field("ogAssetId")}
+          id={`${uid}-og`}
           hint="Empty: one is generated from the title. 1200 × 630."
           image={og}
           onPick={onPickOg}
           onClear={() => set("ogAssetId", null)}
         />
         <FormField
-          label="Canonical URL"
+          {...field("canonicalUrl")}
           htmlFor={`${uid}-canonical`}
           hint="Only when this post first appeared somewhere else. Empty: this page."
-          error={canonicalProblem(draft.canonicalUrl)}
         >
           <Input
             id={`${uid}-canonical`}
             type="url"
             value={draft.canonicalUrl}
-            {...fieldState(`${uid}-canonical`, canonicalProblem(draft.canonicalUrl) !== null)}
+            {...fieldState(`${uid}-canonical`, field("canonicalUrl").error !== null)}
             placeholder="https://"
             onChange={(event) => set("canonicalUrl", event.target.value)}
           />
@@ -96,7 +98,7 @@ export function SeoTab({ type, draft, set, og, onPickOg }: SeoTabProps) {
             onCheckedChange={(checked) => set("noindex", checked === true)}
           />
           <div className="grid gap-0.5">
-            <Label htmlFor={`${uid}-noindex`}>Hide from search engines</Label>
+            <Label htmlFor={`${uid}-noindex`}>{field("noindex").label}</Label>
             <p className="text-xs text-muted-foreground">
               The page stays reachable by link but asks not to be indexed.
             </p>
