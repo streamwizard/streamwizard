@@ -14,7 +14,7 @@ test("a new step's schedule starts in the given timezone and keeps its days, tim
 test("a schedule trigger made with its starting settings gets it too, and one without a schedule stays empty", () => {
   const filled = startInTimeZone(definitionWithTrigger("flow.schedule", getStep("flow.schedule")?.initialConfig), "trigger", ZONE);
   expect(filled.nodes[0]?.config).toEqual({ schedule: { days: [1, 2, 3, 4, 5], time: "20:00", timeZone: ZONE } });
-  expect(startInTimeZone(definitionWithTrigger("flow.schedule"), "trigger", ZONE).nodes[0]?.config).toEqual({});
+  expect(startInTimeZone(definitionWithTrigger("flow.schedule", {}), "trigger", ZONE).nodes[0]?.config).toEqual({});
 });
 
 test("the other steps, with the schedules saved in them, stay as they are", () => {

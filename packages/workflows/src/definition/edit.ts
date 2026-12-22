@@ -30,8 +30,13 @@ function makeNode(def: WorkflowDefinition, type: string, config: Record<string, 
   return { id: nodeIdFor(def, type), type, config };
 }
 
+/** The settings a new step starts with. */
+function startingConfig(type: string): Record<string, unknown> {
+  return getStep(type)?.initialConfig ?? {};
+}
+
 /** A workflow that only knows what starts it. */
-export function definitionWithTrigger(type: string, config: Record<string, unknown> = {}): WorkflowDefinition {
+export function definitionWithTrigger(type: string, config: Record<string, unknown> = startingConfig(type)): WorkflowDefinition {
   return { schemaVersion: DEFINITION_SCHEMA_VERSION, nodes: [{ id: "trigger", type, config }], edges: [] };
 }
 
@@ -47,7 +52,7 @@ export function insertStep(
   type: string,
   config?: Record<string, unknown>,
 ): { definition: WorkflowDefinition; nodeId: string } {
-  const node = makeNode(def, type, config ?? getStep(type)?.initialConfig ?? {});
+  const node = makeNode(def, type, config ?? startingConfig(type));
   const nodes = [...def.nodes, node];
   const existing = def.edges.find((edge) => edge.from === at.from && edge.kind === at.kind);
   const edges = def.edges.filter((edge) => edge !== existing);
@@ -206,9 +211,10 @@ export function moveStep(def: WorkflowDefinition, id: string, at: InsertPoint): 
 
 /** Swaps what starts the workflow. Its settings start over; the steps below stay. */
 export function setTrigger(def: WorkflowDefinition, type: string): WorkflowDefinition {
+  const config = startingConfig(type);
   const current = def.nodes.find((n) => getStep(n.type)?.kind === "trigger");
-  if (!current) return { ...def, nodes: [{ id: "trigger", type, config: {} }, ...def.nodes] };
-  return { ...def, nodes: def.nodes.map((n) => (n.id === current.id ? { ...n, type, config: {} } : n)) };
+  if (!current) return { ...def, nodes: [{ id: "trigger", type, config }, ...def.nodes] };
+  return { ...def, nodes: def.nodes.map((n) => (n.id === current.id ? { ...n, type, config } : n)) };
 }
 
 /**
