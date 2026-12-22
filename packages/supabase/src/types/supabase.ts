@@ -682,6 +682,7 @@ export type Database = {
           challenge: Json | null
           comments_enabled: boolean
           content_updated_at: string | null
+          content_version: number
           cover_asset_id: string | null
           created_at: string
           created_by: string | null
@@ -694,6 +695,8 @@ export type Database = {
           first_published_at: string | null
           id: string
           is_featured: boolean
+          last_save_editor: string | null
+          last_save_number: number | null
           lock_version: number
           noindex: boolean
           og_asset_id: string | null
@@ -727,6 +730,7 @@ export type Database = {
           challenge?: Json | null
           comments_enabled?: boolean
           content_updated_at?: string | null
+          content_version?: number
           cover_asset_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -739,6 +743,8 @@ export type Database = {
           first_published_at?: string | null
           id?: string
           is_featured?: boolean
+          last_save_editor?: string | null
+          last_save_number?: number | null
           lock_version?: number
           noindex?: boolean
           og_asset_id?: string | null
@@ -772,6 +778,7 @@ export type Database = {
           challenge?: Json | null
           comments_enabled?: boolean
           content_updated_at?: string | null
+          content_version?: number
           cover_asset_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -784,6 +791,8 @@ export type Database = {
           first_published_at?: string | null
           id?: string
           is_featured?: boolean
+          last_save_editor?: string | null
+          last_save_number?: number | null
           lock_version?: number
           noindex?: boolean
           og_asset_id?: string | null
@@ -5539,10 +5548,13 @@ export type Database = {
           p_author_ids?: string[]
           p_category_ids?: string[]
           p_content_id: string
+          p_editor_id?: string
+          p_expected_content_version?: number
           p_expected_lock_version: number
           p_fields: Json
           p_related_ids?: string[]
           p_revision?: string
+          p_save_number?: number
           p_sections?: Json
           p_tag_ids?: string[]
         }

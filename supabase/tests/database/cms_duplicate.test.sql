@@ -51,6 +51,7 @@ CREATE TEMP TABLE own_columns AS SELECT unnest(ARRAY[
   'id', 'title', 'slug', 'canonical_url', 'noindex', 'is_featured', 'pinned_rank', 'comments_enabled',
   'status', 'publish_at', 'scheduled_by', 'schedule_error', 'first_published_at', 'content_updated_at',
   'review_state', 'reviewed_by', 'reviewed_at', 'lock_version', 'draft_saved_at', 'draft_saved_by',
+  'content_version', 'last_save_editor', 'last_save_number',
   'created_by', 'updated_by', 'created_at', 'updated_at', 'deleted_at'
 ]) AS name;
 SELECT is(
