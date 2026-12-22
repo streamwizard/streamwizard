@@ -1,5 +1,6 @@
 import type { Condition, ConditionLeaf } from "@repo/workflows/conditions/evaluate";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import type { KnownValues } from "@repo/workflows/definition/saved-values";
 import { listVariables, variablesBefore, type WorkflowVariable } from "@repo/workflows/definition/variables";
 
 /**
@@ -36,6 +37,6 @@ export function fromGroups(groups: ConditionGroups): Condition {
 }
 
 /** The values a check in this step can read, for the list and for what a new check starts on: the same ones the save check allows. */
-export function valuesToCheck(definition: WorkflowDefinition, nodeId: string | null): WorkflowVariable[] {
-  return nodeId ? variablesBefore(definition, nodeId) : listVariables(definition);
+export function valuesToCheck(definition: WorkflowDefinition, nodeId: string | null, values?: KnownValues): WorkflowVariable[] {
+  return nodeId ? variablesBefore(definition, nodeId, values) : listVariables(definition, values);
 }

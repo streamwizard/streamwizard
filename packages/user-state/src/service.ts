@@ -4,6 +4,7 @@ import type { UserStateUpdatePayload } from "@repo/types/overlay-ws";
 import {
   applyUserStateOp,
   getUserStates,
+  insertUserStateIfMissing,
   resetStreamStates as resetStreamStatesRpc,
   selectUserStateDefinitions,
   upsertUserStateDefinition,
@@ -30,6 +31,14 @@ export type UserStateBroadcast = (
   payload: UserStateUpdatePayload
 ) => void | Promise<void>;
 
+/**
+ * `opId`: a write with an id that already ran changes nothing and returns the
+ * current value (a retried workflow step). Service-role clients only.
+ */
+export interface WriteOptions {
+  opId?: string;
+}
+
 export type UserStateResetPolicy = "never" | "stream" | "daily";
 
 export interface UserStateDefinition {
@@ -37,6 +46,17 @@ export interface UserStateDefinition {
   resetPolicy: UserStateResetPolicy;
   resetValue: unknown;
   resetGraceSeconds: number;
+  /** False: a number below 0 is saved as 0. Without a definition a value can go below 0. */
+  allowNegative: boolean;
+}
+
+/**
+ * How a workflow may change a channel value, from its settings. Only text is
+ * certain: the value starts as "" then, while 0 is also what a definition
+ * without a start value has.
+ */
+export function channelSettings(definition: UserStateDefinition | undefined): { type: "text" | null; allowNegative: boolean } {
+  return { type: typeof definition?.resetValue === "string" ? "text" : null, allowNegative: definition?.allowNegative ?? true };
 }
 
 export interface UserStateServiceOptions {
@@ -49,10 +69,11 @@ export function createUserStateService({ client, broadcast }: UserStateServiceOp
   async function rpc(
     userId: string,
     key: string,
-    op: "get" | "set" | "increment" | "delete",
-    value?: unknown
+    op: "get" | "set" | "increment" | "toggle" | "delete",
+    value?: unknown,
+    opId?: string
   ): Promise<UserStateUpdatePayload> {
-    const { data, error } = await applyUserStateOp(client, userId, key, op, value);
+    const { data, error } = await applyUserStateOp(client, userId, key, op, value, opId);
     if (error) throw error;
     const row = data as unknown as UserStateOpResult;
     return { key: row.key, value: row.value ?? null, updatedAt: row.updated_at };
@@ -73,10 +94,11 @@ export function createUserStateService({ client, broadcast }: UserStateServiceOp
   async function mutate(
     userId: string,
     key: string,
-    op: "set" | "increment" | "delete",
-    value?: unknown
+    op: "set" | "increment" | "toggle" | "delete",
+    value?: unknown,
+    opId?: string
   ): Promise<UserStateUpdatePayload> {
-    const payload = await rpc(userId, key, op, value);
+    const payload = await rpc(userId, key, op, value, opId);
     push(userId, payload);
     return payload;
   }
@@ -105,8 +127,15 @@ export function createUserStateService({ client, broadcast }: UserStateServiceOp
      * A null value clears the key: the op function rejects a NULL set, and a
      * missing row already reads back as null, so delete is the same outcome.
      */
-    set(userId: string, key: string, value: unknown): Promise<UserStateUpdatePayload> {
-      return value == null ? mutate(userId, key, "delete") : mutate(userId, key, "set", value);
+    set(userId: string, key: string, value: unknown, options: WriteOptions = {}): Promise<UserStateUpdatePayload> {
+      return value == null
+        ? mutate(userId, key, "delete", undefined, options.opId)
+        : mutate(userId, key, "set", value, options.opId);
+    },
+
+    /** Adds a key with a first value. One that's already there keeps its value, also when it was made a moment ago. */
+    async createIfMissing(userId: string, key: string, value: unknown): Promise<void> {
+      if (await insertUserStateIfMissing(client, userId, key, value)) push(userId, { key, value, updatedAt: new Date().toISOString() });
     },
 
     /** Sequential per key: each write is its own atomic op + broadcast frame. Null clears, as in set(). */
@@ -122,19 +151,24 @@ export function createUserStateService({ client, broadcast }: UserStateServiceOp
       return results;
     },
 
-    increment(userId: string, key: string, delta = 1): Promise<UserStateUpdatePayload> {
-      return mutate(userId, key, "increment", delta);
+    increment(userId: string, key: string, delta = 1, options: WriteOptions = {}): Promise<UserStateUpdatePayload> {
+      return mutate(userId, key, "increment", delta, options.opId);
     },
 
-    delete(userId: string, key: string): Promise<UserStateUpdatePayload> {
-      return mutate(userId, key, "delete");
+    /** Yes becomes No and back. A key that isn't there yet becomes Yes. */
+    toggle(userId: string, key: string, options: WriteOptions = {}): Promise<UserStateUpdatePayload> {
+      return mutate(userId, key, "toggle", undefined, options.opId);
     },
 
-    /** Upsert a key's reset configuration. Streamer-level: not reachable from widget tokens. */
+    delete(userId: string, key: string, options: WriteOptions = {}): Promise<UserStateUpdatePayload> {
+      return mutate(userId, key, "delete", undefined, options.opId);
+    },
+
+    /** Upsert a key's settings: when it starts over and if it can go below 0. Streamer-level: not reachable from widget tokens. */
     async defineState(
       userId: string,
       key: string,
-      config: { resetPolicy: UserStateResetPolicy; resetValue?: unknown; resetGraceSeconds?: number }
+      config: { resetPolicy: UserStateResetPolicy; resetValue?: unknown; resetGraceSeconds?: number; allowNegative?: boolean }
     ): Promise<void> {
       const { error } = await upsertUserStateDefinition(client, {
         user_id: userId,
@@ -142,6 +176,7 @@ export function createUserStateService({ client, broadcast }: UserStateServiceOp
         reset_policy: config.resetPolicy,
         reset_value: config.resetValue ?? 0,
         reset_grace_seconds: config.resetGraceSeconds ?? 900,
+        allow_negative: config.allowNegative ?? true,
       });
       if (error) throw error;
     },
@@ -177,6 +212,7 @@ export function createUserStateService({ client, broadcast }: UserStateServiceOp
       resetPolicy: row.reset_policy as UserStateResetPolicy,
       resetValue: row.reset_value,
       resetGraceSeconds: row.reset_grace_seconds as number,
+      allowNegative: row.allow_negative as boolean,
     }));
   }
 }

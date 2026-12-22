@@ -9,7 +9,7 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  * imports. What a step *does* lives in the engine's handler for the same type.
  */
 
-export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow";
+export type StepProvider = "twitch" | "overlay" | "obs" | "camera" | "discord" | "flow" | "state";
 /**
  * The products a step can need, with the name the streamer knows them by. It
  * is read after "comes with" and "needs". Nobody can buy the Discord bot: an
@@ -53,13 +53,18 @@ export type FieldInput =
   | "discord_ping" // who a Discord message pings (catalog/discord-fields.ts `readPing`)
   | "discord_buttons" // the buttons under a Discord message (catalog/discord-fields.ts)
   | "schedule" // "On a schedule": days, time and timezone in one value (schedule/schedule.ts)
-  | "choices"; // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
+  | "choices" // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count
+  | "state_key" // one of the streamer's channel values (user_states), or a new name (catalog/state.ts)
+  | "viewer_state_key"; // one of the viewer values the streamer defined (viewer_state_definitions)
 
 /** Counts only while another setting has one of these values. */
 export type ShowWhen = { key: string; in: readonly string[] };
 
-/** One choice of a "select" field. `product`: it only works with this product, like the step's own `requires`. */
-export type FieldOption = { value: string; label: string; product?: StepProduct };
+/**
+ * One choice of a "select" field. `product`: it only works with this product, like the step's own `requires`.
+ * `forKind`: only offered while the step's saved value is one of these kinds (fieldFor in catalog/state.ts).
+ */
+export type FieldOption = { value: string; label: string; product?: StepProduct; forKind?: readonly OutputDef["type"][] };
 
 export type FieldDef = {
   key: string;
@@ -82,6 +87,16 @@ export type FieldDef = {
   twitchLookup?: "channel" | "category";
   /** A role the bot puts on or takes off, so the picker only offers the ones it may (whyRoleNotAllowed). Without it any role will do. */
   assignable?: boolean;
+  /** A template field that needs one number: a number box, or one value that gives it. `min` is how low the box's minus button goes. */
+  oneNumber?: boolean;
+  /** `oneNumber` while the step's saved value is a number, and free text otherwise (fieldFor in catalog/state.ts). */
+  numberForNumbers?: boolean;
+  /** A person picker that, left empty, means the person who starts the workflow (startingPerson), shown by who they are ("The raider"). */
+  emptyIsStarter?: boolean;
+  /** A saved value picker that can make a new value too (steps that write one). */
+  canCreate?: boolean;
+  /** A saved value picker that lists only numbers (a leaderboard). */
+  onlyNumbers?: boolean;
   /** Lowest and highest value a number or duration field accepts. */
   min?: number;
   max?: number;
@@ -133,6 +148,8 @@ export type OutputDef = {
    * in templates and conditions, so workflows that use it keep working.
    */
   hidden?: boolean;
+  /** Text a viewer typed, which may be a number ("!setdeaths 12"), so number boxes offer it too. */
+  typed?: boolean;
   /** A fixed set of values ("1", "2", "3" for a tier): pickers show a dropdown instead of a text box. */
   options?: readonly { value: string; label: string }[];
   /** A text that is a time of day ("20:00"): checks can ask whether it's before or after another. */
@@ -209,6 +226,11 @@ export type StepDef = TriggerDef | ConditionDef | ActionDef;
 export function outputsOf(step: StepDef, config: Record<string, unknown>): readonly OutputDef[] {
   if (step.kind === "condition") return [];
   return (step.outputs ?? []).filter((output) => isFieldShown(output, config, step));
+}
+
+/** A step's settings as they apply to this config: without the ones another setting hides. */
+export function visibleFields(step: Pick<StepDef, "fields" | "config">, config: Record<string, unknown>): FieldDef[] {
+  return step.fields.filter((field) => isFieldShown(field, config, step));
 }
 
 export function defineTrigger<C extends z.ZodType>(def: TriggerDef<C>): TriggerDef<C> {

@@ -3,8 +3,9 @@
 import { DISCORD_BUTTONS_MAX, FORUM_TAGS_MAX } from "@repo/workflows/catalog/discord-fields";
 import { type FieldDef, type FieldOption, STEP_PRODUCTS } from "@repo/workflows/catalog/types";
 import type { Condition } from "@repo/workflows/conditions/evaluate";
+import type { ValueKind } from "@repo/workflows/definition/saved-values";
 import { Input, Switch } from "@repo/ui";
-import { listVariables, variablesBefore } from "@repo/workflows/definition/variables";
+import { listVariables, startingPerson, variablesBefore } from "@repo/workflows/definition/variables";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getTwitchChannel } from "@/actions/workflows/twitch-lookup";
 import { requestOrFail } from "@/lib/actions/guard-request";
@@ -22,12 +23,14 @@ import { DiscordTagsField } from "./discord-tags-field";
 import { DiscordMessageField, DiscordPingField, DiscordUserField } from "./discord-value-fields";
 import { MediaLinkField } from "./media-link-field";
 import { DurationField } from "./duration-field";
+import { OneNumberField } from "./one-number-field";
 import { OptionPicker } from "./option-picker";
 import { OverlayElementField } from "./overlay-element-field";
 import { PathsField } from "./paths-field";
 import { RewardPicker } from "./reward-picker";
 import { RandomPathsField } from "./random-paths-field";
 import { ScheduleField } from "./schedule-field";
+import { SavedValueField } from "./state-key-field";
 import { TemplateField } from "./template-field";
 import { TwitchLookupHint } from "./twitch-lookup-hint";
 import { singleValuePath, valueToken } from "./template-segments";
@@ -39,7 +42,8 @@ type FieldInputProps = {
   value: unknown;
   /** The panel says under it what's wrong, so the field doesn't have to. */
   hasIssue?: boolean;
-  onChange(value: unknown): void;
+  /** `kind`: what a picked saved value holds, so the step's other settings can follow. */
+  onChange(value: unknown, kind?: ValueKind): void;
   /** A change to what the step holds by then, for one that waited for an answer. */
   onUpdate(change: (now: unknown) => unknown): void;
 };
@@ -53,6 +57,8 @@ function asNumber(raw: string): number | undefined {
   const n = Number(raw);
   return Number.isFinite(n) ? n : undefined;
 }
+
+const isTwitchId = (text: string) => /^\d{1,20}$/.test(text);
 
 /** The picker's value for "someone else on Twitch", and how a fixed account's id shows in it. */
 const SOMEONE_ELSE = "twitch:other";
@@ -117,9 +123,10 @@ function TwitchAccountInput({ id, stored, userId, onChange }: { id: string; stor
  * A person from the event (the raider, the gifter) or from an earlier step
  * (a looked-up viewer), stored as "{{ event.from.id }}", or a fixed Twitch
  * account picked by name, stored as its user id. Only people the step can
- * have when it runs: never its own or a later step's.
+ * have when it runs: never its own or a later step's. With `emptyIsStarter`
+ * an empty setting is the person who starts the workflow, listed once.
  */
-function PersonSelect({ id, value, placeholder, onChange }: { id: string; value: unknown; placeholder?: string; onChange(value: unknown): void }) {
+function PersonSelect({ id, value, placeholder, emptyIsStarter, onChange }: { id: string; value: unknown; placeholder?: string; emptyIsStarter: boolean; onChange(value: unknown): void }) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
   const people = useMemo(
@@ -127,10 +134,12 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
     [definition, selectedId],
   );
   const text = asText(value);
-  const path = singleValuePath(text);
+  const starter = useMemo(() => (emptyIsStarter ? (startingPerson(definition)?.path ?? null) : null), [definition, emptyIsStarter]);
+  const path = text === "" ? starter : singleValuePath(text);
   const known = path !== null && people.some((p) => p.path === path);
-  const fixedId = /^\d{1,20}$/.test(text) ? text : "";
-  const [other, setOther] = useState(fixedId !== "");
+  const fixedId = isTwitchId(text) ? text : "";
+  // "Someone else" is picked but no account yet; once there is one, the setting itself says so.
+  const [other, setOther] = useState(false);
   const showOther = other || fixedId !== "";
   // A field that may be empty ("My own clips") offers the empty choice; a required one just shows "Pick who".
   const empty = placeholder ? [{ value: "", label: placeholder }] : [];
@@ -138,7 +147,7 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
     <div className="space-y-2">
       <OptionPicker
         id={id}
-        value={known ? path : showOther ? SOMEONE_ELSE : ""}
+        value={showOther ? SOMEONE_ELSE : known ? path : ""}
         placeholder={text && !known ? "Not a person from this event, pick again" : "Pick who"}
         options={[
           ...empty,
@@ -148,10 +157,21 @@ function PersonSelect({ id, value, placeholder, onChange }: { id: string; value:
         ]}
         onChange={(next) => {
           setOther(next === SOMEONE_ELSE);
-          if (next !== SOMEONE_ELSE) onChange(next && valueToken(next));
+          if (next !== SOMEONE_ELSE) onChange(next === starter ? "" : next && valueToken(next));
         }}
       />
-      {showOther && <TwitchAccountInput id={id} stored={value} userId={fixedId} onChange={onChange} />}
+      {showOther && (
+        <TwitchAccountInput
+          id={id}
+          stored={value}
+          userId={fixedId}
+          onChange={(next) => {
+            // Typing on takes the account back: the box stays open.
+            setOther(!isTwitchId(asText(next)));
+            onChange(next);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -178,9 +198,10 @@ export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpd
           </div>
         );
       }
+      if (field.oneNumber) return <OneNumberField id={id} value={asText(value)} placeholder={field.placeholder} min={field.min} onChange={onChange} />;
       return <TemplateField id={id} value={asText(value)} placeholder={field.placeholder} onChange={onChange} />;
     case "user":
-      return <PersonSelect id={id} value={value} placeholder={field.placeholder} onChange={onChange} />;
+      return <PersonSelect id={id} value={value} placeholder={field.placeholder} emptyIsStarter={field.emptyIsStarter === true} onChange={onChange} />;
     case "text":
       return (
         <Input
@@ -256,5 +277,9 @@ export function FieldInput({ id, field, value, hasIssue = false, onChange, onUpd
       return <OverlayElementField id={id} input={field.input} value={asText(value)} onChange={onChange} />;
     case "reward":
       return <RewardPicker id={id} value={value} oursOnly={field.streamwizardRewards === true} onChange={onChange} />;
+    case "state_key":
+      return <SavedValueField id={id} scope="channel" value={asText(value)} canCreate={field.canCreate === true} onlyNumbers={field.onlyNumbers === true} onChange={onChange} />;
+    case "viewer_state_key":
+      return <SavedValueField id={id} scope="viewer" value={asText(value)} canCreate={field.canCreate === true} onlyNumbers={field.onlyNumbers === true} onChange={onChange} />;
   }
 }

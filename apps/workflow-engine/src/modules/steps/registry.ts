@@ -31,6 +31,8 @@ import { cancelRaidHandler, startRaidHandler } from "./twitch/raid";
 import { pollHandler } from "./twitch/poll";
 import { predictionHandler } from "./twitch/prediction";
 import { timeoutHandler } from "./twitch/timeout";
+import { channelGetHandler, channelRemoveHandler, channelUpdateHandler } from "./state/channel";
+import { viewerGetHandler, viewerRemoveHandler, viewerTopHandler, viewerUpdateHandler } from "./state/viewer";
 import type { BoundHandler } from "./types";
 
 /**
@@ -40,6 +42,13 @@ import type { BoundHandler } from "./types";
  */
 const HANDLERS: readonly BoundHandler[] = [
   noopHandler,
+  channelUpdateHandler,
+  channelRemoveHandler,
+  channelGetHandler,
+  viewerUpdateHandler,
+  viewerRemoveHandler,
+  viewerGetHandler,
+  viewerTopHandler,
   sendChatHandler,
   announcementHandler,
   shoutoutHandler,

@@ -1,10 +1,12 @@
 "use client";
 
 import { getStep } from "@repo/workflows/catalog/registry";
+import { fieldFor, fitUpdate } from "@repo/workflows/catalog/state";
 import { type FieldDef, fieldDefault, isFieldShown } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label } from "@repo/ui";
 import { stepNeighbours } from "@repo/workflows/definition/edit";
 import { canFail } from "@repo/workflows/definition/graph";
+import { madeKind, updateKind, type ValueKind } from "@repo/workflows/definition/saved-values";
 import { STEP_LABEL_MAX } from "@repo/workflows/definition/schema";
 import { fieldNote } from "@/lib/workflows/field-note";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Info, Trash2 } from "lucide-react";
@@ -30,7 +32,8 @@ export function SettingsPanel() {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const move = useWorkflowBuilderStore((s) => s.move);
   const { issuesByNode } = useBuilderStatus();
-  const { servers } = useBuilderOptions().discord;
+  const { discord, values } = useBuilderOptions();
+  const { servers } = discord;
 
   if (!selectedId || !node) return null;
   const step = getStep(node.type);
@@ -38,6 +41,13 @@ export function SettingsPanel() {
   const issues = issuesByNode.get(node.id) ?? [];
   const isTrigger = step?.kind === "trigger";
   const { up, down } = stepNeighbours(definition, node.id);
+
+  /** After picking a saved value of another kind, the step's other settings move to something that fits it. */
+  const fitTo = (kind: ValueKind) => (settings: Record<string, unknown>) => {
+    const { definition: now } = useWorkflowBuilderStore.getState();
+    const current = now.nodes.find((n) => n.id === node.id) ?? node;
+    return fitUpdate(settings, kind, updateKind(current, now, values) ?? madeKind(current));
+  };
 
   const renderField = (field: FieldDef) => {
     const id = `${node.id}-${field.key}`;
@@ -47,7 +57,8 @@ export function SettingsPanel() {
     const value = config[field.key] ?? (field.input === "select" || field.input === "boolean" ? fallback : undefined);
     const note = fieldNote(definition, { stepType: node.type, field: field.key, value, config });
     // An empty number box shows what it counts as.
-    const drawn = typeof fallback === "number" && !field.placeholder ? { ...field, placeholder: String(fallback) } : field;
+    const fitting = fieldFor(field, updateKind(node, definition, values), config[field.key]);
+    const drawn = typeof fallback === "number" && !field.placeholder ? { ...fitting, placeholder: String(fallback) } : fitting;
     return (
       <div key={field.key} className="space-y-1.5">
         <Label id={`${id}-label`} htmlFor={id} data-record="true">
@@ -58,7 +69,7 @@ export function SettingsPanel() {
           field={drawn}
           value={value}
           hasIssue={wrong.length > 0}
-          onChange={(next) => changeSetting(node.id, field.key, () => next)}
+          onChange={(next, kind) => changeSetting(node.id, field.key, () => next, kind && fitTo(kind))}
           onUpdate={(change) => changeSetting(node.id, field.key, change)}
         />
         {field.help && (

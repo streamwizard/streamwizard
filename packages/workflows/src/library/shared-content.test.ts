@@ -81,6 +81,10 @@ function marked(field: FieldDef): unknown {
     case "template":
     case "select":
       return field.secret || field.ownAccount || field.twitchLookup === "channel" ? `PRIVATE-${field.key}` : mark;
+    // A saved value goes by its name, which the copy needs to make its own.
+    case "state_key":
+    case "viewer_state_key":
+      return mark;
     default:
       return `PRIVATE-${field.key}`;
   }

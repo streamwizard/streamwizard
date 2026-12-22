@@ -7,15 +7,19 @@ import { readDefinition } from "@repo/workflows/definition/migrate";
 import { NeutralEventSchema } from "@repo/workflows/events/types";
 import { dashboardEventId, tryItEvent } from "@repo/workflows/messages";
 import { TwitchApi } from "@repo/twitch-api";
+import { channelSettings } from "@repo/user-state";
 import type { TriggerDef } from "@repo/workflows/catalog/types";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { applySampleValues, type TryItValues, TryItValuesSchema } from "@repo/workflows/try-it";
-import { type PreviewAction, previewTryIt, typedPeople, withTwitchUser } from "@repo/workflows/try-it-preview";
+import { type PreviewAction, previewTryIt, savedValuesUsed, typedPeople, withTwitchUser } from "@repo/workflows/try-it-preview";
+import { eventPerson } from "@repo/workflows/events/person";
+import { readStateValues } from "@repo/workflows/variables/state-values";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { type AuthContext, tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
 import { countLookup } from "@/lib/twitch/lookup-limits";
+import { channelValues, viewerValues } from "@/lib/values/services";
 import { checkWorkflow, requestTestRun } from "@/lib/workflows/persist";
 import { TEST_CHANNEL, testNeedsChannel } from "@/lib/workflows/try-it-channel";
 import { withDiscordNames } from "@/server/workflows/discord-names";
@@ -98,6 +102,22 @@ async function checkedDraft(ctx: AuthContext, rawDraft: unknown): Promise<Workfl
   return result.definition;
 }
 
+/** What a test on this event will do, worked out with the saved values as they are now. */
+async function previewOf(ctx: AuthContext, definition: WorkflowDefinition, trigger: TriggerDef, event: NeutralEvent): Promise<PreviewAction[]> {
+  const readers = { channel: channelValues(ctx.supabase), viewer: viewerValues };
+  const keys = savedValuesUsed(definition);
+  const [saved, channelRules, viewerRules] = await Promise.all([
+    readStateValues(readers, ctx.user.id, eventPerson(event)?.id ?? null, keys),
+    keys.channel.length > 0 ? readers.channel.getDefinitions(ctx.user.id) : [],
+    Promise.all(keys.viewer.map((key) => viewerValues.definition(ctx.user.id, key))),
+  ]);
+  const channelSettingsByKey = Object.fromEntries(channelRules.map((rule) => [rule.key, channelSettings(rule)]));
+  const viewerSettings = Object.fromEntries(
+    viewerRules.flatMap((rule) => (rule ? [[rule.key, { type: rule.value_type, allowNegative: rule.allow_negative, defaultValue: rule.default_value }]] : [])),
+  );
+  return withDiscordNames(ctx.user.id, definition, previewTryIt(definition, trigger, event, { ...saved, channelSettings: channelSettingsByKey, viewerSettings }));
+}
+
 /**
  * What a Try it with these values will really do, for the warning before it
  * runs. With unsaved edits the builder sends them as `rawDraft`: the warning is
@@ -115,7 +135,7 @@ export async function previewTryWorkflow(
   try {
     const definition = rawDraft === undefined ? await savedDefinition(ctx, args.id) : await checkedDraft(ctx, rawDraft);
     const { trigger, event } = await testRun(ctx, definition, args.values);
-    return { actions: await withDiscordNames(ctx.user.id, definition, previewTryIt(definition, trigger, event)), error: null };
+    return { actions: await previewOf(ctx, definition, trigger, event), error: null };
   } catch (error) {
     return { actions: [], error: toActionError(error, "workflows.try_preview", "Couldn't check this test. Try again in a minute.") };
   }
@@ -160,7 +180,7 @@ export async function previewReplay(runId: string): Promise<{ actions: PreviewAc
   try {
     const { workflowId, event } = await pastRun(ctx, runId);
     const definition = await savedDefinition(ctx, workflowId);
-    return { actions: await withDiscordNames(ctx.user.id, definition, previewTryIt(definition, triggerOf(definition).trigger, event)), error: null };
+    return { actions: await previewOf(ctx, definition, triggerOf(definition).trigger, event), error: null };
   } catch (error) {
     return { actions: [], error: toActionError(error, "workflows.replay_preview", "Couldn't check that run. Try again in a minute.") };
   }

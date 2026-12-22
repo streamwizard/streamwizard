@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Button } from "@repo/ui";
 import { listWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { listShareStates } from "@repo/supabase/queries/workflows/shared";
 import { getPageAuthContext } from "@/lib/auth";
@@ -25,7 +26,12 @@ export default async function WorkflowsPage() {
   return (
     <div className="w-full max-w-3xl space-y-8">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Workflows</h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold tracking-tight">Workflows</h1>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/dashboard/workflows/values">Saved values</Link>
+          </Button>
+        </div>
         <p className="text-muted-foreground text-sm">
           Let StreamWizard react for you: thank a raider, celebrate a big cheer, answer a chat command. Pick a recipe, check
           it over, switch it on.

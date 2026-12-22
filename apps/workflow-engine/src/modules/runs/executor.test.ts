@@ -10,6 +10,7 @@ import { StepError } from "@/modules/steps/types";
 import { claimTimeout } from "@/modules/waits/waits";
 import { randomChatterHandler } from "@/modules/steps/twitch/lookups";
 import { servicesWith } from "@/modules/steps/twitch/test-kit";
+import { fakeState } from "@/modules/steps/state/fake-state";
 import { definition, harness, IDS, job } from "./test-kit";
 
 describe("executor", () => {
@@ -412,5 +413,69 @@ describe("executor", () => {
       await h.executor.run(timeout, false);
       expect(h.queued.map((q) => q.job.nodeId)).toEqual(["no"]);
     });
+  });
+
+  test("a condition reads channel values and the event viewer's values", async () => {
+    const withCondition = (field: string) =>
+      readDefinition({
+        ...definition,
+        nodes: definition.nodes.map((n) => (n.id === "c" ? { ...n, config: { when: { field, op: "gte", value: 5 } } } : n)),
+      });
+    const { state } = fakeState({ channel: { deaths: 7 }, viewerKeys: { points: { valueType: "number", defaultValue: 0 } } });
+    const channel = harness({ definition: withCondition("state.deaths"), state });
+    expect(await channel.executor.run(job("c"), false)).toMatchObject({ nodeId: "act" });
+    // The raider has no points yet, so they read the default (0).
+    const viewer = harness({ definition: withCondition("viewer.points"), state });
+    expect(await viewer.executor.run(job("c"), false)).toMatchObject({ nodeId: "end" });
+    await state.viewer.set(IDS.user, "points", { id: "67890", name: null }, 9, "op");
+    expect(await viewer.executor.run(job("c"), false)).toMatchObject({ nodeId: "act" });
+  });
+
+  test("in a test run, a check sees what an earlier step would have saved; a real run reads what is saved", async () => {
+    const { state } = fakeState({ channel: { open: false } });
+    const def = readDefinition({
+      ...definition,
+      nodes: [
+        ...definition.nodes.map((n) => (n.id === "c" ? { ...n, config: { when: { field: "state.open", op: "eq", value: true } } } : n)),
+        { id: "flip", type: "state.channel_update", config: { key: "open", action: "flip" } },
+      ],
+      edges: definition.edges.flatMap((e) => (e.to === "c" ? [{ ...e, to: "flip" }, { from: "flip", to: "c", kind: "next" as const }] : [e])),
+    });
+    const h = harness({ definition: def, state });
+    const after = { ...job("c"), outputs: { flip: { value: true } } };
+    expect(await h.executor.run({ ...after, test: true }, false)).toMatchObject({ nodeId: "act" });
+    expect(await h.executor.run(after, false)).toMatchObject({ nodeId: "end" });
+  });
+
+  test("a retried check goes the same way when the value changed in between", async () => {
+    const { state } = fakeState({ channel: { deaths: 7 } });
+    const kept = new Map<string, Awaited<ReturnType<StepResults["get"]>>>();
+    const stepResults: StepResults = {
+      get: async (runId, seq) => kept.get(`${runId}:${seq}`) ?? null,
+      save: async (runId, seq, result) => void kept.set(`${runId}:${seq}`, result),
+    };
+    const def = readDefinition({
+      ...definition,
+      nodes: definition.nodes.map((n) => (n.id === "c" ? { ...n, config: { when: { field: "state.deaths", op: "gte", value: 5 } } } : n)),
+    });
+    const h = harness({ definition: def, state, stepResults });
+    expect(await h.executor.run(job("c"), false)).toMatchObject({ nodeId: "act" });
+    await state.channel.set(IDS.user, "deaths", 0, "op");
+    expect(await h.executor.run(job("c"), false)).toMatchObject({ nodeId: "act" });
+    expect(h.logs.map((line) => line.message)).toEqual(["Condition met: Yes", "Condition met: Yes"]);
+  });
+
+  test("a value that can't be read fails the step on its last attempt", async () => {
+    const { state } = fakeState();
+    state.channel.get = async () => {
+      throw new Error("db down");
+    };
+    const def = readDefinition({
+      ...definition,
+      nodes: definition.nodes.map((n) => (n.id === "c" ? { ...n, config: { when: { field: "state.deaths", op: "gte", value: 5 } } } : n)),
+    });
+    expect(harness({ definition: def, state }).executor.run(job("c"), false)).rejects.toThrow("db down");
+    const last = harness({ definition: def, state });
+    expect(await last.executor.run(job("c"), true)).toMatchObject({ kind: "finished", status: "failed" });
   });
 });

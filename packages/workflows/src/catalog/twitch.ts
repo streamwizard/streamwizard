@@ -164,7 +164,7 @@ export const twitchRedemption = defineTrigger({
     ...userOutputs("user", "Viewer"),
     { key: "reward.title", label: "Reward name", type: "string" },
     { key: "reward.cost", label: "Reward cost", type: "number" },
-    { key: "input", label: "Viewer's text", type: "string" },
+    { key: "input", label: "Viewer's text", type: "string", typed: true },
   ],
   sample: {
     ...SAMPLE_HEAD,
@@ -206,7 +206,7 @@ export const twitchChatMessage = defineTrigger({
   outputs: [
     ...userOutputs("user", "Chatter"),
     { key: "command", label: "Command", type: "string" },
-    { key: "args", label: "Text after the command", type: "string" },
+    { key: "args", label: "Text after the command", type: "string", typed: true },
     { key: "text", label: "Message text", type: "string" },
   ],
   sample: {

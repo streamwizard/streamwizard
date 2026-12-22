@@ -17,6 +17,8 @@ const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   overlay: "StreamWizard",
   obs: "Cloud OBS",
   camera: "Camera",
+  // They last between runs and are shared with custom widgets (catalog/state.ts).
+  state: "Saved values",
   flow: "Flow",
 };
 
@@ -34,6 +36,8 @@ const CATEGORY_ORDER = [
   "Look up",
   "Account",
   "Overlay",
+  "For your channel",
+  "For each viewer",
   "Checks and paths",
   "Timing",
   "Time",

@@ -71,7 +71,7 @@ export function TestConfirm({ actions, savesFirst = false, replay = false, onCon
 
         {actions && actions.length === 0 ? (
           <p className="text-muted-foreground text-sm" data-record="true">
-            Nothing on Twitch, in Discord or on your overlay with these values. It only checks and waits.
+            Nothing on Twitch, in Discord or on your overlay with these values. It only checks, waits and reads.
           </p>
         ) : (
           <ol className="max-h-80 space-y-2 overflow-y-auto">
@@ -82,7 +82,7 @@ export function TestConfirm({ actions, savesFirst = false, replay = false, onCon
         )}
 
         <p className="text-muted-foreground text-xs" data-record="true">
-          Messages are tagged [test]. Nobody gets a ping in Discord.
+          Messages are tagged [test]. Nobody gets a ping in Discord, and your saved values stay as they are.
         </p>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>

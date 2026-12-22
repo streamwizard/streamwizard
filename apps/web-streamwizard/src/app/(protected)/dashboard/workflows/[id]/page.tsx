@@ -2,6 +2,8 @@ import { guidSchema } from "@repo/schemas/ids";
 import { listObsOverlayNames } from "@repo/supabase/queries/overlays/overlays";
 import { listOverlayElements } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
+import { getUserStates } from "@repo/supabase/queries/users/user-states";
+import { selectViewerStateDefinitions } from "@repo/supabase/queries/users/viewer-states";
 import { getWorkflowForEdit, listWorkflowRuns } from "@repo/supabase/queries/workflows/manage";
 import { describeError } from "@repo/sentry/safe-error";
 import { TwitchApi } from "@repo/twitch-api";
@@ -11,6 +13,7 @@ import { notFound } from "next/navigation";
 import { WorkflowBuilder } from "@/components/workflows/builder/workflow-builder";
 import { RunHistory } from "@/components/workflows/history/run-history";
 import { getPageAuthContext } from "@/lib/auth";
+import { valueKind, viewerKind } from "@/lib/values/kind";
 import { toRunHistory } from "@/lib/workflows/history";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { loadCommandUsage } from "@/server/workflows/discord-commands";
@@ -44,7 +47,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   const id = guidSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
-  const [workflow, limits, products, link, elements, overlays, runs] = await Promise.all([
+  const [workflow, limits, products, link, elements, overlays, runs, channelValues, viewerValues] = await Promise.all([
     getWorkflowForEdit(ctx.supabase, ctx.user.id, id.data),
     loadWorkflowLimits(ctx.user.id),
     loadStepProducts(ctx.user.id),
@@ -52,6 +55,8 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
     listOverlayElements(ctx.supabase, ctx.user.id),
     listObsOverlayNames(ctx.supabase, ctx.user.id),
     listWorkflowRuns(ctx.supabase, ctx.user.id, id.data, 50),
+    getUserStates(ctx.supabase, ctx.user.id),
+    selectViewerStateDefinitions(ctx.supabase, ctx.user.id),
   ]);
   if (!workflow) notFound();
   const scopes = link?.twitch_scopes ?? null;
@@ -61,6 +66,14 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
     loadCommandUsage(ctx, workflow.id, products),
   ]);
 
+  const values = {
+    // sys.* keys are the server's own (stream id, live state): read-only, so not offered.
+    channel: Object.entries(channelValues)
+      // A widget's object ({"m": 812}) means nothing in a chat message, and no step can change it.
+      .filter(([key, value]) => !key.startsWith("sys.") && (value === null || typeof value !== "object" || Array.isArray(value)))
+      .map(([key, value]) => ({ key, type: valueKind(value) })),
+    viewer: viewerValues.map((v) => ({ key: v.key, label: v.label, type: viewerKind(v.value_type) })),
+  };
   const plan = { allowedStepTypes: limits.allowed_step_types, products };
 
   return (
@@ -72,7 +85,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
       version={workflow.version}
       grantedScopes={scopes}
       limits={{ maxSteps: limits.max_steps_per_workflow, ...plan }}
-      options={{ elements, overlays, rewards, plan, discord, commands }}
+      options={{ elements, overlays, rewards, plan, discord, commands, values }}
       history={<RunHistory runs={toRunHistory(runs)} retentionDays={limits.history_retention_days} />}
     />
   );

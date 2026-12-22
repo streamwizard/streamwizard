@@ -8,6 +8,7 @@ import { FLOW_STEPS } from "./flow";
 import { OBS_STEPS } from "./obs";
 import { OVERLAY_STEPS } from "./overlay";
 import { SCHEDULE_STEPS } from "./schedule";
+import { STATE_STEPS } from "./state";
 import { TWITCH_STEPS } from "./twitch";
 import { TWITCH_CHANNEL_STEPS } from "./twitch-channel";
 import { TWITCH_LIVE_STEPS } from "./twitch-live";
@@ -22,7 +23,7 @@ import { TWITCH_LOOKUP_STEPS } from "./twitch-lookups";
 import { TWITCH_SCHEDULE_STEPS } from "./twitch-schedule";
 import { isFieldShown, type StepDef, type StepKind, type StepProduct, type StepProvider, type TriggerDef } from "./types";
 
-const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_STREAM_STEPS, ...TWITCH_CHANNEL_STEPS, ...TWITCH_LIVE_STEPS, ...TWITCH_VIEWER_STEPS, ...TWITCH_MODERATION_STEPS, ...TWITCH_BAN_STEPS, ...TWITCH_AUTOMOD_STEPS, ...TWITCH_REWARD_STEPS, ...TWITCH_ACCOUNT_STEPS, ...TWITCH_SCHEDULE_STEPS, ...TWITCH_LOOKUP_STEPS, ...DISCORD_STEPS, ...DISCORD_TRIGGERS, ...DISCORD_MESSAGE_STEPS, ...DISCORD_MEMBER_STEPS, ...OVERLAY_STEPS, ...OBS_STEPS, ...CAMERA_STEPS, ...FLOW_STEPS, ...SCHEDULE_STEPS];
+const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_STREAM_STEPS, ...TWITCH_CHANNEL_STEPS, ...TWITCH_LIVE_STEPS, ...TWITCH_VIEWER_STEPS, ...TWITCH_MODERATION_STEPS, ...TWITCH_BAN_STEPS, ...TWITCH_AUTOMOD_STEPS, ...TWITCH_REWARD_STEPS, ...TWITCH_ACCOUNT_STEPS, ...TWITCH_SCHEDULE_STEPS, ...TWITCH_LOOKUP_STEPS, ...DISCORD_STEPS, ...DISCORD_TRIGGERS, ...DISCORD_MESSAGE_STEPS, ...DISCORD_MEMBER_STEPS, ...OVERLAY_STEPS, ...OBS_STEPS, ...CAMERA_STEPS, ...STATE_STEPS, ...FLOW_STEPS, ...SCHEDULE_STEPS];
 const BY_TYPE = new Map(ALL_STEPS.map((step) => [step.type, step]));
 
 export function getStep(type: string): StepDef | undefined {

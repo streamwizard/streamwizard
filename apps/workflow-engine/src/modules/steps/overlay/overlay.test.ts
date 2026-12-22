@@ -9,6 +9,7 @@ import { controlTimerHandler, setTextHandler, setVisibilityHandler } from "./cha
 import { pickClip, playClipHandler } from "./play-clip";
 import { playSoundHandler, playVideoHandler } from "./play-media";
 import { showMessageHandler } from "./show-message";
+import { fakeState } from "../state/fake-state";
 
 const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
 const scope = { event: twitchRaid.sample.data, steps: {} };
@@ -45,6 +46,7 @@ function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; d
         return opts.changed ?? "ok";
       },
     },
+    state: fakeState().state,
   };
   return { s, sent, calls, twitch, changes, changeIds };
 }

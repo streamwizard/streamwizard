@@ -10,6 +10,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./viewer": {
+      "types": "./src/viewer.ts",
+      "default": "./src/viewer.ts"
     }
   },
   "scripts": {

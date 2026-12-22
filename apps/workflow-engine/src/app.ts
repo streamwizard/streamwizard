@@ -13,6 +13,8 @@ import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workfl
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
+import { purgeUserStateOpLog } from "@repo/supabase/queries/users/user-states";
+import { purgeStaleViewerStates } from "@repo/supabase/queries/users/viewer-states";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
 import { pruneWorkflowRevisions, switchOffWorkflowsOverLimit } from "@repo/supabase/queries/workflows/workflows";
 import { failOrphanedWorkflowRuns, finishWorkflowRun, hasNoWorkflowRunSteps, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
@@ -47,6 +49,7 @@ import { createStepResults } from "@/modules/runs/step-results";
 import { createDiscordServices } from "@/modules/steps/discord/services";
 import { getHandler } from "@/modules/steps/registry";
 import type { OverlayDelivery } from "@/modules/steps/types";
+import { createStateServices } from "@/modules/state/services";
 import { executeDiscordWebhook } from "@repo/discord-api";
 
 /**
@@ -178,6 +181,7 @@ export function createApp() {
         send: sendToOverlay,
         change: changeElement,
       },
+      state: createStateServices(supabase, env.WS_SERVER_URL),
     },
   });
 
@@ -208,6 +212,7 @@ export function createApp() {
       {
         purgeExpiredRuns: (limit) => purgeExpiredWorkflowRuns(supabase, limit),
         pruneRevisions: () => pruneWorkflowRevisions(supabase),
+        purgeState: async () => (await purgeUserStateOpLog(supabase)) + (await purgeStaleViewerStates(supabase)),
         failOrphanedRuns: () => failOrphanedWorkflowRuns(supabase),
         switchOffOverLimit: () => switchOffWorkflowsOverLimit(supabase),
         scheduleTick: (planned) =>

@@ -38,7 +38,7 @@ type Around = { products?: string[]; problem?: { field: string; message: string 
 
 function panel({ definition, nodeId }: Drawn, options: DiscordOptions, { products = ["discord_bot"], problem, commands = null, enabled = false }: Around = {}): string {
   Object.assign(initial, { definition, selectedId: nodeId });
-  const value: BuilderOptions = { elements: [], overlays: [], rewards: null, plan: { allowedStepTypes: null, products }, discord: options, commands };
+  const value: BuilderOptions = { elements: [], overlays: [], rewards: null, plan: { allowedStepTypes: null, products }, discord: options, commands, values: { channel: [], viewer: [] } };
   const issuesByNode = stepIssues(problem ? [{ code: "invalid_config", nodeId, ...problem }] : []);
   return renderToStaticMarkup(
     <BuilderOptionsContext.Provider value={value}>

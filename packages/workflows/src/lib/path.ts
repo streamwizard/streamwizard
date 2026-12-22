@@ -1,9 +1,9 @@
 /**
  * Variable and condition paths: `event.from.name`, `steps.<nodeId>.messageId`,
- * `global.random_number`. Segments are word characters or dashes (node ids may
+ * `global.random_number`, `state.deaths`, `viewer.points`. Segments are word characters or dashes (node ids may
  * contain dashes).
  */
-export const PATH_PATTERN = /^(event|steps|global)(\.[A-Za-z0-9_-]+){1,6}$/;
+export const PATH_PATTERN = /^(event|steps|global|state|viewer)(\.[A-Za-z0-9_-]+){1,6}$/;
 
 export function isValidPath(path: string): boolean {
   return PATH_PATTERN.test(path);
