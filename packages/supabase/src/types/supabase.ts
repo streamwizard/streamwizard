@@ -680,6 +680,8 @@ export type Database = {
           created_by: string | null
           deleted_at: string | null
           difficulty: string | null
+          draft_saved_at: string | null
+          draft_saved_by: string | null
           estimated_minutes: number | null
           excerpt: string | null
           first_published_at: string | null
@@ -720,6 +722,8 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           difficulty?: string | null
+          draft_saved_at?: string | null
+          draft_saved_by?: string | null
           estimated_minutes?: number | null
           excerpt?: string | null
           first_published_at?: string | null
@@ -760,6 +764,8 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           difficulty?: string | null
+          draft_saved_at?: string | null
+          draft_saved_by?: string | null
           estimated_minutes?: number | null
           excerpt?: string | null
           first_published_at?: string | null
