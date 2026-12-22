@@ -40,8 +40,10 @@ mock.module("@repo/supabase/queries/ingest/nodes", () => ({
 const realIngest = await import("@repo/supabase/queries/ingest/ingest");
 mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   ...realIngest,
-  getStreamKeyOwner: async (_c: unknown, key: string) =>
-    key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1" } : null,
+  getStreamKeyOwner: async (_c: unknown, key: string) => {
+    if (key === "db-down") throw new Error("connection refused");
+    return key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1" } : null;
+  },
   touchStreamKey: async () => {},
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null }),
   insertIngestSession: async (_c: unknown, row: Omit<SessionRow, "id" | "ended_at" | "last_bitrate_kbps">) => {
@@ -150,10 +152,19 @@ describe("POST /sessions", () => {
     expect((await open()).status).toBe(201);
   });
 
-  it("a node that keeps guessing keys is blocked, other nodes are not", async () => {
-    for (let i = 0; i < 30; i++) await post("/sessions", { protocol: "srt", stream_key: `guess-${i}` });
-    expect((await open()).status).toBe(429);
-    expect((await open(NODE_B_KEY)).status).toBe(201);
+  it("over the limit a wrong key gets 429 on that node only, a valid key still opens", async () => {
+    const guess = (key: string, node = NODE_A_KEY) => post("/sessions", { protocol: "srt", stream_key: key }, node);
+    for (let i = 0; i < 30; i++) expect((await guess(`guess-${i}`)).status).toBe(403);
+    expect((await guess("guess-30")).status).toBe(429);
+    expect((await guess("guess-30", NODE_B_KEY)).status).toBe(403);
+    expect((await open()).status).toBe(201);
+  });
+
+  it("a failed lookup is a 500 and not counted as a wrong key", async () => {
+    for (let i = 0; i < 31; i++) {
+      expect((await post("/sessions", { protocol: "srt", stream_key: "db-down" })).status).toBe(500);
+    }
+    expect((await post("/sessions", { protocol: "srt", stream_key: "nope" })).status).toBe(403);
   });
 
   it("parallel guesses can't slip past the limit", async () => {

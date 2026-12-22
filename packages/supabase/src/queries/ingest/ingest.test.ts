@@ -80,6 +80,21 @@ function fakeClient(tables: Record<string, Row[]>) {
   } as unknown as SupabaseClient<Database>;
 }
 
+/** fakeClient, but every query on `table` fails the way PostgREST reports it. */
+function failingOn(table: string, tables: Record<string, Row[]>) {
+  const client = fakeClient(tables);
+  return {
+    from(name: string) {
+      const chain = client.from(name as never) as unknown as Record<string, unknown>;
+      if (name !== table) return chain;
+      const failed = { data: null, error: { message: "connection refused" } };
+      chain.maybeSingle = async () => failed;
+      chain.then = (resolve: (value: typeof failed) => unknown) => resolve(failed);
+      return chain;
+    },
+  } as unknown as SupabaseClient<Database>;
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 
@@ -109,6 +124,15 @@ describe("hashStreamKey", () => {
 });
 
 describe("getStreamKeyOwner", () => {
+  test('a failed query throws instead of answering "no such key"', async () => {
+    const tables = { ingest_stream_keys: keys, user_subscriptions: [subscription()] };
+    for (const table of ["ingest_stream_keys", "user_subscriptions"]) {
+      await expect(getStreamKeyOwner(failingOn(table, tables), "sk-live", "cloud_obs")).rejects.toMatchObject({
+        message: "connection refused",
+      });
+    }
+  });
+
   test("an active key whose owner has an active plan opens", async () => {
     const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
     expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toEqual({ user_id: "u1", key_id: "key-1", label: "Camera 1" });
