@@ -7,10 +7,42 @@ export type CardOutcome = "ok" | "skipped" | "failed" | "rescheduled" | "waiting
 export type CardOutcomeEntry = { outcome: CardOutcome; message: string | null; at: number; note?: OutcomeNote };
 export type CardOutcomes = ReadonlyMap<string, CardOutcomeEntry>;
 
+/** What the cards show, and of which test run. */
+export type TestRun = {
+  /** Null until the run's first message: only that says its id. */
+  runId: string | null;
+  outcomes: CardOutcomes;
+  /** Test runs a newer one took over from. Their late messages are ignored. */
+  older: ReadonlySet<string>;
+};
+
+export const NO_TEST_RUN: TestRun = { runId: null, outcomes: new Map(), older: new Set() };
+
+/** Clears the cards for the next test run and stops following the one before it. */
+export function nextTestRun({ runId, older }: TestRun): TestRun {
+  return { runId: null, outcomes: new Map(), older: runId ? new Set([...older, runId]) : older };
+}
+
 /**
- * Folds one live run message into the outcomes the builder's cards show. A
- * Wait is logged as it starts, so it shows as waiting until the next step
- * logs or the run ends.
+ * Folds one message of a test run into what the cards show. An id not seen
+ * before is a newer run (another Try it, a replay, a test from another tab),
+ * whose first message can come before or after the last ones of the run it
+ * takes over from. Returns the same object when the message is of an older run.
+ */
+export function followTestRun(
+  run: TestRun,
+  message: WorkflowRunMessage,
+  isWait: (nodeId: string) => boolean,
+  now?: number,
+): TestRun {
+  if (run.older.has(message.runId)) return run;
+  const current = run.runId === message.runId ? run : { ...nextTestRun(run), runId: message.runId };
+  return { ...current, outcomes: applyRunMessage(current.outcomes, message, isWait, now) };
+}
+
+/**
+ * Folds one live message of a run into its outcomes. A Wait is logged as it
+ * starts, so it shows as waiting until the next step logs or the run ends.
  */
 export function applyRunMessage(
   prev: CardOutcomes,

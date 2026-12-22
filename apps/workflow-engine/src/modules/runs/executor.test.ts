@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { twitchRaid } from "@repo/workflows/catalog/twitch";
+import { twitchGiftSub, twitchRaid } from "@repo/workflows/catalog/twitch";
+import { evaluateCondition } from "@repo/workflows/conditions/evaluate";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import { resolveTemplate, UnknownVariableError } from "@repo/workflows/variables/resolve";
+import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { StepResults } from "./step-results";
 import type { StepJob } from "@repo/workflows/queues";
-import type { BoundHandler, StepResult } from "@/modules/steps/types";
+import type { BoundHandler } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
+import { claimTimeout } from "@/modules/waits/waits";
+import { randomChatterHandler } from "@/modules/steps/twitch/lookups";
+import { servicesWith } from "@/modules/steps/twitch/test-kit";
 import { createExecutor } from "./executor";
 
 const IDS = {
@@ -40,6 +46,7 @@ function job(nodeId: string, seq = 1, viewers = 42, stepsTaken = seq - 1): StepJ
     nodeId,
     seq,
     stepsTaken,
+    tries: 0,
     chainDepth: 0,
     test: false,
     event: { ...twitchRaid.sample, data: { ...twitchRaid.sample.data, viewers } } as StepJob["event"],
@@ -49,15 +56,17 @@ function job(nodeId: string, seq = 1, viewers = 42, stepsTaken = seq - 1): StepJ
 
 function harness(
   opts: {
-    result?: () => Promise<StepResult>;
+    result?: BoundHandler["run"];
     enabled?: boolean;
     maxSteps?: number;
     scopes?: string[];
     actType?: string;
     definition?: WorkflowDefinition;
     stepResults?: StepResults;
-    /** Whether a timeout job still finds its wait unclaimed. */
+    /** Whether a timeout job has its wait's claim. */
     waitFree?: boolean;
+    /** Stands in for `waitFree`: the real claim on a fake store. */
+    claimTimeout?: (waitId: string) => Promise<boolean>;
     /** The first step log write fails (a Supabase blip after the handler ran). */
     failFirstLog?: boolean;
   } = {},
@@ -65,6 +74,8 @@ function harness(
   const notified: string[] = [];
   let failedOnce = false;
   const waits: unknown[] = [];
+  /** What the wait step did, in order. */
+  const waitCalls: string[] = [];
   const logs: { seq: number; nodeId: string; outcome: string; message: string | null; detail?: unknown }[] = [];
   const finished: { status: string; error: string | null }[] = [];
   const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
@@ -77,9 +88,12 @@ function harness(
     stepResults: opts.stepResults ?? { get: async () => null, save: async () => {} },
     waits: {
       idFor: (runId, seq) => `${runId}-${seq}`,
-      create: async (wait) => void waits.push(wait),
-      keepJob: async () => {},
-      consume: async () => opts.waitFree ?? true,
+      create: async (wait) => {
+        waits.push(wait);
+        waitCalls.push("create");
+      },
+      keepJob: async () => void waitCalls.push("keepJob"),
+      claimTimeout: opts.claimTimeout ?? (async () => opts.waitFree ?? true),
     },
     handler: (type) => (type === (opts.actType ?? "flow.noop") ? handler : undefined),
     maxSteps: async () => opts.maxSteps ?? 20,
@@ -110,7 +124,7 @@ function harness(
     },
     now: () => Date.parse("2026-12-17T20:00:00Z"),
   });
-  return { executor, logs, finished, queued, notified, waits };
+  return { executor, logs, finished, queued, notified, waits, waitCalls };
 }
 
 describe("executor", () => {
@@ -121,6 +135,22 @@ describe("executor", () => {
     const ok = harness({ actType: "twitch.shoutout", scopes: ["moderator:manage:shoutouts"] });
     await ok.executor.run(job("act", 2), false);
     expect(ok.logs[0]?.outcome).toBe("ok");
+  });
+
+  test("a random chatter leaves out who started the run, a gifter included", async () => {
+    const event = twitchGiftSub.sample as NeutralEventOf<"stream.gift_sub">;
+    const gifter = event.data.gifter;
+    if (!gifter) throw new Error("the sample has a gifter");
+    const services = servicesWith({ chat: { getChatters: async () => ({ chatters: [{ user_id: gifter.id, user_login: gifter.login, user_name: gifter.name }], total: 1 }) } });
+    const pick = (input: Parameters<BoundHandler["run"]>[0]) => randomChatterHandler.run({ ...input, config: { skipStarter: true }, services });
+    const h = harness({ result: pick });
+    await h.executor.run({ ...job("act", 2), event }, false);
+    expect(h.logs[0]).toMatchObject({ outcome: "skipped", message: "There was nobody else in chat to pick." });
+
+    // An anonymous gift: nobody to leave out.
+    const anonymous = harness({ result: pick });
+    await anonymous.executor.run({ ...job("act", 2), event: { ...event, data: { ...event.data, gifter: null } } }, false);
+    expect(anonymous.logs[0]?.outcome).toBe("ok");
   });
 
   test("progress is pushed for every logged step and the end of the run", async () => {
@@ -199,11 +229,43 @@ describe("executor", () => {
     expect(h.queued[0]?.job.nodeId).toBe("wait");
   });
 
+  test("a skipped step leaves its values empty: a fallback applies, a condition doesn't match, an unknown value still fails", async () => {
+    const skipped = harness({ actType: "twitch.create_clip", result: async () => ({ skip: "Clips only work while you're live." }) });
+    await skipped.executor.run(job("act", 2), false);
+    const { outputs, event } = skipped.queued[0]?.job ?? job("act");
+    expect(outputs).toEqual({ act: { clipId: null, clipUrl: null } });
+    const scope = { event: event.data, steps: outputs };
+    expect(resolveTemplate('Clip: {{ steps.act.clipUrl | "none" }}', scope)).toBe("Clip: none");
+    expect(resolveTemplate("Clip: {{ steps.act.clipUrl }}", scope)).toBe("Clip:");
+    expect(() => resolveTemplate("{{ steps.act.nope }}", scope)).toThrow(UnknownVariableError);
+    expect(evaluateCondition({ field: "steps.act.clipUrl", op: "exists" }, scope)).toBe(false);
+    expect(evaluateCondition({ field: "steps.act.clipUrl", op: "neq", value: "x" }, scope)).toBe(false);
+
+    const noScope = harness({ actType: "twitch.create_clip", scopes: [] });
+    await noScope.executor.run(job("act", 2), false);
+    expect(noScope.logs[0]?.outcome).toBe("skipped");
+    expect(noScope.queued[0]?.job.outputs).toEqual({ act: { clipId: null, clipUrl: null } });
+  });
+
   test("a rate limit runs the same step again later", async () => {
     const h = harness({ result: async () => ({ retryAt: new Date("2026-12-17T20:02:00Z"), reason: "cooldown" }) });
     expect(await h.executor.run(job("act", 2), false)).toEqual({ kind: "next", nodeId: "act", delayMs: 120_000 });
     expect(h.logs[0]?.outcome).toBe("rescheduled");
     expect(h.queued[0]).toMatchObject({ jobId: `step_${IDS.run}_3`, job: { nodeId: "act", seq: 3 } });
+  });
+
+  test("a step that is put off knows how often; the next step starts at 0", async () => {
+    const seen: number[] = [];
+    const h = harness({
+      result: async ({ ctx }) => {
+        seen.push(ctx.tries);
+        return ctx.tries < 2 ? { retryAt: new Date("2026-12-17T20:02:00Z"), reason: "cooldown" } : { ok: true };
+      },
+    });
+    await h.executor.run(job("act", 2), false);
+    for (let i = 0; i < 2; i++) await h.executor.run(h.queued.at(-1)!.job, false);
+    expect(seen).toEqual([0, 1, 2]);
+    expect(h.queued.at(-1)?.job).toMatchObject({ nodeId: "wait", seq: 5, tries: 0 });
   });
 
   test("a retryable failure is rethrown until the last attempt, then fails the run and is reported", async () => {
@@ -264,6 +326,19 @@ describe("executor", () => {
     expect(h.logs).toEqual([{ seq: 2, nodeId: "act", outcome: "ok", message: "Do nothing", detail: { outputs: { id: "x" } } }]);
   });
 
+  test("a line too long for the history is cut, not refused, and the run goes on", async () => {
+    const long = `Blocked "${"x".repeat(495)}"`;
+    const h = harness({ result: async () => ({ ok: true, message: long }) });
+    await h.executor.run(job("act", 2), false);
+    expect(h.logs[0]?.message).toBe(long.slice(0, 500));
+    expect(h.queued[0]?.job.nodeId).toBe("wait");
+    // The same for the reason a run failed, without half an emoji at the end.
+    const failing = harness({ result: async () => { throw new StepError(`${"x".repeat(499)}\u{1F389}`, false); } });
+    await failing.executor.run(job("act", 2), false);
+    expect(failing.logs[0]?.message).toBe("x".repeat(499));
+    expect(failing.finished).toEqual([{ status: "failed", error: "x".repeat(499) }]);
+  });
+
   test("a random split takes a path by weight, and the same one when the job runs again", async () => {
     const split = readDefinition({
       schemaVersion: 1,
@@ -309,6 +384,19 @@ describe("executor", () => {
       expect(h.waits[0]).toMatchObject({ topic: "stream.follow", match: { personId: "67890" }, nodeId: "wf" });
       expect(h.queued[0]).toMatchObject({ delayMs: 300_000, job: { nodeId: "wf", seq: 2, resume: { outcome: "timeout" } } });
       expect(h.finished).toEqual([]);
+      // The job is kept before the wait can be found: an event needs it to move the run on.
+      expect(h.waitCalls).toEqual(["keepJob", "create"]);
+    });
+
+    test("the command counts for a chat message only, not when the step was changed to another event", async () => {
+      const matchFor = async (event: string) => {
+        const nodes = waitFor.nodes.map((n) => (n.id === "wf" ? { ...n, config: { event, who: "anyone", command: "!yes", seconds: 300 } } : n));
+        const h = harness({ definition: { ...waitFor, nodes } });
+        await h.executor.run(job("wf", 1), false);
+        return h.waits[0];
+      };
+      expect(await matchFor("stream.chat_message")).toMatchObject({ topic: "stream.chat_message", match: { command: "!yes" } });
+      expect(await matchFor("stream.follow")).toHaveProperty("match", {});
     });
 
     test("the event came: down It happened, with who did it for later steps", async () => {
@@ -324,10 +412,35 @@ describe("executor", () => {
       const free = harness({ definition: waitFor });
       await free.executor.run(timeout, false);
       expect(free.queued[0]?.job.nodeId).toBe("no");
+      // Nobody did it: its values are there for later steps, but empty.
+      expect(free.queued[0]?.job.outputs).toEqual({ wf: { name: null, id: null, text: null } });
       const taken = harness({ definition: waitFor, waitFree: false });
       expect(await taken.executor.run(timeout, false)).toEqual({ kind: "waiting" });
       expect(taken.queued).toEqual([]);
       expect(taken.logs).toEqual([]);
+    });
+
+    test("time ran out but the history line failed: the retry still goes down the other way", async () => {
+      const timeout = { ...job("wf", 2), resume: { waitId: IDS.run, outcome: "timeout" as const } };
+      const kv = new Map<string, string>();
+      const store = {
+        get: async (k: string) => kv.get(k) ?? null,
+        set: async (k: string, v: string) => (kv.has(k) ? null : kv.set(k, v)),
+      };
+      let open = true;
+      const consume = async () => {
+        const was = open;
+        open = false;
+        return was;
+      };
+      const h = harness({
+        definition: waitFor,
+        failFirstLog: true,
+        claimTimeout: (waitId) => claimTimeout({ store, consume, enqueue: async () => {} }, waitId),
+      });
+      await expect(h.executor.run(timeout, false)).rejects.toThrow("db blip");
+      await h.executor.run(timeout, false);
+      expect(h.queued.map((q) => q.job.nodeId)).toEqual(["no"]);
     });
   });
 });

@@ -39,6 +39,13 @@ describe("resolveTemplate", () => {
     expect(resolveTemplate("{{ event.name }}{{ event.name }}{{ event.name }}", long, { maxLength: 500 })).toHaveLength(500);
   });
 
+  test("a cut never leaves half an emoji, in one value or in the whole text", () => {
+    const party = { event: { name: `${"x".repeat(199)}\u{1F389}` } };
+    expect(resolveTemplate("{{ event.name }}", party)).toBe("x".repeat(199));
+    // A poll question of 59 letters and an emoji, with Twitch's 60 characters.
+    expect(resolveTemplate(`${"x".repeat(59)}\u{1F389}`, party, { maxLength: 60 })).toBe("x".repeat(59));
+  });
+
   test("global values", () => {
     const now = () => new Date("2026-12-17T20:05:00Z");
     const opts = { now, random: () => 0.5, timeZone: "Europe/Amsterdam" };

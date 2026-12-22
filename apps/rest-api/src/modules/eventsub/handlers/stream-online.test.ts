@@ -31,6 +31,8 @@ let pollerStarts: unknown[][];
 let failures: unknown[][];
 let reported: string[];
 let livePosts: unknown[];
+let vodWriteFails: boolean;
+let workflowStarts: unknown[];
 
 mock.module("@repo/sentry", () => ({
   reportError: (_error: unknown, context: string) => {
@@ -43,6 +45,7 @@ mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/supabase/queries/stream/vods", () => ({
   getVodVideoIdByStreamId: async () => null,
   upsertVod: async (_client: unknown, row: Record<string, unknown>) => {
+    if (vodWriteFails) throw new Error("vods write failed");
     vodUpserts.push(row);
   },
   setVodVideoId: async (_client: unknown, streamId: string, videoId: string) => {
@@ -90,6 +93,13 @@ mock.module("@/modules/discord-live/role", () => ({
   grantLiveRole: async () => "skipped",
   revokeLiveRole: async () => "skipped",
 }));
+mock.module("@/modules/workflows/intake", () => ({
+  workflowIntake: null,
+  streamWentLive: async (started: unknown) => {
+    workflowStarts.push(started);
+  },
+  streamWentOffline: async () => {},
+}));
 mock.module("@/modules/streams/offline-marker", () => ({
   markStreamOffline: () => {},
   wentOfflineSince: () => offline,
@@ -114,6 +124,8 @@ beforeEach(() => {
   failures = [];
   reported = [];
   livePosts = [];
+  vodWriteFails = false;
+  workflowStarts = [];
 });
 
 // Each lookup takes the next queued answer; the last one repeats.
@@ -147,6 +159,25 @@ describe("handleStreamOnline", () => {
     expect(pollerStarts).toEqual([["b1", "s1", null]]);
     expect(failures).toHaveLength(0);
     expect(reported).toHaveLength(0);
+  });
+
+  it("starts the go-live workflows once, also when a later write fails", async () => {
+    await handleStreamOnline(event, twitchApi());
+    expect(workflowStarts).toEqual([stream]);
+
+    vodWriteFails = true;
+    await expect(handleStreamOnline(event, twitchApi())).rejects.toThrow("vods write failed");
+    expect(workflowStarts).toEqual([stream, stream]);
+  });
+
+  it("starts no go-live workflows when the stream already ended or was never listed", async () => {
+    offlineDuringLookup = 1;
+    await handleStreamOnline(event, twitchApi(), noWait);
+    offline = false;
+    offlineDuringLookup = null;
+    streamResults = [undefined];
+    await handleStreamOnline(event, twitchApi(), noWait);
+    expect(workflowStarts).toEqual([]);
   });
 
   it("attaches the archive video when Twitch already lists it", async () => {

@@ -53,10 +53,66 @@ export function localClock(now: Date, timeZone: string): { weekday: number; time
   };
 }
 
-/** Whether a schedule is due in the minute `now` falls in, by the streamer's own clock. */
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * What the local clock shows at an instant (a whole minute), as if it were
+ * UTC. Days added to it are calendar days, also when one lasts 23 or 25 hours.
+ */
+function wallClock(at: number, timeZone: string): number {
+  const { date, time } = localClock(new Date(at), timeZone);
+  return Date.parse(`${date}T${time}Z`);
+}
+
+/** The start of a wall clock's day. */
+function dayOf(wall: number): number {
+  return wall - (wall % DAY_MS);
+}
+
+/** "HH:MM" as time since midnight. */
+function timeOfDay(time: string): number {
+  return Date.parse(`1970-01-01T${time}Z`);
+}
+
+/**
+ * The instant the local clock shows `wanted`. When the clocks go back and it
+ * comes twice, the first time; when they go forward and skip it, the first
+ * minute after the jump.
+ */
+function instantOf(wanted: number, timeZone: string): number {
+  const offsetAt = (at: number) => wallClock(at, timeZone) - at;
+  const oldOffset = offsetAt(wanted - DAY_MS);
+  const byOld = wanted - oldOffset;
+  const byNew = wanted - offsetAt(wanted + DAY_MS);
+  if (wallClock(byOld, timeZone) === wanted) return byOld;
+  if (wallClock(byNew, timeZone) === wanted) return byNew;
+  // Skipped: the jump is after `before` and no later than `after`.
+  let before = byNew;
+  let after = byOld;
+  while (after - before > MINUTE_MS) {
+    const middle = before + Math.floor((after - before) / MINUTE_MS / 2) * MINUTE_MS;
+    if (offsetAt(middle) === oldOffset) before = middle;
+    else after = middle;
+  }
+  return after;
+}
+
+/**
+ * Whether a schedule is due in the minute `now` falls in, by the streamer's own
+ * clock. Once per picked day, also when the clocks change (see `instantOf`).
+ */
 export function isScheduleDue(schedule: Schedule, now: Date): boolean {
-  const clock = localClock(now, schedule.timeZone);
-  return schedule.days.includes(clock.weekday) && clock.time === schedule.time;
+  const minute = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
+  const clock = wallClock(minute, schedule.timeZone);
+  const before = wallClock(minute - MINUTE_MS, schedule.timeZone);
+  // The times that come round in this minute: its own, and the ones the clock just jumped over.
+  for (let day = dayOf(before); day <= clock; day += DAY_MS) {
+    const at = day + timeOfDay(schedule.time);
+    if (at <= before || at > clock || !schedule.days.includes(new Date(day).getUTCDay())) continue;
+    if (instantOf(at, schedule.timeZone) === minute) return true;
+  }
+  return false;
 }
 
 /** "Mon, Wed and Fri at 20:00", "Every day at 09:30". */
@@ -68,31 +124,22 @@ export function describeSchedule(schedule: Pick<Schedule, "days" | "time">): str
   return `${list} at ${schedule.time}`;
 }
 
-/** The instant a wall-clock date ("YYYY-MM-DD") and time ("HH:MM") mean in a timezone. */
+/** The instant a wall-clock date ("YYYY-MM-DD") and time ("HH:MM") mean in a timezone, by the same rule as a schedule. */
 export function zonedInstant(date: string, time: string, timeZone: string): Date {
-  const [y, m, d] = date.split("-").map(Number);
-  const [hh, mm] = time.split(":").map(Number);
-  const wanted = Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1, hh ?? 0, mm ?? 0);
-  let at = wanted;
-  // Two rounds settle the zone's offset, including on a DST change day.
-  for (let i = 0; i < 2; i++) {
-    const clock = localClock(new Date(at), timeZone);
-    const [cy, cm, cd] = clock.date.split("-").map(Number);
-    const [ch, cmin] = clock.time.split(":").map(Number);
-    at += wanted - Date.UTC(cy ?? 1970, (cm ?? 1) - 1, cd ?? 1, ch ?? 0, cmin ?? 0);
-  }
-  return new Date(at);
+  return new Date(instantOf(Date.parse(`${date}T${time}Z`), timeZone));
 }
 
 /** The first time after `now` a schedule's days and time come round, by its own clock. */
 export function nextScheduleTime(schedule: Schedule, now: Date): Date {
-  for (let ahead = 0; ahead <= 7; ahead++) {
-    const day = localClock(new Date(now.getTime() + ahead * 86_400_000), schedule.timeZone);
-    if (!schedule.days.includes(day.weekday)) continue;
-    const at = zonedInstant(day.date, schedule.time, schedule.timeZone);
+  const minute = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
+  const today = dayOf(wallClock(minute, schedule.timeZone));
+  const startOn = (day: number) => new Date(instantOf(day + timeOfDay(schedule.time), schedule.timeZone));
+  for (let ahead = 0; ahead < 7; ahead++) {
+    const day = today + ahead * DAY_MS;
+    if (!schedule.days.includes(new Date(day).getUTCDay())) continue;
+    const at = startOn(day);
     if (at.getTime() > now.getTime()) return at;
   }
   // Only reached when the one day picked is today and its time has passed: a week on.
-  const later = localClock(new Date(now.getTime() + 7 * 86_400_000), schedule.timeZone);
-  return zonedInstant(later.date, schedule.time, schedule.timeZone);
+  return startOn(today + 7 * DAY_MS);
 }

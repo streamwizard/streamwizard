@@ -1,7 +1,7 @@
 import { BIO_MAX, CHAT_COLORS, twitchBio, twitchBlockUser, twitchChatColor, twitchWhisper, WHISPER_MAX } from "@repo/workflows/catalog/twitch-account";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { defineHandler, StepError } from "../types";
-import { helixStatus, twitchFailure } from "./errors";
+import { helixStatus, isLoginRefused, twitchFailure } from "./errors";
 import { stepPersonId, stepText } from "./text";
 
 export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scope, ctx, services }) => {
@@ -14,8 +14,8 @@ export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scop
     await services.twitch(ctx.broadcasterId).chat.sendWhisper(userId, message);
   } catch (error) {
     const status = helixStatus(error);
-    // 401: no verified phone on the account (or the scope is gone, which twitchFailure handles the same way).
-    if (status === 401) throw new StepError("Twitch needs a verified phone number on your account to whisper, or reconnect Twitch.", false, { cause: error });
+    // 401: no verified phone on the account, unless Twitch says it's the login itself.
+    if (status === 401 && !isLoginRefused(error)) throw new StepError("Twitch needs a verified phone number on your account to whisper, or reconnect Twitch.", false, { cause: error });
     // 403: they block you or don't take whispers from strangers. 404: no such user.
     if (status === 403 || status === 404) return { skip: "Twitch wouldn't deliver it: they may not take whispers from you." };
     // 429: mostly the 40-new-people-a-day cap, which a retry in a minute won't lift.
@@ -60,6 +60,8 @@ export const blockUserHandler = defineHandler(twitchBlockUser, async ({ config, 
 export const bioHandler = defineHandler(twitchBio, async ({ config, scope, ctx, services }) => {
   if (ctx.test) return { skip: "Your bio isn't changed in a test run." };
   const bio = config.bio ? stepText(config.bio, scope, false, BIO_MAX).replace(/\s*\n\s*/g, " ") : "";
+  // Only a bio the streamer left empty clears it, not a value that turned out empty.
+  if (config.bio && !bio) return { skip: "The new bio was empty." };
   try {
     await services.twitch(ctx.broadcasterId).users.updateDescription(bio);
   } catch (error) {

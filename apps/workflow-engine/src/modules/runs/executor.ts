@@ -1,4 +1,5 @@
 import { getStep } from "@repo/workflows/catalog/registry";
+import type { StepDef } from "@repo/workflows/catalog/types";
 import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
@@ -8,7 +9,8 @@ import { eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
 import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
-import type { WorkflowRunMessage } from "@repo/workflows/messages";
+import { cutText } from "@repo/workflows/lib/text";
+import { RUN_TEXT_MAX, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { MAX_RUN_JOBS, stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
@@ -33,12 +35,13 @@ type ExecutorDeps = {
   handler(type: string): BoundHandler | undefined;
   /** The owner's plan step cap, also the cap on steps one run may take. */
   maxSteps(userId: string): Promise<number>;
-  /** "Wait for something": save a wait, keep the waiting job, claim it on timeout (modules/waits). */
+  /** "Wait for something": keep the waiting job, save a wait, claim it on timeout (modules/waits). */
   waits: {
     idFor(runId: string, seq: number): string;
     create(wait: { id: string; runId: string; userId: string; nodeId: string; topic: string; match: Json; expiresAt: string }): Promise<void>;
     keepJob(waitId: string, job: StepJob, seconds: number): Promise<void>;
-    consume(waitId: string): Promise<boolean>;
+    /** True when the run goes down "Time ran out"; also on a retry of the timeout job that got it. */
+    claimTimeout(waitId: string): Promise<boolean>;
   };
   /** What a step's handler did, kept so a retried job doesn't run it twice (runs/step-results). */
   stepResults: StepResults;
@@ -74,14 +77,30 @@ export type StepOutcome =
       unexpected?: unknown;
     };
 
+/**
+ * What a step that gave nothing (skipped, or a wait that timed out) leaves for
+ * later steps: every value it declares, empty. Their fallback applies then,
+ * while a value no step declares still fails the step that uses it.
+ */
+function withEmptyOutputs(outputs: StepOutputs, nodeId: string, step: StepDef): StepOutputs {
+  const declared = step.kind === "action" ? (step.outputs ?? []) : [];
+  return declared.length === 0 ? outputs : { ...outputs, [nodeId]: Object.fromEntries(declared.map((output) => [output.key, null])) };
+}
+
 function delayUntil(at: Date, now: number): number {
   return Math.max(0, at.getTime() - now);
+}
+
+/** A line as the history can store it: names and typed text in it can make it too long, and a refused line would stop the run. */
+function historyText(text: string | null): string | null {
+  return text === null ? text : cutText(text, RUN_TEXT_MAX);
 }
 
 export function createExecutor(deps: ExecutorDeps) {
   const now = deps.now ?? Date.now;
 
-  async function closeRun(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<void> {
+  async function closeRun(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, fullError: string | null): Promise<void> {
+    const error = historyText(fullError);
     await deps.finishRun(job.runId, status, error);
     deps.notify(job.userId, { kind: "finished", runId: job.runId, workflowId: job.workflowId, test: job.test, status, error });
   }
@@ -95,7 +114,7 @@ export function createExecutor(deps: ExecutorDeps) {
     if (nextId === null) return finish(job, "succeeded", null);
     const seq = job.seq + 1;
     const { resume: _done, ...rest } = job;
-    await deps.enqueue({ ...rest, nodeId: nextId, seq, stepsTaken: job.stepsTaken + 1, outputs }, { jobId: stepJobId(job.runId, seq), delayMs });
+    await deps.enqueue({ ...rest, nodeId: nextId, seq, stepsTaken: job.stepsTaken + 1, tries: 0, outputs }, { jobId: stepJobId(job.runId, seq), delayMs });
     return { kind: "next", nodeId: nextId, delayMs };
   }
 
@@ -123,7 +142,8 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "failed", "This run took more steps than your plan allows.");
     }
 
-    const log = async (outcome: WorkflowStepOutcome, message: string | null, note?: OutcomeNote, outputs?: StepOutputValues) => {
+    const log = async (outcome: WorkflowStepOutcome, fullMessage: string | null, note?: OutcomeNote, outputs?: StepOutputValues) => {
+      const message = historyText(fullMessage);
       const detail = stepRunDetail(outputs, note);
       await deps.logStep({ runId: job.runId, seq: job.seq, nodeId: node.id, stepType: node.type, outcome, message, detail });
       deps.notify(job.userId, {
@@ -169,6 +189,8 @@ export function createExecutor(deps: ExecutorDeps) {
     }
     if (node.type === "flow.wait_for") {
       const waitFor = config.data as { event: string; who: "anyone" | "same"; command: string; seconds: number };
+      // The command stays in the step when its event is changed from chat to something else.
+      const command = waitFor.event === "stream.chat_message" ? waitFor.command : "";
       if (job.resume?.outcome === "happened") {
         const values = job.resume.values ?? {};
         await log("ok", `It happened${values.name ? `: ${values.name}` : ""}`, undefined, values);
@@ -176,23 +198,24 @@ export function createExecutor(deps: ExecutorDeps) {
       }
       if (job.resume?.outcome === "timeout") {
         // The event got here first and already moved the run on.
-        if (!(await deps.waits.consume(job.resume.waitId))) return { kind: "waiting" };
+        if (!(await deps.waits.claimTimeout(job.resume.waitId))) return { kind: "waiting" };
         await log("ok", "Time ran out");
-        return advance(job, nextNodeId(definition, node.id, "no"), job.outputs);
+        return advance(job, nextNodeId(definition, node.id, "no"), withEmptyOutputs(job.outputs, node.id, step));
       }
       // Start waiting. The wait id is the run and step, so a retried job saves the same wait.
       const waitId = deps.waits.idFor(job.runId, job.seq);
       const personId = waitFor.who === "same" ? eventPerson(job.event)?.id : undefined;
+      // The job first: an event may end the wait as soon as its row is there.
+      await deps.waits.keepJob(waitId, job, waitFor.seconds);
       await deps.waits.create({
         id: waitId,
         runId: job.runId,
         userId: job.userId,
         nodeId: node.id,
         topic: waitFor.event,
-        match: { ...(personId ? { personId } : {}), ...(waitFor.command ? { command: waitFor.command } : {}) },
+        match: { ...(personId ? { personId } : {}), ...(command ? { command } : {}) },
         expiresAt: new Date(now() + waitFor.seconds * 1000).toISOString(),
       });
-      await deps.waits.keepJob(waitId, job, waitFor.seconds);
       const seq = job.seq + 1;
       await deps.enqueue({ ...job, seq, resume: { waitId, outcome: "timeout" } }, { jobId: stepJobId(job.runId, seq), delayMs: waitFor.seconds * 1000 });
       // Logged as the wait starts: the dashboard shows it as waiting until the next step logs.
@@ -215,7 +238,7 @@ export function createExecutor(deps: ExecutorDeps) {
     // Scopes are checked on save too, but a token can lose one after that.
     if (missingScopesForStep(node.type, await deps.grantedScopes(job.userId)).length > 0) {
       await log("skipped", "Reconnect Twitch to use this step.", "reconnect_twitch");
-      return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
+      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }
 
     // A retry after the handler already ran (the bookkeeping below failed) reuses its result.
@@ -229,10 +252,12 @@ export function createExecutor(deps: ExecutorDeps) {
           broadcasterId: job.event.broadcasterId,
           runId: job.runId,
           seq: job.seq,
+          tries: job.tries,
           idempotencyKey: `${job.runId}:${job.seq}`,
           test: job.test,
           chainDepth: job.chainDepth,
           chatterId: job.event.type === "stream.chat_message" ? job.event.data.user.id : null,
+          starterId: eventPerson(job.event)?.id ?? null,
         },
         services: deps.services,
       });
@@ -254,12 +279,12 @@ export function createExecutor(deps: ExecutorDeps) {
       // Same node again, as the next seq (each seq is one log line and one job id).
       const seq = job.seq + 1;
       const delayMs = delayUntil(result.retryAt, now());
-      await deps.enqueue({ ...job, seq }, { jobId: stepJobId(job.runId, seq), delayMs });
+      await deps.enqueue({ ...job, seq, tries: job.tries + 1 }, { jobId: stepJobId(job.runId, seq), delayMs });
       return { kind: "next", nodeId: node.id, delayMs };
     }
     if ("skip" in result) {
       await log("skipped", result.skip, result.note);
-      return advance(job, nextNodeId(definition, node.id, "next"), job.outputs);
+      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }
     await log("ok", result.message ?? step.label, undefined, result.outputs);
     const outputs = result.outputs ? { ...job.outputs, [node.id]: result.outputs } : job.outputs;

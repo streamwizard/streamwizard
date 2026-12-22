@@ -70,11 +70,30 @@ export const ConditionSchema = NodeSchema.superRefine((condition, ctx) => {
   if (depth > MAX_CONDITION_DEPTH) ctx.addIssue({ code: "custom", message: "This condition is nested too deeply." });
 });
 
+/** Every single check in a condition, however its groups are nested. */
+export function conditionLeaves(condition: Condition): ConditionLeaf[] {
+  if ("field" in condition) return [condition];
+  if ("not" in condition) return conditionLeaves(condition.not);
+  return ("all" in condition ? condition.all : condition.any).flatMap(conditionLeaves);
+}
+
 /** Every variable path a condition reads, for save-time checks. */
 export function conditionFields(condition: Condition): string[] {
-  if ("field" in condition) return [condition.field];
-  if ("not" in condition) return conditionFields(condition.not);
-  return ("all" in condition ? condition.all : condition.any).flatMap(conditionFields);
+  return conditionLeaves(condition).map((leaf) => leaf.field);
+}
+
+/**
+ * Whether a check has something to compare with. An empty text says nothing
+ * ("contains" would always be true): that's what "is empty" is for. It counts
+ * when it is one of the value's own choices ("Not subscribed" for a sub tier).
+ * A check without its value still parses, so the builder can show it half filled in.
+ */
+export function isFinishedCheck(leaf: ConditionLeaf, options: readonly { value: string }[] = []): boolean {
+  const { op, value } = leaf;
+  if (op === "exists" || op === "not_exists") return true;
+  if (op === "in" || op === "not_in") return Array.isArray(value) && value.length > 0;
+  if (value === "") return (op === "eq" || op === "neq") && options.some((option) => option.value === "");
+  return value !== undefined && !Array.isArray(value);
 }
 
 function asNumber(value: unknown): number | null {
@@ -110,8 +129,11 @@ function textOp(actual: unknown, expected: unknown, test: (a: string, b: string)
 function evaluateLeaf(leaf: ConditionLeaf, scope: unknown): boolean {
   const actual = readPath(scope, leaf.field);
   const missing = actual === undefined || actual === null;
-  if (leaf.op === "exists") return !missing;
-  if (leaf.op === "not_exists") return missing;
+  // A viewer who wrote nothing gives "", and a text of only spaces shows as
+  // nothing (a template trims it and uses its fallback). 0 and false are values.
+  const empty = missing || (typeof actual === "string" && actual.trim() === "");
+  if (leaf.op === "exists") return !empty;
+  if (leaf.op === "not_exists") return empty;
   // A missing value never matches, not even "neq": a condition on data the
   // event doesn't have should not quietly pass.
   if (missing) return false;

@@ -59,6 +59,13 @@ describe("mapTwitchEvent", () => {
     expect(resub?.data).toMatchObject({ isResub: true, months: 7, message: "hi" });
   });
 
+  test("a resub message with or without emotes (Twitch sends null for none)", () => {
+    const resub = { ...bc, ...viewer, tier: "1000", cumulative_months: 5, streak_months: null, duration_months: 1 };
+    for (const emotes of [null, [{ begin: 0, end: 4, id: "25" }]]) {
+      expect(map("channel.subscription.message", { ...resub, message: { text: "Kappa", emotes } })?.data).toMatchObject({ isResub: true, months: 5, message: "Kappa" });
+    }
+  });
+
   test("anonymous gift and cheer have no user", () => {
     const gift = map("channel.subscription.gift", {
       ...bc,
@@ -134,6 +141,17 @@ describe("mapTwitchEvent", () => {
     });
     const term = map("automod.message.hold", { ...held, reason: "blocked_term", automod: null, blocked_term: { terms_found: [] } });
     expect(term?.data).toMatchObject({ reason: "blocked_term", category: "", level: 0 });
+  });
+
+  test("AutoMod hold of a message with an emote and a cheer", () => {
+    const fragments = [
+      { type: "text", text: "bad ", cheermote: null, emote: null },
+      { type: "emote", text: "Kappa", cheermote: null, emote: { id: "25", emote_set_id: "0" } },
+      { type: "cheermote", text: "Cheer100", cheermote: { prefix: "Cheer", bits: 100, tier: 100 }, emote: null },
+    ];
+    const held = { ...bc, ...viewer, message_id: "held-1", message: { text: "bad Kappa Cheer100", fragments }, held_at: "x" };
+    const e = map("automod.message.hold", { ...held, reason: "automod", automod: { category: "swearing", level: 1, boundaries: [{ start_pos: 0, end_pos: 2 }] }, blocked_term: null });
+    expect(e?.data).toMatchObject({ messageId: "held-1", text: "bad Kappa Cheer100" });
   });
 
   test("unban request", () => {

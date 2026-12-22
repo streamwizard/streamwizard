@@ -58,6 +58,10 @@
       "types": "./src/lib/path.ts",
       "default": "./src/lib/path.ts"
     },
+    "./lib/text": {
+      "types": "./src/lib/text.ts",
+      "default": "./src/lib/text.ts"
+    },
     "./run-detail": {
       "types": "./src/run-detail.ts",
       "default": "./src/run-detail.ts"

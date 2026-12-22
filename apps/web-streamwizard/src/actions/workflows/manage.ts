@@ -6,6 +6,8 @@ import { listWorkflowPlayers } from "@repo/supabase/queries/overlays/workflow-pl
 import { deleteWorkflow as deleteWorkflowRow, getWorkflowForEdit, setWorkflowEnabled as setEnabledRow } from "@repo/supabase/queries/workflows/manage";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
+import { startInTimeZone } from "@repo/workflows/definition/time-zone";
+import { ScheduleSchema } from "@repo/workflows/schedule/schedule";
 import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
@@ -84,18 +86,19 @@ export async function createWorkflowFromTemplate(slug: string): Promise<{ data: 
   }
 }
 
-/** "Start from scratch": a workflow that only knows what starts it, switched off. */
-export async function createBlankWorkflow(triggerType: string): Promise<{ data: { workflowId: string } | null; error: string | null }> {
+/** "Start from scratch": a workflow that only knows what starts it, switched off. A schedule starts in the browser's timezone. */
+export async function createBlankWorkflow(triggerType: string, timeZone: string): Promise<{ data: { workflowId: string } | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: SIGNED_OUT };
   const step = typeof triggerType === "string" && triggerType.length <= 80 ? getStep(triggerType) : undefined;
   if (step?.kind !== "trigger" || step.hidden) return { data: null, error: "Pick what starts this workflow." };
+  const zone = ScheduleSchema.shape.timeZone.safeParse(timeZone);
 
   try {
     const saved = await persistWorkflow(ctx, {
       workflowId: null,
       name: step.label,
-      definition: definitionWithTrigger(step.type),
+      definition: startInTimeZone(definitionWithTrigger(step.type), "trigger", zone.success ? zone.data : "UTC"),
       enabled: false,
     });
     revalidatePath("/dashboard/workflows");

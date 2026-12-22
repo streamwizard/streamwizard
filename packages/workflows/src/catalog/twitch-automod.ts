@@ -134,7 +134,12 @@ export const twitchBlockedTerm = defineAction({
   icon: "list-x",
   help: "Block a word or phrase in your chat, or unblock it. Use * as a wildcard. Removing only works on a term with the exact same text.",
   config: z.object({
-    term: z.string().trim().min(1).max(BLOCKED_TERM_LIMITS.max),
+    /** A template: one that comes out too short is skipped when it runs. */
+    term: z
+      .string()
+      .trim()
+      .max(BLOCKED_TERM_LIMITS.max)
+      .refine((term) => term.length >= BLOCKED_TERM_LIMITS.min, `A blocked term needs at least ${BLOCKED_TERM_LIMITS.min} characters.`),
     state: z.enum(["add", "remove"]).default("add"),
   }),
   fields: [

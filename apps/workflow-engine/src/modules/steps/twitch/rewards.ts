@@ -1,14 +1,21 @@
 import { REWARD_LIMITS, twitchRedemptionStatus, twitchRewardCreate, twitchRewardDelete, twitchRewardState, twitchRewardUpdate } from "@repo/workflows/catalog/twitch-rewards";
 import { defineHandler, StepError } from "../types";
-import { helixStatus, twitchFailure } from "./errors";
+import { helixStatus, isNotAllowed, twitchFailure, twitchMessage } from "./errors";
 import { stepText } from "./text";
 
 const TITLE_MAX = REWARD_LIMITS.title;
 
+const NEEDS_AFFILIATE = "Channel point rewards need Twitch Affiliate or Partner.";
+
+/** Twitch's 403 names the rule it's about: this one, or a reward another app made. */
+function needsAffiliate(error: unknown): boolean {
+  return isNotAllowed(error) && /affiliate/i.test(twitchMessage(error));
+}
+
 /** 403/404 on a reward: not one StreamWizard made, or gone. Retrying won't help; the note says what to do. */
 function notOurs(error: unknown, what: string) {
-  const status = helixStatus(error);
-  if (status === 403 || status === 404) {
+  if (needsAffiliate(error)) throw new StepError(NEEDS_AFFILIATE, false, { cause: error });
+  if (isNotAllowed(error) || helixStatus(error) === 404) {
     throw new StepError(`Twitch wouldn't let StreamWizard change that ${what}.`, false, { cause: error, note: "reward_not_ours" });
   }
   return twitchFailure(error, what === "reward" ? "Reward change" : "Redemption");
@@ -50,6 +57,10 @@ export const redemptionStatusHandler = defineHandler(twitchRedemptionStatus, asy
   try {
     await services.twitch(ctx.broadcasterId).channels.setRedemptionStatus(rewardId, redemptionId, config.status === "complete" ? "FULFILLED" : "CANCELED");
   } catch (error) {
+    // 404: the redemption isn't open anymore, or its reward is gone.
+    if (helixStatus(error) === 404) {
+      throw new StepError("Twitch has no open redemption to change: it was already completed or refunded, or its reward is gone.", false, { cause: error });
+    }
     return notOurs(error, "redemption");
   }
   return { ok: true, message: config.status === "complete" ? "Marked the redemption done" : "Refunded the redemption" };
@@ -80,7 +91,7 @@ export const rewardCreateHandler = defineHandler(twitchRewardCreate, async ({ co
     const status = helixStatus(error);
     // 400: a reward of yours made on Twitch has that title, or you're at 50 rewards. 403: not Affiliate or Partner.
     if (status === 400) return { skip: "Twitch refused it: another reward may have that title, or you have 50 rewards." };
-    if (status === 403) throw new StepError("Channel point rewards need Twitch Affiliate or Partner.", false, { cause: error });
+    if (isNotAllowed(error)) throw new StepError(NEEDS_AFFILIATE, false, { cause: error });
     return twitchFailure(error, "Reward create");
   }
 });

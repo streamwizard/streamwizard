@@ -1,0 +1,53 @@
+import { describe, expect, test } from "bun:test";
+import { sanitizePayload } from "./sanitize";
+
+// The admin monitor shows a copy of every message. People's names are masked
+// and what they wrote is hidden; the rest stays readable, or it's no use.
+
+const viewer = { id: "67890", login: "sampleviewer", name: "SampleViewer" };
+const masked = { id: "67890", login: "s***", name: "S***" };
+
+function testMessage(type: string, data: unknown) {
+  const event = { type, provider: "twitch", id: "try_it-1", broadcasterId: "12345", occurredAt: "2026-12-21T20:00:00.000Z", data };
+  return { workflowId: "11111111-1111-4111-8111-111111111111", event, source: "replay" };
+}
+
+describe("workflow messages", () => {
+  test("a chat command: the chatter is masked, everything they typed is hidden", () => {
+    const chat = { user: viewer, messageId: "m1", text: "!so SomeFriend", command: "!so", args: "SomeFriend", badges: [], isReply: false, sourceBroadcasterId: null };
+    expect(sanitizePayload(testMessage("stream.chat_message", chat))).toEqual(
+      testMessage("stream.chat_message", { ...chat, user: masked, text: "[redacted]", command: "[redacted]", args: "[redacted]" }),
+    );
+  });
+
+  test("the raider and the gifter are masked too, an anonymous gifter stays null", () => {
+    expect(sanitizePayload(testMessage("stream.raid", { from: viewer, viewers: 42 }))).toEqual(testMessage("stream.raid", { from: masked, viewers: 42 }));
+    const gift = { tier: "1", count: 5, cumulativeTotal: 25 };
+    expect(sanitizePayload(testMessage("stream.gift_sub", { gifter: viewer, ...gift }))).toEqual(testMessage("stream.gift_sub", { gifter: masked, ...gift }));
+    expect(sanitizePayload(testMessage("stream.gift_sub", { gifter: null, ...gift }))).toEqual(testMessage("stream.gift_sub", { gifter: null, ...gift }));
+  });
+
+  test("an overlay command keeps its own command and clip title, not the caption or whose clip it is", () => {
+    const clip = { id: "Slug", title: "Best moment", broadcasterName: "SampleViewer", durationSeconds: 20 };
+    const play = { itemId: "item", runId: "run", seq: 2, test: false, maxDurationMs: 20_000, command: "play_clip", clip, caption: "Thanks SampleViewer!" };
+    expect(sanitizePayload(play)).toEqual({ ...play, clip: { ...clip, broadcasterName: "S***" }, caption: "[redacted]" });
+  });
+});
+
+describe("other messages", () => {
+  test("the name of an emote or a product stays readable", () => {
+    const emote = { id: "e1", name: "KEKW", provider: "7tv", url_1x: "https://cdn.example/1x" };
+    const product = { name: "Big sword", sku: "sword", bits: 100, in_development: false };
+    expect(sanitizePayload({ third_party_emotes: { KEKW: emote }, product })).toEqual({ third_party_emotes: { KEKW: emote }, product });
+  });
+
+  test("raw Twitch fields are masked as before", () => {
+    expect(sanitizePayload({ user_id: "1", user_name: "Viewer", user_login: "viewer", message: { text: "hi" }, bits: 5, token: "x" })).toEqual({
+      user_id: "1",
+      user_name: "V***",
+      user_login: "v***",
+      message: "[redacted]",
+      bits: 5,
+    });
+  });
+});

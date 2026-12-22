@@ -1,14 +1,16 @@
 "use client";
 
 import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/conditions/evaluate";
-import { listVariables, pickableVariables, variablesBefore, type WorkflowVariable } from "@repo/workflows/definition/variables";
+import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
-import { type ConditionGroups, fromGroups, toGroups } from "./condition-groups";
+import { type ConditionGroups, fromGroups, toGroups, valuesToCheck } from "./condition-groups";
+import { listText, parseList } from "./condition-list";
 import { OptionPicker } from "./option-picker";
+import { parseValue, showValue } from "./condition-value";
 
 const YES_NO = [
   { value: "true", label: "Yes" },
@@ -43,44 +45,31 @@ const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
   boolean: ["eq", "neq"],
 };
 
-function parseValue(raw: string, op: ConditionOp, type: WorkflowVariable["type"]): ConditionLeaf["value"] {
-  if (op === "exists" || op === "not_exists") return undefined;
-  if (op === "in" || op === "not_in") {
-    const items = raw.split(",").map((part) => part.trim()).filter(Boolean);
-    return type === "number" ? items.map(Number).filter(Number.isFinite) : items;
-  }
-  if (type === "number") return raw === "" ? 0 : Number(raw);
-  if (type === "boolean") return raw === "true";
-  return raw;
-}
-
-function showValue(value: ConditionLeaf["value"]): string {
-  if (value === undefined) return "";
-  return Array.isArray(value) ? value.join(", ") : String(value);
-}
-
 function LeafRow({
   leaf,
   variables,
+  before,
   onChange,
   onRemove,
 }: {
   leaf: ConditionLeaf;
+  /** Every value in the workflow, to name the chosen one wherever it comes from. */
   variables: WorkflowVariable[];
+  /** The values this check can read: the trigger's and those of the steps before it. */
+  before: WorkflowVariable[];
   onChange(leaf: ConditionLeaf): void;
   onRemove(): void;
 }) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
-  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
-  // The values this check can read: the trigger's and those of the steps before it (the chosen one stays listed).
+  // The chosen value stays listed, also when it isn't available here anymore.
   const offered = useMemo(() => {
-    const before = selectedId ? variablesBefore(definition, selectedId) : variables;
     const current = variables.find((v) => v.path === leaf.field);
     return current && !before.some((v) => v.path === current.path) ? [...before, current] : before;
-  }, [definition, selectedId, variables, leaf.field]);
+  }, [before, variables, leaf.field]);
   const variable = variables.find((v) => v.path === leaf.field);
   const type = variable?.type ?? "string";
   const ops = OPS_BY_TYPE[type];
+  const isList = type !== "boolean" && (leaf.op === "in" || leaf.op === "not_in");
   const needsValue = leaf.op !== "exists" && leaf.op !== "not_exists";
   // A value with fixed choices (a tier) compared one-to-one gets a dropdown, not a text box.
   const fixedChoice = !!variable?.options && (leaf.op === "eq" || leaf.op === "neq");
@@ -130,17 +119,34 @@ function LeafRow({
             onChange={(next) => onChange({ ...leaf, value: next })}
           />
         )}
-        {needsValue && type !== "boolean" && !fixedChoice && (
+        {isList && <ListInput value={leaf.value} type={type} onChange={(value) => onChange({ ...leaf, value })} />}
+        {needsValue && !isList && type !== "boolean" && !fixedChoice && (
           <Input
             className="min-w-0 flex-1"
-            type={type === "number" && leaf.op !== "in" && leaf.op !== "not_in" ? "number" : "text"}
+            type={type === "number" ? "number" : "text"}
             value={showValue(leaf.value)}
-            placeholder={leaf.op === "in" || leaf.op === "not_in" ? "a, b, c" : undefined}
             onChange={(e) => onChange({ ...leaf, value: parseValue(e.target.value, leaf.op, type) })}
           />
         )}
       </div>
     </div>
+  );
+}
+
+/** The box for "is one of": keeps the text as typed and stores the values in it. */
+function ListInput({ value, type, onChange }: { value: ConditionLeaf["value"]; type: WorkflowVariable["type"]; onChange(value: ConditionLeaf["value"]): void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Input
+      className="min-w-0 flex-1"
+      value={listText(draft, value, type)}
+      placeholder="a, b, c"
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(parseList(e.target.value, type));
+      }}
+      onBlur={() => setDraft(null)}
+    />
   );
 }
 
@@ -150,7 +156,9 @@ function LeafRow({
  */
 export function ConditionField({ value, onChange }: ConditionFieldProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
+  const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
   const variables = useMemo(() => listVariables(definition), [definition]);
+  const before = useMemo(() => valuesToCheck(definition, selectedId), [definition, selectedId]);
   const groups = toGroups(value);
 
   if (!groups) {
@@ -165,7 +173,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
   }
 
   const update = (next: ConditionGroups) => onChange(fromGroups(next));
-  const first = pickableVariables(variables)[0];
+  const first = pickableVariables(before)[0];
   const newCheck = (): ConditionLeaf | null => {
     if (!first) return null;
     const op = OPS_BY_TYPE[first.type][0] ?? "eq";
@@ -192,6 +200,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
                 <LeafRow
                   leaf={leaf}
                   variables={variables}
+                  before={before}
                   onChange={(next) => setGroup(groupIndex, checks.map((l, i) => (i === index ? next : l)))}
                   onRemove={() => setGroup(groupIndex, checks.filter((_, i) => i !== index))}
                 />

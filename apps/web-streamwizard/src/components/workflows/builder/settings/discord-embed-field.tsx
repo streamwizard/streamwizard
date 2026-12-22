@@ -4,6 +4,7 @@ import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Lab
 import { type DiscordEmbedConfig, DiscordEmbedSchema } from "@repo/workflows/catalog/discord";
 import { ChevronDown, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { embedTextIssue, fieldTextIssue, readEmbed } from "./discord-embed-value";
 import { ImageLinkField } from "./image-link-field";
 import { TemplateField } from "./template-field";
 
@@ -16,12 +17,6 @@ type DiscordEmbedFieldProps = {
 /** Discord's cap on fields in one embed. */
 const MAX_FIELDS = 25;
 
-function readEmbed(value: unknown): DiscordEmbedConfig | null {
-  if (value === null || value === undefined) return null;
-  const parsed = DiscordEmbedSchema.safeParse(value);
-  return parsed.success ? parsed.data : DiscordEmbedSchema.parse({});
-}
-
 function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <div className="space-y-1">
@@ -31,6 +26,11 @@ function Row({ id, label, children }: { id: string; label: string; children: Rea
       {children}
     </div>
   );
+}
+
+/** Under a text box: why its text can't be saved as it is. */
+function TextIssue({ message }: { message: string | null }) {
+  return message && <p className="text-xs text-red-600">{message}</p>;
 }
 
 /**
@@ -53,6 +53,7 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
   const text = (key: "title" | "url" | "description" | "authorName" | "footer", label: string, placeholder?: string) => (
     <Row id={`${id}-${key}`} label={label}>
       <TemplateField id={`${id}-${key}`} value={embed[key]} placeholder={placeholder} onChange={(next) => set({ [key]: next })} />
+      <TextIssue message={embedTextIssue(key, embed[key])} />
     </Row>
   );
 
@@ -87,7 +88,9 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <div key={index} className="bg-muted/30 space-y-2 rounded-md border p-2">
             <TemplateField id={`${id}-field-${index}-name`} value={field.name} placeholder="Name" onChange={(name) => setField(index, { name })} />
+            <TextIssue message={fieldTextIssue("name", field.name)} />
             <TemplateField id={`${id}-field-${index}-value`} value={field.value} placeholder="Value" onChange={(next) => setField(index, { value: next })} />
+            <TextIssue message={fieldTextIssue("value", field.value)} />
             <div className="flex items-center gap-2">
               <Switch id={`${id}-field-${index}-inline`} checked={field.inline} onCheckedChange={(inline) => setField(index, { inline })} />
               <Label htmlFor={`${id}-field-${index}-inline`} className="text-xs" data-record="true">

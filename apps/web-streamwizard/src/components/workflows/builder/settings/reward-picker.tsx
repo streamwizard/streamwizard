@@ -19,6 +19,7 @@ import { createWorkflowReward } from "@/actions/workflows/rewards";
 import { TWITCH_SCOPE_COPY, TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import { useBuilderOptions } from "../builder-options";
 import { OptionPicker } from "./option-picker";
+import { rewardNotice } from "./reward-notice";
 
 type RewardPickerProps = {
   id: string;
@@ -29,7 +30,7 @@ type RewardPickerProps = {
 };
 
 /** A new reward's form: title, cost, an optional prompt and text box, and a color. */
-function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange(open: boolean): void; onCreated(id: string): void }) {
+function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange(open: boolean): void; onCreated(reward: { id: string; title: string }): void }) {
   const [title, setTitle] = useState("");
   const [cost, setCost] = useState(1000);
   const [prompt, setPrompt] = useState("");
@@ -48,7 +49,7 @@ function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
         return;
       }
       toast.success(`Made "${reward.title}" on your channel.`);
-      onCreated(reward.id);
+      onCreated(reward);
       onOpenChange(false);
     });
 
@@ -114,13 +115,18 @@ function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
  * offers to make one.
  */
 export function RewardPicker({ id, value, oursOnly, onChange }: RewardPickerProps) {
-  const { rewards } = useBuilderOptions();
+  const { rewards: loaded } = useBuilderOptions();
   const router = useRouter();
   const [making, setMaking] = useState(false);
+  const [made, setMade] = useState<{ id: string; title: string } | null>(null);
+  // A reward made here isn't on the page's list until that reloads.
+  const rewards = loaded && made && !loaded.some((reward) => reward.id === made.id) ? [...loaded, { ...made, ours: true }] : loaded;
+  const current = typeof value === "string" ? value : "";
+  const notice = rewardNotice(rewards, current, oursOnly);
   if (rewards === null) {
     return (
       <p className="text-muted-foreground text-sm" data-record="true">
-        {oursOnly ? "Couldn't load your rewards from Twitch." : "Couldn't load your rewards from Twitch. It runs on any reward for now."}
+        {notice}
       </p>
     );
   }
@@ -129,23 +135,24 @@ export function RewardPicker({ id, value, oursOnly, onChange }: RewardPickerProp
     ...(oursOnly ? [] : [{ value: "", label: "Any reward" }]),
     ...listed.map((reward) => ({ value: reward.id, label: reward.title, detail: reward.ours ? "StreamWizard" : undefined })),
   ];
-  const current = typeof value === "string" ? value : "";
 
   return (
     <div className="space-y-2">
       <OptionPicker
         id={id}
         value={current}
-        placeholder={options.length > 0 ? "Pick a reward" : "No StreamWizard rewards yet: make one"}
+        placeholder={options.length === 0 ? "No StreamWizard rewards yet: make one" : notice ? "Pick another reward" : "Pick a reward"}
         options={options}
         onChange={(next) => onChange(next || undefined)}
         action={{ label: "New reward", onSelect: () => setMaking(true) }}
       />
+      {notice && <p className="text-xs text-red-600">{notice}</p>}
       <NewRewardDialog
         open={making}
         onOpenChange={setMaking}
-        onCreated={(rewardId) => {
-          onChange(rewardId);
+        onCreated={(reward) => {
+          setMade(reward);
+          onChange(reward.id);
           // The picker's list comes from the page; reload it so the new reward shows.
           router.refresh();
         }}

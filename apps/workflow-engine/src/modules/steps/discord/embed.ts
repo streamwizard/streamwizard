@@ -1,6 +1,7 @@
 import type { DiscordEmbed } from "@repo/discord-api";
 import { DISCORD_LIMITS } from "@repo/discord-message";
 import type { DiscordEmbedConfig } from "@repo/workflows/catalog/discord";
+import { cutText } from "@repo/workflows/lib/text";
 
 /**
  * A "Post to Discord" embed as Discord takes it: every text filled in, cut
@@ -33,7 +34,7 @@ export function buildEmbed(config: DiscordEmbedConfig, fill: (template: string, 
   // Discord refuses an embed over 6000 characters in all; the description gives way first.
   const others = title.length + authorName.length + footer.length + fields.reduce((n, f) => n + f.name.length + f.value.length, 0);
   const room = Math.max(0, DISCORD_LIMITS.embedTotalCharacters - others);
-  const body = description.slice(0, room);
+  const body = cutText(description, room);
 
   const embed: DiscordEmbed = {
     ...(title ? { title } : {}),

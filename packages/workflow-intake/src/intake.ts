@@ -4,7 +4,7 @@ import { type EventJob, eventJobId } from "@repo/workflows/queues";
 
 /**
  * Hands events to the workflow engine. Only events some switched-on workflow
- * of that streamer listens to become a job, so a busy chat with no chat
+ * of that streamer listens to, or one of their runs waits for, become a job, so a busy chat with no chat
  * workflow costs one cached lookup per message and nothing else.
  *
  * The bot hands in raw EventSub notifications (`handleTwitch`); rest-api,
@@ -14,7 +14,7 @@ import { type EventJob, eventJobId } from "@repo/workflows/queues";
 
 export type WorkflowIntakeDeps = {
   resolveUserId(broadcasterId: string): Promise<string | null>;
-  /** Neutral event types the user has a switched-on workflow for (cached by the caller). */
+  /** Neutral event types the user has a switched-on workflow or a waiting run for (cached by the caller). */
   activeEventTypes(userId: string): Promise<readonly string[]>;
   queue(job: EventJob, jobId: string): Promise<void>;
 };

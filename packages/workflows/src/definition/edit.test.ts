@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { listSteps } from "../catalog/registry";
 import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "./edit";
+import { NodeIdSchema } from "./schema";
 import { listVariables } from "./variables";
 import { validateDefinition } from "./validate";
 
@@ -48,6 +50,22 @@ describe("insertStep", () => {
     const ids = def.nodes.map((n) => n.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  test("a new step never gets a removed step's id, so a text that used the old one says its value is gone", () => {
+    const first = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "twitch.lookup_viewer", { userId: "{{ event.from.id }}" });
+    const said = insertStep(first.definition, { from: first.nodeId, kind: "next" }, "twitch.send_chat", { ...chat, message: `{{ steps.${first.nodeId}.name }}` });
+    expect(validateDefinition(said.definition, LIMITS).issues).toEqual([]);
+    const removed = removeStep(said.definition, first.nodeId);
+    const second = insertStep(removed, { from: "trigger", kind: "next" }, "twitch.lookup_viewer", { userId: "{{ event.from.id }}" });
+    expect(second.nodeId).not.toBe(first.nodeId);
+    expect(validateDefinition(second.definition, LIMITS).issues.map((i) => [i.code, i.nodeId])).toEqual([["unknown_variable", said.nodeId]]);
+  });
+
+  test("every step type gets an id the stored format allows", () => {
+    for (const step of listSteps().filter((s) => s.kind !== "trigger")) {
+      expect(NodeIdSchema.safeParse(insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, step.type).nodeId).success).toBe(true);
+    }
+  });
 });
 
 describe("removeStep", () => {
@@ -79,6 +97,15 @@ test("setTrigger swaps the start and keeps the steps", () => {
   const d = setTrigger(def, "twitch.follow");
   expect(d.nodes[0]).toEqual({ id: "trigger", type: "twitch.follow", config: {} });
   expect(d.edges).toEqual(def.edges);
+});
+
+test("a trigger starts with its step's own settings: a new schedule has its days and time", () => {
+  const schedule = { days: [1, 2, 3, 4, 5], time: "20:00", timeZone: "UTC" };
+  const { def } = chain();
+  for (const d of [definitionWithTrigger("flow.schedule"), setTrigger(def, "flow.schedule"), setTrigger({ ...def, nodes: [], edges: [] }, "flow.schedule")]) {
+    expect(d.nodes[0]).toEqual({ id: "trigger", type: "flow.schedule", config: { schedule } });
+  }
+  expect(validateDefinition(definitionWithTrigger("flow.schedule"), LIMITS).ok).toBe(true);
 });
 
 describe("Choose a path", () => {
@@ -189,6 +216,14 @@ describe("moveStep", () => {
     expect(moved.edges.filter((e) => e.from === chatId)).toEqual([]);
     expect(moved.nodes).toEqual(def.nodes);
     expect(validateDefinition(moved, LIMITS).ok).toBe(true);
+  });
+
+  test("a step moved to before the step whose value it uses needs another value", () => {
+    const { def, chatId, waitId } = chain();
+    const reply = insertStep(def, { from: waitId, kind: "next" }, "twitch.send_chat", { ...chat, message: `{{ steps.${chatId}.messageId }}` });
+    expect(validateDefinition(reply.definition, LIMITS).ok).toBe(true);
+    const moved = moveStep(reply.definition, reply.nodeId, { from: "trigger", kind: "next" });
+    expect(validateDefinition(moved, LIMITS).issues.map((i) => [i.code, i.nodeId])).toEqual([["unknown_variable", reply.nodeId]]);
   });
 
   test("into a branch, before what was there", () => {

@@ -33,9 +33,9 @@ describe("moderation steps", () => {
     expect(self).toEqual({ skip: "You can't warn yourself." });
   });
 
-  test("already a VIP and no spots left are skips that say so", async () => {
+  test("already a VIP or a mod, and no spots left are skips that say so", async () => {
     const already = servicesWith({ moderation: { setVip: async () => Promise.reject(httpError(422)) } });
-    expect(await vipHandler.run({ config: { userId: "67890", state: "add" }, scope, ctx, services: already })).toEqual({ skip: "They're already a VIP." });
+    expect(await vipHandler.run({ config: { userId: "67890", state: "add" }, scope, ctx, services: already })).toEqual({ skip: "They're already a VIP, or a mod (take mod away first)." });
     const full = servicesWith({ moderation: { setVip: async () => Promise.reject(httpError(409)) } });
     expect(await vipHandler.run({ config: { userId: "67890", state: "add" }, scope, ctx, services: full })).toEqual({ skip: "Your channel has no VIP spots left." });
   });

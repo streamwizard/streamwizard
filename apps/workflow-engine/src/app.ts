@@ -5,7 +5,7 @@ import { supabase } from "@repo/supabase";
 import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
-import { failOrphanedWorkflowRuns, finishWorkflowRun, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
+import { failOrphanedWorkflowRuns, finishWorkflowRun, hasNoWorkflowRunSteps, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
 import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
 import { broadcastToUser } from "@repo/ws-client";
@@ -25,7 +25,7 @@ import { createPlanLimits } from "@/modules/limits/plan-limits";
 import { createRateLimits } from "@/modules/limits/rate";
 import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintenance/jobs";
 import { runScheduleTick } from "@/modules/schedules/tick";
-import { keepWaitingJob, resumeWaitingRuns } from "@/modules/waits/waits";
+import { claimTimeout, keepWaitingJob, resumeWaitingRuns, type WaitDeps } from "@/modules/waits/waits";
 import { consumeWorkflowWait, createWorkflowWait, listOpenWorkflowWaits } from "@repo/supabase/queries/workflows/waits";
 import { createExecutor } from "@/modules/runs/executor";
 import { createStepsWorker } from "@/modules/runs/worker";
@@ -60,6 +60,14 @@ export function createApp() {
     await queues.steps.add("step", job, { jobId: opts.jobId, delay: opts.delayMs });
   };
 
+  const waitDeps: WaitDeps = {
+    openFor: (userId, topic, personId) => listOpenWorkflowWaits(supabase, userId, topic, personId),
+    consume: (waitId) => consumeWorkflowWait(supabase, waitId),
+    store: redis,
+    enqueue: (step, jobId) => enqueue(step, { jobId, delayMs: 0 }),
+    dropTimeout: async (jobId) => void (await queues.steps.remove(jobId)),
+  };
+
   const checkedDefinition = createCheckedDefinitions({
     revision: (id, version) => cache.definition(id, version),
     limits: (userId) => limits.forUser(userId),
@@ -70,25 +78,16 @@ export function createApp() {
     isOwnMessage: (id) => rate.isOwnMessage(id),
     chainDepthFor: (broadcasterId, chatterId, depth) => rate.chainDepthFor(broadcasterId, chatterId, depth),
     claimSkipLine: (workflowId, reason) => rate.claimSkipLine(workflowId, reason),
-    resumeWaits: (job) =>
-      resumeWaitingRuns(
-        {
-          openFor: (userId, topic) => listOpenWorkflowWaits(supabase, userId, topic),
-          consume: (waitId) => consumeWorkflowWait(supabase, waitId),
-          store: redis,
-          enqueue: (step, jobId) => enqueue(step, { jobId, delayMs: 0 }),
-          dropTimeout: async (jobId) => void (await queues.steps.remove(jobId)),
-        },
-        job,
-      ),
+    resumeWaits: (job) => resumeWaitingRuns(waitDeps, job),
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
     testTrigger: (userId, workflowId) => getWorkflowTriggerForTest(supabase, userId, workflowId),
     definition: checkedDefinition,
     audienceLookups: createAudienceLookups(twitch),
-    passCooldown: (workflowId, chatterId, cooldown) => rate.passCooldown(workflowId, chatterId, cooldown),
+    passCooldown: (workflowId, chatterId, cooldown, eventId) => rate.passCooldown(workflowId, chatterId, cooldown, eventId),
     maxRunsPerMinute: async (userId) => (await limits.forUser(userId)).max_runs_per_minute,
-    allowRun: (userId, max) => rate.allowRun(userId, max),
+    allowRun: (userId, max, runId) => rate.allowRun(userId, max, runId),
     startRun: (run) => startWorkflowRun(supabase, run),
+    hasNoSteps: (runId) => hasNoWorkflowRunSteps(supabase, runId),
     enqueue,
     runId: (workflowId, eventJobId) => Bun.randomUUIDv5(`${workflowId}:${eventJobId}`, RUN_ID_NAMESPACE),
   });
@@ -114,7 +113,7 @@ export function createApp() {
       idFor: (runId, seq) => Bun.randomUUIDv5(`wait:${runId}:${seq}`, RUN_ID_NAMESPACE),
       create: (wait) => createWorkflowWait(supabase, wait),
       keepJob: (waitId, job, seconds) => keepWaitingJob(redis, waitId, job, seconds),
-      consume: (waitId) => consumeWorkflowWait(supabase, waitId),
+      claimTimeout: (waitId) => claimTimeout(waitDeps, waitId),
     },
     maxSteps: async (userId) => (await limits.forUser(userId)).max_steps_per_workflow,
     logStep: (line) => logWorkflowRunStep(supabase, line),

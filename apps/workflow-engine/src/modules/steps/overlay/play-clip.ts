@@ -1,6 +1,7 @@
 import type { WorkflowOverlayClip } from "@repo/schemas/workflow-overlay";
 import type { TwitchApi } from "@repo/twitch-api";
 import { overlayPlayClip, type CLIP_PERIODS } from "@repo/workflows/catalog/overlay";
+import { cutText } from "@repo/workflows/lib/text";
 import { twitchFailure } from "../twitch/errors";
 import { stepText } from "../twitch/text";
 import { defineHandler, type StepResult } from "../types";
@@ -35,15 +36,16 @@ export async function pickClip(
   const response = await twitch.clips.getClips({
     broadcaster_id: channelId,
     first: 50,
-    ...(days === null ? {} : { started_at: new Date(now - days * 86_400_000).toISOString() }),
+    // Without an end Twitch only looks at the first week after the start.
+    ...(days === null ? {} : { started_at: new Date(now - days * 86_400_000).toISOString(), ended_at: new Date(now).toISOString() }),
   });
   const fitting = response.data.filter((clip) => clip.duration <= maxSeconds).slice(0, TOP);
   const clip = fitting[Math.floor(random() * fitting.length)];
   if (!clip) return null;
   return {
     id: clip.id,
-    title: clip.title.slice(0, 200),
-    broadcasterName: clip.broadcaster_name.slice(0, 100),
+    title: cutText(clip.title, 200),
+    broadcasterName: cutText(clip.broadcaster_name, 100),
     durationSeconds: Math.min(120, clip.duration),
   };
 }

@@ -189,10 +189,10 @@ export const twitchChatMessage = defineTrigger({
   icon: "message-square",
   help: "Runs on a chat command like !hype, or on any chat message.",
   config: z.object({
-    /** "!hype": the message's first word must match (any case). Empty = every message. */
+    /** "!hype": the message's first word must match (any case). Empty or not set = every message. */
     command: z
       .string()
-      .regex(/^![A-Za-z0-9_]{1,30}$/)
+      .regex(/^(![A-Za-z0-9_]{1,30})?$/, "A command is ! and a word, like !hype.")
       .optional(),
     who: AudienceSchema.default(AudienceSchema.parse({})),
     cooldown: CooldownSchema.default(CooldownSchema.parse({})),
@@ -224,7 +224,7 @@ export const twitchChatMessage = defineTrigger({
     },
   },
   summary: (c) => (c.command ? `When someone types ${c.command}` : "When someone chats"),
-  whenText: (c) => c.command,
+  whenText: (c) => c.command || undefined,
 });
 
 /** Chat text field: a template, capped at Twitch's 500 characters. */
@@ -296,7 +296,7 @@ export const twitchShoutout = defineAction({
   category: "Chat",
   label: "Give a shoutout",
   icon: "hand-heart",
-  help: "Twitch's own shoutout. Twitch allows one every 2 minutes, and the same channel once an hour; we wait for the next free slot.",
+  help: "Twitch's own shoutout. Twitch allows one every 2 minutes, and the same channel once an hour. Too soon? We try again for about 6 minutes, then skip it.",
   config: z.object({
     /** Template that resolves to a Twitch user id, e.g. the raider's id. */
     userId: z.string().trim().min(1).max(200),

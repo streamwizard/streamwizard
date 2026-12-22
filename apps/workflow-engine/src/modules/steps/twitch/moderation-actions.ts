@@ -1,7 +1,7 @@
 import { twitchChatMode, twitchClearChat, twitchDeleteMessage, twitchShieldMode, twitchVip, twitchWarn } from "@repo/workflows/catalog/twitch-moderation";
 import type { ChatSettingsUpdate } from "@repo/twitch-api";
-import { defineHandler } from "../types";
-import { helixStatus, twitchFailure } from "./errors";
+import { defineHandler, StepError } from "../types";
+import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
 import { stepPersonId, stepText } from "./text";
 
 /** The chat settings one mode change sends. */
@@ -89,9 +89,10 @@ export const vipHandler = defineHandler(twitchVip, async ({ config, scope, ctx, 
     await services.twitch(ctx.broadcasterId).moderation.setVip(userId, add);
   } catch (error) {
     const status = helixStatus(error);
-    // 422: already a VIP (add) or not one (remove). 409: the channel has no VIP spots left.
-    if (status === 422) return { skip: add ? "They're already a VIP." : "They weren't a VIP." };
+    // 422: already a VIP or a mod (add), or not a VIP (remove). 409: the channel has no VIP spots left.
+    if (status === 422) return { skip: add ? "They're already a VIP, or a mod (take mod away first)." : "They weren't a VIP." };
     if (status === 409) return { skip: "Your channel has no VIP spots left." };
+    if (isNotAllowed(error) && !add) throw new StepError("Twitch doesn't let you take VIP away from them.", false, { cause: error });
     return twitchFailure(error, "VIP change");
   }
   return { ok: true, message: add ? "Made them a VIP" : "Took VIP away" };

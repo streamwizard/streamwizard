@@ -1,3 +1,4 @@
+import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -13,8 +14,8 @@ type AnyClient = SupabaseClient<any, any, any>;
 
 const PAGE_SIZE = 500;
 
-/** Which column ties a table's rows to the requesting user. */
-type OwnerColumn = "user_id" | "channel_id" | "broadcaster_id";
+/** Which column ties a table's rows to the requesting user. A dotted one is the parent row's. */
+type OwnerColumn = "user_id" | "channel_id" | "broadcaster_id" | "workflows.user_id";
 
 interface ExportSpec {
   /** Key in the exported JSON. */
@@ -23,6 +24,31 @@ interface ExportSpec {
   ownedBy: OwnerColumn;
   /** Defaults to every column. */
   columns?: string;
+  /** Unique together, so no row repeats or goes missing between pages. */
+  orderBy?: string[];
+  /** For tables with large rows. Defaults to PAGE_SIZE. */
+  pageSize?: number;
+  /** Changes a row before it goes in the file, to leave a secret out. */
+  prepare?: (row: unknown) => unknown;
+}
+
+const DISCORD_WEBHOOK_LINK = /(?:https?:\/\/)?[\w.-]*discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+/gi;
+
+/**
+ * A copy with every Discord webhook URL masked: its last part works like a
+ * password, and an export gets shared and mailed around. A "Post to Discord"
+ * step's own field is masked whole, also when what's in it isn't a full URL.
+ */
+function maskWebhooks(value: unknown, key?: string): unknown {
+  if (typeof value === "string") {
+    if (key === "webhookUrl") return value && maskDiscordWebhookUrl(value);
+    return value.replace(DISCORD_WEBHOOK_LINK, (url) => maskDiscordWebhookUrl(url));
+  }
+  if (Array.isArray(value)) return value.map((item) => maskWebhooks(item));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, maskWebhooks(item, name)]));
+  }
+  return value;
 }
 
 const EXPORT_TABLES: ExportSpec[] = [
@@ -50,6 +76,29 @@ const EXPORT_TABLES: ExportSpec[] = [
   { key: "feedback", table: "feedback", ownedBy: "user_id" },
   { key: "setup_blocker_response", table: "setup_blocker_responses", ownedBy: "user_id" },
   { key: "testimonials", table: "testimonials", ownedBy: "user_id" },
+  { key: "workflows", table: "workflows", ownedBy: "user_id", orderBy: ["created_at", "id"] },
+  {
+    key: "workflow_revisions",
+    table: "workflow_revisions",
+    // Not left to RLS: an admin may read everyone's revisions. The FK is named
+    // because workflows also points back at its current revision.
+    ownedBy: "workflows.user_id",
+    columns: "*, workflows!workflow_revisions_workflow_id_fkey!inner()",
+    orderBy: ["workflow_id", "version"],
+    pageSize: 50,
+    prepare: (row) => maskWebhooks(row),
+  },
+  { key: "workflow_triggers", table: "workflow_triggers", ownedBy: "user_id", orderBy: ["workflow_id"] },
+  {
+    // Each run with its steps. A run has at most a few hundred, so they never
+    // reach the 1000 rows a response may nest.
+    key: "workflow_runs",
+    table: "workflow_runs",
+    ownedBy: "user_id",
+    columns: "*, workflow_run_steps(seq, node_id, step_type, outcome, message, detail, at)",
+    // Oldest first: a run that starts during the export joins at the end.
+    orderBy: ["started_at", "id"],
+  },
 ];
 
 /**
@@ -63,22 +112,21 @@ async function fetchAllPages(
   ownerValue: string,
 ): Promise<unknown[]> {
   const rows: unknown[] = [];
+  const pageSize = spec.pageSize ?? PAGE_SIZE;
   let from = 0;
 
   while (true) {
-    const { data, error } = await client
-      .from(spec.table)
-      .select(spec.columns ?? "*")
-      .eq(spec.ownedBy, ownerValue)
-      .range(from, from + PAGE_SIZE - 1);
+    let query = client.from(spec.table).select(spec.columns ?? "*").eq(spec.ownedBy, ownerValue);
+    for (const column of spec.orderBy ?? []) query = query.order(column);
+    const { data, error } = await query.range(from, from + pageSize - 1);
 
     if (error) {
       throw new Error(`data export query failed for "${spec.table}" at offset ${from}`, { cause: error });
     }
     if (!data) break;
-    rows.push(...data);
-    if (data.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
+    rows.push(...(spec.prepare ? data.map(spec.prepare) : data));
+    if (data.length < pageSize) break;
+    from += pageSize;
   }
 
   return rows;
@@ -93,7 +141,7 @@ export async function exportUserData(
   owner: { userId: string; broadcasterId: string },
 ): Promise<Record<string, unknown>> {
   const ownerValueFor = (ownedBy: OwnerColumn) =>
-    ownedBy === "user_id" ? owner.userId : owner.broadcasterId;
+    ownedBy === "user_id" || ownedBy === "workflows.user_id" ? owner.userId : owner.broadcasterId;
 
   const profilePromise = client
     .from("users")

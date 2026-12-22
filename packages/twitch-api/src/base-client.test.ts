@@ -12,10 +12,15 @@ const USER_TOKEN = ["user", "token", "must", "not", "leak"].join("-");
 process.env.TWITCH_CLIENT_ID = "test-client-id";
 process.env.TWITCH_CLIENT_SECRET = CLIENT_SECRET;
 
+let hasRefreshToken = true;
+
 mock.module("@repo/supabase/queries/twitch/tokens", () => ({
   getTwitchAppToken: async () => ({ access_token: "app", expires_in: 3600, updated_at: new Date().toISOString() }),
   getChannelAccessToken: async () => USER_TOKEN,
-  getChannelRefreshToken: async () => REFRESH_TOKEN,
+  getChannelRefreshToken: async () => {
+    if (!hasRefreshToken) throw new Error("No refresh token found for channel");
+    return REFRESH_TOKEN;
+  },
   updateChannelAccessToken: async () => {},
   updateTwitchAppToken: async () => {},
 }));
@@ -30,16 +35,16 @@ class Probe extends TwitchApiBaseClient {
   }
 }
 
-/** Helix answers 401, then the token endpoint refuses the refresh. */
-const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
-  const isRefresh = config.url?.startsWith("https://id.twitch.tv/");
-  const status = isRefresh ? 400 : 401;
-  const data = isRefresh
-    ? { status: 400, message: "Invalid refresh token" }
-    : { error: "Unauthorized", status: 401, message: "Invalid OAuth token" };
-  const response = { status, statusText: "", headers: {}, config, data } as AxiosResponse;
-  throw new AxiosError(`Request failed with status code ${status}`, AxiosError.ERR_BAD_REQUEST, config, {}, response);
-};
+/** Helix answers 401, then the token endpoint answers the refresh with `refresh` (null: no answer at all). */
+function answering(refresh: { status: number; message: string } | null): AxiosAdapter {
+  return async (config: InternalAxiosRequestConfig) => {
+    const answer = config.url?.startsWith("https://id.twitch.tv/") ? refresh : { status: 401, message: "Invalid OAuth token" };
+    if (!answer) throw new AxiosError("connect ECONNREFUSED", "ECONNREFUSED", config, {});
+    const response = { status: answer.status, statusText: "", headers: {}, config, data: answer } as AxiosResponse;
+    throw new AxiosError(`Request failed with status code ${answer.status}`, AxiosError.ERR_BAD_REQUEST, config, {}, response);
+  };
+}
+const adapter = answering({ status: 400, message: "Invalid refresh token" });
 
 describe("user token refresh failure", () => {
   test("logs what failed without the request's params or headers", async () => {
@@ -65,5 +70,34 @@ describe("user token refresh failure", () => {
       expect(line).not.toContain(REFRESH_TOKEN);
       expect(line).not.toContain(USER_TOKEN);
     }
+  });
+
+  /** What a caller gets, as "path status" (or the error code when nothing answered). */
+  async function rejection(refresh: Parameters<typeof answering>[0]): Promise<string> {
+    axios.defaults.adapter = answering(refresh);
+    const original = console.error;
+    console.error = () => {};
+    try {
+      const error = (await new Probe("broadcaster-2").user().catch((e: unknown) => e)) as AxiosError;
+      return `${error.config?.url} ${error.response?.status ?? error.code}`;
+    } finally {
+      console.error = original;
+    }
+  }
+
+  test("a refresh refused for good rejects with the request's own 401", async () => {
+    expect(await rejection({ status: 400, message: "Invalid refresh token" })).toBe("/videos 401");
+    expect(await rejection({ status: 401, message: "invalid_grant" })).toBe("/videos 401");
+    hasRefreshToken = false;
+    try {
+      expect(await rejection(null)).toBe("/videos 401");
+    } finally {
+      hasRefreshToken = true;
+    }
+  });
+
+  test("a refresh that may work later rejects with its own error, so callers can retry", async () => {
+    expect(await rejection({ status: 503, message: "Service unavailable" })).toBe("https://id.twitch.tv/oauth2/token 503");
+    expect(await rejection(null)).toBe("https://id.twitch.tv/oauth2/token ECONNREFUSED");
   });
 });

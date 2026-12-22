@@ -44,9 +44,9 @@ const GLOBAL_CATEGORY: Record<(typeof GLOBAL_VARIABLES)[number], GlobalCategory>
 };
 
 /**
- * Every value a step in this workflow can insert: the trigger's outputs, the
- * outputs of action steps and the built-in globals. The save check uses the
- * same list, so a chip the builder offers is never rejected on save.
+ * Every value in this workflow: the trigger's outputs, the outputs of action
+ * steps and the built-in globals. For names and labels; what one step can use
+ * is `variablesBefore`.
  */
 export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
   const variables: WorkflowVariable[] = [];
@@ -72,7 +72,9 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
 
 /**
  * The values a step can use when it runs: the built-in ones and those of the
- * steps before it on its way from the trigger, not its own or later ones.
+ * steps before it on its way from the trigger, not its own or later ones. The
+ * save check uses the same list, so a chip the builder offers is never
+ * rejected on save. "Wait for something" counts on both its ways out.
  */
 export function variablesBefore(def: WorkflowDefinition, nodeId: string): WorkflowVariable[] {
   const earlier = new Set<string>();

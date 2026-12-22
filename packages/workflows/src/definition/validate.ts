@@ -1,10 +1,10 @@
 import { getStep } from "../catalog/registry";
 import type { StepDef, TriggerDef } from "../catalog/types";
-import { conditionFields, type Condition } from "../conditions/evaluate";
+import { conditionFields, conditionLeaves, type Condition, isFinishedCheck } from "../conditions/evaluate";
 import { templatePaths } from "../variables/resolve";
 import { branchesOf, isBranching, isCountedStep } from "./graph";
 import { type WorkflowDefinition, WorkflowDefinitionSchema } from "./schema";
-import { listVariables } from "./variables";
+import { listVariables, variablesBefore } from "./variables";
 
 /**
  * Save-time checks. The dashboard runs them for the red dots on the canvas,
@@ -19,6 +19,7 @@ export type ValidationIssueCode =
   | "unknown_step"
   | "step_not_allowed"
   | "invalid_config"
+  | "unfinished_check"
   | "trigger_count"
   | "bad_edge"
   | "missing_branch"
@@ -78,20 +79,28 @@ function pictureLinks(step: StepDef, config: Record<string, unknown>): string[] 
   return links.filter((url) => url !== "");
 }
 
+/** Every condition a step's settings hold: "Only if", each path of "Choose a path", and a trigger's own filter (not a panel field). */
+function conditionsIn(step: StepDef, config: Record<string, unknown>): Condition[] {
+  const conditions: Condition[] = [];
+  for (const field of step.fields) {
+    const value = config[field.key];
+    if (field.input === "condition" && value) conditions.push(value as Condition);
+    if (field.input === "paths" && Array.isArray(value)) {
+      for (const path of value as { when?: Condition }[]) if (path.when) conditions.push(path.when);
+    }
+  }
+  if (step.kind === "trigger" && config.filter) conditions.push(config.filter as Condition);
+  return conditions;
+}
+
 function variablesUsed(step: StepDef, config: Record<string, unknown>): string[] {
-  const used: string[] = [];
+  const used = conditionsIn(step, config).flatMap(conditionFields);
   for (const field of step.fields) {
     const value = config[field.key];
     if ((field.input === "template" || field.input === "user") && typeof value === "string") used.push(...templatePaths(value));
-    if (field.input === "condition" && value) used.push(...conditionFields(value as Condition));
     // Every text in an embed is a template.
     if (field.input === "discord_embed" && value && typeof value === "object") used.push(...templatePathsDeep(value));
-    if (field.input === "paths" && Array.isArray(value)) {
-      for (const path of value as { when?: Condition }[]) if (path.when) used.push(...conditionFields(path.when));
-    }
   }
-  // A trigger's own filter is not a panel field but reads the same variables.
-  if (step.kind === "trigger" && config.filter) used.push(...conditionFields(config.filter as Condition));
   return used;
 }
 
@@ -156,7 +165,9 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     }
     const config = step.config.safeParse(node.config);
     if (!config.success) {
-      issues.push({ code: "invalid_config", message: `"${step.label}" is missing a setting.`, nodeId: node.id });
+      // A step's own rule ("Write a text or pick a picture.") says what to do; the rest is a setting left empty.
+      const rule = config.error.issues.find((issue) => issue.code === "custom")?.message;
+      issues.push({ code: "invalid_config", message: rule ? `"${step.label}": ${rule}` : `"${step.label}" is missing a setting.`, nodeId: node.id });
       return node;
     }
     return { ...node, config: config.data as Record<string, unknown> };
@@ -214,15 +225,31 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     issues.push({ code: "too_many_steps", message: `Your plan allows ${limits.maxSteps} steps; this workflow has ${stepCount}.` });
   }
 
-  const known = new Set(listVariables(definition).map((v) => v.path));
+  const every = listVariables(definition);
   for (const node of nodes) {
     const step = steps.get(node.id);
     if (!step) continue;
-    for (const path of variablesUsed(step, node.config)) {
-      if (!known.has(path)) {
-        issues.push({ code: "unknown_variable", message: "A value used here isn't available. Pick it again.", nodeId: node.id });
-        break;
-      }
+    // A step has the values from before it; the trigger's own filter reads the event it starts on.
+    const available = step.kind === "trigger" ? every.filter((v) => v.nodeId === undefined || v.nodeId === node.id) : variablesBefore(definition, node.id);
+    const missing = variablesUsed(step, node.config).find((path) => !available.some((v) => v.path === path));
+    if (missing === undefined) continue;
+    const message = every.some((v) => v.path === missing)
+      ? "A value used here comes from a step that doesn't run before this one. Pick another value, or move the step."
+      : "A value used here isn't available. Pick it again.";
+    issues.push({ code: "unknown_variable", message, nodeId: node.id });
+  }
+
+  const choices = new Map(listVariables(definition).map((v) => [v.path, v.options]));
+  for (const node of nodes) {
+    const step = steps.get(node.id);
+    if (!step) continue;
+    const checks = conditionsIn(step, node.config).flatMap(conditionLeaves);
+    if (checks.some((check) => !isFinishedCheck(check, choices.get(check.field)))) {
+      issues.push({
+        code: "unfinished_check",
+        message: `"${step.label}" has a check with nothing to compare with. Fill it in, or pick "is empty" or "has a value".`,
+        nodeId: node.id,
+      });
     }
   }
 

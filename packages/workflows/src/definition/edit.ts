@@ -1,4 +1,5 @@
 import { getStep } from "../catalog/registry";
+import { cutText } from "../lib/text";
 import { branchesOf, END_STEP, isBranching, keptBranch } from "./graph";
 import { DEFINITION_SCHEMA_VERSION, type EdgeKind, STEP_LABEL_MAX, type WorkflowDefinition, type WorkflowNode } from "./schema";
 
@@ -16,11 +17,16 @@ export { END_STEP };
 /** Where a new step goes: after `from`, on its `kind` way out. */
 export type InsertPoint = { from: string; kind: EdgeKind };
 
+/**
+ * An id no step had before: "send_chat-3f9a1c07". Counting up would give a
+ * removed step's id to the next one, and with it the texts that still use the
+ * old step's values and the old step's runs.
+ */
 function nodeIdFor(def: WorkflowDefinition, type: string): string {
   const base = (type.split(".").pop() ?? "step").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30) || "step";
   const taken = new Set(def.nodes.map((node) => node.id));
-  for (let n = 1; ; n++) {
-    const id = `${base}-${n}`;
+  for (;;) {
+    const id = `${base}-${crypto.randomUUID().slice(0, 8)}`;
     if (!taken.has(id)) return id;
   }
 }
@@ -29,8 +35,13 @@ function makeNode(def: WorkflowDefinition, type: string, config: Record<string, 
   return { id: nodeIdFor(def, type), type, config };
 }
 
+/** The settings a new step starts with. */
+function startingConfig(type: string): Record<string, unknown> {
+  return getStep(type)?.initialConfig ?? {};
+}
+
 /** A workflow that only knows what starts it. */
-export function definitionWithTrigger(type: string, config: Record<string, unknown> = {}): WorkflowDefinition {
+export function definitionWithTrigger(type: string, config: Record<string, unknown> = startingConfig(type)): WorkflowDefinition {
   return { schemaVersion: DEFINITION_SCHEMA_VERSION, nodes: [{ id: "trigger", type, config }], edges: [] };
 }
 
@@ -46,7 +57,7 @@ export function insertStep(
   type: string,
   config?: Record<string, unknown>,
 ): { definition: WorkflowDefinition; nodeId: string } {
-  const node = makeNode(def, type, config ?? getStep(type)?.initialConfig ?? {});
+  const node = makeNode(def, type, config ?? startingConfig(type));
   const nodes = [...def.nodes, node];
   const existing = def.edges.find((edge) => edge.from === at.from && edge.kind === at.kind);
   const edges = def.edges.filter((edge) => edge !== existing);
@@ -205,9 +216,10 @@ export function moveStep(def: WorkflowDefinition, id: string, at: InsertPoint): 
 
 /** Swaps what starts the workflow. Its settings start over; the steps below stay. */
 export function setTrigger(def: WorkflowDefinition, type: string): WorkflowDefinition {
+  const config = startingConfig(type);
   const current = def.nodes.find((n) => getStep(n.type)?.kind === "trigger");
-  if (!current) return { ...def, nodes: [{ id: "trigger", type, config: {} }, ...def.nodes] };
-  return { ...def, nodes: def.nodes.map((n) => (n.id === current.id ? { ...n, type, config: {} } : n)) };
+  if (!current) return { ...def, nodes: [{ id: "trigger", type, config }, ...def.nodes] };
+  return { ...def, nodes: def.nodes.map((n) => (n.id === current.id ? { ...n, type, config } : n)) };
 }
 
 /**
@@ -240,7 +252,7 @@ export function updateStepConfig(def: WorkflowDefinition, id: string, config: Re
  * kept while typing ("Greet " on the way to "Greet raider"); the schema trims on save.
  */
 export function renameStep(def: WorkflowDefinition, id: string, label: string): WorkflowDefinition {
-  const name = label.trim() ? label.slice(0, STEP_LABEL_MAX) : "";
+  const name = label.trim() ? cutText(label, STEP_LABEL_MAX) : "";
   return {
     ...def,
     nodes: def.nodes.map((n) => {

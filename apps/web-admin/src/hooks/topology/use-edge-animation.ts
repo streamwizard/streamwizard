@@ -49,8 +49,8 @@ export function useEdgeAnimation(
     if (!enabled) return;
 
     // Only pulse edges that exist in the current layout — bot messages for
-    // rooms nobody watches (delivered:false) have no edge, and phantom ids
-    // would otherwise pile up in the activeEdges map forever.
+    // users without a room have no edge, and phantom ids would
+    // otherwise pile up in the activeEdges map forever.
     const edgeIds = new Set(layoutEdgesRef.current.map((e) => e.id));
     const emit = (edgeId: string, delay: number, isLast: boolean) => {
       if (edgeIds.has(edgeId)) emitDot(edgeId, delay, isLast);

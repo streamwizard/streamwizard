@@ -20,6 +20,8 @@ export type StepContext = {
   broadcasterId: string;
   runId: string;
   seq: number;
+  /** Times this step already ran in this run and was put off (`retryAt`): lets a handler give up after a few. */
+  tries: number;
   /** `${runId}:${seq}`: the same on every retry of this step. */
   idempotencyKey: string;
   /** "Try it": chat output is tagged [test]. */
@@ -28,6 +30,8 @@ export type StepContext = {
   chainDepth: number;
   /** Who started the run in chat, when a chat message did (loop guard, per chatter). */
   chatterId: string | null;
+  /** The viewer behind the event that started the run (`eventPerson`); null when there is none or they're anonymous. */
+  starterId: string | null;
 };
 
 /** What happened to an overlay command. */

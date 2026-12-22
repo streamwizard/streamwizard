@@ -9,6 +9,7 @@ import { listSteps } from "@repo/workflows/catalog/registry";
 import { WORKFLOW_TEMPLATES } from "@repo/workflows/templates/templates";
 import { createBlankWorkflow, createWorkflowFromTemplate } from "@/actions/workflows/manage";
 import { StepIcon } from "@/components/workflows/step-icon";
+import { browserTimeZone } from "@/lib/workflows/time-zone";
 
 const TRIGGERS = listSteps({ kind: "trigger" });
 
@@ -58,7 +59,7 @@ export function NewWorkflowGallery({ atLimit }: { atLimit: boolean }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="center">
             {TRIGGERS.map((trigger) => (
-              <DropdownMenuItem key={trigger.type} onSelect={() => create(() => createBlankWorkflow(trigger.type))}>
+              <DropdownMenuItem key={trigger.type} onSelect={() => create(() => createBlankWorkflow(trigger.type, browserTimeZone()))}>
                 <StepIcon name={trigger.icon} className="mr-2 h-4 w-4" />
                 {trigger.label}
               </DropdownMenuItem>

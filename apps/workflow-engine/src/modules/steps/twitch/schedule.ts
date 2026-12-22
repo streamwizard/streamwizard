@@ -1,7 +1,7 @@
 import { twitchCancelScheduled, twitchScheduleStream, twitchVacation } from "@repo/workflows/catalog/twitch-schedule";
 import { nextScheduleTime } from "@repo/workflows/schedule/schedule";
-import { defineHandler } from "../types";
-import { helixStatus, twitchFailure } from "./errors";
+import { defineHandler, StepError } from "../types";
+import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
 /** Twitch's longest schedule title. */
@@ -36,6 +36,9 @@ export const scheduleStreamHandler = defineHandler(twitchScheduleStream, async (
   } catch (error) {
     // 400: it overlaps another stream, or a one-off stream on a channel that isn't Affiliate or Partner.
     if (helixStatus(error) === 400) return { skip: "Twitch refused it: it may overlap another scheduled stream, or one-off streams need Affiliate or Partner." };
+    if (isNotAllowed(error)) {
+      throw new StepError("One-off streams on your schedule need Twitch Affiliate or Partner. A stream that repeats every week works without.", false, { cause: error });
+    }
     return twitchFailure(error, "Schedule change");
   }
   return { ok: true, message: `Scheduled a stream for ${start.toISOString()}`, outputs: { startsAt: start.toISOString(), segmentId } };
@@ -45,6 +48,8 @@ export const cancelScheduledHandler = defineHandler(twitchCancelScheduled, async
   if (ctx.test) return { skip: "Your schedule isn't changed in a test run." };
   const schedule = services.twitch(ctx.broadcasterId).schedule;
   const titleHas = config.titleHas ? stepText(config.titleHas, scope, false, 200).toLowerCase() : "";
+  // A value that turned out empty would match every title, and cancel the wrong stream.
+  if (config.titleHas && !titleHas) return { skip: "The title to look for was empty." };
   let next: Awaited<ReturnType<typeof schedule.getUpcomingSegments>>[number] | undefined;
   try {
     next = (await schedule.getUpcomingSegments(25)).find(
