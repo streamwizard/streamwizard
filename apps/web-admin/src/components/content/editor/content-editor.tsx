@@ -4,12 +4,9 @@ import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useStat
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
-  Check,
   Copy,
   History,
   ListCollapse,
-  Loader2,
   MessageSquare,
   MoreHorizontal,
   PanelRight,
@@ -36,7 +33,6 @@ import {
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { LocalTime } from "@/components/shared/local-time";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
-import type { AutosaveStatus } from "@/hooks/use-autosave";
 import { useDiscardChanges } from "@/hooks/use-discard-changes";
 import { useDiscarded } from "@/hooks/use-discarded";
 import type { ReplaceDraft } from "@/hooks/use-draft-replacement";
@@ -90,6 +86,7 @@ import { DiscardDialog } from "../discard-dialog";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
+import { SaveStatus } from "./save-status";
 import { ScheduleBanner } from "./schedule-banner";
 import { SectionList } from "./section-list";
 import { EditorSidebar } from "./sidebar/editor-sidebar";
@@ -165,28 +162,6 @@ const STATUS_LABELS: Record<ContentStatus, string> = {
   published: "Published",
   archived: "Archived",
 };
-
-const SAVE_STATUS: Record<Exclude<AutosaveStatus, "idle">, string> = {
-  saving: "Saving…",
-  saved: "Saved",
-  error: "Couldn't save · kept on this device",
-  retrying: "Couldn't save · kept on this device, trying again",
-};
-
-function SaveStatus({ status, conflict }: { status: AutosaveStatus; conflict: boolean }) {
-  if (conflict) return null;
-  if (status === "idle") return null;
-  return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status" aria-live="polite">
-      {status === "saving" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-      {status === "saved" && <Check className="size-3.5" aria-hidden />}
-      {(status === "error" || status === "retrying") && (
-        <AlertTriangle className="size-3.5 text-destructive" aria-hidden />
-      )}
-      {SAVE_STATUS[status]}
-    </span>
-  );
-}
 
 /**
  * One blog post, guide or challenge. Everything autosaves into the working copy; the live
