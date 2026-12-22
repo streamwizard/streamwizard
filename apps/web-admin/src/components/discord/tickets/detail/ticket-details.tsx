@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { LinkedStreamWizardAccount } from "@repo/supabase/queries/discord/discord";
 import type { DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
 import { displayName, type DiscordProfile } from "@/lib/discord/profile-names";
-import { PRIORITY_LABELS, TICKET_CLOSE_CAUSES, formatDateTime, formatRelativeTime, priorityClass } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
+import { PRIORITY_LABELS, TICKET_CLOSE_CAUSES, priorityClass } from "@/lib/discord/tickets/tickets";
 import { TicketPanel } from "@/components/discord/tickets/detail/ticket-panel";
 
 export interface TicketAnswer {
@@ -48,13 +49,13 @@ function Detail({ label, className, children }: { label: string; className?: str
   );
 }
 
-/** Relative first, the exact time under it: a phone has no hover to ask for it. The client clock differs from the server's, so the text may shift on hydration. */
+/** Relative first, the exact time under it: a phone has no hover to ask for it. */
 function When({ iso }: { iso: string }) {
   return (
-    <time dateTime={iso} suppressHydrationWarning>
-      {formatRelativeTime(iso)}
-      <span className="block text-xs text-muted-foreground">{formatDateTime(iso)}</span>
-    </time>
+    <>
+      <LocalTime iso={iso} format="relative" />
+      <LocalTime iso={iso} className="block text-xs text-muted-foreground" />
+    </>
   );
 }
 
@@ -153,7 +154,7 @@ export function TicketDetails({
               {ticket.feedback_rating}/5
             </span>
             {ticket.feedback_at && (
-              <span className="block text-xs text-muted-foreground">Rated {formatDateTime(ticket.feedback_at)}</span>
+              <span className="block text-xs text-muted-foreground">Rated <LocalTime iso={ticket.feedback_at} /></span>
             )}
             {ticket.feedback_comment && (
               <span className="mt-1 block whitespace-pre-wrap text-muted-foreground">{ticket.feedback_comment}</span>

@@ -54,12 +54,6 @@ export function relative(iso: string | null | undefined): string {
   return age < 0 ? `in ${formatAge(-age)}` : `${formatAge(age)} ago`;
 }
 
-/** Absolute time in the viewer's locale, for tooltips and tables. */
-export function formatWhen(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-}
-
 export function epochToIso(seconds: number): string {
   return new Date(seconds * 1000).toISOString();
 }

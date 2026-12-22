@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shared/page/page-header";
 import type { DiffLine } from "@/lib/cms/revisions/revision-diff";
 import { REVISION_KIND_LABELS } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { cn } from "@/lib/utils";
 import { RestoreButton, type RevisionRow } from "./revision-list";
 
@@ -108,7 +108,13 @@ export function RevisionCompare({
       <PageCrumb label="Compare" href={`/content/${contentId}/revisions/${revision.id}`} />
       <PageHeader
         title="Compare with the draft"
-        description={`${REVISION_KIND_LABELS[revision.kind]}, ${formatRelativeTime(revision.createdAt)} (${formatDateTime(revision.createdAt)}). Red was in that version, green is in the draft now.`}
+        description={
+          <>
+            {REVISION_KIND_LABELS[revision.kind]}, <LocalTime iso={revision.createdAt} format="relative" /> (
+            <LocalTime iso={revision.createdAt} />
+            ). Red was in that version, green is in the draft now.
+          </>
+        }
       >
         <Button variant="ghost" size="sm" className="h-11 md:h-8" asChild>
           <Link href={`/content/${contentId}/revisions`}>

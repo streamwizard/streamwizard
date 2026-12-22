@@ -2,7 +2,8 @@
 
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui";
 import { cn } from "@/lib/utils";
-import { formatWhen, relative } from "@/lib/backups/backup-format";
+import { LocalTime } from "@/components/shared/local-time";
+import { relative } from "@/lib/backups/backup-format";
 
 // Sits above a card-wide link on a phone card, so a tap opens the popover
 // instead of the detail page.
@@ -30,7 +31,7 @@ export function When({ iso, label, className }: { iso: string | null | undefined
       <PopoverTrigger className={cn(TRIGGER, "tabular-nums", className)} suppressHydrationWarning>
         {label ?? relative(iso)}
       </PopoverTrigger>
-      <PopoverContent className="w-auto px-3 py-2 text-sm">{formatWhen(iso)}</PopoverContent>
+      <PopoverContent className="w-auto px-3 py-2 text-sm"><LocalTime iso={iso} /></PopoverContent>
     </Popover>
   );
 }

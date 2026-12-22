@@ -24,7 +24,7 @@ import { guardRequest } from "@/lib/actions/guard-request";
 import type { CmsCommentView } from "@/types/cms";
 import { ConfirmButton } from "@/components/content/confirm-button";
 import { countComments } from "@/lib/cms/review";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
+import { formatLocalTime } from "@/lib/local-time";
 import { cn } from "@/lib/utils";
 
 // Notes admins leave each other on a draft. A comment is about a heading or
@@ -241,7 +241,7 @@ export function CommentsSheet({
                   {thread.comment.anchor && <Badge variant="outline">{headingText(thread.comment.anchor)}</Badge>}
                   {!thread.comment.deleted && <Author id={thread.comment.authorId} />}
                   <time className="text-xs text-muted-foreground" dateTime={thread.comment.createdAt}>
-                    {formatDateTime(thread.comment.createdAt)}
+                    {formatLocalTime(thread.comment.createdAt)}
                   </time>
                   <div className="ml-auto flex items-center gap-1">
                     <Button
@@ -273,7 +273,7 @@ export function CommentsSheet({
                     <div className="flex items-center gap-2">
                       <Author id={reply.authorId} />
                       <time className="text-xs text-muted-foreground" dateTime={reply.createdAt}>
-                        {formatDateTime(reply.createdAt)}
+                        {formatLocalTime(reply.createdAt)}
                       </time>
                       <div className="ml-auto">
                         <DeleteComment comment={reply} disabled={pending} onDelete={remove} />
