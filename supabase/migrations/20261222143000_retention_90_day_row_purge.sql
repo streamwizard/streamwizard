@@ -22,8 +22,6 @@
 
 CREATE INDEX IF NOT EXISTS "ingest_sessions_started_at_idx"
     ON "public"."ingest_sessions" ("started_at");
-CREATE INDEX IF NOT EXISTS "ingest_session_stats_recorded_at_idx"
-    ON "public"."ingest_session_stats" ("recorded_at");
 CREATE INDEX IF NOT EXISTS "discord_settings_audit_created_at_idx"
     ON "public"."discord_settings_audit" ("created_at");
 

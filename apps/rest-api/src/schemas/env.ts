@@ -51,6 +51,10 @@ export const envSchema = z.object({
   // Shared secret PostHog's webhook destination sends with email unsubscribes;
   // the receiver answers 404 while it is unset.
   POSTHOG_WEBHOOK_SECRET: z.string().min(16).optional(),
+  // Turns on the job that deletes permanently banned accounts after 90 days
+  // (jobs/banned-accounts.ts). Off unless "true". Set it on the deployment
+  // itself, never in a config environments share.
+  BANNED_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
   // Turns on the job that warns and then deletes accounts without activity for
   // 24 months (jobs/inactive-accounts.ts). Off unless "true". Set it on the
   // deployment itself, never in a config environments share.

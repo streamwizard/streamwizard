@@ -1,4 +1,4 @@
--- 90-day retention (20261216223700): purge_rows_past_retention deletes whole
+-- 90-day retention (20261222143000): purge_rows_past_retention deletes whole
 -- rows older than 90 days, trims setup_blocker_responses details, and keeps
 -- everything newer. purge_backup_events now keeps 90 days instead of 180.
 -- Run: supabase test db --local

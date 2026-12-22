@@ -1,7 +1,4 @@
-import { reportError } from "@repo/sentry";
-import { supabase } from "@repo/supabase";
-import { BANNED_ACCOUNT_RETENTION_DAYS, listBannedAccountsDueForPurge } from "@repo/supabase/queries/users/banned-accounts";
-import { deleteAccount } from "@/modules/accounts/delete-account";
+import type { DeleteAccountStatus } from "@/modules/accounts/account-deleter";
 
 /**
  * Permanent bans keep the account for 90 days, time for an appeal; after
@@ -9,8 +6,13 @@ import { deleteAccount } from "@/modules/accounts/delete-account";
  * the banned_accounts row (Twitch id, Discord id, reason, date), which keeps
  * them from signing up again (GDPR review F29, Art. 5(1)(c) and 5(1)(e)).
  *
+ * The database says who is due (banned_account_is_due): the 90 days have passed
+ * and the ban still stands. It is asked again right before each deletion, so a
+ * ban lifted in the meantime deletes nothing. jobs/banned-accounts.ts wires the
+ * real services.
+ *
  * Accounts banned on the same day all come due on the same day, so a sweep
- * takes a bounded batch and the next one carries on.
+ * tries at most MAX_PURGES_PER_SWEEP deletions and the next one carries on.
  */
 
 /** Nothing here is urgent to the hour: a ban comes due once, and a day late is fine. */
@@ -22,14 +24,15 @@ const FIRST_SWEEP_DELAY_MS = 5 * 60 * 1000;
 /** Accounts deleted per pass, one after another: each one makes Twitch and R2 calls. */
 export const MAX_PURGES_PER_SWEEP = 25;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-type PurgeStatus = Awaited<ReturnType<typeof deleteAccount>>["status"];
+/** More than one sweep deletes, so accounts that are skipped don't hold up the rest. */
+const LIST_LIMIT = 500;
 
 export interface BannedAccountPurgeDeps {
-  listDue: (bannedBefore: Date, limit: number) => Promise<string[]>;
-  purge: (userId: string) => Promise<{ status: PurgeStatus }>;
-  now?: () => number;
+  listDue: (limit: number) => Promise<string[]>;
+  isStillDue: (userId: string) => Promise<boolean>;
+  /** Must ask `stillDue` right before the first step that can't be undone. */
+  purge: (userId: string, stillDue: () => Promise<boolean>) => Promise<{ status: DeleteAccountStatus }>;
+  report: (error: unknown, context: string, extra?: Record<string, unknown>) => void;
 }
 
 export interface PurgeSweepResult {
@@ -40,7 +43,6 @@ export interface PurgeSweepResult {
 }
 
 export function createBannedAccountPurge(deps: BannedAccountPurgeDeps) {
-  const now = deps.now ?? Date.now;
   let timer: ReturnType<typeof setInterval> | null = null;
   let inFlight: Promise<PurgeSweepResult> | null = null;
 
@@ -51,24 +53,31 @@ export function createBannedAccountPurge(deps: BannedAccountPurgeDeps) {
       const result: PurgeSweepResult = { due: 0, deleted: 0, skipped: 0, failed: 0 };
       let userIds: string[];
       try {
-        const bannedBefore = new Date(now() - BANNED_ACCOUNT_RETENTION_DAYS * DAY_MS);
-        userIds = await deps.listDue(bannedBefore, MAX_PURGES_PER_SWEEP);
+        userIds = await deps.listDue(LIST_LIMIT);
       } catch (error) {
-        reportError(error, "banned-account-purge.list");
+        deps.report(error, "banned-account-purge.list");
         return result;
       }
 
       result.due = userIds.length;
+      let attempts = 0;
       for (const userId of userIds) {
+        if (attempts >= MAX_PURGES_PER_SWEEP) break;
+        // Counted before it runs: a deletion that fails halfway counts too.
+        attempts++;
         try {
-          const { status } = await deps.purge(userId);
-          // not_found: the account went another way (deleted by hand); the
-          // auth delete already cleared the row's user_id.
-          if (status === "skipped_active_obs") result.skipped++;
-          else result.deleted++;
+          const { status } = await deps.purge(userId, () => deps.isStillDue(userId));
+          if (status === "deleted") result.deleted++;
+          else {
+            // Nothing was deleted, so it doesn't use up the sweep's limit.
+            attempts--;
+            // not_found: the account went another way (deleted by hand); the
+            // auth delete already cleared the row's user_id.
+            if (status !== "not_found") result.skipped++;
+          }
         } catch (error) {
           result.failed++;
-          reportError(error, "banned-account-purge.delete", { userId });
+          deps.report(error, "banned-account-purge.delete", { userId });
         }
       }
       return result;
@@ -86,11 +95,8 @@ export function createBannedAccountPurge(deps: BannedAccountPurgeDeps) {
           if (r.due > 0) {
             console.log(`[banned-account-purge] due ${r.due}, deleted ${r.deleted}, skipped ${r.skipped}, failed ${r.failed}`);
           }
-          if (r.skipped > 0) {
-            console.warn(`[banned-account-purge] ${r.skipped} banned account(s) still have a Cloud OBS instance up`);
-          }
         })
-        .catch((error) => reportError(error, "banned-account-purge.sweep"));
+        .catch((error) => deps.report(error, "banned-account-purge.sweep"));
     setTimeout(run, FIRST_SWEEP_DELAY_MS).unref?.();
     timer = setInterval(run, SWEEP_INTERVAL_MS);
     timer.unref?.();
@@ -103,10 +109,3 @@ export function createBannedAccountPurge(deps: BannedAccountPurgeDeps) {
 
   return { sweep, start, stop };
 }
-
-export const bannedAccountPurge = createBannedAccountPurge({
-  listDue: (bannedBefore, limit) => listBannedAccountsDueForPurge(supabase, bannedBefore, limit),
-  // "admin": an admin decided the ban; delete_user_data's user.deleted event
-  // has no separate reason for it.
-  purge: (userId) => deleteAccount(userId, { reason: "admin", revokeTwitch: true }),
-});
