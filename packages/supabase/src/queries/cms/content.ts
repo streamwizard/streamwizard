@@ -297,6 +297,17 @@ export const trashCmsContent = withMetrics(
     }),
 );
 
+/**
+ * To the trash: up to `limit` drafts without anything in them that nobody
+ * touched for `untouchedFor`. Returns their ids; see cms_is_empty_draft.
+ */
+export const trashEmptyCmsDrafts = withMetrics(
+  "cms_content",
+  "update",
+  async (client: DBClient, untouchedFor: string, limit: number) =>
+    client.rpc("cms_trash_empty_drafts", { p_untouched: untouchedFor, p_limit: limit }),
+);
+
 /** Out of the trash, as a draft. */
 export const untrashCmsContent = withMetrics("cms_content", "update", async (client: DBClient, contentId: string) =>
   client

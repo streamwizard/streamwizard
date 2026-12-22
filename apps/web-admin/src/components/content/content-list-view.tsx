@@ -329,7 +329,7 @@ export function ContentListView({
         title={filters.trash ? "Trash" : "Posts"}
         description={
           filters.trash
-            ? "Posts, guides and challenges you moved to the trash. Restore one to bring it back as a draft."
+            ? "Posts, guides and challenges you moved to the trash, and drafts that stayed empty for a day. Restore one to bring it back as a draft."
             : "Blog posts, guides and Minecraft challenges for streamwizard.org."
         }
       >

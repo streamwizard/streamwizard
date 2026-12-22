@@ -5328,6 +5328,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      cms_is_empty_draft: {
+        Args: { p_content_id: string; p_untouched_since: string }
+        Returns: boolean
+      }
       cms_left_out: {
         Args: { p_found: string[]; p_key: string; p_wanted: string[] }
         Returns: Json
@@ -5475,6 +5479,10 @@ export type Database = {
           total: number
         }[]
       }
+      cms_snapshot_has_content: {
+        Args: { p_snapshot: Json }
+        Returns: boolean
+      }
       cms_trash: {
         Args: {
           p_actor: string
@@ -5482,6 +5490,10 @@ export type Database = {
           p_expected_lock_version: number
         }
         Returns: Json
+      }
+      cms_trash_empty_drafts: {
+        Args: { p_limit: number; p_untouched: string }
+        Returns: string[]
       }
       cms_unpublish: {
         Args: {

@@ -18,6 +18,7 @@ import { bannedAccounts } from "@/jobs/banned-accounts";
 import { inactiveAccounts } from "@/jobs/inactive-accounts";
 import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
+import { emptyCmsDrafts } from "@/modules/cms/empty-drafts";
 import { endedPreviewLinks } from "@/modules/cms/ended-preview-links";
 import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
@@ -49,6 +50,7 @@ const shutdown = async () => {
   obsStorageSweeper?.stop();
   await unfinishedCmsUploads?.stop();
   endedPreviewLinks.stop();
+  emptyCmsDrafts.stop();
   await flushTracking();
   await flushSentry();
   process.exit(0);
@@ -93,6 +95,8 @@ if (unfinishedCmsUploads) {
 }
 // Blog and guide preview links that ended a while ago. Always on.
 endedPreviewLinks.start();
+// Blog and guide drafts nobody put anything in, to the trash after a day. Always on.
+emptyCmsDrafts.start();
 // Cloud OBS storage folders whose instance row is gone (an account deletion
 // while the node was down). Daily. Null (off) unless OBS_STORAGE_SWEEP_ENABLED.
 if (obsStorageSweeper) {
