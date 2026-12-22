@@ -81,6 +81,15 @@ test("setTrigger swaps the start and keeps the steps", () => {
   expect(d.edges).toEqual(def.edges);
 });
 
+test("a trigger starts with its step's own settings: a new schedule has its days and time", () => {
+  const schedule = { days: [1, 2, 3, 4, 5], time: "20:00", timeZone: "UTC" };
+  const { def } = chain();
+  for (const d of [definitionWithTrigger("flow.schedule"), setTrigger(def, "flow.schedule"), setTrigger({ ...def, nodes: [], edges: [] }, "flow.schedule")]) {
+    expect(d.nodes[0]).toEqual({ id: "trigger", type: "flow.schedule", config: { schedule } });
+  }
+  expect(validateDefinition(definitionWithTrigger("flow.schedule"), LIMITS).ok).toBe(true);
+});
+
 describe("Choose a path", () => {
   const atLeast = (n: number) => ({ all: [{ field: "event.viewers", op: "gte", value: n }] });
   const twoPaths = {
