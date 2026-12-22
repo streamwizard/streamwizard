@@ -57,7 +57,10 @@ mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
   resetBroadcasterUserIds: () => {},
 }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+// Spread the real exports: bun shares module mocks across test files.
+const realClips = await import("@repo/supabase/queries/clips/clips");
 mock.module("@repo/supabase/queries/clips/clips", () => ({
+  ...realClips,
   upsertClips: async (_client: unknown, rows: unknown[]) => {
     if (upsertFails) throw new Error("upsert failed");
     upserts.push(rows);
@@ -67,9 +70,9 @@ mock.module("@repo/supabase/queries/stream/live-status", () => ({
   getLiveBroadcasters: async () => liveRows,
   upsertBroadcasterLiveStatus: async () => {},
 }));
-// Every export the rest-api tests need: bun's mock.module is process-wide,
-// so a partial mock here would break stream-online.test.ts in the same run.
+const realVods = await import("@repo/supabase/queries/stream/vods");
 mock.module("@repo/supabase/queries/stream/vods", () => ({
+  ...realVods,
   upsertVod: async () => {},
   getVodVideoIdByStreamId: async () => dbVideoId,
   setVodVideoId: async (_client: unknown, streamId: string, videoId: string) => {
@@ -84,7 +87,6 @@ mock.module("@/modules/streams/stream-video", () => ({
     return lookupResult();
   },
 }));
-// Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
@@ -108,7 +110,9 @@ mock.module("@repo/twitch-api", () => ({
     };
   },
 }));
+const realClipSync = await import("@/modules/streams/clip-sync");
 mock.module("@/modules/streams/clip-sync", () => ({
+  ...realClipSync,
   formatClipsForDB: async (clips: Clip[]) => {
     if (formatGate) await formatGate;
     return clips.map((clip) => ({ twitch_clip_id: clip.id }));

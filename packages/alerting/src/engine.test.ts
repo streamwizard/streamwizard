@@ -22,7 +22,10 @@ const persistCalls: {
   owner: string;
 }[] = [];
 
+// Spread the real exports: bun shares module mocks across test files.
+const realAlerts = await import("@repo/supabase/queries/alerts/alerts");
 mock.module("@repo/supabase/queries/alerts/alerts", () => ({
+  ...realAlerts,
   fetchAlertTickSnapshot: async (_client: unknown, params: unknown) => {
     snapshotCalls.push(params);
     return snapshotResult();
@@ -34,7 +37,9 @@ mock.module("@repo/supabase/queries/alerts/alerts", () => ({
 
 // Real probes would fetch the staging site and node health URLs. rules/probes
 // imports checkSslExpiry from the same module, so it must be stubbed too.
+const realProbes = await import("./probes");
 mock.module("./probes", () => ({
+  ...realProbes,
   runProbes: async () => new Map(),
   checkSslExpiry: async () => [],
   SSL_HOSTNAMES: [],
