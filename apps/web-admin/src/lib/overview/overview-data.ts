@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getAlertRuleConfigs } from "@repo/supabase/queries/alerts/rule-config";
 import { getAlertStates } from "@repo/supabase/queries/alerts/alerts";
 import { getOverviewStats } from "@repo/supabase/queries/platform/stats";
+import { countSharedForReview } from "@repo/supabase/queries/workflows/shared";
 import { getDiscordSetupGaps } from "@/lib/discord/setup-status";
 import { homeEnv } from "@/lib/home-env";
 import { countPendingWidgets, countTicketsAwaitingStaff } from "@/lib/nav/nav-counts";
@@ -76,11 +77,12 @@ export async function loadOverview(): Promise<OverviewData> {
   const now = Date.now();
   const failed: string[] = [];
 
-  const [statesRes, overridesRes, ticketsRes, widgetsRes, statsRes, obsRes, gapsRes] = await Promise.allSettled([
+  const [statesRes, overridesRes, ticketsRes, widgetsRes, workflowsRes, statsRes, obsRes, gapsRes] = await Promise.allSettled([
     getAlertStates(supabaseAdmin, env),
     getAlertRuleConfigs(supabaseAdmin),
     countTicketsAwaitingStaff(),
     countPendingWidgets(),
+    countSharedForReview(supabaseAdmin),
     getOverviewStats(supabaseAdmin),
     loadObsLoad(),
     getDiscordSetupGaps(),
@@ -98,6 +100,7 @@ export async function loadOverview(): Promise<OverviewData> {
   const overrides = overridesRes.status === "fulfilled" ? overridesRes.value : [];
   const tickets = value(ticketsRes, 0, "tickets");
   const widgets = value(widgetsRes, 0, "widget review");
+  const workflows = value(workflowsRes, 0, "workflow review");
   const stats = value(statsRes, null, "live streams");
   const obs = value(obsRes, null, "OBS nodes");
   const gaps = gapsRes.status === "fulfilled" ? [...gapsRes.value] : [];
@@ -134,6 +137,7 @@ export async function loadOverview(): Promise<OverviewData> {
       ruleTitles: new Map(catalog.map((rule) => [rule.id, rule.title])),
       ticketsAwaitingStaff: tickets,
       pendingWidgets: widgets,
+      pendingWorkflows: workflows,
       failedClipSyncs: stats?.failedClipSyncs ?? 0,
       setupGaps: gaps,
     }),

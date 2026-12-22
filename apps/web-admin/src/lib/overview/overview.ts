@@ -146,6 +146,7 @@ export function buildAttentionList(input: {
   ruleTitles: Map<string, string>;
   ticketsAwaitingStaff: number;
   pendingWidgets: number;
+  pendingWorkflows: number;
   failedClipSyncs: number;
   setupGaps: string[];
 }): AttentionItem[] {
@@ -187,6 +188,14 @@ export function buildAttentionList(input: {
       tone: "info",
       title: `${plural(input.pendingWidgets, "widget is", "widgets are")} waiting for review`,
       href: "/widget-library",
+    });
+  }
+  if (input.pendingWorkflows > 0) {
+    items.push({
+      key: "workflows",
+      tone: "info",
+      title: `${plural(input.pendingWorkflows, "shared workflow is", "shared workflows are")} waiting for review`,
+      href: "/workflow-library",
     });
   }
   for (const href of input.setupGaps) {

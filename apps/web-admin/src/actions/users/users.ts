@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { cmsTags } from "@repo/cms";
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
@@ -20,6 +21,7 @@ import { actorIdentity, eventIdentity } from "@/lib/platform-events";
 import { PERMANENT_BAN, type BanNote } from "@/lib/users/user-auth";
 import { helixConfigured, loadUserEventSub } from "@/lib/users/user-eventsub-server";
 import { userDisplayName } from "@/lib/users/users";
+import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { revokeWsSockets } from "@/lib/ws-revoke";
 import type { ModerationResult } from "@/types/users";
 
@@ -515,6 +517,8 @@ async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchem
     return { error: "Their data is gone but the sign-in account wasn't deleted. Try again?", warnings };
   }
   await revokeWsSockets(userId, "all");
+  // The workflows they shared went with the account.
+  await revalidateCms([cmsTags.workflows], "immediate");
 
   revalidatePath("/users");
   return { error: null, warnings };

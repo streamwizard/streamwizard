@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Check, PackageCheck, X } from "lucide-react";
 import { approveLibraryEntry, rejectLibraryEntry } from "@/actions/widget-library/widget-library";
 import { buildWidgetSrcdoc, mergeFieldValues } from "@repo/ui/overlay";
+import { formatDate } from "@/lib/format";
 import type { PendingEntry } from "@/types/widget-library";
 import {
   AlertDialog,
@@ -29,8 +30,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@repo/ui";
-
-const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] }) {
   const router = useRouter();
@@ -112,7 +111,7 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
                     ))}
                   </div>
                 )}
-                <p className="text-xs text-muted-foreground">Submitted {date(entry.created_at)}</p>
+                <p className="text-xs text-muted-foreground">Submitted {formatDate(entry.created_at)}</p>
               </CardContent>
               <CardFooter className="gap-2">
                 <Button className="h-11 flex-1 md:h-9" onClick={() => run(entry, approveLibraryEntry, `"${entry.title}" is in the library.`)} disabled={busy}>
