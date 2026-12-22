@@ -155,7 +155,7 @@ describe("PUT /place and /frozen-time", () => {
     expect(Object.keys(updates[0]!.values as object).sort()).toEqual(
       ["advanced_thresholds", "custom_settings", "mode", "preset", "sensitivity_preset"],
     );
-    // apps/obs-auto-switcher reads only the old columns: 9 s frozen there too.
+    // the old TypeScript switcher reads only the old columns: 9 s frozen there too.
     expect(updates[0]!.values).toMatchObject({
       mode: "advanced",
       advanced_thresholds: { bitrate_trigger_polls: 9, offline_timeout_seconds: 13 },

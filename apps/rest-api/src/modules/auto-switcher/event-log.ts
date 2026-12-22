@@ -4,8 +4,7 @@ import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user"
 import type { AutoSwitcherSwitchEntry } from "@repo/schemas/auto-switcher/auto-switcher";
 
 // The metrics come from the switcher's transition (SWIRL-486) instead of a
-// raw ingest sample. apps/obs-auto-switcher keeps its own copy until it is
-// removed.
+// raw ingest sample.
 
 /** The sample a switch was decided on. drop_pct is what the switcher judged,
  *  raw loss_pct tells you afterwards whether the link was lossy but recovering. */

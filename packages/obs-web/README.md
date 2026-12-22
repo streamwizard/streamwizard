@@ -26,7 +26,7 @@ Other viewer exports: `selkiesViewerRoot()` (the page URL without a ticket), `Cl
 Subpaths, for a page that needs only a part and should not load the form:
 
 - `@repo/obs-web/auto-switcher-place`: the place cards and the frozen time.
-- `@repo/obs-web/auto-switcher-status-text`: the status words, icons and countdown. `withProgress` works the countdown out for a status that has none (`apps/obs-auto-switcher`).
+- `@repo/obs-web/auto-switcher-status-text`: the status words, icons and countdown. `withProgress` works the countdown out for a status that has none (the old TypeScript switcher).
 - `@repo/obs-web/auto-switcher-view`: status line, scene strip and hold, from the saved row, the status and OBS.
 - `@repo/obs-web/auto-switcher-settings-list`: the rows of "All values".
 - `@repo/obs-web/setting-row`: touch-sized setting rows, steppers and choice cards.

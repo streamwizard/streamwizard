@@ -155,7 +155,7 @@ const autoSwitcherLatestSampleSchema = z.object({
 export type AutoSwitcherLatestSample = z.infer<typeof autoSwitcherLatestSampleSchema>;
 
 // ─── New switcher status fields (SWIRL-486) ─────────────────────────────────
-// All optional: apps/obs-auto-switcher never sends them, and old clients
+// All optional: the old TypeScript switcher never sends them, and old clients
 // ignore them. Shared contract with the new switcher; keep these names.
 
 const signalSchema = z.object({ value: z.number().nullable(), limit: z.number().nullable(), bad: z.boolean() });

@@ -4,8 +4,7 @@ import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user"
 import { TtlCache } from "@repo/ttl-cache";
 import { TwitchApi } from "@repo/twitch-api";
 
-// The new switcher (SWIRL-486) asks rest-api to send its notices. A copy of
-// apps/obs-auto-switcher's chat.ts, which goes when that app is removed.
+// The switcher (SWIRL-486) asks rest-api to send its notices.
 // Rate limits are per process: rest-api runs one replica.
 //
 // Chat notices ride the app token but speak as the *broadcaster* (see

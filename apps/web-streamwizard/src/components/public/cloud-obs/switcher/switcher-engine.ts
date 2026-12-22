@@ -7,7 +7,7 @@ import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switch
  * on purpose: no React in here, so it can be read and tested without a
  * browser. switcher-demo-store wraps it in a provider.
  *
- * A small form of what apps/obs-auto-switcher does: each second is judged
+ * A small form of what the old TypeScript switcher does: each second is judged
  * alone. A bitrate under the lowest, or more lost packets than the most, is a
  * bad second. Bad seconds in a row for the frozen time (fallback_after_s) switch
  * scene, good seconds in a row for the back time (recover_after_s) switch back,

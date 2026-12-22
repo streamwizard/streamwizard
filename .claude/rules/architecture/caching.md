@@ -5,7 +5,6 @@ paths:
   - "**/rate-limit*.ts"
   - "apps/rest-api/src/**"
   - "apps/ws-server/src/**"
-  - "apps/obs-auto-switcher/src/**"
   - "apps/discord-bot/src/**"
   - "apps/streamwizard-bot/src/**"
   - "apps/alert-worker/src/**"
@@ -36,5 +35,5 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Cooldowns:** `set(key, true, { ttlMs })` or `{ expiresAt }`; "still cooling down" is `get(key) !== undefined`.
 - **Fixed-window counters** (rate limits, lookup budgets): store `{ count }` with `ttlMs` = the window and increment in place. `MissLimiter` (`@repo/ttl-cache/miss-limiter`) is the ready-made version for failed lookups.
 - **Clocks:** pass `now` when the surrounding code has an injectable clock, so tests can advance it. Otherwise the default `Date.now` follows `setSystemTime` in `bun test`.
-- **Not a cache:** state that must be iterated or never expires (rooms, socket registries, a live-node list, a full mirror of a table kept current by a reconcile loop or pushes, like obs-auto-switcher's config store) stays a plain `Map`. Give it a size cap if its keys come from outside. Per-key lookups of DB config (a guild's ticket config, voice settings) are a cache and use `TtlCache`.
+- **Not a cache:** state that must be iterated or never expires (rooms, socket registries, a live-node list, a full mirror of a table kept current by a reconcile loop or pushes) stays a plain `Map`. Give it a size cap if its keys come from outside. Per-key lookups of DB config (a guild's ticket config, voice settings) are a cache and use `TtlCache`.
 - Caches are per process. Several replicas each hold their own copy, so N replicas allow N times any limit.

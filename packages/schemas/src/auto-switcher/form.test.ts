@@ -284,7 +284,7 @@ describe("presetDefaultsFrom", () => {
   });
 });
 
-// apps/obs-auto-switcher reads the row a save writes: it skips a row that does
+// the old TypeScript switcher reads the row a save writes: it skips a row that does
 // not parse, and judges each second with these thresholds.
 describe("the old columns a save writes", () => {
   const oldRow = (row: ReturnType<typeof autoSwitcherFormToRow>) =>

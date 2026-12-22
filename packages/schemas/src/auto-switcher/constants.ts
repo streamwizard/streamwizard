@@ -67,7 +67,7 @@ export const AUTO_SWITCHER_LEGACY_PRESET_MAP: Record<AutoSwitcherSensitivityPres
 };
 
 // ─── Old sensitivity presets ────────────────────────────────────────────────
-// Used by apps/obs-auto-switcher, the conversion above and the demo statuses.
+// Used by the old TypeScript switcher, the conversion above and the demo statuses.
 
 export const AUTO_SWITCHER_SENSITIVITY_PRESETS = ["relaxed", "balanced", "fast"] as const;
 export type AutoSwitcherSensitivityPreset = (typeof AUTO_SWITCHER_SENSITIVITY_PRESETS)[number];
