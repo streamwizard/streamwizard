@@ -60,6 +60,8 @@ export const blockUserHandler = defineHandler(twitchBlockUser, async ({ config, 
 export const bioHandler = defineHandler(twitchBio, async ({ config, scope, ctx, services }) => {
   if (ctx.test) return { skip: "Your bio isn't changed in a test run." };
   const bio = config.bio ? stepText(config.bio, scope, false, BIO_MAX).replace(/\s*\n\s*/g, " ") : "";
+  // Only a bio the streamer left empty clears it, not a value that turned out empty.
+  if (config.bio && !bio) return { skip: "The new bio was empty." };
   try {
     await services.twitch(ctx.broadcasterId).users.updateDescription(bio);
   } catch (error) {

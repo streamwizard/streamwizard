@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { twitchAutoModHoldTrigger } from "@repo/workflows/catalog/twitch-automod";
 import { twitchUnbanRequestTrigger } from "@repo/workflows/catalog/twitch-bans";
-import { pickChatColor, whisperHandler } from "./account";
+import { bioHandler, pickChatColor, whisperHandler } from "./account";
 import { autoModMessageHandler, autoModSettings, blockedTermHandler } from "./automod";
 import { banHandler, moderatorHandler, resolveUnbanRequestHandler } from "./bans";
 import { labelChanges, parseTags } from "./channel-info";
 import { parseVodTime, vodSeconds } from "./clip";
 import { percentOf, randomChatterHandler } from "./lookups";
+import { cancelScheduledHandler } from "./schedule";
 import { BROADCASTER, ctx, httpError, scope, servicesWith } from "./test-kit";
 
 describe("new Twitch steps", () => {
@@ -51,11 +52,30 @@ describe("new Twitch steps", () => {
     expect(await blockedTermHandler.run({ config: { term: "x", state: "add" }, scope, ctx, services })).toMatchObject({ skip: expect.stringContaining("at least") });
   });
 
+  test("a value that turned out empty doesn't clear the bio or cancel just any stream", async () => {
+    const calls: string[] = [];
+    const services = servicesWith({
+      users: { updateDescription: async (bio: string) => void calls.push(`bio:${bio}`) },
+      schedule: {
+        getUpcomingSegments: async () => [{ id: "s1", title: "Any stream", start_time: "2999-01-01T00:00:00Z", canceled_until: null }],
+        cancelSegment: async (id: string) => void calls.push(`cancel:${id}`),
+      },
+    });
+    const empty = { event: scope.event, steps: { l: { title: null } } };
+    const run = (handler: typeof bioHandler, config: Record<string, unknown>) => handler.run({ config, scope: empty, ctx, services });
+    expect(await run(bioHandler, { bio: "{{ steps.l.title }}" })).toMatchObject({ skip: expect.any(String) });
+    expect(await run(cancelScheduledHandler, { titleHas: "{{ steps.l.title }}" })).toMatchObject({ skip: expect.any(String) });
+    expect(calls).toEqual([]);
+    // Left empty on purpose, both still do what they say.
+    await run(bioHandler, { bio: "" });
+    await run(cancelScheduledHandler, { titleHas: "" });
+    expect(calls).toEqual(["bio:", "cancel:s1"]);
+  });
+
   test("Try it runs leave chat, the bio, AutoMod and the schedule alone", async () => {
     const services = servicesWith({});
     const test = { ...ctx, test: true };
     const { clearChatHandler } = await import("./moderation-actions");
-    const { bioHandler } = await import("./account");
     const { vacationHandler } = await import("./schedule");
     const { autoModLevelHandler } = await import("./automod");
     expect(await clearChatHandler.run({ config: {}, scope, ctx: test, services })).toMatchObject({ skip: expect.any(String) });

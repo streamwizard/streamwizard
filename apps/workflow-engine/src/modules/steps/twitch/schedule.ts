@@ -48,6 +48,8 @@ export const cancelScheduledHandler = defineHandler(twitchCancelScheduled, async
   if (ctx.test) return { skip: "Your schedule isn't changed in a test run." };
   const schedule = services.twitch(ctx.broadcasterId).schedule;
   const titleHas = config.titleHas ? stepText(config.titleHas, scope, false, 200).toLowerCase() : "";
+  // A value that turned out empty would match every title, and cancel the wrong stream.
+  if (config.titleHas && !titleHas) return { skip: "The title to look for was empty." };
   let next: Awaited<ReturnType<typeof schedule.getUpcomingSegments>>[number] | undefined;
   try {
     next = (await schedule.getUpcomingSegments(25)).find(
