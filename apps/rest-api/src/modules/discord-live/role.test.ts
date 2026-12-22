@@ -34,6 +34,15 @@ mock.module("@repo/sentry", () => ({
     reported.push(context);
   },
 }));
+// Reports that only know the broadcaster resolve the user first; record them
+// synchronously so the assertions below see them.
+mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
+  reportBroadcasterError: (_client: unknown, _error: unknown, context: string) => {
+    reported.push(context);
+  },
+  userIdForBroadcaster: async () => null,
+  resetBroadcasterUserIds: () => {},
+}));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/supabase/queries/discord/discord", () => ({
   getGuildSettings: async () => settings,

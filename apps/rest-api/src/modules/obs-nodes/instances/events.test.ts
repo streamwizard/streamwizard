@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash, randomBytes } from "crypto";
 import { Hono } from "hono";
 
@@ -51,13 +51,6 @@ mock.module("@repo/supabase/queries/obs-nodes/instances", () => ({
     return { user_id: r.user_id };
   },
 }));
-const realWsServer = await import("@/lib/ws-server");
-mock.module("@/lib/ws-server", () => ({
-  ...realWsServer,
-  postInternalBroadcast: async (userId: string, type: string, payload: Record<string, unknown>) => {
-    broadcasts.push({ userId, type, payload });
-  },
-}));
 
 let app: Hono;
 // rest-api caches instance owners per process, so each test gets fresh ids.
@@ -66,10 +59,19 @@ let A: string;
 let B: string;
 
 beforeAll(async () => {
+  // A spy, not mock.module: the ingest session tests need the real module back.
+  spyOn(await import("@/lib/ws-server"), "postInternalBroadcast").mockImplementation(async (userId, type, payload) => {
+    broadcasts.push({ userId, type, payload: payload as Record<string, unknown> });
+  });
+
   // The real obs-nodes routes, so auth and route order are tested too.
   const { obsNodeRoutes } = await import("@/modules/obs-nodes/routes");
   app = new Hono();
   app.route("/", obsNodeRoutes);
+});
+
+afterAll(() => {
+  mock.restore();
 });
 
 const postEvent = (id: string, body: unknown, key: string | null = NODE_A_KEY) =>

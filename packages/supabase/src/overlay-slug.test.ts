@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { generateSlug, isLegacySlug, randomSlugSuffix } from "@/lib/overlays/overlay-slug";
+import { LEGACY_SLUG_CUTOFF, generateSlug, isLegacySlug, isRetiredSlug, randomSlugSuffix } from "./overlay-slug";
 
 describe("randomSlugSuffix", () => {
   test("is 16 lowercase base36 characters", () => {
@@ -43,5 +43,22 @@ describe("isLegacySlug", () => {
   test("flags anything without a 16-character suffix", () => {
     expect(isLegacySlug("shot-starting-soon")).toBe(true);
     expect(isLegacySlug("main-ABCDEFGHIJKLMNOP")).toBe(true);
+  });
+});
+
+describe("isRetiredSlug", () => {
+  const before = new Date(LEGACY_SLUG_CUTOFF.getTime() - 1);
+  const at = LEGACY_SLUG_CUTOFF;
+
+  test("keeps legacy slugs working until the cutoff", () => {
+    expect(isRetiredSlug("main-k3j9x2", before)).toBe(false);
+  });
+
+  test("retires legacy slugs from the cutoff on", () => {
+    expect(isRetiredSlug("main-k3j9x2", at)).toBe(true);
+  });
+
+  test("never retires a current slug", () => {
+    expect(isRetiredSlug(generateSlug("main"), at)).toBe(false);
   });
 });

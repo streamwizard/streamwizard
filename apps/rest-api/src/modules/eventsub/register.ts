@@ -17,10 +17,10 @@ import { handleUserAuthorizationRevoke } from "@/modules/eventsub/handlers/user-
  * The long handlers (clip sync on stream.offline can page through thousands of
  * clips) run detached so the webhook answers Twitch within its timeout. A
  * detached promise that rejects only reaches Sentry as a bare
- * unhandledRejection, so give each one a context tag and the broadcaster.
+ * unhandledRejection, so give each one a context tag and the user.
  */
-const detached = (context: string, broadcasterUserId: string, work: Promise<void>) => {
-  work.catch((error) => reportError(error, context, { broadcasterUserId }));
+const detached = (context: string, userId: string, work: Promise<void>) => {
+  work.catch((error) => reportError(error, context, { userId }));
 };
 
 export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
@@ -28,7 +28,7 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
   handlers.registerTwitchHandler(
     "stream.offline",
     async (event: StreamOfflineEvent, context) => {
-      detached("eventsub.stream-offline", event.broadcaster_user_id, handleStreamOffline(event, context.twitchApi));
+      detached("eventsub.stream-offline", context.userId, handleStreamOffline(event, context.twitchApi));
     },
     StreamOfflineEventSchema,
   );
@@ -37,7 +37,7 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
   handlers.registerTwitchHandler(
     "stream.online",
     async (event: StreamOnlineEvent, context) => {
-      detached("eventsub.stream-online", event.broadcaster_user_id, handleStreamOnline(event, context.twitchApi));
+      detached("eventsub.stream-online", context.userId, handleStreamOnline(event, context.twitchApi));
     },
     StreamOnlineEventSchema,
   );
@@ -46,7 +46,7 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
   handlers.registerTwitchHandler(
     "channel.update",
     async (event, context) => {
-      detached("eventsub.channel-update", event.broadcaster_user_id, handleChannelUpdate(event, context.twitchApi));
+      detached("eventsub.channel-update", context.userId, handleChannelUpdate(event, context.twitchApi));
     },
     ChannelUpdateEventSchema,
   );

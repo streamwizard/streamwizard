@@ -1,5 +1,6 @@
 import { trackServer } from "@repo/posthog/server";
-import { reportError } from "@repo/sentry";
+import { supabase } from "@repo/supabase";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { resolveUserId } from "./resolveUserId";
 
 /*
@@ -85,7 +86,7 @@ const counter = createChatCommandCounter({
         count: window.count,
       });
     } catch (error) {
-      reportError(error, "chat-command.tracking", { broadcaster_user_id: window.broadcasterId });
+      reportBroadcasterError(supabase, error, "chat-command.tracking", window.broadcasterId);
     }
   },
 });

@@ -1,4 +1,4 @@
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { getGuildSettings, type DiscordGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { getUserIdentity } from "@repo/supabase/queries/users/identity";
@@ -67,7 +67,7 @@ export async function resolveLiveTarget(broadcasterId: string): Promise<LiveTarg
       preferences: preferences ?? null,
     };
   } catch (error) {
-    reportError(error, "eventsub.discord-live.resolve-target", { broadcasterUserId: broadcasterId });
+    reportBroadcasterError(supabase, error, "eventsub.discord-live.resolve-target", broadcasterId);
     return null;
   }
 }
