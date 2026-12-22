@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { Button, ToggleGroup, ToggleGroupItem } from "@repo/ui";
 import { frameAfterSave, previewSrc, type PreviewFrame, type PreviewView } from "@/lib/cms/editor/preview-link";
+import type { PreviewSize } from "@/lib/cms/editor/preview-size";
 import { createEditorPreviewLinkAction, extendEditorPreviewLinkAction } from "@/actions/cms/preview";
+import { SizedFrame } from "@/components/content/editor/preview/sized-frame";
+import { SizeSwitch } from "@/components/content/editor/preview/size-switch";
 import { guardRequest } from "@/lib/actions/guard-request";
 
 // The saved draft as the site shows it, next to the editor. It reloads after
@@ -28,6 +31,7 @@ export function PreviewPane({
 }) {
   const [frame, setFrame] = useState<PreviewFrame | null>(null);
   const [view, setView] = useState<PreviewView>("page");
+  const [size, setSize] = useState<PreviewSize>("fit");
   const [error, setError] = useState<string | null>(null);
   const [renewals, setRenewals] = useState(0);
   const latest = useRef<PreviewFrame | null>(null);
@@ -95,19 +99,26 @@ export function PreviewPane({
 
   return (
     <section aria-label="Preview" className="flex h-full flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          value={view}
-          // Pressing the one that's on would turn both off.
-          onValueChange={(next) => next && setView(next as PreviewView)}
-          aria-label="What to preview"
-        >
-          <ToggleGroupItem value="page">Page</ToggleGroupItem>
-          <ToggleGroupItem value="sharing">Sharing</ToggleGroupItem>
-        </ToggleGroup>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={view}
+            // Pressing the one that's on would turn both off.
+            onValueChange={(next) => next && setView(next as PreviewView)}
+            aria-label="What to preview"
+          >
+            <ToggleGroupItem value="page" className="h-11 md:h-8">
+              Page
+            </ToggleGroupItem>
+            <ToggleGroupItem value="sharing" className="h-11 md:h-8">
+              Sharing
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <SizeSwitch size={size} onChange={setSize} />
+        </div>
         <div className="flex items-center gap-1">
           {frame && (
             <Button variant="ghost" size="sm" className="h-11 md:h-8" asChild>
@@ -133,15 +144,15 @@ export function PreviewPane({
           {error}
         </p>
       ) : frame ? (
-        <iframe
-          // A new key after each save loads the page again with the saved draft.
-          // Extending the link leaves the page as it is.
-          key={`${frame.linkId}:${frame.save}:${view}`}
+        <SizedFrame
+          // Each save loads the page again with the saved draft. Extending the
+          // link leaves the page as it is.
+          load={`${frame.linkId}:${frame.save}:${view}`}
+          size={size}
           src={previewSrc(frame, view)}
           title="Draft preview"
           allow="fullscreen"
           sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-          className="min-h-0 w-full flex-1 rounded-lg border bg-background"
         />
       ) : (
         <div className="flex flex-1 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground">

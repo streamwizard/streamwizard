@@ -102,3 +102,13 @@ test("switches between the page and how it's shared, under the same link", async
   expect(frame()?.getAttribute("src")).toBe("about:blank#link-1");
   expect(made).toBe(1);
 });
+
+test("another screen size keeps the page that's loaded", async () => {
+  await show(0);
+  const page = frame();
+  await dom.click("Desktop, 1280 pixels wide");
+  expect(dom.button("Desktop, 1280 pixels wide").getAttribute("aria-checked")).toBe("true");
+  await dom.click("Phone, 390 pixels wide");
+  expect(frame() === page).toBe(true);
+  expect(made).toBe(1);
+});
