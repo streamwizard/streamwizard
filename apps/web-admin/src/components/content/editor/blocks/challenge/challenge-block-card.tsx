@@ -5,6 +5,7 @@ import { NodeViewWrapper, useEditorState } from "@tiptap/react";
 import { X, type LucideIcon } from "lucide-react";
 import type { ChallengeDownloadAttrs } from "@repo/cms";
 import { downloadAttrsIn } from "@/lib/cms/editor/challenge-nodes";
+import { useLocked } from "@/components/content/editor/lockable";
 import { cn } from "@/lib/utils";
 
 // What every challenge block looks like in the editor: a card like the video
@@ -32,6 +33,7 @@ export function ChallengeBlockCard({
   onRemove: () => void;
   children: React.ReactNode;
 }) {
+  const locked = useLocked();
   return (
     <NodeViewWrapper
       className={cn(
@@ -49,8 +51,9 @@ export function ChallengeBlockCard({
           </div>
           <button
             type="button"
+            disabled={locked}
             onClick={onRemove}
-            className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+            className="rounded-md p-1.5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
             aria-label={`Remove ${title.toLowerCase()} block`}
           >
             <X className="size-4" />

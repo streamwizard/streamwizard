@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import {
@@ -10,6 +9,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  IconButton,
+  ToolbarItem,
 } from "@repo/ui";
 import {
   deleteTable,
@@ -20,6 +21,7 @@ import {
   tableAround,
   type TableEdit,
 } from "@/lib/cms/editor/table-edits";
+import { useMenuToText } from "@/components/content/editor/toolbar/focus-text";
 import { FloatingBar } from "./floating-bar";
 import { offerUndo } from "./undo-toast";
 
@@ -32,27 +34,26 @@ interface Choice {
 
 /** "Row" and "Column": two to add one, and one to delete. */
 function EditMenu({
+  editor,
   label,
   add,
   remove,
   onEdit,
-  onDone,
 }: {
+  editor: Editor;
   label: string;
   add: Choice[];
   remove: Choice;
   onEdit: (edit: TableEdit) => void;
-  /** Puts the caret back in the table. */
-  onDone: () => void;
 }) {
-  const picked = useRef(false);
+  const menu = useMenuToText(editor);
   const item = ({ edit, label: text }: Choice, destructive = false) => (
     <DropdownMenuItem
       key={edit}
       variant={destructive ? "destructive" : "default"}
       className="min-h-11 md:min-h-8"
       onSelect={() => {
-        picked.current = true;
+        menu.onPick();
         onEdit(edit);
       }}
     >
@@ -60,22 +61,16 @@ function EditMenu({
     </DropdownMenuItem>
   );
   return (
-    <DropdownMenu onOpenChange={(open) => open && (picked.current = false)}>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className={BUTTON}>
-          {label}
-          <ChevronDown className="size-4 opacity-60" aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        onCloseAutoFocus={(event) => {
-          // Closed without picking anything: back to the button, as menus do.
-          if (!picked.current) return;
-          event.preventDefault();
-          onDone();
-        }}
-      >
+    <DropdownMenu onOpenChange={menu.onOpenChange}>
+      <ToolbarItem>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className={BUTTON}>
+            {label}
+            <ChevronDown className="size-4 opacity-60" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+      </ToolbarItem>
+      <DropdownMenuContent align="start" onCloseAutoFocus={menu.onCloseAutoFocus}>
         {add.map((choice) => item(choice))}
         <DropdownMenuSeparator />
         {item(remove, true)}
@@ -100,7 +95,6 @@ export function TableBar({ editor }: { editor: Editor }) {
 
   const deleted = () => offerUndo(editor, "Table deleted.");
   const edit = (what: TableEdit) => editTable(editor, what) && deleted();
-  const focus = () => editor.commands.focus(null, { scrollIntoView: false });
   const toggleHeader = () =>
     editor
       .chain()
@@ -120,6 +114,7 @@ export function TableBar({ editor }: { editor: Editor }) {
       anchor={() => editor.view.nodeDOM(table.pos) as Element | null}
     >
       <EditMenu
+        editor={editor}
         label="Row"
         add={[
           { edit: "rowAbove", label: "Add row above" },
@@ -127,9 +122,9 @@ export function TableBar({ editor }: { editor: Editor }) {
         ]}
         remove={{ edit: "deleteRow", label: many(table.rows, "row") }}
         onEdit={edit}
-        onDone={focus}
       />
       <EditMenu
+        editor={editor}
         label="Column"
         add={[
           { edit: "columnLeft", label: "Add column left" },
@@ -137,31 +132,31 @@ export function TableBar({ editor }: { editor: Editor }) {
         ]}
         remove={{ edit: "deleteColumn", label: many(table.columns, "column") }}
         onEdit={edit}
-        onDone={focus}
       />
-      <Button
-        type="button"
-        variant={table.header ? "secondary" : "ghost"}
-        size="sm"
-        className={BUTTON}
-        aria-pressed={table.header}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={toggleHeader}
-      >
-        Header row
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="size-11 md:size-8"
-        aria-label="Delete table"
-        title="Delete table"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => deleteTable(editor) && deleted()}
-      >
-        <Trash2 className="size-4" aria-hidden />
-      </Button>
+      <ToolbarItem>
+        <Button
+          type="button"
+          variant={table.header ? "secondary" : "ghost"}
+          size="sm"
+          className={BUTTON}
+          aria-pressed={table.header}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={toggleHeader}
+        >
+          Header row
+        </Button>
+      </ToolbarItem>
+      <ToolbarItem>
+        <IconButton
+          type="button"
+          label="Delete table"
+          variant="ghost"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => deleteTable(editor) && deleted()}
+        >
+          <Trash2 aria-hidden />
+        </IconButton>
+      </ToolbarItem>
     </FloatingBar>
   );
 }

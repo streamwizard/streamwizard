@@ -11,9 +11,10 @@ import {
   type ChallengeLinkKind,
   type ChallengeLoader,
 } from "@repo/cms";
-import { NativeSelect, NativeSelectOption } from "@repo/ui";
+import { NativeSelectOption } from "@repo/ui";
 import { checkField } from "@/lib/cms/challenge";
 import { CHALLENGE_LINK_NAMES, challengeLinkSchema, minecraftVersionSchema, releaseSlugSchema } from "@/schemas/cms";
+import { NativeSelect } from "@/components/content/editor/lockable";
 import { FormField } from "@/components/content/form-field";
 import { ChallengeBlockCard } from "./challenge-block-card";
 import { CheckedInput } from "./checked-input";

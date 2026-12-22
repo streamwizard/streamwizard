@@ -29,6 +29,7 @@ const show = (review: Review, draft: ContentDraft, saves = true) =>
         return saves ? job() : null;
       }}
       start={(job) => void job()}
+      disabled={false}
     />,
   );
 const label = () => document.querySelector("button")!.textContent;

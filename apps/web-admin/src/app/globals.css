@@ -159,4 +159,8 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* The CMS editor: whatever the browser scrolls to stops below its sticky toolbar. */
+  html:has([data-editor-toolbar]) {
+    scroll-padding-top: 7rem;
+  }
 }

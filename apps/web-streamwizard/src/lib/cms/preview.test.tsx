@@ -326,6 +326,23 @@ describe("the live version next to a draft", () => {
   });
 });
 
+describe("a post in the trash", () => {
+  const inTrash = (status = "draft") => ({ ...draftRow("blog"), status, deleted_at: UPDATED }) as DraftRow;
+  afterEach(() => {
+    purpose = "share";
+  });
+
+  it("is still there for the editor, and for nobody else", async () => {
+    draft = inTrash();
+    purpose = "editor";
+    expect((await loadPreview(TOKEN)).state).toBe("active");
+    expect((await loadSharing(TOKEN)).state).toBe("active");
+    purpose = "share";
+    expect(await loadPreview(TOKEN)).toEqual({ state: "missing" });
+    expect(await loadSharing(TOKEN)).toEqual({ state: "missing" });
+  });
+});
+
 describe("a link that doesn't work", () => {
   const answer = (row: object | null) =>
     spyOn(previewQueries, "getCmsPreviewByHash").mockImplementation((async () => ({ data: row, error: null })) as never);

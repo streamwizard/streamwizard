@@ -1,3 +1,4 @@
+import type { ReadOnlyReason } from "@repo/cms/edit-lock";
 import { createAutosave, type Autosave, type AutosaveStatus } from "@/lib/autosave";
 import type { ContentDraft } from "@/lib/cms/draft";
 import { createLocalCopy } from "@/lib/cms/editor/local-copy";
@@ -44,6 +45,8 @@ export function openPost(latency: () => number = () => 100, opened: ContentDraft
     merges: [] as { mine: ContentDraft; theirs: ContentDraft; result: ContentDraft; chose: Side | null }[],
     moved: 0,
     refused: [] as string[],
+    /** Every time the post could no longer be edited, or could again. */
+    locked: [] as (ReadOnlyReason | null)[],
     notKept: [] as string[],
     sentAt: [] as number[],
     mostAtOnce: 0,
@@ -78,7 +81,7 @@ export function openPost(latency: () => number = () => 100, opened: ContentDraft
     newest: () => draft,
     send: (sent) => request(() => server.save(sent), (answer) => answer),
     keepBoth: (sent) =>
-      request<{ error: string | null; theirs: TheirVersion | null }>(
+      request<{ error: string | null; theirs: TheirVersion | null; locked?: ReadOnlyReason }>(
         () => server.keepBoth(sent),
         ({ error }) => ({ error, theirs: null }),
       ),
@@ -96,6 +99,7 @@ export function openPost(latency: () => number = () => 100, opened: ContentDraft
       seen.asked += 1;
     },
     onRefused: (message) => void seen.refused.push(message),
+    onLocked: (reason) => void seen.locked.push(reason),
     onNotKept: (message) => void seen.notKept.push(message),
   });
   const save = (kind: "autosave" | "manual") => (text: ContentDraft, unsaved: boolean) =>

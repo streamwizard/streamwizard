@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { Button } from "@repo/ui";
+import { EditButton } from "@/components/content/editor/lockable";
 
 // The move and delete buttons on a row of a quick start, commands or settings
 // block, and the add button under a list. Rows are found by data-row (their
@@ -42,7 +42,7 @@ export function RowControls({
   };
   return (
     <div className="flex shrink-0 items-start gap-0.5">
-      <Button
+      <EditButton
         type="button"
         variant="ghost"
         size="icon-sm"
@@ -52,8 +52,8 @@ export function RowControls({
         onClick={(event) => move(event.currentTarget, -1)}
       >
         <ArrowUp aria-hidden />
-      </Button>
-      <Button
+      </EditButton>
+      <EditButton
         type="button"
         variant="ghost"
         size="icon-sm"
@@ -63,8 +63,8 @@ export function RowControls({
         onClick={(event) => move(event.currentTarget, 1)}
       >
         <ArrowDown aria-hidden />
-      </Button>
-      <Button
+      </EditButton>
+      <EditButton
         type="button"
         variant="ghost"
         size="icon-sm"
@@ -73,7 +73,7 @@ export function RowControls({
         onClick={onRemove}
       >
         <Trash2 aria-hidden />
-      </Button>
+      </EditButton>
     </div>
   );
 }
@@ -91,7 +91,7 @@ export function AddRowButton({
   onAdd: (button: HTMLElement) => void;
 }) {
   return (
-    <Button
+    <EditButton
       type="button"
       size="sm"
       variant="outline"
@@ -101,7 +101,7 @@ export function AddRowButton({
     >
       <Plus aria-hidden />
       {label}
-    </Button>
+    </EditButton>
   );
 }
 

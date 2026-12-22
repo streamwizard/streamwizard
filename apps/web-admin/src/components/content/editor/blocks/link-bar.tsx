@@ -3,7 +3,7 @@
 import { getMarkRange } from "@tiptap/core";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { ExternalLink, Pencil, Unlink } from "lucide-react";
-import { Badge, Button } from "@repo/ui";
+import { Badge, IconButton, ToolbarItem } from "@repo/ui";
 import { useEditorWorkspace, useLinkTargets } from "@/components/content/editor/editor-workspace";
 import { describeLink } from "@/lib/cms/editor/links";
 import { FloatingBar } from "./floating-bar";
@@ -43,28 +43,31 @@ export function LinkBar({ editor, onEdit }: { editor: Editor; onEdit: () => void
           {note}
         </Badge>
       )}
-      <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 md:size-8" aria-label="Edit link" title="Edit link (Ctrl K)" onClick={onEdit}>
-        <Pencil className="size-4" aria-hidden />
-      </Button>
+      <ToolbarItem>
+        <IconButton type="button" label="Edit link" shortcut="Ctrl K" variant="ghost" onClick={onEdit}>
+          <Pencil aria-hidden />
+        </IconButton>
+      </ToolbarItem>
       {open && (
-        <Button asChild variant="ghost" size="icon" className="size-11 shrink-0 md:size-8">
-          <a href={open} target="_blank" rel="noopener noreferrer" aria-label="Open link in a new tab" title="Open link in a new tab">
-            <ExternalLink className="size-4" aria-hidden />
-          </a>
-        </Button>
+        <ToolbarItem>
+          <IconButton asChild label="Open link in a new tab" variant="ghost">
+            <a href={open} target="_blank" rel="noopener noreferrer">
+              <ExternalLink aria-hidden />
+            </a>
+          </IconButton>
+        </ToolbarItem>
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="size-11 shrink-0 md:size-8"
-        aria-label="Remove link"
-        title="Remove link"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => editor.chain().focus().unsetLink().run()}
-      >
-        <Unlink className="size-4" aria-hidden />
-      </Button>
+      <ToolbarItem>
+        <IconButton
+          type="button"
+          label="Remove link"
+          variant="ghost"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => editor.chain().focus().unsetLink().run()}
+        >
+          <Unlink aria-hidden />
+        </IconButton>
+      </ToolbarItem>
     </FloatingBar>
   );
 }

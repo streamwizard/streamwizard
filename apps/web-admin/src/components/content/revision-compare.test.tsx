@@ -1,4 +1,5 @@
 import { expect, mock, test } from "bun:test";
+import { editLock, type EditLock } from "@repo/cms/edit-lock";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compareContent } from "@/lib/cms/revisions/compare-content";
 import { emptyDraft, type ContentDraft } from "@/lib/cms/draft";
@@ -24,7 +25,7 @@ const compare = (
   live: boolean,
   before: ContentDraft,
   after: ContentDraft,
-  { images = {}, goesLiveAt = null as string | null } = {},
+  { images = {}, goesLiveAt = null as string | null, lock = null as EditLock | null } = {},
 ) => {
   const revision = {
     id: "r",
@@ -41,6 +42,7 @@ const compare = (
       contentId="post"
       title={after.title}
       lockVersion={1}
+      lock={lock}
       live={live}
       goesLiveAt={goesLiveAt}
       version={{ draft: before, images }}
@@ -59,6 +61,20 @@ test("next to the site the changes can be discarded, next to an old version it c
   expect([site.includes("Discard changes"), site.includes("Restore")]).toEqual([true, false]);
   expect([old.includes("Discard changes"), old.includes("Restore")]).toEqual([false, true]);
   expect(site).toContain("On the site");
+});
+
+test.each([
+  ["trash", "This post is in the trash.", editLock({ inTrash: true, newer: false, conflict: false })],
+  ["newer", "newer version of the editor", editLock({ inTrash: false, newer: true, conflict: false })],
+])("a post that can't be edited (%s) can be compared, and nothing can be put back", (_reason, why, lock) => {
+  for (const live of [true, false]) {
+    const page = compare(live, { ...emptyDraft(), title: "Before" }, { ...emptyDraft(), title: "After" }, { lock });
+    expect(page).toContain(why);
+    expect(page).toContain("After");
+    for (const button of ["Discard changes", "Bring this back", "Restore this version"]) expect(page).not.toContain(button);
+    // The one that is left takes the post out of the trash.
+    expect(page.split("Restore</button>").length - 1).toBe(lock?.reason === "trash" ? 1 : 0);
+  }
 });
 
 test("a draft that is the same as the site has nothing to discard", () => {

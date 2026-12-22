@@ -42,6 +42,25 @@ export function moveBlock(tr: Transaction, pos: number, direction: Direction): b
   return true;
 }
 
+/** Puts a copy of the block at `pos` below it, with the caret at the end of the copy. */
+export function duplicateBlock(tr: Transaction, pos: number): boolean {
+  const block = tr.doc.nodeAt(pos);
+  if (!block) return false;
+  const copy = pos + block.nodeSize;
+  tr.insert(copy, block);
+  tr.setSelection(Selection.near(tr.doc.resolve(copy + block.nodeSize), -1)).scrollIntoView();
+  return true;
+}
+
+/** Takes the block at `pos` out. The caret goes where it was. */
+export function deleteBlock(tr: Transaction, pos: number): boolean {
+  const block = tr.doc.nodeAt(pos);
+  if (!block) return false;
+  tr.delete(pos, pos + block.nodeSize);
+  tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos, tr.doc.content.size)))).scrollIntoView();
+  return true;
+}
+
 /** An image, a video or a challenge block: it can't be typed in, and it holds more than what shows. */
 function isAtomBlock(node: Node | null | undefined): node is Node {
   return node?.type.spec.atom === true && node.isBlock;

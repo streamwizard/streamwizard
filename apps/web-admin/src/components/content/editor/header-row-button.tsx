@@ -4,11 +4,13 @@ import { toast } from "sonner";
 import { Button } from "@repo/ui";
 import { hasHeaderRow, setHeaderRow, tableAtPath } from "@/lib/cms/editor/table-edits";
 import { useEditorWorkspace } from "./editor-workspace";
+import { useLocked } from "./lockable";
 
 /** Fixes a table the checks found without a header row, wherever in the post it is. */
 export function HeaderRowButton({ section, path }: { section?: number; path: number[] }) {
   const editor = useEditorWorkspace()?.editors.find((handle) => handle.section === section)?.editor;
-  if (!editor?.isEditable) return null;
+  const locked = useLocked();
+  if (locked || !editor?.isEditable) return null;
 
   const fix = () => {
     const found = editor.commands.command(({ tr }) => {

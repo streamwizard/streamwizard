@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
-import { Input } from "@repo/ui";
+import { Input } from "@/components/content/editor/lockable";
 import type { FieldCheck } from "@/lib/cms/challenge";
 
 type CheckedInputProps = {

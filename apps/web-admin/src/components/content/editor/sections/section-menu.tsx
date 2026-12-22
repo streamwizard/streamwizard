@@ -20,6 +20,7 @@ import {
 } from "@repo/ui";
 import { ConfirmButton } from "@/components/content/confirm-button";
 import type { DraftSection } from "@/lib/cms/draft";
+import { useLocked } from "../lockable";
 import { copySection } from "./copy-section";
 
 /** Deleting more words than this asks first. Anything shorter only offers Undo. */
@@ -46,6 +47,7 @@ export function SectionMenu({
   onDuplicate: () => void;
   onDelete: () => void;
 }) {
+  const locked = useLocked();
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   // Runs once the menu is closed and gave focus back, so it can put focus somewhere else.
@@ -84,15 +86,15 @@ export function SectionMenu({
             chosen.current = null;
           }}
         >
-          <DropdownMenuItem className={ITEM} disabled={full} onSelect={() => afterClose(onDuplicate)}>
+          <DropdownMenuItem className={ITEM} disabled={full || locked} onSelect={() => afterClose(onDuplicate)}>
             <Copy aria-hidden />
             Duplicate
           </DropdownMenuItem>
-          <DropdownMenuItem className={ITEM} disabled={full} onSelect={() => afterClose(() => onAdd("above"))}>
+          <DropdownMenuItem className={ITEM} disabled={full || locked} onSelect={() => afterClose(() => onAdd("above"))}>
             <BetweenHorizontalEnd aria-hidden />
             Add above
           </DropdownMenuItem>
-          <DropdownMenuItem className={ITEM} disabled={full} onSelect={() => afterClose(() => onAdd("below"))}>
+          <DropdownMenuItem className={ITEM} disabled={full || locked} onSelect={() => afterClose(() => onAdd("below"))}>
             <BetweenHorizontalStart aria-hidden />
             Add below
           </DropdownMenuItem>
@@ -104,6 +106,7 @@ export function SectionMenu({
           <DropdownMenuItem
             className={ITEM}
             variant="destructive"
+            disabled={locked}
             onSelect={() => afterClose(() => (words > ASK_OVER_WORDS ? setAsking(true) : onDelete()))}
           >
             <Trash2 aria-hidden />
@@ -112,7 +115,7 @@ export function SectionMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       <ConfirmButton
-        open={asking}
+        open={asking && !locked}
         onOpenChange={setAsking}
         onCloseAutoFocus={() => button.current?.focus()}
         title={`Delete section ${number}?`}

@@ -2,9 +2,10 @@
 
 import { useId } from "react";
 import { toast } from "sonner";
-import { Label, Switch } from "@repo/ui";
+import { Label } from "@repo/ui";
 import { setReaderCommentsOpenAction } from "@/actions/reader-comments/reader-comments";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { Switch } from "./lockable";
 
 interface ReaderCommentsSwitchProps {
   contentId: string;

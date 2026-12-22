@@ -1,9 +1,10 @@
 import { useId } from "react";
 import { Plus, X } from "lucide-react";
-import { Button, Card, CardContent, Input, Label, NativeSelect, NativeSelectOption } from "@repo/ui";
+import { Card, CardContent, Label, NativeSelectOption } from "@repo/ui";
 import { DIFFICULTIES, LIMITS, wholeNumber, type Difficulty } from "@/lib/cms/draft";
 import { FormField, fieldState } from "../../form-field";
 import { TooLong } from "../counter";
+import { EditButton, Input, NativeSelect } from "../lockable";
 import type { DetailsProps } from "./editor-sidebar";
 
 interface GuideTabProps extends DetailsProps {
@@ -62,7 +63,7 @@ export function GuideTab({ draft, set, minutes }: GuideTabProps) {
                     )
                   }
                 />
-                <Button
+                <EditButton
                   type="button"
                   variant="ghost"
                   size="icon"
@@ -76,7 +77,7 @@ export function GuideTab({ draft, set, minutes }: GuideTabProps) {
                   }
                 >
                   <X />
-                </Button>
+                </EditButton>
               </li>
             ))}
           </ul>
@@ -88,7 +89,7 @@ export function GuideTab({ draft, set, minutes }: GuideTabProps) {
               max={LIMITS.prerequisite}
             />
           ))}
-          <Button
+          <EditButton
             type="button"
             variant="outline"
             size="sm"
@@ -98,7 +99,7 @@ export function GuideTab({ draft, set, minutes }: GuideTabProps) {
           >
             <Plus aria-hidden />
             Add prerequisite
-          </Button>
+          </EditButton>
         </div>
       </CardContent>
     </Card>

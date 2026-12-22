@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { toast } from "sonner";
 import { normaliseHref } from "@repo/cms";
@@ -18,6 +18,7 @@ import { FormField } from "@/components/content/form-field";
 import { looksLikeAddress, matchTargets } from "@/lib/cms/editor/links";
 import { insertLink, linkPlace, removeLink, setLink } from "@/lib/cms/editor/link-edits";
 import { cn } from "@/lib/utils";
+import { focusText } from "@/components/content/editor/toolbar/focus-text";
 
 /** Makes the selected words a link, changes the link the caret is in, or adds one with its own text. */
 export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }) {
@@ -26,9 +27,17 @@ export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () =>
   const [place] = useState(() => linkPlace(editor.state));
   const [href, setHref] = useState(place.href ?? "");
   const [text, setText] = useState("");
+  /** Which result Enter picks. The best one is on top, so that is where it starts. */
+  const [picked, setPicked] = useState(0);
   const query = href.trim();
   const searching = query !== "" && !looksLikeAddress(query);
   const matches = useMemo(() => (searching ? matchTargets(targets, query) : []), [searching, query, targets]);
+  const index = Math.min(picked, matches.length - 1);
+  const match = matches[index];
+  const matchId = match && `${uid}-match-${index}`;
+  useEffect(() => {
+    if (matchId) document.getElementById(matchId)?.scrollIntoView({ block: "nearest" });
+  }, [matchId]);
 
   const link = (typed: string, title?: string) => {
     const clean = normaliseHref(typed);
@@ -39,10 +48,17 @@ export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () =>
   };
   // Words that match a page link to it; anything else is taken as typed.
   const apply = () => {
-    if (searching && matches[0]) return link(matches[0].href, matches[0].label);
+    if (match) return link(match.href, match.label);
     if (query) return link(query);
     if (place.href !== null) removeLink(editor);
     onClose();
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (step === 0 || matches.length === 0 || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    setPicked((index + step + matches.length) % matches.length);
   };
 
   return (
@@ -52,7 +68,7 @@ export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () =>
         onCloseAutoFocus={(event) => {
           // Back to the text, also when this was opened from the bar under a link, which is gone by now.
           event.preventDefault();
-          editor.commands.focus(null, { scrollIntoView: false });
+          focusText(editor);
         }}
       >
         <ResponsiveDialogHeader>
@@ -77,41 +93,50 @@ export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () =>
               autoFocus
               autoComplete="off"
               role="combobox"
+              aria-autocomplete="list"
               aria-expanded={matches.length > 0}
-              aria-controls={`${uid}-matches`}
-              onChange={(event) => setHref(event.target.value)}
+              aria-controls={match && `${uid}-matches`}
+              aria-activedescendant={matchId}
+              onKeyDown={onKeyDown}
+              onChange={(event) => {
+                setHref(event.target.value);
+                setPicked(0);
+              }}
             />
           </FormField>
-          {searching && (
-            <ul id={`${uid}-matches`} role="listbox" aria-label="Matching pages" className="-mx-1 space-y-0.5">
-              {matches.length === 0 ? (
-                <li className="px-2 py-1.5 text-sm text-muted-foreground">Nothing matches. Paste a full link instead.</li>
-              ) : (
-                matches.map((target, index) => (
-                  <li key={target.href} role="option" aria-selected={index === 0}>
-                    <button
-                      type="button"
-                      onClick={() => link(target.href, target.label)}
-                      className={cn(
-                        "flex w-full items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
-                        index === 0 && "bg-muted/60",
-                      )}
-                    >
-                      <span className="min-w-0 truncate">{target.label}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{target.hint}</span>
-                    </button>
-                  </li>
-                ))
-              )}
-            </ul>
+          {/* The caret stays in the field, so the results are no Tab stops. */}
+          {matches.length > 0 && (
+            <div id={`${uid}-matches`} role="listbox" aria-label="Matching pages" className="-mx-1 space-y-0.5">
+              {matches.map((target, position) => (
+                <button
+                  key={target.href}
+                  id={`${uid}-match-${position}`}
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={position === index}
+                  onClick={() => link(target.href, target.label)}
+                  className={cn(
+                    "flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted md:min-h-8",
+                    position === index && "bg-muted",
+                  )}
+                >
+                  <span className="min-w-0 truncate">{target.label}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{target.hint}</span>
+                </button>
+              ))}
+            </div>
           )}
+          <p role="status" className="px-1 text-sm text-muted-foreground empty:absolute">
+            {searching && matches.length === 0 && "Nothing matches. Paste a full link instead."}
+          </p>
           {place.needsText && (
             <FormField label="Text to show" htmlFor={`${uid}-text`} hint="Leave it empty to use the page's title or the address.">
               <Input
                 id={`${uid}-text`}
                 value={text}
                 autoComplete="off"
-                placeholder={searching ? matches[0]?.label : query}
+                placeholder={searching ? match?.label : query}
                 onChange={(event) => setText(event.target.value)}
               />
             </FormField>

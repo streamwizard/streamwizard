@@ -1,11 +1,12 @@
 import { useId } from "react";
 import { contentPath } from "@repo/cms";
-import { Card, CardContent, Checkbox, Input, Label, Textarea } from "@repo/ui";
+import { Card, CardContent, Label } from "@repo/ui";
 import { SearchPreview } from "@repo/ui/components/search-preview";
 import { LIMITS, canonicalProblem, type ContentType } from "@/lib/cms/draft";
 import { FormField, fieldState } from "../../form-field";
 import type { EditorImage } from "../content-editor";
 import { Counter } from "../counter";
+import { Checkbox, Input, Textarea } from "../lockable";
 import type { DetailsProps } from "./editor-sidebar";
 import { ImageField } from "./image-field";
 

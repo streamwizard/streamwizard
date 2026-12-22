@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { RevisionCompare } from "@/components/content/revision-compare";
-import { contentType } from "@repo/cms/draft/draft-row";
+import { contentType, rowHasFutureBody } from "@repo/cms/draft/draft-row";
+import { editLock } from "@repo/cms/edit-lock";
 import { loadCmsPeople } from "@/lib/cms/people";
 import { compareContent } from "@/lib/cms/revisions/compare-content";
 import { loadDraftImages } from "@/lib/cms/media/draft-images";
@@ -35,6 +36,7 @@ export default async function RevisionComparePage({ params }: { params: Promise<
       contentId={row.id}
       title={row.title.trim() || "Untitled"}
       lockVersion={row.lock_version}
+      lock={editLock({ inTrash: row.deleted_at !== null, newer: rowHasFutureBody(row), conflict: false })}
       live={live}
       goesLiveAt={row.status === "scheduled" ? row.publish_at : null}
       revision={{

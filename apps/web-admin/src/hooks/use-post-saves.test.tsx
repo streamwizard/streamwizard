@@ -2,8 +2,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } 
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { act, useEffect, useState } from "react";
 import { toast } from "sonner";
+import type { ReadOnlyReason } from "@repo/cms/edit-lock";
 import { createLocalCopy } from "@/lib/cms/editor/local-copy";
 import type { ContentDraft } from "@/lib/cms/draft";
+import type { PostPage } from "@/lib/cms/editor/post-saves";
 import type { SaveDraftResult } from "@/lib/cms/save-draft";
 import { installDom } from "@/lib/test-dom";
 import { useNewestState } from "./use-newest-state";
@@ -29,6 +31,7 @@ const toasts: string[] = [];
 spyOn(toast, "success").mockImplementation((message) => (toasts.push(String(message)), 1));
 spyOn(toast, "error").mockImplementation((message) => (toasts.push(String(message)), 1));
 
+const localDraft = await import("@/lib/cms/editor/local-draft");
 const { usePostSaves } = await import("./use-post-saves");
 
 let saving: ReturnType<typeof usePostSaves>;
@@ -38,11 +41,12 @@ function Editor({
   page,
   readOnly = false,
 }: {
-  page: { lockVersion: number; contentVersion: number };
+  page: PostPage;
   readOnly?: boolean;
 }) {
   const [copy] = useState(() => createLocalCopy("post", null));
   const [draft, setDraft, newest] = useNewestState(draftOf(""));
+  const [locked, setLocked] = useState<ReadOnlyReason | null>(null);
   const current = usePostSaves({
     id: "post",
     type: "blog",
@@ -51,7 +55,8 @@ function Editor({
     show: setDraft,
     page,
     copy,
-    readOnly,
+    readOnly: readOnly || page.inTrash || locked !== null,
+    onLocked: setLocked,
     onLeftOut: () => {},
   });
   useEffect(() => {
@@ -176,13 +181,66 @@ test("closing the tab asks first while a save is being tried again", async () =>
   expect([dom.text(), asks()]).toEqual(["saved", false]);
 });
 
-test("a post that can't be edited is neither saved nor kept", async () => {
+test("a post that can't be edited is never saved, and leaves nothing behind when nothing was typed", async () => {
   await open(true);
-  await type("one");
   await act(() => saving.flush());
+  await act(async () => void (await saving.saveVersion()));
   await dom.unmount();
   expect(saveAction).not.toHaveBeenCalled();
   expect(parked()).toEqual([]);
+});
+
+describe("read-only while someone types", () => {
+  /** The page as the server renders it after a refresh. */
+  const refresh = () => open();
+
+  test("keeps what isn't saved yet in this browser, on screen, and out of the post", async () => {
+    await open();
+    await type("one");
+    expect(saving.held).toBeNull();
+    await open(true);
+    expect([saving.held, parked(), onScreen.title]).toEqual([true, ["one"], "one"]);
+    await act(() => saving.flush());
+    await act(async () => void (await saving.saveVersion()));
+    await dom.unmount();
+    expect(saveAction).not.toHaveBeenCalled();
+    expect(parked()).toEqual(["one"]);
+  });
+
+  test("says so when this browser can't keep it", async () => {
+    await open();
+    await type("one");
+    const full = spyOn(localDraft, "writeLocalDraft").mockImplementation(() => false);
+    await open(true);
+    full.mockRestore();
+    expect(saving.held).toBe(false);
+  });
+
+  test("a post that went to the trash is looked up once, and saved by itself when it is back", async () => {
+    await open();
+    server.trash();
+    await type("one");
+    await act(() => saving.flush());
+    expect([saving.held, parked(), refreshes, saveAction.mock.calls.length]).toEqual([true, ["one"], 1, 1]);
+    await refresh();
+    await act(() => saving.flush());
+    expect(saveAction).toHaveBeenCalledTimes(1);
+    server.untrash();
+    await refresh();
+    expect([server.title(), dom.text(), parked()]).toEqual(["one", "saved", []]);
+  });
+
+  test("my own trash that didn't leave the page is followed back too", async () => {
+    await open();
+    trashAction.mockImplementation(async () => (server.trash(), { error: null }));
+    await act(() => saving.trash(false));
+    await refresh();
+    server.untrash();
+    await refresh();
+    await type("after");
+    await act(() => saving.flush());
+    expect(server.title()).toBe("after");
+  });
 });
 
 describe("someone else's save", () => {

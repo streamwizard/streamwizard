@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useId, useMemo, useRef } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Plus } from "lucide-react";
-import { Button, Input } from "@repo/ui";
+import { Button } from "@repo/ui";
 import { SortableList, type SortableMove } from "@repo/ui/components/sortable-list";
 import { cn } from "@/lib/utils";
 import { useSectionActions, type SectionActions } from "@/hooks/use-section-actions";
@@ -11,6 +11,7 @@ import { moveSection } from "@/lib/cms/editor/sections";
 import { fieldState } from "../form-field";
 import { TooLong } from "./counter";
 import { useOverview, useWordCounts } from "./draft-overview";
+import { EditButton, Input } from "./lockable";
 import { RichTextEditor } from "./rich-text-editor";
 import { SectionMenu } from "./sections/section-menu";
 
@@ -88,13 +89,13 @@ const SectionCard = memo(function SectionCard({
           placeholder="Section title (an H2 on the page)"
           aria-label={`Section ${index + 1} title`}
           data-outline-section
-          className="h-11 scroll-mt-32 text-lg font-semibold md:text-lg"
+          className="h-11 scroll-mt-4 text-lg font-semibold md:text-lg"
           onChange={(event) => onChange(id, { title: event.target.value })}
         />
         <span className="hidden w-20 shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block">
           {words} {words === 1 ? "word" : "words"}
         </span>
-        <Button
+        <EditButton
           type="button"
           variant="ghost"
           size="icon"
@@ -104,8 +105,8 @@ const SectionCard = memo(function SectionCard({
           aria-label={`Move section ${index + 1} up`}
         >
           <ArrowUp />
-        </Button>
-        <Button
+        </EditButton>
+        <EditButton
           type="button"
           variant="ghost"
           size="icon"
@@ -115,7 +116,7 @@ const SectionCard = memo(function SectionCard({
           aria-label={`Move section ${index + 1} down`}
         >
           <ArrowDown />
-        </Button>
+        </EditButton>
         <SectionMenu
           section={section}
           number={index + 1}
@@ -149,7 +150,7 @@ export const SectionList = memo(function SectionList({ sections, onChange, folde
   // A copied section's headings get other links than these.
   const anchors = useMemo(() => toc.map((entry) => entry.anchor), [toc]);
   const root = useRef<HTMLDivElement>(null);
-  const actions = useSectionActions(root, sections, onChange, anchors);
+  const actions = useSectionActions(root, sections, onChange, anchors, readOnly);
   const full = sections.length >= LIMITS.sections;
   const fold = useCallback(
     (id: string) => onFold((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id])),
@@ -188,13 +189,14 @@ export const SectionList = memo(function SectionList({ sections, onChange, folde
         id="guide-sections"
         items={sections}
         onReorder={(next) => onChange(() => next)}
+        disabled={readOnly}
         itemLabel={(section) => section.title.trim() || "this section"}
         className="space-y-5"
         handleClassName="self-start"
       >
         {card}
       </SortableList>
-      <Button
+      <EditButton
         type="button"
         variant="outline"
         className="h-11 md:h-9"
@@ -204,7 +206,7 @@ export const SectionList = memo(function SectionList({ sections, onChange, folde
       >
         <Plus aria-hidden />
         Add section
-      </Button>
+      </EditButton>
     </div>
   );
 });

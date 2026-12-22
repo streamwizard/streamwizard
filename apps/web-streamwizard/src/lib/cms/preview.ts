@@ -43,7 +43,8 @@ async function openLink(token: string): Promise<StoppedPreview | { preview: Acti
   const { data, error } = await getCmsPreviewByHash(supabaseAdmin, toPgBytea(hashPreviewToken(token)));
   if (error) throw error;
   const content = data?.content;
-  if (!data || !content || content.deleted_at) return { state: "missing" };
+  // Whoever opens a post in the trash still sees it next to the editor. A shared link ends with the post.
+  if (!data || !content || (content.deleted_at && data.purpose !== "editor")) return { state: "missing" };
   const state = previewState(data);
   if (state !== "active") return { state, purpose: data.purpose };
   const link = { id: data.id, purpose: data.purpose, lastOpenedAt: data.last_opened_at };

@@ -21,21 +21,22 @@ mock.module("sonner", () => ({ ...sonner, toast: shown }));
 const { sectionSchema } = await import("@/components/content/editor/blocks/readable");
 const { useSectionActions } = await import("@/hooks/use-section-actions");
 const { ASK_OVER_WORDS, SectionMenu } = await import("./section-menu");
+const { Lockable } = await import("../lockable");
 const { sectionClipboard } = await import("./copy-section");
 
 const body: Doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Text." }] }] };
 const start = (): DraftSection[] => ["a", "b", "c"].map((id) => ({ id, title: id.toUpperCase(), anchor: id, body }));
 
 let sections: DraftSection[] = [];
-function List({ words = 10, full = false }: { words?: number; full?: boolean }) {
+function List({ words = 10, full = false, readOnly = false }: { words?: number; full?: boolean; readOnly?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(start);
   useEffect(() => {
     sections = current;
   }, [current]);
-  const actions = useSectionActions(root, current, setCurrent, ["a", "b", "c"]);
+  const actions = useSectionActions(root, current, setCurrent, ["a", "b", "c"], readOnly);
   return (
-    <div ref={root}>
+    <Lockable locked={readOnly} ref={root}>
       {current.map((section, index) => (
         <div key={section.id} data-section-id={section.id}>
           <input data-outline-section aria-label={`title ${index + 1}`} />
@@ -51,7 +52,7 @@ function List({ words = 10, full = false }: { words?: number; full?: boolean }) 
         </div>
       ))}
       <button data-add-section>Add section</button>
-    </div>
+    </Lockable>
   );
 }
 
@@ -131,6 +132,16 @@ test("a full guide only offers Copy and Delete", async () => {
   await press(dom.button("Actions for section 1"));
   const items = [...document.querySelectorAll('[role="menuitem"]:not([data-disabled])')];
   expect(items.map((item) => item.textContent)).toEqual(["Copy", "Delete"]);
+});
+
+test("a post that can't be edited only offers Copy, and takes nothing back", async () => {
+  await dom.render(<List />);
+  await choose(1, "Delete");
+  await dom.render(<List readOnly />);
+  expect(dismissed).toHaveLength(1);
+  await press(dom.button("Actions for section 1"));
+  const items = [...document.querySelectorAll('[role="menuitem"]:not([data-disabled])')];
+  expect(items.map((item) => item.textContent)).toEqual(["Copy"]);
 });
 
 test("Undo goes away with the list", async () => {

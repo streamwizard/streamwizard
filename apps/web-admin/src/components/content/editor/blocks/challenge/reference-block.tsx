@@ -5,10 +5,10 @@ import type { ReactNodeViewProps } from "@tiptap/react";
 import { ClipboardPaste, Download, ExternalLink, Loader2, SlidersHorizontal, Terminal } from "lucide-react";
 import { toast } from "sonner";
 import { challengeSourceUrl, isValidSlug, type ChallengeReadme } from "@repo/cms";
-import { Button } from "@repo/ui";
 import { importChallengeReadmeAction } from "@/actions/cms/challenge-readme";
 import { referenceSummary, type ReferenceKind } from "@/lib/cms/challenge";
 import { draftCommands, draftSettings } from "@/lib/cms/challenge-rows";
+import { EditButton, useLocked } from "@/components/content/editor/lockable";
 import { ConfirmButton } from "@/components/content/confirm-button";
 import { ChallengeBlockCard, useDownloadAttrs } from "./challenge-block-card";
 import { CommandsEditor } from "./commands-editor";
@@ -45,6 +45,7 @@ function ReferenceBlockView({
   selected,
 }: ReactNodeViewProps & { kind: ReferenceKind }) {
   const config = KINDS[kind];
+  const locked = useLocked();
   const download = useDownloadAttrs(editor);
   const [importing, setImporting] = useState(false);
   const [pasting, setPasting] = useState(false);
@@ -86,7 +87,7 @@ function ReferenceBlockView({
       onRemove={deleteNode}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        <EditButton
           type="button"
           size="sm"
           variant="outline"
@@ -96,11 +97,11 @@ function ReferenceBlockView({
         >
           {importing ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
           {importing ? "Importing…" : "Import from GitHub"}
-        </Button>
-        <Button type="button" size="sm" variant="outline" disabled={importing} onClick={() => setPasting(true)}>
+        </EditButton>
+        <EditButton type="button" size="sm" variant="outline" disabled={importing} onClick={() => setPasting(true)}>
           <ClipboardPaste aria-hidden />
           Paste README
-        </Button>
+        </EditButton>
         {source && (
           <a
             href={challengeSourceUrl(source.loader, source.releaseSlug)}
@@ -120,9 +121,9 @@ function ReferenceBlockView({
             cancelLabel="Keep them"
             onConfirm={() => updateAttributes({ [kind]: [] })}
           >
-            <Button type="button" size="sm" variant="ghost" className="ml-auto text-muted-foreground">
+            <EditButton type="button" size="sm" variant="ghost" className="ml-auto text-muted-foreground">
               Clear
-            </Button>
+            </EditButton>
           </ConfirmButton>
         )}
       </div>
@@ -138,7 +139,7 @@ function ReferenceBlockView({
         <SettingsEditor settings={settings} onChange={(next) => updateAttributes({ settings: next })} />
       )}
 
-      {pasting && (
+      {pasting && !locked && (
         <PasteReadmeDialog
           kind={kind}
           missing={config.missing}
@@ -150,7 +151,7 @@ function ReferenceBlockView({
         />
       )}
       <ConfirmButton
-        open={pending !== null}
+        open={pending !== null && !locked}
         onOpenChange={(open) => !open && setPending(null)}
         title={`Use these ${name}?`}
         description={`${pending ? referenceSummary(kind, pending) : ""}${empty ? "" : " Replaces what's here now."}`}
