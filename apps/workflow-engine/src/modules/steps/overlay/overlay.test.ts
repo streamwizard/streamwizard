@@ -54,7 +54,20 @@ describe("overlay steps", () => {
     const { twitch, calls } = services({ clips: [clip("long", 90), clip("short", 20)] });
     const picked = await pickClip(twitch, "300", "7d", 60, Date.parse("2026-12-17T00:00:00Z"), () => 0);
     expect(picked).toEqual({ id: "short", title: "Clip short", broadcasterName: "Raider", durationSeconds: 20 });
-    expect(calls[0]).toEqual({ broadcaster_id: "300", first: 50, started_at: "2026-12-10T00:00:00.000Z" });
+    expect(calls[0]).toEqual({ broadcaster_id: "300", first: 50, started_at: "2026-12-10T00:00:00.000Z", ended_at: "2026-12-17T00:00:00.000Z" });
+  });
+
+  test("pickClip looks at the whole period up to now; all time has no dates", async () => {
+    const now = Date.parse("2026-12-17T00:00:00Z");
+    const { twitch, calls } = services();
+    for (const period of ["30d", "90d", "365d", "all"] as const) await pickClip(twitch, "300", period, 60, now);
+    const until = { broadcaster_id: "300", first: 50, ended_at: "2026-12-17T00:00:00.000Z" };
+    expect(calls).toEqual([
+      { ...until, started_at: "2026-11-17T00:00:00.000Z" },
+      { ...until, started_at: "2026-09-18T00:00:00.000Z" },
+      { ...until, started_at: "2025-12-17T00:00:00.000Z" },
+      { broadcaster_id: "300", first: 50 },
+    ]);
   });
 
   test("play clip sends the raider's clip with a caption", async () => {
