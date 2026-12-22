@@ -171,20 +171,21 @@ export const envSchema = z.object({
   YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
   YOUTUBE_REFRESH_TOKEN: z.string().min(1).optional(),
 
-  // Private node-token key (@repo/node-token), the same value the web apps
-  // hold. Account deletion signs instances:delete tokens with it to destroy
+  // rest-api's own private node-token key (@repo/node-token, one per signer;
+  // see its README). Account deletion signs instances:delete tokens with it to destroy
   // the user's Cloud OBS instances on their nodes. Secret; it never goes to a
   // node (GET /api/obs-nodes/me sends only NODE_TOKEN_PUBLIC_JWKS). Optional:
   // without it the storage sweep removes what deletion leaves behind, where
   // OBS_STORAGE_SWEEP_ENABLED turns that on.
   NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
 
-  // Public half of the node-token key pair (@repo/node-token) as a JWKS,
-  // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify
-  // the 60-second tokens web-admin and web-streamwizard sign for them. Not a
-  // secret, and one value per environment, not per node. Several keys may be
-  // listed during a rotation. A private key here is refused at boot so it
-  // can never reach a node. Optional: without it /me sends null.
+  // Public halves of the node-token keys (@repo/node-token) as a JWKS,
+  // {"keys":[...]}, one key per signer, named in its svc. Sent to OBS nodes in
+  // GET /api/obs-nodes/me so they can verify the 60-second tokens our apps
+  // sign for them. Not a secret, and one value per environment, not per node.
+  // A signer may have two keys during a rotation. A key without svc works for
+  // now and logs a warning at boot. A private key here is refused at boot so
+  // it can never reach a node. Optional: without it /me sends null.
   NODE_TOKEN_PUBLIC_JWKS: z
     .string()
     .optional()
@@ -192,7 +193,7 @@ export const envSchema = z.object({
       if (!raw) return null;
       const jwks = parseNodeTokenJwks(raw);
       if (!jwks) {
-        ctx.addIssue({ code: "custom", message: "must be a JWKS of Ed25519 public keys, each with a kid" });
+        ctx.addIssue({ code: "custom", message: "must be a JWKS of Ed25519 public keys, each with its own kid and no unknown svc" });
         return z.NEVER;
       }
       return jwks;
