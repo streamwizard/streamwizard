@@ -119,7 +119,7 @@ export function RevisionList({
       <PageCrumb label="Revisions" href={`/content/${contentId}/revisions`} />
       <PageHeader
         title="Revisions"
-        description={`${title}. Autosaves keep one copy per 10 minutes; saved versions and publishes are all kept.`}
+        description={`${title}. Earlier versions of the draft: one per 10 minutes of writing, and one before someone else edits it or most of the text goes. Saved versions and publishes are all kept.`}
       />
       {revisions.length === 0 ? (
         <Empty className="border">

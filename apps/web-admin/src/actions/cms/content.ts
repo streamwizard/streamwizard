@@ -126,8 +126,9 @@ interface SaveDraftResult extends CmsActionResult {
 }
 
 /**
- * Saves the whole draft in one transaction. `kind`: autosave (a revision at
- * most every 10 minutes) or manual ("Save version", always a revision).
+ * Saves the whole draft in one transaction. `kind`: autosave (the text it
+ * replaces becomes a revision when it would be a loss, see cms_save_draft) or
+ * manual ("Save version", always a revision).
  */
 export async function saveContentDraftAction(
   rawId: string,
