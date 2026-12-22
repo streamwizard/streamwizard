@@ -24,11 +24,13 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Robolectric downloads its Android system jar itself, into ~/.m2.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
           key: gradle-test-${{ runner.os }}-${{ hashFiles('mobile/android/gradle/libs.versions.toml', 'mobile/android/**/*.gradle.kts', 'mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-test-${{ runner.os }}-
 
