@@ -17,6 +17,8 @@ export type CounterStore = {
 
 /** How long we remember a message we sent, to ignore it as a trigger. */
 const SENT_MESSAGE_TTL_SECONDS = 5 * 60;
+/** How long we remember that a run was counted. Longer than an event job's retries take. */
+const COUNTED_RUN_TTL_SECONDS = 10 * 60;
 /**
  * A chat message within this many seconds of our own answer to the same
  * chatter counts one level deeper in a chain (another bot answering us). Per
@@ -26,21 +28,26 @@ const CHAIN_WINDOW_SECONDS = 5;
 
 export function createRateLimits(store: CounterStore, now: () => number = Date.now) {
   /** SET NX with a TTL: true when this call took the slot. */
-  async function claim(key: string, seconds: number): Promise<boolean> {
-    return (await store.set(key, "1", "EX", String(seconds), "NX")) !== null;
+  async function claim(key: string, seconds: number, value = "1"): Promise<boolean> {
+    return (await store.set(key, value, "EX", String(seconds), "NX")) !== null;
   }
 
   return {
     /**
      * Counts one run for a streamer in the current minute. True while the
-     * count is within `maxPerMinute`.
+     * count is within `maxPerMinute`. A run let through before (a retry of
+     * the event that starts it) isn't counted again.
      */
-    async allowRun(userId: string, maxPerMinute: number): Promise<boolean> {
+    async allowRun(userId: string, maxPerMinute: number, runId: string): Promise<boolean> {
+      const counted = `wf:counted:${runId}`;
+      if (await store.exists(counted)) return true;
       const minute = Math.floor(now() / 60_000);
       const key = `wf:runs:${userId}:${minute}`;
       const count = await store.incr(key);
       if (count === 1) await store.expire(key, 120);
-      return count <= maxPerMinute;
+      if (count > maxPerMinute) return false;
+      await store.set(counted, "1", "EX", String(COUNTED_RUN_TTL_SECONDS));
+      return true;
     },
 
     /**
@@ -78,12 +85,20 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
     /**
      * A trigger's cooldown: true when the run may start, and starts the
      * cooldown. The global window is claimed first; a person still on their
-     * own cooldown doesn't use up the global one.
+     * own cooldown doesn't use up the global one. The cooldown remembers which
+     * event started it (`eventId`), so a retry of that event passes again.
      */
-    async passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown): Promise<boolean> {
-      if (chatterId && cooldown.userSeconds > 0 && (await store.exists(`wf:cd:${workflowId}:u:${chatterId}`))) return false;
-      if (cooldown.globalSeconds > 0 && !(await claim(`wf:cd:${workflowId}:g`, cooldown.globalSeconds))) return false;
-      if (chatterId && cooldown.userSeconds > 0) await claim(`wf:cd:${workflowId}:u:${chatterId}`, cooldown.userSeconds);
+    async passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean> {
+      const globalKey = `wf:cd:${workflowId}:g`;
+      const userKey = chatterId && cooldown.userSeconds > 0 ? `wf:cd:${workflowId}:u:${chatterId}` : null;
+      if (userKey) {
+        const startedBy = await store.get(userKey);
+        if (startedBy !== null && startedBy !== eventId) return false;
+      }
+      if (cooldown.globalSeconds > 0 && !(await claim(globalKey, cooldown.globalSeconds, eventId)) && (await store.get(globalKey)) !== eventId) {
+        return false;
+      }
+      if (userKey) await claim(userKey, cooldown.userSeconds, eventId);
       return true;
     },
   };

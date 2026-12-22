@@ -41,9 +41,11 @@ type IntakeDeps = {
   /** The revision, validated against the owner's plan (definitions/checked), or null when it's gone. */
   definition(workflowId: string, version: number, userId: string): Promise<CheckedDefinition | null>;
   audienceLookups(broadcasterId: string): AudienceLookups;
-  passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown): Promise<boolean>;
+  /** False while the cooldown runs, except for the event that started it (a retry). */
+  passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean>;
   maxRunsPerMinute(userId: string): Promise<number>;
-  allowRun(userId: string, maxPerMinute: number): Promise<boolean>;
+  /** Counts the run toward the per-minute cap, once per run. */
+  allowRun(userId: string, maxPerMinute: number, runId: string): Promise<boolean>;
   /** Writes the run row; false when it already exists (a duplicate event). */
   startRun(run: RunRow): Promise<boolean>;
   /** Whether a run is still running with no step in its history yet. */
@@ -81,7 +83,7 @@ export function createIntake(deps: IntakeDeps) {
     if (!rules) return true;
     const decision = await checkAudience(rules.who, event, deps.audienceLookups(event.broadcasterId));
     if (!decision.allowed) return false;
-    return deps.passCooldown(trigger.workflow_id, event.data.user.id, rules.cooldown);
+    return deps.passCooldown(trigger.workflow_id, event.data.user.id, rules.cooldown, eventJobId(event));
   }
 
   async function handle(job: EventJob): Promise<IntakeResult> {
@@ -142,7 +144,7 @@ export function createIntake(deps: IntakeDeps) {
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "chain_too_deep" });
         continue;
       }
-      if (!(await deps.allowRun(job.userId, maxPerMinute))) {
+      if (!(await deps.allowRun(job.userId, maxPerMinute, run.id))) {
         if (await deps.claimSkipLine(trigger.workflow_id, "rate_limited")) {
           await deps.startRun({
             ...run,
