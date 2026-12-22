@@ -168,6 +168,20 @@ describe("HTML from somewhere else", () => {
     expect(paste(html).content).toEqual([p(text("Kept"))]);
   });
 
+  test("a mail's lines don't run into each other", () => {
+    const mail = "<div>First line<div>Second line</div><div><br></div><div>Third line</div></div>";
+    expect(paste(cleanPastedHtml(mail).html).content).toEqual([
+      p(text("First line")),
+      p(text("Second line")),
+      p(text("Third line")),
+    ]);
+  });
+
+  test("a heading, a list item and a cell written with a div keep their kind", () => {
+    const page = "<h2><div>Title</div></h2><ul><li><div>Item</div></li></ul><table><tr><th><div>Head</div></th></tr></table>";
+    expect(paste(cleanPastedHtml(page).html).content.map((node) => node.type)).toEqual(["heading", "bulletList", "table"]);
+  });
+
   test("still loses its images in the cleaner", () => {
     expect(cleanPastedHtml('<p>Hi <img src="https://example.com/x.png"></p>').report.images).toHaveLength(1);
   });

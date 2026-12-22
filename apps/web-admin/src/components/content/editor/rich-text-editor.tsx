@@ -28,13 +28,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  cleanPastedHtml,
   parseEmbedUrl,
   sanitizeDoc,
   sanitizeHref,
   type ContentType,
   type Doc,
-  type PasteReport,
 } from "@repo/cms";
 import {
   Button,
@@ -54,12 +52,10 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { blocksFor, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
 import { removeCallout } from "@/lib/cms/editor/block-edits";
-import { isOwnClipboard } from "@/lib/cms/editor/own-clipboard";
 import { sameContent } from "@/lib/cms/editor/same-content";
 import { activeTextStyle, TEXT_STYLES, textStyleLabel, type TextStyle, type TextStyleId } from "@/lib/cms/editor/text-styles";
 import { cn } from "@/lib/utils";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
-import { CMS_IMAGE_TYPES } from "@/lib/cms/media/media";
 import { FormField } from "../form-field";
 import { ImagePickerDialog } from "../image-picker-dialog";
 import { ImageUploadDialog } from "../image-upload-dialog";
@@ -68,6 +64,7 @@ import { BlockInserter, insertBlock } from "@/components/content/editor/blocks/b
 import { useEditorWorkspace, type EditorDialog, type LinkTarget } from "./editor-workspace";
 import { ImportDocxDialog } from "@/components/content/editor/dialogs/import-docx-dialog";
 import { CODE_LANGUAGES, cmsExtensions } from "@/components/content/editor/blocks/extensions";
+import { Paste } from "@/components/content/editor/blocks/paste";
 import { SlashMenu, SlashMenuList, type SlashMenuState } from "@/components/content/editor/blocks/slash-menu";
 import { ChallengeInsertMenu } from "@/components/content/editor/blocks/challenge/challenge-insert-menu";
 import { CHALLENGE_BLOCK_TYPES } from "@/lib/cms/editor/challenge-nodes";
@@ -451,11 +448,6 @@ function imageNode(asset: CmsMediaItem) {
   };
 }
 
-/** Image files in a paste or a drop, in the formats the media library takes. */
-function imageFiles(data: DataTransfer | null): File[] {
-  return [...(data?.files ?? [])].filter((file) => file.type in CMS_IMAGE_TYPES);
-}
-
 /** Bold, italic and link right at the selection, so formatting doesn't mean a trip to the toolbar. */
 function SelectionMenu({ editor, onLink }: { editor: Editor; onLink: () => void }) {
   const state = useEditorState({
@@ -541,23 +533,6 @@ interface RichTextEditorProps {
   className?: string;
 }
 
-/** What the writer is told about a paste that didn't arrive whole. */
-function reportPaste(report: PasteReport, onAddImages: () => void) {
-  if (report.images.length > 0) {
-    const count = report.images.length;
-    toast.warning(
-      count === 1
-        ? "One image didn't come along: images live in the media library."
-        : `${count} images didn't come along: images live in the media library.`,
-      { action: { label: "Add images", onClick: onAddImages } },
-    );
-  }
-  if (report.headingsRemapped > 0) {
-    const where = report.source === "google-docs" ? "Google Docs" : report.source === "word" ? "Word" : "the page";
-    toast.message(`Pasted from ${where}. Headings were matched to this page's levels.`);
-  }
-}
-
 export function RichTextEditor({
   initial,
   onChange,
@@ -577,23 +552,22 @@ export function RichTextEditor({
   const [incoming, setIncoming] = useState<{ file: File; pos: number } | null>(null);
   const editorRef = useRef<Editor | null>(null);
 
-  const receive = (files: File[], pos: number) => {
-    if (files.length === 0) return false;
-    if (files.length > 1) toast.message("One image at a time: the first one is ready to upload.");
-    setIncoming({ file: files[0]!, pos });
-    return true;
-  };
-
   // Every callback here is a stable setState, so the extensions can be built
   // once: useEditor takes them at mount and never looks again.
+  const receiveImages = useCallback((files: File[], refused: string[], pos: number) => {
+    if (refused.length > 0) toast.warning(refused.join(" "), { duration: 10_000 });
+    if (files.length > 1) toast.message("One image at a time: the first one is ready to upload.");
+    if (files[0]) setIncoming({ file: files[0], pos });
+  }, []);
   const pickBlock = useCallback((instance: Editor, id: BlockId) => insertBlock(instance, id, setDialog), []);
   const blocks = useMemo(() => blocksFor(contentType), [contentType]);
   const extensions = useMemo(
     () => [
       ...cmsExtensions(placeholder, { challenge: contentType === "challenge" }),
       SlashMenu.configure({ onChange: setSlash, onPick: pickBlock, blocks }),
+      Paste.configure({ onImages: receiveImages, onAddImages: () => setDialog("image") }),
     ],
-    [placeholder, pickBlock, contentType, blocks],
+    [placeholder, pickBlock, receiveImages, contentType, blocks],
   );
   const editor = useEditor({
     extensions,
@@ -601,27 +575,7 @@ export function RichTextEditor({
     content: readOnly ? sanitizeDoc(initial).doc : initial,
     editable: !readOnly,
     immediatelyRender: false,
-    editorProps: {
-      attributes: { class: SURFACE, "aria-label": label },
-      handlePaste: (view, event) => receive(imageFiles(event.clipboardData), view.state.selection.from),
-      handleDrop: (view, event, _slice, moved) => {
-        if (moved) return false;
-        const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
-        return receive(imageFiles(event.dataTransfer), at?.pos ?? view.state.selection.from);
-      },
-      // Google Docs' and Word's own markup, tidied before ProseMirror parses
-      // it: what the schema drops afterwards can no longer be explained to
-      // the writer, and pasted images are only visible here.
-      transformPastedHTML: (html) => {
-        if (isOwnClipboard(html)) return html;
-        const { html: clean, report } = cleanPastedHtml(html);
-        // This runs inside ProseMirror's dispatch; toasts are React state.
-        if (report.images.length > 0 || report.headingsRemapped > 0) {
-          queueMicrotask(() => reportPaste(report, () => setDialog("image")));
-        }
-        return clean;
-      },
-    },
+    editorProps: { attributes: { class: SURFACE, "aria-label": label } },
     // A plain copy: ProseMirror keeps node attributes (image ids, heading
     // levels, callout variants, link targets) in null-prototype objects, which
     // React can't send to a server action. They'd arrive as "$T" placeholders

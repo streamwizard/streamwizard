@@ -21,6 +21,7 @@ const GLOBALS = [
   "CustomEvent",
   "Event",
   "KeyboardEvent",
+  "ClipboardEvent",
   "NodeFilter",
   "getComputedStyle",
   "requestAnimationFrame",
