@@ -12,15 +12,15 @@ import { ChatNoticeFeed } from "@/components/public/cloud-obs/chat/chat-notice-f
  */
 
 const TEMPLATES = [
-  { when: "Quality dropped", template: AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS.degraded },
-  { when: "Signal lost", template: AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS.offline },
+  { when: "Bad connection", template: AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS.degraded },
+  { when: "Connection lost", template: AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS.offline },
   { when: "Back live", template: AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS.recovered },
 ];
 
 const PLACEHOLDERS = [
   { token: "{bitrate}", body: "The bitrate arriving when it switched, in kbps." },
   { token: "{rtt}", body: "The round trip time to your phone, in milliseconds." },
-  { token: "{loss}", body: "Dropped packets as a percentage, the number it judged." },
+  { token: "{loss}", body: "Lost packets as a percentage, the number it judged." },
   { token: "{scene}", body: "The scene it moved you to." },
 ];
 
@@ -31,7 +31,7 @@ const RULES = [
   },
   {
     title: "Once per switch, not once per second",
-    body: "The switcher can watch a metric flap for a minute. Chat hears about the switch, and nothing else.",
+    body: "The connection can go up and down for a minute. Chat hears about the switch, and nothing else.",
   },
   {
     title: "No all clear out of nowhere",

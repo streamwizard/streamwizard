@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GitMerge, Pencil, Plus, Search, SearchX, Tags, Trash2 } from "lucide-react";
@@ -33,6 +33,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface TagRow {
   id: string;
@@ -47,7 +48,7 @@ function TagDialog({ tag, onClose }: { tag: TagRow | null; onClose: (saved: bool
   const uid = useId();
   const [name, setName] = useState(tag?.name ?? "");
   const [slug, setSlug] = useState(tag?.slug ?? "");
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const save = () =>
     start(async () => {
@@ -107,7 +108,7 @@ function MergeDialog({ tag, tags, onClose }: { tag: TagRow; tags: TagRow[]; onCl
   const uid = useId();
   const others = tags.filter((other) => other.id !== tag.id);
   const [target, setTarget] = useState(others[0]?.id ?? "");
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const merge = () =>
     start(async () => {
@@ -154,7 +155,7 @@ function MergeDialog({ tag, tags, onClose }: { tag: TagRow; tags: TagRow[]; onCl
 }
 
 function DeleteTag({ tag, onDeleted }: { tag: TagRow; onDeleted: () => void }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const remove = () =>
     start(async () => {
       const result = await deleteTagAction(tag.id);

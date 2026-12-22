@@ -174,7 +174,7 @@ export async function getPublicTwitchIntegrationByDiscordUserId(
 export interface LinkedStreamWizardAccount {
   userId: string;
   name: string;
-  email: string;
+  email: string | null;
   twitchUsername: string | null;
   twitchAvatarUrl: string | null;
 }

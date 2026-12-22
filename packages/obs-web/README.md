@@ -2,7 +2,7 @@
 
 Browser-side Cloud OBS pieces shared by web-streamwizard and web-admin: the OBS desktop viewer, ws-ticket minting, the obs-websocket hook and the auto switcher forms.
 
-Everything is exported from the package root (`@repo/obs-web`). The package reads no env variables: apps pass the node's `apiUrl` (from a trusted server-side lookup, never the query string) and a function that returns a node token.
+The viewer, the tickets, the obs-websocket hook and the settings form are exported from the package root (`@repo/obs-web`); the smaller auto switcher pieces have their own subpath. The package reads no env variables: apps pass the node's `apiUrl` (from a trusted server-side lookup, never the query string) and a function that returns a node token.
 
 ## OBS desktop viewer (`src/viewer/`)
 
@@ -21,7 +21,15 @@ Other viewer exports: `selkiesViewerRoot()` (the page URL without a ticket), `Cl
 
 - `ws-ticket.ts`: `mintWsUrl()` and `mintSelkiesViewerUrl()`, single-use tickets from the node, minted with a node token.
 - `use-obs-websocket.ts`: obs-websocket connection hook.
-- `auto-switcher-form.tsx`, `auto-switcher-override-controls.tsx`: the auto switcher UI.
+- `auto-switcher-form.tsx`: the whole auto switcher settings page (status block, place cards, scenes, options, save bar). The app passes the server actions. The other `auto-switcher-*` files are its parts.
+
+Subpaths, for a page that needs only a part and should not load the form:
+
+- `@repo/obs-web/auto-switcher-place`: the place cards and the frozen time.
+- `@repo/obs-web/auto-switcher-status-text`: the status words, icons and countdown. `withProgress` works the countdown out for a status that has none (`apps/obs-auto-switcher`).
+- `@repo/obs-web/auto-switcher-view`: status line, scene strip and hold, from the saved row, the status and OBS.
+- `@repo/obs-web/auto-switcher-settings-list`: the rows of "All values".
+- `@repo/obs-web/setting-row`: touch-sized setting rows, steppers and choice cards.
 
 ## Tests
 

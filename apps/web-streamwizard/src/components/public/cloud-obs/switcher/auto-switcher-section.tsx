@@ -1,13 +1,13 @@
 import { SectionView } from "@/components/public/analytics/section-view";
 import { CheckItem } from "@/components/public/common/check-item";
 import { Reveal } from "@/components/public/common/reveal";
-import { DeckSensitivityMock } from "@/components/public/cloud-obs/deck/deck-sensitivity-mock";
+import { DeckSwitcherMock } from "@/components/public/cloud-obs/deck/deck-switcher-mock";
 import { SwitcherFlow } from "@/components/public/cloud-obs/switcher/switcher-flow";
 
 /*
  * The auto switcher, which is the reason most IRL streamers pay for anything.
  * The demo does the explaining, and the deck row underneath shows the same
- * sensitivity surface from the phone.
+ * place cards and frozen time from the phone.
  */
 
 export function AutoSwitcherSection() {
@@ -17,12 +17,12 @@ export function AutoSwitcherSection() {
         <div className="mx-auto mb-12 max-w-2xl text-center">
           <p className="font-mono text-xs tracking-widest text-purple-300 uppercase">The auto switcher</p>
           <h2 className="mt-3 text-3xl font-bold sm:text-4xl">
-            You walk under a bridge. <br /> Chat never sees the frozen frame.
+            You walk under a bridge. <br /> Chat gets a scene, not a frozen frame.
           </h2>
           <p className="mt-4 text-muted-foreground">
-            The auto switcher checks the stats at your ingest once a second, moves your cloud OBS to a fallback scene
-            when the connection goes bad, and switches back once it is properly stable. Here it is doing exactly that
-            on a walk that goes wrong. Or grab a slider and break the signal yourself.
+            The auto switcher checks your stream every second. When the connection is bad for longer than you set, it
+            moves your cloud OBS to another scene. When the connection is good again, it goes back. Here it is on a
+            walk that goes wrong. Or grab a slider and break the signal yourself.
           </p>
         </div>
 
@@ -32,27 +32,30 @@ export function AutoSwitcherSection() {
 
         <div className="mt-20 grid grid-cols-1 items-start gap-10 lg:grid-cols-2 lg:gap-16">
           <Reveal direction="left" className="order-2 lg:order-1">
-            <div className="mx-auto w-fit">
-              <DeckSensitivityMock />
+            <div className="mx-auto w-full max-w-[300px]">
+              <DeckSwitcherMock />
             </div>
           </Reveal>
           <Reveal direction="right" className="order-1 lg:order-2">
-            <h3 className="text-xl font-semibold">Retune from your pocket</h3>
+            <h3 className="text-xl font-semibold">Change it from your pocket</h3>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Sensitivity lives on the deck too. This one is wired to the switcher above, so what you tap here retunes
-              the demo live.
+              The deck has a Switcher tab with the same place cards and frozen time. This one is wired to the demo
+              above, so what you tap here changes it live.
             </p>
             <ul className="mt-6 space-y-3">
               <CheckItem>
-                Changes land mid-stream. The switcher picks them up within a second, and your stream and ingest never
+                Changes apply while you stream. The switcher picks them up within a second, and your stream does not
                 restart.
               </CheckItem>
               <CheckItem>
-                Retune for where you are: Relaxed for the woods where dead spots are normal, Fast for the city where a
-                single frozen frame stands out.
+                Pick where you are: Remote far from towns, where dead spots are normal. Fixed spot at home or in a
+                venue, where a frozen picture stands out.
               </CheckItem>
-              <CheckItem>Pick a preset or flip advanced mode here and the switcher above follows.</CheckItem>
-              <CheckItem>Tap a scene on the deck and it goes on air. The switcher stands down until you let go.</CheckItem>
+              <CheckItem>
+                It goes by your bitrate and lost packets, second by second. A dip shorter than your frozen time stays
+                on your live scene.
+              </CheckItem>
+              <CheckItem>Tap a scene on the deck and it goes on air. The switcher waits until you release it.</CheckItem>
             </ul>
           </Reveal>
         </div>

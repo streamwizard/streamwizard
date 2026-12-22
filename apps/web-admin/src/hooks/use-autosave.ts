@@ -20,17 +20,47 @@ export function useAutosave<T>(value: T, save: SaveDraft<T>, delayMs = 800) {
     chain.change(value);
   });
 
-  /** Saves now if anything is unsaved. Resolves to false when the save failed. */
-  const flush = useCallback(async (): Promise<boolean> => {
+  /** One autosave through the chain, with the status that goes with it. */
+  const autosave = useCallback((latest: T) => {
+    setStatus("saving");
+    return saveRef.current(latest);
+  }, []);
+  const settled = useCallback((ok: boolean) => {
+    setStatus((current) => (!ok ? "error" : current === "idle" ? "idle" : "saved"));
+  }, []);
+  const stopTimer = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    const ok = await chain.flush((latest) => {
-      setStatus("saving");
-      return saveRef.current(latest);
-    });
-    setStatus((current) => (!ok ? "error" : current === "idle" ? "idle" : "saved"));
+  }, []);
+
+  /** Saves now if anything is unsaved. Resolves to false when the save failed. */
+  const flush = useCallback(async (): Promise<boolean> => {
+    stopTimer();
+    const ok = await chain.flush(autosave);
+    settled(ok);
     return ok;
-  }, [chain]);
+  }, [chain, autosave, settled, stopTimer]);
+
+  /**
+   * Saves what is unsaved, then runs `job` before the next autosave can start.
+   * Null when the save failed, and then `job` didn't run.
+   */
+  const flushThen = useCallback(
+    <R>(job: () => Promise<R>): Promise<R | null> => {
+      stopTimer();
+      let saved = false;
+      return chain
+        .flushThen(autosave, () => {
+          saved = true;
+          settled(true);
+          return job();
+        })
+        .finally(() => {
+          if (!saved) settled(false);
+        });
+    },
+    [chain, autosave, settled, stopTimer],
+  );
 
   /**
    * Saves the newest value through `saveWith`, changed or not, in turn with
@@ -80,5 +110,5 @@ export function useAutosave<T>(value: T, save: SaveDraft<T>, delayMs = 800) {
     [flush],
   );
 
-  return { status, flush, saveNow, hasUnsaved: chain.hasUnsaved };
+  return { status, flush, flushThen, saveNow, hasUnsaved: chain.hasUnsaved };
 }
