@@ -14,6 +14,7 @@ import {
   listCmsAssetUsage,
   markCmsAssetReady,
   selectCmsAsset,
+  selectCmsAssetByFingerprint,
   updateCmsAssetAlt,
 } from "@repo/supabase/queries/cms/assets";
 import {
@@ -57,6 +58,8 @@ const UNREADABLE = "Couldn't read that image. Try another file.";
 
 const idSchema = cmsIdSchema(GONE);
 
+const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
 // The shape and outer bounds; validateCmsUpload then gives the per-purpose
 // size limit and the alt text rule in the admin's words.
 const uploadSchema = z.object({
@@ -72,6 +75,7 @@ const uploadSchema = z.object({
   alt: z.string().max(MAX_ALT_LENGTH * 2, `Keep alt text under ${MAX_ALT_LENGTH} characters.`),
   decorative: z.boolean(),
   purpose: z.enum(["content", "avatar"]),
+  fingerprint: fingerprintSchema.nullish(),
 }) satisfies z.ZodType<CmsUploadRequest>;
 
 const altSchema = z.object({
@@ -107,6 +111,23 @@ async function removeFile(key: string) {
   revalidatePath(MEDIA_PATH);
 }
 
+interface AssetResult extends CmsActionResult {
+  asset: CmsMediaItem | null;
+}
+
+/** The image that was made from this file earlier, if it is in the library. */
+export async function findCmsImageAction(input: { fingerprint: string }): Promise<AssetResult> {
+  try {
+    await requireCmsAdmin();
+    const { fingerprint } = parseCmsInput(z.object({ fingerprint: fingerprintSchema }), input, UNREADABLE);
+    const { data, error } = await selectCmsAssetByFingerprint(supabaseAdmin, fingerprint);
+    if (error) throw error;
+    return { error: null, asset: data && toMediaItem(data) };
+  } catch (error) {
+    return { ...toCmsActionError(error, "find image", "Couldn't check the library."), asset: null };
+  }
+}
+
 interface CreateUploadResult extends CmsActionResult {
   upload: { id: string; url: string } | null;
 }
@@ -131,6 +152,7 @@ export async function createCmsUploadAction(rawRequest: CmsUploadRequest): Promi
       height: request.height,
       alt: request.decorative ? "" : request.alt.trim(),
       isDecorative: request.decorative,
+      fingerprint: request.fingerprint ?? null,
       createdBy: actor,
     });
     if (error) throw error;
@@ -142,11 +164,7 @@ export async function createCmsUploadAction(rawRequest: CmsUploadRequest): Promi
   }
 }
 
-interface ConfirmUploadResult extends CmsActionResult {
-  asset: CmsMediaItem | null;
-}
-
-export async function confirmCmsUploadAction(rawId: string): Promise<ConfirmUploadResult> {
+export async function confirmCmsUploadAction(rawId: string): Promise<AssetResult> {
   try {
     await requireCmsAdmin();
     const id = parseCmsInput(idSchema, rawId);

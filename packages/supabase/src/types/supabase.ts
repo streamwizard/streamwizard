@@ -547,6 +547,7 @@ export type Database = {
           alt: string
           created_at: string
           created_by: string | null
+          fingerprint: string | null
           height: number | null
           id: string
           is_decorative: boolean
@@ -562,6 +563,7 @@ export type Database = {
           alt?: string
           created_at?: string
           created_by?: string | null
+          fingerprint?: string | null
           height?: number | null
           id?: string
           is_decorative?: boolean
@@ -577,6 +579,7 @@ export type Database = {
           alt?: string
           created_at?: string
           created_by?: string | null
+          fingerprint?: string | null
           height?: number | null
           id?: string
           is_decorative?: boolean

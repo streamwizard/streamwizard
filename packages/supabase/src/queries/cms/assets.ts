@@ -27,6 +27,8 @@ export interface InsertPendingCmsAssetInput {
   height: number;
   alt: string;
   isDecorative: boolean;
+  /** SHA-256 of the file as it was picked, when the browser could work it out. */
+  fingerprint: string | null;
   createdBy: string;
 }
 
@@ -44,6 +46,7 @@ export const insertPendingCmsAsset = withMetrics(
       height: input.height,
       alt: input.alt,
       is_decorative: input.isDecorative,
+      fingerprint: input.fingerprint,
       status: "pending",
       created_by: input.createdBy,
     }),
@@ -51,6 +54,22 @@ export const insertPendingCmsAsset = withMetrics(
 
 export const selectCmsAsset = withMetrics("cms_assets", "select", async (client: DBClient, id: string) =>
   client.from("cms_assets").select(ASSET_COLUMNS).eq("id", id).maybeSingle(),
+);
+
+/** The first ready image that was made from this file. Images from before the fingerprint have none. */
+export const selectCmsAssetByFingerprint = withMetrics(
+  "cms_assets",
+  "select",
+  async (client: DBClient, fingerprint: string) =>
+    client
+      .from("cms_assets")
+      .select(ASSET_COLUMNS)
+      .eq("fingerprint", fingerprint)
+      .eq("status", "ready")
+      .order("created_at")
+      .order("id")
+      .limit(1)
+      .maybeSingle(),
 );
 
 /** The size R2 reports is the one we keep: it is what was actually stored. */

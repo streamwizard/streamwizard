@@ -321,7 +321,16 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
         </nav>
       )}
 
-      <ImageUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} purpose="content" onUploaded={refresh} />
+      <ImageUploadDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        purpose="content"
+        onUploaded={refresh}
+        existing={{
+          label: "Show it",
+          use: (image) => router.push(`/content/media?${new URLSearchParams({ q: image.fileName })}`),
+        }}
+      />
       {showingUses && <ImageUsesDialog item={showingUses} onClose={() => setShowingUses(null)} />}
       {editing && (
         <AltDialog

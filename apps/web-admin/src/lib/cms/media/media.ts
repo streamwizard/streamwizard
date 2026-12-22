@@ -36,6 +36,8 @@ export interface CmsUploadRequest {
   alt: string;
   decorative: boolean;
   purpose: CmsUploadPurpose;
+  /** Of the file as it was picked. Missing from a tab that's still on an older release. */
+  fingerprint?: string | null;
 }
 
 /** The first problem with an upload, as a message for the admin, or null. */

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, mock, spyOn } from "bun:test";
 import { bytes, gif, gifExtension, gifFrame } from "@/lib/cms/media/image-file/__fixtures__/images";
 import { MAX_ANIMATED_BYTES, type CmsUploadRequest } from "@/lib/cms/media/media";
@@ -43,7 +44,16 @@ afterAll(() => {
 const options = { alt: "", decorative: true, purpose: "content" } as const;
 
 describe("uploadCmsImage", () => {
+  it("takes the fingerprint of the file as it was picked, not of the prepared one", async () => {
+    announced = [];
+    const picked = gif(gifExtension(0xfe, "a note"), gifFrame);
+    await uploadCmsImage(new File([picked], "a.gif", { type: "image/gif" }), options);
+    expect(announced[0]!.fingerprint).toBe(createHash("sha256").update(picked).digest("hex"));
+  });
+
   it("announces and sends the prepared image", async () => {
+    announced = [];
+    sent = [];
     const picture = gif(gifFrame);
     const file = new File([gif(gifExtension(0xfe, "a note"), gifFrame)], "a.gif", { type: "image/gif" });
     expect((await uploadCmsImage(file, options)).error).toBeNull();

@@ -2,6 +2,7 @@ import { confirmCmsUploadAction, createCmsUploadAction } from "@/actions/cms/med
 import { animatedSizeProblem, validateCmsUpload, type CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { ImageFileError, UNREADABLE, type ImageFile } from "@/lib/cms/media/image-file/bytes";
+import { fingerprintOf } from "./fingerprint";
 import { prepareImage } from "./prepare-image";
 
 // Browser side of a CMS image upload, for every place that has one: prepare
@@ -63,6 +64,7 @@ export async function uploadCmsImage(
     alt: options.alt,
     decorative: options.decorative,
     purpose: options.purpose,
+    fingerprint: await fingerprintOf(picked),
   };
   const problem = animatedSizeProblem(image) ?? validateCmsUpload(request);
   if (problem) return { error: problem, asset: null };
