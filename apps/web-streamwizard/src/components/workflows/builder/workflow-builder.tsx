@@ -17,7 +17,7 @@ import { previewTryWorkflow, tryWorkflow } from "@/actions/workflows/run";
 import { saveWorkflow } from "@/actions/workflows/save";
 import { TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
-import { coalesce } from "@/lib/workflows/coalesce";
+import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
 import { applyRunMessage } from "@/lib/workflows/try-it-outcomes";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
 import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
@@ -93,16 +93,20 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   }, [validation.issues, missingScopeNodes, outcomes]);
   const generalIssues = validation.issues.filter((issue) => !issue.nodeId);
 
-  // The history is server-rendered: every run message (a real run on stream or
-  // a Try it) refreshes it, coalesced so a burst of steps is one or two fetches.
-  const refreshHistory = useMemo(() => coalesce(() => router.refresh(), 800), [router]);
-  useEffect(() => () => refreshHistory.cancel(), [refreshHistory]);
+  // The history is server-rendered: while it's on screen every run message (a
+  // real run on stream or a Try it) refreshes it.
+  const historyOpen = showHistory && selectedId === null;
+  const refreshHistory = useMemo(() => createHistoryRefresh(() => router.refresh(), 800), [router]);
+  useEffect(() => {
+    refreshHistory.setOpen(historyOpen);
+    return () => refreshHistory.setOpen(false);
+  }, [refreshHistory, historyOpen]);
 
   useWorkflowRunFeed(
     workflowId,
     useCallback(
       (message: WorkflowRunMessage) => {
-        refreshHistory.call();
+        refreshHistory.onRunMessage();
         useWorkflowBuilderStore.getState().bumpRunTick();
         // The cards and the failure toast are for the streamer's own Try it.
         if (!message.test) return;
