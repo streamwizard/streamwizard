@@ -172,12 +172,14 @@ export function TicketDetails({
                 <Link href={`/users/${linkedAccount.userId}`} className="block truncate font-medium hover:underline">
                   {linkedAccount.name}
                 </Link>
-                <a
-                  href={`mailto:${linkedAccount.email}`}
-                  className="block truncate text-xs text-muted-foreground hover:underline"
-                >
-                  {linkedAccount.email}
-                </a>
+                {linkedAccount.email && (
+                  <a
+                    href={`mailto:${linkedAccount.email}`}
+                    className="block truncate text-xs text-muted-foreground hover:underline"
+                  >
+                    {linkedAccount.email}
+                  </a>
+                )}
                 {linkedAccount.twitchUsername && (
                   <a
                     href={`https://twitch.tv/${linkedAccount.twitchUsername}`}

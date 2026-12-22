@@ -89,6 +89,7 @@ import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-repl
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PublishControls } from "./publish-controls";
+import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
@@ -332,7 +333,8 @@ export function ContentEditor(props: ContentEditorProps) {
     });
 
   const saveVersion = () => {
-    const saving = saveNow((value) => save(value, "manual"));
+    // An autosave that fails says so in the status line. Asking for a version deserves an answer.
+    const saving = saveNow(async (value) => (await guardRequest(() => save(value, "manual"))) ?? false);
     if (!saving) return;
     start(async () => {
       if (await saving) toast.success("Version saved. Find it under Revisions.");
@@ -358,10 +360,16 @@ export function ContentEditor(props: ContentEditorProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const trash = () =>
+  const trash = (unsavedToo = false) =>
     start(async () => {
-      await flush();
-      const result = await trashContentAction(id, lock.current);
+      const move = () => trashContentAction(id, lock.current);
+      const result = unsavedToo ? await move() : await flushThen(move);
+      if (!result) {
+        // Someone who throws a post away may not care about its last edits, but it's theirs to say.
+        return void toast.error("Couldn't save your last changes, so it's not in the trash yet.", {
+          action: { label: "Trash it anyway", onClick: () => trash(true) },
+        });
+      }
       if (result.error) return void toast.error(result.error);
       toast.success(publishedSlug ? "Moved to the trash and taken off the site." : "Moved to the trash.");
       router.push("/content");
@@ -543,7 +551,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Keep it</AlertDialogCancel>
-                  <AlertDialogAction onClick={trash}>Move to trash</AlertDialogAction>
+                  <AlertDialogAction onClick={() => trash()}>Move to trash</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -1058,32 +1066,13 @@ export function ContentEditor(props: ContentEditorProps) {
                         {errors.length > 0 && (
                           <div className="space-y-2">
                             <p className="font-medium">Before it can go live</p>
-                            <ul className="space-y-1.5">
-                              {errors.map((item, index) => (
-                                <li key={index} className="flex gap-2">
-                                  <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-                                  <span>
-                                    {item.section !== undefined && (
-                                      <span className="text-muted-foreground">Section {item.section + 1}: </span>
-                                    )}
-                                    {item.message}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
+                            <ReadinessList items={errors} />
                           </div>
                         )}
                         {warnings.length > 0 && (
                           <div className="space-y-2">
                             <p className="font-medium">Worth a look</p>
-                            <ul className="space-y-1.5">
-                              {warnings.map((item, index) => (
-                                <li key={index} className="flex gap-2 text-muted-foreground">
-                                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
-                                  {item.message}
-                                </li>
-                              ))}
-                            </ul>
+                            <ReadinessList items={warnings} />
                           </div>
                         )}
                       </>

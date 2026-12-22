@@ -6,7 +6,7 @@ import type { NodeTokenJwks } from "@/lib/node-token-jwks";
 // alone can't prove that user asked for an instance there, and a row on a
 // node is what releases the user's stream key to it. So the node forwards the
 // instances:create token the web app signed for that launch: it names the
-// user (sub) and this node (aud), and only the web apps can sign one. No token,
+// user (sub) and this node (aud), and only web-streamwizard signs one. No token,
 // no instance: without it a node could name any user and then read their
 // Twitch stream key (stream-key.ts).
 

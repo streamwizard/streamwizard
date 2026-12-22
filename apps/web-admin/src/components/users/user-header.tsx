@@ -60,7 +60,7 @@ export function UserHeader({
   // The exact join time is a row on the Account card; the title is a desktop shortcut to it.
   const contact = (
     <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
-      {user.email} · joined <LocalTime iso={user.createdAt} format="relative" />
+      {user.email ?? "No email"} · joined <LocalTime iso={user.createdAt} format="relative" />
     </p>
   );
 

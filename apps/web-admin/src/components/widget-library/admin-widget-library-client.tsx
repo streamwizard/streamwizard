@@ -78,11 +78,11 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {entries.map((entry) => {
           const srcdoc = buildWidgetSrcdoc(
-            entry.overlay_widgets.html,
-            entry.overlay_widgets.js,
-            entry.overlay_widgets.extra_css,
-            entry.overlay_widgets.fields,
-            mergeFieldValues(entry.overlay_widgets.fields, {})
+            entry.source.html,
+            entry.source.js,
+            entry.source.extra_css,
+            entry.source.fields,
+            mergeFieldValues(entry.source.fields, {})
           );
           const busy = isPending && actionId === entry.id;
           return (
