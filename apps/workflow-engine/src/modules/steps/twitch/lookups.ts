@@ -8,8 +8,8 @@ import {
   twitchTopCheerer,
 } from "@repo/workflows/catalog/twitch-lookups";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
-import { defineHandler } from "../types";
-import { twitchFailure } from "./errors";
+import { defineHandler, StepError } from "../types";
+import { isNotAllowed, twitchFailure } from "./errors";
 
 /** Whole percent of `part` in `whole`, 0 when there is no whole. */
 export function percentOf(part: number, whole: number): number {
@@ -126,6 +126,7 @@ export const charityNowHandler = defineHandler(twitchCharityNow, async ({ ctx, s
   try {
     campaign = await services.twitch(ctx.broadcasterId).charity.getCampaign();
   } catch (error) {
+    if (isNotAllowed(error)) throw new StepError("Charity campaigns need Twitch Affiliate or Partner.", false, { cause: error });
     return twitchFailure(error, "Charity lookup");
   }
   if (!campaign) return { ok: true, message: "No charity campaign running", outputs: { active: false, charity: "", raised: 0, target: 0, currency: "", percent: 0, website: "" } };

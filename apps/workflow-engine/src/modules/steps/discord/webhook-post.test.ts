@@ -36,4 +36,9 @@ describe("Post to Discord", () => {
     await expect(gone).rejects.toBeInstanceOf(StepError);
     await expect(gone).rejects.toMatchObject({ note: "discord_webhook_gone", retryable: false });
   });
+
+  test("other trouble is retried, without promising another try in the history's last line", async () => {
+    const run = webhookPostHandler.run({ config, scope, ctx, services: services(async () => Promise.reject(new Error("down"))) });
+    await expect(run).rejects.toMatchObject({ userMessage: "Posting to Discord failed.", retryable: true });
+  });
 });
