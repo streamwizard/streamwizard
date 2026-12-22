@@ -657,15 +657,7 @@ export function RichTextEditor({
       {/* Gone while one of this editor's dialogs is open, so it can't float over it. */}
       {editor && !readOnly && !dialog && !incoming && <SelectionMenu editor={editor} onLink={() => setDialog("link")} />}
       {editor && !readOnly && !dialog && !incoming && <BlockInserter editor={editor} blocks={blocks} onDialog={setDialog} />}
-      {editor && slash && (
-        <SlashMenuList
-          state={slash}
-          onPick={(item) => {
-            setSlash(null);
-            insertBlock(editor, item.id, setDialog);
-          }}
-        />
-      )}
+      {editor && slash && <SlashMenuList editor={editor} state={slash} />}
       {editor && !readOnly && <BlockHandle editor={editor} />}
       <EditorContent editor={editor} />
 

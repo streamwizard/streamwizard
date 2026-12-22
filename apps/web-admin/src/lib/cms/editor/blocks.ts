@@ -34,7 +34,7 @@ export interface BlockOption {
   keywords: string[];
 }
 
-export const BLOCK_GROUP_LABELS: Record<BlockGroup, string> = {
+const BLOCK_GROUP_LABELS: Record<BlockGroup, string> = {
   text: "Text",
   media: "Media",
   structure: "Structure",
@@ -93,6 +93,22 @@ export const BLOCKS: readonly BlockOption[] = [
     keywords: ["readme", "config"],
   },
 ];
+
+/** Some blocks to choose from, under the name of their group or without one. */
+export interface BlockSection {
+  label: string | null;
+  blocks: BlockOption[];
+}
+
+const GROUP_ORDER: BlockGroup[] = ["text", "structure", "media", "challenge"];
+
+/** The blocks under the name of their group, without the groups that have none. */
+export function groupBlocks(blocks: readonly BlockOption[]): BlockSection[] {
+  return GROUP_ORDER.map((group) => ({
+    label: BLOCK_GROUP_LABELS[group],
+    blocks: blocks.filter((block) => block.group === group),
+  })).filter((section) => section.blocks.length > 0);
+}
 
 /** Blocks a page can only hold once. */
 const SINGLE_BLOCKS: ReadonlySet<BlockId> = new Set([CHALLENGE_BLOCKS.download]);
