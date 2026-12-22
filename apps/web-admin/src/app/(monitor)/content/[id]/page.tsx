@@ -5,7 +5,8 @@ import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import { getCmsContentForEditor, listCmsContentOptions } from "@repo/supabase/queries/cms/content";
 import { getCmsScheduleFailure } from "@repo/supabase/queries/cms/schedule";
 import { listCmsCategories, listCmsTags } from "@repo/supabase/queries/cms/taxonomy";
-import { ContentEditor, type ContentStatus } from "@/components/content/editor/content-editor";
+import type { ContentStatus } from "@/components/content/editor/content-editor";
+import { OpenEditor } from "@/components/content/editor/open-editor";
 import { contentType, draftFromRow, rowHasFutureBody } from "@repo/cms/draft/draft-row";
 import { linkablePosts } from "@/lib/cms/editor/linkable-posts";
 import { withPageLinks } from "@/lib/cms/editor/page-links";
@@ -43,7 +44,7 @@ export default async function ContentEditorPage({
   ]);
 
   return (
-    <ContentEditor
+    <OpenEditor
       // No key on lock_version: every autosave bumps it, and a server action
       // that revalidates (an image upload, a new tag) re-renders this page,
       // which would remount the editor mid-edit and lose what it was doing.

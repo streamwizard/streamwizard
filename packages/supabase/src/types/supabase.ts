@@ -5407,6 +5407,10 @@ export type Database = {
           type: string
         }[]
       }
+      cms_discard_changes: {
+        Args: { p_actor: string; p_content_id: string; p_expected_lock_version: number }
+        Returns: Json
+      }
       cms_due_scheduled: {
         Args: { p_limit: number }
         Returns: {

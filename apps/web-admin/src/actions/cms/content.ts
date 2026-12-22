@@ -194,6 +194,8 @@ export async function loadRestoreOptionsAction(rawId: string, rawRevisionId: str
 }
 
 interface RestoreResult extends CmsActionResult {
+  /** The post's new lock version. Null when nothing was restored. */
+  lockVersion: number | null;
   /** What didn't come back, a sentence each. */
   notes: string[];
 }
@@ -215,9 +217,11 @@ export async function restoreRevisionAction(
     const { data, error } = await restoreCmsRevision(supabaseAdmin, id, actor, lockVersion, revisionId, settings);
     if (error) throwContentError(error, { conflict: CHANGED, notFound: REVISION_GONE });
     revalidatePath(`${CONTENT_PATH}/${id}`, "layout");
-    return { error: null, notes: restoreNotes(restoredSchema.parse(data)) };
+    const restored = restoredSchema.parse(data);
+    return { error: null, lockVersion: restored.lock_version, notes: restoreNotes(restored) };
   } catch (error) {
-    return { ...toCmsActionError(error, "restore revision", "Couldn't restore that revision. Try again?"), notes: [] };
+    const failure = toCmsActionError(error, "restore revision", "Couldn't restore that revision. Try again?");
+    return { ...failure, lockVersion: null, notes: [] };
   }
 }
 

@@ -4,12 +4,13 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
 import { PageHeader } from "@/components/shared/page/page-header";
 import type { ContentDiff } from "@/lib/cms/revisions/compare-content";
-import { REVISION_KIND_LABELS, REVISION_PERSON_LABELS } from "@/lib/cms/revisions/revision-kinds";
+import { LIVE_VERSION, REVISION_KIND_LABELS, REVISION_PERSON_LABELS } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { LocalTime } from "@/components/shared/local-time";
 import { cn } from "@/lib/utils";
 import type { RevisionImages, RevisionNames } from "@/lib/cms/revisions/names";
 import type { CmsPerson } from "@/types/cms";
+import { DiscardButton } from "./discard-button";
 import { PersonName } from "./person-name";
 import { ContentChanges } from "./revisions/content-changes";
 import { RestoreButton } from "./restore-button";
@@ -32,6 +33,7 @@ export function RevisionCompare({
   contentId,
   title,
   lockVersion,
+  live,
   revision,
   diff,
   guide,
@@ -42,6 +44,8 @@ export function RevisionCompare({
   contentId: string;
   title: string;
   lockVersion: number;
+  /** The version is the one that is on the site. */
+  live: boolean;
   revision: RevisionRow;
   diff: ContentDiff;
   guide: boolean;
@@ -54,14 +58,14 @@ export function RevisionCompare({
     <div className="flex flex-col gap-6">
       <PageCrumb label={title} href={`/content/${contentId}`} />
       <PageCrumb label="Revisions" href={`/content/${contentId}/revisions`} />
-      <PageCrumb label="Compare" href={`/content/${contentId}/revisions/${revision.id}`} />
+      <PageCrumb label="Compare" href={`/content/${contentId}/revisions/${live ? LIVE_VERSION : revision.id}`} />
       <PageHeader
-        title="Compare with the draft"
+        title={live ? "What changed since publishing" : "Compare with the draft"}
         description={
           <>
             {REVISION_KIND_LABELS[revision.kind]}, <LocalTime iso={revision.createdAt} format="relative" /> (
             <LocalTime iso={revision.createdAt} />
-            ). Red was in that version, green is in the draft now.
+            ). Red {live ? "is on the site" : "was in that version"}, green is in the draft now.
           </>
         }
       >
@@ -71,11 +75,17 @@ export function RevisionCompare({
             All revisions
           </Link>
         </Button>
-        <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />
+        {!live && <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />}
+        {live && diff.changed && <DiscardButton contentId={contentId} lockVersion={lockVersion} />}
       </PageHeader>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <Side label="That version" verb={REVISION_PERSON_LABELS[revision.kind]} person={revision.person} className="bg-destructive/15 line-through decoration-destructive" />
+        <Side
+          label={live ? "On the site" : "That version"}
+          verb={REVISION_PERSON_LABELS[revision.kind]}
+          person={revision.person}
+          className="bg-destructive/15 line-through decoration-destructive"
+        />
         {draftPerson !== undefined && (
           <Side label="Draft now" verb="last edited by" person={draftPerson} className="bg-added/20 underline decoration-added decoration-2 underline-offset-2" />
         )}
@@ -90,7 +100,11 @@ export function RevisionCompare({
               <Check />
             </EmptyMedia>
             <EmptyTitle>No changes</EmptyTitle>
-            <EmptyDescription>These two are the same, settings included.</EmptyDescription>
+            <EmptyDescription>
+              {live
+                ? "Your draft is what's on the site, settings included."
+                : "These two are the same, settings included."}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}

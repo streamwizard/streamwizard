@@ -20,6 +20,7 @@ import {
   Save,
   Search,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -51,6 +52,10 @@ import { createTagAction } from "@/actions/cms/taxonomy";
 import { LocalTime } from "@/components/shared/local-time";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
 import type { AutosaveStatus } from "@/hooks/use-autosave";
+import { useDiscardChanges } from "@/hooks/use-discard-changes";
+import { useDiscarded } from "@/hooks/use-discarded";
+import type { ReplaceDraft } from "@/hooks/use-draft-replacement";
+import { useHeldDraft } from "@/hooks/use-held-draft";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useLeftOut } from "@/hooks/use-left-out";
@@ -99,6 +104,7 @@ import { useLinkCheck } from "@/hooks/use-link-check";
 import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
+import { DiscardDialog } from "../discard-dialog";
 import { LinkedFromList } from "./linked-from";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
@@ -106,6 +112,7 @@ import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { ScheduleBanner } from "./schedule-banner";
 import { SearchPreview } from "@repo/ui/components/search-preview";
 import { SectionList } from "./section-list";
+import { UnpublishedChanges } from "./unpublished-changes";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { guardRequest } from "@/lib/actions/guard-request";
 
@@ -156,6 +163,13 @@ export interface ContentEditorProps {
   siteUrl: string | null;
   /** Other posts and guides, for the link search. */
   linkablePosts: LinkablePost[];
+  /** The side-by-side preview, on wide screens. */
+  beside: boolean;
+  setBeside: (beside: boolean) => void;
+  /** Puts other text in the draft on the server, and opens a new editor on it. */
+  replaceDraft: ReplaceDraft;
+  /** That is going on: the text here is about to go. */
+  replacing: boolean;
 }
 
 const STATUS_LABELS: Record<ContentStatus, string> = {
@@ -233,7 +247,7 @@ function ImageField({
  * newer version stops autosaving and asks for a reload instead of overwriting.
  */
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, publishedAt, futureBody, options } = props;
+  const { id, type, status, publishedSlug, publishedAt, futureBody, options, beside, setBeside } = props;
   const uid = useId();
   const router = useRouter();
   const [draft, setDraft] = useState<ContentDraft>(props.initial);
@@ -245,8 +259,6 @@ export function ContentEditor(props: ContentEditorProps) {
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
-  // The side-by-side preview, on wide screens.
-  const [beside, setBeside] = useState(false);
   // Bumped by a restore: the editors own their content after mount, so the
   // only way to put different text in them is to mount them again.
   const [restoreKey, setRestoreKey] = useState(0);
@@ -284,13 +296,15 @@ export function ContentEditor(props: ContentEditorProps) {
   const saving = usePostSaves({
     id,
     type,
-    draft,
+    draft: useHeldDraft(draft, props.replacing),
     page: { lockVersion: props.lockVersion, contentVersion: props.contentVersion },
     copy,
     readOnly,
     onLeftOut: dropLeftOut,
   });
   const { conflict, flush, flushThen } = saving;
+  const discard = useDiscardChanges(id, saving.move, props.replaceDraft);
+  useDiscarded(id, saving.move, props.replaceDraft);
   const unpublishedChanges = [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
 
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
@@ -346,10 +360,10 @@ export function ContentEditor(props: ContentEditorProps) {
     const key = event.key.toLowerCase();
     if (key === "s") {
       event.preventDefault();
-      saveVersion();
+      if (!props.replacing) saveVersion();
     } else if (key === "h") {
       event.preventDefault();
-      if (!readOnly) setFindOpen(true);
+      if (!readOnly && !props.replacing) setFindOpen(true);
     }
   });
   useEffect(() => {
@@ -447,7 +461,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 Goes live <LocalTime iso={props.publishAt} format="weekday" />
               </span>
             )}
-            {unpublishedChanges && <Badge variant="secondary">Unpublished changes</Badge>}
+            {unpublishedChanges && <UnpublishedChanges contentId={id} flush={flush} />}
             <span className="tabular-nums">
               {labels.name} · {derived.words} words · {derived.minutes} min read
             </span>
@@ -468,7 +482,7 @@ export function ContentEditor(props: ContentEditorProps) {
               aria-pressed={beside}
               aria-label="Preview next to the editor"
               title="Preview next to the editor"
-              onClick={() => setBeside((open) => !open)}
+              onClick={() => setBeside(!beside)}
             >
               <PanelRight />
             </Button>
@@ -512,6 +526,12 @@ export function ContentEditor(props: ContentEditorProps) {
                   <Copy aria-hidden />
                   Duplicate
                 </DropdownMenuItem>
+                {unpublishedChanges && (
+                  <DropdownMenuItem onSelect={() => discard.setOpen(true)} disabled={pending || conflict || readOnly}>
+                    <Undo2 aria-hidden />
+                    Discard changes…
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending}>
                   <Trash2 aria-hidden />
@@ -519,6 +539,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <DiscardDialog {...discard} />
             <TrashDialog
               contentId={id}
               open={trashOpen}

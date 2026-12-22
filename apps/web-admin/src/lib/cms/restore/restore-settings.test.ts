@@ -58,6 +58,7 @@ describe("restoreNotes", () => {
 
   it("names the post that has the address, and counts what was deleted", () => {
     const restored = restoredSchema.parse({
+      lock_version: 3,
       slug_taken_by: "OBS basics",
       left_out: { tag_ids: ["a"], image_ids: ["b", "c"] },
     });

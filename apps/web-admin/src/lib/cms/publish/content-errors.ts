@@ -20,6 +20,7 @@ const INVALID_MESSAGES: [RegExp, string][] = [
   [/^a title is required/, "Give it a title first."],
   [/^only guides have sections/, "Only guides have sections."],
   [/belongs to another post/, "A section got mixed up with another post. Reload the page."],
+  [/^the post isn't on the site/, "This post isn't on the site, so there's nothing to go back to."],
   [/^the publish time has to be in the future/, "Pick a time in the future."],
   [/^the slug needs/, SLUG_FORMAT],
   [/^the canonical URL has to/, "The canonical URL has to start with https://."],

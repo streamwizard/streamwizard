@@ -69,8 +69,9 @@ export function restoreOptions(rawThen: unknown, rawNow: unknown): RestoreOption
   ];
 }
 
-/** What cms_restore_revision says about the parts it couldn't bring back. */
+/** What cms_restore_revision returns: the post's new version, and the parts it couldn't bring back. */
 export const restoredSchema = z.object({
+  lock_version: z.number(),
   left_out: leftOutSchema.optional(),
   slug_taken_by: z.string().nullish(),
 });
