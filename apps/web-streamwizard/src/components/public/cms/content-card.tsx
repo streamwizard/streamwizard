@@ -111,6 +111,7 @@ export function CardCover({ card }: { card: Card }) {
           alt={card.cover.alt}
           fill
           sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw"
+          style={{ objectPosition: card.cover.position }}
           className="bg-black object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
         />
       ) : (

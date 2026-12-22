@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useLayoutEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Archive,
@@ -41,7 +41,6 @@ import {
 } from "@/components/shared/responsive-dialog";
 import type { MoveResult } from "@/lib/cms/editor/move";
 import { updateNote } from "@/lib/cms/publish/publish";
-import type { ReadinessItem } from "@repo/cms/publish/readiness";
 import {
   defaultScheduleTime,
   latestScheduleTime,
@@ -50,6 +49,7 @@ import {
 } from "@/lib/cms/publish/schedule-time";
 import { formatLocalTime } from "@/lib/local-time";
 import type { ContentStatus } from "./content-editor";
+import { useOverview } from "./draft-overview";
 import { TakeDownCheck } from "./linked-from";
 import { ReadinessList } from "./readiness-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
@@ -68,7 +68,6 @@ interface PublishControlsProps {
   addressNote: string | null;
   /** The live page, when the post is on the site and the site URL is known. */
   liveUrl: string | null;
-  readiness: ReadinessItem[];
   /** When a scheduled post goes live. */
   publishAt: string | null;
   /**
@@ -84,8 +83,9 @@ interface PublishControlsProps {
  * and then puts the saved draft live, so what the admin sees is what goes out.
  * A scheduled post goes live with whatever is saved at its time.
  */
-export function PublishControls(props: PublishControlsProps) {
-  const { contentId, status, path, livePath, addressNote, liveUrl, readiness, publishAt, move, disabled } = props;
+export const PublishControls = memo(function PublishControls(props: PublishControlsProps) {
+  const { contentId, status, path, livePath, addressNote, liveUrl, publishAt, move, disabled } = props;
+  const { readiness, setPublishing } = useOverview();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [minorEdit, setMinorEdit] = useState(false);
@@ -100,6 +100,10 @@ export function PublishControls(props: PublishControlsProps) {
   const scheduled = status === "scheduled";
   const now = new Date();
   const reading = readScheduleTime(when, now, publishAt ? new Date(publishAt) : null);
+
+  // Before the dialog is on screen, so it never says a post is ready that no longer is.
+  const asking = open || scheduleOpen;
+  useLayoutEffect(() => setPublishing(asking), [asking, setPublishing]);
 
   const done = (message: string) => {
     toast.success(message);
@@ -365,4 +369,4 @@ export function PublishControls(props: PublishControlsProps) {
       </ResponsiveDialog>
     </>
   );
-}
+});

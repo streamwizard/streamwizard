@@ -598,7 +598,7 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
 
   "content.review_changed": (payload, event) =>
     withActor(base(event, "content.review_changed"), payload).setDescription(
-      `${bold(payload.actor_twitch_username, "An admin")} asked for ${payload.state === "changes" ? "changes to" : "someone to read"} the ${contentKind(payload)} ${contentTitle(payload)}.`,
+      `${bold(payload.actor_twitch_username, "An admin")}${payload.agent_name ? `'s AI agent ${bold(payload.agent_name, "")}` : ""} asked for ${payload.state === "changes" ? "changes to" : "someone to read"} the ${contentKind(payload)} ${contentTitle(payload)}.`,
     ),
 
   "content.reader_comment_waiting": (payload, event) =>

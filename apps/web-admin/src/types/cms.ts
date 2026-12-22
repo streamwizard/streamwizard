@@ -55,6 +55,17 @@ export interface CmsPerson {
   avatarUrl: string | null;
 }
 
+/** A change an admin's AI agent proposes to a post, while nobody has decided on it. */
+export interface CmsProposal {
+  id: string;
+  agent: string;
+  /** Whose agent it is. Null when that account is gone. */
+  owner: CmsPerson | null;
+  /** Why, in the agent's words. */
+  note: string | null;
+  createdAt: string;
+}
+
 /** One post in the command palette: a search hit, or one opened lately. */
 export interface PalettePost {
   id: string;
@@ -63,6 +74,21 @@ export interface PalettePost {
   title: string;
   /** Where the search found it. */
   match: { section: string | null; snippet: string | null } | null;
+}
+
+/** A key with which an admin's AI agent prepares drafts. Never the key itself. */
+export interface AgentKeyRow {
+  id: string;
+  name: string;
+  /** How the key begins, to recognise it by. */
+  start: string;
+  /** Whose agent it is. */
+  owner: string | null;
+  /** "no admin": the owner isn't an admin anymore. */
+  state: "works" | "ended" | "off" | "no admin";
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
 }
 
 /** The post as someone else saved it, while this editor had unsaved changes. */

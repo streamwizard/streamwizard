@@ -18,6 +18,7 @@ class FakeRequest {
   onload = () => {};
   private type = "";
   open() {}
+  abort() {}
   setRequestHeader(_: string, value: string) {
     this.type = value;
   }
@@ -83,7 +84,7 @@ describe("uploadCmsImage", () => {
     const stop = new AbortController();
     const uploading = uploadCmsImage(new File([gif(gifFrame)], "a.gif", { type: "image/gif" }), { ...options, signal: stop.signal });
     stop.abort();
-    expect((await uploading).asset).toBeNull();
+    await expect(uploading).rejects.toThrow();
     expect([announced, sent]).toEqual([[], []]);
   });
 
@@ -96,6 +97,43 @@ describe("uploadCmsImage", () => {
       asset: null,
     });
     expect([announced, sent]).toEqual([[], []]);
+  });
+
+  it("goes no further once it is stopped, whatever it was doing", async () => {
+    const create = spyOn(actions, "createCmsUploadAction");
+    const confirm = spyOn(actions, "confirmCmsUploadAction");
+    const upload = (signal: AbortSignal, onProgress?: () => void) =>
+      uploadCmsImage(new File([gif(gifFrame)], "a.gif", { type: "image/gif" }), { ...options, signal, onProgress });
+    announced = [];
+    sent = [];
+    confirm.mockClear();
+
+    // Before it began.
+    expect(upload(AbortSignal.abort())).rejects.toThrow();
+    await Bun.sleep(1);
+    expect([announced, sent]).toEqual([[], []]);
+
+    // While the server made room for it.
+    const second = new AbortController();
+    create.mockImplementationOnce(async () => {
+      second.abort();
+      return { error: null, upload: { id: "1", url: "https://storage.example/1" } };
+    });
+    expect(upload(second.signal)).rejects.toThrow();
+    await Bun.sleep(1);
+    expect(sent).toEqual([]);
+
+    // When the file was just in.
+    const third = new AbortController();
+    const send = spyOn(FakeRequest.prototype, "send").mockImplementationOnce(function (this: FakeRequest) {
+      third.abort();
+      this.onload();
+    });
+    expect(upload(third.signal)).rejects.toThrow();
+    await Bun.sleep(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+    send.mockRestore();
   });
 
   it("replaces an image instead of adding one, and asks again when no answer came", async () => {

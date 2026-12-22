@@ -31,6 +31,8 @@ export interface RevisionRow {
   words: number;
   /** Who the version is credited to. Null when it doesn't say. */
   person: CmsPerson | null;
+  /** The name of the AI agent that made it, for that person. Null for a version a person made. */
+  agent: string | null;
 }
 
 export function RevisionList({
@@ -68,7 +70,7 @@ export function RevisionList({
     {
       key: "person",
       header: "By",
-      cell: (revision) => <PersonName person={revision.person} />,
+      cell: (revision) => <PersonName person={revision.person} agent={revision.agent} />,
     },
     {
       key: "title",

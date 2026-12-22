@@ -21,7 +21,8 @@ have their own entry point.
 - `stampAnchors` / `stampShownAnchors`: write those anchors into the content, so
   a link stays put whatever is added, renamed or moved around it.
 - `checkAccessibility`: alt text, heading outline, link text, table headers.
-  Errors block publishing, warnings only show in the editor.
+  Errors block publishing, warnings only show in the editor. `needsAltText` is its
+  rule for one image, for the media library and the cover.
 - `slugify`, `isValidSlug`; `contentPath`, `contentIndexPath`, `authorPath`,
   `categoryPath` for public URLs (`/blog/…`, `/guides/…`, `/authors/…`, `/categories/…`).
 - `parseSocialLinks`: an author's links as typed, checked per platform.
@@ -37,8 +38,18 @@ have their own entry point.
   check that needs something new to look up gets it there, so every caller has it.
 - `scheduleFailureReason`: why a scheduled post didn't go live, in words for the
   editor's banner and the Discord message.
+- `markdownToDoc` from `@repo/cms/markdown/markdown-doc`: Markdown as a document, read
+  the way the editor reads a paste (`markdownToHtml`, then `cleanPastedHtml`).
+- `readAgentText` from `@repo/cms/agent/agent-text`: text an AI agent sends, Markdown
+  or our own format, with a list of what is wrong instead of leaving it out.
+- `proposedText` from `@repo/cms/agent/proposed-text`: the parts of a post an agent can
+  propose a change to, as they are stored.
 - The draft itself: `ContentDraft` and `LIMITS` from
-  `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`.
+  `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`,
+  `deriveDraft` (what the database stores of it) from `@repo/cms/draft/derive-draft`.
+- `focusPointOf`, `objectPosition` from `@repo/cms/focus-point`: the part of an image that
+  stays in view where it is cropped, as a CSS `object-position`. Everything that
+  crops a CMS image uses it.
 - `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to
   by hand. Add a guide there when you link to one, so web-admin can mention it
   before someone takes the guide down; a test compares the list with the docs.
@@ -50,6 +61,9 @@ have their own entry point.
 - Preview links: `PREVIEW_DURATIONS_HOURS`, `isPreviewToken`, `previewState`,
   `redactPreviewPaths` from `@repo/cms`; creating and hashing tokens
   (node:crypto) from `@repo/cms/preview-token`, server only.
+- Keys for AI agents: `AGENT_KEY_DAYS`, `agentKeyStart` from
+  `@repo/cms/agent/key-rules`; making, reading and hashing one (node:crypto) from
+  `@repo/cms/agent/key`, server only. `@repo/sentry` masks them by their prefix.
 - Comparing two versions: `diffDocs` from `@repo/cms/diff/diff-docs` (what
   changed, block by block), `changeNotes` and `blockName` from
   `@repo/cms/diff/describe` (the same in words). Only web-admin needs it, so it

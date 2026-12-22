@@ -44,6 +44,7 @@ export default async function RevisionComparePage({ params }: { params: Promise<
         title: version.draft.title,
         words: version.words,
         person: personOf(revision.created_by),
+        agent: revision.agent_name,
       }}
       version={parts}
       diff={diff}

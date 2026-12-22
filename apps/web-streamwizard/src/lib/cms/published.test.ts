@@ -95,6 +95,7 @@ describe("toArticle", () => {
       width: 1600,
       height: 900,
       alt: "The alert box",
+      position: "50% 50%",
     });
     expect(article.authors).toEqual([
       {
@@ -120,6 +121,13 @@ describe("toArticle", () => {
     expect(article.sections).toEqual([]);
     expect(article.difficulty).toBeNull();
     expect(article.prerequisites).toEqual([]);
+  });
+
+  it("keeps the cover's focus point in view, and the middle of one without a point", () => {
+    const { assets } = row();
+    const cover = { ...(assets as Record<string, object>)[COVER], focus_x: 20, focus_y: 80 };
+    expect(toArticle(row({ assets: { [COVER]: cover } }), taxonomy, imageUrl).cover?.position).toBe("20% 80%");
+    expect(toCard(row(), taxonomy, imageUrl).cover?.position).toBe("50% 50%");
   });
 
   it("gives a decorative cover empty alt text", () => {

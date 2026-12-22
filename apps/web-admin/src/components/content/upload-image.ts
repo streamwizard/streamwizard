@@ -34,8 +34,6 @@ function putToPresignedUrl(
   });
 }
 
-const STOPPED = "The upload didn't go through. Check your connection and try again.";
-
 export interface UploadOptions {
   alt: string;
   decorative: boolean;
@@ -43,7 +41,9 @@ export interface UploadOptions {
   onProgress?: (percent: number) => void;
   /** The image that gets this file, instead of a new image. Its own alt text stays. */
   replaces?: string;
-  /** Stops the transfer. */
+  /** Without alt text for now: the library lists it as missing. */
+  altLater?: boolean;
+  /** Stops the upload, wherever it is. What it left behind is cleaned up later. */
   signal?: AbortSignal;
 }
 
@@ -68,18 +68,21 @@ export async function uploadCmsImage(
     decorative: options.decorative,
     purpose: options.purpose,
     fingerprint: await fingerprintOf(picked),
+    altLater: options.altLater,
   };
   const problem = animatedSizeProblem(image) ?? validateCmsUpload(request);
   if (problem) return { error: problem, asset: null };
 
-  if (options.signal?.aborted) return { error: STOPPED, asset: null };
+  options.signal?.throwIfAborted();
   const created = await createCmsUploadAction(request);
   if (created.error || !created.upload) return { error: created.error ?? "Couldn't start the upload.", asset: null };
+  options.signal?.throwIfAborted();
   try {
     await putToPresignedUrl(created.upload.url, file, options.onProgress ?? (() => {}), options.signal);
   } catch {
-    return { error: STOPPED, asset: null };
+    return { error: "The upload didn't go through. Check your connection and try again.", asset: null };
   }
+  options.signal?.throwIfAborted();
   const uploadId = created.upload.id;
   if (!options.replaces) return confirmCmsUploadAction(uploadId);
   const replacement = { id: options.replaces, uploadId };

@@ -73,20 +73,20 @@ const FIELDS = {
   is_featured: false,
   pinned_rank: null,
 };
-const file = (key: string, width: number, height: number, alt: string) => ({
+const file = (key: string, width: number, height: number, alt: string, focus_x = 50, focus_y = 50) => ({
   ...{ key: `cms/${key}`, mime_type: `image/${key.split(".")[1]}` },
-  ...{ width, height, alt },
+  ...{ width, height, alt, focus_x, focus_y },
 });
 const FILES = {
-  [COVER]: file("cover.png", 1600, 900, "The alert box"),
+  [COVER]: file("cover.png", 1600, 900, "The alert box", 20, 80),
   [INLINE]: file("inline.png", 800, 600, ""),
-  [SOCIAL]: file("social.webp", 1200, 630, ""),
+  [SOCIAL]: file("social.webp", 1200, 630, "", 0, 100),
 };
 const ASSETS: DraftAsset[] = Object.entries(FILES).map(([key, asset]) => ({ id: key, ...asset, is_decorative: false }));
 const profile = { bio: null, links: [] };
 const TAXONOMY: PublicTaxonomy = {
   authors: {
-    [SAM]: { id: SAM, slug: "sam", name: "Sam", roleTitle: "Editor", avatarKey: "cms/sam.png", profile },
+    [SAM]: { id: SAM, slug: "sam", name: "Sam", roleTitle: "Editor", avatarKey: "cms/sam.png", avatarPosition: "50% 0%", profile },
     [ALEX]: { id: ALEX, slug: "alex", name: "Alex", roleTitle: null, avatarKey: null, profile },
   },
   categories: { [OBS]: { slug: "obs", name: "OBS" }, [OVERLAYS]: { slug: "overlays", name: "Overlays" } },
@@ -117,7 +117,7 @@ function publishedRow(type: Type): PublishedRow {
 function draftRow(type: Type): DraftRow {
   const author = (key: string) => {
     const { slug, name, roleTitle, avatarKey } = TAXONOMY.authors[key]!;
-    const avatar = avatarKey ? { key: avatarKey } : null;
+    const avatar = avatarKey ? { key: avatarKey, focus_x: 50, focus_y: 0 } : null;
     return { id: key, slug, name, role_title: roleTitle, deleted_at: null, avatar };
   };
   return {
@@ -234,6 +234,11 @@ describe("a draft preview", () => {
     expect(await html(await preview(draftRow(type)))).toBe(live);
     expect(live).toContain(related);
     expect(live).toContain("cms%2Finline.png");
+    // Every cropped picture on the page keeps its focus point: covers, and the author's.
+    const cropped = (live.match(/<img[^>]*>/g) ?? []).filter((one) => one.includes("object-cover"));
+    expect(cropped).not.toBeEmpty();
+    for (const one of cropped)
+      expect(one).toContain(`object-position:${one.includes("cover.png") ? "20% 80%" : "50% 0%"}`);
   });
 
   it("shows an author, category and tag the site's cached list doesn't have yet", async () => {
@@ -258,7 +263,7 @@ describe("the sharing page of a draft", () => {
     expect(toCard(sharing.row, sharing.taxonomy, imageUrl)).toMatchObject(toCard(live, TAXONOMY, imageUrl));
     expect(articleMeta(sharing.row, siteUrl)).toEqual(articleMeta(live, siteUrl));
     expect(articleMeta(sharing.row, siteUrl)).toMatchObject({ title: "Twitch alerts in OBS", description: FIELDS.excerpt });
-    expect(socialUpload(sharing.row)).toEqual({ key: "cms/social.webp", fits: false });
+    expect(socialUpload(sharing.row)).toEqual({ key: "cms/social.webp", position: "0% 100%", fits: false });
   });
 
   it("works for a draft that has nothing yet", async () => {

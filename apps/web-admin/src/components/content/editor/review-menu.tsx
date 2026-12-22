@@ -47,11 +47,13 @@ export function ReviewMenu({ contentId, review, draft, flushThen, start }: Revie
     setReadDraft(draft);
   }
 
+  // Only an approval goes out of date, so only then is every key press compared.
+  const approved = standing.state === "approved";
   const edited = useMemo(
-    () => draft !== readDraft && JSON.stringify(draft) !== JSON.stringify(readDraft),
-    [draft, readDraft],
+    () => approved && draft !== readDraft && JSON.stringify(draft) !== JSON.stringify(readDraft),
+    [approved, draft, readDraft],
   );
-  const shown = { ...standing, outdated: standing.outdated || (standing.state === "approved" && edited) };
+  const shown = { ...standing, outdated: standing.outdated || edited };
 
   const choose = (state: ReviewState) =>
     start(async () => {

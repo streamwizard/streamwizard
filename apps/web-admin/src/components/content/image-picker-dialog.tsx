@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Search, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { needsAltText } from "@repo/cms";
 import { Button, Input } from "@repo/ui";
 import { listCmsMediaAction } from "@/actions/cms/media";
 import {
@@ -16,6 +17,7 @@ import type { CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { CmsThumbnail } from "./cms-thumbnail";
 import { ImageUploadDialog } from "./image-upload-dialog";
+import { AltDialog } from "./media/alt-dialog";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface ImagePickerDialogProps {
@@ -29,8 +31,12 @@ interface ImagePickerDialogProps {
 /** Choose an image from the media library, or upload a new one. */
 export function ImagePickerDialog({ open, onOpenChange, purpose, defaultAlt, onPick }: ImagePickerDialogProps) {
   const [uploadOpen, setUploadOpen] = useState(false);
+  /** The image they picked, when it has no alt text yet. */
+  const [withoutAlt, setWithoutAlt] = useState<CmsMediaItem | null>(null);
 
   const pick = (asset: CmsMediaItem) => {
+    // A post with it can't be published, and here it takes one line. An avatar is always next to a name.
+    if (purpose === "content" && needsAltText(asset)) return setWithoutAlt(asset);
     onPick(asset);
     onOpenChange(false);
   };
@@ -57,6 +63,16 @@ export function ImagePickerDialog({ open, onOpenChange, purpose, defaultAlt, onP
         defaultAlt={defaultAlt}
         onUploaded={pick}
       />
+      {withoutAlt && (
+        <AltDialog
+          item={withoutAlt}
+          description="This image has no alt text yet. Say what it shows, for people using a screen reader."
+          onClose={(saved) => {
+            setWithoutAlt(null);
+            if (saved) pick(saved);
+          }}
+        />
+      )}
     </>
   );
 }

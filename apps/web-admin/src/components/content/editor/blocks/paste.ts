@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { cleanPastedHtml, type PasteReport } from "@repo/cms";
 import { caretOf } from "@/lib/cms/editor/caret";
 import { isOwnClipboard } from "@/lib/cms/editor/own-clipboard";
-import { markdownToHtml } from "@/lib/cms/editor/paste-markdown";
+import { markdownToHtml } from "@repo/cms/markdown/markdown-html";
 import { planPaste, type PasteInput, type PastePlan } from "@/lib/cms/editor/paste-plan";
 import { offerUndo, UNDO_MS } from "./undo-toast";
 

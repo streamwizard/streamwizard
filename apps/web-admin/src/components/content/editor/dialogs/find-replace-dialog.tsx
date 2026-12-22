@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { toast } from "sonner";
 import { Button, Checkbox, Input, Label } from "@repo/ui";
@@ -38,7 +38,7 @@ function editorRanges(editor: Editor, pattern: RegExp): { from: number; to: numb
   return ranges;
 }
 
-export function FindReplaceDialog({
+export const FindReplaceDialog = memo(function FindReplaceDialog({
   open,
   onOpenChange,
   fields,
@@ -64,9 +64,9 @@ export function FindReplaceDialog({
       ...fields.map((field) => ({ label: field.label, count: field.value.match(pattern)?.length ?? 0 })),
       ...editors.map((handle) => ({ label: handle.label, count: editorRanges(handle.editor, pattern).length })),
     ].filter((place) => place.count > 0);
-    // The editors' text isn't React state: a new search term or toggle is what re-counts.
+    // The editors' text isn't React state: opening, a new search term or a toggle is what re-counts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [find, matchCase, fields, editors]);
+  }, [open, find, matchCase, fields, editors]);
   const total = places.reduce((sum, place) => sum + place.count, 0);
 
   const replaceText = (text: string) => (pattern ? text.replace(pattern, () => replacement) : text);
@@ -177,4 +177,4 @@ export function FindReplaceDialog({
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   );
-}
+});

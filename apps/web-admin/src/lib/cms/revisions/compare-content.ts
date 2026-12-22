@@ -87,6 +87,12 @@ const FIELDS: Record<keyof ContentDraft, FieldSpec> = {
   prerequisites: { label: "Prerequisites", kind: "items", of: null, ordered: true },
 };
 
+export function fieldLabel(key: keyof ContentDraft, guide: boolean): string {
+  const spec = FIELDS[key];
+  if ("label" in spec) return spec.label;
+  return key === "sections" ? "Sections" : guide ? "Intro" : "Body";
+}
+
 const asList = (value: unknown): string[] => (Array.isArray(value) ? value : value ? [value] : []) as string[];
 
 function itemChanges(before: unknown, after: unknown, ordered: boolean): ItemChange[] {

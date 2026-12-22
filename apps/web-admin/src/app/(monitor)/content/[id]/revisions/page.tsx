@@ -45,6 +45,7 @@ export default async function RevisionsPage({
         title: (revision.title as string | null) ?? "",
         words: Number(revision.word_count ?? 0),
         person: personOf(revision.created_by),
+        agent: revision.agent_name,
       }))}
     />
   );

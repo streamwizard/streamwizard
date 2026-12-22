@@ -1,3 +1,4 @@
+import { focusPointOf, type FocusPoint } from "@repo/cms/focus-point";
 import type { CmsAsset } from "@repo/supabase/queries/cms/assets";
 import { cmsAssetFileName } from "@/lib/cms/media/media";
 import { cmsAssetUrl } from "@/lib/cms/media/storage";
@@ -14,6 +15,8 @@ export interface CmsMediaItem {
   height: number | null;
   alt: string;
   decorative: boolean;
+  /** What stays in view where the image is cropped. */
+  focus: FocusPoint;
   createdAt: string;
 }
 
@@ -30,6 +33,7 @@ export function toMediaItem(row: AssetRow): CmsMediaItem {
     height: row.height,
     alt: row.alt,
     decorative: row.is_decorative,
+    focus: focusPointOf(row),
     createdAt: row.created_at,
   };
 }

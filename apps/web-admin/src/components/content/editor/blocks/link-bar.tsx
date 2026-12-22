@@ -4,7 +4,7 @@ import { getMarkRange } from "@tiptap/core";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { ExternalLink, Pencil, Unlink } from "lucide-react";
 import { Badge, Button } from "@repo/ui";
-import { useEditorWorkspace } from "@/components/content/editor/editor-workspace";
+import { useEditorWorkspace, useLinkTargets } from "@/components/content/editor/editor-workspace";
 import { describeLink } from "@/lib/cms/editor/links";
 import { FloatingBar } from "./floating-bar";
 
@@ -20,9 +20,10 @@ function linkAtCaret(editor: Editor): { href: string; from: number } | null {
 /** Below the link the caret is in: where it goes, without opening the dialog. */
 export function LinkBar({ editor, onEdit }: { editor: Editor; onEdit: () => void }) {
   const workspace = useEditorWorkspace();
+  const targets = useLinkTargets();
   const link = useEditorState({ editor, selector: ({ editor: e }) => linkAtCaret(e) });
   if (!link) return null;
-  const { title, note, open } = describeLink(link.href, workspace?.linkTargets ?? [], workspace?.siteUrl ?? null);
+  const { title, note, open } = describeLink(link.href, targets, workspace?.siteUrl ?? null);
 
   return (
     <FloatingBar

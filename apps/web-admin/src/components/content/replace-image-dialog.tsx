@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { fitsShareCard } from "@repo/cms";
+import { fitsShareCard, needsAltText } from "@repo/cms";
+import { MIDDLE, objectPosition } from "@repo/cms/focus-point";
 import { Button, Input, Progress } from "@repo/ui";
 import {
   ResponsiveDialog,
@@ -55,7 +56,8 @@ export function ReplaceImageDialog({ item, onClose }: ReplaceImageDialogProps) {
     setProgress(null);
     if (!result) return;
     if (result.error) return void toast.error(result.error);
-    toast.success("Replaced.");
+    const moved = result.asset && objectPosition(result.asset.focus) !== objectPosition(item.focus);
+    toast.success(moved ? "Replaced. The focus point is back in the middle." : "Replaced.");
     onClose(true);
   };
 
@@ -110,9 +112,17 @@ export function ReplaceImageDialog({ item, onClose }: ReplaceImageDialogProps) {
             <li>
               {item.decorative
                 ? "It stays marked as decorative."
-                : `The alt text stays: “${item.alt}”. An image in a text has its own, and that stays too.`}{" "}
-              Does the new file show something else? Change the alt text as well.
+                : needsAltText(item)
+                  ? "It still needs alt text."
+                  : `The alt text stays: “${item.alt}”. An image in a text has its own, and that stays too.`}{" "}
+              {!needsAltText(item) && "Does the new file show something else? Change the alt text as well."}
             </li>
+            {objectPosition(item.focus) !== objectPosition(MIDDLE) && (
+              <li>
+                The focus point stays if the new file has the same shape. If not, it goes back to the middle, and you can
+                set it again.
+              </li>
+            )}
             <li>The old file stays at its own address for 30 days, for pages and shared links that still ask for it.</li>
           </ul>
 

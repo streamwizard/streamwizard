@@ -1,5 +1,5 @@
 import { stampAnchors, stampShownAnchors } from "@repo/cms";
-import type { ContentDraft } from "@/lib/cms/draft";
+import type { ContentDraft, DraftSection } from "@/lib/cms/draft";
 import { anchorUpdates, type AnchorUpdate, type HeadingState } from "@/lib/cms/editor/heading-anchors";
 
 // The #links of one page. A link is decided once and then stays, whatever the
@@ -21,14 +21,18 @@ export function withPageLinks(draft: ContentDraft): ContentDraft {
   };
 }
 
+/** It has a title, and no link yet. */
+export function needsLink(section: DraftSection): boolean {
+  return section.anchor === null && section.title.trim() !== "";
+}
+
 /**
  * Gives sections with a title and no link theirs, the one a save would give
  * them. `typing` is the section whose title someone is in: "Inst" isn't it
  * yet. The same draft when there is nothing to do.
  */
 export function keepSectionLinks(draft: ContentDraft, typing: string | null): ContentDraft {
-  const waiting = (section: ContentDraft["sections"][number]) =>
-    section.anchor === null && section.title.trim() !== "" && section.id !== typing;
+  const waiting = (section: DraftSection) => needsLink(section) && section.id !== typing;
   if (!draft.sections.some(waiting)) return draft;
   const stamped = stampAnchors(draft.body, draft.sections).sections;
   return {

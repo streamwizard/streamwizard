@@ -1,3 +1,4 @@
+import { focusPointOf } from "@repo/cms/focus-point";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import { AuthorsView } from "@/components/content/authors-view";
@@ -17,7 +18,7 @@ export default async function AuthorsPage({ searchParams }: { searchParams: Prom
         slug: row.slug,
         name: row.name,
         roleTitle: row.role_title,
-        avatarUrl: row.avatar ? cmsAssetUrl(row.avatar.key) : null,
+        avatar: row.avatar ? { url: cmsAssetUrl(row.avatar.key), focus: focusPointOf(row.avatar) } : null,
         linked: row.user_id !== null,
         deleted: row.deleted_at !== null,
         postCount: row.cms_content_authors[0]?.count ?? 0,

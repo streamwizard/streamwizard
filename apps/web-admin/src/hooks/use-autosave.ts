@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createAutosave, type Autosave, type AutosaveStatus } from "@/lib/autosave";
 import type { SaveDraft } from "@/lib/save-chain";
+import { useLeaveWarning } from "./use-leave-warning";
 
 export type { AutosaveStatus };
 
@@ -28,12 +29,7 @@ export function useAutosave<T>(
 
   // Closing the tab mid-edit would lose the last few keystrokes.
   const waiting = status === "saving" || status === "error" || status === "retrying";
-  useEffect(() => {
-    if (!waiting) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [waiting]);
+  useLeaveWarning(waiting);
 
   // Leaving the page still saves what was typed.
   useEffect(() => autosave.open(), [autosave]);

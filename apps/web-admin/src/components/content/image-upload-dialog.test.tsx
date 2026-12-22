@@ -23,6 +23,7 @@ const image = (id: string, alt = "The OBS settings"): CmsMediaItem => ({
   height: 3,
   alt,
   decorative: alt === "",
+  focus: { x: 50, y: 50 },
   createdAt: "2026-12-22T10:00:00Z",
 });
 

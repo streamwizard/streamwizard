@@ -1,3 +1,4 @@
+import { focusPointOf } from "@repo/cms/focus-point";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
 import type { ContentDraft } from "@/lib/cms/draft";
@@ -28,7 +29,10 @@ export async function loadDraftImages(draft: ContentDraft) {
   return {
     draft: withCurrentFiles(draft, new Map(files)),
     images: Object.fromEntries(
-      rows.map((row) => [row.id, { url: row.url, alt: row.alt, decorative: row.is_decorative, mimeType: row.mime_type }]),
+      rows.map((row) => [
+        row.id,
+        { url: row.url, alt: row.alt, decorative: row.is_decorative, mimeType: row.mime_type, focus: focusPointOf(row) },
+      ]),
     ),
   };
 }

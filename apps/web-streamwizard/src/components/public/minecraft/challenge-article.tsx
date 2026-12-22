@@ -107,6 +107,7 @@ export function ChallengeArticle({ data, challenge, release, resolveImage, paren
                     priority
                     sizes="(min-width: 1152px) 768px, 100vw"
                     className="object-cover"
+                    style={{ objectPosition: data.cover.position }}
                   />
                 </div>
               </figure>

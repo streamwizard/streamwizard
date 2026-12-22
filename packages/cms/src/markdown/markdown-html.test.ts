@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { looksLikeMarkdown, markdownToHtml } from "./paste-markdown";
+import { looksLikeMarkdown, markdownToHtml } from "./markdown-html";
 
 describe("looksLikeMarkdown", () => {
   test.each([
@@ -97,5 +97,12 @@ describe("markdownToHtml", () => {
     const text = "1. a\n- b\n   c\n> d\ne\n| f |\n# g\n  h\n\n\n    i\n```\nj";
     const words = markdownToHtml(text).replace(/<[^>]*>/g, " ");
     for (const word of "abcdefghij") expect(words).toContain(word);
+  });
+
+  test("one endless paragraph stays as it was typed, and is quick", () => {
+    const text = "**a ".repeat(50_000);
+    const from = performance.now();
+    expect(markdownToHtml(text)).toBe(`<p>${text.trim()}</p>`);
+    expect(performance.now() - from).toBeLessThan(2_000);
   });
 });

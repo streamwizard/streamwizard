@@ -229,4 +229,25 @@ describe("redactPreviewPath", () => {
     const out = scrubLog({ level: "info", message: `rendered /preview/${TOKEN}`, attributes: { url: `/preview/${TOKEN}` } }, "web-streamwizard");
     expect(JSON.stringify(out)).not.toContain(TOKEN);
   });
+
+  // Built from parts: no whole key in the repo, also not a made-up one.
+  const KEY_ID = "swcms_0123456789ab";
+  const SECRET = `${"Ab-_9".repeat(8)}xyz`;
+  const KEY = `${KEY_ID}_${SECRET}`;
+
+  it("masks a CMS agent's key wherever it is, and leaves the part that says which one", () => {
+    const event = {
+      message: `refused ${KEY}`,
+      request: { headers: { authorization: KEY }, data: { note: KEY } },
+      breadcrumbs: [{ message: `sent ${KEY}, twice ${KEY}` }],
+    } as unknown as ErrorEvent;
+    const text = JSON.stringify(options().beforeSend(event));
+    expect(text).not.toContain(SECRET);
+    expect(text).toContain(`${KEY_ID}_[key]`);
+  });
+
+  it("masks a CMS agent's key in logs", () => {
+    const out = scrubLog({ level: "info", message: `made ${KEY}`, attributes: { key: KEY } }, "web-admin");
+    expect(JSON.stringify(out)).not.toContain(SECRET);
+  });
 });

@@ -11,6 +11,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./agent/*": {
+      "types": "./src/agent/*.ts",
+      "default": "./src/agent/*.ts"
+    },
     "./diff/*": {
       "types": "./src/diff/*.ts",
       "default": "./src/diff/*.ts"
@@ -18,6 +22,14 @@
     "./draft/*": {
       "types": "./src/draft/*.ts",
       "default": "./src/draft/*.ts"
+    },
+    "./focus-point": {
+      "types": "./src/focus-point.ts",
+      "default": "./src/focus-point.ts"
+    },
+    "./markdown/*": {
+      "types": "./src/markdown/*.ts",
+      "default": "./src/markdown/*.ts"
     },
     "./publish/*": {
       "types": "./src/publish/*.ts",

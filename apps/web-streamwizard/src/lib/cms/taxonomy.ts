@@ -1,5 +1,6 @@
 import { createAnonClient } from "@repo/supabase/anon";
 import { profileLinks } from "@repo/cms";
+import { focusPointOf, objectPosition } from "@repo/cms/focus-point";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
   listDeletedCmsBylines,
@@ -41,6 +42,7 @@ export async function loadPublicTaxonomy(): Promise<PublicTaxonomy> {
       name: author.name,
       roleTitle: author.role_title,
       avatarKey: avatar?.key ?? null,
+      avatarPosition: avatar ? objectPosition(focusPointOf(avatar)) : undefined,
       profile: author.profile,
     };
   }

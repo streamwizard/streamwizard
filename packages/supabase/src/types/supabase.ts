@@ -542,12 +542,50 @@ export type Database = {
           },
         ]
       }
+      cms_agent_keys: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          key_hash: string
+          last_used_at: string | null
+          name: string
+          public_id: string
+          revoked_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          key_hash: string
+          last_used_at?: string | null
+          name: string
+          public_id: string
+          revoked_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          key_hash?: string
+          last_used_at?: string | null
+          name?: string
+          public_id?: string
+          revoked_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       cms_assets: {
         Row: {
           alt: string
           created_at: string
           created_by: string | null
           fingerprint: string | null
+          focus_x: number
+          focus_y: number
           height: number | null
           id: string
           is_decorative: boolean
@@ -564,6 +602,8 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           fingerprint?: string | null
+          focus_x?: number
+          focus_y?: number
           height?: number | null
           id?: string
           is_decorative?: boolean
@@ -580,6 +620,8 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           fingerprint?: string | null
+          focus_x?: number
+          focus_y?: number
           height?: number | null
           id?: string
           is_decorative?: boolean
@@ -1204,6 +1246,62 @@ export type Database = {
           },
         ]
       }
+      cms_proposals: {
+        Row: {
+          agent_key_id: string | null
+          agent_name: string
+          base: Json
+          base_version: number
+          content_id: string
+          created_at: string
+          created_by: string | null
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          note: string | null
+          proposed: Json
+          status: string
+        }
+        Insert: {
+          agent_key_id?: string | null
+          agent_name: string
+          base: Json
+          base_version: number
+          content_id: string
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          proposed: Json
+          status?: string
+        }
+        Update: {
+          agent_key_id?: string | null
+          agent_name?: string
+          base?: Json
+          base_version?: number
+          content_id?: string
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          proposed?: Json
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_proposals_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: false
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_related_content: {
         Row: {
           content_id: string
@@ -1401,6 +1499,8 @@ export type Database = {
       }
       cms_revisions: {
         Row: {
+          agent_key_id: string | null
+          agent_name: string | null
           asset_ids: string[]
           content_id: string
           created_at: string
@@ -1410,6 +1510,8 @@ export type Database = {
           snapshot: Json
         }
         Insert: {
+          agent_key_id?: string | null
+          agent_name?: string | null
           asset_ids?: string[]
           content_id: string
           created_at?: string
@@ -1419,6 +1521,8 @@ export type Database = {
           snapshot: Json
         }
         Update: {
+          agent_key_id?: string | null
+          agent_name?: string | null
           asset_ids?: string[]
           content_id?: string
           created_at?: string
@@ -5474,6 +5578,29 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      cms_agent_create_draft: {
+        Args: { p_fields: Json; p_key_id: string; p_sections: Json; p_type: string }
+        Returns: string
+      }
+      cms_agent_propose: {
+        Args: {
+          p_base: Json
+          p_base_version: number
+          p_content_id: string
+          p_key_id: string
+          p_note: string
+          p_proposed: Json
+        }
+        Returns: string
+      }
+      cms_create_agent_key: {
+        Args: { p_days: number; p_key_hash: string; p_name: string; p_public_id: string; p_user_id: string }
+        Returns: { expires_at: string; id: string }[]
+      }
+      cms_find_agent_key: {
+        Args: { p_public_id: string }
+        Returns: { id: string; key_hash: string; name: string; user_id: string; works: boolean }[]
+      }
       cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
       cms_asset_usage: {
         Args: { p_asset_ids: string[] }
@@ -5859,6 +5986,10 @@ export type Database = {
         }
         Returns: number
       }
+      cms_set_asset_focus: {
+        Args: { p_cache_tags: string[]; p_id: string; p_x: number; p_y: number }
+        Returns: Json
+      }
       cms_set_author_deleted: {
         Args: { p_cache_tags: string[]; p_deleted: boolean; p_id: string }
         Returns: number
@@ -5904,6 +6035,16 @@ export type Database = {
       cms_snapshot_has_content: {
         Args: { p_snapshot: Json }
         Returns: boolean
+      }
+      cms_take_proposal: {
+        Args: {
+          p_actor: string
+          p_expected_lock_version: number
+          p_fields: Json
+          p_proposal_id: string
+          p_sections: Json
+        }
+        Returns: Json
       }
       cms_trash: {
         Args: {

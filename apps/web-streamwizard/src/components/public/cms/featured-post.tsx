@@ -25,6 +25,7 @@ export function FeaturedPost({ card }: { card: Card }) {
             fill
             priority
             sizes="(min-width: 1024px) 640px, 100vw"
+            style={{ objectPosition: card.cover.position }}
             className="bg-black object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none"
           />
         ) : (

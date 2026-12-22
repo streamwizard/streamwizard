@@ -12,10 +12,12 @@ import {
   insertPendingCmsAsset,
   listCmsAssets,
   listCmsAssetUsage,
+  type CmsAssetListFilters,
   markCmsAssetReady,
   selectCmsAsset,
   selectCmsAssetByFingerprint,
   updateCmsAssetAlt,
+  updateCmsAssetFocus,
 } from "@repo/supabase/queries/cms/assets";
 import {
   CmsError,
@@ -38,7 +40,7 @@ import {
 import { imageUses, usageState } from "@/lib/cms/media/usage";
 import { readListPage } from "@/lib/cms/list-page";
 import { toMediaItem, type CmsMediaItem } from "@/lib/cms/media/media-items";
-import { refreshChange } from "@/lib/cms/publish/refresh-change";
+import { mergeSchema, refreshChange, refreshMerge } from "@/lib/cms/publish/refresh-change";
 import { cmsIdSchema } from "@/schemas/cms";
 
 // Content section: images for posts, guides and author avatars. Upload is
@@ -73,6 +75,7 @@ const uploadSchema = z.object({
   decorative: z.boolean(),
   purpose: z.enum(["content", "avatar"]),
   fingerprint: fingerprintSchema.nullish(),
+  altLater: z.boolean().optional(),
 }) satisfies z.ZodType<CmsUploadRequest>;
 
 const altSchema = z.object({
@@ -80,6 +83,9 @@ const altSchema = z.object({
   alt: z.string().max(MAX_ALT_LENGTH, `Keep alt text under ${MAX_ALT_LENGTH} characters.`),
   decorative: z.boolean(),
 });
+
+const percentage = z.number().int().min(0).max(100);
+const focusSchema = z.object({ id: idSchema, x: percentage, y: percentage });
 
 const listSchema = z.object({
   page: z.number().int().min(1).max(100_000),
@@ -198,6 +204,24 @@ export async function updateCmsAssetAction(
   }
 }
 
+/** Sets what stays in view where the image is cropped: x and y in percent from the top left. */
+export async function updateCmsAssetFocusAction(input: { id: string; x: number; y: number }): Promise<CmsActionResult> {
+  try {
+    await requireCmsAdmin();
+    const { id, ...focus } = parseCmsInput(focusSchema, input, "Pick a point on the image.");
+    const { data, error } = await updateCmsAssetFocus(supabaseAdmin, id, focus, [cmsTags.taxonomy]);
+    if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
+    const refreshes = mergeSchema.parse(data);
+    // The one without a post: it is someone's avatar, and those are read with the authors.
+    const isAvatar = refreshes.some(({ after }) => after === null);
+    await refreshMerge(isAvatar ? [cmsTags.taxonomy] : [], refreshes);
+    revalidatePath(MEDIA_PATH);
+    return { error: null };
+  } catch (error) {
+    return toCmsActionError(error, "update asset focus", "Couldn't save the focus point. Try again?");
+  }
+}
+
 export async function deleteCmsAssetAction(rawId: string): Promise<CmsActionResult> {
   try {
     await requireCmsAdmin();
@@ -248,24 +272,47 @@ interface MediaPageResult extends CmsActionResult {
   nextPage: number | null;
 }
 
+async function readMedia(filters: CmsAssetListFilters, page: number): Promise<MediaPageResult> {
+  const read = await readListPage(page, PAGE_SIZE, (target) =>
+    listCmsAssets(supabaseAdmin, filters, target, PAGE_SIZE),
+  );
+  if (read.error) throw read.error;
+  const total = read.count ?? 0;
+  return {
+    error: null,
+    items: (read.data ?? []).map(toMediaItem),
+    total,
+    nextPage: read.page * PAGE_SIZE < total ? read.page + 1 : null,
+  };
+}
+
+function mediaFailure(error: unknown): MediaPageResult {
+  const failure = toCmsActionError(error, "list media", "Couldn't load the images. Try again?");
+  return { ...failure, items: [], total: 0, nextPage: null };
+}
+
 /** One page of the library, for the image picker. */
 export async function listCmsMediaAction(rawPage: number, rawSearch?: string): Promise<MediaPageResult> {
   try {
     await requireCmsAdmin();
     const { page, search } = parseCmsInput(listSchema, { page: rawPage, search: rawSearch });
-    const read = await readListPage(page, PAGE_SIZE, (target) =>
-      listCmsAssets(supabaseAdmin, { search }, target, PAGE_SIZE),
-    );
-    if (read.error) throw read.error;
-    const total = read.count ?? 0;
-    return {
-      error: null,
-      items: (read.data ?? []).map(toMediaItem),
-      total,
-      nextPage: read.page * PAGE_SIZE < total ? read.page + 1 : null,
-    };
+    return await readMedia({ search }, page);
   } catch (error) {
-    const failure = toCmsActionError(error, "list media", "Couldn't load the images. Try again?");
-    return { ...failure, items: [], total: 0, nextPage: null };
+    return mediaFailure(error);
+  }
+}
+
+/**
+ * The images that need alt text, newest first, from the page the `skip`th one
+ * is on. An image leaves the list once it has its text, so someone who fills
+ * them in one by one only counts the ones they passed over.
+ */
+export async function listImagesWithoutAltAction(input: { skip: number }): Promise<MediaPageResult> {
+  try {
+    await requireCmsAdmin();
+    const { skip } = parseCmsInput(z.object({ skip: z.number().int().min(0).max(1_000_000) }), input);
+    return await readMedia({ needsAlt: true }, Math.floor(skip / PAGE_SIZE) + 1);
+  } catch (error) {
+    return mediaFailure(error);
   }
 }

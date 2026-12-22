@@ -1,16 +1,20 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { memo, useCallback, useId, useMemo, useRef } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Plus } from "lucide-react";
 import { Button, Input } from "@repo/ui";
 import { SortableList, type SortableMove } from "@repo/ui/components/sortable-list";
 import { cn } from "@/lib/utils";
-import { useSectionActions } from "@/hooks/use-section-actions";
+import { useSectionActions, type SectionActions } from "@/hooks/use-section-actions";
 import { changeSection, LIMITS, type DraftSection } from "@/lib/cms/draft";
+import { moveSection } from "@/lib/cms/editor/sections";
 import { fieldState } from "../form-field";
 import { TooLong } from "./counter";
+import { useOverview, useWordCounts } from "./draft-overview";
 import { RichTextEditor } from "./rich-text-editor";
 import { SectionMenu } from "./sections/section-menu";
+
+type SectionChange = Partial<Pick<DraftSection, "title" | "body">>;
 
 interface SectionListProps {
   sections: DraftSection[];
@@ -19,42 +23,50 @@ interface SectionListProps {
    * (find and replace), and each change has to build on the last.
    */
   onChange: (update: (sections: DraftSection[]) => DraftSection[]) => void;
-  /** Every link on the page: a copied section's headings get others. */
-  anchors: readonly string[];
-  /** Word count of each section's text, in order. */
-  words: number[];
   /** Ids of the folded sections. */
   folded: string[];
-  onFold: (folded: string[]) => void;
+  onFold: (update: (folded: string[]) => string[]) => void;
   readOnly: boolean;
 }
 
-function SectionCard({
+/**
+ * Memoised, because a key press in one section renders the whole list. The
+ * callbacks take the section's id and stay the same between renders: one that
+ * closed over the list would put back the text from when this card last rendered.
+ */
+const SectionCard = memo(function SectionCard({
   section,
   index,
   words,
   folded,
-  move,
+  isLast,
+  full,
   readOnly,
   onFold,
+  onMove,
   onChange,
-  menu,
+  actions,
 }: {
   section: DraftSection;
   index: number;
   words: number;
   folded: boolean;
-  /** Drag does the same thing; these keep it reachable from the keyboard. */
-  move: SortableMove;
+  isLast: boolean;
+  /** The guide has as many sections as it can hold. */
+  full: boolean;
   readOnly: boolean;
-  onFold: () => void;
+  onFold: (id: string) => void;
+  /** Drag does the same thing; this keeps it reachable from the keyboard. */
+  onMove: (id: string, by: -1 | 1) => void;
   /** Only what changed: title and text can change in one go, before this card renders again. */
-  onChange: (change: Partial<Pick<DraftSection, "title" | "body">>) => void;
-  menu: React.ReactNode;
+  onChange: (id: string, change: SectionChange) => void;
+  actions: SectionActions;
 }) {
   const uid = useId();
+  const { id } = section;
+  const changeBody = useCallback((body: DraftSection["body"]) => onChange(id, { body }), [onChange, id]);
   return (
-    <div className="space-y-3 pt-3" data-section-id={section.id} data-folded={folded || undefined}>
+    <div className="space-y-3 pt-3" data-section-id={id} data-folded={folded || undefined}>
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -64,7 +76,7 @@ function SectionCard({
           aria-expanded={!folded}
           aria-controls={`${uid}-body`}
           aria-label={folded ? `Unfold section ${index + 1}` : `Fold section ${index + 1}`}
-          onClick={onFold}
+          onClick={() => onFold(id)}
         >
           <ChevronDown className={cn("transition-transform motion-reduce:transition-none", folded && "-rotate-90")} />
         </Button>
@@ -77,7 +89,7 @@ function SectionCard({
           aria-label={`Section ${index + 1} title`}
           data-outline-section
           className="h-11 scroll-mt-32 text-lg font-semibold md:text-lg"
-          onChange={(event) => onChange({ title: event.target.value })}
+          onChange={(event) => onChange(id, { title: event.target.value })}
         />
         <span className="hidden w-20 shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block">
           {words} {words === 1 ? "word" : "words"}
@@ -87,8 +99,8 @@ function SectionCard({
           variant="ghost"
           size="icon"
           className="size-11 md:size-8"
-          disabled={!move.up}
-          onClick={move.up}
+          disabled={index === 0}
+          onClick={() => onMove(id, -1)}
           aria-label={`Move section ${index + 1} up`}
         >
           <ArrowUp />
@@ -98,20 +110,28 @@ function SectionCard({
           variant="ghost"
           size="icon"
           className="size-11 md:size-8"
-          disabled={!move.down}
-          onClick={move.down}
+          disabled={isLast}
+          onClick={() => onMove(id, 1)}
           aria-label={`Move section ${index + 1} down`}
         >
           <ArrowDown />
         </Button>
-        {menu}
+        <SectionMenu
+          section={section}
+          number={index + 1}
+          words={words}
+          full={full}
+          onAdd={(where) => actions.addNextTo(id, where)}
+          onDuplicate={() => actions.duplicate(id)}
+          onDelete={() => actions.remove(id)}
+        />
       </div>
       <TooLong id={`${uid}-title`} value={section.title} max={LIMITS.sectionTitle} />
       {/* Folded text stays mounted: its editor keeps its undo history and the outline still finds its headings. */}
       <div id={`${uid}-body`} hidden={folded}>
         <RichTextEditor
           initial={section.body}
-          onChange={(body) => onChange({ body })}
+          onChange={changeBody}
           placeholder="Write this step. Use H3 for sub-steps."
           label={`Section ${index + 1} text`}
           section={index}
@@ -120,13 +140,47 @@ function SectionCard({
       </div>
     </div>
   );
-}
+});
 
 /** A guide's chapters, in order. Each one is an H2 on the page with its own text. */
-export function SectionList({ sections, onChange, anchors, words, folded, onFold, readOnly }: SectionListProps) {
+export const SectionList = memo(function SectionList({ sections, onChange, folded, onFold, readOnly }: SectionListProps) {
+  const { toc } = useOverview();
+  const { sectionWords } = useWordCounts();
+  // A copied section's headings get other links than these.
+  const anchors = useMemo(() => toc.map((entry) => entry.anchor), [toc]);
   const root = useRef<HTMLDivElement>(null);
-  const { add, duplicate, remove } = useSectionActions(root, sections, onChange, anchors);
+  const actions = useSectionActions(root, sections, onChange, anchors);
   const full = sections.length >= LIMITS.sections;
+  const fold = useCallback(
+    (id: string) => onFold((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id])),
+    [onFold],
+  );
+  const move = useCallback((id: string, by: -1 | 1) => onChange((current) => moveSection(current, id, by)), [onChange]);
+  const change = useCallback(
+    (id: string, changed: SectionChange) => onChange((current) => changeSection(current, id, changed)),
+    [onChange],
+  );
+  const count = sections.length;
+  // The same function while only text changes, so the list renders one row for it.
+  const card = useCallback(
+    (section: DraftSection, _move: SortableMove, index: number) => (
+      <SectionCard
+        section={section}
+        index={index}
+        words={sectionWords[index] ?? 0}
+        folded={folded.includes(section.id)}
+        isLast={index === count - 1}
+        full={full}
+        readOnly={readOnly}
+        onFold={fold}
+        onMove={move}
+        onChange={change}
+        actions={actions}
+      />
+    ),
+    [sectionWords, folded, count, full, readOnly, fold, move, change, actions],
+  );
+
   return (
     <div ref={root} className="space-y-3">
       {/* Drag to reorder, or the arrows on each section: the same move either way. */}
@@ -138,34 +192,7 @@ export function SectionList({ sections, onChange, anchors, words, folded, onFold
         className="space-y-5"
         handleClassName="self-start"
       >
-        {(section, move) => {
-          const index = sections.findIndex((other) => other.id === section.id);
-          return (
-            <SectionCard
-              section={section}
-              index={index}
-              words={words[index] ?? 0}
-              folded={folded.includes(section.id)}
-              move={move}
-              readOnly={readOnly}
-              onFold={() =>
-                onFold(folded.includes(section.id) ? folded.filter((id) => id !== section.id) : [...folded, section.id])
-              }
-              onChange={(change) => onChange((current) => changeSection(current, section.id, change))}
-              menu={
-                <SectionMenu
-                  section={section}
-                  number={index + 1}
-                  words={words[index] ?? 0}
-                  full={full}
-                  onAdd={(where) => add(where === "above" ? index : index + 1)}
-                  onDuplicate={() => duplicate(index)}
-                  onDelete={() => remove(index)}
-                />
-              }
-            />
-          );
-        }}
+        {card}
       </SortableList>
       <Button
         type="button"
@@ -173,11 +200,11 @@ export function SectionList({ sections, onChange, anchors, words, folded, onFold
         className="h-11 md:h-9"
         disabled={full}
         data-add-section
-        onClick={() => add(sections.length)}
+        onClick={actions.addLast}
       >
         <Plus aria-hidden />
         Add section
       </Button>
     </div>
   );
-}
+});

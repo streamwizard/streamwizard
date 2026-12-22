@@ -14,7 +14,7 @@ export type CmsAsset = Database["public"]["Tables"]["cms_assets"]["Row"];
 export type CmsAssetUsageRow = Database["public"]["Functions"]["cms_asset_usage"]["Returns"][number];
 
 const ASSET_COLUMNS =
-  "id, key, original_name, mime_type, size_bytes, width, height, alt, is_decorative, status, created_at";
+  "id, key, original_name, mime_type, size_bytes, width, height, alt, is_decorative, focus_x, focus_y, status, created_at";
 
 export interface InsertPendingCmsAssetInput {
   id: string;
@@ -115,6 +115,18 @@ export const updateCmsAssetAlt = withMetrics(
     client.rpc("cms_set_asset_alt", { p_id: id, p_alt: alt, p_decorative: isDecorative, p_cache_tags: cacheTags }),
 );
 
+/**
+ * Sets the part of an image that stays in view when it is cropped, in every
+ * live post at once. `data` has the refreshes it queued: [{ before, after,
+ * refresh_id }], the one of `cacheTags` without a post. Empty when nothing changed.
+ */
+export const updateCmsAssetFocus = withMetrics(
+  "cms_assets",
+  "update",
+  async (client: DBClient, id: string, focus: { x: number; y: number }, cacheTags: string[]) =>
+    client.rpc("cms_set_asset_focus", { p_id: id, p_x: focus.x, p_y: focus.y, p_cache_tags: cacheTags }),
+);
+
 export const deleteCmsAssetRow = withMetrics("cms_assets", "delete", async (client: DBClient, id: string) =>
   client.from("cms_assets").delete().eq("id", id),
 );
@@ -151,6 +163,8 @@ export const deleteReplacedCmsFile = withMetrics("cms_replaced_files", "delete",
 export interface CmsAssetListFilters {
   /** Every word has to be in the original file name or the alt text. */
   search?: string;
+  /** Only the ones with neither alt text nor the decorative mark. */
+  needsAlt?: boolean;
 }
 
 /** Ready images, newest first. */
@@ -166,6 +180,7 @@ export const listCmsAssets = withMetrics(
       // Images uploaded at the same moment keep one order on every page.
       .order("id")
       .range((page - 1) * pageSize, page * pageSize - 1);
+    if (filters.needsAlt) query = query.eq("alt", "").eq("is_decorative", false);
     // Letters and digits only, so "obs settings" finds obs-settings.png and
     // nothing typed can change the filter.
     for (const word of filters.search?.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? []) {
@@ -173,6 +188,15 @@ export const listCmsAssets = withMetrics(
     }
     return query;
   },
+);
+
+export const countCmsAssetsWithoutAlt = withMetrics("cms_assets", "select", async (client: DBClient) =>
+  client
+    .from("cms_assets")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "ready")
+    .eq("alt", "")
+    .eq("is_decorative", false),
 );
 
 const listCmsAssetUsagePage = withMetrics(
@@ -198,5 +222,5 @@ export const deleteCmsAssetFromVersions = withMetrics("cms_assets", "delete", as
 
 /** Ready images by id, for resolving the images a draft points at (with its cover's alt text). */
 export const selectCmsAssetsByIds = withMetrics("cms_assets", "select", async (client: DBClient, ids: string[]) =>
-  client.from("cms_assets").select("id, key, mime_type, width, height, alt, is_decorative").in("id", ids).eq("status", "ready"),
+  client.from("cms_assets").select("id, key, mime_type, width, height, alt, is_decorative, focus_x, focus_y").in("id", ids).eq("status", "ready"),
 );

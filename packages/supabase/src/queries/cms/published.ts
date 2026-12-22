@@ -120,7 +120,7 @@ export const listPublishedCmsSitemap = withMetrics("cms_content_published", "sel
 export const listPublicCmsAuthors = withMetrics("cms_authors", "select", async (client: DBClient) =>
   client
     .from("cms_authors")
-    .select("id, slug, name, role_title, bio, social_links, avatar:cms_assets(key, width, height)")
+    .select("id, slug, name, role_title, bio, social_links, avatar:cms_assets(key, width, height, focus_x, focus_y)")
     .is("deleted_at", null)
     .order("name"),
 );
@@ -133,7 +133,7 @@ export const listPublicCmsAuthors = withMetrics("cms_authors", "select", async (
 export const listDeletedCmsBylines = withMetrics("cms_authors", "select", async (client: DBClient) =>
   client
     .from("cms_authors")
-    .select("id, slug, name, role_title, avatar:cms_assets(key)")
+    .select("id, slug, name, role_title, avatar:cms_assets(key, focus_x, focus_y)")
     .not("deleted_at", "is", null),
 );
 

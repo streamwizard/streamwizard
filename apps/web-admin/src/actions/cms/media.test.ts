@@ -35,7 +35,7 @@ let stored: { bytes: Uint8Array<ArrayBuffer>; contentType: string };
 let done: string[] = [];
 let inserted: Record<string, unknown> | null = null;
 let rpcs: unknown[] = [];
-let altAnswer: { data: number | null; error: unknown } = { data: null, error: null };
+let altAnswer: { data: unknown; error: unknown } = { data: null, error: null };
 /** Whether storing an image with its cache lifetime works. */
 let cacheWorks = true;
 
@@ -92,8 +92,15 @@ mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const cmsStorage = await import("@/lib/cms/media/storage");
 const assets = await import("@repo/supabase/queries/cms/assets");
 const sentry = await import("@repo/sentry");
-const { confirmCmsUploadAction, createCmsUploadAction, findCmsImageAction, listCmsMediaAction, updateCmsAssetAction } =
-  await import("./media");
+const {
+  confirmCmsUploadAction,
+  createCmsUploadAction,
+  findCmsImageAction,
+  listCmsMediaAction,
+  listImagesWithoutAltAction,
+  updateCmsAssetAction,
+  updateCmsAssetFocusAction,
+} = await import("./media");
 const revalidate = await import("@/lib/cms/publish/revalidate");
 
 const KEPT = "kept public, max-age=31536000, immutable";
@@ -216,6 +223,47 @@ describe("updateCmsAssetAction", () => {
   });
 });
 
+describe("updateCmsAssetFocusAction", () => {
+  const refresh = spyOn(revalidate, "revalidateCms").mockResolvedValue(true);
+  const POST = "cccccccc-0000-4000-8000-000000000001";
+  const footprint = { id: POST, type: "blog", slug: "a", category_ids: [], tag_ids: [], author_ids: [] };
+  const live = { before: footprint, after: footprint, refresh_id: 8 };
+  const save = () => updateCmsAssetFocusAction({ id: ID, x: 20, y: 80 });
+  beforeEach(() => {
+    rpcs = [];
+    refresh.mockClear();
+  });
+
+  test("refreshes the live posts that crop the image, and nothing else", async () => {
+    altAnswer = { data: [live], error: null };
+    expect(await save()).toEqual({ error: null });
+    expect(rpcs).toEqual([
+      { name: "cms_set_asset_focus", args: { p_id: ID, p_x: 20, p_y: 80, p_cache_tags: ["cms:taxonomy"] } },
+    ]);
+    const [tags, , options] = refresh.mock.calls[0]!;
+    expect(tags).toContain(`cms:content:${POST}`);
+    expect(tags).not.toContain("cms:taxonomy");
+    expect(options).toEqual({ queuedIds: [8] });
+  });
+
+  test("refreshes the authors too when it is an avatar", async () => {
+    altAnswer = { data: [{ before: null, after: null, refresh_id: 7 }, live], error: null };
+    expect(await save()).toEqual({ error: null });
+    const [tags, , options] = refresh.mock.calls[0]!;
+    expect(tags).toEqual(expect.arrayContaining(["cms:taxonomy", `cms:content:${POST}`]));
+    expect(options).toEqual({ queuedIds: [7, 8] });
+  });
+
+  test("takes whole percentages only, and says when the image is gone", async () => {
+    for (const [x, y] of [[-1, 0], [0, 101], [1.5, 0], [Number.NaN, 0]] as const)
+      expect((await updateCmsAssetFocusAction({ id: ID, x, y })).error).not.toBeNull();
+    expect(rpcs).toEqual([]);
+    altAnswer = { data: null, error: { code: "P0001", message: "cms_not_found" } };
+    expect(await save()).toEqual({ error: "That image doesn't exist anymore." });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
 describe("createCmsUploadAction", () => {
   const request = {
     fileName: "a.png",
@@ -237,6 +285,18 @@ describe("createCmsUploadAction", () => {
     inserted = null;
     expect((await createCmsUploadAction({ ...request, fingerprint: "nonsense" })).error).not.toBeNull();
     expect(inserted).toBeNull();
+  });
+
+  test("takes an image whose alt text comes later, with the other checks as they are", async () => {
+    inserted = null;
+    const later = { ...request, alt: "", altLater: true };
+    expect((await createCmsUploadAction({ ...request, alt: "" })).error).toContain("Add alt text");
+    expect((await createCmsUploadAction({ ...later, mimeType: "image/svg+xml" })).error).toContain("SVG");
+    expect((await createCmsUploadAction({ ...later, size: 9 * 1024 * 1024 })).error).toContain("too big");
+    expect((await createCmsUploadAction({ ...later, width: 12_001 })).error).not.toBeNull();
+    expect(inserted).toBeNull();
+    expect((await createCmsUploadAction(later)).error).toBeNull();
+    expect(inserted).toMatchObject({ alt: "", is_decorative: false, status: "pending" });
   });
 
   test("keeps the file name as it was picked", async () => {
@@ -310,5 +370,19 @@ describe("listCmsMediaAction", () => {
     }
     expect(seen).toEqual(["shot.png", ...rows.slice(1).map((one) => one.original_name!)]);
     expect(usage).not.toHaveBeenCalled();
+  });
+});
+
+describe("listImagesWithoutAltAction", () => {
+  test("reads the page after the images that were skipped", async () => {
+    const asked: unknown[] = [];
+    spyOn(assets, "listCmsAssets").mockImplementation((async (_: unknown, filters: unknown, page: number) => {
+      asked.push([filters, page]);
+      return { data: [{ id: ID, key: KEY }], count: 60, error: null, status: 200 };
+    }) as never);
+    for (const skip of [0, 23, 24]) expect((await listImagesWithoutAltAction({ skip })).error).toBeNull();
+    expect(asked).toEqual([1, 1, 2].map((page) => [{ needsAlt: true }, page]));
+    expect((await listImagesWithoutAltAction({ skip: -1 })).error).not.toBeNull();
+    expect(asked).toHaveLength(3);
   });
 });

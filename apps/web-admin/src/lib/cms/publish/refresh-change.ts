@@ -19,7 +19,10 @@ export async function refreshChange(
   await revalidateCms(cacheTags, mode, { queuedIds: [refreshId] });
 }
 
-/** What cms_merge_tags returns: the tag names first, without a post, then each live post it changed. */
+/**
+ * What cms_merge_tags and cms_set_asset_focus return: the cache tags they were
+ * given first, without a post, then each live post they changed.
+ */
 export const mergeSchema = z.array(z.object({ before: z.unknown(), after: z.unknown(), refresh_id: z.number() }));
 
 /**

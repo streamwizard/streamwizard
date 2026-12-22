@@ -1,4 +1,4 @@
-import { checkAccessibility } from "../a11y";
+import { checkAccessibility, needsAltText } from "../a11y";
 import { CHALLENGE_BLOCKS, challengeFromDoc, hasChallengeBlock } from "../challenge-blocks";
 import type { Doc } from "../doc";
 import { canonicalProblem, isPlaceholderSlug, type ContentDraft } from "../draft/content-draft";
@@ -61,7 +61,7 @@ export function publishReadiness(
     warning("The excerpt is very short. Aim for one or two full sentences.");
   if (!draft.coverAssetId) error("Pick a cover image.");
   else if (context.coverAlt === null) error("The cover image needs alt text.");
-  else if (context.coverAlt && !context.coverAlt.decorative && !context.coverAlt.alt.trim())
+  else if (context.coverAlt && needsAltText(context.coverAlt))
     error("The cover image needs alt text.");
   if (draft.ogAssetId && context.socialImageType && !fitsShareCard(context.socialImageType))
     warning("Link previews can't show this social image, so they use the generated card. Pick a PNG or JPG.");

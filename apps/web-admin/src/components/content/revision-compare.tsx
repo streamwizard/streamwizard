@@ -19,12 +19,24 @@ import type { RevisionRow } from "./revision-list";
 // One revision next to the current draft: what was there then (struck through)
 // and what's there now (underlined), settings included.
 
-function Side({ label, verb, person, className }: { label: string; verb: string; person: CmsPerson | null; className?: string }) {
+function Side({
+  label,
+  verb,
+  person,
+  agent,
+  className,
+}: {
+  label: string;
+  verb: string;
+  person: CmsPerson | null;
+  agent?: string | null;
+  className?: string;
+}) {
   return (
     <p className="flex flex-wrap items-center gap-2">
       <span className={cn("rounded-sm px-1", className)}>{label}</span>
       <span className="text-muted-foreground">{verb}</span>
-      <PersonName person={person} />
+      <PersonName person={person} agent={agent} />
     </p>
   );
 }
@@ -89,6 +101,7 @@ export function RevisionCompare({
           label={live ? "On the site" : "That version"}
           verb={REVISION_PERSON_LABELS[revision.kind]}
           person={revision.person}
+          agent={revision.agent}
           className="bg-destructive/15 line-through decoration-destructive"
         />
         {draftPerson !== undefined && (
