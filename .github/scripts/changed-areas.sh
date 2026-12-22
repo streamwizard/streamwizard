@@ -18,3 +18,10 @@ ci='^\.github/workflows/ci\.yml$|^\.github/scripts/changed-areas\.sh$'
 area code "$ci|^(apps|packages)/|^(package\.json|bun\.lock|turbo\.json|\.jscpd\.json|tsconfig[^/]*\.json)$|^\.github/workflows/pr-check\.yml$"
 area db "$ci|^supabase/|^\.github/scripts/check-migrations\.sh$|^\.github/workflows/db-check\.yml$"
 area docs "$ci|^apps/docs/|^\.github/workflows/docs-check\.yml$"
+
+# Files every Cargo build reads.
+cargo='^(Cargo\.(toml|lock)|rust-toolchain\.toml)$'
+area rust "$ci|$cargo|^crates/|^(rustfmt|deny)\.toml$|^scripts/dev/file-sizes\.sh$|^\.github/workflows/rust-check\.yml$"
+area android "$ci|$cargo|^mobile/android/|^crates/(protocol|sender|phone-ffi)/|^scripts/android/build-native\.sh$|^\.github/workflows/android-check\.yml$"
+area obs_container "$ci|^infra/obs-cloud-container/|^plugins/obs/SUPPORTED_OBS$|^\.github/workflows/obs-container-check\.yml$"
+area obs_plugin "$ci|$cargo|^plugins/obs/|^crates/(protocol|feed-client|ffi|plugin-auth)/|^\.github/workflows/obs-plugin-check\.yml$"

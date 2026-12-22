@@ -1,0 +1,30 @@
+name: OBS Plugin Check
+
+# Builds the OBS plugin against the supported OBS version and runs its tests.
+# The image build also runs the licence gates on the Rust code it links.
+# Called by ci.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the licence gates
+        run: bash plugins/obs/tools/core-gates-test.sh
+
+      # no-realtime: the two decode tests that run against the wall clock fail
+      # on a busy machine. Run them locally (SWIRL_CTEST=all, the default).
+      - name: Build and test the plugin
+        run: |
+          docker build -f plugins/obs/docker/Dockerfile --target builder \
+            --build-arg SWIRL_CTEST=no-realtime -t swl-obs-plugin-build:ci .

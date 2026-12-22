@@ -76,6 +76,18 @@ StreamWizard is a **monorepo** — one repo, multiple apps and shared packages, 
 | `sentry` | Error tracking config shared across apps. |
 | `typescript-config` | Shared TS config so every package agrees on the rules. |
 
+### StreamWizard Live (phone app, ingest, OBS plugin)
+
+`mobile/`, `crates/` and `plugins/` hold the streaming side, written in Kotlin, Rust and C. You don't need any of it for the web apps, and you only install the tools for the part you touch:
+
+| Part | You need |
+|------|----------|
+| `crates/` | [Rust](https://rustup.rs) (the right version installs itself) and libsrt: `sudo apt install libsrt-openssl-dev` |
+| `mobile/android` | JDK 21 and the Android SDK, plus Rust, the NDK and `cargo-ndk` to run the app |
+| `plugins/obs` | Docker |
+
+Setup and commands are in [`docs/live/README.md`](./docs/live/README.md). Tests on a real phone are run by maintainers.
+
 Want the deeper map? [`ARCHITECTURE.md`](./ARCHITECTURE.md) has the golden rules and links to a detail page per area in [`.claude/rules/architecture/`](./.claude/rules/architecture/).
 
 ---
@@ -254,6 +266,8 @@ git commit -m "Add clip sorting by view count"
 Stage the files you mean to commit by path rather than `git add .`.
 
 Commit messages use a short imperative subject ("Add ...", "Fix ..."), optionally prefixed with the app or package (`rest-api: fix ...`). Explain why in the body when it isn't obvious, and keep one logical change per commit.
+
+Sign off each commit with `git commit -s`. That adds a `Signed-off-by` line, which says you wrote the change and may share it under this repo's licence (the [Developer Certificate of Origin](https://developercertificate.org/)). The licence is MIT, except in `plugins/obs` and `infra/obs-cloud-container/plugin`, which are GPL-2.0-or-later.
 
 ### Step 4 — Push to your fork
 
