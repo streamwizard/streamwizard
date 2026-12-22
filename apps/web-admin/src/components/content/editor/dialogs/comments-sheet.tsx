@@ -25,6 +25,7 @@ import type { CmsCommentView } from "@/types/cms";
 import { countComments } from "@/lib/cms/review";
 import { formatDateTime } from "@/lib/discord/tickets/tickets";
 import { cn } from "@/lib/utils";
+import { CommentAuthor } from "./comment-author";
 
 // Notes admins leave each other on a draft. A comment is about a heading or
 // about the post as a whole, never about a stretch of text: anchors survive
@@ -44,8 +45,8 @@ function threadsOf(comments: CmsCommentView[]): Thread[] {
 }
 
 function Author({ id }: { id: string | null }) {
-  // Admins are few and know each other; the account id is noise on screen.
-  return <span className="text-xs text-muted-foreground">{id ? "An admin" : "A deleted account"}</span>;
+  if (id) return <CommentAuthor id={id} />;
+  return <span className="text-xs text-muted-foreground">A deleted account</span>;
 }
 
 export function CommentsSheet({
