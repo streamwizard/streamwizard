@@ -2,7 +2,7 @@
 
 import { Background, Controls, ReactFlow, ReactFlowProvider, useReactFlow, useStore } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { type DragEvent, useEffect, useMemo, useRef } from "react";
+import { type CSSProperties, type DragEvent, useEffect, useMemo, useRef } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { AddNode } from "./add-node";
 import { dropSlots, nearestSlot } from "./drop-slots";
@@ -15,6 +15,15 @@ import { MOVE_DRAG_TYPE, STEP_DRAG_TYPE } from "./use-step-drop";
 
 const NODE_TYPES = { step: StepNode, add: AddNode };
 const EDGE_TYPES = { insert: InsertEdge, plain: PlainEdge };
+
+/** React Flow's zoom buttons are white of their own; these are its variables, set to the app's tokens so they follow the theme. */
+const CONTROLS_STYLE = {
+  "--xy-controls-button-background-color": "var(--card)",
+  "--xy-controls-button-background-color-hover": "var(--accent)",
+  "--xy-controls-button-color": "var(--card-foreground)",
+  "--xy-controls-button-color-hover": "var(--accent-foreground)",
+  "--xy-controls-button-border-color": "var(--border)",
+} as CSSProperties;
 
 /**
  * Whether a drag is one of ours: a step from the sheet or a card being moved.
@@ -121,7 +130,7 @@ function Canvas() {
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={20} size={1} />
-        <Controls showInteractive={false} />
+        <Controls showInteractive={false} className="overflow-hidden rounded-md border" style={CONTROLS_STYLE} />
       </ReactFlow>
     </div>
   );
