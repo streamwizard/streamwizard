@@ -29,6 +29,8 @@ Server flow (`apps/web-streamwizard/src/actions/auth/delete-account.ts`). Revoki
 6. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
 7. Close the user's ws-server sockets and redirect to `/goodbye`.
 
+Comments on the blog and guides (`reader_comments`), the reports someone made and their posting limits go with the account in step 5, visible, waiting or hidden. The Discord message about a waiting or reported comment names the post only, not the reader or the text, so nothing is left there.
+
 Steps 1 to 4 are best-effort and reported to Sentry when they fail. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
