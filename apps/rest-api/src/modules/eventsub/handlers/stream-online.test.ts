@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 
 /**
  * Drives handleStreamOnline with every collaborator mocked. The cases pin
@@ -37,11 +37,12 @@ mock.module("@repo/sentry", () => ({
     reported.push(context);
   },
 }));
+mock.module("@/env", () => ({ env: {} }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
-// Same export set as viewer-count-poller.test.ts: bun's mock.module is
-// process-wide, so both files must agree on the module's shape.
+// Spread the real exports: bun shares module mocks across test files.
+const realVods = await import("@repo/supabase/queries/stream/vods");
 mock.module("@repo/supabase/queries/stream/vods", () => ({
-  getVodVideoIdByStreamId: async () => null,
+  ...realVods,
   upsertVod: async (_client: unknown, row: Record<string, unknown>) => {
     vodUpserts.push(row);
   },
@@ -60,13 +61,6 @@ mock.module("@repo/logger", () => ({
   streamEventsLogger: { logTwitchEvent: async () => {} },
 }));
 mock.module("@repo/twitch-api", () => ({ TwitchApi: class {} }));
-mock.module("@/modules/streams/viewer-count-poller", () => ({
-  viewerCountPoller: {
-    startPolling: (...args: unknown[]) => {
-      pollerStarts.push(args);
-    },
-  },
-}));
 mock.module("@/lib/user-state", () => ({ setStreamUserState: async () => {} }));
 mock.module("@/lib/platform-events", () => ({
   logStreamOnlineFailed: async (...args: unknown[]) => {
@@ -76,20 +70,6 @@ mock.module("@/lib/platform-events", () => ({
 mock.module("@/modules/streams/stream-video", () => ({
   findVideoIdForStream: async () => lookupResult,
 }));
-mock.module("@/modules/discord-live/posts", () => ({
-  postGoLive: async (posted: unknown) => {
-    livePosts.push(posted);
-    return "posted";
-  },
-  endGoLive: async () => "skipped",
-}));
-mock.module("@/modules/discord-live/target", () => ({
-  resolveLiveTarget: async () => null,
-}));
-mock.module("@/modules/discord-live/role", () => ({
-  grantLiveRole: async () => "skipped",
-  revokeLiveRole: async () => "skipped",
-}));
 mock.module("@/modules/streams/offline-marker", () => ({
   markStreamOffline: () => {},
   wentOfflineSince: () => offline,
@@ -98,7 +78,24 @@ mock.module("@/modules/streams/offline-marker", () => ({
 let handleStreamOnline: typeof import("@/modules/eventsub/handlers/stream-online").handleStreamOnline;
 
 beforeAll(async () => {
+  // Spies, not mock.module: these modules have test files of their own, which
+  // need the real ones back when they run after this file.
+  const { viewerCountPoller } = await import("@/modules/streams/viewer-count-poller");
+  spyOn(viewerCountPoller, "startPolling").mockImplementation((...args) => {
+    pollerStarts.push(args);
+  });
+  spyOn(await import("@/modules/discord-live/target"), "resolveLiveTarget").mockResolvedValue(null);
+  spyOn(await import("@/modules/discord-live/role"), "grantLiveRole").mockResolvedValue("skipped");
+  spyOn(await import("@/modules/discord-live/posts"), "postGoLive").mockImplementation(async (posted) => {
+    livePosts.push(posted);
+    return "posted";
+  });
+
   ({ handleStreamOnline } = await import("@/modules/eventsub/handlers/stream-online"));
+});
+
+afterAll(() => {
+  mock.restore();
 });
 
 beforeEach(() => {
