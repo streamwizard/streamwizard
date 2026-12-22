@@ -41,7 +41,7 @@ async function drive(step: { type: string; config: Record<string, unknown> }, tw
     definition: async () => ({ ok: true, definition }),
     handler: getHandler,
     maxSteps: async () => 20,
-    waits: { idFor: () => "", create: async () => {}, keepJob: async () => {}, consume: async () => true },
+    waits: { idFor: () => "", create: async () => {}, keepJob: async () => {}, claimTimeout: async () => true },
     stepResults: { get: async () => null, save: async () => {} },
     logStep: async (line) => void log.push(`${line.nodeId} ${line.outcome}: ${line.message}`),
     finishRun: async (_id, finished) => void (status = finished),

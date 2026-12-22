@@ -104,7 +104,7 @@ describe("resuming waiting runs", () => {
     // Listed as open a moment before the timeout claimed it.
     const taken = harness({});
     await keepWaitingJob(taken.store, WAIT, waiting, 300);
-    const listed = await taken.deps.openFor();
+    const listed = await taken.deps.openFor(USER, "stream.follow", "67890");
     expect(await claimTimeout(taken.deps, WAIT)).toBe(true);
     expect(await resumeWaitingRuns({ ...taken.deps, openFor: async () => listed }, followJob)).toBe(0);
     expect(taken.enqueued).toEqual([]);
