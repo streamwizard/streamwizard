@@ -18,6 +18,8 @@ const { postServer } = await import("@/lib/cms/editor/__fixtures__/post-server")
 const content = await import("@/actions/cms/content");
 let server = postServer();
 const save = spyOn(content, "saveDraftAction").mockImplementation(async (request) => server.save(request));
+const { stubEditorLookups } = await import("@/lib/cms/editor/__fixtures__/editor-lookups");
+stubEditorLookups();
 const { ContentEditor } = await import("../content-editor");
 
 const id = (n: number) => `33333333-3333-4333-8333-33333333333${n}`;

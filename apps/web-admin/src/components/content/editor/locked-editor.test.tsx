@@ -48,6 +48,8 @@ for (const kind of ["success", "error", "message"] as const) spyOn(toast, kind).
 
 const localDraft = await import("@/lib/cms/editor/local-draft");
 const { readLocalDrafts } = localDraft;
+const { stubEditorLookups } = await import("@/lib/cms/editor/__fixtures__/editor-lookups");
+stubEditorLookups();
 const { ContentEditor } = await import("./content-editor");
 
 const paragraph = (text: string): DocNode => ({ type: "paragraph", content: [{ type: "text", text }] });
