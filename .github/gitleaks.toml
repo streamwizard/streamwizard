@@ -24,6 +24,11 @@ description = "The IndexNow key is public: it is served as a file on the site"
 targetRules = ["generic-api-key"]
 paths = ['''^apps/web-streamwizard/src/lib/indexnow\.ts$''']
 
+[[allowlists]]
+description = "A keyboard shortcut in the CMS editor's test helper"
+targetRules = ["generic-api-key"]
+regexes = ['''^Alt\+Shift\+ArrowUp$''']
+
 # By value and not by folder: a real key in one of these tests is still found.
 [[allowlists]]
 description = "Made-up keys in the StreamWizard Live tests"
