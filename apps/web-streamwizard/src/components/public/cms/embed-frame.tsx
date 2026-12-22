@@ -24,7 +24,7 @@ export function EmbedFrame({
 }) {
   return (
     <div
-      className={cn("not-prose aspect-video overflow-hidden rounded-xl border border-white/[0.08] bg-black", className)}
+      className={cn("not-prose aspect-video overflow-hidden rounded-xl border border-foreground/[0.08] bg-black", className)}
     >
       <iframe
         src={embedSrc(embed, parentHost)}

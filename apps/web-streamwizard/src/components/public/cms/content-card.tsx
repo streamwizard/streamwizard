@@ -21,7 +21,7 @@ export function DifficultyMeter({ level }: { level: Difficulty }) {
             className={cn(
               "w-1 rounded-sm",
               bar === 1 ? "h-1.5" : bar === 2 ? "h-2.5" : "h-3.5",
-              bar <= filled ? "bg-purple-300" : "bg-white/15",
+              bar <= filled ? "bg-muted-foreground dark:bg-purple-300" : "bg-foreground/15",
             )}
           />
         ))}
@@ -33,7 +33,7 @@ export function DifficultyMeter({ level }: { level: Difficulty }) {
 
 export function CategoryBadge({ name }: { name: string }) {
   return (
-    <Badge variant="outline" className="border-purple-400/30 bg-purple-400/[0.08] text-purple-200">
+    <Badge variant="outline" className="border-purple-400/30 bg-purple-400/[0.08] text-foreground dark:text-purple-200">
       {name}
     </Badge>
   );
@@ -60,7 +60,7 @@ export function TagList({ tags, max = MAX_TAGS }: { tags: Card["tags"]; max?: nu
       {shown.map((tag) => (
         <li
           key={tag.slug}
-          className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[11px] text-muted-foreground"
+          className="rounded-full border border-foreground/[0.08] bg-foreground/[0.03] px-2 py-0.5 text-[11px] text-muted-foreground"
         >
           {tag.name}
         </li>
@@ -90,7 +90,7 @@ export function CardFocusRing({ className }: { className?: string }) {
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-transparent group-has-[a:focus-visible]:ring-purple-400",
+        "pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-transparent group-has-[a:focus-visible]:ring-ring dark:group-has-[a:focus-visible]:ring-purple-400",
         className,
       )}
     />
@@ -99,12 +99,12 @@ export function CardFocusRing({ className }: { className?: string }) {
 
 /** The frame of a card in a grid. Challenge cards use it too. */
 export const CARD_SHELL =
-  "group relative flex w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] transition-colors duration-200 hover:border-white/[0.16] hover:bg-white/[0.035]";
+  "group relative flex w-full flex-col overflow-hidden rounded-2xl border border-foreground/[0.08] bg-foreground/[0.02] transition-colors duration-200 hover:border-foreground/[0.16] hover:bg-foreground/[0.035]";
 
 /** A card's 16:9 cover, or the generated one when the post has none. */
 export function CardCover({ card }: { card: Card }) {
   return (
-    <div className="relative aspect-video overflow-hidden border-b border-white/[0.08]">
+    <div className="relative aspect-video overflow-hidden border-b border-foreground/[0.08]">
       {card.cover ? (
         <Image
           src={card.cover.src}

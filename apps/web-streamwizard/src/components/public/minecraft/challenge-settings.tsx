@@ -20,13 +20,13 @@ import { PURPLE_INK, TEXT_LINK } from "./styles";
 
 const SET_PATTERN = "/challenge set <category> <setting> <value>";
 
-const CELL = "md:border-t md:border-white/[0.06] md:px-4 md:py-3 md:align-top md:[tr:first-child>&]:border-t-0";
+const CELL = "md:border-t md:border-foreground/[0.06] md:px-4 md:py-3 md:align-top md:[tr:first-child>&]:border-t-0";
 const HEAD = "px-4 py-2.5 text-left text-xs font-medium text-muted-foreground";
 
 function SettingRow({ setting }: { setting: ChallengeSetting }) {
   const showKey = setting.config_key && setting.config_key !== setting.name;
   return (
-    <tr className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:border-t max-md:border-white/[0.06] max-md:px-4 max-md:py-3 max-md:first:border-t-0">
+    <tr className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:border-t max-md:border-foreground/[0.06] max-md:px-4 max-md:py-3 max-md:first:border-t-0">
       <th scope="row" className={cn(CELL, "text-left font-normal")}>
         <div className="flex items-center gap-1">
           <code className="font-mono text-[0.8125rem] font-medium text-foreground [overflow-wrap:anywhere]">
@@ -53,7 +53,7 @@ function SettingRow({ setting }: { setting: ChallengeSetting }) {
 
 function SettingTable({ settings, label }: { settings: ChallengeSetting[]; label: string }) {
   return (
-    <table className="w-full border-separate border-spacing-0 overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.02] text-sm max-md:block md:table-fixed">
+    <table className="w-full border-separate border-spacing-0 overflow-hidden rounded-xl border border-foreground/[0.08] bg-foreground/[0.02] text-sm max-md:block md:table-fixed">
       <caption className="sr-only">{label} settings</caption>
       <colgroup>
         <col className="md:w-[17.5rem]" />
@@ -61,9 +61,9 @@ function SettingTable({ settings, label }: { settings: ChallengeSetting[]; label
         <col />
       </colgroup>
       <thead className="max-md:hidden">
-        <tr className="bg-white/[0.02]">
+        <tr className="bg-foreground/[0.02]">
           {["Setting", "Default", "What it does"].map((heading) => (
-            <th key={heading} scope="col" className={cn(HEAD, "border-b border-white/[0.08]")}>
+            <th key={heading} scope="col" className={cn(HEAD, "border-b border-foreground/[0.08]")}>
               {heading}
             </th>
           ))}
@@ -80,7 +80,7 @@ function SettingTable({ settings, label }: { settings: ChallengeSetting[]; label
 
 function HowToSet({ example }: { example: string | null }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg border border-dashed border-white/[0.14] bg-white/[0.02] px-4 py-3">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg border border-dashed border-foreground/[0.14] bg-foreground/[0.02] px-4 py-3">
       <CommandText command={SET_PATTERN} argClassName={PURPLE_INK} className="text-sm leading-6" />
       {example && (
         <p className="ml-auto text-xs text-muted-foreground max-md:hidden">

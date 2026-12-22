@@ -23,8 +23,8 @@ const LINK =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
 
 const PLATFORM_BUTTON =
-  "inline-flex h-9 items-center gap-1.5 rounded-xs border border-white/[0.12] bg-white/[0.03] px-3 text-sm text-foreground/90 " +
-  "transition-colors hover:border-white/[0.24] hover:bg-white/[0.07] hover:text-foreground " +
+  "inline-flex h-9 items-center gap-1.5 rounded-xs border border-foreground/[0.12] bg-foreground/[0.03] px-3 text-sm text-foreground/90 " +
+  "transition-colors hover:border-foreground/[0.24] hover:bg-foreground/[0.07] hover:text-foreground " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** Three blocks stepping down from the corner. Decorative. */
@@ -100,7 +100,7 @@ function ComingSoon({ challenge }: { challenge: ChallengeView }) {
   return (
     <>
       <div className="flex items-center gap-4">
-        <BlockTile className="size-12 text-[var(--color-three)]">
+        <BlockTile className="size-12 text-muted-foreground dark:text-[var(--color-three)]">
           <Hourglass aria-hidden className="size-5" />
         </BlockTile>
         <div>
@@ -144,7 +144,7 @@ export function DownloadPanel({
       id={DOWNLOAD_PANEL_ID}
       aria-labelledby={HEADING_ID}
       className={cn(
-        "relative scroll-mt-24 overflow-hidden rounded-2xl border border-white/[0.1] bg-white/[0.03] p-6 sm:p-7",
+        "relative scroll-mt-24 overflow-hidden rounded-2xl border border-foreground/[0.1] bg-foreground/[0.03] p-6 sm:p-7",
         "bg-[radial-gradient(120%_80%_at_100%_0%,color-mix(in_oklab,var(--color-three)_12%,transparent),transparent_60%)]",
         className,
       )}
@@ -153,7 +153,7 @@ export function DownloadPanel({
       {release ? <Released challenge={challenge} release={release} /> : <ComingSoon challenge={challenge} />}
 
       {challenge.links.length > 0 && (
-        <div className="mt-6 border-t border-white/[0.08] pt-5">
+        <div className="mt-6 border-t border-foreground/[0.08] pt-5">
           <p className="text-sm text-muted-foreground">{release ? "Also on" : "Follow it on"}</p>
           <ul className="mt-3 flex flex-wrap gap-2">
             {challenge.links.map((link) => (

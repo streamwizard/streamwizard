@@ -26,9 +26,9 @@ export function ChallengeQuickStart({
     ["", "md:grid-cols-1", "md:grid-cols-2", "md:grid-cols-3", "md:grid-cols-2"][shown.length] ?? "md:grid-cols-3";
   return (
     <div>
-      <ol className={`grid gap-px overflow-hidden rounded-xl border border-white/[0.1] bg-white/[0.08] ${columns}`}>
+      <ol className={`grid gap-px overflow-hidden rounded-xl border border-foreground/[0.1] bg-foreground/[0.08] ${columns}`}>
         {shown.map((step, index) => (
-          <li key={index} className="bg-[oklch(0.17_0_0)] p-5">
+          <li key={index} className="bg-background dark:bg-[oklch(0.17_0_0)] p-5">
             <BlockTile className={`size-7 font-mono text-xs ${PURPLE_INK}`}>
               <span aria-hidden>{index + 1}</span>
             </BlockTile>

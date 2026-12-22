@@ -15,7 +15,7 @@ const LOADER_ICONS = { paper: Server, fabric: Puzzle } as const;
 export function LoaderBadge({ loader, className }: { loader: ChallengeLoader; className?: string }) {
   const Icon = LOADER_ICONS[loader];
   return (
-    <span className={cn(CHIP, "border-white/[0.1] bg-white/[0.04] text-foreground/85", className)}>
+    <span className={cn(CHIP, "border-foreground/[0.1] bg-foreground/[0.04] text-foreground/85", className)}>
       <Icon aria-hidden />
       {LOADER_LABELS[loader]}
     </span>
@@ -38,7 +38,7 @@ function PixelGlyph({ className }: { className?: string }) {
 export function MinecraftBadge({ version, className }: { version: string; className?: string }) {
   if (!version) return null;
   return (
-    <span className={cn(CHIP, "border-white/[0.1] bg-white/[0.04] text-foreground/85 tabular-nums", className)}>
+    <span className={cn(CHIP, "border-foreground/[0.1] bg-foreground/[0.04] text-foreground/85 tabular-nums", className)}>
       <PixelGlyph className="text-[var(--color-three)]" />
       Minecraft {version}
     </span>
@@ -47,5 +47,5 @@ export function MinecraftBadge({ version, className }: { version: string; classN
 
 /** A prerelease: it works, but it might still change. */
 export function BetaBadge({ className }: { className?: string }) {
-  return <span className={cn(CHIP, "border-purple-400/40 bg-purple-400/[0.1] text-purple-100", className)}>Beta</span>;
+  return <span className={cn(CHIP, "border-purple-400/40 bg-purple-400/[0.1] text-foreground dark:text-purple-100", className)}>Beta</span>;
 }

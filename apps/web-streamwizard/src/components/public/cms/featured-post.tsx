@@ -16,8 +16,8 @@ import { ContentCoverFallback } from "./content-cover-fallback";
 export function FeaturedPost({ card }: { card: Card }) {
   const guide = card.type === "guide";
   return (
-    <article className="group relative grid overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] transition-colors duration-200 hover:border-white/[0.16] hover:bg-white/[0.035] lg:grid-cols-[1.15fr_1fr]">
-      <div className="relative aspect-video overflow-hidden border-b border-white/[0.08] lg:aspect-auto lg:min-h-80 lg:border-b-0 lg:border-r">
+    <article className="group relative grid overflow-hidden rounded-2xl border border-foreground/[0.08] bg-foreground/[0.02] transition-colors duration-200 hover:border-foreground/[0.16] hover:bg-foreground/[0.035] lg:grid-cols-[1.15fr_1fr]">
+      <div className="relative aspect-video overflow-hidden border-b border-foreground/[0.08] lg:aspect-auto lg:min-h-80 lg:border-b-0 lg:border-r">
         {card.cover ? (
           <Image
             src={card.cover.src}
@@ -37,7 +37,7 @@ export function FeaturedPost({ card }: { card: Card }) {
         )}
       </div>
       <div className="flex flex-col justify-center gap-4 p-6 md:p-8">
-        <p className="font-mono text-xs uppercase tracking-widest text-purple-300">
+        <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground dark:text-purple-300">
           {card.featured ? "Featured" : guide ? "Newest guide" : "Latest post"}
         </p>
         <h2 className="text-2xl font-bold leading-tight tracking-tight text-balance md:text-3xl">
@@ -60,7 +60,7 @@ export function FeaturedPost({ card }: { card: Card }) {
           </p>
           <span
             aria-hidden
-            className="inline-flex items-center gap-1 text-sm font-medium text-purple-200 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+            className="inline-flex items-center gap-1 text-sm font-medium text-foreground dark:text-purple-200 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
           >
             {guide ? "Start the guide" : "Read the post"}
             <ArrowRight className="size-4" />

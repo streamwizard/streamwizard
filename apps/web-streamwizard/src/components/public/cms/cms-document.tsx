@@ -46,9 +46,9 @@ interface Context {
 }
 
 const CALLOUTS: Record<CalloutVariant, { label: string; icon: typeof Info; className: string }> = {
-  info: { label: "Note", icon: Info, className: "border-sky-400/60 bg-sky-400/[0.06]" },
-  tip: { label: "Tip", icon: Lightbulb, className: "border-emerald-400/60 bg-emerald-400/[0.06]" },
-  warning: { label: "Heads up", icon: TriangleAlert, className: "border-amber-400/70 bg-amber-400/[0.07]" },
+  info: { label: "Note", icon: Info, className: "border-sky-700 dark:border-sky-400/60 bg-sky-400/[0.06]" },
+  tip: { label: "Tip", icon: Lightbulb, className: "border-emerald-700 dark:border-emerald-400/60 bg-emerald-400/[0.06]" },
+  warning: { label: "Heads up", icon: TriangleAlert, className: "border-amber-700 dark:border-amber-400/70 bg-amber-400/[0.07]" },
 };
 
 function isExternal(href: string): boolean {
@@ -184,7 +184,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
               width={image.width}
               height={image.height}
               sizes={`(min-width: 768px) ${Math.round((720 * size) / 100)}px, ${size}vw`}
-              className="h-auto w-full rounded-xl border border-white/[0.08]"
+              className="h-auto w-full rounded-xl border border-foreground/[0.08]"
             />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- no stored size to give next/image
@@ -192,7 +192,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
               src={image.src}
               alt={alt}
               loading="lazy"
-              className="h-auto w-full rounded-xl border border-white/[0.08]"
+              className="h-auto w-full rounded-xl border border-foreground/[0.08]"
             />
           )}
           {caption && <figcaption className="mt-2 text-sm text-muted-foreground">{caption}</figcaption>}
@@ -274,19 +274,19 @@ export function CmsDocument({ doc, anchors, resolveImage, parentHost, challenge,
 /**
  * Article typography. No typography plugin in this app, so the styles are
  * spelled out: Geist, the site's muted foreground for body text, the wizard
- * purple only as an underline (it fails contrast as small text on light).
+ * purple only as an underline, and only on dark (it fails contrast on light).
  */
 export const CMS_PROSE =
   "text-base leading-8 text-foreground/90 " +
   "[&_h2]:mt-12 [&_h2]:mb-4 [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-foreground " +
   "[&_h3]:mt-8 [&_h3]:mb-3 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-foreground [&_h4]:mt-6 [&_h4]:mb-2 [&_h4]:font-semibold [&_h4]:text-foreground " +
   "[&_p]:my-4 [&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1.5 [&_li>p]:my-1 " +
-  "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:decoration-[var(--color-three)] [&_a]:decoration-2 [&_a]:underline-offset-4 hover:[&_a]:decoration-foreground " +
+  "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:decoration-muted-foreground [&_a]:decoration-2 [&_a]:underline-offset-4 hover:[&_a]:decoration-foreground dark:[&_a]:decoration-[var(--color-three)] dark:hover:[&_a]:decoration-foreground [&_:focus-visible]:outline-ring " +
   "[&_strong]:font-semibold [&_strong]:text-foreground " +
-  "[&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:border-white/20 [&_blockquote]:pl-5 [&_blockquote]:text-muted-foreground " +
-  "[&_code]:rounded [&_code]:bg-white/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] " +
-  "[&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-white/[0.08] [&_pre]:bg-black/40 [&_pre]:p-4 [&_pre]:text-sm [&_pre]:leading-6 " +
+  "[&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:border-foreground/20 [&_blockquote]:pl-5 [&_blockquote]:text-muted-foreground " +
+  "[&_code]:rounded [&_code]:bg-foreground/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] " +
+  "[&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-border [&_pre]:bg-card dark:[&_pre]:bg-black/40 [&_pre]:p-4 [&_pre]:text-sm [&_pre]:leading-6 " +
   "[&_pre_code]:bg-transparent [&_pre_code]:p-0 " +
-  "[&_hr]:my-10 [&_hr]:border-white/10 " +
-  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-white/10 [&_th]:bg-white/[0.04] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left " +
-  "[&_td]:border [&_td]:border-white/10 [&_td]:px-3 [&_td]:py-2";
+  "[&_hr]:my-10 [&_hr]:border-border " +
+  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-border [&_th]:bg-foreground/[0.04] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left " +
+  "[&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2";

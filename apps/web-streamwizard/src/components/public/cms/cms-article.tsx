@@ -308,7 +308,7 @@ export function CmsArticle({ data, resolveImage, parentHost, related = [], relea
                           className="group block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                         >
                           <span className="block text-xs text-muted-foreground">{CONTENT_ITEM_LABELS[link.type]}</span>
-                          <span className="mt-0.5 block leading-snug text-foreground/85 transition-colors group-hover:text-foreground group-hover:underline group-hover:decoration-[var(--color-three)] group-hover:underline-offset-4">
+                          <span className="mt-0.5 block leading-snug text-foreground/85 transition-colors group-hover:text-foreground group-hover:underline group-hover:decoration-muted-foreground group-hover:underline-offset-4 dark:group-hover:decoration-[var(--color-three)]">
                             {link.title}
                           </span>
                         </Link>

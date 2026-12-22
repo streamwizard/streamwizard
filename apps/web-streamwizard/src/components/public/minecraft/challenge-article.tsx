@@ -99,7 +99,7 @@ export function ChallengeArticle({ data, challenge, release, resolveImage, paren
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             {data.cover && (
               <figure className="mb-12 max-w-3xl">
-                <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
+                <div className="relative aspect-video overflow-hidden rounded-2xl border border-foreground/[0.08] bg-black">
                   <Image
                     src={data.cover.src}
                     alt={data.cover.alt}

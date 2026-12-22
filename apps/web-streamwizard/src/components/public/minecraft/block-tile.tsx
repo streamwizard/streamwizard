@@ -13,14 +13,14 @@ export const BLOCK_BUTTON =
   "shadow-[inset_3px_3px_0_rgb(255_255_255/0.35),inset_-3px_-4px_0_rgb(0_0_0/0.28)] " +
   "transition-[filter,translate] duration-150 hover:brightness-110 active:translate-y-px " +
   "active:shadow-[inset_3px_3px_0_rgb(0_0_0/0.18),inset_-2px_-2px_0_rgb(255_255_255/0.2)] " +
-  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-three)] motion-reduce:transition-none";
+  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring dark:focus-visible:outline-[var(--color-three)] motion-reduce:transition-none";
 
 /** A square, bevelled block holding a number or an icon. */
 export function BlockTile({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <span
       className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-xs bg-white/[0.06] text-sm font-semibold text-foreground tabular-nums",
+        "grid size-10 shrink-0 place-items-center rounded-xs bg-foreground/[0.06] text-sm font-semibold text-foreground tabular-nums",
         BLOCK_BEVEL,
         className,
       )}
