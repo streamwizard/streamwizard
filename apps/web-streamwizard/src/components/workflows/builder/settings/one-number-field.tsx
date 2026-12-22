@@ -2,7 +2,7 @@
 
 import { Button, Input } from "@repo/ui";
 import { listVariables, numberVariables, variablesBefore } from "@repo/workflows/definition/variables";
-import { Minus, Plus } from "lucide-react";
+import { AtSign, Hash, Minus, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
@@ -10,9 +10,6 @@ import { useBuilderOptions } from "../builder-options";
 import { stepNumber, typedNumber } from "./number-step";
 import { OptionPicker } from "./option-picker";
 import { singleValuePath, valueToken } from "./template-segments";
-
-/** The line under the box that swaps typing for picking: clearly a link, quieter than the settings. */
-const SWITCH_CLASS = "text-muted-foreground h-auto p-0 text-xs font-normal underline";
 
 type OneNumberFieldProps = {
   id: string;
@@ -47,15 +44,14 @@ export function OneNumberField({ id, value, placeholder, min = 0, onChange }: On
         />
         <Button
           type="button"
-          variant="link"
+          variant="outline"
           size="sm"
-          className={SWITCH_CLASS}
           onClick={() => {
             setPicking(false);
             if (path !== null) onChange(String(min));
           }}
         >
-          Type a number instead
+          <Hash className="h-3.5 w-3.5" /> Type a number
         </Button>
       </div>
     );
@@ -64,7 +60,7 @@ export function OneNumberField({ id, value, placeholder, min = 0, onChange }: On
   const number = typedNumber(value);
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="outline"
@@ -85,7 +81,7 @@ export function OneNumberField({ id, value, placeholder, min = 0, onChange }: On
           placeholder={placeholder}
           aria-invalid={number === null}
           // The browser's own small arrows go: the buttons do that.
-          className="w-28 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="max-w-28 min-w-20 flex-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           // "1e5" counts as a number to the browser, and is only ever a typo here.
           onKeyDown={(e) => {
             if (["e", "E", "+"].includes(e.key) && !e.ctrlKey && !e.metaKey) e.preventDefault();
@@ -97,13 +93,14 @@ export function OneNumberField({ id, value, placeholder, min = 0, onChange }: On
         <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label="One more" onClick={() => onChange(stepNumber(value, 1, min))}>
           <Plus className="h-4 w-4" />
         </Button>
+        {/* Looks like "Insert value" under a text box: the same thing, for a number. */}
+        {options.length > 0 && (
+          <Button type="button" variant="outline" className="ml-auto" onClick={() => setPicking(true)}>
+            <AtSign className="h-3.5 w-3.5" /> Use a value
+          </Button>
+        )}
       </div>
       {number === null && <p className="text-destructive text-xs">Type a number, like {placeholder ?? "5"}.</p>}
-      {options.length > 0 && (
-        <Button type="button" variant="link" size="sm" className={SWITCH_CLASS} onClick={() => setPicking(true)}>
-          Use a value instead
-        </Button>
-      )}
     </div>
   );
 }
