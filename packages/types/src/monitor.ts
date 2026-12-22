@@ -65,9 +65,10 @@ export interface MonitorEnvelope {
     subscriberCount?: number;
     durationMs?: number;
     /**
-     * For bot messages: whether a room existed and the message actually
-     * reached subscribers. Mirrored envelopes are sent to monitors either way
-     * so ops can see stats for streams nobody is watching.
+     * For bot messages: whether a subscriber that listens to this type got the
+     * message. False too for a room with only other listeners. Mirrored
+     * envelopes are sent to monitors either way so ops can see stats for
+     * streams nobody is watching.
      */
     delivered?: boolean;
   };

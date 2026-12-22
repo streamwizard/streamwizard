@@ -12,9 +12,13 @@ export function shouldReceive(ws: ServerWebSocket<ConnectionData>, eventType: st
   return ch.size === 0 || ch.has(eventType);
 }
 
-export function broadcastToRoom(room: RoomData, type: string, payload: unknown): void {
+/** Sends to every subscriber that listens to this type. Returns whether at least one got it. */
+export function broadcastToRoom(room: RoomData, type: string, payload: unknown): boolean {
   const msg = JSON.stringify({ type, payload });
+  let delivered = false;
   for (const sub of room.subscribers) {
-    if (shouldReceive(sub, type)) sub.send(msg);
+    // send() answers 0 for a frame dropped on a closing connection.
+    if (shouldReceive(sub, type) && sub.send(msg) !== 0) delivered = true;
   }
+  return delivered;
 }
