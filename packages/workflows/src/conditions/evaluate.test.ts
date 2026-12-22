@@ -31,6 +31,13 @@ describe("evaluateCondition", () => {
     expect(evaluateCondition(leaf("steps.send.messageId", "exists"), scope)).toBe(true);
   });
 
+  test("\"is empty\" and \"has a value\": an empty text and one of only spaces are empty, 0 and false are values", () => {
+    const values = { event: { none: "", spaces: " \n ", text: " hi ", zero: 0, no: false, anon: null } };
+    const empty = (field: string) => [evaluateCondition(leaf(field, "not_exists"), values), evaluateCondition(leaf(field, "exists"), values)];
+    for (const field of ["event.none", "event.spaces", "event.anon", "event.nope"]) expect([field, ...empty(field)]).toEqual([field, true, false]);
+    for (const field of ["event.text", "event.zero", "event.no"]) expect([field, ...empty(field)]).toEqual([field, false, true]);
+  });
+
   test("a number op on text never matches", () => {
     expect(evaluateCondition(leaf("event.message", "gt", 1), scope)).toBe(false);
   });

@@ -110,8 +110,11 @@ function textOp(actual: unknown, expected: unknown, test: (a: string, b: string)
 function evaluateLeaf(leaf: ConditionLeaf, scope: unknown): boolean {
   const actual = readPath(scope, leaf.field);
   const missing = actual === undefined || actual === null;
-  if (leaf.op === "exists") return !missing;
-  if (leaf.op === "not_exists") return missing;
+  // A viewer who wrote nothing gives "", and a text of only spaces shows as
+  // nothing (a template trims it and uses its fallback). 0 and false are values.
+  const empty = missing || (typeof actual === "string" && actual.trim() === "");
+  if (leaf.op === "exists") return !empty;
+  if (leaf.op === "not_exists") return empty;
   // A missing value never matches, not even "neq": a condition on data the
   // event doesn't have should not quietly pass.
   if (missing) return false;
