@@ -35,7 +35,7 @@
     "@repo/types": "workspace:*",
     "@repo/ui": "workspace:*",
     "@repo/ws-client": "workspace:*",
-    "@sentry/nextjs": "^10",
+    "@sentry/nextjs": "^10.78.2",
     "@t3-oss/env-nextjs": "^0.13.11",
     "@tanstack/react-virtual": "^3.13.25",
     "@tiptap/core": "^3.32.0",
@@ -59,7 +59,7 @@
     "sonner": "^2.0.7",
     "swr": "^2.3.3",
     "tailwind-merge": "^3.3.1",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
