@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useEffect, useRef, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 /**
@@ -14,13 +14,29 @@ export function TicketFiltersForm({
   children,
   className,
   action = "/discord/tickets",
+  values,
 }: {
   children: React.ReactNode;
   className?: string;
   /** The list page the filters belong to; /users reuses this form. */
   action?: string;
+  /**
+   * What each field holds, "" for nothing. For a page that also changes its
+   * filters with links: a field keeps what was typed or picked in it, so
+   * without this the next submit would bring the old filters back.
+   */
+  values?: Record<string, string>;
 }) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const shown = JSON.stringify(values ?? {});
+  useEffect(() => {
+    for (const [name, value] of Object.entries(JSON.parse(shown) as Record<string, string>)) {
+      const field = formRef.current?.elements.namedItem(name);
+      if (field instanceof HTMLSelectElement || field instanceof HTMLInputElement) field.value = value;
+    }
+  }, [shown]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -40,7 +56,7 @@ export function TicketFiltersForm({
   };
 
   return (
-    <form method="get" action={action} onSubmit={onSubmit} onChange={onChange} className={className}>
+    <form ref={formRef} method="get" action={action} onSubmit={onSubmit} onChange={onChange} className={className}>
       {children}
     </form>
   );

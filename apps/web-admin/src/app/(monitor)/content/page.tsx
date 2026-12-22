@@ -8,6 +8,7 @@ import {
 } from "@repo/supabase/queries/cms/content";
 import { searchCmsContent } from "@repo/supabase/queries/cms/search";
 import { listCmsCategories } from "@repo/supabase/queries/cms/taxonomy";
+import { assertAdmin } from "@/lib/auth/assert-admin";
 import { ContentListView, type ContentListFilters } from "@/components/content/content-list-view";
 import { minutesLate } from "@/lib/cms/publish/schedule-notice";
 import { reviewOf, type ReviewState } from "@/lib/cms/review";
@@ -19,7 +20,7 @@ import { readListSort } from "@/lib/cms/list-sort";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
-const STATUSES = ["draft", "scheduled", "published", "archived", "schedule_failed"] as const;
+const STATUSES = ["draft", "scheduled", "published", "archived", "schedule_failed", "changed"] as const;
 const REVIEW_FILTERS = ["requested", "changes", "approved"] as const;
 
 type Params = {
@@ -31,6 +32,7 @@ type Params = {
   category?: string;
   sort?: string;
   trash?: string;
+  new?: string;
   page?: string;
 };
 
@@ -54,25 +56,33 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
     trash: params.trash === "1",
   };
 
+  const { status } = filters;
   const readRows = async (target: number) =>
-    search
-      ? searchCmsContent(supabaseAdmin, { ...filters, search }, target, PAGE_SIZE)
+    // The plain list can't compare a draft with its live copy, the search can.
+    search || status === "changed"
+      ? searchCmsContent(supabaseAdmin, { ...filters, search: search ?? "" }, target, PAGE_SIZE)
       : listCmsContent(
           supabaseAdmin,
-          { ...filters, sort: sort === "relevance" ? undefined : sort },
+          { ...filters, status, sort: sort === "relevance" ? undefined : sort },
           target,
           PAGE_SIZE,
         );
 
-  const [{ page, data, count, error }, authors, categories] = await Promise.all([
+  const [adminId, { page, data, count, error }, authors, categories] = await Promise.all([
+    assertAdmin(),
     readListPage(requestedPage, PAGE_SIZE, readRows),
     listCmsAuthors(supabaseAdmin),
     listCmsCategories(supabaseAdmin),
   ]);
   if (error) throw error;
+  const startNew = pick<CmsContentType>(params.new, CONTENT_TYPES);
 
   return (
     <ContentListView
+      // "New guide" in the command palette also has to work from this page itself.
+      key={startNew}
+      startNew={startNew}
+      myAuthorId={authors.data?.find((author) => author.user_id === adminId)?.id ?? null}
       filters={filters}
       page={page}
       pageSize={PAGE_SIZE}

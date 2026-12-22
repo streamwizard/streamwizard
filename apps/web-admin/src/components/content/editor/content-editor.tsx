@@ -70,6 +70,7 @@ import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { moveWithLock } from "@/lib/cms/editor/move";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
+import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@/lib/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { Review } from "@/lib/cms/review";
@@ -246,6 +247,8 @@ export function ContentEditor(props: ContentEditorProps) {
   const publishDialogs = useRef<PublishDialogs>(null);
   const guide = type === "guide";
   const labels = CONTENT_TYPE_LABELS[type];
+  // "Recent posts" in the command palette.
+  useEffect(() => rememberPost(id), [id]);
 
   // This version can't show all of it, so nothing here may be saved over it.
   const unreadable = useMemo(() => !isReadableDraft(type, mounted), [type, mounted]);

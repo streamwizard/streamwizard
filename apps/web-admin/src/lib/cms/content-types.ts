@@ -1,4 +1,5 @@
 import type { ContentType } from "@repo/cms";
+import type { CmsContentStatus } from "@repo/supabase/queries/cms/content";
 
 // How each kind of post is named in the admin.
 
@@ -24,4 +25,11 @@ export const CONTENT_TYPE_LABELS: Record<ContentType, ContentTypeLabels> = {
     create: "New challenge",
     untitled: "Untitled challenge",
   },
+};
+
+export const CONTENT_STATUS_LABELS: Record<CmsContentStatus, string> = {
+  draft: "Draft",
+  scheduled: "Scheduled",
+  published: "Published",
+  archived: "Archived",
 };
