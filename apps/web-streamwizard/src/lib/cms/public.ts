@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { cmsTags, type ContentType } from "@repo/cms";
+import { asContentType, cmsTags, type ContentType } from "@repo/cms";
 import { createAnonClient } from "@repo/supabase/anon";
 import {
   getCmsSlugRedirect,
@@ -13,7 +13,7 @@ import {
 } from "@repo/supabase/queries/cms/published";
 import { authorSameAs, type PublicTaxonomy, type PublishedCardRow, type PublishedRow } from "./published";
 
-// Server-only. Every read the public blog and guides make, cached per
+// Server-only. Every read the public blog, guides and challenges make, cached per
 // container (option A in docs/cms-plan.md): the pages stay dynamic for the
 // CSP nonce, the data doesn't hit the database again until a tag it carries
 // is refreshed by POST /api/revalidate, or an hour passes.
@@ -122,7 +122,7 @@ export const listSitemapEntries = unstable_cache(
     return (data ?? [])
       .filter((row) => !row.noindex && !row.canonical_url)
       .map((row) => ({
-        type: row.type === "guide" ? "guide" : "blog",
+        type: asContentType(row.type),
         slug: row.slug,
         lastModified: row.content_updated_at,
       }));

@@ -1,4 +1,4 @@
-import { migrateDoc, type Doc } from "@repo/cms";
+import { asContentType, migrateDoc, type Doc } from "@repo/cms";
 import type { getCmsContentForEditor } from "@repo/supabase/queries/cms/content";
 import type { ContentDraft, ContentType, Difficulty } from "./draft";
 
@@ -50,5 +50,5 @@ export function draftFromRow(row: EditorRow): ContentDraft {
 }
 
 export function contentType(row: EditorRow): ContentType {
-  return row.type === "guide" ? "guide" : "blog";
+  return asContentType(row.type);
 }

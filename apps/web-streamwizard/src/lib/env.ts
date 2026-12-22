@@ -93,6 +93,10 @@ export const env = createEnv({
     // websocket (next.config.ts allowedDevOrigins), e.g. a LAN address for
     // testing from another device. Dev only; 127.0.0.1 is always allowed.
     DEV_ALLOWED_ORIGINS: z.string().optional(),
+    // Read-only GitHub token for the Minecraft challenge releases
+    // (lib/minecraft/releases.ts). Only raises the rate limit: without it the
+    // public API is used unauthenticated. No scopes needed (public repo).
+    GITHUB_TOKEN: z.string().min(1).optional(),
   },
   client: {
     NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
@@ -151,6 +155,7 @@ export const env = createEnv({
     POSTHOG_API_HOST: process.env.POSTHOG_API_HOST,
     CMS_ADMIN_URL: process.env.CMS_ADMIN_URL,
     DEV_ALLOWED_ORIGINS: process.env.DEV_ALLOWED_ORIGINS,
+    GITHUB_TOKEN: process.env.GITHUB_TOKEN,
     // Derived in next.config.ts env: block from their non-prefixed Doppler counterparts
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,

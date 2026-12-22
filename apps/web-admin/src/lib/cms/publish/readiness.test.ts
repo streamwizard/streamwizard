@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { CHALLENGE_BLOCKS, type ContentType, type Doc, type DocNode } from "@repo/cms";
 import { emptyDoc, type ContentDraft } from "@/lib/cms/draft";
 import { canPublish, publishReadiness } from "@/lib/cms/publish/readiness";
 
@@ -35,7 +36,7 @@ function ready(overrides: Partial<ContentDraft> = {}): ContentDraft {
 
 const errors = (
   draft: ContentDraft,
-  type: "blog" | "guide" = "guide",
+  type: ContentType = "guide",
   coverAlt?: { alt: string; decorative: boolean } | null,
 ) =>
   publishReadiness(type, draft, { coverAlt })
@@ -84,5 +85,66 @@ describe("publishReadiness", () => {
     const items = publishReadiness("blog", ready({ summary: "", categoryIds: [], excerpt: "Too short." }));
     expect(canPublish(items)).toBe(true);
     expect(items.map((item) => item.severity)).toEqual(["warning", "warning", "warning"]);
+  });
+});
+
+describe("publishReadiness for challenges", () => {
+  const download = (attrs: Record<string, unknown> = {}): DocNode => ({
+    type: CHALLENGE_BLOCKS.download,
+    attrs: { releaseSlug: "random-letter-blocks", loader: "paper", minecraftVersion: "26.4.1", links: {}, ...attrs },
+  });
+  const commands: DocNode = {
+    type: CHALLENGE_BLOCKS.commands,
+    attrs: { commands: [{ command: "/challenge start", description: "Starts a round." }] },
+  };
+  const settings: DocNode = {
+    type: CHALLENGE_BLOCKS.settings,
+    attrs: { settings: [{ category: "round", name: "play-seconds", default: "60", description: "", config_key: "" }] },
+  };
+  const body = (...content: DocNode[]): Doc => ({ type: "doc", content });
+  const complete = body(download(), commands, settings);
+  const alt = { alt: "A player", decorative: false };
+  const items = (doc: Doc) => publishReadiness("challenge", ready({ sections: [], body: doc }), { coverAlt: alt });
+
+  it("passes a complete challenge", () => {
+    expect(items(complete)).toEqual([]);
+  });
+
+  it("needs a download block with a release slug and Minecraft version", () => {
+    const message = "Add a Download block with the release slug and Minecraft version.";
+    expect(errors(ready({ body: body(commands, settings) }), "challenge", alt)).toEqual([message]);
+    expect(errors(ready({ body: body(download({ minecraftVersion: "" }), commands, settings) }), "challenge", alt)).toEqual([
+      message,
+    ]);
+    expect(errors(ready({ body: body(download({ releaseSlug: "Not A Slug" }), commands, settings) }), "challenge", alt)).toEqual([
+      message,
+    ]);
+  });
+
+  it("needs the cover and excerpt like a blog post", () => {
+    expect(errors(ready({ body: complete, excerpt: "", coverAssetId: null }), "challenge")).toEqual([
+      "Write an excerpt: it shows on cards, in search results and in link previews.",
+      "Pick a cover image.",
+    ]);
+  });
+
+  it("only warns without commands or settings blocks", () => {
+    expect(items(body(download(), settings))).toEqual([
+      { severity: "warning", message: "Add a Commands block, then import it from the README." },
+    ]);
+    expect(items(body(download()))).toEqual([
+      { severity: "warning", message: "Add the Commands and Settings blocks, then import them from the README." },
+    ]);
+  });
+
+  it("only warns when a block is still empty", () => {
+    const empty = { type: CHALLENGE_BLOCKS.settings, attrs: { settings: [] } };
+    expect(items(body(download(), commands, empty))).toEqual([
+      { severity: "warning", message: "No commands or settings yet. Import them from the README." },
+    ]);
+  });
+
+  it("asks nothing challenge-specific of other types", () => {
+    expect(publishReadiness("blog", ready({ sections: [] }), { coverAlt: alt })).toEqual([]);
   });
 });

@@ -1,4 +1,12 @@
-import { checkAccessibility, extractText, isValidSlug, type Doc } from "@repo/cms";
+import {
+  CHALLENGE_BLOCKS,
+  challengeFromDoc,
+  checkAccessibility,
+  extractText,
+  hasChallengeBlock,
+  isValidSlug,
+  type Doc,
+} from "@repo/cms";
 import { canonicalProblem, type ContentDraft, type ContentType } from "@/lib/cms/draft";
 import { toneFindings } from "@/lib/cms/publish/tone";
 
@@ -52,6 +60,20 @@ export function publishReadiness(
       if (!section.title.trim()) error(`Section ${index + 1} needs a title.`, index);
     });
     if (!draft.difficulty) warning("Set a difficulty so readers know what they're in for.");
+  }
+
+  if (type === "challenge") {
+    // The download block holds what the download box needs; it keeps only valid values.
+    const challenge = challengeFromDoc(draft.body);
+    if (!challenge.release_slug || !challenge.minecraft_version)
+      error("Add a Download block with the release slug and Minecraft version.");
+    const missing = (["commands", "settings"] as const)
+      .filter((kind) => !hasChallengeBlock(draft.body, CHALLENGE_BLOCKS[kind]))
+      .map((kind) => (kind === "commands" ? "Commands" : "Settings"));
+    if (missing.length === 1) warning(`Add a ${missing[0]} block, then import it from the README.`);
+    else if (missing.length === 2) warning("Add the Commands and Settings blocks, then import them from the README.");
+    else if (challenge.commands.length === 0 || challenge.settings.length === 0)
+      warning("No commands or settings yet. Import them from the README.");
   }
 
   const bodies: Doc[] = type === "guide" ? draft.sections.map((section) => section.body) : [];

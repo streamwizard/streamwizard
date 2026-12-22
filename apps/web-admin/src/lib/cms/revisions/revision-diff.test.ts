@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Doc } from "@repo/cms";
+import { CHALLENGE_BLOCKS, type Doc } from "@repo/cms";
 import { compareRevision, diffLines, diffWords, docLines, type ComparableFields } from "@/lib/cms/revisions/revision-diff";
 
 const text = (value: string) => ({ type: "text", text: value });
@@ -31,6 +31,34 @@ describe("docLines", () => {
         }),
       ),
     ).toEqual(["### Leave room", "Text.", "• One"]);
+  });
+
+  it("spells out the challenge blocks, so a changed version or command shows up", () => {
+    expect(
+      docLines(
+        doc(
+          {
+            type: CHALLENGE_BLOCKS.download,
+            attrs: { releaseSlug: "rlb", loader: "paper", minecraftVersion: "26.4.1", links: {} },
+          },
+          { type: CHALLENGE_BLOCKS.quickStart, attrs: { steps: [{ title: "Download", body: "" }, { title: "Play", body: "Go." }] } },
+          { type: CHALLENGE_BLOCKS.commands, attrs: { commands: [{ command: "/challenge start", description: "Go." }] } },
+          {
+            type: CHALLENGE_BLOCKS.settings,
+            attrs: { settings: [{ category: "round", name: "rounds", default: "10", description: "", config_key: "" }] },
+          },
+        ),
+      ),
+    ).toEqual([
+      "[download: rlb paper 26.4.1]",
+      "[quick start]",
+      "  Download",
+      "  Play: Go.",
+      "[commands]",
+      "  /challenge start Go.",
+      "[settings]",
+      "  round rounds = 10",
+    ]);
   });
 });
 
