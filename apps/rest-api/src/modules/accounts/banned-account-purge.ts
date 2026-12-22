@@ -11,6 +11,9 @@ import type { DeleteAccountStatus } from "@/modules/accounts/account-deleter";
  * ban lifted in the meantime deletes nothing. jobs/banned-accounts.ts wires the
  * real services.
  *
+ * An account with a Cloud OBS instance still up is skipped and reported, and
+ * the next sweep tries again.
+ *
  * Accounts banned on the same day all come due on the same day, so a sweep
  * tries at most MAX_PURGES_PER_SWEEP deletions and the next one carries on.
  */
@@ -61,6 +64,7 @@ export function createBannedAccountPurge(deps: BannedAccountPurgeDeps) {
 
       result.due = userIds.length;
       let attempts = 0;
+      let runningObs = 0;
       for (const userId of userIds) {
         if (attempts >= MAX_PURGES_PER_SWEEP) break;
         // Counted before it runs: a deletion that fails halfway counts too.
@@ -74,11 +78,19 @@ export function createBannedAccountPurge(deps: BannedAccountPurgeDeps) {
             // not_found: the account went another way (deleted by hand); the
             // auth delete already cleared the row's user_id.
             if (status !== "not_found") result.skipped++;
+            if (status === "skipped_active_obs") runningObs++;
           }
         } catch (error) {
           result.failed++;
           deps.report(error, "banned-account-purge.delete", { userId });
         }
+      }
+      if (runningObs > 0) {
+        deps.report(
+          new Error("Banned accounts are due but still have a Cloud OBS instance; stop it so the next run can delete them"),
+          "banned-account-purge.active-obs",
+          { accounts: runningObs },
+        );
       }
       return result;
     })().finally(() => {

@@ -48,7 +48,7 @@ describe("banned account purge sweep", () => {
 
     expect(await purge.sweep()).toEqual({ due: 4, deleted: 1, skipped: 1, failed: 1 });
     expect(deleted).toEqual(["a"]);
-    expect(reported).toEqual(["banned-account-purge.delete"]);
+    expect(reported).toEqual(["banned-account-purge.delete", "banned-account-purge.active-obs"]);
   });
 
   it("keeps an account whose ban was lifted after the list was made", async () => {
@@ -56,6 +56,18 @@ describe("banned account purge sweep", () => {
 
     expect(await purge.sweep()).toEqual({ due: 2, deleted: 1, skipped: 1, failed: 0 });
     expect(deleted).toEqual(["banned"]);
+  });
+
+  it("reports an account with a running Cloud OBS instance and deletes it once that is down", async () => {
+    let running = true;
+    const { purge, deleted } = harness(async () => ["obs"], { delete: () => (running ? "skipped_active_obs" : "deleted") });
+
+    expect(await purge.sweep()).toEqual({ due: 1, deleted: 0, skipped: 1, failed: 0 });
+    expect(reported).toEqual(["banned-account-purge.active-obs"]);
+    running = false;
+    expect(await purge.sweep()).toEqual({ due: 1, deleted: 1, skipped: 0, failed: 0 });
+    expect(deleted).toEqual(["obs"]);
+    expect(reported).toHaveLength(1);
   });
 
   it("stops at the limit per sweep", async () => {
