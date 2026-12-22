@@ -567,6 +567,7 @@
         "@repo/metrics": "workspace:*",
         "@repo/schemas": "workspace:*",
         "@repo/sentry": "workspace:*",
+        "@repo/ttl-cache": "workspace:*",
         "@repo/types": "workspace:*",
         "@supabase/ssr": "^0.12.0",
         "@supabase/supabase-js": "^2.105.1",
