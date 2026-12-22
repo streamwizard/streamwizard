@@ -43,7 +43,7 @@ mock.module("@repo/sentry", () => ({
 }));
 
 const { addContentCommentAction, setContentReviewStateAction } = await import("./comments");
-const { saveContentDraftAction, trashContentAction } = await import("./content");
+const { restoreRevisionAction, saveContentDraftAction, trashContentAction } = await import("./content");
 const { createAuthorAction, searchAuthorAccountsAction } = await import("./authors");
 const { listCmsMediaAction, createCmsUploadAction } = await import("./media");
 const { mergeTagsAction } = await import("./taxonomy");
@@ -89,6 +89,12 @@ describe("cms actions refuse bad input before the database", () => {
   test("an overlong author name and search", async () => {
     expect((await createAuthorAction("x".repeat(81))).error).toBe("Give the author a name, up to 80 characters.");
     expect((await searchAuthorAccountsAction("x".repeat(201))).error).toBe("Keep the search under 200 characters.");
+    expect(dbCalls).toEqual([]);
+  });
+
+  test("a restore only brings back settings it knows", async () => {
+    const result = await restoreRevisionAction(POST, 3, POST, ["noindex", "status"] as never);
+    expect(result.error).toBeTruthy();
     expect(dbCalls).toEqual([]);
   });
 

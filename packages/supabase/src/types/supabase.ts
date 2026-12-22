@@ -5414,6 +5414,7 @@ export type Database = {
           p_content_id: string
           p_expected_lock_version: number
           p_revision_id: string
+          p_settings?: string[]
         }
         Returns: Json
       }
