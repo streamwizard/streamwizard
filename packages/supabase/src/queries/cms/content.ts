@@ -17,7 +17,8 @@ export type CmsContentSort = "updated" | "published" | "title";
 
 export interface CmsContentListFilters {
   type?: CmsContentType;
-  status?: CmsContentStatus;
+  /** 'schedule_failed': drafts whose schedule didn't go through and nobody dealt with yet. */
+  status?: CmsContentStatus | "schedule_failed";
   /** Where the draft stands with the other admins: 'requested', 'changes', 'approved'. */
   reviewState?: string;
   authorId?: string;
@@ -34,9 +35,11 @@ export interface CmsContentListRow {
   type: string;
   status: string;
   review_state: string;
+  reviewed_at: string | null;
   title: string;
   slug: string;
   updated_at: string;
+  draft_saved_at: string | null;
   publish_at: string | null;
   first_published_at: string | null;
   deleted_at: string | null;
@@ -46,7 +49,7 @@ export interface CmsContentListRow {
 }
 
 const LIST_COLUMNS =
-  "id, type, status, review_state, title, slug, updated_at, publish_at, first_published_at, deleted_at, schedule_error, published:cms_content_published(snapshot_at), credits:cms_content_authors(position, author:cms_authors(id, name))";
+  "id, type, status, review_state, reviewed_at, title, slug, updated_at, draft_saved_at, publish_at, first_published_at, deleted_at, schedule_error, published:cms_content_published(snapshot_at), credits:cms_content_authors(position, author:cms_authors(id, name))";
 
 export const listCmsContent = withMetrics(
   "cms_content",
@@ -64,7 +67,8 @@ export const listCmsContent = withMetrics(
     let query = client.from("cms_content").select(select, { count: "exact" });
     query = filters.trash ? query.not("deleted_at", "is", null) : query.is("deleted_at", null);
     if (filters.type) query = query.eq("type", filters.type);
-    if (filters.status) query = query.eq("status", filters.status);
+    if (filters.status === "schedule_failed") query = query.not("schedule_error", "is", null);
+    else if (filters.status) query = query.eq("status", filters.status);
     if (filters.reviewState) query = query.eq("review_state", filters.reviewState);
     if (filters.authorId) query = query.eq("author_filter.author_id", filters.authorId);
     if (filters.categoryId) query = query.eq("category_filter.category_id", filters.categoryId);
@@ -81,7 +85,9 @@ export const listCmsContent = withMetrics(
       default:
         query = query.order("updated_at", { ascending: false });
     }
+    // Last sort field: rows with the same value (untitled posts) keep one order on every page.
     return query
+      .order("id")
       .range((page - 1) * pageSize, page * pageSize - 1)
       .overrideTypes<CmsContentListRow[], { merge: false }>();
   },
@@ -248,7 +254,7 @@ export const trashCmsContent = withMetrics(
     }),
 );
 
-/** Out of the trash, as a draft. Fails with a unique violation when the slug was taken meanwhile. */
+/** Out of the trash, as a draft. */
 export const untrashCmsContent = withMetrics("cms_content", "update", async (client: DBClient, contentId: string) =>
   client
     .from("cms_content")
@@ -259,13 +265,19 @@ export const untrashCmsContent = withMetrics("cms_content", "update", async (cli
     .maybeSingle(),
 );
 
-export const listCmsRevisions = withMetrics("cms_revisions", "select", async (client: DBClient, contentId: string) =>
-  client
-    .from("cms_revisions")
-    .select("id, kind, created_at, created_by, title:snapshot->>title, word_count:snapshot->>word_count")
-    .eq("content_id", contentId)
-    .order("created_at", { ascending: false })
-    .limit(100),
+/** One page of a post's versions, newest first, plus one more row when there is a next page. */
+export const listCmsRevisions = withMetrics(
+  "cms_revisions",
+  "select",
+  async (client: DBClient, contentId: string, page: number, pageSize: number) =>
+    client
+      .from("cms_revisions")
+      .select("id, kind, created_at, created_by, title:snapshot->>title, word_count:snapshot->>word_count")
+      .eq("content_id", contentId)
+      .order("created_at", { ascending: false })
+      // Versions from the same moment keep one order on every page.
+      .order("id")
+      .range((page - 1) * pageSize, page * pageSize),
 );
 
 /** One revision with its full snapshot, for comparing with the draft. */
@@ -275,10 +287,15 @@ export const getCmsRevision = withMetrics(
   async (client: DBClient, contentId: string, revisionId: string) =>
     client
       .from("cms_revisions")
-      .select("id, kind, created_at, snapshot")
+      .select("id, kind, created_at, created_by, snapshot")
       .eq("content_id", contentId)
       .eq("id", revisionId)
       .maybeSingle(),
+);
+
+/** The titles of these posts, trashed ones included. */
+export const listCmsContentTitles = withMetrics("cms_content", "select", async (client: DBClient, ids: string[]) =>
+  client.from("cms_content").select("id, title").in("id", ids),
 );
 
 /** Posts and guides to pick as related posts. */
@@ -289,6 +306,33 @@ export const listCmsContentOptions = withMetrics("cms_content", "select", async 
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
     .limit(300),
+);
+
+/** Posts of a type whose draft has this slug. Nothing keeps two drafts from sharing one. */
+export const listCmsDraftSlugHolders = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, type: CmsContentType, slug: string) =>
+    client
+      .from("cms_content")
+      .select("id, title, status")
+      .eq("type", type)
+      .eq("slug", slug)
+      .is("deleted_at", null)
+      .limit(20),
+);
+
+/** The post that is live at this slug: at most one per type. */
+export const selectCmsLiveSlugHolder = withMetrics(
+  "cms_content_published",
+  "select",
+  async (client: DBClient, type: CmsContentType, slug: string) =>
+    client
+      .from("cms_content_published")
+      .select("id:content_id, title")
+      .eq("type", type)
+      .eq("slug", slug)
+      .maybeSingle(),
 );
 
 /** The live author linked to an account, if any: the default byline for that admin's new posts. */

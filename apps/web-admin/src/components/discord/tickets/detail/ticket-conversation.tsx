@@ -4,7 +4,7 @@ import { RefreshCw } from "lucide-react";
 import type { DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import type { TicketRealtimeStatus } from "@/hooks/use-ticket-realtime";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { TicketReply, type ReplyTag } from "@/components/discord/tickets/detail/ticket-reply";
 import { TicketTranscript, type TranscriptMessage } from "@/components/discord/tickets/ticket-transcript";
 
@@ -75,7 +75,7 @@ export function TicketConversation({
           </div>
         ) : ticket.transcript_purged_at ? (
           <p className="text-sm text-muted-foreground">
-            This transcript was deleted on {formatDateTime(ticket.transcript_purged_at)}, 12 months after the ticket
+            This transcript was deleted on <LocalTime iso={ticket.transcript_purged_at} />, 12 months after the ticket
             closed.
           </p>
         ) : messages.length > 0 ? (

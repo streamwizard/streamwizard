@@ -1,12 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
 
 /**
  * The public site's reads: published posts and guides (cms_content_published,
  * the copy cms_publish writes), their old slugs, and the authors, categories
- * and tags they point at. Everything here works with the anon client, so the
- * site can call it inside unstable_cache (no cookies there).
+ * and tags they point at. Everything here but listDeletedCmsBylines works with
+ * the anon client, so the site can call it inside unstable_cache (no cookies there).
  */
 
 type DBClient = SupabaseClient<Database>;
@@ -52,19 +53,24 @@ export const getCmsSlugRedirect = withMetrics(
   },
 );
 
-/** One type's index: pinned first (by rank), then newest. */
-export const listPublishedCmsContent = withMetrics(
+const listPublishedCmsContentPage = withMetrics(
   "cms_content_published",
   "select",
-  async (client: DBClient, type: CmsPublishedType, limit: number) =>
+  async (client: DBClient, type: CmsPublishedType, from: number, to: number) =>
     client
       .from("cms_content_published")
       .select(CARD_COLUMNS)
       .eq("type", type)
       .order("pinned_rank", { ascending: true, nullsFirst: false })
       .order("first_published_at", { ascending: false })
-      .limit(limit),
+      .order("content_id")
+      .range(from, to),
 );
+
+/** One type's whole index: pinned first (by rank), then newest. Throws on a failed read. */
+export function listPublishedCmsContent(client: DBClient, type: CmsPublishedType) {
+  return fetchAllPages((from, to) => listPublishedCmsContentPage(client, type, from, to));
+}
 
 /** Cards for a known set of posts (related posts). Order is the caller's. */
 export const listPublishedCmsContentByIds = withMetrics(
@@ -93,6 +99,18 @@ export const listPublicCmsAuthors = withMetrics("cms_authors", "select", async (
     .select("id, slug, name, role_title, bio, social_links, avatar:cms_assets(key, width, height)")
     .is("deleted_at", null)
     .order("name"),
+);
+
+/**
+ * Deleted authors, only what a byline shows: posts keep the credit, the rest
+ * of the profile went with the author. RLS hides them from anon, so this one
+ * takes the service-role client. Never list these as authors.
+ */
+export const listDeletedCmsBylines = withMetrics("cms_authors", "select", async (client: DBClient) =>
+  client
+    .from("cms_authors")
+    .select("id, slug, name, role_title, avatar:cms_assets(key)")
+    .not("deleted_at", "is", null),
 );
 
 export const listPublicCmsCategories = withMetrics("cms_categories", "select", async (client: DBClient) =>

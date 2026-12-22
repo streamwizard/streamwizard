@@ -11,6 +11,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./diff/*": {
+      "types": "./src/diff/*.ts",
+      "default": "./src/diff/*.ts"
+    },
     "./preview-token": {
       "types": "./src/preview-token.ts",
       "default": "./src/preview-token.ts"

@@ -34,22 +34,23 @@ function redactString(value: string): string {
   return PII_PATTERNS.reduce((s, re) => s.replace(re, "[REDACTED]"), value);
 }
 
-// Log lines that are expected and carry nothing to act on. Keep this short and
-// say why each one is here; anything else belongs in the code that logs it.
-const IGNORED_LOG_PATTERNS: RegExp[] = [
+// Log lines that are expected and carry nothing to act on, per service. Keep
+// this short and say why each one is here; anything else belongs in the code
+// that logs it.
+const IGNORED_LOG_PATTERNS: Record<string, RegExp[]> = {
   // An overlay left open in OBS across a deploy calls server actions that no
-  // longer exist. Next logs it; the overlay recovers on its next reload.
-  /Failed to find Server Action/,
-  /The Server Reference ID did not match the expected format/,
-];
+  // longer exist. Next logs it; the overlay recovers on its next reload. In the
+  // other apps the same line means someone's save failed, so it is kept there.
+  "web-overlay": [/Failed to find Server Action/, /The Server Reference ID did not match the expected format/],
+};
 
 // Logs skip beforeSend entirely, so without this every token or JWT that
 // reaches a console call is stored as-is. Redacts the message and every
 // string attribute (the console integration puts each argument in one), and
-// drops the known-noise lines above.
-export function scrubLog(log: Log): Log | null {
+// drops the service's known-noise lines above.
+export function scrubLog(log: Log, service: string): Log | null {
   const message = String(log.message);
-  if (IGNORED_LOG_PATTERNS.some((re) => re.test(message))) return null;
+  if (IGNORED_LOG_PATTERNS[service]?.some((re) => re.test(message))) return null;
   log.message = redactPreviewPath(redactString(message));
   if (log.attributes) {
     for (const [key, value] of Object.entries(log.attributes)) {
@@ -219,7 +220,7 @@ export function getSentryOptions(config: SentryConfig) {
     },
     beforeSend: (event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null),
     beforeSendTransaction: (event: TransactionEvent) => maskPreviewPaths(event),
-    beforeSendLog: (log: Log) => scrubLog(log),
+    beforeSendLog: (log: Log) => scrubLog(log, config.service),
   };
 }
 

@@ -30,9 +30,50 @@ export function asReviewState(value: string | null | undefined): ReviewState {
   return REVIEW_STATES.includes(value as ReviewState) ? (value as ReviewState) : "none";
 }
 
-/** The states worth offering next, so the menu isn't a list with the current one in it. */
-export function nextReviewStates(current: ReviewState): ReviewState[] {
-  return REVIEW_STATES.filter((state) => state !== current);
+/** Where a draft stands, and whether it was edited after someone said it looks good. */
+export interface Review {
+  state: ReviewState;
+  /** When someone read it. Null for "none", "requested", and reviews from before this was stored. */
+  reviewedAt: string | null;
+  outdated: boolean;
+}
+
+/** The parts of a cms_content row a review is made of. */
+interface ReviewRow {
+  review_state: string;
+  reviewed_at: string | null;
+  updated_at: string;
+  /** When the content itself last changed, where the row has it. Null when nothing was saved yet. */
+  draft_saved_at?: string | null;
+}
+
+export function reviewOf(row: ReviewRow): Review {
+  const state = asReviewState(row.review_state);
+  // updated_at also moves when a post is scheduled, so it is only the second choice.
+  const editedAt = row.draft_saved_at === undefined ? row.updated_at : row.draft_saved_at;
+  return {
+    state,
+    reviewedAt: row.reviewed_at,
+    outdated: state === "approved" && !!row.reviewed_at && !!editedAt && editedAt > row.reviewed_at,
+  };
+}
+
+type ReviewStanding = Pick<Review, "state" | "outdated">;
+
+export function reviewLabel({ state, outdated }: ReviewStanding): string {
+  return outdated ? `${REVIEW_LABELS[state]}, before the last edits` : REVIEW_LABELS[state];
+}
+
+export function reviewBadge({ state, outdated }: ReviewStanding) {
+  return outdated ? "secondary" : REVIEW_BADGE[state];
+}
+
+/**
+ * The states worth offering next, so the menu isn't a list with the current
+ * one in it. An outdated one can be given again, for the text as it is now.
+ */
+export function nextReviewStates({ state: current, outdated }: ReviewStanding): ReviewState[] {
+  return REVIEW_STATES.filter((state) => state !== current || outdated);
 }
 
 export interface CommentCounts {

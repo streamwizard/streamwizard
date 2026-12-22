@@ -9,3 +9,11 @@ export const REVISION_KIND_LABELS: Record<RevisionKind, string> = {
   publish: "Published",
   restore: "Before a restore",
 };
+
+/** What the person stored with a revision did. For a saved version or a publish that isn't always who wrote the text. */
+export const REVISION_PERSON_LABELS: Record<RevisionKind, string> = {
+  autosave: "last edited by",
+  manual: "saved by",
+  publish: "published by",
+  restore: "by",
+};

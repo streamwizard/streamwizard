@@ -204,7 +204,10 @@ function cellAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-const SIMPLE_MARKS = new Set(["bold", "italic", "strike", "code"]);
+/** Every block and inline node a stored body can have. */
+export const NODE_TYPES: readonly string[] = Object.keys(NODE_SPECS);
+/** Every mark a stored body can have. All but the link are a type and nothing else. */
+export const MARK_TYPES: readonly string[] = ["bold", "italic", "strike", "code", "link"];
 
 // Absolute http(s), mailto, site-relative ("/pricing") and in-page ("#setup")
 // links. Anything else (javascript:, data:, protocol-relative "//host") is
@@ -233,9 +236,8 @@ function sanitizeMarks(raw: unknown, path: string, issues: SanitizeIssue[]): Doc
   for (const mark of raw) {
     if (!isRecord(mark) || typeof mark.type !== "string") continue;
     if (seen.has(mark.type)) continue;
-    if (SIMPLE_MARKS.has(mark.type)) {
-      marks.push({ type: mark.type });
-      seen.add(mark.type);
+    if (!MARK_TYPES.includes(mark.type)) {
+      issues.push({ code: "unknown_mark", path, detail: `Unknown mark "${mark.type}" removed.` });
     } else if (mark.type === "link") {
       const href = sanitizeHref(isRecord(mark.attrs) ? mark.attrs.href : undefined);
       if (href) {
@@ -249,7 +251,8 @@ function sanitizeMarks(raw: unknown, path: string, issues: SanitizeIssue[]): Doc
         });
       }
     } else {
-      issues.push({ code: "unknown_mark", path, detail: `Unknown mark "${mark.type}" removed.` });
+      marks.push({ type: mark.type });
+      seen.add(mark.type);
     }
   }
   return marks.length > 0 ? marks : undefined;

@@ -21,6 +21,8 @@ Every entry point is listed in `exports` in `package.json`; anything else is pri
 - `@repo/supabase/next/server`, `/next/client`, `/next/admin`, `/next/proxy`: clients for the Next apps.
 - `@repo/supabase/anon`, `/request-client`: the anon client and a per-request client.
 - `@repo/supabase/auth/session-strength`: the admin session-strength check.
+- `@repo/supabase/auth/auth-outage`: tells "Supabase Auth didn't answer" apart from "signed out".
+- `@repo/supabase/auth/safe-next-path`: checks that a `?next=` value is a path on this site.
 - `@repo/supabase/crypto`: AES-256-GCM encryption for tokens, node keys, OBS/VNC passwords and ingest output keys, with a keyring for rotation.
 - `@repo/supabase/overlay-slug`: overlay URL slugs: generating them, spotting the old short ones and the date those stop loading.
 - `@repo/supabase/types/supabase`: the generated `Database` types (type-only, safe in client code).

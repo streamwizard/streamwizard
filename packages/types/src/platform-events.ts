@@ -235,7 +235,7 @@ export interface PlatformEventPayloads {
   "content.trashed": ContentEvent & { was_public: boolean };
   "content.scheduled": ContentEvent & { publish_at: string };
   "content.unscheduled": ContentEvent;
-  /** The post went back to a draft; `error` says why (as the database raised it). */
+  /** The post went back to a draft; `error` says why, in words for a person. */
   "content.schedule_failed": ContentEvent & { publish_at?: string | null; error: string };
 
   "member.joined": MemberEvent & { account_created_at?: string | null; member_count?: number | null };

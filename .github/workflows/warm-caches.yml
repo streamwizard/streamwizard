@@ -1,0 +1,35 @@
+name: Warm caches
+
+# A PR can read the caches of the branch it targets, not those of other PRs.
+# So when dependencies change on staging, the slow checks run there once and
+# save theirs.
+on:
+  push:
+    branches:
+      - staging
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - mobile/android/**/*.gradle.kts
+      - mobile/android/gradle/**
+      - .github/workflows/rust-check.yml
+      - .github/workflows/android-check.yml
+      - .github/workflows/warm-caches.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-caches-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust
+    uses: ./.github/workflows/rust-check.yml
+
+  android:
+    name: Android
+    uses: ./.github/workflows/android-check.yml

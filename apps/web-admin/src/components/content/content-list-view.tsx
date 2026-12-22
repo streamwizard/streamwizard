@@ -22,14 +22,22 @@ import {
   NativeSelectOption,
 } from "@repo/ui";
 import { createContentAction, untrashContentAction } from "@/actions/cms/content";
+import { ScheduleBadges } from "@/components/content/schedule-badges";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { FilterPanel } from "@/components/shared/filter-panel";
 import { PageHeader } from "@/components/shared/page/page-header";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { ContentType } from "@/lib/cms/draft";
-import { REVIEW_BADGE, REVIEW_FILTER_STATES, REVIEW_LABELS, type ReviewState } from "@/lib/cms/review";
+import {
+  REVIEW_FILTER_STATES,
+  REVIEW_LABELS,
+  reviewBadge,
+  reviewLabel,
+  type Review,
+  type ReviewState,
+} from "@/lib/cms/review";
 import { templatesFor } from "@/lib/cms/editor/templates";
 import {
   ResponsiveDialog,
@@ -83,7 +91,7 @@ function TemplatePicker({
 export interface ContentListFilters {
   search?: string;
   type?: ContentType;
-  status?: "draft" | "scheduled" | "published" | "archived";
+  status?: ContentRow["status"] | "schedule_failed";
   /** Only the states worth filtering by: every post that isn't in review is 'none'. */
   reviewState?: Exclude<ReviewState, "none">;
   authorId?: string;
@@ -96,12 +104,14 @@ export interface ContentRow {
   id: string;
   type: ContentType;
   status: "draft" | "scheduled" | "published" | "archived";
-  reviewState: ReviewState;
+  review: Review;
   title: string;
   slug: string;
   updatedAt: string;
   publishAt: string | null;
   scheduleError: string | null;
+  /** How long a scheduled post is over its time, null while it isn't. */
+  lateMinutes: number | null;
   unpublishedChanges: boolean;
   authors: string[];
 }
@@ -247,13 +257,11 @@ export function ContentListView({
             {STATUS_LABELS[row.status]}
           </Badge>
           {row.status === "scheduled" && row.publishAt && (
-            <time dateTime={row.publishAt} className="text-xs text-muted-foreground">
-              {formatDateTime(row.publishAt)}
-            </time>
+            <LocalTime iso={row.publishAt} className="text-xs text-muted-foreground" />
           )}
-          {row.reviewState !== "none" && (
-            <Badge variant={REVIEW_BADGE[row.reviewState]} className="text-xs">
-              {REVIEW_LABELS[row.reviewState]}
+          {row.review.state !== "none" && (
+            <Badge variant={reviewBadge(row.review)} className="text-xs">
+              {reviewLabel(row.review)}
             </Badge>
           )}
           {row.unpublishedChanges && (
@@ -261,11 +269,7 @@ export function ContentListView({
               Unpublished changes
             </Badge>
           )}
-          {row.scheduleError && (
-            <Badge variant="destructive" className="text-xs" title={row.scheduleError}>
-              Schedule failed
-            </Badge>
-          )}
+          <ScheduleBadges lateMinutes={row.lateMinutes} error={row.scheduleError} />
         </span>
       ),
     },
@@ -281,9 +285,7 @@ export function ContentListView({
       headClassName: "text-right",
       className: "text-right text-muted-foreground",
       cell: (row) => (
-        <time dateTime={row.updatedAt} title={formatDateTime(row.updatedAt)} className="whitespace-nowrap tabular-nums">
-          {formatRelativeTime(row.updatedAt)}
-        </time>
+        <LocalTime iso={row.updatedAt} format="relative" className="whitespace-nowrap tabular-nums" />
       ),
     },
   ];
@@ -369,6 +371,7 @@ export function ContentListView({
                 {label}
               </NativeSelectOption>
             ))}
+            <NativeSelectOption value="schedule_failed">Schedule failed</NativeSelectOption>
           </NativeSelect>
           <NativeSelect
             name="review"

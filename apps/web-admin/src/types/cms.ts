@@ -18,6 +18,10 @@ export interface CmsCommentView {
   authorId: string | null;
   createdAt: string;
   resolvedAt: string | null;
+  /** Deleted while it had replies: the text is gone, the thread isn't. */
+  deleted: boolean;
+  /** Whether the admin who asked may delete it. */
+  canDelete: boolean;
 }
 
 /** An active preview link for a draft. */
@@ -25,4 +29,10 @@ export interface CmsPreviewLink {
   id: string;
   expiresAt: string;
   createdAt: string;
+}
+
+/** Who wrote a version or a comment. */
+export interface CmsPerson {
+  name: string;
+  avatarUrl: string | null;
 }

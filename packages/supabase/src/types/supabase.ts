@@ -680,6 +680,8 @@ export type Database = {
           created_by: string | null
           deleted_at: string | null
           difficulty: string | null
+          draft_saved_at: string | null
+          draft_saved_by: string | null
           estimated_minutes: number | null
           excerpt: string | null
           first_published_at: string | null
@@ -694,6 +696,8 @@ export type Database = {
           publish_at: string | null
           reading_time_minutes: number
           review_state: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           schedule_error: string | null
           scheduled_by: string | null
           seo_description: string | null
@@ -720,6 +724,8 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           difficulty?: string | null
+          draft_saved_at?: string | null
+          draft_saved_by?: string | null
           estimated_minutes?: number | null
           excerpt?: string | null
           first_published_at?: string | null
@@ -734,6 +740,8 @@ export type Database = {
           publish_at?: string | null
           reading_time_minutes?: number
           review_state?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           schedule_error?: string | null
           scheduled_by?: string | null
           seo_description?: string | null
@@ -760,6 +768,8 @@ export type Database = {
           created_by?: string | null
           deleted_at?: string | null
           difficulty?: string | null
+          draft_saved_at?: string | null
+          draft_saved_by?: string | null
           estimated_minutes?: number | null
           excerpt?: string | null
           first_published_at?: string | null
@@ -774,6 +784,8 @@ export type Database = {
           publish_at?: string | null
           reading_time_minutes?: number
           review_state?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           schedule_error?: string | null
           scheduled_by?: string | null
           seo_description?: string | null
@@ -1175,6 +1187,41 @@ export type Database = {
         }
         Relationships: []
       }
+      cms_schedule_failures: {
+        Row: {
+          attempts: number
+          code: string
+          content_id: string
+          failed_at: string
+          publish_at: string
+          retry_at: string | null
+        }
+        Insert: {
+          attempts?: number
+          code: string
+          content_id: string
+          failed_at?: string
+          publish_at: string
+          retry_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code?: string
+          content_id?: string
+          failed_at?: string
+          publish_at?: string
+          retry_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_schedule_failures_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_comments: {
         Row: {
           anchor: string | null
@@ -1182,6 +1229,7 @@ export type Database = {
           content_id: string
           created_at: string
           created_by: string | null
+          deleted_at: string | null
           id: string
           parent_id: string | null
           resolved_at: string | null
@@ -1194,6 +1242,7 @@ export type Database = {
           content_id: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           id?: string
           parent_id?: string | null
           resolved_at?: string | null
@@ -1206,6 +1255,7 @@ export type Database = {
           content_id?: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           id?: string
           parent_id?: string | null
           resolved_at?: string | null
@@ -5113,14 +5163,24 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {
           content_id: string
+          detail: string
           error: string
           ok: boolean
           result: Json
+          retry_at: string
           scheduled_by: string
+        }[]
+      }
+      cms_claim_unfinished_uploads: {
+        Args: { p_limit: number; p_older_than: string }
+        Returns: {
+          id: string
+          key: string
         }[]
       }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
@@ -5141,6 +5201,32 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "cms_revalidate_queue"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      cms_delete_comment: {
+        Args: { p_actor: string; p_comment_id: string; p_content_id: string }
+        Returns: string
+      }
+      cms_list_comments: {
+        Args: { p_content_id: string; p_limit?: number }
+        Returns: {
+          anchor: string | null
+          body: string
+          content_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          parent_id: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          section_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "cms_comments"
           isOneToOne: false
           isSetofReturn: true
         }
@@ -5173,6 +5259,8 @@ export type Database = {
           publish_at: string | null
           reading_time_minutes: number
           review_state: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           schedule_error: string | null
           scheduled_by: string | null
           seo_description: string | null
@@ -5194,6 +5282,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      cms_merge_tags: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
       cms_publish: {
         Args: {
           p_actor: string
@@ -5208,6 +5300,12 @@ export type Database = {
           p: Database["public"]["Tables"]["cms_content_published"]["Row"]
         }
         Returns: Json
+      }
+      cms_referenced_asset_ids: {
+        Args: never
+        Returns: {
+          asset_id: string
+        }[]
       }
       cms_restore_revision: {
         Args: {
@@ -5233,6 +5331,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_set_review_state: {
+        Args: { p_actor: string; p_content_id: string; p_state: string }
+        Returns: boolean
+      }
       cms_schedule: {
         Args: {
           p_actor: string
@@ -5241,6 +5343,10 @@ export type Database = {
           p_publish_at: string
         }
         Returns: Json
+      }
+      cms_schedule_error_code: {
+        Args: { p_message: string; p_sqlstate: string }
+        Returns: string
       }
       cms_trash: {
         Args: {

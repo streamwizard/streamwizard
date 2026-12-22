@@ -16,8 +16,9 @@ import type { BackupFetch } from "@/lib/backups/backups";
 import { useRefreshInterval } from "@/providers/refresh-interval-context";
 import { cn, fetcher } from "@/lib/utils";
 import { VerificationBadge } from "./backup-dashboard";
-import { BANNER_BORDER, SIZE_HELP, STATUS_DISPLAY, epochToIso, formatAge, formatApprox, formatBytes, formatWhen, relative } from "@/lib/backups/backup-format";
+import { BANNER_BORDER, SIZE_HELP, STATUS_DISPLAY, epochToIso, formatAge, formatApprox, formatBytes, relative } from "@/lib/backups/backup-format";
 import { HelpLabel } from "@/components/shared/hint-popover";
+import { LocalTime } from "@/components/shared/local-time";
 
 /**
  * What each kept backup run uploaded, oldest left. Plain SVG bars; a few dozen
@@ -74,11 +75,11 @@ function UploadBars({ snapshots }: { snapshots: PbsSnapshot[] }) {
         })}
       </svg>
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span className="text-sm text-foreground tabular-nums" suppressHydrationWarning>
-          {formatWhen(epochToIso(picked.time))}: <span className="font-medium">{formatBytes(picked.usage!.uploadedBytes)}</span>
+        <span className="text-sm text-foreground tabular-nums">
+          <LocalTime iso={epochToIso(picked.time)} />: <span className="font-medium">{formatBytes(picked.usage!.uploadedBytes)}</span>
         </span>
-        <span suppressHydrationWarning>
-          {points.length} {points.length === 1 ? "run" : "runs"} since {formatWhen(epochToIso(points[0]!.time))} · max {formatBytes(max)}
+        <span>
+          {points.length} {points.length === 1 ? "run" : "runs"} since <LocalTime iso={epochToIso(points[0]!.time)} /> · max {formatBytes(max)}
         </span>
       </div>
     </div>
@@ -146,7 +147,7 @@ export function BackupVmDetailBody({ detail }: { detail: BackupVmDetailResponse 
       </Card>
 
       <StatGrid cols={3} className={cn(pbsStale && "opacity-70")}>
-        <StatCard title="Last backup" value={formatAge(vm.ageSeconds)} description={formatWhen(vm.lastSuccessAt)} icon={Clock} />
+        <StatCard title="Last backup" value={formatAge(vm.ageSeconds)} description={vm.lastSuccessAt ? <LocalTime iso={vm.lastSuccessAt} /> : "—"} icon={Clock} />
         <StatCard title="Snapshots" value={vm.snapshotCount} icon={Layers} />
         <StatCard
           title="Verification"
@@ -194,8 +195,11 @@ export function BackupVmDetailBody({ detail }: { detail: BackupVmDetailResponse 
                   header: "Time",
                   mobile: "title",
                   cell: (s) => (
-                    <span suppressHydrationWarning>
-                      {formatWhen(epochToIso(s.time))} <span className="text-xs font-normal text-muted-foreground">({relative(epochToIso(s.time))})</span>
+                    <span>
+                      <LocalTime iso={epochToIso(s.time)} />{" "}
+                      <span className="text-xs font-normal text-muted-foreground" suppressHydrationWarning>
+                        ({relative(epochToIso(s.time))})
+                      </span>
                     </span>
                   ),
                 },
@@ -246,9 +250,7 @@ export function BackupVmDetailBody({ detail }: { detail: BackupVmDetailResponse 
                         label={`${guest?.status === "failed" ? "Failed" : guest?.status === "ok" ? "OK" : "No result for this VM"} · ${e.source}${e.jobId ? ` · ${e.jobId}` : ""}`}
                         className="min-w-0 items-start font-medium break-words [&>span]:mt-1.5"
                       />
-                      <span className="text-xs text-muted-foreground" suppressHydrationWarning>
-                        {formatWhen(e.occurredAt)}
-                      </span>
+                      <LocalTime iso={e.occurredAt} className="text-xs text-muted-foreground" />
                     </div>
                     <p className="mt-1 text-sm break-words text-muted-foreground">{e.title}</p>
                     <Collapsible>

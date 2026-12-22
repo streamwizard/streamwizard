@@ -14,12 +14,14 @@ interface Stamp {
 
 let stored: { data: (Stamp & { sections: Stamp[] }) | null; error: unknown };
 let rpcs: string[] = [];
+let fields: Record<string, unknown> = {};
 
 /** Just the two calls a save makes: reading the format stamps, then cms_save_draft. */
 const fakeClient = {
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => stored }) }) }),
-  rpc: async (name: string) => {
+  rpc: async (name: string, args: { p_fields: Record<string, unknown> }) => {
     rpcs.push(name);
+    fields = args.p_fields;
     return { data: { lock_version: 5, updated_at: "2026-12-22T10:00:00Z" }, error: null };
   },
 };
@@ -73,5 +75,20 @@ describe("saveContentDraftAction", () => {
     stored = { data: null, error: new Error("down") };
     expect(await save()).toMatchObject({ error: "Couldn't save. Your changes are still here, try again?" });
     expect(rpcs).toEqual([]);
+  });
+
+  test("an unfinished field is stored as typed and doesn't stop the rest", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    const body = { type: "doc" as const, content: [{ type: "paragraph", content: [{ type: "text", text: "Kept." }] }] };
+    for (const unfinished of [{ slug: "hello-" }, { canonicalUrl: "htt" }, { title: "x".repeat(214) }]) {
+      const result = await saveContentDraftAction(POST, "blog", 4, { ...emptyDraft(), body, ...unfinished }, "autosave");
+      expect(result).toMatchObject({ error: null, lockVersion: 5 });
+      expect(fields).toMatchObject({
+        body_text: "Kept.",
+        slug: unfinished.slug ?? "",
+        canonical_url: unfinished.canonicalUrl ?? null,
+        title: unfinished.title ?? "",
+      });
+    }
   });
 });

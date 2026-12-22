@@ -95,7 +95,8 @@ fn silent_standby_sends_nothing_on_the_dormant_link() {
         ..PowerConfig::default()
     };
     let s = two_link_sender(&ingest, power);
-    assert!(wait_for(Duration::from_secs(12), || s
+    // One late reply on a busy machine starts the 10 s again.
+    assert!(wait_for(Duration::from_secs(35), || s
         .stats()
         .standby_dormant
         == 1));

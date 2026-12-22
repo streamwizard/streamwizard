@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Badge, Card, CardContent } from "@repo/ui";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
+import { LocalTime } from "@/components/shared/local-time";
 import type { BuiltMessageStatus } from "@/lib/discord/messages/built-messages";
 import { DeleteBuiltMessageButton } from "@/components/discord/messages/built-message-delete";
 
@@ -35,7 +36,7 @@ const COLUMNS: DataColumn<BuiltMessageListItem>[] = [
     key: "published",
     header: "Last published",
     className: "text-muted-foreground tabular-nums",
-    cell: (message) => message.publishedAt ?? "Never",
+    cell: (message) => (message.publishedAt ? <LocalTime iso={message.publishedAt} /> : "Never"),
   },
 ];
 

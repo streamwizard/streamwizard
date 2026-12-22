@@ -2,7 +2,7 @@ name: Android Check
 
 # Unit tests and lint of the Android app, and a debug build of the Rust library
 # it loads. No signing key and no real backend: PRs from forks run this too.
-# Called by ci.yml.
+# Called by ci.yml, and by warm-caches.yml on staging.
 on:
   workflow_call:
 
@@ -10,13 +10,10 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Tests & Lint
+  test:
+    name: Tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      NDK_VERSION: 27.2.12479018
-      CARGO_NDK_VERSION: 4.1.2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,8 +29,8 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/android/gradle/libs.versions.toml', 'mobile/android/**/*.gradle.kts', 'mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
+          key: gradle-test-${{ runner.os }}-${{ hashFiles('mobile/android/gradle/libs.versions.toml', 'mobile/android/**/*.gradle.kts', 'mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-test-${{ runner.os }}-
 
       - name: Placeholder settings
         run: |
@@ -44,13 +41,73 @@ jobs:
           EOF
 
       # Without the Rust library: the JVM tests don't load it.
-      - name: Unit tests and lint
+      - name: Unit tests
         working-directory: mobile/android
-        run: ./gradlew --no-daemon -Pswirl.allowMissingRust=true :app:testDebugUnitTest :app:lintDebug
+        run: ./gradlew --no-daemon -Pswirl.allowMissingRust=true :app:testDebugUnitTest
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-lint-${{ runner.os }}-${{ hashFiles('mobile/android/gradle/libs.versions.toml', 'mobile/android/**/*.gradle.kts', 'mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-lint-${{ runner.os }}-
+
+      - name: Placeholder settings
+        run: |
+          cat > mobile/android/local.properties <<'EOF'
+          swirl.supabaseUrl=http://localhost:54321
+          swirl.supabaseKey=placeholder
+          swirl.restApiUrl=http://localhost:8080
+          EOF
+
+      - name: Lint
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon -Pswirl.allowMissingRust=true :app:lintDebug
+
+  native:
+    name: Rust library
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NDK_VERSION: 27.2.12479018
+      CARGO_NDK_VERSION: 4.1.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: tools
+        with:
+          path: |
+            /usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}
+            ~/.cargo/bin/cargo-ndk
+          key: android-native-${{ runner.os }}-${{ env.NDK_VERSION }}-${{ env.CARGO_NDK_VERSION }}
 
       - name: Install the NDK and cargo-ndk
+        if: steps.tools.outputs.cache-hit != 'true'
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          # The download sometimes arrives broken.
+          for attempt in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 10
+          done
           cargo install --locked "cargo-ndk@$CARGO_NDK_VERSION"
 
       - name: Build the Rust library

@@ -20,6 +20,7 @@ import {
 } from "@repo/cms";
 import { Button, Checkbox, Label, Popover, PopoverContent, PopoverTrigger, Textarea } from "@repo/ui";
 import { cn } from "@/lib/utils";
+import { BlockKeys } from "@/components/content/editor/blocks/block-keys";
 import { HeadingAnchor } from "@/components/content/editor/blocks/heading-anchor";
 import { challengeExtensions } from "@/components/content/editor/blocks/challenge/challenge-extensions";
 import { OwnClipboard } from "@/components/content/editor/blocks/own-clipboard";
@@ -507,6 +508,7 @@ export function cmsExtensions(placeholder: string, { challenge = false }: { chal
     CharacterCount,
     HeadingAnchor,
     OwnClipboard,
+    BlockKeys,
     CmsImage,
     Callout,
     Embed,

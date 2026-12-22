@@ -22,7 +22,7 @@ import { FilterPanel } from "@/components/shared/filter-panel";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { PLAN_STATUS_LABELS, planStatusVariant, userAvatarUrl, userDisplayName } from "@/lib/users/users";
 import { GrantAccessProvider } from "./grant-access";
 import { UserRowMenu } from "./user-row-menu";
@@ -119,11 +119,7 @@ const COLUMNS: DataColumn<UserListRow>[] = [
     headClassName: "text-right",
     className: "text-right text-muted-foreground",
     // The exact time is on the user's page; the title is a desktop shortcut to it.
-    cell: (user) => (
-      <time dateTime={user.createdAt} title={formatDateTime(user.createdAt)} className="whitespace-nowrap tabular-nums">
-        {formatRelativeTime(user.createdAt)}
-      </time>
-    ),
+    cell: (user) => <LocalTime iso={user.createdAt} format="relative" className="whitespace-nowrap tabular-nums" />,
   },
 ];
 

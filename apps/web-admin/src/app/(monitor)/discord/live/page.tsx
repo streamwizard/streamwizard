@@ -11,7 +11,7 @@ import { DataList } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { getGuildChannels, getGuildRoles, requireDiscordContext } from "@/lib/discord/api";
 import { toChannelOptions, toRoleOptions } from "@/lib/discord/options";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +87,7 @@ export default async function DiscordLivePage() {
                     key: "since",
                     header: "Since",
                     className: "whitespace-nowrap text-muted-foreground tabular-nums",
-                    cell: (row) => formatDateTime(row.granted_at),
+                    cell: (row) => <LocalTime iso={row.granted_at} />,
                   },
                 ]}
               />
@@ -129,7 +129,7 @@ export default async function DiscordLivePage() {
                     key: "last",
                     header: "Last post",
                     className: "whitespace-nowrap text-muted-foreground tabular-nums",
-                    cell: (row) => (row.lastPostedAt ? formatDateTime(row.lastPostedAt) : "Never"),
+                    cell: (row) => (row.lastPostedAt ? <LocalTime iso={row.lastPostedAt} /> : "Never"),
                   },
                 ]}
               />

@@ -178,6 +178,7 @@ Light is fully supported and gets a hairline ring plus a soft shadow for elevati
 | `--muted-foreground` | `oklch(0.46 0.025 260)` |
 | `--border` | `oklch(0.88 0.014 260)` |
 | `--destructive` | `oklch(0.577 0.245 27.325)` |
+| `--added` (web-admin) | `oklch(0.596 0.145 163.225)` |
 | `--sidebar` | `#eef0f4` |
 | `--sidebar-accent` | `#e4e7ed` |
 | `--sidebar-border` | `#d5dae3` |
@@ -194,6 +195,7 @@ Dark is the default and gets designed first. If a screen only works in light, it
 | `--muted-foreground` | `oklch(0.708 0 0)` |
 | `--border` | `oklch(1 0 0 / 10%)` |
 | `--destructive` | `oklch(0.704 0.191 22.216)` |
+| `--added` (web-admin) | `oklch(0.765 0.177 163.223)` |
 
 ### Chart colors
 
@@ -221,6 +223,7 @@ Card background is `#0a0a0a`, not `--background`. Cards render outside the theme
 - The interface stays near-neutral. Overlay previews and stream footage should be the only saturated things on screen.
 - `#9e7aff` fails WCAG AA for small text on white. It is for accents, large display type, and text on dark backgrounds only.
 - Semantic meaning beats brand: destructive is `--destructive`, never a brand accent tinted red.
+- `--added` marks text that came in when two versions are compared, next to `--destructive` for text that went. Always with an underline or a strike-through and a label, never the color alone, and not as a general "success" green.
 - A pillar accent identifies a pillar. Do not reuse VOD amber for a warning state or purple for a link color outside the accent rules.
 
 ---

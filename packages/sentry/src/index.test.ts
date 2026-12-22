@@ -10,12 +10,40 @@ import {
 } from "./index";
 
 describe("scrubLog", () => {
+  const STALE_ACTION_LINES = [
+    'Failed to find Server Action "78747441349c". This request might be from an older or newer deployment.',
+    "The Server Reference ID did not match the expected format.",
+  ];
+
   it("drops stale server action noise from overlays left open across a deploy", () => {
-    const log: Log = {
-      level: "error",
-      message: 'Failed to find Server Action "78747441349c". This request might be from an older or newer deployment.',
-    };
-    expect(scrubLog(log)).toBeNull();
+    for (const message of STALE_ACTION_LINES) {
+      expect(scrubLog({ level: "error", message }, "web-overlay")).toBeNull();
+    }
+  });
+
+  it("keeps stale server action errors from every other app", () => {
+    for (const service of ["web-admin", "web-streamwizard", "rest-api"]) {
+      for (const message of STALE_ACTION_LINES) {
+        expect(scrubLog({ level: "error", message }, service)?.message).toBe(message);
+      }
+    }
+  });
+
+  it("getSentryOptions filters by the service it was given", () => {
+    const before = process.env.APP_ENV;
+    process.env.APP_ENV = "development";
+    try {
+      const send = (service: string) =>
+        getSentryOptions({ dsn: "https://x@example.com/1", service }).beforeSendLog({
+          level: "error",
+          message: STALE_ACTION_LINES[0]!,
+        });
+      expect(send("web-overlay")).toBeNull();
+      expect(send("web-admin")).not.toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = before;
+    }
   });
 
   it("redacts tokens in the message and in string attributes", () => {
@@ -28,7 +56,7 @@ describe("scrubLog", () => {
         count: 3,
       },
     };
-    const scrubbed = scrubLog(log);
+    const scrubbed = scrubLog(log, "web-admin");
     expect(scrubbed?.message).toBe("refresh failed [REDACTED]");
     expect(scrubbed?.attributes?.["sentry.message.parameter.0"]).toBe("[REDACTED]");
     expect(scrubbed?.attributes?.["sentry.origin"]).toBe("auto.console.logging");
@@ -37,7 +65,7 @@ describe("scrubLog", () => {
 });
 
 describe("scrubLog OAuth client fields", () => {
-  const scrub = (message: string) => scrubLog({ level: "error", message })?.message;
+  const scrub = (message: string) => scrubLog({ level: "error", message }, "web-admin")?.message;
 
   it("redacts client_secret in query strings, inspected objects and JSON", () => {
     expect(scrub("POST /oauth2/token?client_secret=abc123&grant_type=refresh_token")).toBe(
@@ -198,7 +226,7 @@ describe("redactPreviewPath", () => {
   });
 
   it("masks the token in logs", () => {
-    const out = scrubLog({ level: "info", message: `rendered /preview/${TOKEN}`, attributes: { url: `/preview/${TOKEN}` } });
+    const out = scrubLog({ level: "info", message: `rendered /preview/${TOKEN}`, attributes: { url: `/preview/${TOKEN}` } }, "web-streamwizard");
     expect(JSON.stringify(out)).not.toContain(TOKEN);
   });
 });

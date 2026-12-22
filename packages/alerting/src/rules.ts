@@ -2,6 +2,7 @@ import type { AlertRule, Env, RuleKnob, RuleOverrides } from "./types";
 import { apiRules } from "./rules/api";
 import { appRules } from "./rules/apps";
 import { backupRules } from "./rules/backup";
+import { cmsRules } from "./rules/cms";
 import { databaseRules } from "./rules/database";
 import { ingestRules } from "./rules/ingest";
 import { obsNodeRules } from "./rules/obs-nodes";
@@ -33,6 +34,7 @@ export function buildRules(overrides: RuleOverrides = {}): AlertRule[] {
     ...streamQualityRules(overrides),
     ...ingestRules(overrides),
     ...apiRules(overrides),
+    ...cmsRules(overrides),
     ...websocketRules(overrides),
     ...databaseRules(overrides),
     ...probeRules(overrides),
@@ -51,6 +53,7 @@ const RULE_GROUPS: Record<string, string> = {
   ingest: "Ingest nodes",
   api: "HTTP / API",
   eventsub: "EventSub",
+  cms: "Blog and guides",
   ws: "WebSocket",
   db: "Database",
   supabase: "Supabase platform",

@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { contentIndexPath, type ContentType } from "@repo/cms";
 import { JsonLd } from "@/components/public/seo/json-ld";
 import {
@@ -12,6 +14,7 @@ import {
   type RawSearchParams,
 } from "@/lib/cms/filters";
 import { cmsImageUrl } from "@/lib/cms/images";
+import { indexPage, indexPageHref, parsePageNumber } from "@/lib/cms/index-pages";
 import { getPublicTaxonomy, listPublishedPosts } from "@/lib/cms/public";
 import { CONTENT_SECTION_NAMES, toCard } from "@/lib/cms/published";
 import { absoluteUrl, breadcrumbSchema } from "@/lib/seo/seo";
@@ -21,15 +24,17 @@ import { PixelHorizon } from "@/components/public/minecraft/pixel-horizon";
 import { AnimatedGrid } from "./animated-grid";
 import { ContentCard } from "./content-card";
 import { ContentEmptyState } from "./content-empty-state";
+import { ContentIndexSkeleton } from "./content-grid-skeleton";
 import { ContentHub } from "./content-hub";
+import { ContentPagination } from "./content-pagination";
 import { FeaturedPost } from "./featured-post";
 
 // /blog, /guides and /minecraft-challenges: every published post of one type,
 // pinned first, with a featured post on top and search and filters from the
-// URL (lib/cms/filters). Filtering runs over the cached list, so it never
-// reads the database again. Challenges get their own cards, no featured post,
-// a blocky skyline under the headline, and the toolbar only once there are
-// enough of them to need it.
+// URL (lib/cms/filters), cut into pages (lib/cms/index-pages). Filtering and
+// paging run over the cached list, so they never read the database again.
+// Challenges get their own cards, no featured post, a blocky skyline under the
+// headline, and the toolbar only once there are enough of them to need it.
 
 export const INDEX_COPY: Record<
   ContentType,
@@ -84,35 +89,72 @@ export const INDEX_COPY: Record<
 
 const FILTER_PARAMS = ["q", "category", "tag", "level"];
 
-/** A filtered view is a view of the index, not a page of its own: kept out of search results. */
-export function contentIndexMetadata(type: ContentType, params: RawSearchParams): Metadata {
-  const path = contentIndexPath(type);
-  const filtered = FILTER_PARAMS.some((key) => params[key] !== undefined);
-  return {
-    title: INDEX_COPY[type].name,
-    description: INDEX_COPY[type].description,
-    alternates: { canonical: absoluteUrl(path) },
-    ...(filtered ? { robots: { index: false, follow: true } } : {}),
-  };
-}
-
-export async function ContentIndex({ type, searchParams }: { type: ContentType; searchParams: RawSearchParams }) {
+async function loadIndex(type: ContentType, searchParams: RawSearchParams) {
   const [rows, taxonomy] = await Promise.all([listPublishedPosts(type), getPublicTaxonomy()]);
   const cards = rows.map((row) => toCard(row, taxonomy, cmsImageUrl));
   const copy = INDEX_COPY[type];
-  const path = contentIndexPath(type);
-
-  const challenge = type === "challenge";
   const facets = facetsFor(cards);
   const toolbar = cards.length >= copy.filtersFrom;
   const filters = toolbar ? parseContentFilters(searchParams, type, facets) : NO_FILTERS;
   const filtered = hasActiveFilters(filters);
   const results = filterCards(cards, filters);
   const featured = filtered || !copy.featured ? null : pickFeatured(cards);
-  const grid = featured ? results.filter((card) => card.id !== featured.id) : results;
+  const view = indexPage(results, featured, parsePageNumber(searchParams));
+  return { cards, facets, toolbar, filters, filtered, results, view };
+}
+
+/**
+ * A filtered view is a view of the index, not a page of its own: kept out of
+ * search results. Page 2 and up are pages of their own, each its own
+ * canonical, or search engines would never list what's on them.
+ */
+export async function contentIndexMetadata(type: ContentType, params: RawSearchParams): Promise<Metadata> {
+  const path = contentIndexPath(type);
+  const name = INDEX_COPY[type].name;
+  const filtered = FILTER_PARAMS.some((key) => params[key] !== undefined);
+  let page = 1;
+  if (params.page !== undefined) {
+    const { view } = await loadIndex(type, params);
+    // `robots: null`: Next adds its own noindex on a 404 (see app/not-found.tsx).
+    if (!view) return { title: "Page not found", robots: null };
+    page = view.page;
+  }
+  return {
+    title: page > 1 ? `${name}, page ${page}` : name,
+    description: INDEX_COPY[type].description,
+    alternates: { canonical: absoluteUrl(filtered ? path : indexPageHref(path, NO_FILTERS, page)) },
+    ...(filtered ? { robots: { index: false, follow: true } } : {}),
+  };
+}
+
+/**
+ * The page number is checked before the skeleton goes out: once a response
+ * has started streaming its status is 200 for good, and a page that doesn't
+ * exist has to be a real 404. For the same reason these routes have no
+ * loading.tsx, which would start the stream before this runs.
+ */
+export async function ContentIndex({ type, searchParams }: { type: ContentType; searchParams: RawSearchParams }) {
+  const index = loadIndex(type, searchParams);
+  if (searchParams.page !== undefined && !(await index).view) notFound();
+  return (
+    <Suspense fallback={<ContentIndexSkeleton />}>
+      <ContentIndexView type={type} index={index} />
+    </Suspense>
+  );
+}
+
+async function ContentIndexView({ type, index }: { type: ContentType; index: ReturnType<typeof loadIndex> }) {
+  const { cards, facets, toolbar, filters, filtered, results, view } = await index;
+  if (!view) notFound();
+  const copy = INDEX_COPY[type];
+  const path = contentIndexPath(type);
+  const challenge = type === "challenge";
+  const { featured, grid, page, pageCount } = view;
+  const pageUrl = absoluteUrl(indexPageHref(path, NO_FILTERS, page));
+  const onPage = new Set([featured, ...grid].map((card) => card?.id));
   const Card = challenge ? ChallengeCard : ContentCard;
   const items = grid.map((card) => ({ key: card.id, node: <Card card={card} headingLevel={3} /> }));
-  if (challenge && !filtered) items.push({ key: "more-coming", node: <MoreComingTile /> });
+  if (challenge && !filtered && page === pageCount) items.push({ key: "more-coming", node: <MoreComingTile /> });
   const gridView = (
     <div className="flex flex-col gap-12">
       {featured && <FeaturedPost card={featured} />}
@@ -121,9 +163,16 @@ export async function ContentIndex({ type, searchParams }: { type: ContentType; 
           <h2 id="content-grid-heading" className={featured ? "mb-6 text-xl font-semibold tracking-tight" : "sr-only"}>
             {featured ? copy.rest : `${copy.name} results`}
           </h2>
-          <AnimatedGrid className="relative grid gap-6 sm:grid-cols-2 lg:grid-cols-3" items={items} />
+          {/* Keyed: the grid animates between filters, a new page just replaces it. */}
+          <AnimatedGrid key={page} className="relative grid gap-6 sm:grid-cols-2 lg:grid-cols-3" items={items} />
         </section>
       )}
+      <ContentPagination
+        label={`${copy.name} pages`}
+        page={page}
+        pageCount={pageCount}
+        hrefFor={(number) => indexPageHref(path, filters, number)}
+      />
     </div>
   );
 
@@ -134,20 +183,22 @@ export async function ContentIndex({ type, searchParams }: { type: ContentType; 
         schema={{
           "@context": "https://schema.org",
           "@type": "CollectionPage",
-          "@id": absoluteUrl(`${path}#collection`),
+          "@id": `${pageUrl}#collection`,
           name: `${copy.name} – StreamWizard`,
-          url: absoluteUrl(path),
+          url: pageUrl,
           inLanguage: "en",
           description: copy.description,
           isPartOf: { "@id": absoluteUrl("/#website") },
           mainEntity: {
             "@type": "ItemList",
-            itemListElement: cards.map((card, index) => ({
-              "@type": "ListItem",
-              position: index + 1,
-              url: absoluteUrl(card.path),
-              name: card.title,
-            })),
+            itemListElement: cards
+              .filter((card) => onPage.has(card.id))
+              .map((card, position) => ({
+                "@type": "ListItem",
+                position: position + 1,
+                url: absoluteUrl(card.path),
+                name: card.title,
+              })),
           },
         }}
       />

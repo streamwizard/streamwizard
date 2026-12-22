@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { contentIndexPath, contentPath, countWords } from "@repo/cms";
+import { contentPath, countWords } from "@repo/cms";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,16 +54,19 @@ import {
   TabsTrigger,
   Textarea,
 } from "@repo/ui";
-import { setContentReviewStateAction } from "@/actions/cms/comments";
 import { saveContentDraftAction, trashContentAction } from "@/actions/cms/content";
 import { createTagAction } from "@/actions/cms/taxonomy";
+import { LocalTime } from "@/components/shared/local-time";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
+import { useSlugUse } from "@/hooks/use-slug-use";
 import {
   DIFFICULTIES,
   LIMITS,
+  canonicalProblem,
   deriveDraft,
   slugForTitle,
+  wholeNumber,
   type ContentDraft,
   type ContentType,
   type Difficulty,
@@ -73,29 +76,36 @@ import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { clearLocalDraft, parkOnLeave, writeLocalDraft } from "@/lib/cms/editor/local-draft";
 import { moveWithLock } from "@/lib/cms/editor/move";
 import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
+import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
-import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from "@/lib/cms/review";
+import type { Review } from "@/lib/cms/review";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { cn } from "@/lib/utils";
-import { FormField } from "../form-field";
-import { Counter } from "./counter";
+import { FormField, fieldState } from "../form-field";
+import { Counter, TooLong } from "./counter";
 import { ImagePickerDialog } from "../image-picker-dialog";
 import { ChipPicker, type PickerOption } from "./chip-picker";
+import { SlugField } from "./slug-field";
 import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
 import { EditorOutline } from "./editor-outline";
 import { EditorWorkspace, type LinkTarget } from "./editor-workspace";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
+import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
+import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
+import { ScheduleBanner } from "./schedule-banner";
 import { SearchPreview } from "@/components/content/editor/preview/search-preview";
 import { SectionList } from "./section-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { useMovedPostLock } from "@/hooks/use-moved-post-lock";
 import { guardRequest } from "@/lib/actions/guard-request";
+import { SIGN_IN_PROBLEMS, signInProblemOf } from "@/lib/auth/sign-in-problem";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
 
@@ -103,6 +113,7 @@ export interface EditorImage {
   url: string;
   alt: string;
   decorative: boolean;
+  mimeType: string;
 }
 
 export interface ContentEditorProps {
@@ -119,13 +130,16 @@ export interface ContentEditorProps {
   publishAt: string | null;
   /** The working copy changed after the live copy was made. */
   unpublishedChanges: boolean;
-  scheduleError: string | null;
+  /** A schedule that failed, or a post that is over its time. */
+  scheduleNotice: ScheduleNotice | null;
+  scheduleCheckMs: number | null;
   /** The stored body was written by a newer deploy than this one. */
   futureBody: boolean;
   /** When the working copy was last saved on the server, to judge a local copy against. */
-  updatedAt: string;
+  /** When the content itself was last saved. Publishing or scheduling doesn't move it. */
+  savedAt: string;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
-  reviewState: ReviewState;
+  review: Review;
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
   /** Cover and OG images the draft already points at. */
   images: Record<string, EditorImage>;
@@ -198,16 +212,8 @@ function ImageField({
  * site only changes when it is published. A save that finds someone else's
  * newer version stops autosaving and asks for a reload instead of overwriting.
  */
-const SCHEDULED_AT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, unpublishedChanges, scheduleError, futureBody, options } = props;
+  const { id, type, status, publishedSlug, unpublishedChanges, futureBody, options } = props;
   const uid = useId();
   const router = useRouter();
   const [draft, setDraft] = useState<ContentDraft>(props.initial);
@@ -228,10 +234,13 @@ export function ContentEditor(props: ContentEditorProps) {
   const [mounted, setMounted] = useState<ContentDraft>(props.initial);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [openComments, setOpenComments] = useState<number | null>(null);
-  const [review, setReview] = useState<ReviewState>(props.reviewState);
   const lock = useRef(props.lockVersion);
+  useMovedPostLock(props, (follow) => {
+    lock.current = follow(lock.current);
+  });
   const writing = useRef<HTMLDivElement>(null);
   const summaryField = useRef<HTMLTextAreaElement>(null);
+  const publishDialogs = useRef<PublishDialogs>(null);
   const guide = type === "guide";
   const labels = CONTENT_TYPE_LABELS[type];
 
@@ -244,7 +253,7 @@ export function ContentEditor(props: ContentEditorProps) {
     setMounted(recovered);
     setRestoreKey((key) => key + 1);
   }, []);
-  const recovery = useContentDraftRecovery(id, props.updatedAt, restoreLocal);
+  const recovery = useContentDraftRecovery(id, props.savedAt, restoreLocal);
 
   const set = <K extends keyof ContentDraft>(key: K, value: ContentDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -278,7 +287,14 @@ export function ContentEditor(props: ContentEditorProps) {
     flushThen,
     saveNow,
     hasUnsaved,
-  } = useAutosave(draft, (value) => save(value));
+  } = useAutosave(draft, (value) =>
+    save(value).catch((error: unknown) => {
+      // The status line only says it couldn't save. Being signed out is something the writer can fix.
+      const problem = signInProblemOf(error);
+      if (problem) toast.error(SIGN_IN_PROBLEMS[problem].message, { id: "autosave-sign-in" });
+      return false;
+    }),
+  );
 
   // A tab closed inside the debounce, or while a save is failing, still leaves
   // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
@@ -292,21 +308,32 @@ export function ContentEditor(props: ContentEditorProps) {
     return () => window.removeEventListener("pagehide", onLeave);
   }, []);
 
-  // Back online: send what's waiting instead of sitting on "Couldn't save"
-  // until the next keystroke.
+  // Back online, or back from signing in on another tab: send what's waiting
+  // instead of sitting on "Couldn't save" until the next keystroke.
   useEffect(() => {
-    const retry = () => void flush();
+    const retry = () => {
+      if (hasUnsaved()) void flush();
+    };
     window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [flush]);
+    window.addEventListener("focus", retry);
+    return () => {
+      window.removeEventListener("online", retry);
+      window.removeEventListener("focus", retry);
+    };
+  }, [flush, hasUnsaved]);
 
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
   const og = draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null;
+  const slugUse = useSlugUse(id, type, draft.slug);
   const readiness = useMemo(
     () =>
-      publishReadiness(type, draft, { coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined }),
-    [type, draft, cover],
+      publishReadiness(type, draft, {
+        coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined,
+        slugUse,
+        socialImageType: og?.mimeType,
+      }),
+    [type, draft, cover, slugUse, og],
   );
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
@@ -385,7 +412,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const rememberImage = (asset: CmsMediaItem) =>
     setImages((current) => ({
       ...current,
-      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative },
+      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative, mimeType: asset.mimeType },
     }));
 
   const pickImage = (asset: CmsMediaItem) => {
@@ -450,12 +477,9 @@ export function ContentEditor(props: ContentEditorProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
             <Badge variant={status === "published" ? "default" : "outline"}>{STATUS_LABELS[status]}</Badge>
-            {status === "scheduled" && props.publishAt && (
+            {status === "scheduled" && props.publishAt && props.scheduleNotice === null && (
               <span className="text-xs">
-                Goes live {/* The server renders in its own timezone; the browser corrects it to the admin's. */}
-                <time dateTime={props.publishAt} suppressHydrationWarning>
-                  {SCHEDULED_AT.format(new Date(props.publishAt))}
-                </time>
+                Goes live <LocalTime iso={props.publishAt} format="weekday" />
               </span>
             )}
             {publishedSlug && unpublishedChanges && <Badge variant="secondary">Unpublished changes</Badge>}
@@ -465,33 +489,7 @@ export function ContentEditor(props: ContentEditorProps) {
             <SaveStatus status={saveStatus} conflict={conflict} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="h-11 md:h-9">
-                  <Badge variant={REVIEW_BADGE[review]}>{REVIEW_LABELS[review]}</Badge>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {nextReviewStates(review).map((state) => (
-                  <DropdownMenuItem
-                    key={state}
-                    onSelect={() =>
-                      start(async () => {
-                        const previous = review;
-                        setReview(state);
-                        const result = await setContentReviewStateAction(id, state);
-                        if (result.error) {
-                          setReview(previous);
-                          toast.error(result.error);
-                        }
-                      })
-                    }
-                  >
-                    {REVIEW_LABELS[state]}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <ReviewMenu contentId={id} review={props.review} draft={draft} flushThen={flushThen} start={start} />
             <Button variant="ghost" className="h-11 md:h-9" onClick={() => setCommentsOpen(true)}>
               <MessageSquare aria-hidden />
               Comments
@@ -510,6 +508,7 @@ export function ContentEditor(props: ContentEditorProps) {
               <PanelRight />
             </Button>
             <PublishControls
+              dialogs={publishDialogs}
               contentId={id}
               status={status}
               path={contentPath(type, draft.slug)}
@@ -583,11 +582,14 @@ export function ContentEditor(props: ContentEditorProps) {
             </Button>
           </div>
         )}
-        {scheduleError && (
-          <div role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
-            The scheduled publish didn&apos;t go through, so this is a draft again. {scheduleError}
-          </div>
-        )}
+        <ScheduleBanner
+          contentId={id}
+          notice={props.scheduleNotice}
+          checkMs={props.scheduleCheckMs}
+          onSchedule={() => publishDialogs.current?.schedule()}
+          onPublish={() => publishDialogs.current?.publish()}
+          disabled={pending || conflict || readOnly}
+        />
 
         {readOnly && (
           <div role="alert" className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm">
@@ -606,7 +608,7 @@ export function ContentEditor(props: ContentEditorProps) {
           <div ref={writing} className="min-w-0 space-y-6">
             <Textarea
               value={draft.title}
-              maxLength={LIMITS.title}
+              {...fieldState(`${uid}-title`, draft.title.length > LIMITS.title)}
               rows={1}
               // A title is one line on the site: Enter moves on to the summary.
               onChange={(event) => setTitle(event.target.value.replace(/\s*\n\s*/g, " "))}
@@ -620,6 +622,7 @@ export function ContentEditor(props: ContentEditorProps) {
               aria-label="Title"
               className="min-h-0 resize-none rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-2xl leading-tight font-semibold tracking-tight shadow-none focus-visible:border-ring focus-visible:ring-0 md:text-3xl dark:bg-transparent"
             />
+            <TooLong id={`${uid}-title`} value={draft.title} max={LIMITS.title} />
             <FormField
               label="Summary"
               htmlFor={`${uid}-summary`}
@@ -634,7 +637,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 ref={summaryField}
                 id={`${uid}-summary`}
                 value={draft.summary}
-                maxLength={LIMITS.summary}
+                {...fieldState(`${uid}-summary`, draft.summary.length > LIMITS.summary)}
                 rows={2}
                 onChange={(event) => set("summary", event.target.value)}
               />
@@ -747,18 +750,14 @@ export function ContentEditor(props: ContentEditorProps) {
               <TabsContent value="details">
                 <Card>
                   <CardContent className="space-y-5">
-                    <FormField
-                      label="Slug"
-                      htmlFor={`${uid}-slug`}
-                      hint={`streamwizard.org${contentIndexPath(type)}/${draft.slug || "…"}${publishedSlug && publishedSlug !== draft.slug ? ". The old URL will redirect." : ""}`}
-                    >
-                      <Input
-                        id={`${uid}-slug`}
-                        value={draft.slug}
-                        maxLength={80}
-                        onChange={(event) => set("slug", event.target.value)}
-                      />
-                    </FormField>
+                    <SlugField
+                      id={`${uid}-slug`}
+                      type={type}
+                      value={draft.slug}
+                      publishedSlug={publishedSlug}
+                      use={slugUse}
+                      onChange={(slug) => set("slug", slug)}
+                    />
                     <FormField
                       label="Excerpt"
                       htmlFor={`${uid}-excerpt`}
@@ -772,7 +771,7 @@ export function ContentEditor(props: ContentEditorProps) {
                       <Textarea
                         id={`${uid}-excerpt`}
                         value={draft.excerpt}
-                        maxLength={LIMITS.excerpt}
+                        {...fieldState(`${uid}-excerpt`, draft.excerpt.length > LIMITS.excerpt)}
                         rows={3}
                         onChange={(event) => set("excerpt", event.target.value)}
                       />
@@ -871,12 +870,7 @@ export function ContentEditor(props: ContentEditorProps) {
                           max={999}
                           value={draft.pinnedRank ?? ""}
                           className="w-28"
-                          onChange={(event) =>
-                            set(
-                              "pinnedRank",
-                              event.target.value ? Math.max(1, Number.parseInt(event.target.value, 10) || 1) : null,
-                            )
-                          }
+                          onChange={(event) => set("pinnedRank", wholeNumber(event.target.value, LIMITS.pinnedRank))}
                         />
                       </FormField>
                       <div className="flex items-center justify-between gap-3">
@@ -913,7 +907,7 @@ export function ContentEditor(props: ContentEditorProps) {
                       <Input
                         id={`${uid}-seo-title`}
                         value={draft.seoTitle}
-                        maxLength={LIMITS.seoTitle}
+                        {...fieldState(`${uid}-seo-title`, draft.seoTitle.length > LIMITS.seoTitle)}
                         placeholder={draft.title}
                         onChange={(event) => set("seoTitle", event.target.value)}
                       />
@@ -931,7 +925,7 @@ export function ContentEditor(props: ContentEditorProps) {
                       <Textarea
                         id={`${uid}-seo-description`}
                         value={draft.seoDescription}
-                        maxLength={LIMITS.seoDescription}
+                        {...fieldState(`${uid}-seo-description`, draft.seoDescription.length > LIMITS.seoDescription)}
                         rows={3}
                         placeholder={draft.excerpt}
                         onChange={(event) => set("seoDescription", event.target.value)}
@@ -948,11 +942,13 @@ export function ContentEditor(props: ContentEditorProps) {
                       label="Canonical URL"
                       htmlFor={`${uid}-canonical`}
                       hint="Only when this post first appeared somewhere else. Empty: this page."
+                      error={canonicalProblem(draft.canonicalUrl)}
                     >
                       <Input
                         id={`${uid}-canonical`}
                         type="url"
                         value={draft.canonicalUrl}
+                        {...fieldState(`${uid}-canonical`, canonicalProblem(draft.canonicalUrl) !== null)}
                         placeholder="https://"
                         onChange={(event) => set("canonicalUrl", event.target.value)}
                       />
@@ -1004,12 +1000,7 @@ export function ContentEditor(props: ContentEditorProps) {
                           min={1}
                           value={draft.estimatedMinutes ?? ""}
                           className="w-28"
-                          onChange={(event) =>
-                            set(
-                              "estimatedMinutes",
-                              event.target.value ? Math.max(1, Number.parseInt(event.target.value, 10) || 1) : null,
-                            )
-                          }
+                          onChange={(event) => set("estimatedMinutes", wholeNumber(event.target.value, LIMITS.estimatedMinutes))}
                         />
                       </FormField>
                       <div className="space-y-2">
@@ -1019,7 +1010,7 @@ export function ContentEditor(props: ContentEditorProps) {
                             <li key={index} className="flex gap-2">
                               <Input
                                 value={item}
-                                maxLength={LIMITS.prerequisite}
+                                {...fieldState(`${uid}-prerequisite-${index}`, item.length > LIMITS.prerequisite)}
                                 aria-label={`Prerequisite ${index + 1}`}
                                 onChange={(event) =>
                                   set(
@@ -1046,6 +1037,14 @@ export function ContentEditor(props: ContentEditorProps) {
                             </li>
                           ))}
                         </ul>
+                        {draft.prerequisites.map((item, index) => (
+                          <TooLong
+                            key={index}
+                            id={`${uid}-prerequisite-${index}`}
+                            value={item}
+                            max={LIMITS.prerequisite}
+                          />
+                        ))}
                         <Button
                           type="button"
                           variant="outline"
