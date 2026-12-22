@@ -97,6 +97,11 @@ describe("parseFootprint", () => {
     });
   });
 
+  it("takes the slug along when there is one", () => {
+    expect(parseFootprint({ id: "a", type: "blog", slug: "hello" })?.slug).toBe("hello");
+    expect(parseFootprint({ id: "a", type: "blog", slug: 3 })?.slug).toBeUndefined();
+  });
+
   it("is null for nothing or junk", () => {
     expect(parseFootprint(null)).toBeNull();
     expect(parseFootprint({ id: "a", type: "news" })).toBeNull();

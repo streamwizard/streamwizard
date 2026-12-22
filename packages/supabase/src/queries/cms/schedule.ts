@@ -5,7 +5,9 @@ import { withMetrics } from "../../lib/with-metrics";
 /**
  * Scheduled publishing and the cache-refresh retry queue. Service-role only:
  * web-admin schedules and queues failed refreshes, the rest-api scheduler
- * publishes due posts and works the queue.
+ * publishes due posts and works the queue. cms_publish, cms_unpublish and
+ * cms_trash queue their own refresh; its id is refresh_id in what they return,
+ * and whoever got the site to refresh deletes it.
  */
 
 type DBClient = SupabaseClient<Database>;

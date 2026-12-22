@@ -1,5 +1,5 @@
 import { isValidSlug } from "./slug";
-import type { ContentType } from "./tags";
+import type { ContentType, PublicFootprint } from "./tags";
 
 // Public URLs of posts and guides. The site's routes, web-admin's "View on
 // site" links and the log channel all build them here, so they can't drift.
@@ -23,4 +23,15 @@ export function isContentPath(path: string): boolean {
   const match = /^\/(blog|guides|minecraft-challenges)(?:\/([^/]+))?$/.exec(path);
   if (!match) return false;
   return match[2] === undefined || isValidSlug(match[2]);
+}
+
+/**
+ * The pages to tell IndexNow about when a post goes from `before` to `after`:
+ * its address on both sides and the index. Empty when neither has a slug.
+ */
+export function pathsForChange(before: PublicFootprint | null, after: PublicFootprint | null): string[] {
+  const paths = [before, after].flatMap((side) =>
+    side?.slug ? [contentPath(side.type, side.slug), contentIndexPath(side.type)] : [],
+  );
+  return [...new Set(paths)];
 }

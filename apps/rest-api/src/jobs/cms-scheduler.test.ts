@@ -73,6 +73,8 @@ function retry(overrides: Partial<CmsRevalidation> = {}): CmsRevalidation {
   return {
     id: 7,
     tags: ["cms:list:guide"],
+    before: null,
+    after: null,
     mode: "immediate",
     index_now_paths: ["/guides"],
     attempts: 1,
@@ -187,6 +189,57 @@ describe("cms scheduler", () => {
     expect((await scheduler.tick()).retried).toBe(1);
     expect(calls.revalidated[0]).toEqual({ tags: ["cms:list:guide"], mode: "immediate", indexNow: ["/guides"] });
     expect(calls.deleted).toEqual([7]);
+  });
+
+  it("deletes the queued refresh of a post once the site confirms it", async () => {
+    const due = [{ ...published, result: { ...(published.result as object), refresh_id: 31 } }];
+    const { scheduler, calls } = harness({ due });
+    await scheduler.tick();
+    expect(calls.revalidated).toHaveLength(1);
+    expect(calls.deleted).toEqual([31]);
+
+    const failing = harness({ due, revalidate: async () => false });
+    await failing.scheduler.tick();
+    expect(failing.calls).toMatchObject({ deleted: [], queued: [] });
+  });
+
+  it("still logs the post when the queued refresh can't be deleted", async () => {
+    const { scheduler, calls } = harness({
+      due: [{ ...published, result: { ...(published.result as object), refresh_id: 31 } }],
+      deleteRetry: async () => {
+        throw new Error("database busy");
+      },
+    });
+    await scheduler.tick();
+    expect(calls.logged[0]!.type).toBe("content.published");
+    expect(reported).toContain("cms-scheduler: delete queued refresh");
+  });
+
+  it("refreshes a post whose own caller never came back", async () => {
+    const footprint = { id: POST, type: "guide", category_ids: [ADMIN], tag_ids: [], author_ids: [] };
+    const left = retry({
+      tags: [],
+      index_now_paths: [],
+      before: { ...footprint, slug: "old-name" },
+      after: { ...footprint, category_ids: [], slug: "new-name" },
+    });
+    const { scheduler, calls } = harness({ retries: [left, { ...left, id: 8, after: null }] });
+    expect((await scheduler.tick()).retried).toBe(2);
+    expect(calls.revalidated[0]).toEqual({
+      tags: ["cms:list:all", "cms:sitemap", `cms:content:${POST}`, "cms:list:guide", `cms:category:${ADMIN}`],
+      mode: "immediate",
+      indexNow: ["/guides/old-name", "/guides", "/guides/new-name"],
+    });
+    expect(calls.revalidated[1]!.tags).toContain(`cms:content:${POST}`);
+    expect(calls.deleted).toEqual([7, 8]);
+  });
+
+  it("keeps a row for a kind of post it doesn't know yet", async () => {
+    const { scheduler, calls } = harness({ retries: [retry({ tags: [], after: { id: POST, type: "podcast" } })] });
+    await scheduler.tick();
+    expect(calls.revalidated).toEqual([]);
+    expect(calls.deleted).toEqual([]);
+    expect(calls.retriedAt).toHaveLength(1);
   });
 
   it("backs off a retry that failed again", async () => {
