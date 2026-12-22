@@ -1443,6 +1443,8 @@ export type Database = {
       }
       cms_revisions: {
         Row: {
+          agent_key_id: string | null
+          agent_name: string | null
           asset_ids: string[]
           content_id: string
           created_at: string
@@ -1452,6 +1454,8 @@ export type Database = {
           snapshot: Json
         }
         Insert: {
+          agent_key_id?: string | null
+          agent_name?: string | null
           asset_ids?: string[]
           content_id: string
           created_at?: string
@@ -1461,6 +1465,8 @@ export type Database = {
           snapshot: Json
         }
         Update: {
+          agent_key_id?: string | null
+          agent_name?: string | null
           asset_ids?: string[]
           content_id?: string
           created_at?: string
@@ -5515,6 +5521,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      cms_agent_create_draft: {
+        Args: { p_fields: Json; p_key_id: string; p_sections: Json; p_type: string }
+        Returns: string
       }
       cms_create_agent_key: {
         Args: { p_days: number; p_key_hash: string; p_name: string; p_public_id: string; p_user_id: string }

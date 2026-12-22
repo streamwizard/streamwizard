@@ -138,6 +138,10 @@ describe("a review", () => {
       label: "Open the post",
       url: `https://admin.example/content/${POST}`,
     });
+    const byAgent = await sent("content.review_changed", { ...review, agent_name: "Claude" } as never);
+    expect(byAgent.embeds[0]!.description).toBe(
+      "**lee**'s AI agent **Claude** asked for someone to read the guide **Set up OBS**.",
+    );
     const changes = await sent("content.review_changed", { ...review, state: "changes" } as never);
     expect(changes.embeds[0]!.description).toBe("**lee** asked for changes to the guide **Set up OBS**.");
   });

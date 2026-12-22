@@ -1,7 +1,7 @@
-import { splitTableRow } from "@repo/cms";
+import { splitTableRow } from "../challenge-readme";
 
-// Markdown on the clipboard, turned into HTML. The HTML then takes the same
-// road as any other paste: cleanPastedHtml moves the headings to the levels a
+// Markdown turned into HTML, from the clipboard or from an AI agent. The HTML
+// then takes the same road as any other paste: cleanPastedHtml moves the headings to the levels a
 // page has and takes images out, and the editor's schema decides what stays.
 // So this only has to know the common syntax, and all text in it is escaped.
 
@@ -66,7 +66,15 @@ const INLINE = new RegExp(
   "g",
 );
 
+/**
+ * The longest stretch of text whose formatting is read. The patterns above look
+ * for a closing sign from every opening one, which takes ages in one endless
+ * paragraph. Longer text stays as it was typed.
+ */
+export const MAX_FORMATTED_TEXT = 5_000;
+
 function inline(text: string): string {
+  if (text.length > MAX_FORMATTED_TEXT) return escapeHtml(text);
   let html = "";
   let last = 0;
   for (const match of text.matchAll(INLINE)) {

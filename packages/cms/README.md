@@ -38,8 +38,13 @@ have their own entry point.
   check that needs something new to look up gets it there, so every caller has it.
 - `scheduleFailureReason`: why a scheduled post didn't go live, in words for the
   editor's banner and the Discord message.
+- `markdownToDoc` from `@repo/cms/markdown/markdown-doc`: Markdown as a document, read
+  the way the editor reads a paste (`markdownToHtml`, then `cleanPastedHtml`).
+- `readAgentText` from `@repo/cms/agent/agent-text`: text an AI agent sends, Markdown
+  or our own format, with a list of what is wrong instead of leaving it out.
 - The draft itself: `ContentDraft` and `LIMITS` from
-  `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`.
+  `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`,
+  `deriveDraft` (what the database stores of it) from `@repo/cms/draft/derive-draft`.
 - `focusPointOf`, `objectPosition` from `@repo/cms/focus-point`: the part of an image that
   stays in view where it is cropped, as a CSS `object-position`. Everything that
   crops a CMS image uses it.

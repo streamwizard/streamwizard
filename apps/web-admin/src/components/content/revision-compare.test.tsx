@@ -33,6 +33,7 @@ const compare = (
     title: "",
     words: 0,
     person: null,
+    agent: null,
   } as const;
   const diff = compareContent(before, after);
   return renderToStaticMarkup(

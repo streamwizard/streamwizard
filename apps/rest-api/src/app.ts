@@ -13,6 +13,8 @@ import { obsNodeAuthCacheStats } from "@/middleware/obs-node-auth";
 import { ingestNodeAuthCacheStats } from "@/middleware/ingest-node-auth";
 import { createAutoSwitcherRoutes } from "@/modules/auto-switcher/routes";
 import { userAutoSwitcherRoutes } from "@/modules/auto-switcher/user-routes";
+import { createCmsDraftRoutes } from "@/modules/cms-drafts/routes";
+import { draftStore, findAgentKey, noteAgentKeyUsed } from "@/modules/cms-drafts/store";
 import { eventsubRoutes } from "@/modules/eventsub/routes";
 import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
@@ -117,6 +119,10 @@ export function createApp(): Hono {
 
   // Same rationale as above, for ingest-server's install script.
   app.route("/api/ingest-nodes", ingestNodeRoutes);
+
+  // Drafts of an admin's AI agent, with a key of its own. Before the "/api/*"
+  // middleware as well: no browser calls it, and a user session means nothing here.
+  app.route("/api/cms-drafts", createCmsDraftRoutes({ store: draftStore, find: findAgentKey, onUsed: noteAgentKeyUsed }));
 
   // ============================================
   // API ROUTES (User-facing)

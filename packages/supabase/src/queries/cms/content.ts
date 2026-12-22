@@ -385,7 +385,7 @@ export const listCmsRevisions = withMetrics(
   async (client: DBClient, contentId: string, page: number, pageSize: number) =>
     client
       .from("cms_revisions")
-      .select("id, kind, created_at, created_by, title:snapshot->>title, word_count:snapshot->>word_count")
+      .select("id, kind, created_at, created_by, agent_name, title:snapshot->>title, word_count:snapshot->>word_count")
       .eq("content_id", contentId)
       .order("created_at", { ascending: false })
       // Versions from the same moment keep one order on every page.
@@ -400,7 +400,7 @@ export const getCmsRevision = withMetrics(
   async (client: DBClient, contentId: string, revisionId: string) =>
     client
       .from("cms_revisions")
-      .select("id, kind, created_at, created_by, snapshot")
+      .select("id, kind, created_at, created_by, agent_name, snapshot")
       .eq("content_id", contentId)
       .eq("id", revisionId)
       .maybeSingle(),
@@ -413,7 +413,7 @@ export const getCmsPublishedRevision = withMetrics(
   async (client: DBClient, contentId: string) =>
     client
       .from("cms_revisions")
-      .select("id, kind, created_at, created_by, snapshot")
+      .select("id, kind, created_at, created_by, agent_name, snapshot")
       .eq("content_id", contentId)
       .eq("kind", "publish")
       .order("created_at", { ascending: false })

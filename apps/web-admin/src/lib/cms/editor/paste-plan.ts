@@ -1,5 +1,5 @@
 import { detectSource, parseEmbedUrl, sanitizeHref, type Embed } from "@repo/cms";
-import { looksLikeMarkdown } from "@/lib/cms/editor/paste-markdown";
+import { looksLikeMarkdown } from "@repo/cms/markdown/markdown-html";
 import { isOwnClipboard } from "@/lib/cms/editor/own-clipboard";
 import { isCmsImageType } from "@/lib/cms/media/media";
 

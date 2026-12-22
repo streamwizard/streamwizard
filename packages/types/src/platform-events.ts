@@ -272,8 +272,11 @@ export interface PlatformEventPayloads {
      */
     mention_discord_ids: string[];
   };
-  /** Emitted by cms_set_review_state. Only the states that ask something of someone. */
-  "content.review_changed": ContentEvent & { state: "requested" | "changes" };
+  /**
+   * Emitted by cms_set_review_state, and by cms_agent_create_draft for a draft
+   * an admin's AI agent made. Only the states that ask something of someone.
+   */
+  "content.review_changed": ContentEvent & { state: "requested" | "changes"; agent_name?: string | null };
   /**
    * A reader of the site commented and an admin has to approve it. Emitted by
    * post_reader_comment, once until nothing waits on that post anymore. Neither

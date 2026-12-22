@@ -27,6 +27,10 @@
       "types": "./src/focus-point.ts",
       "default": "./src/focus-point.ts"
     },
+    "./markdown/*": {
+      "types": "./src/markdown/*.ts",
+      "default": "./src/markdown/*.ts"
+    },
     "./publish/*": {
       "types": "./src/publish/*.ts",
       "default": "./src/publish/*.ts"
