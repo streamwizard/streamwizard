@@ -30,6 +30,10 @@ jobs:
       code: ${{ steps.areas.outputs.code }}
       db: ${{ steps.areas.outputs.db }}
       docs: ${{ steps.areas.outputs.docs }}
+      rust: ${{ steps.areas.outputs.rust }}
+      android: ${{ steps.areas.outputs.android }}
+      obs_plugin: ${{ steps.areas.outputs.obs_plugin }}
+      obs_container: ${{ steps.areas.outputs.obs_container }}
     steps:
       # A PR run checks out the merge commit, so its first parent is the base
       # branch and the diff against it is exactly what the PR changes.
@@ -63,6 +67,30 @@ jobs:
     if: needs.changes.outputs.docs == 'true'
     uses: ./.github/workflows/docs-check.yml
 
+  rust:
+    name: Rust
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    uses: ./.github/workflows/rust-check.yml
+
+  android:
+    name: Android
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    uses: ./.github/workflows/android-check.yml
+
+  obs-plugin:
+    name: OBS plugin
+    needs: changes
+    if: needs.changes.outputs.obs_plugin == 'true'
+    uses: ./.github/workflows/obs-plugin-check.yml
+
+  obs-container:
+    name: OBS container
+    needs: changes
+    if: needs.changes.outputs.obs_container == 'true'
+    uses: ./.github/workflows/obs-container-check.yml
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
@@ -91,7 +119,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, code, db, docs, secrets]
+    needs: [changes, code, db, docs, rust, android, obs-plugin, obs-container, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled

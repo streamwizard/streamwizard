@@ -1,0 +1,115 @@
+# The Rust ingest in Docker Desktop for phone tests (architecture §16).
+#
+# WSL2 stays on NAT, so the phone cannot reach a UDP server inside WSL.
+# Docker Desktop publishes the ports on the Windows host instead:
+#   UDP 7000  custom protocol, on every host address (phone →
+#             <PC LAN IP>:7000; needs a Windows Firewall rule, see §16).
+#             Public by design: every packet is authenticated and encrypted.
+#   UDP 9000  SRT output, on 127.0.0.1 only (OBS on the same PC →
+#             srt://127.0.0.1:9000). Plain SRT with the output key in the
+#             stream id, so it is not published on the LAN. Inside the
+#             container it listens on 0.0.0.0 (the ingest warns about that
+#             at start; here the host-side 127.0.0.1 publishing is what
+#             limits who can reach it). SWL_OBS_PUBLISH_IP=<addr> publishes
+#             it elsewhere, e.g. 0.0.0.0 to pull it from WSL at the default
+#             gateway (that also exposes it on the LAN).
+#
+#   cp infra/docker/ingest/.env.example infra/docker/ingest/.env.local   # set SWL_NODE_API_KEY
+#   docker compose -f infra/docker/ingest/docker-compose.local.yml up --build
+#   docker compose -f infra/docker/ingest/docker-compose.local.yml down
+#
+# rest-api runs in WSL on :8080; the container reaches it through
+# host.docker.internal (Windows forwards localhost:8080 into WSL).
+#
+# Receive buffer (SWIRL-268): the ingest asks for SO_RCVBUF of
+# SWL_UDP_RCVBUF_MIB (8 MiB) on the phone socket. The kernel grants at most
+# net.core.rmem_max, which is host-wide: it is not per network namespace on
+# Docker Desktop's WSL2 kernel (6.6), so neither `sysctls:` nor any
+# container setting can raise it (`--sysctl net.core.rmem_max=...` fails at
+# container start). With the WSL default (212992) the kernel grants 416 KiB
+# and the ingest warns at start ("UDP receive buffer is smaller than
+# asked"). To give it, on the host: Docker Desktop runs on the same WSL2
+# kernel, so in WSL (until `wsl --shutdown`; not tried yet)
+#   sudo sysctl -w net.core.rmem_max=8388608
+# Not set by any script here; real nodes get it from the ingest-server
+# installer (SWIRL-271). SO_RCVBUFFORCE would need CAP_NET_ADMIN for
+# the public-facing ingest; not used.
+name: swl-ingest-local
+
+services:
+  ingest:
+    image: swl-ingest:local
+    build:
+      context: ../../..
+      dockerfile: infra/docker/ingest/Dockerfile
+      args:
+        # Shared dev PC: cargo jobs, not all cores (CARGO_BUILD_JOBS overrides).
+        CARGO_JOBS: ${CARGO_BUILD_JOBS:-4}
+    command: ["serve"]
+    env_file:
+      # SWL_NODE_API_KEY only. Git-ignored; never commit it.
+      # SWL_INGEST_ENV_FILE points elsewhere (e.g. a file outside the repo).
+      - path: ${SWL_INGEST_ENV_FILE:-./.env.local}
+        required: true
+    environment:
+      SWL_REST_API_URL: ${SWL_REST_API_URL:-http://host.docker.internal:8080}
+      SWL_LISTEN: 0.0.0.0:7000
+      # SO_RCVBUF asked for the phone socket (see the top; 0 = kernel default).
+      SWL_UDP_RCVBUF_MIB: ${SWL_UDP_RCVBUF_MIB:-8}
+      # Container side; the host publishes it on 127.0.0.1 only (below).
+      SWL_SRT_OUTPUT: 0.0.0.0:9000
+      # Recording is off by default in the ingest (SWIRL-134); this local
+      # setup keeps it on, capped. SWL_RECORD=0 turns it off.
+      SWL_RECORD: ${SWL_RECORD:-1}
+      SWL_RECORD_MAX_SESSION_MIB: ${SWL_RECORD_MAX_SESSION_MIB:-4096}
+      SWL_RECORD_MAX_TOTAL_MIB: ${SWL_RECORD_MAX_TOTAL_MIB:-20480}
+      # At the total cap a recording stops and nothing is deleted;
+      # SWL_RECORD_CLEANUP=1 deletes the oldest finished recordings instead.
+      SWL_RECORD_CLEANUP: ${SWL_RECORD_CLEANUP:-0}
+      SWL_OUTPUT_DIR: /data/recordings
+      SWL_TRACE_DIR: ${SWL_TRACE_DIR:-/data/traces}
+      SWL_LATENCY_MS: ${SWL_LATENCY_MS:-2000}
+      SWL_STATS_INTERVAL_MS: ${SWL_STATS_INTERVAL_MS:-10000}
+      SWL_SRT_EGRESS_LATENCY_MS: ${SWL_SRT_EGRESS_LATENCY_MS:-300}
+      # SWIRL-185: each SRT caller's first stream is held this long, so OBS's
+      # Media Source keeps that lead (0 = off, the behaviour before).
+      SWL_SRT_CALLER_LEAD_MS: ${SWL_SRT_CALLER_LEAD_MS:-800}
+      # Bitrate control (SWIRL-38, architecture §4.7). 0 turns it off: the
+      # phone then keeps its start bitrate.
+      SWL_BITRATE_CONTROL: ${SWL_BITRATE_CONTROL:-1}
+      SWL_BITRATE_MAX_KBPS: ${SWL_BITRATE_MAX_KBPS:-6000}
+      SWL_BITRATE_MIN_KBPS: ${SWL_BITRATE_MIN_KBPS:-500}
+      SWL_BITRATE_START_KBPS: ${SWL_BITRATE_START_KBPS:-2500}
+      SWL_BITRATE_DISPERSION_RAMP: ${SWL_BITRATE_DISPERSION_RAMP:-1}
+      # Cellular tuning (SWIRL-159, architecture §4.7). A bitrate trace per
+      # session (the control's input for the replay tool), on by default
+      # here under the traces volume; SWL_BITRATE_TRACE_DIR= (empty) turns
+      # it off. Copy them out with
+      #   docker cp swl-ingest-local-ingest-1:/data/traces/bitrate ./bitrate-traces
+      SWL_BITRATE_TRACE_DIR: ${SWL_BITRATE_TRACE_DIR-/data/traces/bitrate}
+      # Fixed-target mode for ground-truth runs: every FEEDBACK carries this
+      # target (kbit/s, floor..=ceiling), the controller only logs and
+      # records the cuts it would have made. Empty (default): off.
+      SWL_BITRATE_FIXED_KBPS: ${SWL_BITRATE_FIXED_KBPS:-}
+      # Named controller tuning (SWIRL-209): default, or a test candidate
+      # (s209-anchor, s209-depth, s209-cap, s209-hyst, s209-ac, s209-all,
+      # s209-all-ceil, s209-acap, s209-acap15, s209-acaph). An unknown name
+      # stops the ingest at start.
+      SWL_BITRATE_TUNING: ${SWL_BITRATE_TUNING:-default}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "7000:7000/udp"
+      - "${SWL_OBS_PUBLISH_IP:-127.0.0.1}:9000:9000/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - recordings:/data/recordings
+      - traces:/data/traces
+    # `docker stop` sends SIGTERM: the ingest ends every session and flushes
+    # recordings and traces (as on Ctrl-C) within the grace period.
+    stop_grace_period: 15s
+    restart: "no"
+
+volumes:
+  recordings:
+  traces:

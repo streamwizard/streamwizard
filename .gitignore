@@ -80,3 +80,27 @@ docs/seo-audits/
 
 # Local docs and plans at the repo root (new files stay local; already-tracked docs stay tracked)
 /docs/
+
+# Rust and native builds
+/target/
+/tools/*/target/
+/dist/
+/recordings/
+/plugins/obs/build*/
+*.pftrace
+
+# Android (mobile/android has its own .gitignore)
+hs_err_pid*.log
+local.properties
+*.jks
+*.keystore
+
+# Local OBS node data (apps/obs-instance-manager/scripts/local)
+.local-data/
+__pycache__/
+
+# Local settings and keys of the Docker stacks (infra/docker)
+/infra/docker/**/.secrets/
+/infra/docker/ingest/.env.local-b
+/infra/docker/ingest/node/.env.tmp
+/infra/docker/ingest/node/.swl-ingest.lock

@@ -26,4 +26,15 @@ node_modules
 
 # Misc
 tmp
+**/.local-data
 .DS_Store
+
+# Native code: these images have their own <Dockerfile>.dockerignore
+crates
+mobile
+plugins
+tools
+infra
+target
+Cargo.toml
+Cargo.lock

@@ -1,0 +1,80 @@
+services:
+  gpu-xserver:
+    build: .
+    image: obs-cloud-container:latest
+    container_name: gpu-xserver-1
+    init: true
+    restart: unless-stopped
+    runtime: nvidia
+    # No SYS_ADMIN/NET_ADMIN/SYS_PTRACE/unconfined apparmor+seccomp here:
+    # this container never runs bwrap (no OBS, no browser-source jail), so
+    # it needs none of the capabilities that combination exists for.
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
+      ROLE: "gpu-xserver"
+      RESOLUTION: "1920x1080"
+      GPU_BUSID: "PCI:0:16:0"
+    volumes:
+      # This is the one real Xorg bound to the physical GPU (see
+      # ROLE=gpu-xserver in entrypoint.sh) - its X11 socket lives here and
+      # is shared read-only into every obs-kiosk instance below, so their
+      # `vglrun`-wrapped OBS processes can render through it instead of
+      # each owning the GPU's display/modesetting themselves.
+      - gpu-x11-socket:/tmp/.X11-unix
+    stop_grace_period: 10s
+
+  obs-kiosk:
+    build: .
+    image: obs-cloud-container:latest
+    container_name: obs-kiosk-1
+    init: true
+    restart: unless-stopped
+    runtime: nvidia
+    shm_size: "2gb"
+    depends_on:
+      - gpu-xserver
+    cap_add:
+      - SYS_ADMIN
+      - NET_ADMIN
+      - SYS_PTRACE
+    security_opt:
+      - apparmor:unconfined
+      - seccomp:unconfined
+    # Do NOT add `no-new-privileges`: it makes the kernel ignore
+    # /usr/bin/bwrap's setuid bit on execve(), which silently breaks the
+    # entire OBS jail (see Dockerfile comment on the bwrap setuid bit).
+    # No `cap_drop: ALL` either: it conflicts with the capabilities and
+    # profiles above, which the bwrap sandbox needs.
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
+      RESOLUTION: "1920x1080"
+      OBS_WEBSOCKET_PASSWORD: "${OBS_WEBSOCKET_PASSWORD:-}"
+      # Basic-auth password for the Selkies viewer (user "app").
+      SELKIES_BASIC_AUTH_PASSWORD: "${SELKIES_BASIC_AUTH_PASSWORD:-}"
+      SELKIES_ENCODER: "h264enc-striped"
+      SELKIES_FRAMERATE: "30-30"
+      SELKIES_VIDEO_CRF: "30-30"
+      SELKIES_AUDIO_DEVICE_NAME: "obs_sink.monitor"
+      SELKIES_MANUAL_RESOLUTION: "true|locked"
+      SELKIES_MANUAL_WIDTH: "1920"
+      SELKIES_MANUAL_HEIGHT: "1080"
+    ports:
+      - "8080:8080"
+      - "4455:4455"
+    volumes:
+      - obs-config:/home/app/.config/obs-studio
+      # Read-only: this instance only ever consumes the shared GPU
+      # X server's socket, never creates it.
+      - gpu-x11-socket:/opt/gpu-xsocket:ro
+      # Drop extra OBS plugins here without rebuilding the image: .so
+      # binaries under obs-plugins/ and any companion locale/data files
+      # under data/ get copied into the real OBS plugin paths by
+      # entrypoint.sh before the bwrap jail starts. See host-plugins/README.
+      - ./host-plugins:/opt/extra-plugins:ro
+    stop_grace_period: 10s
+
+volumes:
+  obs-config:
+  gpu-x11-socket:

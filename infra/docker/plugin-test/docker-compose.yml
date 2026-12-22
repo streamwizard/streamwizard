@@ -1,0 +1,70 @@
+# SWIRL-26 local plugin test stack: its own ingest for the StreamWizard OBS
+# plugin, next to (not instead of) infra/docker/ingest/docker-compose.local.yml.
+# Driven by scripts/obs-plugin/plugin-test-stack.sh; see architecture §16.
+#
+#   UDP 7001  plugin connections (the test OBS on this PC -> 127.0.0.1:7001)
+#   UDP 7100  custom protocol for a phone/emulator (not 7000: that is the
+#             regular local ingest)
+#   UDP 9100  SRT output for an OBS Media Source next to the plugin source
+#             (SWIRL-27 A/V sync comparison; not 9000: that is the regular
+#             local ingest): srt://127.0.0.1:9100?streamid=<output key>&latency=300000
+#
+# 7001 and 9100 face OBS and are published on 127.0.0.1 of the host only
+# (SWIRL-134; SWL_OBS_PUBLISH_IP=<addr> changes that). Inside the container
+# they listen on 0.0.0.0, which the ingest warns about at start; the host's
+# publishing decides who reaches them. The phone port is published on every
+# host address, as for the regular ingest.
+#
+# The dev plugin session (SWL_PLUGIN_DEV_SESSIONS) is in ./.secrets
+# (git-ignored, mode 0700/0600, written by `plugin-test-stack.sh session`),
+# mounted read-only. The container runs as the WSL user (SWL_UID/SWL_GID)
+# so it can read that 0600 file. The node key comes read-only from
+# SWL_INGEST_ENV_FILE (the regular ingest's .env.local).
+name: swl-plugin-test
+
+services:
+  ingest:
+    image: swl-ingest:plugin-test
+    build:
+      context: ../../..
+      dockerfile: infra/docker/ingest/Dockerfile
+      args:
+        # Shared dev PC: cargo jobs, not all cores (CARGO_BUILD_JOBS overrides).
+        CARGO_JOBS: ${CARGO_BUILD_JOBS:-4}
+    command: ["serve"]
+    user: "${SWL_UID:?run through plugin-test-stack.sh}:${SWL_GID:?run through plugin-test-stack.sh}"
+    env_file:
+      - path: ${SWL_INGEST_ENV_FILE:?set SWL_INGEST_ENV_FILE (SWL_NODE_API_KEY)}
+        required: true
+    environment:
+      SWL_REST_API_URL: ${SWL_REST_API_URL:-http://host.docker.internal:8080}
+      SWL_LISTEN: 0.0.0.0:7100
+      SWL_SRT_OUTPUT: 0.0.0.0:9100
+      SWL_SRT_EGRESS_LATENCY_MS: ${SWL_SRT_EGRESS_LATENCY_MS:-300}
+      # SWIRL-185: each SRT caller's first stream is held this long, so OBS's
+      # Media Source keeps that lead (0 = off, the behaviour before).
+      SWL_SRT_CALLER_LEAD_MS: ${SWL_SRT_CALLER_LEAD_MS:-800}
+      SWL_PLUGIN_LISTEN: 0.0.0.0:7001
+      SWL_PLUGIN_DEV_SESSIONS: /run/swl/plugin-sessions.json
+      SWL_PLUGIN_LATENCY_MS: ${SWL_PLUGIN_LATENCY_MS:-300}
+      # SWIRL-175: release (default; for the plugin's resampler), continuous
+      # (SWIRL-183, for a plugin without it) or frame (the stamps before).
+      SWL_PLUGIN_AUDIO: ${SWL_PLUGIN_AUDIO:-release}
+      # Off (also the ingest's default since SWIRL-134).
+      SWL_RECORD: "0"
+      SWL_LATENCY_MS: ${SWL_LATENCY_MS:-2000}
+      SWL_STATS_INTERVAL_MS: ${SWL_STATS_INTERVAL_MS:-10000}
+      # `plugin stats` of heartbeat-only intervals are debug lines.
+      RUST_LOG: ${RUST_LOG:-info,ingest::plugin=debug}
+    ports:
+      - "${SWL_OBS_PUBLISH_IP:-127.0.0.1}:7001:7001/udp"
+      # Host side configurable: SWL_PLUGIN_TEST_PHONE_PORT=7000 reuses the
+      # regular ingest's firewall rule (stop swl-ingest-local first).
+      - "${SWL_PLUGIN_TEST_PHONE_PORT:-7100}:7100/udp"
+      - "${SWL_OBS_PUBLISH_IP:-127.0.0.1}:9100:9100/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./.secrets:/run/swl:ro
+    stop_grace_period: 15s
+    restart: "no"

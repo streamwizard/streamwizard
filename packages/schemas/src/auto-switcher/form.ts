@@ -19,7 +19,7 @@ import {
 // and web-admin's per-user editor so the three surfaces can't drift on
 // validation, defaults or wording. preset, custom_settings and live_scenes are
 // the source of truth; the old mode, sensitivity_preset and advanced_thresholds
-// columns are written from them, because apps/obs-auto-switcher reads only those.
+// columns are written from them, because the old TypeScript switcher reads only those.
 
 const presetFields = {
   preset: autoSwitcherPresetSchema,
@@ -235,12 +235,12 @@ export function autoSwitcherPresetToRow(values: AutoSwitcherPresetFormValues) {
   return { ...values, ...legacyColumnsFor(values.preset, values.custom_settings) };
 }
 
-/** The chat template limit apps/obs-auto-switcher checks; a longer one makes it skip the whole row. */
+/** The chat template limit the old TypeScript switcher checks; a longer one makes it skip the whole row. */
 const template = (text: string) => text.slice(0, 400);
 
 /**
  * The columns a save writes: the form, plus the old columns that
- * apps/obs-auto-switcher and the legacy conversion read. scene_live_* is the
+ * the old TypeScript switcher and the legacy conversion read. scene_live_* is the
  * first live scene; scene_model is "three" only when a bad-connection scene is
  * set. Values the form leaves unchecked while their option is off are brought
  * inside their limits here.

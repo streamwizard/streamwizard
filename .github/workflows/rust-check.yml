@@ -1,0 +1,67 @@
+name: Rust Check
+
+# Format, lints, tests, licences and advisories for the Cargo workspace
+# (crates/). Called by ci.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Lint & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_DENY_VERSION: 0.22.3
+      CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # crates/srt links the system libsrt.
+      - name: Install libsrt
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsrt-openssl-dev
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+
+      # rustup reads rust-toolchain.toml and installs that exact version.
+      - name: Format
+        run: cargo fmt --check
+
+      - name: File sizes
+        run: scripts/dev/file-sizes.sh --max-only
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      # As on an ingest node: the no-loss check in crates/ingest/tests/rcvbuf_stall.rs needs it.
+      - name: Allow the ingest's receive buffer
+        run: sudo sysctl -w net.core.rmem_max=8388608
+
+      - name: Test
+        run: cargo test --locked --workspace --no-fail-fast
+        env:
+          SWL_TEST_REQUIRE_RCVBUF: "1"
+
+      - name: Install cargo-deny
+        run: |
+          name="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 3 -o /tmp/cargo-deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${name}.tar.gz"
+          echo "${CARGO_DENY_SHA256}  /tmp/cargo-deny.tar.gz" | sha256sum --check
+          tar -xzf /tmp/cargo-deny.tar.gz -C /tmp --strip-components=1 "${name}/cargo-deny"
+
+      - name: Licences, advisories and sources
+        run: /tmp/cargo-deny check

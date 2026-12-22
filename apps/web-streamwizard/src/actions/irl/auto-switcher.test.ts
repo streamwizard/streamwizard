@@ -6,7 +6,7 @@ import * as cloudObs from "@/lib/obs/cloud-obs-access";
 import * as tracking from "@/lib/tracking/track";
 
 // A save writes the new columns (preset, custom_settings, live_scenes) and the
-// old ones that apps/obs-auto-switcher reads. Which numbers those hold is
+// old ones that the old TypeScript switcher reads. Which numbers those hold is
 // tested in packages/schemas/src/auto-switcher/form.test.ts.
 
 let upserted: Record<string, unknown> | null = null;

@@ -18,7 +18,7 @@ import type { AutoSwitcherStatus } from "@repo/schemas/auto-switcher/auto-switch
 // The one source of the switcher's status words and icons, used by the
 // dashboard's status block, the deck's status strip and its hold card. The new
 // fields (mode, pause_reason, actual_scene, progress) are optional: a status
-// from apps/obs-auto-switcher has none of them and gets its line from `state`,
+// from the old TypeScript switcher has none of them and gets its line from `state`,
 // with the countdown worked out from its streaks (withProgress).
 
 export type StatusKind =
@@ -154,7 +154,7 @@ export function statusText(s: StatusTextInput, now: number, sceneName?: string |
 /**
  * The line without a status frame (the switcher sends them only while a
  * stream runs). The saved row knows a hold. A scene the user picked is not
- * called a pause here: apps/obs-auto-switcher does not pause for it, so only a
+ * called a pause here: the old TypeScript switcher does not pause for it, so only a
  * frame may say so.
  */
 export function statusWithoutFrame(
@@ -169,7 +169,7 @@ export function statusWithoutFrame(
 }
 
 /**
- * A status from apps/obs-auto-switcher, with the `progress` it does not send.
+ * A status from the old TypeScript switcher, with the `progress` it does not send.
  * It takes one sample a second, so a streak is seconds: it switches when any
  * signal is bad long enough and goes back when all are good long enough. A
  * status with `mode` or `progress` comes from the new switcher and stays as is.
@@ -220,7 +220,7 @@ export function progressText(
 /**
  * The switcher's last error in plain words. Anything unknown gets a general
  * line, with the raw text kept for the title attribute. It is about a scene
- * switch: apps/obs-auto-switcher reports no other errors.
+ * switch: the old TypeScript switcher reports no other errors.
  */
 export function errorText(raw: string, sceneName: (uuid: string) => string | null): { text: string; raw?: string } {
   const missing = /^scene missing: (.+)$/.exec(raw);

@@ -54,4 +54,4 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 Schemas that guard security-relevant input (auth, tokens, node and service payloads, uploads) get a test: valid input passes, each kind of bad input (missing field, wrong type, too long) is refused, and an extra key is stripped (or refused, where the schema is `.strict()`) ([testing.md](testing.md)).
 
-**Current state:** ws-server (upgrade query, socket frames, `/internal/*` bodies), obs-auto-switcher's consumer feed, rest-api's node routes (bodies, path and query ids) and the server actions in all three web apps parse with Zod. Other boundaries still validate by hand or not at all: the Next route handlers and a few rest-api routes outside the node modules. Nothing uses `.strict()`. Move them to schemas when you touch the file.
+**Current state:** ws-server (upgrade query, socket frames, `/internal/*` bodies), rest-api's node routes (bodies, path and query ids) and the server actions in all three web apps parse with Zod. Nothing uses `.strict()`. When you touch another boundary (a Next route handler, another rest-api route), move it to a schema.

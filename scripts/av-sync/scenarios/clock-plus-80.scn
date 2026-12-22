@@ -1,0 +1,21 @@
+# Phone clock 80 ppm fast (a typical off crystal) for 20 min. Before the
+# SWIRL-175/183 fixes the plugin drifted to +67 ms and snapped back -77 ms at
+# 869 s (OBS TS_SMOOTHING_THRESHOLD, 70 ms).
+#
+# The SRT path may step by one AAC frame + 1 ms (21.33 + 1 ms): the ingest's
+# TS output keeps audio within +-0.75 AAC frame of its schedule and corrects a
+# clock difference by adding or dropping one whole AAC frame (by design,
+# crates/ingest silence.rs). The plugin path has no such allowance.
+name      clock-plus-80
+about     phone clock +80 ppm, 20 min
+record_s  1200
+fake_args --clock-ppm 80
+window    w1 15 285
+window    w2 300 300
+window    w3 600 300
+window    w4 900 295
+set       max_step_ms.srt 22.3
+# Picture slips: the phone's frame rate is off OBS's by the ppm, so once per
+# frame interval of drift a picture is shown one OBS tick (33.33 ms at 30 fps)
+# earlier or later. Steps of that size are not counted (scenario.py "step").
+set       picture_slip_ms 33.33

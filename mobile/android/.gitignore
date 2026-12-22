@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+*.keystore
+*.jks
+captures/
+# Native libraries come from build/rustJniLibs (Gradle buildRustJni); never commit .so files.
+app/src/main/jniLibs/
+*.so

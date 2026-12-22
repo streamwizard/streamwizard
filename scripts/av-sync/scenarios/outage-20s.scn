@@ -1,0 +1,11 @@
+# SWIRL-141: outage-8s.scn with a 20 s outage, short. The SRT output's
+# filler must keep the SRT Media Source connected (the last picture, silent
+# audio) and the live picture must come back without a source restart.
+# Guard 45 s for the fake phone's recovery backoff (3, 6, 12 s).
+name      outage-20s
+about     clean 40 s, 20 s outage on the link, clean 40 s
+record_s  147
+at 40     outage 20
+window    before 15 23
+window    after 105 40
+set       guard_s 45

@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Overlay sound test (SWIRL-359, SWIRL-363)</title>
+<!--
+  A page that makes sound the two ways an overlay can, with no user gesture, and prints what the
+  browser let it do. Query: hz (tone, default 440), mode = audio | webaudio | both | routed | late,
+  frame = URL of a child page to load in an iframe.
+  flash=1 (with webaudio or both): the page turns white while the Web Audio beep sounds, by the
+  context's clock, to measure overlay sound against its picture in the stream (SWIRL-363).
+  Low beep = the <audio> element (hz). High beep, half a second later = Web Audio (hz x 1.5).
+  routed: only the low beep, the <audio> element played through createMediaElementSource into
+  Web Audio (it must not sound quieter than mode=audio at the same slider: scaled once, not twice).
+  late: the low beep as a plain <audio>, routed by the page one second after it starts (with the
+  stream tap on, the script routed it first: the page must get the same node, no error, beep goes on).
+-->
+<body style="margin:0;background:transparent;color:#00ff66;font:40px monospace;text-shadow:0 0 4px #000">
+<pre id="out" style="margin:16px"></pre>
+<script>
+const q = new URLSearchParams(location.search);
+const hz = Number(q.get('hz')) || 440;
+const mode = q.get('mode') || 'both';
+const RATE = 44100;
+const BEEP = RATE / 4;
+
+// One second: a quarter-second tone starting at `offset` seconds, the rest silence.
+function samples(freq, offset) {
+  const s = new Float32Array(RATE);
+  const start = Math.round(offset * RATE);
+  for (let i = 0; i < BEEP; i++) {
+    const fade = Math.min(1, i / 200, (BEEP - i) / 200);
+    s[start + i] = 0.3 * fade * Math.sin(2 * Math.PI * freq * i / RATE);
+  }
+  return s;
+}
+
+// 16-bit mono PCM WAV of `s`, as a blob URL.
+function wavUrl(s) {
+  const v = new DataView(new ArrayBuffer(44 + s.length * 2));
+  const text = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); v.setUint32(4, 36 + s.length * 2, true); text(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  text(36, 'data'); v.setUint32(40, s.length * 2, true);
+  s.forEach((x, i) => v.setInt16(44 + i * 2, Math.round(x * 32767), true));
+  return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
+}
+
+let audio = null, audioError = '', ctx = null, ctxError = '', routed = null, rctx = null, routedError = '';
+if (mode === 'late') {
+  try {
+    routed = new Audio(wavUrl(samples(hz, 0)));
+    routed.loop = true;
+    routed.play().catch(e => { routedError = e.name; });
+    setTimeout(() => {
+      try {
+        rctx = new AudioContext();
+        rctx.createMediaElementSource(routed).connect(rctx.destination);
+        rctx.resume().catch(e => { routedError = e.name; });
+      } catch (e) { routedError = e.name; }
+    }, 1000);
+  } catch (e) { routedError = e.name; }
+}
+if (mode === 'routed') {
+  try {
+    routed = new Audio(wavUrl(samples(hz, 0)));
+    routed.loop = true;
+    rctx = new AudioContext();
+    rctx.createMediaElementSource(routed).connect(rctx.destination);
+    routed.play().catch(e => { routedError = e.name; });
+    rctx.resume().catch(e => { routedError = e.name; });
+  } catch (e) { routedError = e.name; }
+}
+if (mode === 'audio' || mode === 'both') {
+  audio = new Audio(wavUrl(samples(hz, 0)));
+  audio.loop = true;
+  audio.play().catch(e => { audioError = e.name; });
+}
+if (mode === 'webaudio' || mode === 'both') {
+  try {
+    ctx = new AudioContext();
+    const buffer = ctx.createBuffer(1, RATE, RATE);
+    buffer.copyToChannel(samples(hz * 1.5, 0.5), 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(ctx.destination);
+    const t0 = ctx.currentTime;
+    source.start(t0);
+    if (q.get('flash')) {
+      const f = document.createElement('div');
+      f.style.cssText = 'position:fixed;inset:0;background:#fff;display:none';
+      document.body.appendChild(f);
+      const tick = () => {
+        const p = (ctx.currentTime - t0) % 1;
+        f.style.display = p >= 0.5 && p < 0.75 ? 'block' : 'none';
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    // What a real widget does: ask to run, gesture or not.
+    ctx.resume().catch(e => { ctxError = e.name; });
+  } catch (e) { ctxError = e.name; }
+}
+if (q.get('frame')) {
+  const f = document.createElement('iframe');
+  f.src = q.get('frame');
+  f.allow = 'autoplay';
+  f.style.cssText = 'border:0;width:100%;height:320px';
+  document.body.appendChild(f);
+}
+
+setInterval(() => {
+  const lines = [`${window === top ? 'top' : 'frame'} ${location.host} hz=${hz} mode=${mode}`];
+  if (audio) lines.push(`element: paused=${audio.paused} t=${audio.currentTime.toFixed(1)} volume=${audio.volume} ${audioError}`);
+  if (ctx) lines.push(`webaudio: state=${ctx.state} t=${ctx.currentTime.toFixed(1)} ${ctxError}`);
+  else if (ctxError) lines.push(`webaudio: ${ctxError}`);
+  if (routed) lines.push(`routed: paused=${routed.paused} t=${routed.currentTime.toFixed(1)} volume=${routed.volume} state=${rctx ? rctx.state : '-'} ${routedError}`);
+  else if (routedError) lines.push(`routed: ${routedError}`);
+  document.getElementById('out').textContent = lines.join('\n');
+}, 500);
+</script>
+</body>

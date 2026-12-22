@@ -1,0 +1,7 @@
+# Baseline: the fake phone with ideal timestamps and a clean link. Every
+# other scenario is judged against the same thresholds; this one must pass.
+name     steady
+about    fake phone, ideal timestamps, clean link
+record_s 330
+window   a 15 150
+window   b 175 150

@@ -1,0 +1,15 @@
+# SWIRL-194: opt-in packet trace (SWL_TRACE_DIR, crates/ingest/src/trace.rs,
+# with the frame lines scripts/trace/join-frames.py joins) for the plugin
+# test stack. Added as a further compose file by plugin-test-stack.sh only
+# when SWL_PLUGIN_TEST_TRACE_DIR is set (a host directory, created by the
+# caller and owned by the WSL user, which the container runs as); without
+# it the stack is exactly docker-compose.yml (+ the SRT input file).
+#
+# The trace has no media bytes, keys or secrets (session ids, addresses,
+# sizes and timestamps); one file per phone session, named after it.
+services:
+  ingest:
+    environment:
+      SWL_TRACE_DIR: /data/traces
+    volumes:
+      - ${SWL_PLUGIN_TEST_TRACE_DIR:?set SWL_PLUGIN_TEST_TRACE_DIR}:/data/traces

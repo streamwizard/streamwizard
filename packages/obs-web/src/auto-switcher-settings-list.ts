@@ -5,7 +5,7 @@ import type { AutoSwitcherSettings } from "@repo/schemas/auto-switcher/settings"
 // Plain data, so the website's place table can show the same labels.
 //
 // min_scene_time_s, flap_backoff_max and min_fps are saved but have no row:
-// apps/obs-auto-switcher does not use them, so a control would do nothing.
+// the old TypeScript switcher does not use them, so a control would do nothing.
 // TODO(SWIRL-489): add their rows when the new switcher replaces that app.
 
 export const ALL_SETTINGS: {

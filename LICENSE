@@ -1,6 +1,19 @@
-MIT License
-
 Copyright (c) 2026 StreamWizard
+
+Portions of this software are licensed as follows:
+
+- All content under "plugins/obs/" is licensed under the GNU General
+  Public License, version 2 or (at your option) any later version (SPDX:
+  GPL-2.0-or-later). See "plugins/obs/LICENSE" and
+  "plugins/obs/NOTICE.md".
+- All content under "infra/obs-cloud-container/plugin/" is licensed under
+  the same terms. See "infra/obs-cloud-container/plugin/LICENSE". So is
+  "infra/obs-cloud-container/rc.xml", which comes from Openbox.
+- Third-party files (for example the Gradle wrapper in "mobile/android/")
+  keep the licence of their original owner.
+- Everything else is available under the MIT licence below.
+
+MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

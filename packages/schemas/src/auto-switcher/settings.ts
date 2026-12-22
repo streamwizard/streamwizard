@@ -205,7 +205,7 @@ export function convertLegacyConfig(row: AutoSwitcherLegacyFields): AutoSwitcher
 }
 
 // ─── The old columns for new settings ───────────────────────────────────────
-// apps/obs-auto-switcher reads only the old columns, so every save of the new
+// the old TypeScript switcher reads only the old columns, so every save of the new
 // settings writes these along. Remove this together with that app.
 
 /** The nearest old preset per place. Only read when the thresholds are unreadable. */

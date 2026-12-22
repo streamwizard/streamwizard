@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StreamWizard Live</string>
+    <!-- Streaming foreground service (SWIRL-98). -->
+    <string name="streaming_channel_name">Streaming</string>
+    <string name="streaming_notification_title">StreamWizard Live is streaming</string>
+    <string name="streaming_notification_stop">Stop</string>
+    <!-- Microphone mute (SWIRL-114). -->
+    <string name="streaming_notification_mute">Mute mic</string>
+    <string name="streaming_notification_unmute">Unmute mic</string>
+    <string name="streaming_notification_account">account issue</string>
+    <!-- Stream covers (SWIRL-379): the card viewers see instead of the camera. -->
+    <string name="cover_privacy">Privacy screen</string>
+    <string name="cover_starting_soon">Starting soon</string>
+    <string name="cover_viewers_see">Viewers see: %1$s</string>
+    <string name="cover_turn_on">Show %1$s to viewers</string>
+    <string name="cover_turn_off">%1$s on, tap to show the camera</string>
+    <!-- The privacy cover's OBS side (SWIRL-51), after "Viewers see: Privacy screen ·". -->
+    <string name="privacy_obs_switching">OBS switching…</string>
+    <string name="privacy_obs_on_scene">OBS on privacy scene</string>
+    <string name="privacy_obs_unconfirmed">OBS not confirmed, retrying</string>
+    <string name="privacy_obs_no_scene">No privacy scene set</string>
+    <string name="privacy_obs_gone">Privacy scene gone</string>
+</resources>

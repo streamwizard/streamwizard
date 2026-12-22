@@ -1,0 +1,42 @@
+# cargo-deny config (SWIRL-510).
+# CI runs `cargo deny check` (.github/workflows/rust-check.yml).
+# Setup and how to update: docs/live/dev/build-pinning.md.
+#
+# The OBS plugin core has its own stricter gate (plugins/obs/tools/core-gates.sh,
+# SWIRL-223); this file covers the whole workspace.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every RustSec advisory fails, unmaintained and unsound included.
+# An ignore needs an id and a reason.
+unmaintained = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Our own crates are all `publish = false`; their licences are set by us.
+private = { ignore = true }
+confidence-threshold = 0.93
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+# Workspace path dependencies have no version; they are not wildcards.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

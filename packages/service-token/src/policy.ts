@@ -55,7 +55,7 @@ export const SERVICE_POLICY = {
   "web-streamwizard": ["broadcast", "revoke"],
   "web-admin": ["broadcast", "revoke", "monitor", "backups", "discord-guilds"],
   "web-overlay": ["broadcast"],
-  // Both auto switchers sign with this name: apps/obs-auto-switcher and its
+  // Both auto switchers sign with this name: the old TypeScript switcher and its
   // successor, the only one that calls rest-api.
   "obs-auto-switcher": ["consumer", "bot", "auto-switcher"],
   "streamwizard-bot": ["bot"],

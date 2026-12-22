@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { env } from "@/lib/env";
 import { toActionError, toDataError, type DataResult } from "@/lib/actions/action-error";
 import { FORBIDDEN, tryAdminContext } from "@/lib/auth/admin-context";
-import { generateClaimToken, nodeInstallCommand } from "@/lib/nodes/claim-token";
+import { generateClaimToken, ingestNodeInstallCommand } from "@/lib/nodes/claim-token";
 import { ingestNodeCapacitySchema } from "@/schemas/ingest-node";
 import { revokeIngestNodeWsSockets } from "@/lib/ws-revoke";
 import {
@@ -72,7 +72,7 @@ export async function createIngestNodeAction(
     // fresh, single-use, tag:ingest-node-scoped key via a Tailscale OAuth
     // client and hands it back in the claim response, so install.sh joins the
     // tailnet automatically with no admin-supplied secret at all.
-    const installCommand = nodeInstallCommand("ingest-server", env.STREAMWIZARD_API_URL, claim.rawToken);
+    const installCommand = ingestNodeInstallCommand(env.STREAMWIZARD_API_URL, claim.rawToken);
     return { data: { node: data, rawToken: claim.rawToken, installCommand }, error: null };
   } catch (err) {
     return toDataError(err, "ingest-nodes.create", "Couldn't create that node. Try again?");

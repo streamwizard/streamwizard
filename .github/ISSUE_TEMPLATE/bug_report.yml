@@ -23,6 +23,7 @@ body:
         - rest-api
         - streamwizard-bot
         - ws-server
+        - StreamWizard Live (phone app, ingest, OBS plugin)
         - Database / Supabase
         - Other / unsure
     validations:

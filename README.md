@@ -17,7 +17,7 @@ Open source Twitch tools, built for streamers by streamers: cloud OBS for IRL, o
 
 Cloud OBS is the paid tier. Everything else is free. Details on [streamwizard.org/pricing](https://streamwizard.org/pricing).
 
-This repo is the whole thing, open source under the MIT license: the dashboard streamers log into, the cloud OBS auto switcher, the overlay player, the Twitch chat bot, the Discord bot, the REST API, the WebSocket event bus that ties them together, and the docs.
+This repo is the whole thing, open source: the dashboard streamers log into, the cloud OBS auto switcher, the overlay player, the manager and container that run cloud OBS, the Twitch chat bot, the Discord bot, the REST API, the WebSocket event bus that ties them together, and the docs. It also holds StreamWizard Live, which is still in development: a phone app for IRL streaming, its ingest server and an OBS plugin. Start at [docs/live](./docs/live/README.md).
 
 ## Quick Links
 
@@ -30,7 +30,7 @@ This repo is the whole thing, open source under the MIT license: the dashboard s
 
 ## Built with
 
-[Bun](https://bun.sh/), [Turborepo](https://turbo.build/), [Next.js](https://nextjs.org/), [Hono](https://hono.dev/), [Supabase](https://supabase.com/), and [TypeScript](https://www.typescriptlang.org/) top to bottom.
+[Bun](https://bun.sh/), [Turborepo](https://turbo.build/), [Next.js](https://nextjs.org/), [Hono](https://hono.dev/), [Supabase](https://supabase.com/), and [TypeScript](https://www.typescriptlang.org/). The streaming parts are [Rust](https://www.rust-lang.org/), and the phone app is [Kotlin](https://kotlinlang.org/).
 
 ## Contributing
 
@@ -40,4 +40,4 @@ Not a coder but found something broken? [Open an issue](https://github.com/strea
 
 ## License
 
-MIT. See [`LICENSE`](./LICENSE).
+MIT, except the OBS plugins in [`plugins/obs`](./plugins/obs) and [`infra/obs-cloud-container/plugin`](./infra/obs-cloud-container/plugin), which are GPL-2.0-or-later because they link OBS. See [`LICENSE`](./LICENSE).

@@ -1,0 +1,29 @@
+name: OBS Container Check
+
+# Builds the cloud OBS image without pushing it, so a broken Dockerfile or
+# plugin shows on the PR. Called by ci.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The container and the StreamWizard Live plugin must be on one OBS line.
+      - name: Same OBS version as the plugin
+        run: grep -qx "ARG SUPPORTED_OBS=$(cat plugins/obs/SUPPORTED_OBS)" infra/obs-cloud-container/Dockerfile
+
+      - name: Check the scripts
+        run: bash -n infra/obs-cloud-container/entrypoint.sh && bash -n infra/obs-cloud-container/obs-go-live-autoconfirm.sh
+
+      - name: Build the image
+        run: docker build infra/obs-cloud-container

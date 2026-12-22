@@ -1,0 +1,443 @@
+# The whole StreamWizard Live stack in Docker, built from the local checkouts:
+# web app, overlays, rest-api, ws-server, bot, Rust ingest, the auto
+# scene switcher, OBS instance manager (which starts the cloud OBS containers itself), cadvisor,
+# InfluxDB with the alert-worker (SWIRL-424), and Loki with Alloy for the
+# container logs (SWIRL-498). Supabase stays the local
+# `supabase start` stack (already Docker).
+#
+# Start it with infra/docker/full-stack/up.sh, not by hand: it fetches the Doppler
+# dev configs into .secrets/, makes the build tokens and checks the ports.
+#
+# Same env as `bun run dev`: the Doppler dev configs point every service at
+# localhost (127.0.0.1:54321, localhost:8080, ws://localhost:8000, ...). So
+# the five apps share one network namespace (service `net`): inside it,
+# localhost:8080 IS the rest-api container, and `net` forwards
+# 127.0.0.1:54321/54322 to the host's Supabase. No URL is rewritten.
+# Ports inside are the dev ports; host ports default to the same, so the
+# browser URLs baked into the Next builds (localhost:3000/3001) work.
+name: swl-full
+
+x-app: &app
+  network_mode: "service:net"
+  depends_on: [net]
+  restart: unless-stopped
+  # The images run `doppler run --` by default; here the env comes from
+  # .secrets/<config>.env (downloaded by up.sh) instead.
+  entrypoint: []
+
+# The stack's own InfluxDB (service influxdb). A fixed local-only dev token:
+# it never leaves this PC and is no Doppler value.
+x-influx: &influx
+  INFLUXDB_URL: http://influxdb:8086
+  INFLUXDB_TOKEN: swl-full-stack-local-dev-influx-token
+  INFLUXDB_ORG: streamwizard-dev
+
+services:
+  # Holds the shared network namespace and the published ports. Recreating it
+  # cuts the five apps off: recreate them with it (up --force-recreate).
+  net:
+    container_name: net
+    image: alpine/socat:latest
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        socat TCP-LISTEN:54321,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:54321 &
+        socat TCP-LISTEN:54322,bind=127.0.0.1,fork,reuseaddr TCP:host.docker.internal:54322 &
+        wait
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # obs-net: the plugin in a cloud OBS reaches the rest-api as http://net:8080
+    # (the manager's REST_API_URL, handed on as SWL_API_URL). shortcut: this
+    # also opens the other four apps to every cloud OBS; fine on a one-user
+    # local stack, a 8080-only proxy if that ever matters.
+    networks: [default, obs-net]
+    # All addresses by default: Windows `netsh portproxy` rules on 0.0.0.0:8080
+    # and :8000 (older phone-over-LAN setup) block a 127.0.0.1-only publish.
+    # SWL_APP_PUBLISH_IP=127.0.0.1 keeps them off the LAN where nothing is in the way.
+    ports:
+      - "${SWL_APP_PUBLISH_IP:-0.0.0.0}:${WEB_PORT:-3000}:3000"
+      - "${SWL_APP_PUBLISH_IP:-0.0.0.0}:${OVERLAY_PORT:-3001}:3001"
+      - "${SWL_APP_PUBLISH_IP:-0.0.0.0}:${ADMIN_PORT:-3003}:3003"
+      - "${SWL_APP_PUBLISH_IP:-0.0.0.0}:${WS_PORT:-8000}:8000"
+      - "${SWL_APP_PUBLISH_IP:-0.0.0.0}:${REST_API_PORT:-8080}:8080"
+      - "${SWL_APP_PUBLISH_IP:-0.0.0.0}:${BOT_PORT:-8030}:8030"
+    restart: unless-stopped
+
+  rest-api:
+    container_name: rest-api
+    <<: *app
+    build:
+      context: ${SW_APP_DIR:?run infra/docker/full-stack/up.sh}
+      dockerfile: apps/rest-api/Dockerfile
+    image: swl-full/rest-api
+    env_file: .secrets/dev_rest_api.env
+    environment:
+      # The plugin session's ingest: the cloud OBS reaches it on obs-net.
+      LIVE_PLUGIN_INGEST_ENDPOINTS: '[{"host":"ingest","port":7001}]'
+      # The stack's Rust ingest takes budgets up to 10 s, so auto-grow
+      # (latency_max_ms, SWIRL-393) can reach 10 s; the rest-api default is 5000.
+      LIVE_MAX_LATENCY_MS: "10000"
+      # The local influxdb, not Doppler's dev Influx.
+      <<: *influx
+    command: ["bun", "run", "start"]
+
+  ws-server:
+    container_name: ws-server
+    <<: *app
+    build:
+      context: ${SW_APP_DIR}
+      dockerfile: apps/ws-server/Dockerfile
+    image: swl-full/ws-server
+    env_file: .secrets/dev_ws_server.env
+    # Writes ingest_stream and host_system (the ingest's node_health
+    # frames) into the local influxdb (SWIRL-424).
+    environment:
+      <<: *influx
+    command: ["bun", "run", "start"]
+
+  streamwizard-bot:
+    container_name: streamwizard-bot
+    <<: *app
+    build:
+      context: ${SW_APP_DIR}
+      dockerfile: apps/streamwizard-bot/Dockerfile
+    image: swl-full/streamwizard-bot
+    env_file: .secrets/dev_streamwizard_bot.env
+    command: ["bun", "run", "start"]
+
+  web:
+    container_name: web
+    <<: *app
+    build:
+      context: ${SW_APP_DIR}
+      # apps/web-streamwizard/Dockerfile with one change, see up.sh.
+      dockerfile: ${FULL_STACK_DIR}/.secrets/web-streamwizard.Dockerfile
+      # Short-lived read-only Doppler service token (up.sh) for `next build`.
+      secrets:
+        - source: doppler_web
+          target: doppler_token
+    image: swl-full/web-streamwizard
+    env_file: .secrets/dev_web_streamwizard.env
+    environment:
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    command: ["bun", "apps/web-streamwizard/server.js"]
+
+  web-overlay:
+    container_name: web-overlay
+    <<: *app
+    build:
+      context: ${SW_APP_DIR}
+      # apps/web-overlay/Dockerfile with one change, see up.sh.
+      dockerfile: ${FULL_STACK_DIR}/.secrets/web-overlay.Dockerfile
+      # Short-lived read-only Doppler service token (up.sh) for `next build`.
+      secrets:
+        - source: doppler_overlay
+          target: doppler_token
+    image: swl-full/web-overlay
+    env_file: .secrets/dev_web_overlay.env
+    environment:
+      PORT: "3001"
+      HOSTNAME: 0.0.0.0
+    command: ["bun", "apps/web-overlay/server.js"]
+
+  # The admin app (SWIRL-505). Supabase, rest-api and ws-server resolve like
+  # for `web` (Doppler config, shared network namespace); Influx and Loki are
+  # the stack's own, never the hosted ones in the Doppler config.
+  web-admin:
+    container_name: web-admin
+    <<: *app
+    build:
+      context: ${SW_APP_DIR}
+      # apps/web-admin/Dockerfile with one change, see up.sh.
+      dockerfile: ${FULL_STACK_DIR}/.secrets/web-admin.Dockerfile
+      # Short-lived read-only Doppler service token (up.sh) for `next build`.
+      secrets:
+        - source: doppler_admin
+          target: doppler_token
+    image: swl-full/web-admin
+    env_file: .secrets/dev_web_admin.env
+    environment:
+      PORT: "3003"
+      HOSTNAME: 0.0.0.0
+      LOKI_URL: http://loki:3100
+      # The header badge: Next sets NODE_ENV=production, which would read as prod.
+      ALERT_ENV: dev
+      <<: *influx
+    command: ["bun", "apps/web-admin/server.js"]
+
+  # InfluxDB 2 for the apps' metrics and the alert rules (SWIRL-424). The
+  # first start creates org streamwizard-dev and every bucket of
+  # packages/metrics/src/buckets.ts but the prod-only ones (influxdb-init.sh).
+  influxdb:
+    container_name: swl-influxdb
+    image: influxdb:2.7
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: swl-dev
+      DOCKER_INFLUXDB_INIT_PASSWORD: swl-dev-local-only
+      DOCKER_INFLUXDB_INIT_ORG: streamwizard-dev
+      DOCKER_INFLUXDB_INIT_BUCKET: ingest-nodes
+      DOCKER_INFLUXDB_INIT_RETENTION: 7d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: swl-full-stack-local-dev-influx-token
+    volumes:
+      - influxdb:/var/lib/influxdb2
+      - ./influxdb-init.sh:/docker-entrypoint-initdb.d/buckets.sh:ro
+    # Loopback only: the UI and `influx query` from this PC.
+    ports:
+      - "127.0.0.1:${INFLUX_PORT:-8086}:8086"
+    restart: unless-stopped
+
+  # Container logs (SWIRL-498): Loki keeps them 30 days, Alloy ships those
+  # of ingest, ingest-b, switcher, obs-instance-manager, rest-api and
+  # ws-server (label `service`). web-admin's bundle page reads them
+  # (LOKI_URL: http://loki:3100 inside the stack, http://127.0.0.1:3102
+  # from this PC).
+  loki:
+    container_name: swl-loki
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - loki:/loki
+      - ./logs/loki.yml:/etc/loki/loki.yml:ro
+    # Loopback only: queries from this PC (logcli, curl, a dev web-admin).
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3102}:3100"
+    mem_limit: 512m
+    restart: unless-stopped
+
+  alloy:
+    container_name: swl-alloy
+    image: grafana/alloy:v1.23.0
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./logs/config.alloy:/etc/alloy/config.alloy:ro
+      # `:ro` only stops the socket file being replaced: through it Alloy
+      # still has the full Docker API (root on the host), the same trust as
+      # the manager's socket. Pinned image, no published port.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Read positions: a restart does not send the same lines again.
+      - alloy:/var/lib/alloy/data
+    depends_on: [loki]
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # The alert rules over the local influxdb (SWIRL-424). ALERT_ENV=dev writes
+  # alert_events in the local Supabase only, never Discord or Telegram. Its
+  # env file holds just SUPABASE_URL and SUPABASE_SECRET_KEY (up.sh takes
+  # them from the rest-api config), so no Discord, Telegram or Healthchecks
+  # secret can reach it.
+  alert-worker:
+    container_name: alert-worker
+    <<: *app
+    depends_on: [net, influxdb]
+    build:
+      context: ${SW_APP_DIR}
+      dockerfile: apps/alert-worker/Dockerfile
+    image: swl-full/alert-worker
+    env_file: .secrets/alert_worker.env
+    environment:
+      <<: *influx
+      NODE_ENV: development
+      ALERT_ENV: dev
+      # On (the default): a second worker on the local Supabase (`bun run
+      # dev`) cannot tick at the same time.
+      ALERT_LOCK_ENABLED: "true"
+    command: ["bun", "run", "start"]
+
+  # The Rust ingest, as infra/docker/ingest/docker-compose.local.yml runs it.
+  ingest:
+    container_name: ingest
+    extends:
+      file: ../ingest/docker-compose.local.yml
+      service: ingest
+    image: swl-full/ingest
+    environment:
+      SWL_REST_API_URL: http://net:8080
+      # Plain log lines for Loki (no ANSI around `user=`).
+      NO_COLOR: "1"
+      # The plugin listener (not SRT 9000); default is loopback-only.
+      SWL_PLUGIN_LISTEN: 0.0.0.0:7001
+      # SRT / SRTLA inputs (SWIRL-413). No ingest-control here: senders are
+      # authorized at rest-api directly with SWL_NODE_API_KEY.
+      SWL_SRT_INPUT: 0.0.0.0:8888
+      # Built-in SRTLA receiver (SWIRL-88) on the public SRTLA port since the
+      # switch-over (SWIRL-473); BELABOX srtla_rec is gone.
+      SWL_SRTLA_LISTEN: 0.0.0.0:5000
+      # SWIRL-477 spike: no probes or NACK/FEEDBACK copies to a phone link
+      # silent this long (the silent cellular standby). Off when unset or 0.
+      # Set on the host for a test: SWL_IDLE_LINK_QUIET_MS=1000 infra/docker/full-stack/up.sh
+      SWL_IDLE_LINK_QUIET_MS: "${SWL_IDLE_LINK_QUIET_MS:-0}"
+    ports: !override
+      - "${INGEST_PHONE_PORT:-7000}:7000/udp"
+      # SRT input: public by design (stream key authorizes), like 7000.
+      - "${INGEST_SRT_INPUT_PORT:-8888}:8888/udp"
+      # SRTLA: public by design, like 7000 (stream key authorizes).
+      - "${INGEST_SRTLA_PUBLIC_PORT:-5000}:5000/udp"
+      - "${SWL_OBS_PUBLISH_IP:-127.0.0.1}:${INGEST_SRT_PORT:-9000}:9000/udp"
+    # obs-net: the cloud OBS plugin connects to ingest:7001 by name (not
+    # published on the host). SRT 9000 is reachable on obs-net too.
+    networks: [default, obs-net]
+    depends_on: [net]
+
+  # A second ingest node (SWIRL-418), only with COMPOSE_PROFILES=node-b.
+  # Its key and node row come from infra/docker/full-stack/node-b.sh. Phone UDP
+  # on host port 7002 (needs its own router port forward); the plugin
+  # reaches it as ingest-b:7001 on obs-net. No SRT/SRTLA inputs.
+  ingest-b:
+    container_name: ingest-b
+    profiles: [node-b]
+    extends:
+      file: ../ingest/docker-compose.local.yml
+      service: ingest
+    image: swl-full/ingest
+    env_file: !override
+      - path: ${SWL_INGEST_B_ENV_FILE:?run infra/docker/full-stack/up.sh}
+        required: true
+    environment:
+      SWL_REST_API_URL: http://net:8080
+      SWL_PLUGIN_LISTEN: 0.0.0.0:7001
+      NO_COLOR: "1"
+    ports: !override
+      - "${INGEST_B_PHONE_PORT:-7002}:7000/udp"
+    volumes: !override
+      - recordings-b:/data/recordings
+      - traces-b:/data/traces
+    networks: [default, obs-net]
+    depends_on: [net, ingest]
+
+  # The auto scene switcher (crates/switcher, §17). Since SWIRL-490 it
+  # switches for real.
+  # For every user with it enabled it also shows the warning source, posts
+  # chat notices and stops the stream (auto stop), as that user's settings
+  # say. A test that must not have that: SWITCHER_DRY_RUN=1 up.sh, then it
+  # only decides and logs (status as
+  # streamwizard.auto_switcher_status_dry_run). In the apps' namespace, so
+  # localhost:8000 is ws-server and localhost:8080 rest-api. Its only secret
+  # (WS_SERVICE_SIGNING_JWK, obs-auto-switcher's key) comes from up.sh.
+  switcher:
+    container_name: switcher
+    # up.sh turns it on when it found the key (.secrets/switcher.env).
+    profiles: [switcher]
+    build:
+      context: ../../..
+      dockerfile: infra/docker/switcher/Dockerfile
+      args:
+        CARGO_JOBS: ${CARGO_BUILD_JOBS:-4}
+    image: swl-full/switcher
+    network_mode: "service:net"
+    depends_on: [net, rest-api, ws-server]
+    env_file: .secrets/switcher.env
+    environment:
+      WS_SERVER_URL: ws://localhost:8000
+      REST_API_URL: http://localhost:8080
+      SWITCHER_DRY_RUN: "${SWITCHER_DRY_RUN:-0}"
+      SWITCHER_HEALTH_LISTEN: 127.0.0.1:8097
+      RUST_LOG: ${SWITCHER_RUST_LOG:-info}
+      NO_COLOR: "1"
+      # Feed recording for switcher-replay (SWIRL-484), off when empty. For a
+      # walk (one new file name per walk: it appends):
+      # SWITCHER_FEED_LOG=/feed/walk-<date>.jsonl infra/docker/full-stack/up.sh, then
+      #   docker cp switcher:/feed/walk-<date>.jsonl .
+      SWITCHER_FEED_LOG: "${SWITCHER_FEED_LOG:-}"
+    volumes:
+      - switcher-feed:/feed
+    restart: unless-stopped
+
+  # OBS instance manager, as its docker-compose.local.yml runs it. It starts
+  # the cloud OBS containers (image OBS_INSTANCE_IMAGE) on network obs-net.
+  obs-instance-manager:
+    container_name: obs-instance-manager
+    build: ${SW_OIM_DIR:?run infra/docker/full-stack/up.sh}
+    image: swl-full/obs-instance-manager
+    env_file: ${SW_ROOT}/obs-instance-manager/.env.local
+    environment:
+      REST_API_URL: http://net:8080
+      CADVISOR_URL: http://cadvisor:8080
+      OBS_NETWORK: obs-net
+      # Each cloud OBS gets its own network (SWIRL-420); these join it so the
+      # plugin still reaches rest-api (net:8080) and ingest:7001, or
+      # ingest-b:7001 for node B (profile node-b; absent = logged, skipped).
+      OBS_SHARED_CONTAINERS: net,ingest,ingest-b
+      # .env.local's dev origins plus the tunnel's web app (tunnel.sh).
+      PANEL_ORIGIN: http://localhost:3000,http://localhost:3003,https://app${SWL_TUNNEL_SUFFIX:--dev}.${SWL_TUNNEL_ZONE:-example.com}
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: utility,compute
+    ports:
+      - "127.0.0.1:${OIM_PORT:-3100}:3000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path inside and out: the manager hands it to Docker as bind source.
+      - ${LOCAL_DATA_DIR:?run infra/docker/full-stack/up.sh}:${LOCAL_DATA_DIR}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    gpus: all
+    networks: [default, obs-net]
+    depends_on: [net, cadvisor]
+    restart: unless-stopped
+
+  cadvisor:
+    container_name: cadvisor
+    image: gcr.io/cadvisor/cadvisor:latest
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    restart: unless-stopped
+
+  # Profile `tunnel` (infra/docker/full-stack/tunnel.sh sets it up): the stack from
+  # outside the home network, so Wi-Fi and LTE use the same endpoints.
+  # HTTP/WebSocket go through a named Cloudflare Tunnel (hostnames in
+  # .secrets/cloudflared/config.yml). The phone's UDP cannot: the ingest
+  # stays on the router port forward (UDP 7000), reached by a DNS-only
+  # A record on this PC's public IP.
+  cloudflared:
+    container_name: cloudflared
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    # The credentials file is owner-only (umask 077), so run as its owner.
+    user: "${SWL_UID:-1000}:${SWL_GID:-1000}"
+    volumes:
+      - ./.secrets/cloudflared:/etc/cloudflared:ro
+    depends_on: [net]
+    # Public: never comes back on its own after a reboot; tunnel.sh starts it.
+    restart: "no"
+
+  # Build-only: the cloud OBS image the manager starts (OBS_INSTANCE_IMAGE).
+  cloud-obs-image:
+    profiles: ["build"]
+    build:
+      context: ${SW_CLOUD_OBS_DIR:?run infra/docker/full-stack/up.sh}/local
+      args:
+        # The base image (:latest) already ships Selkies 2.2.1; the overlay's
+        # default 2.0.0 is a downgrade that apt refuses.
+        SELKIES_VERSION: "2.2.1"
+    image: obs-cloud-container-local:selkies
+
+secrets:
+  doppler_web:
+    environment: WEB_DOPPLER_TOKEN
+  doppler_overlay:
+    environment: OVERLAY_DOPPLER_TOKEN
+  doppler_admin:
+    environment: ADMIN_DOPPLER_TOKEN
+
+networks:
+  obs-net:
+    external: true
+
+volumes:
+  influxdb:
+  loki:
+  alloy:
+  recordings:
+  traces:
+  recordings-b:
+  traces-b:
+  switcher-feed:
