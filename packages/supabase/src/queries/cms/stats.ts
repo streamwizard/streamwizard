@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../../types/supabase";
+import type { PlatformEventPayloads } from "@repo/types/platform-events";
+import type { Database, Json } from "../../types/supabase";
 import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
 
@@ -26,4 +27,28 @@ export const upsertCmsContentStats = withMetrics(
   "upsert",
   async (client: DBClient, rows: CmsContentStatsInsert[]) =>
     client.from("cms_content_stats").upsert(rows, { onConflict: "content_id" }),
+);
+
+/** Live posts somebody opened in the last 30 days, last updated before `updatedBefore`. A small fix doesn't count as an update. */
+export const listCmsOldPosts = withMetrics("cms_content", "select", async (client: DBClient, updatedBefore: string) => {
+  const rows = await fetchAllPages((from, to) =>
+    client
+      .from("cms_content")
+      .select(
+        "id, live:cms_content_published!inner(type, slug, title, content_updated_at), stats:cms_content_stats!inner(views)",
+      )
+      .lt("live.content_updated_at", updatedBefore)
+      .gt("stats.views", 0)
+      .order("id")
+      .range(from, to),
+  );
+  return { data: rows, error: null };
+});
+
+/** Queues the message about old posts for the log channel. False when this month already had one. */
+export const reportCmsOldPosts = withMetrics(
+  "cms_old_posts_reports",
+  "insert",
+  async (client: DBClient, payload: PlatformEventPayloads["content.outdated"]) =>
+    client.rpc("cms_report_old_posts", { p_payload: payload as unknown as Json }),
 );

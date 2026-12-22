@@ -36,7 +36,7 @@ src/
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
-    cms/          cleanup of blog and guide images whose upload was never finished and of ended preview links, content-stats/ (how posts are read)
+    cms/          cleanup of blog and guide images whose upload was never finished and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     discord-live/ go-live posts, live role, role sweeper
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
@@ -86,7 +86,9 @@ Only totals leave PostHog, never a row about one reader. Visitors who declined c
 
 Both queries have to succeed before anything is written. After a failed run the old numbers stay, web-admin shows when they were counted, and Sentry gets a `cms-content-stats.run` error.
 
-It is off, with one line in the log, unless these are set:
+After a count that worked, `modules/cms/old-posts.ts` looks for live posts that were opened in those 30 days but not updated for 180 days (a small fix doesn't count as an update), and queues one log channel message (`content.outdated`) with the ten most read. `cms_report_old_posts` keeps that to one a month, also across restarts. A month without old posts has no message. Turn it off, or give it its own channel, in web-admin under Discord, Logs.
+
+All of it is off, with one line in the log, unless these are set:
 
 | Variable | What |
 |----------|------|

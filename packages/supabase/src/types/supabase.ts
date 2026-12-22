@@ -1130,6 +1130,21 @@ export type Database = {
           },
         ]
       }
+      cms_old_posts_reports: {
+        Row: {
+          month: string
+          sent_at: string
+        }
+        Insert: {
+          month: string
+          sent_at?: string
+        }
+        Update: {
+          month?: string
+          sent_at?: string
+        }
+        Relationships: []
+      }
       cms_preview_tokens: {
         Row: {
           content_id: string
@@ -5454,6 +5469,7 @@ export type Database = {
         Args: { p_after: Json; p_before: Json }
         Returns: number
       }
+      cms_report_old_posts: { Args: { p_payload: Json }; Returns: boolean }
       cms_restore_revision: {
         Args: {
           p_actor: string

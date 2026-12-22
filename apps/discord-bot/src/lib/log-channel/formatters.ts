@@ -14,6 +14,7 @@ import {
   describeLines,
   discordDate,
   discordDateTime,
+  discordDay,
   discordMention,
   discordUser,
   duration,
@@ -545,6 +546,25 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
           : `The draft ${contentKind(payload)} ${contentTitle(payload)} was moved to the trash.`,
       )
       .addFields(contentFields(payload)),
+
+  "content.outdated": (payload, event) => {
+    const posts = Array.isArray(payload.posts) ? payload.posts : [];
+    const more = Math.max((payload.total ?? 0) - posts.length, 0);
+    return base(event, "content.outdated").setDescription(
+      truncate(
+        [
+          `People still open these posts, and nobody has updated them for ${payload.days ?? 180} days or more. Worth a check.`,
+          "",
+          ...posts.map(
+            (post) =>
+              `• ${contentTitle({ ...post, title: truncate(post.title, 80) })}: ${formatNumber(post.views)} ${post.views === 1 ? "view" : "views"} in 30 days, last updated ${discordDay(post.updated_at)}`,
+          ),
+          ...(more > 0 ? [`And ${formatNumber(more)} more.`] : []),
+        ].join("\n"),
+        DESCRIPTION_MAX,
+      ),
+    );
+  },
 
   "content.scheduled": (payload, event) =>
     withActor(base(event, "content.scheduled"), payload)

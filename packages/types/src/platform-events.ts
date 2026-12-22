@@ -45,6 +45,17 @@ interface ContentEvent extends ActorIdentity {
   url?: string | null;
 }
 
+/** A live post that nobody updated for a long time. */
+export interface OutdatedPost {
+  content_id: string;
+  content_type: ContentEvent["content_type"];
+  title: string;
+  url: string | null;
+  updated_at: string;
+  /** In the last 30 days. */
+  views: number;
+}
+
 interface SubscriptionFields {
   subscription_id?: string | null;
   product_id: string;
@@ -234,6 +245,14 @@ export interface PlatformEventPayloads {
   "content.unpublished": ContentEvent;
   "content.archived": ContentEvent;
   "content.trashed": ContentEvent & { was_public: boolean };
+  /** Emitted by cms_report_old_posts, at most once a month. */
+  "content.outdated": {
+    /** Not updated for this many days. */
+    days: number;
+    /** How many posts there are; `posts` holds the most read ones. */
+    total: number;
+    posts: OutdatedPost[];
+  };
   "content.scheduled": ContentEvent & { publish_at: string };
   "content.unscheduled": ContentEvent;
   /** The post went back to a draft; `publish_at` is the time it missed, `error` says why, in words for a person. */

@@ -139,6 +139,31 @@ describe("log channel formatters", () => {
     expect(embed.description?.length).toBeLessThan(300);
   });
 
+  test("old posts: one line per post with its link, views and last update, then how many more", () => {
+    const post = (n: number, views: number) => ({
+      content_id: `post-${n}`,
+      content_type: "guide" as const,
+      title: n === 1 ? "Set up [alerts]" : "_".repeat(300),
+      url: `https://streamwizard.org/guides/post-${n}`,
+      updated_at: "2026-03-01T10:00:00.000Z",
+      views,
+    });
+    const lines = (posts: ReturnType<typeof post>[], total: number) =>
+      formatPlatformEvent(event("content.outdated", { days: 180, total, posts })).toJSON().description!.split("\n");
+
+    const few = lines([post(1, 1240), post(1, 1)], 2);
+    expect(few[0]).toBe("People still open these posts, and nobody has updated them for 180 days or more. Worth a check.");
+    expect(few.slice(2)).toEqual([
+      "• [Set up alerts](https://streamwizard.org/guides/post-1): 1,240 views in 30 days, last updated <t:1772359200:D>",
+      "• [Set up alerts](https://streamwizard.org/guides/post-1): 1 view in 30 days, last updated <t:1772359200:D>",
+    ]);
+
+    // Ten long titles still fit in one embed, last line included.
+    const many = lines(Array.from({ length: 10 }, () => post(2, 5)), 14);
+    expect(many).toHaveLength(13);
+    expect(many.at(-1)).toBe("And 4 more.");
+  });
+
   test("content published: a challenge reads as a Minecraft challenge", () => {
     const embed = formatPlatformEvent(
       event("content.published", {

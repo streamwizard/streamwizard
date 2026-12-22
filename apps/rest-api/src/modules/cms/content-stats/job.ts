@@ -19,6 +19,8 @@ export interface ContentStatsDeps {
   listPosts: () => Promise<string[]>;
   api: ContentStatsApi;
   save: (rows: CmsContentStatsInsert[]) => Promise<void>;
+  /** What needs fresh numbers. Failing here is reported and doesn't undo the count. */
+  afterCount: () => Promise<void>;
   now?: () => Date;
 }
 
@@ -68,7 +70,9 @@ export function createContentStatsJob(deps: ContentStatsDeps) {
       console.log(`[cms-content-stats] counted ${await run()} posts`);
     } catch (error) {
       reportError(error, "cms-content-stats.run");
+      return;
     }
+    await deps.afterCount().catch((error: unknown) => reportError(error, "cms-content-stats.after-count"));
   }
 
   function start(): void {
@@ -87,5 +91,5 @@ export function createContentStatsJob(deps: ContentStatsDeps) {
     timer = null;
   }
 
-  return { run, start, stop };
+  return { run, runAndReport, start, stop };
 }
