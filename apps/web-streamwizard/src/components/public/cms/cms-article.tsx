@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUp, ChevronDown } from "lucide-react";
 import { contentIndexPath, pageOutline, type ContentType, type Doc } from "@repo/cms";
 import { ChallengeArticle } from "@/components/public/minecraft/challenge-article";
 import type { ChallengeView } from "@/lib/cms/challenge";
-import { CONTENT_ITEM_LABELS, DIFFICULTY_LABELS, LONG_DATE } from "@/lib/cms/published";
+import { CONTENT_ITEM_LABELS, DIFFICULTY_LABELS, LONG_DATE, type ContentCard } from "@/lib/cms/published";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
 import { ArticleToc } from "./article-toc";
@@ -44,6 +44,8 @@ export interface ArticleData {
   sections: { title: string; body: Doc; anchor?: string | null }[];
   /** Challenges only. */
   challenge: ChallengeView | null;
+  /** In the sidebar, and as cards under the article (content-article.tsx). */
+  related: ContentCard[];
 }
 
 function formatDate(iso: string): string {
@@ -104,23 +106,15 @@ function GuideFacts({ data, rail = false }: { data: ArticleData; rail?: boolean 
   );
 }
 
-export interface RelatedLink {
-  title: string;
-  path: string;
-  type: ContentType;
-}
-
-interface CmsArticleProps {
+export interface CmsArticleProps {
   data: ArticleData;
   resolveImage: (attrs: Record<string, unknown>) => ResolvedImage | null;
   parentHost: string;
-  /** Shown in the sidebar. The page lists them again as cards under the article. */
-  related?: RelatedLink[];
   /** The challenge's newest jar, for a challenge. */
   release?: ChallengeRelease | null;
 }
 
-export function CmsArticle({ data, resolveImage, parentHost, related = [], release = null }: CmsArticleProps) {
+export function CmsArticle({ data, resolveImage, parentHost, release = null }: CmsArticleProps) {
   if (data.challenge) {
     return (
       <ChallengeArticle
@@ -133,6 +127,7 @@ export function CmsArticle({ data, resolveImage, parentHost, related = [], relea
     );
   }
   const guide = data.type === "guide";
+  const related = data.related;
   const outline = pageOutline(data.body, data.sections);
   const toc = outline.toc.filter((entry) => entry.level <= 3);
   const showToc = guide ? toc.length > 1 : toc.length >= 3;
