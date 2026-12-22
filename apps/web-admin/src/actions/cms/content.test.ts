@@ -15,6 +15,7 @@ interface Stamp {
 let stored: { data: (Stamp & { sections: Stamp[] }) | null; error: unknown };
 let rpcs: string[] = [];
 let fields: Record<string, unknown> = {};
+let leftOut: unknown;
 
 /** Just the two calls a save makes: reading the format stamps, then cms_save_draft. */
 const fakeClient = {
@@ -22,7 +23,7 @@ const fakeClient = {
   rpc: async (name: string, args: { p_fields: Record<string, unknown> }) => {
     rpcs.push(name);
     fields = args.p_fields;
-    return { data: { lock_version: 5, updated_at: "2026-12-22T10:00:00Z" }, error: null };
+    return { data: { lock_version: 5, updated_at: "2026-12-22T10:00:00Z", left_out: leftOut }, error: null };
   },
 };
 
@@ -44,6 +45,7 @@ const stamp = (v: number): Stamp => ({ attrs: { v } });
 
 beforeEach(() => {
   rpcs = [];
+  leftOut = undefined;
 });
 
 describe("saveContentDraftAction", () => {
@@ -90,5 +92,15 @@ describe("saveContentDraftAction", () => {
         title: unfinished.title ?? "",
       });
     }
+  });
+
+  test("passes on what was deleted meanwhile, and works with a database that doesn't say", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    expect(await save()).toMatchObject({ error: null, leftOut: null });
+    leftOut = { tag_ids: ["t"] };
+    expect(await save()).toMatchObject({
+      error: null,
+      leftOut: { tags: ["t"], authors: [], categories: [], related: [], images: [] },
+    });
   });
 });

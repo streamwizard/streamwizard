@@ -27,6 +27,7 @@ import {
 } from "@/lib/cms/action";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
 import { deriveDraft, draftSchema, emptyDraft, type ContentDraft, type ContentType } from "@/lib/cms/draft";
+import { leftOutSchema, type LeftOut } from "@/lib/cms/editor/left-out";
 import { findTemplate } from "@/lib/cms/editor/templates";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { actorIdentity } from "@/lib/platform-events";
@@ -123,7 +124,11 @@ interface SaveDraftResult extends CmsActionResult {
   savedAt: string | null;
   /** Blocks or links the cleaner had to drop. */
   removed: number;
+  /** Tags, images and the like that were deleted since the editor loaded them. The rest is saved. */
+  leftOut: LeftOut | null;
 }
+
+const savedSchema = z.object({ lock_version: z.number(), updated_at: z.string(), left_out: leftOutSchema.optional() });
 
 /**
  * Saves the whole draft in one transaction. `kind`: autosave (the text it
@@ -143,6 +148,7 @@ export async function saveContentDraftAction(
     lockVersion: null,
     savedAt: null,
     removed: 0,
+    leftOut: null,
   });
   try {
     const actor = await requireCmsAdmin();
@@ -177,13 +183,14 @@ export async function saveContentDraftAction(
         return failed({ error: "Someone else saved this post. Reload to get their changes." }, true);
       throwContentError(error, { conflict: CHANGED, notFound: GONE });
     }
-    const result = data as { lock_version: number; updated_at: string };
+    const result = savedSchema.parse(data);
     return {
       error: null,
       conflict: false,
       lockVersion: result.lock_version,
       savedAt: result.updated_at,
       removed: derived.removed.reduce((count, entry) => count + entry.issues.length, 0),
+      leftOut: result.left_out ?? null,
     };
   } catch (error) {
     return failed(toCmsActionError(error, "save draft", "Couldn't save. Your changes are still here, try again?"));

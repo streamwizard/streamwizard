@@ -5231,6 +5231,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      cms_left_out: {
+        Args: { p_found: string[]; p_key: string; p_wanted: string[] }
+        Returns: Json
+      }
       cms_lock_content: {
         Args: { p_content_id: string; p_expected_lock_version: number }
         Returns: {

@@ -157,7 +157,7 @@ export interface SaveCmsDraftInput {
   revision: "autosave" | "manual" | "none";
 }
 
-/** One transaction behind the lock check: fields, sections and credits. Returns { lock_version, updated_at }. */
+/** One transaction behind the lock check: fields, sections and credits. Returns { lock_version, updated_at, left_out }. */
 export const saveCmsDraft = withMetrics("cms_content", "update", async (client: DBClient, input: SaveCmsDraftInput) =>
   client.rpc("cms_save_draft", {
     p_content_id: input.contentId,
