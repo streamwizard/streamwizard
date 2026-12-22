@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { CmsArticle } from "@/components/public/cms/cms-article";
+import { ContentArticle } from "@/components/public/cms/content-article";
 import { PreviewScrollKeeper } from "@/components/public/cms/preview-scroll-keeper";
+import { PreviewLinks } from "@/components/public/cms/preview-links";
 import { imageResolver } from "@/lib/cms/images";
 import { loadPreview } from "@/lib/cms/preview";
+import { previewNotice } from "@/lib/cms/preview-page";
 
 // A draft blog post, guide or challenge, for whoever has the link. Never indexed, never
 // cached, never tracked (PostHog drops events here; see @repo/posthog scrub),
@@ -40,15 +42,16 @@ export default async function PreviewPage({ params }: { params: Promise<{ token:
         role="status"
         className="border-b border-amber-400/30 bg-amber-400/10 px-4 py-2 text-center text-sm text-foreground"
       >
-        Draft preview. This isn&apos;t published, and only people with this link can see it.
+        {previewNotice(preview.live)}
       </div>
-      <CmsArticle
+      <ContentArticle
         data={preview.article}
         resolveImage={imageResolver(preview.assets)}
         parentHost={host}
         release={preview.release}
       />
-      <PreviewScrollKeeper token={token} />
+      <PreviewScrollKeeper contentId={preview.contentId} />
+      <PreviewLinks />
     </>
   );
 }

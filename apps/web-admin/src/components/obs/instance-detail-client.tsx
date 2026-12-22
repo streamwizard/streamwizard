@@ -8,6 +8,7 @@ import type { ObsNode, ObsNodeInstanceDetail } from "@repo/supabase/queries/obs-
 import { useNodeMetricsStream, type ConnectionStatus } from "@/hooks/use-node-metrics-stream";
 import { openViewerWindow } from "@repo/obs-web";
 import { toggleInstanceAdminAction } from "@/actions/nodes/obs";
+import { LocalTime } from "@/components/shared/local-time";
 import { formatMb } from "@/lib/format";
 import { ContainerMetricsCharts } from "@/components/obs/metrics-charts";
 import { RemoveInstanceDialog } from "@/components/obs/remove-instance-dialog";
@@ -151,8 +152,7 @@ export function InstanceDetailClient({ node, instance }: { node: ObsNode; instan
             <Detail label="Resolution">{instance.resolution}</Detail>
             <Detail label="VRAM allocated">{instance.vram_allocated_mb} MB</Detail>
             <Detail label="Created">
-              {/* Formatted in the viewer's time zone, which the server render cannot know. */}
-              <span suppressHydrationWarning>{new Date(instance.created_at).toLocaleString("en-US")}</span>
+              <LocalTime iso={instance.created_at} />
             </Detail>
             <Detail label="Owner">{instance.owner_name ?? instance.owner_email ?? instance.user_id}</Detail>
             <Detail label="Container ID">

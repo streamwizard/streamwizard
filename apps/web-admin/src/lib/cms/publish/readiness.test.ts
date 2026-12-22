@@ -63,6 +63,21 @@ describe("publishReadiness", () => {
     expect(errors(ready({ slug: "untitled-1a2b3c4d" }))).toEqual(["Give it a real slug: it becomes the page's URL."]);
   });
 
+  it("warns about a social image the share card can't show", () => {
+    const messages = (socialImageType?: string, ogAssetId: string | null = ID) =>
+      publishReadiness("guide", ready({ ogAssetId }), { socialImageType });
+    for (const type of ["image/webp", "image/gif", "image/avif"]) {
+      expect(messages(type)).toEqual([
+        {
+          severity: "warning",
+          message: "Link previews can't show this social image, so they use the generated card. Pick a PNG or JPG.",
+        },
+      ]);
+    }
+    for (const type of ["image/png", "image/jpeg", undefined]) expect(messages(type)).toEqual([]);
+    expect(messages("image/webp", null)).toEqual([]);
+  });
+
   it("needs alt text on the cover when it is known", () => {
     expect(errors(ready(), "guide", null)).toContain("The cover image needs alt text.");
     expect(errors(ready(), "guide", { alt: "", decorative: false })).toContain("The cover image needs alt text.");
@@ -72,6 +87,36 @@ describe("publishReadiness", () => {
   it("names untitled guide sections", () => {
     const items = publishReadiness("guide", ready({ sections: [{ id: ID, title: "", anchor: null, body: emptyDoc() }] }));
     expect(items).toContainEqual({ severity: "error", message: "Section 1 needs a title.", section: 0 });
+  });
+
+  it("blocks on a slug that is taken, not on one another draft also has", () => {
+    const messages = (blocks: boolean) =>
+      publishReadiness("guide", ready(), { slugUse: { title: "Alerts", blocks } }).map((item) => item.message);
+    expect(messages(true)).toEqual([
+      'Already used by "Alerts". You can keep writing, but pick another slug before you publish.',
+    ]);
+    expect(messages(false)).toEqual([]);
+  });
+
+  it("blocks on what a draft stores but the site has no room for", () => {
+    const long = "x".repeat(401);
+    expect(errors(ready({ title: long, excerpt: long, summary: long, seoTitle: long, seoDescription: long }))).toEqual([
+      "Shorten the title: 401 of 200 characters.",
+      "Shorten the excerpt: 401 of 300 characters.",
+      "Shorten the summary: 401 of 400 characters.",
+      "Shorten the SEO title: 401 of 120 characters.",
+      "Shorten the meta description: 401 of 300 characters.",
+    ]);
+    const section = { id: ID, title: long, anchor: null, body: emptyDoc() };
+    const guide = ready({ sections: [section], prerequisites: ["OBS", long] });
+    expect(publishReadiness("guide", guide).filter((item) => item.severity === "error")).toEqual([
+      { severity: "error", message: "Shorten the section title: 401 of 200 characters.", section: 0 },
+      { severity: "error", message: "Shorten prerequisite 2: 401 of 200 characters.", section: undefined },
+    ]);
+    expect(errors(guide, "blog")).toEqual([]);
+    expect(errors(ready({ sections: Array(51).fill({ ...section, title: "Step" }) }))).toEqual([
+      "A guide can have up to 50 sections.",
+    ]);
   });
 
   it("includes the accessibility checks", () => {

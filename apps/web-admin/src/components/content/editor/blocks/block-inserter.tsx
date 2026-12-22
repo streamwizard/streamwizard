@@ -16,13 +16,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@repo/ui";
-import {
-  BLOCK_GROUP_LABELS,
-  blockUnavailable,
-  type BlockGroup,
-  type BlockId,
-  type BlockOption,
-} from "@/lib/cms/editor/blocks";
+import { blockUnavailable, groupBlocks, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
 import {
   challengeBlockNode,
   downloadAttrsIn,
@@ -32,8 +26,6 @@ import {
 
 // The way in for anyone who doesn't know the toolbar icons by heart: a "+"
 // on every empty line, opening the same catalog a slash menu would show.
-
-const GROUPS: BlockGroup[] = ["text", "structure", "media", "challenge"];
 
 /** Why a block can't be added to this editor's document right now, or null. */
 export function unavailableIn(editor: Editor, id: BlockId): string | null {
@@ -119,32 +111,28 @@ export function BlockInserter({
             <CommandInput placeholder="What do you want to add?" />
             <CommandList>
               <CommandEmpty>Nothing matches.</CommandEmpty>
-              {GROUPS.map((group) => {
-                const inGroup = blocks.filter((block) => block.group === group);
-                if (inGroup.length === 0) return null;
-                return (
-                  <CommandGroup key={group} heading={BLOCK_GROUP_LABELS[group]}>
-                    {inGroup.map((block) => {
-                      const unavailable = open ? unavailableIn(editor, block.id) : null;
-                      return (
-                        <CommandItem
-                          key={block.id}
-                          value={`${block.label} ${block.keywords.join(" ")}`}
-                          disabled={unavailable !== null}
-                          onSelect={() => {
-                            setOpen(false);
-                            insertBlock(editor, block.id, onDialog);
-                          }}
-                          className="flex-col items-start gap-0"
-                        >
-                          <span className="text-sm">{block.label}</span>
-                          <span className="text-xs text-muted-foreground">{unavailable ?? block.hint}</span>
-                        </CommandItem>
-                      );
-                    })}
-                  </CommandGroup>
-                );
-              })}
+              {groupBlocks(blocks).map((group) => (
+                <CommandGroup key={group.label} heading={group.label}>
+                  {group.blocks.map((block) => {
+                    const unavailable = open ? unavailableIn(editor, block.id) : null;
+                    return (
+                      <CommandItem
+                        key={block.id}
+                        value={`${block.label} ${block.keywords.join(" ")}`}
+                        disabled={unavailable !== null}
+                        onSelect={() => {
+                          setOpen(false);
+                          insertBlock(editor, block.id, onDialog);
+                        }}
+                        className="flex-col items-start gap-0"
+                      >
+                        <span className="text-sm">{block.label}</span>
+                        <span className="text-xs text-muted-foreground">{unavailable ?? block.hint}</span>
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              ))}
             </CommandList>
           </Command>
         </PopoverContent>

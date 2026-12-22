@@ -62,6 +62,7 @@ export interface ContentDraft {
   relatedIds: string[];
 }
 
+/** What a post may have when it goes live (cms_assert_publishable has the same numbers). A draft can go over. */
 export const LIMITS = {
   title: 200,
   excerpt: 300,
@@ -72,38 +73,46 @@ export const LIMITS = {
   sections: 50,
   prerequisites: 20,
   prerequisite: 200,
+  pinnedRank: 999,
+  estimatedMinutes: 10_000,
 } as const;
 
+/** The most a draft stores in one field, and in one list. Only there to stop runaway input. */
+const DRAFT_FIELD_MAX = 10_000;
+const DRAFT_LIST_MAX = 500;
+
 const uuid = guidSchema;
-const text = (max: number) => z.string().max(max);
+const text = z.string().max(DRAFT_FIELD_MAX, "One of the fields has over 10,000 characters. Shorten it to save.");
 
 /**
- * What the save action accepts. Bodies are checked by sanitizeDoc, not here.
+ * What the save action accepts: a draft with a bad slug or a title that is too
+ * long still saves, and publishReadiness says what to fix before it goes live.
+ * Bodies are checked by sanitizeDoc, not here.
  * A challenge's fields aren't on the draft: they come from its body's blocks.
  * Drafts parked before that still carry a `challenge` key, which is dropped.
  */
 export const draftSchema = z.object({
-  title: text(LIMITS.title),
-  slug: z.string().max(80),
-  excerpt: text(LIMITS.excerpt),
-  summary: text(LIMITS.summary),
+  title: text,
+  slug: text,
+  excerpt: text,
+  summary: text,
   coverAssetId: uuid.nullable(),
   body: z.unknown(),
-  seoTitle: text(LIMITS.seoTitle),
-  seoDescription: text(LIMITS.seoDescription),
+  seoTitle: text,
+  seoDescription: text,
   ogAssetId: uuid.nullable(),
-  canonicalUrl: z.string().max(2048),
+  canonicalUrl: text,
   noindex: z.boolean(),
   primaryCategoryId: uuid.nullable(),
   isFeatured: z.boolean(),
-  pinnedRank: z.number().int().min(0).max(999).nullable(),
+  pinnedRank: z.number().int().min(0).max(LIMITS.pinnedRank).nullable(),
   commentsEnabled: z.boolean(),
   difficulty: z.enum(["beginner", "intermediate", "advanced"]).nullable(),
-  estimatedMinutes: z.number().int().min(1).max(10_000).nullable(),
-  prerequisites: z.array(text(LIMITS.prerequisite)).max(LIMITS.prerequisites),
+  estimatedMinutes: z.number().int().min(1).max(LIMITS.estimatedMinutes).nullable(),
+  prerequisites: z.array(text).max(DRAFT_LIST_MAX),
   sections: z
-    .array(z.object({ id: uuid, title: text(LIMITS.sectionTitle), anchor: z.string().max(80).nullable(), body: z.unknown() }))
-    .max(LIMITS.sections, `A guide can have up to ${LIMITS.sections} sections.`),
+    .array(z.object({ id: uuid, title: text, anchor: z.string().max(80).nullable(), body: z.unknown() }))
+    .max(DRAFT_LIST_MAX),
   authorIds: z.array(uuid).max(10),
   categoryIds: z.array(uuid).max(10),
   tagIds: z.array(uuid).max(30),
@@ -224,8 +233,9 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
       og_asset_id: draft.ogAssetId,
       canonical_url: blankToNull(draft.canonicalUrl),
       noindex: draft.noindex,
+      // None picked, or the picked one was removed: the first one, as the editor's empty option says.
       primary_category_id:
-        draft.primaryCategoryId && draft.categoryIds.includes(draft.primaryCategoryId) ? draft.primaryCategoryId : null,
+        draft.categoryIds.find((id) => id === draft.primaryCategoryId) ?? draft.categoryIds[0] ?? null,
       is_featured: draft.isFeatured,
       pinned_rank: draft.pinnedRank,
       comments_enabled: draft.commentsEnabled,
@@ -253,13 +263,18 @@ export function slugForTitle(title: string, fallback: string): string {
   return slugify(title) || fallback;
 }
 
+/** A whole number typed into a number input: at least 1, at most `max`, null when empty. */
+export function wholeNumber(value: string, max: number): number | null {
+  return value ? Math.min(max, Math.max(1, Number.parseInt(value, 10) || 1)) : null;
+}
+
 /** The canonical URL must be https, if set at all. */
 export function canonicalProblem(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   try {
-    const url = new URL(trimmed);
-    return url.protocol === "https:" && !/\s/.test(trimmed) ? null : "The canonical URL has to start with https://.";
+    new URL(trimmed);
+    return /^https:\/\/\S+$/.test(trimmed) ? null : "The canonical URL has to start with https://.";
   } catch {
     return "The canonical URL isn't a full URL.";
   }

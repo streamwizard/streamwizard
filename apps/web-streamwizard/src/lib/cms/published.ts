@@ -48,6 +48,31 @@ export interface PublishedRow {
   content_updated_at: string;
 }
 
+/** What the article itself shows of a row. The rest is for the head, the JSON-LD and the lists. */
+export type ArticleRow = Pick<
+  PublishedRow,
+  | "content_id"
+  | "type"
+  | "title"
+  | "summary"
+  | "cover"
+  | "body"
+  | "sections"
+  | "assets"
+  | "reading_time_minutes"
+  | "difficulty"
+  | "estimated_minutes"
+  | "prerequisites"
+  | "challenge"
+  | "author_ids"
+  | "category_ids"
+  | "tag_ids"
+  | "related_ids"
+  | "primary_category_id"
+  | "first_published_at"
+  | "content_updated_at"
+>;
+
 /** The columns a card reads. */
 export type PublishedCardRow = Pick<
   PublishedRow,
@@ -174,7 +199,7 @@ function referencedAsset(value: unknown, assets: Map<string, PublishedAsset>): P
   return assets.get(value.asset_id) ?? null;
 }
 
-function coverImage(row: Pick<PublishedRow, "cover" | "assets" | "title">, imageUrl: ImageUrl) {
+function coverImage(row: Pick<PublishedRow, "cover" | "assets">, imageUrl: ImageUrl) {
   const asset = referencedAsset(row.cover, publishedAssets(row.assets));
   if (!asset) return null;
   return {
@@ -183,6 +208,15 @@ function coverImage(row: Pick<PublishedRow, "cover" | "assets" | "title">, image
     height: asset.height,
     alt: asset.decorative ? "" : (asset.alt ?? ""),
   };
+}
+
+/**
+ * The post's primary category. Posts saved before the editor filled it in have
+ * none stored; theirs is the first category, the one the article leads with.
+ */
+export function primaryCategoryId(row: Pick<PublishedRow, "category_ids" | "primary_category_id">): string | null {
+  // `?.`: a list cached before the card read this column doesn't have it.
+  return row.primary_category_id ?? row.category_ids?.[0] ?? null;
 }
 
 /** Categories with the primary one first. */
@@ -199,7 +233,12 @@ function categoryNames(row: Pick<PublishedRow, "category_ids" | "primary_categor
   return categoryTerms(row, taxonomy).map((term) => term.name);
 }
 
-export function toArticle(row: PublishedRow, taxonomy: PublicTaxonomy, imageUrl: ImageUrl): ArticleData {
+/** Everything but the related posts, which take a read of their own: see buildArticle (article.ts). */
+export function toArticle(
+  row: ArticleRow,
+  taxonomy: PublicTaxonomy,
+  imageUrl: ImageUrl,
+): Omit<ArticleData, "related"> {
   const type = asContentType(row.type);
   const guide = type === "guide";
   const sections = guide && Array.isArray(row.sections) ? row.sections : [];
@@ -259,7 +298,7 @@ export function toCard(row: PublishedCardRow, taxonomy: PublicTaxonomy, imageUrl
     title: row.title,
     excerpt: row.excerpt,
     cover: coverImage(row, imageUrl),
-    category: row.primary_category_id ? (taxonomy.categories[row.primary_category_id] ?? null) : null,
+    category: categories[0] ?? null,
     categories,
     tags: (row.tag_ids ?? []).flatMap((id) => (taxonomy.tags[id] ? [taxonomy.tags[id]] : [])),
     authors: row.author_ids.flatMap((id) => (taxonomy.authors[id] ? [taxonomy.authors[id].name] : [])),
@@ -292,10 +331,11 @@ export function relatedByTopic<T extends TopicFields>(row: TopicFields, candidat
   const skipped = new Set([row.content_id, ...skip]);
   const tags = new Set(row.tag_ids ?? []);
   const categories = new Set(row.category_ids ?? []);
+  const primary = primaryCategoryId(row);
   const scored = candidates.flatMap((candidate) => {
     if (skipped.has(candidate.content_id)) return [];
     let score = 0;
-    if (row.primary_category_id && candidate.primary_category_id === row.primary_category_id) score += 3;
+    if (primary && primaryCategoryId(candidate) === primary) score += 3;
     for (const id of candidate.tag_ids ?? []) if (tags.has(id)) score += 2;
     for (const id of candidate.category_ids ?? []) if (categories.has(id)) score += 1;
     return score > 0 ? [{ candidate, score, sameType: candidate.type === row.type }] : [];

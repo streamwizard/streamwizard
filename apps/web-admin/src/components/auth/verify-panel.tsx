@@ -10,7 +10,7 @@ import { supabase } from "@repo/supabase/next/client";
  * Second step after a Twitch sign-in: the admin proves the TOTP factor and the
  * session becomes aal2, which passes the gate.
  */
-export function VerifyPanel({ totpFactorId }: { totpFactorId: string }) {
+export function VerifyPanel({ totpFactorId, returnPath }: { totpFactorId: string; returnPath: string | null }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -26,7 +26,7 @@ export function VerifyPanel({ totpFactorId }: { totpFactorId: string }) {
       setCode("");
       return;
     }
-    router.replace("/overview");
+    router.replace(returnPath ?? "/overview");
   };
 
   return (

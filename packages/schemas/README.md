@@ -9,6 +9,7 @@ There is no `.` entry. Import the file you need by subpath (`"./*": "./src/*.ts"
 - `@repo/schemas/eventsub/<type>`: the Twitch EventSub payload schemas, one file per area: `automod`, `channel`, `channel-points`, `chat`, `conduit`, `drops`, `extensions`, `guest-star`, `moderate`, `polls-predictions`, `stream`, `user`, and `misc` (hype train, goals, charity, shoutouts, shield mode, shared chat). `eventsub/shared` holds the pieces they share (badges, users, message fragments, currency amounts).
 - `@repo/schemas/streamwizard-events`: payloads of the `streamwizard.*` events (overlay geo and status, OBS instance lifecycle and scene changes, ingest stats, user state updates).
 - `@repo/schemas/ids`: shared id checks: `guidSchema` / `isGuid` (database ids, route params), `uuidSchema` / `isUuid` (RFC UUIDs only), `snowflakeSchema` / `isSnowflake` (Discord ids).
+- `@repo/schemas/server-actions-key`: `serverActionsKeySchema`, the format of `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` for the Next apps' env schemas.
 - `@repo/schemas/ws-server`: frames and `/internal/*` bodies ws-server receives, and the consumer feed it sends.
 - `@repo/schemas/platform-events`: the platform event tables (`PLATFORM_EVENTS`, groups, statuses), `PlatformEventType` and its helpers (`isPlatformEventType`, `platformEventMeta`, ...). Payload types are in `@repo/types/platform-events`.
 - `@repo/schemas/twitch-scopes`: the Twitch OAuth scope sets per feature and `twitchScopesFor` / `missingTwitchScopes`.

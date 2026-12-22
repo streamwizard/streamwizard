@@ -283,10 +283,10 @@ export const CMS_PROSE =
   "[&_p]:my-4 [&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1.5 [&_li>p]:my-1 " +
   "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:decoration-[var(--color-three)] [&_a]:decoration-2 [&_a]:underline-offset-4 hover:[&_a]:decoration-foreground " +
   "[&_strong]:font-semibold [&_strong]:text-foreground " +
-  "[&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:border-white/20 [&_blockquote]:pl-5 [&_blockquote]:text-muted-foreground " +
-  "[&_code]:rounded [&_code]:bg-white/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] " +
-  "[&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-white/[0.08] [&_pre]:bg-black/40 [&_pre]:p-4 [&_pre]:text-sm [&_pre]:leading-6 " +
+  "[&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:border-foreground/20 [&_blockquote]:pl-5 [&_blockquote]:text-muted-foreground " +
+  "[&_code]:rounded [&_code]:bg-foreground/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] " +
+  "[&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-border [&_pre]:bg-card dark:[&_pre]:bg-black/40 [&_pre]:p-4 [&_pre]:text-sm [&_pre]:leading-6 " +
   "[&_pre_code]:bg-transparent [&_pre_code]:p-0 " +
-  "[&_hr]:my-10 [&_hr]:border-white/10 " +
-  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-white/10 [&_th]:bg-white/[0.04] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left " +
-  "[&_td]:border [&_td]:border-white/10 [&_td]:px-3 [&_td]:py-2";
+  "[&_hr]:my-10 [&_hr]:border-border " +
+  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-border [&_th]:bg-foreground/[0.04] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left " +
+  "[&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2";

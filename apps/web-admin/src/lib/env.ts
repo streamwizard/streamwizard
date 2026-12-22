@@ -1,6 +1,7 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk";
+import { serverActionsKeySchema } from "@repo/schemas/server-actions-key";
 import { snowflakeSchema } from "@repo/schemas/ids";
 
 // Derive NEXT_PUBLIC_ vars from their non-prefixed Doppler counterparts.
@@ -25,6 +26,9 @@ export const env = createEnv({
     // standalone server forces NODE_ENV=production, so this is the real
     // environment name. @repo/sentry reads it too.
     APP_ENV: z.enum(["development", "staging", "production"]).optional(),
+    // Which build this is, baked in by next.config.ts. /api/version answers
+    // with the server's, and an open tab compares it with its own.
+    APP_BUILD_ID: z.string().optional(),
   },
   server: {
     INFLUXDB_URL: z.string().url(),
@@ -35,6 +39,10 @@ export const env = createEnv({
     SUPABASE_SECRET_KEY: z.string().min(1),
     SENTRY_DSN: z.string().url().optional(),
     SENTRY_RELEASE: z.string().optional(),
+    // Next reads this itself, at build and at runtime. The same key in every
+    // build keeps server action ids the same, so a tab opened before a deploy
+    // can still save after it. Secret, one per app and environment.
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: serverActionsKeySchema.optional(),
     // Alert routing/display — the engine itself runs in apps/alert-worker; the
     // /alerts UI still reads these for notification defaults and test sends.
     // Next standalone overwrites NODE_ENV=production at startup, so non-prod
@@ -140,11 +148,13 @@ export const env = createEnv({
     INFLUXDB_ORG: process.env.INFLUXDB_ORG,
     NODE_ENV: process.env.NODE_ENV,
     APP_ENV: process.env.APP_ENV,
+    APP_BUILD_ID: process.env.APP_BUILD_ID,
     SUPABASE_URL: process.env.SUPABASE_URL,
     SUPABASE_PUBLIC_KEY: process.env.SUPABASE_PUBLIC_KEY,
     SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
     SENTRY_DSN: process.env.SENTRY_DSN,
     SENTRY_RELEASE: process.env.SENTRY_RELEASE,
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
     ALERT_ENV: process.env.ALERT_ENV,
     ALERT_DISCORD_CHANNEL_ID: process.env.ALERT_DISCORD_CHANNEL_ID,
     TICK_SECONDS: process.env.TICK_SECONDS,

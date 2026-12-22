@@ -55,7 +55,7 @@ SELECT is((SELECT count(*)::int FROM cms_revisions WHERE content_id = 'e3000000-
 -- Refusals ------------------------------------------------------------------
 SELECT throws_ok($$SELECT cms_save_draft('e3000000-0000-4000-8000-000000000001', NULL, 0, '{}')$$, 'P0001', 'cms_conflict', 'stale lock version');
 SELECT throws_like($$SELECT cms_save_draft('e3000000-0000-4000-8000-000000000002', NULL, 0, '{}', '[{"title": "x", "anchor": "x"}]')$$, 'cms_invalid: only guides%', 'blog posts have no sections');
-SELECT throws_ok($$SELECT cms_save_draft('e3000000-0000-4000-8000-000000000002', NULL, 0, '{"slug": "Bad Slug"}')$$, '23514', NULL, 'slug rules still apply');
+SELECT lives_ok($$SELECT cms_save_draft('e3000000-0000-4000-8000-000000000002', NULL, 0, '{"slug": "Bad Slug"}')$$, 'a draft stores a slug that isn''t finished (cms_publish_rules has the rest)');
 INSERT INTO cms_content (id, type, title, slug) VALUES ('e3000000-0000-4000-8000-000000000003', 'guide', 'Third', 'third');
 INSERT INTO cms_guide_sections (id, content_id, position, title, anchor) VALUES
   ('f3000000-0000-4000-8000-000000000001', 'e3000000-0000-4000-8000-000000000003', 0, 'Theirs', 'theirs');

@@ -6,6 +6,7 @@ import { Radio } from "lucide-react";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import type { ActiveIngestSignal } from "@repo/metrics";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
+import { LocalTime } from "@/components/shared/local-time";
 import { cn, fetcher } from "@/lib/utils";
 import { useRefreshInterval } from "@/providers/refresh-interval-context";
 import { useIngestLive } from "@/providers/ingest-live-context";
@@ -177,12 +178,16 @@ export function IngestStreamList({ rows, nodeNames }: { rows: IngestStreamRow[];
       header: "Updated",
       className: cn("hidden text-xs text-muted-foreground @4xl:table-cell", NUMBER),
       headClassName: "hidden text-right @4xl:table-cell",
-      cell: (row) => (
-        // The clock time is formatted in the viewer's zone, which the server render cannot know.
-        <span suppressHydrationWarning>
-          {row.source === "socket" ? "Socket, every second" : row.lastSeen ? `Polled, ${new Date(row.lastSeen).toLocaleTimeString()}` : "Polled"}
-        </span>
-      ),
+      cell: (row) =>
+        row.source === "socket" ? (
+          "Socket, every second"
+        ) : row.lastSeen ? (
+          <>
+            Polled, <LocalTime iso={row.lastSeen} format="clockSeconds" />
+          </>
+        ) : (
+          "Polled"
+        ),
     },
   ];
 

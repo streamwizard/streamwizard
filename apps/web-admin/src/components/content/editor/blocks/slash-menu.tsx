@@ -1,9 +1,13 @@
 "use client";
 
+import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
+import { flip, shift, size, type Middleware } from "@floating-ui/dom";
 import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
-import Suggestion from "@tiptap/suggestion";
-import { BLOCKS, matchBlocks, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
+import Suggestion, { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
+import { BLOCKS, type BlockId, type BlockOption, type BlockSection } from "@/lib/cms/editor/blocks";
+import { opensSlashMenu, slashSections } from "@/lib/cms/editor/slash-query";
 import { unavailableIn } from "@/components/content/editor/blocks/block-inserter";
 import { cn } from "@/lib/utils";
 
@@ -12,14 +16,35 @@ import { cn } from "@/lib/utils";
 // known, so both read from lib/cms/editor/blocks and neither can list a block the
 // other doesn't have.
 
-const MAX_SHOWN = 8;
+const MAX_HEIGHT = 320;
+/** Room kept between the menu and the edges of the screen. */
+const EDGE = 8;
+
+const setMaxHeight = (element: HTMLElement, height: number) => {
+  element.style.maxHeight = `${Math.max(0, Math.min(MAX_HEIGHT, height))}px`;
+};
+
+/** Measures the menu at its full height. Otherwise one that was made small once keeps fitting where it is. */
+const fullHeight: Middleware = {
+  name: "fullHeight",
+  fn: ({ elements, middlewareData }) => {
+    if (middlewareData.fullHeight) return {};
+    setMaxHeight(elements.floating, MAX_HEIGHT);
+    return { data: { measured: true }, reset: { rects: true } };
+  },
+};
 
 export interface SlashMenuState {
-  items: BlockOption[];
-  /** Which item Enter would pick. */
+  /** What was typed after the "/". */
+  query: string;
+  /** What to choose from. Empty when nothing matches. */
+  sections: BlockSection[];
+  /** Which block Enter would pick, counted over all sections. */
   index: number;
-  /** Where the "/" is on screen, so the list can sit under it. */
-  rect: DOMRect | null;
+  /** The one way a block is picked: takes out the "/" and what follows, and puts the block in. */
+  pick: (block: BlockOption) => void;
+  /** Where the menu is drawn. The suggestion plugin keeps it next to the "/". */
+  container: HTMLElement;
 }
 
 export interface SlashMenuOptions {
@@ -29,6 +54,8 @@ export interface SlashMenuOptions {
   blocks: readonly BlockOption[];
 }
 
+const blocksIn = (sections: BlockSection[]) => sections.flatMap((section) => section.blocks);
+
 export const SlashMenu = Extension.create<SlashMenuOptions>({
   name: "cmsSlashMenu",
 
@@ -36,75 +63,86 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
     return { onChange: () => {}, onPick: () => {}, blocks: BLOCKS };
   },
 
+  // Tabbed away. Not when the whole window loses focus: then the editor stays the active element.
+  onBlur() {
+    const { view } = this.editor;
+    if (document.activeElement !== view.dom) exitSuggestion(view);
+  },
+
   addProseMirrorPlugins() {
-    const options = this.options;
+    const { blocks, onChange, onPick } = this.options;
+    // A block that can't be added again (the one download block) isn't offered.
+    const offered = (editor: Editor) => blocks.filter((block) => unavailableIn(editor, block.id) === null);
     return [
-      Suggestion<BlockOption, { id: BlockId }>({
+      Suggestion<BlockOption, BlockOption>({
         editor: this.editor,
         char: "/",
         allowSpaces: false,
         startOfLine: false,
-        // A block that can't be added again (the one download block) isn't offered.
-        items: ({ query, editor }) =>
-          matchBlocks(query, options.blocks)
-            .filter((block) => unavailableIn(editor, block.id) === null)
-            .slice(0, MAX_SHOWN),
+        allow: ({ editor, state, range }) => opensSlashMenu(state.doc, range.from, range.to, offered(editor)),
         command: ({ editor, range, props }) => {
           editor.chain().focus().deleteRange(range).run();
-          options.onPick(editor, props.id);
+          onPick(editor, props.id);
+        },
+        // Ours, below: it needs the full height first.
+        flip: false,
+        floatingUi: {
+          strategy: "fixed",
+          middleware: [
+            fullHeight,
+            flip({ padding: EDGE }),
+            shift({ padding: EDGE }),
+            size({
+              padding: EDGE,
+              apply: ({ availableHeight, elements }) => setMaxHeight(elements.floating, availableHeight),
+            }),
+          ],
         },
         render: () => {
-          let items: BlockOption[] = [];
-          let index = 0;
-          let rect: (() => DOMRect | null) | null = null;
-          let run: ((item: BlockOption) => void) | null = null;
+          let state: SlashMenuState | null = null;
+          let unmount: (() => void) | null = null;
 
-          const emit = () =>
-            options.onChange(items.length > 0 ? { items, index, rect: rect?.() ?? null } : null);
+          const show = (next: SlashMenuState | null) => {
+            state = next;
+            onChange(next);
+          };
+          const update = (props: SuggestionProps<BlockOption, BlockOption>, container: HTMLElement) =>
+            show({
+              query: props.query,
+              sections: slashSections(props.query, offered(props.editor)),
+              // Something else was typed, so the best match is another one.
+              index: state?.query === props.query ? state.index : 0,
+              pick: props.command,
+              container,
+            });
 
           return {
             onStart: (props) => {
-              items = props.items;
-              index = 0;
-              rect = props.clientRect ?? null;
-              run = props.command;
-              emit();
+              const container = document.createElement("div");
+              // Fixed from the start, or it would stretch the page until it is measured.
+              container.className = "fixed top-0 left-0 z-50 flex";
+              unmount = props.mount(container);
+              update(props, container);
             },
             onUpdate: (props) => {
-              items = props.items;
-              index = Math.min(index, Math.max(items.length - 1, 0));
-              rect = props.clientRect ?? null;
-              run = props.command;
-              emit();
+              if (state) update(props, state.container);
             },
             onKeyDown: ({ event }) => {
-              if (items.length === 0) return false;
-              if (event.key === "ArrowDown") {
-                index = (index + 1) % items.length;
-                emit();
-                return true;
+              if (!state || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+                return false;
               }
-              if (event.key === "ArrowUp") {
-                index = (index - 1 + items.length) % items.length;
-                emit();
-                return true;
-              }
-              if (event.key === "Enter" || event.key === "Tab") {
-                const item = items[index];
-                if (!item || !run) return false;
-                run(item);
-                return true;
-              }
-              if (event.key === "Escape") {
-                options.onChange(null);
-                return true;
-              }
-              return false;
+              const all = blocksIn(state.sections);
+              if (all.length === 0) return false;
+              if (event.key === "ArrowDown") show({ ...state, index: (state.index + 1) % all.length });
+              else if (event.key === "ArrowUp") show({ ...state, index: (state.index - 1 + all.length) % all.length });
+              else if (event.key === "Enter" || event.key === "Tab") state.pick(all[state.index]!);
+              else return false;
+              return true;
             },
             onExit: () => {
-              items = [];
-              run = null;
-              options.onChange(null);
+              unmount?.();
+              unmount = null;
+              show(null);
             },
           };
         },
@@ -113,34 +151,88 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
   },
 });
 
-/** The list itself: plain absolute positioning, no popup library. */
-export function SlashMenuList({ state, onPick }: { state: SlashMenuState; onPick: (item: BlockOption) => void }) {
-  if (!state.rect) return null;
-  return (
-    <div
-      role="listbox"
-      aria-label="Add a block"
-      className="fixed z-50 w-64 overflow-hidden rounded-lg border bg-popover p-1 shadow-md"
-      style={{ top: state.rect.bottom + 6, left: state.rect.left }}
-    >
-      {state.items.map((item, position) => (
-        <button
-          key={item.id}
-          type="button"
-          role="option"
-          aria-selected={position === state.index}
-          // The caret stays in the editor: the click must not take focus.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onPick(item)}
-          className={cn(
-            "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left",
-            position === state.index && "bg-muted",
-          )}
-        >
-          <span className="text-sm">{item.label}</span>
-          <span className="text-xs text-muted-foreground">{item.hint}</span>
-        </button>
-      ))}
-    </div>
+/** The list itself. The caret stays in the editor, so that is where screen readers are told about it. */
+export function SlashMenuList({ editor, state }: { editor: Editor; state: SlashMenuState }) {
+  const uid = useId();
+  const listId = `${uid}-blocks`;
+  const list = useRef<HTMLDivElement>(null);
+  const { sections, index, query, container, pick } = state;
+  const blocks = blocksIn(sections);
+  const active = blocks[index];
+  const activeId = active && `${listId}-${active.id}`;
+  const { dom } = editor.view;
+
+  const open = blocks.length > 0;
+  useEffect(() => {
+    if (!open) return;
+    dom.setAttribute("aria-expanded", "true");
+    dom.setAttribute("aria-controls", listId);
+    return () => {
+      dom.removeAttribute("aria-expanded");
+      dom.removeAttribute("aria-controls");
+    };
+  }, [dom, listId, open]);
+  useEffect(() => {
+    if (!activeId) return;
+    dom.setAttribute("aria-activedescendant", activeId);
+    return () => dom.removeAttribute("aria-activedescendant");
+  }, [dom, activeId]);
+
+  // Only the list scrolls. scrollIntoView would take the page along.
+  useEffect(() => {
+    const scroller = list.current;
+    const option = activeId ? document.getElementById(activeId) : null;
+    if (!scroller || !option) return;
+    const above = option.offsetTop;
+    const below = above + option.offsetHeight - scroller.clientHeight;
+    if (index === 0) scroller.scrollTop = 0;
+    else if (above < scroller.scrollTop) scroller.scrollTop = above;
+    else if (below > scroller.scrollTop) scroller.scrollTop = below;
+  }, [activeId, index]);
+
+  return createPortal(
+    <div className="relative w-64 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md" ref={list}>
+      {open && (
+        <div id={listId} role="listbox" aria-label="Add a block">
+          {sections.map((section, position) => {
+            const labelId = section.label ? `${listId}-group-${position}` : undefined;
+            return (
+              <div key={section.label ?? "matches"} role={labelId ? "group" : "presentation"} aria-labelledby={labelId}>
+                {section.label && (
+                  <div id={labelId} className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                    {section.label}
+                  </div>
+                )}
+                {section.blocks.map((block) => (
+                  <button
+                    key={block.id}
+                    id={`${listId}-${block.id}`}
+                    type="button"
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={block === active}
+                    // The caret stays in the editor: the click must not take focus.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pick(block)}
+                    className={cn(
+                      "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left",
+                      block === active && "bg-muted",
+                    )}
+                  >
+                    <span className="text-sm">{block.label}</span>
+                    <span className="text-xs text-muted-foreground">{block.hint}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {/* Always there: a screen reader only reads out what changes in it. */}
+      <p role="status" className={open ? "sr-only" : "px-2 py-1.5 text-sm text-muted-foreground"}>
+        {open ? "" : `No block called '${query}'. Keep typing, or press Esc.`}
+      </p>
+    </div>,
+    container,
   );
 }

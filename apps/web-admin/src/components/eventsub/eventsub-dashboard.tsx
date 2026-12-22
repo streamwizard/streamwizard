@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@repo/ui";
 import { DataList } from "@/components/shared/data-list";
+import { LocalTime } from "@/components/shared/local-time";
 import { SectionHeading } from "@/components/shared/page/section-heading";
 import { ChartEmptyState } from "@/components/shared/charts/chart-empty-state";
 import { buildEventsubChecks, buildKpis, buildShardViews, COST_WARN_PCT } from "@/lib/eventsub/eventsub-health";
@@ -366,11 +367,7 @@ function LifecycleTimeline({ rows }: { rows: LifecycleRow[] }) {
                 key: "time",
                 header: "Time",
                 className: "whitespace-nowrap text-xs tabular-nums",
-                cell: (r) => (
-                  <time dateTime={r.createdAt} className="tabular-nums" suppressHydrationWarning>
-                    {new Date(r.createdAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-                  </time>
-                ),
+                cell: (r) => <LocalTime iso={r.createdAt} format="seconds" />,
               },
               {
                 key: "event",

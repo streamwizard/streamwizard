@@ -1,31 +1,17 @@
 import { notFound } from "next/navigation";
-import { sanitizeDoc } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getCmsContentForEditor, getCmsRevision } from "@repo/supabase/queries/cms/content";
 import { RevisionCompare } from "@/components/content/revision-compare";
 import { contentType, draftFromRow } from "@/lib/cms/draft-row";
-import { compareRevision, type ComparableFields } from "@/lib/cms/revisions/revision-diff";
+import { loadCmsPeople } from "@/lib/cms/people";
+import { compareContent } from "@/lib/cms/revisions/compare-content";
+import { draftWriter } from "@/lib/cms/revisions/draft-writer";
+import { loadImages, loadNames } from "@/lib/cms/revisions/names";
+import { readSnapshot } from "@/lib/cms/revisions/snapshot";
 import { isGuid } from "@repo/schemas/ids";
 
 export const dynamic = "force-dynamic";
 
-
-const str = (value: unknown) => (typeof value === "string" ? value : "");
-
-/** A revision snapshot is a row-shaped copy of the working copy at that moment. */
-function fromSnapshot(snapshot: Record<string, unknown>): ComparableFields {
-  const sections = Array.isArray(snapshot.sections) ? (snapshot.sections as Record<string, unknown>[]) : [];
-  return {
-    title: str(snapshot.title),
-    slug: str(snapshot.slug),
-    summary: str(snapshot.summary),
-    excerpt: str(snapshot.excerpt),
-    seoTitle: str(snapshot.seo_title),
-    seoDescription: str(snapshot.seo_description),
-    body: sanitizeDoc(snapshot.body).doc,
-    sections: sections.map((section) => ({ title: str(section.title), body: sanitizeDoc(section.body).doc })),
-  };
-}
 
 export default async function RevisionComparePage({ params }: { params: Promise<{ id: string; revisionId: string }> }) {
   const { id, revisionId } = await params;
@@ -40,7 +26,14 @@ export default async function RevisionComparePage({ params }: { params: Promise<
 
   const draft = draftFromRow(row);
   const guide = contentType(row) === "guide";
-  const snapshot = (revision.data.snapshot ?? {}) as Record<string, unknown>;
+  const version = readSnapshot(revision.data.snapshot, row, draft);
+  const diff = compareContent(version.draft, draft, version.otherColumns);
+  const writer = draftWriter(row);
+  const [personOf, names, images] = await Promise.all([
+    loadCmsPeople([revision.data.created_by, writer]),
+    loadNames(diff),
+    loadImages(diff),
+  ]);
 
   return (
     <RevisionCompare
@@ -51,10 +44,15 @@ export default async function RevisionComparePage({ params }: { params: Promise<
         id: revision.data.id,
         kind: revision.data.kind as "autosave" | "manual" | "publish" | "restore",
         createdAt: revision.data.created_at,
-        title: str(snapshot.title),
-        words: Number(snapshot.word_count ?? 0),
+        title: version.draft.title,
+        words: version.words,
+        person: personOf(revision.data.created_by),
       }}
-      changes={compareRevision(fromSnapshot(snapshot), draft, guide)}
+      diff={diff}
+      guide={guide}
+      draftPerson={writer === undefined ? undefined : personOf(writer)}
+      names={names}
+      images={images}
     />
   );
 }

@@ -15,6 +15,33 @@ describe("R2Storage.presignPut", () => {
   });
 });
 
+describe("R2Storage.getObject (S3 endpoint)", () => {
+  it("returns the stored bytes", async () => {
+    const stored = new Uint8Array([0, 255, 10, 13, 128]);
+    const paths: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        paths.push(`${req.method} ${new URL(req.url).pathname}`);
+        return new Response(stored, { headers: { "Content-Type": "image/png" } });
+      },
+    });
+    try {
+      const s3 = new R2Storage({
+        endpoint: `http://127.0.0.1:${server.port}`,
+        region: "us-east-1",
+        accessKeyId: "AKIATEST",
+        secretAccessKey: "secret",
+        bucket: "assets",
+      });
+      expect(await s3.getObject("cms/a.png")).toEqual(stored);
+      expect(paths).toEqual(["GET /assets/cms/a.png"]);
+    } finally {
+      server.stop(true);
+    }
+  });
+});
+
 describe("R2Storage.listFolders (S3 endpoint)", () => {
   it("returns the common prefixes across pages", async () => {
     const seen: URLSearchParams[] = [];

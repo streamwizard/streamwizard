@@ -189,7 +189,8 @@ const contentKind = (payload: ContentPayload) =>
 // The title, linked to the live page when there is one. Brackets would end
 // the markdown link early, so they're dropped from a linked title.
 function contentTitle(payload: ContentPayload): string {
-  const title = payload.title?.trim() || "Untitled";
+  // A draft can hold a title of any length; an embed can't.
+  const title = truncate(payload.title?.trim() || "Untitled", 200);
   const url = httpsUrl(payload.url);
   return url ? `[${escapeMarkdown(title).replace(/[[\]]/g, "")}](${url})` : bold(title, "Untitled");
 }

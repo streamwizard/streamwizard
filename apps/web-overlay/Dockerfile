@@ -39,7 +39,17 @@ ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
 
 WORKDIR /app/apps/web-overlay
-RUN doppler run --token "$DOPPLER_TOKEN" -- bun run build
+# Optional build secret. With the same key in every build, server action ids stay
+# the same, so a tab opened before a deploy can still save after it. Passed as a
+# BuildKit secret, never as an ARG or ENV: those stay readable in the image
+# history. Without it Next makes a new key for this build. Setup steps:
+# docs/dokploy-deploy.md.
+RUN --mount=type=secret,id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY \
+    if [ -s /run/secrets/NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ]; then \
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$(cat /run/secrets/NEXT_SERVER_ACTIONS_ENCRYPTION_KEY)" && \
+      export NEXT_SERVER_ACTIONS_ENCRYPTION_KEY; \
+    fi; \
+    doppler run --token "$DOPPLER_TOKEN" -- bun run build
 
 # ============================================
 # Stage 2: Runner

@@ -1,12 +1,9 @@
 import { ShieldCheck, Smartphone } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@repo/ui/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
+import { LocalTime } from "@/components/shared/local-time";
 
 export type TotpFactorView = { id: string; friendlyName: string; createdAt: string };
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-}
 
 /**
  * The admin's authenticator app. It is the only second factor (passkeys were
@@ -36,7 +33,7 @@ export function SecuritySettings({ totp }: { totp: TotpFactorView | null }) {
           {totp ? (
             <div className="rounded-md border border-border px-3 py-2">
               <p className="truncate text-sm font-medium">{totp.friendlyName}</p>
-              <p className="text-xs text-muted-foreground">Added {formatDate(totp.createdAt)}</p>
+              <p className="text-xs text-muted-foreground">Added <LocalTime iso={totp.createdAt} format="date" /></p>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">No authenticator connected.</p>

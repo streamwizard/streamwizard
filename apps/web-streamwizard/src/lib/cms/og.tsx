@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import type { ContentType } from "@repo/cms";
+import { fitsShareCard, type ContentType } from "@repo/cms";
 import { OG_SIZE, renderOgImage } from "@/lib/seo/og-image";
 import { cmsImageUrl } from "./images";
 import { getPublishedPost } from "./public";
@@ -8,10 +8,8 @@ import { DIFFICULTY_LABELS, shareImage } from "./published";
 import { splitTitle } from "./split-title";
 
 // The share card of one post, guide or challenge: the OG image uploaded for it, or else
-// the site's card with the post's title. Satori can't draw WebP or GIF, so
-// only a PNG or JPEG upload is used as is.
-
-const DRAWABLE = new Set(["image/png", "image/jpeg"]);
+// the site's card with the post's title. Only a type fitsShareCard() allows is
+// used as is; the CMS warns about the others.
 
 export async function renderContentOgImage(type: ContentType, slug: string) {
   const row = await getPublishedPost(type, slug);
@@ -20,7 +18,7 @@ export async function renderContentOgImage(type: ContentType, slug: string) {
   }
 
   const upload = row.og_image ? shareImage({ ...row, cover: null }) : null;
-  if (upload && upload.mimeType && DRAWABLE.has(upload.mimeType)) {
+  if (upload && upload.mimeType && fitsShareCard(upload.mimeType)) {
     return new ImageResponse(
       // eslint-disable-next-line @next/next/no-img-element -- Satori draws plain <img>
       <img

@@ -77,6 +77,22 @@ export const deleteCmsAssetRow = withMetrics("cms_assets", "delete", async (clie
   client.from("cms_assets").delete().eq("id", id),
 );
 
+/**
+ * Uploads never confirmed within `olderThan`, claimed for cleanup: from here on
+ * markCmsAssetReady can't confirm them. A claim that isn't finished with
+ * deleteClaimedCmsUpload comes back on the next call.
+ */
+export const claimUnfinishedCmsUploads = withMetrics(
+  "cms_assets",
+  "update",
+  async (client: DBClient, olderThan: string, limit: number) =>
+    client.rpc("cms_claim_unfinished_uploads", { p_older_than: olderThan, p_limit: limit }),
+);
+
+export const deleteClaimedCmsUpload = withMetrics("cms_assets", "delete", async (client: DBClient, id: string) =>
+  client.from("cms_assets").delete().eq("id", id).eq("status", "removing"),
+);
+
 export interface CmsAssetListFilters {
   /** Matches the file name (it is part of the key) or the alt text. */
   search?: string;
@@ -92,6 +108,8 @@ export const listCmsAssets = withMetrics(
       .select(ASSET_COLUMNS, { count: "exact" })
       .eq("status", "ready")
       .order("created_at", { ascending: false })
+      // Images uploaded at the same moment keep one order on every page.
+      .order("id")
       .range((page - 1) * pageSize, page * pageSize - 1);
     const search = filters.search?.replace(/[%_,()]/g, " ").trim();
     if (search) query = query.or(`key.ilike.%${search}%,alt.ilike.%${search}%`);
@@ -111,7 +129,7 @@ export const selectUnreferencedCmsAssets = withMetrics(
     client.rpc("cms_unreferenced_assets", { p_older_than: olderThan }),
 );
 
-/** Ready images by id, for resolving the images a draft points at. */
+/** Ready images by id, for resolving the images a draft points at (with its cover's alt text). */
 export const selectCmsAssetsByIds = withMetrics("cms_assets", "select", async (client: DBClient, ids: string[]) =>
-  client.from("cms_assets").select("id, key, width, height").in("id", ids).eq("status", "ready"),
+  client.from("cms_assets").select("id, key, width, height, alt, is_decorative").in("id", ids).eq("status", "ready"),
 );

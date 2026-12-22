@@ -11,6 +11,7 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (error: unknown
 
 const { guardRequest } = await import("./guard-request");
 const { REQUEST_FAILURE_MESSAGES } = await import("./request-failure");
+const { SIGN_IN_PROBLEMS } = await import("@/lib/auth/sign-in-problem");
 
 afterAll(() => {
   mock.module("sonner", () => realSonner);
@@ -42,6 +43,15 @@ describe("guardRequest", () => {
   test("an action the server doesn't know asks for a reload", async () => {
     expect(await failing(new UnrecognizedActionError("x"))).toBeNull();
     expect(shown).toEqual([REQUEST_FAILURE_MESSAGES["new-version"]]);
+  });
+
+  test("a refused sign-in says so in its own words and isn't reported", async () => {
+    for (const { message } of Object.values(SIGN_IN_PROBLEMS)) {
+      shown.length = 0;
+      expect(await failing(new Error(message))).toBeNull();
+      expect(shown).toEqual([message]);
+    }
+    expect(reported).toEqual([]);
   });
 
   test("anything else is reported, without showing its message", async () => {

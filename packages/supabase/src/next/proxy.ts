@@ -1,15 +1,24 @@
 import { createServerClient } from "@supabase/ssr";
 import type { JwtPayload } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { isAuthOutage } from "../auth/auth-outage";
 
 const PROTECTED_PREFIXES = ["/dashboard", "/settings", "/account", "/deck"];
+
+export interface RefreshedSession {
+  response: NextResponse;
+  /** The verified JWT claims. Null whenever there is no proof of a session, an outage included. */
+  claims: JwtPayload | null;
+  /** Supabase Auth couldn't answer, so `claims` is null without saying "signed out". */
+  authDown: boolean;
+}
 
 /**
  * Refresh the Supabase session cookies for this request and return the
  * verified JWT claims (null when signed out). updateSession is built on this;
  * apps with their own gate (web-admin) call it directly.
  */
-export async function refreshSession(request: NextRequest): Promise<{ response: NextResponse; claims: JwtPayload | null }> {
+export async function refreshSession(request: NextRequest): Promise<RefreshedSession> {
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -37,8 +46,9 @@ export async function refreshSession(request: NextRequest): Promise<{ response: 
     },
   });
 
-  const { data } = await supabase.auth.getClaims();
-  return { response: supabaseResponse, claims: data?.claims ?? null };
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims ?? null;
+  return { response: supabaseResponse, claims, authDown: !claims && isAuthOutage(error) };
 }
 
 export async function updateSession(request: NextRequest) {

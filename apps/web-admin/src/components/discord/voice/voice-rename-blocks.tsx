@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
 import { unblockVoiceRenameAction } from "@/actions/discord/voice";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { toastResult } from "@/components/discord/toast-result";
 
 export interface VoiceRenameBlockView {
@@ -44,7 +44,7 @@ export function VoiceRenameBlocks({ items }: { items: VoiceRenameBlockView[] }) 
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="break-all text-sm font-medium">{item.username}</p>
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                    Blocked by {item.blockedByUsername}, {formatDateTime(item.createdAt)}
+                    Blocked by {item.blockedByUsername}, <LocalTime iso={item.createdAt} />
                     {item.reason && ` · ${item.reason}`}
                   </p>
                 </div>
