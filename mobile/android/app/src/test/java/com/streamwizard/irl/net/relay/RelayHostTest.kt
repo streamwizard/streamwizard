@@ -65,7 +65,8 @@ class RelayHostTest {
         waitFor { events == listOf("available 0") }
         assertEquals("KPN", client.status.value?.carrier)
         assertEquals(3, client.status.value?.signal)
-        assertTrue(host.state.value.cameraConnected)
+        // The relay answers the camera first, then publishes its state.
+        waitFor { host.state.value.cameraConnected }
 
         // The link sends to the relay's data port; the relay forwards to the ingest it was told.
         assertEquals(IngestEndpoint("127.0.0.1", port), client.route(IngestEndpoint("ingest.test", ingest.localPort)))
@@ -142,7 +143,7 @@ class RelayHostTest {
             assertFalse(first.forwarding)
             Thread.sleep(600)
             assertFalse(control(cameraIp, RelaySetup("ingest.test", ingest.localPort), other).forwarding)
-            assertEquals(RelayHost.PROBLEM_NOT_PUBLIC, strict.state.value.problem)
+            waitFor { strict.state.value.problem == RelayHost.PROBLEM_NOT_PUBLIC }
         } finally {
             strict.stop()
         }

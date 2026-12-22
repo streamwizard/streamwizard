@@ -59,7 +59,6 @@ import com.streamwizard.irl.stream.StreamPhase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -69,8 +68,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import com.streamwizard.irl.settings.AudioBitrate
 import com.streamwizard.irl.settings.InMemoryAudioBitrate
 import org.junit.After
@@ -128,6 +125,7 @@ class SettingsViewModelTest {
         liveView = liveView,
         recording = recording,
         pip = pip,
+        io = Dispatchers.Main,
     )
 
     private val pipStore = object : PipSettingsStore {
@@ -352,7 +350,7 @@ class SettingsViewModelTest {
             clockUs = { testScheduler.currentTime * 1_000 },
             settings = settings, cameraAvailability = FakeCameraAvailability(),
         )
-        val vm = SettingsViewModel(c, screen = screen)
+        val vm = SettingsViewModel(c, screen = screen, io = Dispatchers.Main)
         val file = vm.exportSettings().replace("\"keepScreenOn\": true", "\"keepScreenOn\": false")
         c.getSession() // the fetch runs at the next runCurrent
         assertEquals(StreamPhase.GETTING_SESSION, c.state.value.phase)
@@ -468,8 +466,7 @@ class SettingsViewModelTest {
         val front = CameraFixtures.caps("1", Facing.FRONT, fps = listOf(FpsRange(15, 30), FpsRange(30, 30)))
         val vm = vm(device = VideoDevice(emptyList(), back, mapOf("0" to back, "1" to front)))
         vm.setStartLens(s24Lenses.first { it.key == "front/wide/1" })
-        // The device is read on Dispatchers.IO: wait in real time for the front camera's check.
-        withContext(Dispatchers.Default) { withTimeout(5_000) { vm.state.first { !it.videoSupport.offered(VideoFrameRate.FPS60) } } }
+        assertFalse("front camera has no [60,60]", vm.state.value.videoSupport.offered(VideoFrameRate.FPS60))
         vm.setStartLens(s24Lenses.first { it.key == "back/wide/1" })
         assertTrue("back main camera has [60,60]", vm.state.value.videoSupport.offered(VideoFrameRate.FPS60))
     }

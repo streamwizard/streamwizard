@@ -54,7 +54,7 @@ class SettingsFeedbackTest {
             settings = InMemoryStreamSettings(),
             cameraAvailability = FakeCameraAvailability(),
         )
-        val vm = SettingsViewModel(controller, loadKeys = { keys }, regions = regions, loadRegions = loadRegions)
+        val vm = SettingsViewModel(controller, loadKeys = { keys }, regions = regions, loadRegions = loadRegions, io = Dispatchers.Main)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.messages.flow.collect { got += it.text } }
         return vm
     }

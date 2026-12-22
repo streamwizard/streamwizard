@@ -68,7 +68,8 @@ class RelayForwarderTest {
             val to = InetSocketAddress(local, down.localPort)
             repeat(100) { send(camera, byteArrayOf(1), to) }
             send(stranger, byteArrayOf(1), to)
-            waitFor { f.drops.get() == 101L }
+            // The line is logged after the count: wait for the last one.
+            waitFor { f.drops.get() == 101L && lines.size == 3 }
             assertEquals(
                 listOf(
                     "relay drop: no upstream (ingest not resolved or socket failed) (x1)",

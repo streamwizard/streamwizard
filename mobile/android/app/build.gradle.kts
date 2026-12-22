@@ -228,7 +228,11 @@ android {
         // (AudioCapturePumpTest); ART on the phone does not remove them either.
         // Robolectric needs the merged manifest and resources for the Compose layout tests.
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.jvmArgs("-XX:-DoEscapeAnalysis") }
+        unitTests.all {
+            it.jvmArgs("-XX:-DoEscapeAnalysis")
+            // The CI log shows the whole exception, causes and suppressed ones too.
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
     }
 }
 

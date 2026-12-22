@@ -49,6 +49,7 @@ import com.streamwizard.irl.stream.resetMicProcessing
 import com.streamwizard.irl.stream.setMicGainDb
 import com.streamwizard.irl.stream.setNoiseReduction
 import com.streamwizard.irl.ui.streamRunning
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -96,6 +97,7 @@ class SettingsViewModel(
     /** Web overlays (SWIRL-62) and `OverlayScenes.list` in the app. */
     overlays: OverlayPrefs = OverlayPrefs.inMemory(),
     loadScenes: suspend () -> List<OverlayScene> = { emptyList() },
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     /** The snackbar's notes (SWIRL-370), from every tab. */
@@ -153,7 +155,7 @@ class SettingsViewModel(
     )
 
     init {
-        viewModelScope.launch { device.value = withContext(Dispatchers.IO) { videoDevice() } }
+        viewModelScope.launch { device.value = withContext(io) { videoDevice() } }
         viewModelScope.launch { form.update { it.copy(lenses = runCatching { loadLenses() }.getOrDefault(emptyList())) } }
         viewModelScope.launch {
             activeMic.collect { mic ->
