@@ -23,7 +23,6 @@ export interface CmsContentListFilters {
   reviewState?: string;
   authorId?: string;
   categoryId?: string;
-  search?: string;
   /** Only posts in the trash; otherwise only posts outside it. */
   trash?: boolean;
   sort?: CmsContentSort;
@@ -72,8 +71,6 @@ export const listCmsContent = withMetrics(
     if (filters.reviewState) query = query.eq("review_state", filters.reviewState);
     if (filters.authorId) query = query.eq("author_filter.author_id", filters.authorId);
     if (filters.categoryId) query = query.eq("category_filter.category_id", filters.categoryId);
-    const search = filters.search?.replace(/[%_,()]/g, " ").trim();
-    if (search) query = query.or(`title.ilike.%${search}%,slug.ilike.%${search}%`);
 
     switch (filters.sort ?? "updated") {
       case "published":
@@ -91,6 +88,15 @@ export const listCmsContent = withMetrics(
       .range((page - 1) * pageSize, page * pageSize - 1)
       .overrideTypes<CmsContentListRow[], { merge: false }>();
   },
+);
+
+/** The same rows for posts already picked by a search, in no particular order. */
+export const listCmsContentByIds = withMetrics("cms_content", "select", async (client: DBClient, ids: string[]) =>
+  client
+    .from("cms_content")
+    .select(LIST_COLUMNS)
+    .in("id", ids)
+    .overrideTypes<CmsContentListRow[], { merge: false }>(),
 );
 
 export const insertCmsContent = withMetrics(

@@ -18,6 +18,7 @@ const GLOBALS = [
   "DocumentFragment",
   "MutationObserver",
   "ResizeObserver",
+  "IntersectionObserver",
   "CustomEvent",
   "Event",
   "KeyboardEvent",

@@ -3,23 +3,23 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import {
   listCmsContent,
-  type CmsContentSort,
   type CmsContentStatus,
   type CmsContentType,
 } from "@repo/supabase/queries/cms/content";
+import { searchCmsContent } from "@repo/supabase/queries/cms/search";
 import { listCmsCategories } from "@repo/supabase/queries/cms/taxonomy";
 import { ContentListView, type ContentListFilters } from "@/components/content/content-list-view";
 import { minutesLate } from "@/lib/cms/publish/schedule-notice";
 import { reviewOf, type ReviewState } from "@/lib/cms/review";
 import { isGuid } from "@repo/schemas/ids";
 import { readListPage } from "@/lib/cms/list-page";
+import { readListSort } from "@/lib/cms/list-sort";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
 const STATUSES = ["draft", "scheduled", "published", "archived", "schedule_failed"] as const;
 const REVIEW_FILTERS = ["requested", "changes", "approved"] as const;
-const SORTS = ["updated", "published", "title"] as const;
 
 type Params = {
   q?: string;
@@ -40,19 +40,31 @@ function pick<T extends string>(value: string | undefined, allowed: readonly T[]
 export default async function ContentPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const requestedPage = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
+  const search = params.q?.trim() || undefined;
+  const sort = readListSort(params.sort, !!search);
   const filters: ContentListFilters = {
-    search: params.q?.trim() || undefined,
+    search,
     type: pick<CmsContentType>(params.type, CONTENT_TYPES),
     status: pick(params.status, STATUSES),
     reviewState: pick<Exclude<ReviewState, "none">>(params.review, REVIEW_FILTERS),
     authorId: params.author && isGuid(params.author) ? params.author : undefined,
     categoryId: params.category && isGuid(params.category) ? params.category : undefined,
-    sort: pick<CmsContentSort>(params.sort, SORTS) ?? "updated",
+    sort,
     trash: params.trash === "1",
   };
 
+  const readRows = async (target: number) =>
+    search
+      ? searchCmsContent(supabaseAdmin, { ...filters, search }, target, PAGE_SIZE)
+      : listCmsContent(
+          supabaseAdmin,
+          { ...filters, sort: sort === "relevance" ? undefined : sort },
+          target,
+          PAGE_SIZE,
+        );
+
   const [{ page, data, count, error }, authors, categories] = await Promise.all([
-    readListPage(requestedPage, PAGE_SIZE, (target) => listCmsContent(supabaseAdmin, filters, target, PAGE_SIZE)),
+    readListPage(requestedPage, PAGE_SIZE, readRows),
     listCmsAuthors(supabaseAdmin),
     listCmsCategories(supabaseAdmin),
   ]);
@@ -73,6 +85,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         review: reviewOf(row),
         title: row.title,
         slug: row.slug,
+        match: "snippet" in row ? { section: row.section_title, snippet: row.snippet } : null,
         updatedAt: row.updated_at,
         publishAt: row.publish_at,
         scheduleError: row.schedule_error ? scheduleFailureReason(row.schedule_error) : null,

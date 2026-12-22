@@ -5364,6 +5364,27 @@ export type Database = {
         Args: { p_message: string; p_sqlstate: string }
         Returns: string
       }
+      cms_search_content: {
+        Args: {
+          p_author_id?: string
+          p_category_id?: string
+          p_limit?: number
+          p_offset?: number
+          p_query: string
+          p_review_state?: string
+          p_sort?: string
+          p_status?: string
+          p_trash?: boolean
+          p_type?: string
+        }
+        Returns: {
+          id: string
+          score: number
+          section_title: string
+          snippet: string
+          total: number
+        }[]
+      }
       cms_trash: {
         Args: {
           p_actor: string
