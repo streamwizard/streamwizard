@@ -7,7 +7,9 @@ import {
   AUTO_SWITCHER_PRESETS,
   type AutoSwitcherPlacePreset,
   type AutoSwitcherPreset,
+  type AutoSwitcherSensitivityPreset,
 } from "./constants";
+import type { AutoSwitcherThresholds } from "./auto-switcher";
 
 // Settings of the new switcher (SWIRL-483). Shared contract with that
 // service: these snake_case names and ranges are what rest-api sends in GET /internal/auto-switcher/configs. 0 = off for low_bitrate_kbps,
@@ -199,5 +201,59 @@ export function convertLegacyConfig(row: AutoSwitcherLegacyFields): AutoSwitcher
     preset: row.mode === "advanced" && thresholds ? "custom" : (legacy ?? AUTO_SWITCHER_DEFAULT_PRESET),
     custom_settings: thresholds ? convertLegacyThresholds(thresholds) : null,
     live_scenes: row.scene_live_uuid ? [{ uuid: row.scene_live_uuid, name: row.scene_live_name ?? null }] : [],
+  };
+}
+
+// ─── The old columns for new settings ───────────────────────────────────────
+// apps/obs-auto-switcher reads only the old columns, so every save of the new
+// settings writes these along. Remove this together with that app.
+
+/** The nearest old preset per place. Only read when the thresholds are unreadable. */
+const LEGACY_PRESET_OF: Record<AutoSwitcherPlacePreset, AutoSwitcherSensitivityPreset> = {
+  fixed: "fast",
+  city: "fast",
+  move: "balanced",
+  remote: "relaxed",
+};
+
+/**
+ * "Off" for the old switcher: a limit no sample goes over. It has no off
+ * value, and 0 would make every second bad.
+ */
+const LEGACY_RTT_OFF_MS = 60_000;
+const LEGACY_LOSS_OFF_PCT = 100;
+
+/**
+ * The settings as the old switcher's thresholds, always in its advanced mode,
+ * so it runs the numbers the page shows and not those of an old preset. One of
+ * its polls is a second. Its offline timeout counts from the last sample, and
+ * OBS plays about 4 s of buffered video after that (the same 4 s
+ * convertLegacyThresholds takes off). It has no lowest frame rate, shortest
+ * time on a scene or longer wait: those three do nothing there.
+ */
+export function legacyColumnsFor(
+  preset: AutoSwitcherPreset,
+  custom: AutoSwitcherSettings | null,
+): { mode: "advanced"; sensitivity_preset: AutoSwitcherSensitivityPreset; advanced_thresholds: AutoSwitcherThresholds } {
+  const s = resolveSettings(preset, custom);
+  const place = placeOf(preset, custom);
+  return {
+    mode: "advanced",
+    sensitivity_preset: place ? LEGACY_PRESET_OF[place] : "balanced",
+    advanced_thresholds: {
+      bitrate_min_kbps: s.low_bitrate_kbps,
+      rtt_max_ms: s.rtt_limit_ms || LEGACY_RTT_OFF_MS,
+      loss_max_pct: s.max_drop_pct || LEGACY_LOSS_OFF_PCT,
+      bitrate_trigger_polls: s.fallback_after_s,
+      rtt_trigger_polls: s.fallback_after_s,
+      loss_trigger_polls: s.fallback_after_s,
+      bitrate_recover_polls: s.recover_after_s,
+      rtt_recover_polls: s.recover_after_s,
+      loss_recover_polls: s.recover_after_s,
+      bitrate_startup_polls: s.startup_after_s,
+      rtt_startup_polls: s.startup_after_s,
+      loss_startup_polls: s.startup_after_s,
+      offline_timeout_seconds: clamp(s.offline_grace_s + 4, 2, 60),
+    },
   };
 }

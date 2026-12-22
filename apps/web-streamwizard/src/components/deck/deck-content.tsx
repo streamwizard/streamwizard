@@ -39,6 +39,7 @@ import { SwitcherSettingsPanel } from "@/components/deck/switcher-settings-panel
 import { DeckChatPanel } from "@/components/deck/chat/deck-chat-panel";
 import { DeckStreamPanel } from "@/components/deck/stream-info/deck-stream-panel";
 import { useDeckChatRoom } from "@/hooks/deck/use-deck-chat-room";
+import { SwitcherStatusProvider } from "@/hooks/obs/switcher-status-context";
 
 interface DeckContentProps {
   canInteract: boolean;
@@ -251,6 +252,8 @@ export function DeckContent({
   const isChat = tab === "chat";
 
   return (
+    // One status socket for the whole deck; a frame re-renders only the switcher tab and the hold card.
+    <SwitcherStatusProvider>
     <main
       className={cn(
         "bg-background px-4 pt-6 select-none [touch-action:manipulation]",
@@ -279,7 +282,7 @@ export function DeckContent({
         <div className="flex shrink-0 items-center justify-between gap-3">
           <h1 className="text-xl font-semibold">
             {tab === "switcher"
-              ? "Sensitivity"
+              ? "Switcher"
               : tab === "stream"
                 ? "Stream info"
                 : isChat
@@ -331,6 +334,8 @@ export function DeckContent({
         ) : tab === "switcher" ? (
           <SwitcherSettingsPanel
             config={switcherConfig}
+            scenes={obs.scenes}
+            currentScene={obs.currentScene}
             canInteract={canInteract}
             onSaved={setSwitcherConfig}
             onSaveBarChange={setSaveBar}
@@ -452,6 +457,9 @@ export function DeckContent({
             {/* Auto switcher hold state */}
             <AutoSwitcherHoldCard
               enabled={switcherEnabled}
+              config={switcherConfig}
+              scenes={obs.scenes}
+              currentScene={obs.currentScene}
               canInteract={canInteract}
               heldScene={heldScene}
               heldAt={heldAt}
@@ -537,5 +545,6 @@ export function DeckContent({
         </AlertDialogContent>
       </AlertDialog>
     </main>
+    </SwitcherStatusProvider>
   );
 }

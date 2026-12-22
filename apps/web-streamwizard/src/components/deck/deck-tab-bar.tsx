@@ -14,7 +14,7 @@ const TABS: { value: DeckTab; label: string; Icon: typeof LayoutGrid }[] = [
   { value: "deck", label: "Deck", Icon: LayoutGrid },
   { value: "chat", label: "Chat", Icon: MessageSquare },
   { value: "stream", label: "Stream info", Icon: PencilLine },
-  { value: "switcher", label: "Sensitivity", Icon: SlidersHorizontal },
+  { value: "switcher", label: "Switcher", Icon: SlidersHorizontal },
 ];
 
 // Derived rather than written out, so adding a tab above is the only edit.

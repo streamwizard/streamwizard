@@ -36,6 +36,14 @@ export const upsertAutoSwitcherConfig = withMetrics(
       .single(),
 );
 
+/** The place and the custom values, with the old columns that follow from them (autoSwitcherPresetToRow). */
+export type AutoSwitcherPresetUpdate = Required<
+  Pick<
+    AutoSwitcherConfigInsert,
+    "preset" | "custom_settings" | "mode" | "sensitivity_preset" | "advanced_thresholds"
+  >
+>;
+
 /**
  * Writes only the place and the custom values of the user's existing row (the
  * phone deck edits nothing else). `data` is null when the user has no row, or,
@@ -48,7 +56,7 @@ export const updateAutoSwitcherPreset = withMetrics(
   async (
     client: DBClient,
     userId: string,
-    values: { preset: string; custom_settings: AutoSwitcherConfigInsert["custom_settings"] },
+    values: AutoSwitcherPresetUpdate,
     ifUpdatedAt?: string,
   ) => {
     const query = client.from(TABLE).update(values).eq("user_id", userId);

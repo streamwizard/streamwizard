@@ -3,6 +3,7 @@ import { z } from "zod";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { AUTO_SWITCHER_PLACE_PRESETS } from "@repo/schemas/auto-switcher/constants";
+import { autoSwitcherPresetToRow } from "@repo/schemas/auto-switcher/form";
 import {
   updateAutoSwitcherPreset,
   updateSceneOverride,
@@ -106,7 +107,7 @@ async function changePreset(c: Context, userId: string, change: PresetChange): P
     if (row instanceof Response) return row;
     const next = applyPresetChange(row, change);
     if (!next) return c.json({ error: "no_own_values" }, 409);
-    const { data, error } = await updateAutoSwitcherPreset(supabase, userId, next, row.updated_at);
+    const { data, error } = await updateAutoSwitcherPreset(supabase, userId, autoSwitcherPresetToRow(next), row.updated_at);
     if (error) {
       reportError(error, "auto-switcher.user: preset", { userId });
       return c.json({ error: "failed" }, 500);
