@@ -16,7 +16,7 @@ function words({ why, count }: LosingSteps): { title: string; description: strin
   const steps = count === 1 ? "1 step" : `${count} steps`;
   if (why === "end") return { title: `End here and remove ${steps}?`, description: "Nothing runs after End, so what comes after this point goes away." };
   if (why === "path") return { title: `Remove this path and its ${steps}?`, description: "The steps on this path go with it." };
-  return { title: `Remove this step and ${steps} more?`, description: "The steps on the branches that go with it are removed too." };
+  return { title: `Remove this step and ${count} more?`, description: "The steps on the branches that go with it are removed too." };
 }
 
 /** Asks before an edit that also takes other steps away, with how many. */
