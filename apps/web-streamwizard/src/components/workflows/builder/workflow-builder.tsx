@@ -25,7 +25,7 @@ import { applyRunMessage } from "@/lib/workflows/try-it-outcomes";
 import { planTryIt } from "@/lib/workflows/try-it-plan";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
 import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
-import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { listFillsPhone, useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
 import { BuilderHeader } from "./builder-header";
 import { type BuilderStatus, BuilderStatusContext } from "./builder-status";
@@ -69,7 +69,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const [busy, startTransition] = useTransition();
 
   const showHistory = useWorkflowBuilderStore((s) => s.showHistory);
-  const aiming = useWorkflowBuilderStore((s) => s.picker !== null);
+  const listOpen = useWorkflowBuilderStore(listFillsPhone);
   const setShowHistory = useWorkflowBuilderStore((s) => s.setShowHistory);
   const loadedId = useRef<string | null>(null);
 
@@ -261,7 +261,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
               </aside>
             ) : (
               // On a phone the canvas keeps the screen until a "+" asks for the list.
-              <div className={aiming ? "bg-background absolute inset-0 md:static md:inset-auto" : "hidden md:block"}>
+              <div className={listOpen ? "bg-background absolute inset-0 md:static md:inset-auto" : "hidden md:block"}>
                 <StepsPanel />
               </div>
             )}

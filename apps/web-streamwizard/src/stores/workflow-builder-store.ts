@@ -18,6 +18,11 @@ export function differsFromSaved(saved: Saved, name: string, definition: Workflo
   return saved.name !== name || JSON.stringify(saved.definition) !== JSON.stringify(definition);
 }
 
+/** Whether the step list fills a phone's screen: only from pressing a "+" until a step is picked or the list is closed. */
+export function listFillsPhone({ picker, listAsked }: Pick<WorkflowBuilderState, "picker" | "listAsked">): boolean {
+  return listAsked && picker !== null;
+}
+
 type WorkflowBuilderState = {
   name: string;
   definition: WorkflowDefinition;
@@ -27,6 +32,8 @@ type WorkflowBuilderState = {
   dirty: boolean;
   selectedId: string | null;
   picker: PickerTarget | null;
+  /** The streamer asked for the step list (a "+"), and hasn't picked a step since. The list can stay aimed after that. */
+  listAsked: boolean;
   /** The right panel shows the run history instead of the step list (when no step is selected). */
   showHistory: boolean;
   /** A step type being dragged from the step list: the "+" slots grow to take it. */
@@ -91,6 +98,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     dirty: false,
     selectedId: null,
     picker: null,
+    listAsked: false,
     showHistory: false,
     detailsFor: null,
     movingId: null,
@@ -109,8 +117,8 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       if (next !== definition) commit(next, { selectedId: id, picker: null });
     },
     bumpRunTick: () => set((s) => ({ runTick: s.runTick + 1 })),
-    select: (selectedId) => set({ selectedId }),
-    openPicker: (picker) => set(picker ? { picker, selectedId: null, showHistory: false } : { picker }),
+    select: (selectedId) => set({ selectedId, listAsked: false }),
+    openPicker: (picker) => set(picker ? { picker, listAsked: true, selectedId: null, showHistory: false } : { picker, listAsked: false }),
     setShowHistory: (showHistory) => set(showHistory ? { showHistory, selectedId: null } : { showHistory }),
     setDragging: (dragging) => set(dragging ? { dragging } : { dragging, dropAt: null }),
     setDropAt: (dropAt) => {
@@ -123,7 +131,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       if (picker?.mode === "trigger" || !hasTrigger) {
         const next = setTrigger(definition, type);
         const trigger = next.nodes.find((n) => getStep(n.type)?.kind === "trigger");
-        commit(trigger ? startInTimeZone(next, trigger.id, browserTimeZone()) : next, { picker: null, selectedId: trigger?.id ?? null });
+        commit(trigger ? startInTimeZone(next, trigger.id, browserTimeZone()) : next, { picker: null, listAsked: false, selectedId: trigger?.id ?? null });
         return;
       }
       // A click adds only at the "+" the streamer picked, and only while that step is still there.
@@ -135,7 +143,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const node = next.nodes.find((n) => n.id === nodeId);
       // The list stays aimed right after a plain step, so a few clicks build a line.
       const after = node && !isBranching(node) && type !== "flow.end" ? { mode: "step" as const, at: { from: nodeId, kind: "next" as const } } : null;
-      commit(startInTimeZone(next, nodeId, browserTimeZone()), { picker: after, selectedId: type === "flow.end" ? null : nodeId });
+      commit(startInTimeZone(next, nodeId, browserTimeZone()), { picker: after, listAsked: false, selectedId: type === "flow.end" ? null : nodeId });
     },
     remove: (id) => {
       const next = removeStep(get().definition, id);
