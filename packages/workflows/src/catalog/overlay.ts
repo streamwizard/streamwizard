@@ -80,12 +80,14 @@ export const overlayShowMessage = defineAction({
   label: "Show text or an image in my overlay",
   icon: "image",
   help: "Shows a message, an image or both in a Workflow player for a few seconds.",
-  config: z.object({
-    overlayItemId,
-    text: z.string().trim().max(500).default(""),
-    imageUrl: z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(2000)]).default(""),
-    seconds: z.number().int().min(1).max(60).default(8),
-  }),
+  config: z
+    .object({
+      overlayItemId,
+      text: z.string().trim().max(500).default(""),
+      imageUrl: z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(2000)]).default(""),
+      seconds: z.number().int().min(1).max(60).default(8),
+    })
+    .refine((c) => c.text !== "" || c.imageUrl !== "", { message: "Write a text or pick a picture." }),
   fields: [
     playerField,
     { key: "text", label: "Text", input: "template" },

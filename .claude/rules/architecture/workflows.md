@@ -28,7 +28,7 @@ Workflows let a streamer chain a trigger, conditions and actions ("on a raid ove
 
 ## Rules
 
-- **The catalog is the one list of steps.** A step's config schema, outputs, summary and label live in `packages/workflows/src/catalog/`; the engine adds only the handler in `modules/steps/`. `registry.test.ts` fails when the two lists differ. The editor builds its forms from the same catalog.
+- **The catalog is the one list of steps.** A step's config schema, outputs, summary and label live in `packages/workflows/src/catalog/`; the engine adds only the handler in `modules/steps/`. `registry.test.ts` fails when the two lists differ. The editor builds its forms from the same catalog. A setting that can never work (picking a winner without one) is refused by a `refine` on the config schema, with a message that says what to do: the step's red dot shows it.
 - **`validateDefinition` is the only check on a definition**, on save (server action) and on run (engine). Never accept a definition another way, and never trust a stored one without it: older rows are read through `readDefinition`, which upgrades old `schemaVersion`s.
 - **Saved versions are immutable.** A save writes a new `workflow_revisions` row (a trigger refuses updates) and moves `workflows.current_version`; runs store the version they started on and read only that revision. Use `saveWorkflowVersion`, which also rewrites `workflow_triggers`.
 - **Events reach the engine in the neutral shape.** Producers map provider payloads with `@repo/workflows/events/*` and queue an `EventJob`; nothing in the engine reads raw EventSub. A new provider is a new mapper and new catalog triggers, not engine changes.
