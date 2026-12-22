@@ -13,6 +13,7 @@ import { safeNextPath } from "@/lib/safe-next-path";
 import { twitchAuthorizationUrl } from "@/lib/twitch/twitch-authorize";
 import { resolveBroadcasterId } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { decodeSignupSource, SIGNUP_SOURCE_PARAM, signupSourceProps } from "@/lib/tracking/signup-attribution";
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -158,13 +159,23 @@ export async function GET(request: Request) {
         await track("twitch_scope_granted", { feature: scopeUpgrade }, data.session.user);
       } else {
         const createdAt = Date.parse(data.session.user.created_at);
+        const isNewUser = Number.isFinite(createdAt) && Date.now() - createdAt < 60_000;
+        // First touch, for sign-ups only: a returning login says nothing new
+        // about how someone found us.
+        const source = isNewUser ? decodeSignupSource(searchParams.get(SIGNUP_SOURCE_PARAM)) : null;
         await track(
           "login_completed",
           {
             destination: next.includes("onboarding") ? "onboarding" : "dashboard",
-            is_new_user: Number.isFinite(createdAt) && Date.now() - createdAt < 60_000,
+            is_new_user: isNewUser,
+            ...(source ? signupSourceProps(source) : {}),
           },
           data.session.user,
+          // Sign-up (and with it the Twitch connection, which is the sign-in)
+          // is an account milestone. Every login refreshes the email, so an
+          // address changed on Twitch reaches PostHog and accounts from before
+          // this change get a profile the next time they sign in.
+          { profile: "update" },
         );
       }
       return NextResponse.redirect(`${origin}${next}`);

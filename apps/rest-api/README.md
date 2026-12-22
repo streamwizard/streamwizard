@@ -43,9 +43,45 @@ src/
       instances/  domain code for one of the node's instances (CRUD, secrets, events, storage, stream key), create token, plan sweep
     ingest-nodes/ routes.ts, schemas.ts, domain code (claim, me, sessions, session-stats, ws-token)
     streams/      routes.ts (clip sync mount), clip sync, viewer-count poller, stream video lookup
+    social-stats/ jobs.ts (6-hourly sync of our own social channel stats), youtube/ (client, schemas, sync)
 ```
 
 The target layout is in [backend-services.md](../../.claude/rules/architecture/backend-services.md): a module's `routes.ts` reads and parses the request, calls plain domain functions (no Hono `Context`), and shapes the response. Zod schemas for a module's input live in its `schemas.ts`; Twitch EventSub schemas come from the shared `@repo/schemas` package. Tests sit next to the file they cover.
+
+## Social stats sync
+
+`modules/social-stats/` pulls StreamWizard's **own** YouTube channel stats into Supabase every 6 hours (first pass 2 minutes after boot). It is off unless all three variables are set:
+
+| Variable | What |
+|----------|------|
+| `YOUTUBE_CLIENT_ID` | OAuth client id from the company Google Cloud project (secret) |
+| `YOUTUBE_CLIENT_SECRET` | Its client secret (secret) |
+| `YOUTUBE_REFRESH_TOKEN` | Refresh token for the Google account that owns the channel, scopes `youtube.readonly` and `yt-analytics.readonly` (secret) |
+
+What lands where:
+
+| Table | One row per | From |
+|-------|-------------|------|
+| `social_channel_snapshots` | channel per day the sync ran | Data API totals: subscribers, lifetime views, video count |
+| `social_channel_days` | channel per day | Analytics API: views, watch minutes, average view duration, subscribers gained and lost, likes, comments, shares. The last 28 days are re-pulled every pass (YouTube revises them); the first pass backfills 365 days |
+| `social_traffic_days` | channel per day per traffic source | Analytics API: views and watch minutes per `insightTrafficSourceType` (search, suggested, Shorts feed, ...) |
+| `social_posts` | video | title, publish time, duration, URL |
+| `social_post_snapshots` | video per day the sync ran | lifetime views, likes, comments |
+
+The tables are service role only; the PostHog warehouse reads the matching `analytics.social_*` views (numbers and ids, no titles). Instagram and TikTok go in as more sub-folders next to `youtube/`, writing the same tables with their own `platform`.
+
+If Google refuses the refresh token, Sentry gets a `social-stats.sync` error saying so: make a new token (below) and replace `YOUTUBE_REFRESH_TOKEN`.
+
+### Getting the credentials
+
+Done once, signed in as the Google account that owns (or manages) the StreamWizard YouTube channel.
+
+1. **Project:** in the [Google Cloud console](https://console.cloud.google.com/), create a project (for example `streamwizard-social-stats`).
+2. **APIs:** under *APIs & Services → Library*, enable **YouTube Data API v3** and **YouTube Analytics API**.
+3. **Consent screen:** under *Google Auth Platform → Branding / Audience*, set it up as **External**, add your own address as the support and developer contact, and add the scopes `https://www.googleapis.com/auth/youtube.readonly` and `https://www.googleapis.com/auth/yt-analytics.readonly`. Then on *Audience* press **Publish app** (to *In production*). In *Testing* mode Google expires refresh tokens after 7 days. You don't need Google's verification for this: only you sign in, you just click past the "Google hasn't verified this app" warning.
+4. **OAuth client:** under *Clients*, create an OAuth client of type **Web application**, with authorized redirect URI `https://developers.google.com/oauthplayground`. Keep the client id and secret for step 6.
+5. **Refresh token:** open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), click the gear icon, tick **Use your own OAuth credentials** and enter the client id and secret. In *Step 1* type both scopes above into the box, press **Authorize APIs**, sign in and pick the StreamWizard channel (if it is a Brand Account, choose that one, not your personal channel). In *Step 2* press **Exchange authorization code for tokens** and copy the **refresh token**.
+6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to rest-api's Doppler config for staging and production (they share one, so staging fills its own database too, which is harmless), and to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
 
 ## Development notes
 

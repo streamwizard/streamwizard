@@ -4,7 +4,7 @@
 -- Everything happens inside one transaction that is rolled back.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(22);
+SELECT plan(25);
 
 -- Every public security definer function pins search_path --------------------
 SELECT is_empty(
@@ -35,6 +35,15 @@ SELECT is(
 SELECT is(
   (SELECT proconfig FROM pg_proc WHERE oid = 'public.insert_twitch_integration(uuid, jsonb)'::regprocedure),
   ARRAY['search_path=""'], 'insert_twitch_integration uses an empty search_path');
+SELECT is(
+  (SELECT proconfig FROM pg_proc WHERE oid = 'public.ticket_stats_summary(text, timestamptz, timestamptz)'::regprocedure),
+  ARRAY['search_path=""'], 'ticket_stats_summary uses an empty search_path');
+SELECT is(
+  (SELECT proconfig FROM pg_proc WHERE oid = 'public.ticket_stats_by_day(text, timestamptz, timestamptz)'::regprocedure),
+  ARRAY['search_path=""'], 'ticket_stats_by_day uses an empty search_path');
+SELECT is(
+  (SELECT proconfig FROM pg_proc WHERE oid = 'public.ticket_stats_by_category(text, timestamptz, timestamptz)'::regprocedure),
+  ARRAY['search_path=""'], 'ticket_stats_by_category uses an empty search_path');
 
 -- Grants -----------------------------------------------------------------------
 SELECT ok(has_function_privilege('authenticated', 'public.check_product_access(text)', 'EXECUTE'),

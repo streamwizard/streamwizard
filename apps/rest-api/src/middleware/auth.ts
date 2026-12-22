@@ -97,10 +97,18 @@ export const supabaseAuth = (): MiddlewareHandler => {
 
       if (error) {
         console.warn("[auth] getUser failed:", error.status, error.code);
-        // A missing, expired or forged token is an expected 401. Only GoTrue
-        // itself failing (5xx or no answer) is worth a report, once an hour.
-        if ((!error.status || error.status >= 500) && allowAuthReport(errorFingerprint(error))) {
-          reportError(error, "auth: get user", { status: error.status });
+        // A missing, expired or forged token is an expected 401. GoTrue itself
+        // failing (5xx or no answer) is a 503, reported once an hour: a 401
+        // would count toward the IP block for every user on a shared IP (SWIRL-409).
+        if (!error.status || error.status >= 500) {
+          if (allowAuthReport(errorFingerprint(error))) reportError(error, "auth: get user", { status: error.status });
+          return c.json(
+            {
+              error: "Service unavailable",
+              message: "Sign-in check is unavailable, try again shortly",
+            },
+            503
+          );
         }
         return c.json(
           {

@@ -24,6 +24,12 @@ describe("RELAYED_EVENTS sanitisers", () => {
     expect(RELAYED_EVENTS.clip_played()).toEqual({});
   });
 
+  it("accept every place an overlay link can be copied from", () => {
+    for (const location of ["create_dialog", "card", "editor", "url_reset_dialog", "onboarding"] as const) {
+      expect(RELAYED_EVENTS.overlay_url_copied({ overlay_id: "abc", location })).toEqual({ overlay_id: "abc", location });
+    }
+  });
+
   it("refuse values outside the allowed set", () => {
     expect(RELAYED_EVENTS.overlay_url_copied({ overlay_id: "abc", location: "elsewhere" })).toBeNull();
     expect(RELAYED_EVENTS.overlay_url_copied({ overlay_id: "<script>", location: "card" })).toBeNull();

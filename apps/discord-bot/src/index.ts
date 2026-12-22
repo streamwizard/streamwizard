@@ -4,6 +4,8 @@ process.on("unhandledRejection", (reason) => { Sentry.captureException(reason); 
 
 import { configureTracking, flushTracking } from "@repo/posthog/server";
 import { flushSentry, reportError, reportFatal } from "@repo/sentry";
+import { supabase } from "@repo/supabase";
+import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { client } from "./lib/discord-client";
 import { env } from "./lib/env";
 import { loadCommands } from "./handlers/commandHandler";
@@ -15,7 +17,11 @@ import { stopTicketSweeper } from "@/lib/tickets/automation/sweeper";
 import { startInternalServer } from "./http/server";
 
 async function main() {
-  configureTracking({ app: "discord-bot", onError: (error) => reportError(error, "discord-bot: posthog") });
+  configureTracking({
+    app: "discord-bot",
+    onError: (error) => reportError(error, "discord-bot: posthog"),
+    isOptedOut: (userId) => isAnalyticsOptedOut(supabase, userId),
+  });
   await loadCommands(client);
   await loadEvents(client);
   const stopInternalServer = startInternalServer(client);

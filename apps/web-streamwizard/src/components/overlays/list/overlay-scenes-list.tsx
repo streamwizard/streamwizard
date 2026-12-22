@@ -63,8 +63,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { env } from "@/lib/env";
-import { isLegacySlug } from "@/lib/overlays/overlay-slug";
+import { overlayUrl } from "@/lib/overlays/overlay-url";
+import { isLegacySlug } from "@repo/supabase/overlay-slug";
 import { formatDate } from "@/lib/format";
 import {
   createOverlayScene,
@@ -317,7 +317,7 @@ export function OverlayScenesList({
   }
 
   function getOverlayUrl(scene: OverlayScene) {
-    return `${env.NEXT_PUBLIC_OVERLAY_URL}/${scene.slug}`;
+    return overlayUrl(scene.slug);
   }
 
   return (

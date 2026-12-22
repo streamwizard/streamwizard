@@ -26,7 +26,7 @@ import { createClipDisplayFieldChildItems } from "@repo/ui/overlay";
 import { createSceneSchema } from "@/schemas/overlay";
 import { createFromTemplateSchema } from "@/schemas/overlay-actions";
 import { tryAuthContext } from "@/lib/auth";
-import { generateSlug } from "@/lib/overlays/overlay-slug";
+import { generateSlug } from "@repo/supabase/overlay-slug";
 import { OVERLAYS_ERROR_SCOPE } from "@/lib/overlays/overlay-items";
 
 const TEMPLATE_FAILED = "Couldn't create the overlay from that template. Try again?";
@@ -235,6 +235,7 @@ export async function createOverlayFromTemplate(input: {
     "overlay_created",
     { overlay_id: scene.id, template: formData.templateId, render_mode: formData.render_mode ?? "obs" },
     user,
+    { profile: "update", reached: "overlay_created" },
   );
   revalidatePath("/dashboard/overlays");
   return { data: scene, error: null };

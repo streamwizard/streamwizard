@@ -33,6 +33,14 @@ function wholeNumber(value: unknown, max: number): number | null {
 
 const OBS_LOCATIONS = ["dashboard", "deck"] as const;
 
+const OVERLAY_URL_LOCATIONS = [
+  "create_dialog",
+  "card",
+  "editor",
+  "url_reset_dialog",
+  "onboarding",
+] as const satisfies readonly EventMap["overlay_url_copied"]["location"][];
+
 function obsLocation(input: Input): { location: (typeof OBS_LOCATIONS)[number] } | null {
   const location = oneOf(input.location, OBS_LOCATIONS);
   return location ? { location } : null;
@@ -41,7 +49,7 @@ function obsLocation(input: Input): { location: (typeof OBS_LOCATIONS)[number] }
 export const RELAYED_EVENTS = {
   overlay_url_copied: (input) => {
     const overlay_id = text(input.overlay_id, ID);
-    const location = oneOf(input.location, ["create_dialog", "card", "editor"] as const);
+    const location = oneOf(input.location, OVERLAY_URL_LOCATIONS);
     return overlay_id && location ? { overlay_id, location } : null;
   },
   cloud_obs_started: obsLocation,
@@ -49,6 +57,7 @@ export const RELAYED_EVENTS = {
   clip_played: () => ({}),
   clip_link_copied: () => ({}),
   onboarding_started: () => ({}),
+  setup_blocker_shown: () => ({}),
   onboarding_step_completed: (input) => {
     const step_id = text(input.step_id, NAME);
     const step_index = wholeNumber(input.step_index, 50);

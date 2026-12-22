@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Activity, Clapperboard, Radio, Users } from "lucide-react";
 import { createClient } from "@repo/supabase/next/server";
 import {
   getLatestStreamForBroadcaster,
@@ -8,6 +7,18 @@ import {
   getStreamVideoId,
 } from "@repo/supabase/queries/stream/analytics";
 import { getUserPreferences } from "@repo/supabase/queries/users/user";
+import { getClipSync } from "@repo/supabase/queries/clips/sync";
+import { countOverlayScenes } from "@repo/supabase/queries/overlays/overlays";
+import { hasAnyOverlayLoadedInObs } from "@repo/supabase/queries/overlays/obs-loads";
+import { getSetupBlockerResponse } from "@repo/supabase/queries/users/setup-blocker";
+import { isInternalEmail } from "@repo/posthog/server";
+import type { User } from "@supabase/supabase-js";
+import { reportError } from "@repo/sentry";
+import { SetupChecklist } from "@/components/onboarding/setup-checklist";
+import { SetupBlockerCard } from "@/components/onboarding/setup-blocker-card";
+import { mayAskSetupBlocker, shouldAskSetupBlocker } from "@/lib/onboarding/setup-blocker";
+import { getDiscordStatus } from "@/server/discord/discord-status";
+import { discordStatusDeps } from "@/server/discord/discord-status-deps";
 import { ClipDialogProvider } from "@/providers/clip-dialog-provider";
 import { resolveBroadcasterId } from "@/lib/auth";
 import { BroadcasterProfileStrip } from "@/components/stream/broadcaster-profile-strip";
@@ -50,59 +61,31 @@ export default async function DashboardPage() {
   ]);
 
   if (!stream?.stream_id) {
+    const progress = await loadSetupProgress(supabase, data.user.id);
+    const blocker = await setupBlockerState(supabase, data.user, progress);
     return (
-      <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center gap-8">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.02]">
-            <div className="absolute inset-x-0 top-0 h-px rounded-t-2xl bg-gradient-to-r from-transparent via-purple-500/30 to-transparent" />
-            <Radio className="h-7 w-7 text-purple-400" />
-          </div>
-          <div className="flex flex-col gap-2">
-            <h2 className="text-xl font-semibold tracking-tight">Nothing here yet.</h2>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              Go stream something. Viewers, clips, chat activity — we&apos;ll track it all while you&apos;re live.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
-          {[
-            {
-              icon: Users,
-              label: "Viewer stats",
-              description: "Peak and average viewers, plus a minute-by-minute chart. Find out exactly when your audience peaked — and when they left.",
-            },
-            {
-              icon: Clapperboard,
-              label: "Clips",
-              description: "Every clip from your stream, pulled in automatically. Sort them, tag them — no more hunting through Twitch.",
-            },
-            {
-              icon: Activity,
-              label: "Activity feed",
-              description: "Follows, subs, raids, channel points — everything that happened, in the order it happened. One feed, not five Twitch tabs.",
-            },
-          ].map(({ icon: Icon, label, description }) => (
-            <div
-              key={label}
-              className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 text-left"
-            >
-              <div className="absolute inset-x-0 top-0 h-px rounded-t-2xl bg-gradient-to-r from-transparent via-purple-500/20 to-transparent" />
-              <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg border border-purple-500/20 bg-purple-500/10">
-                <Icon className="h-4 w-4 text-purple-400" />
-              </div>
-              <p className="text-sm font-medium">{label}</p>
-              <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{description}</p>
-            </div>
-          ))}
-        </div>
+      <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center gap-4">
+        <SetupChecklist progress={{ ...progress, hasStreamed: false }} />
+        {blocker.mayAsk && <SetupBlockerCard ask={blocker.ask} />}
       </div>
     );
   }
 
-  const [profile, videoId] = await Promise.all([
+  // A new account that has streamed keeps a small checklist above its stats
+  // until an overlay of theirs has loaded in OBS. Only new accounts: streamers
+  // from before the OBS tick existed have no load on record, and the card is
+  // for getting started, not a nag. The OBS read alone comes first, so anyone
+  // past that step pays for one cheap query, not the whole checklist.
+  const [profile, videoId, setup] = await Promise.all([
     getBroadcasterProfile(supabase),
     getStreamVideoId(supabase, stream.stream_id),
+    isNewAccount(data.user.created_at)
+      ? hasAnyOverlayLoadedInObs(supabase).then(async (obs) => {
+          if (obs.loaded) return null;
+          const progress = await loadSetupProgress(supabase, data.user.id, obs);
+          return { progress, blocker: await setupBlockerState(supabase, data.user, progress) };
+        })
+      : null,
   ]);
 
   const broadcasterProfile: BroadcasterProfile | null = profile
@@ -119,6 +102,8 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {setup && <SetupChecklist progress={{ ...setup.progress, hasStreamed: true }} compact />}
+      {setup?.blocker.mayAsk && <SetupBlockerCard ask={setup.blocker.ask} />}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Stream Analytics</h1>
@@ -181,6 +166,7 @@ export default async function DashboardPage() {
               streamId={stream.stream_id}
               broadcasterId={broadcasterId}
               isLive={isLive}
+              streamStartedAt={stream.stream_started_at}
             />
           </Suspense>
 
@@ -208,4 +194,68 @@ export default async function DashboardPage() {
       </ClipDialogProvider>
     </div>
   );
+}
+
+type ServerClient = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Where an account stands on the "Get set up" checklist. A failed read shows
+ * that step as not done rather than breaking the page.
+ */
+async function loadSetupProgress(
+  supabase: ServerClient,
+  userId: string,
+  knownObs?: Awaited<ReturnType<typeof hasAnyOverlayLoadedInObs>>,
+) {
+  const [clipSync, overlays, obs, discordStatus] = await Promise.all([
+    getClipSync(supabase, userId),
+    countOverlayScenes(supabase, userId),
+    knownObs ?? hasAnyOverlayLoadedInObs(supabase),
+    getDiscordStatus(discordStatusDeps(supabase), userId),
+  ]);
+  if (overlays.error) reportError(overlays.error, "dashboard.setup-overlay-count", { userId });
+  if (obs.error) reportError(obs.error, "dashboard.setup-obs-load", { userId });
+  return {
+    // Ticks on the first sync, even one that found no clips.
+    clipsSynced: !!clipSync?.last_sync || (clipSync?.clip_count ?? 0) > 0,
+    overlayCount: overlays.count,
+    overlayInObs: obs.loaded,
+    // A failed read says "not loaded", which is not the same as knowing it.
+    obsReadFailed: !!obs.error,
+    discordLinked: discordStatus !== "not_linked",
+    discordJoined: discordStatus === "verified",
+  };
+}
+
+/**
+ * The "what's kept you from getting an overlay on stream?" card. `mayAsk`:
+ * the account could get it, so the card stays mounted (a refresh after
+ * answering keeps its help on screen). `ask`: show the question now. The
+ * account rules come first, so only accounts that could get the card pay for
+ * the read of their earlier answer. A failed read skips the card.
+ */
+async function setupBlockerState(
+  supabase: ServerClient,
+  user: User,
+  progress: { overlayInObs: boolean; obsReadFailed: boolean },
+): Promise<{ mayAsk: boolean; ask: boolean }> {
+  const account = {
+    accountCreatedAt: user.created_at,
+    overlayInObs: progress.overlayInObs || progress.obsReadFailed,
+    internal: isInternalEmail(user.email),
+  };
+  if (!mayAskSetupBlocker(account)) return { mayAsk: false, ask: false };
+  try {
+    const response = await getSetupBlockerResponse(supabase, user.id);
+    return { mayAsk: true, ask: shouldAskSetupBlocker({ ...account, response }) };
+  } catch (error) {
+    reportError(error, "dashboard.setup-blocker", { userId: user.id });
+    return { mayAsk: false, ask: false };
+  }
+}
+
+const NEW_ACCOUNT_MS = 30 * 24 * 60 * 60_000;
+
+function isNewAccount(createdAt: string): boolean {
+  return Date.now() - Date.parse(createdAt) < NEW_ACCOUNT_MS;
 }

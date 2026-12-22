@@ -38,17 +38,53 @@ export interface ContentProps {
   difficulty: "beginner" | "intermediate" | "advanced" | null;
 }
 
+// How a new account found us, sorted from the referring site and UTM tags.
+export type SignupChannel = "paid" | "email" | "ai" | "search" | "social" | "referral" | "campaign" | "direct";
+
+// First touch for a sign-up: the first page the visitor opened in the tab they
+// signed up from, and where that page was reached from. Only on
+// `login_completed` with `is_new_user`. Host names and paths only, never a
+// full referring URL or a query string.
+export interface SignupSourceProps {
+  signup_channel: SignupChannel;
+  /** Host of the referring site, null when there was none (typed URL, bookmark, app). */
+  signup_referrer: string | null;
+  signup_landing_path: string;
+  /** The `source` of the Twitch button they pressed (`landing_hero`, `header`, ...). */
+  signup_cta?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+}
+
+export type SetupBlockerAnswer =
+  | "no_time"
+  | "stuck_in_obs"
+  | "not_obs"
+  | "no_overlay_liked"
+  | "not_streaming"
+  | "just_looking"
+  | "other";
+
 export interface EventMap {
   // Anonymous and cookieless. `gpc`: the browser's Global Privacy Control
   // answered before the banner could ask.
   consent_declined: { via: "button" | "gpc" };
   login_clicked: { source?: string };
-  login_completed: { destination: "onboarding" | "dashboard"; is_new_user: boolean };
+  login_completed: { destination: "onboarding" | "dashboard"; is_new_user: boolean } & Partial<SignupSourceProps>;
   // Not a login: a signed-in user granting extra Twitch rights for a feature.
   twitch_scope_granted: { feature: string };
   onboarding_started: NoProps;
   // The toggles as they stood when the wizard finished.
   onboarding_completed: Pick<Preferences, "memes_enabled" | "sync_clips_on_end" | "show_stream_stats">;
+  // The "what's kept you from getting an overlay on stream?" card on the
+  // setup checklist. `shown` is relayed by the browser; the answer itself
+  // stays a choice from the list, and any typed details stay in our database.
+  setup_blocker_shown: NoProps;
+  setup_blocker_dismissed: { dismiss_count: number };
+  setup_blocker_answered: { answer: SetupBlockerAnswer; has_details: boolean };
 
   // Overlay list.
   overlay_created: { overlay_id: string; template: string; render_mode: string };
@@ -116,7 +152,7 @@ export interface EventMap {
 
   // Dashboard actions no server action sees. The browser reports them through
   // POST /api/activity and they arrive with `relayed: true`.
-  overlay_url_copied: { overlay_id: string; location: "create_dialog" | "card" | "editor" | "url_reset_dialog" };
+  overlay_url_copied: { overlay_id: string; location: "create_dialog" | "card" | "editor" | "url_reset_dialog" | "onboarding" };
   cloud_obs_started: { location: "dashboard" | "deck" };
   cloud_obs_stopped: { location: "dashboard" | "deck" };
   clip_played: NoProps;
@@ -137,6 +173,10 @@ export interface EventMap {
   account_deleted: { account_age_days: number | null };
   discord_linked: { role_status: string; source: "onboarding" | "settings" };
   discord_guild_joined: { linked: boolean };
+  // The account answered the marketing email question (dashboard prompt or
+  // settings). Only sent through syncMarketingConsent, which also mirrors the
+  // answer onto the person.
+  marketing_consent_changed: { email_opt_in: boolean; source: "dashboard_prompt" | "settings" | "email_unsubscribe" };
   // Sent by the rendered overlay itself, so they describe real use on stream
   // rather than what someone configured. Keyed on the overlay's owner.
   overlay_loaded: {
@@ -148,6 +188,9 @@ export interface EventMap {
     client: OverlayClient;
     obs_version?: string;
   };
+  // The first time any of the account's overlays loads in OBS: the moment
+  // StreamWizard is on their stream. Once per account, never again.
+  overlay_went_live: { overlay_id: string };
   overlay_heartbeat: {
     overlay_id: string;
     uptime_s: number;
@@ -168,6 +211,22 @@ export interface EventMap {
     linked: boolean;
     ok: boolean;
   };
+  // Support tickets in our Discord server, keyed on the opener's account, so
+  // their replays and events sit next to the ticket in PostHog. Only for
+  // openers with a linked account. Never the subject, description or messages.
+  support_ticket_opened: { ticket_number: number; category: string; product: string | null; opened_by_staff: boolean };
+  support_ticket_closed: {
+    ticket_number: number;
+    category: string;
+    product: string | null;
+    close_code: string | null;
+    closed_by: "opener" | "staff" | "system";
+    claimed: boolean;
+    duration_seconds: number;
+    message_count: number | null;
+  };
+  // The 1-5 rating from the closing DM. The optional comment is not sent.
+  support_ticket_rated: { ticket_number: number; category: string; rating: number };
   // Chat commands the Twitch bot answered in a channel, added up per five
   // minutes: `count` uses in one event. `command` only for our own defaults.
   chat_command_used: { command_type: "custom" | "default"; command?: string; count: number };
@@ -178,6 +237,18 @@ export interface EventMap {
   // Demos add their own detail (which tab, which scene), hence the open tail.
   demo_interacted: { demo: string; action: string; first_touch: boolean; [detail: string]: unknown };
   faq_opened: { question: string };
+  // A visitor landing on the 404 page. `path` is the dead URL (path only, no
+  // query string). `source` says where the link was: on one of our own sites,
+  // somewhere else, or nowhere (typed, bookmarked, an app). `referrer_path`
+  // only for our own sites: other sites get their host and nothing more.
+  // `navigation`: a full page load, or a click inside the app.
+  page_not_found: {
+    path: string;
+    source: "internal" | "external" | "direct";
+    referrer_host: string | null;
+    referrer_path: string | null;
+    navigation: "load" | "client";
+  };
 
   // Blog posts and guides (the public detail pages).
   content_viewed: ContentProps;

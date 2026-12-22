@@ -10,7 +10,13 @@ import { usePathname } from "next/navigation";
  */
 const FULL_BLEED_ROUTES = [/^\/dashboard\/overlays\/[^/]+\/edit$/];
 
-export function DashboardFrame({ children }: { children: React.ReactNode }) {
+interface DashboardFrameProps {
+  children: React.ReactNode;
+  // Shown above the page, never on full-bleed routes (the overlay editor).
+  banner?: React.ReactNode;
+}
+
+export function DashboardFrame({ children, banner }: DashboardFrameProps) {
   const pathname = usePathname();
   const fullBleed = FULL_BLEED_ROUTES.some((route) => route.test(pathname));
 
@@ -29,7 +35,10 @@ export function DashboardFrame({ children }: { children: React.ReactNode }) {
   return (
     <SidebarInset className="min-w-0">
       <SiteHeader />
-      <div className="w-full p-3 sm:p-5 mx-auto md:gap-6 md:py-6">{children}</div>
+      <div className="w-full p-3 sm:p-5 mx-auto md:gap-6 md:py-6">
+        {banner}
+        {children}
+      </div>
     </SidebarInset>
   );
 }

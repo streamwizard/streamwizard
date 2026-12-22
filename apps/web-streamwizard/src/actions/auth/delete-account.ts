@@ -42,7 +42,7 @@ export async function deleteAccount() {
   } catch (err) {
     // Non-fatal: proceed with data deletion. Left behind, the subscriptions
     // keep counting against the EventSub quota, so report it.
-    reportError(err, "actions/delete-account: eventsub cleanup", { broadcasterId });
+    reportError(err, "actions/delete-account: eventsub cleanup", { userId: user.id });
   }
 
   // Deleting the account doesn't remove the user from the Discord server
@@ -91,12 +91,15 @@ export async function deleteAccount() {
   // PostHog's existing data is left alone on purpose: the policy allows
   // analytics linked to the account for 12 months after last activity, and
   // the scheduled retention purge removes the person once that window passes.
-  // The deletion itself is recorded: it is the clearest "I'm leaving" there is.
+  // The email is the exception: it comes off the person with this event, so
+  // nothing in PostHog can reach a deleted account. The deletion itself is
+  // recorded: it is the clearest "I'm leaving" there is.
   const createdAt = Date.parse(user.created_at);
   await track(
     "account_deleted",
     { account_age_days: Number.isFinite(createdAt) ? Math.floor((Date.now() - createdAt) / 86_400_000) : null },
     user,
+    { profile: "forget" },
   );
   redirect("/goodbye");
 }

@@ -9,7 +9,7 @@ Three connection roles share one server, each authenticated differently:
 | Role | Auth | Who it is |
 |------|------|-----------|
 | `publisher` | Supabase JWT *or* `overlay_scenes.subscriber_token` | The GPS overlay page sending on-device GPS. One per user room. |
-| `subscriber` | `overlay_scenes.subscriber_token` | An OBS overlay. Many per user room. |
+| `subscriber` | `overlay_scenes.subscriber_token` *or* Supabase JWT, in `Authorization: Bearer` (native clients, preferred) or `?token=` (browser sources, which can't set WebSocket headers) | An OBS overlay or a signed-in app. Many per user room. |
 | `bot` | `Bearer <service token, scope bot>` | `streamwizard-bot` and `obs-auto-switcher` — persistent connections that push events into users' rooms. |
 | `consumer` | `Bearer <service token, scope consumer>` | `obs-auto-switcher` — the firehose of every user's events. |
 | `ingest-node` | `Bearer <service token, scope ingest-node>` signed by rest-api, with the node in its `node` claim | one ingest node: live session stats and NIC bandwidth. |

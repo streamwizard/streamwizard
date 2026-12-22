@@ -12,7 +12,7 @@ If you discover a security vulnerability in StreamWizard, please report it respo
 
 ### How to Report
 
-Please report it privately by opening a ticket in our Discord server: https://discord.streamwizard.org
+Please report it privately by email to support@streamwizard.org, or by opening a ticket in our Discord server: https://discord.streamwizard.org. The same contact is published at https://streamwizard.org/.well-known/security.txt.
 
 Include the following:
 

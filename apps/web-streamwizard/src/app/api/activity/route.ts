@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@repo/supabase/next/server";
 import { TtlCache } from "@repo/ttl-cache";
+import { parseSessionId } from "@repo/posthog/server";
 import { isRelayedEvent, RELAYED_EVENTS } from "@/lib/tracking/activity-events";
 import { track } from "@/lib/tracking/track";
 
@@ -63,7 +64,11 @@ export async function POST(request: NextRequest) {
     return refuse("Invalid JSON", 400);
   }
   if (typeof body !== "object" || body === null) return refuse("Invalid body", 400);
-  const { event, properties: input } = body as { event?: unknown; properties?: unknown };
+  const { event, properties: input, session_id } = body as {
+    event?: unknown;
+    properties?: unknown;
+    session_id?: unknown;
+  };
   if (!isRelayedEvent(event)) return refuse("Unknown event", 400);
   const properties = RELAYED_EVENTS[event](
     typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : {},
@@ -80,7 +85,9 @@ export async function POST(request: NextRequest) {
     event,
     properties,
     { id: claims.sub, email: typeof claims.email === "string" ? claims.email : null },
-    { relayed: true },
+    // Only sent by a browser that accepted cookies. A malformed one is left
+    // off rather than refused.
+    { relayed: true, sessionId: parseSessionId(session_id) },
   );
   return new NextResponse(null, { status: 204 });
 }

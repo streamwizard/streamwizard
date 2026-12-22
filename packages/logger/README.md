@@ -28,5 +28,15 @@ await streamEventsLogger.logTwitchEvent({
 
 ## 📂 Key Components
 
-- `src/eventLogger.ts`: The core `StreameventsLogger` class managing inserts into the `stream_events` and `stream_viewer_counts` tables.
+- `src/eventLogger.ts`: The core `StreameventsLogger` class managing inserts into the `stream_events` table.
+- `src/event-data-allowlist.ts`: Which EventSub fields a `stream_events` row keeps, per event type. Event types missing from the list are not stored. When a reader (VOD timeline, activity feed, stats, credits or labels widget) needs a new field, add it there first.
+
+## 🔒 Viewer data and retention
+
+Twitch payloads name viewers, so the logger stores only the allow-listed fields, never the raw payload. Two daily `pg_cron` jobs limit how long it is kept:
+
+- `purge-stream-event-text` clears free text (resub, cheer and chat notification messages, redemption input, ban reasons) after 30 days.
+- `purge-stream-events` deletes `stream_events` rows after 90 days.
+
+This package reads no environment variables of its own; it uses the `@repo/supabase` service client.
 - `src/index.ts`: Unified export for all logging utilities.

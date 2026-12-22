@@ -10,6 +10,7 @@ import {
   type TransactionEvent,
 } from "@sentry/core";
 import { failureKey } from "./failure-key";
+import { stripIdentityKeys } from "./identity";
 import { toSafeError } from "./safe-error";
 
 export interface SentryConfig {
@@ -94,6 +95,7 @@ function scrubEvent<T extends Event>(event: T): T {
     }
   }
   if (event.message) event.message = redactString(event.message);
+  if (event.extra) event.extra = stripIdentityKeys(event.extra);
   return maskPreviewPaths(event);
 }
 
@@ -110,13 +112,33 @@ function maskPreviewPaths<T>(value: T, depth = 0): T {
   if (typeof value === "string") return redactPreviewPath(value) as T;
   if (depth > 12 || value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) value[i] = maskPreviewPaths(value[i], depth + 1);
+    for (let i = 0; i < value.length; i++) assignMasked(value, i, depth);
     return value;
   }
-  for (const [key, item] of Object.entries(value)) {
-    (value as Record<string, unknown>)[key] = maskPreviewPaths(item, depth + 1);
-  }
+  for (const key of Object.keys(value)) assignMasked(value, key, depth);
   return value;
+}
+
+// Only writes when masking changed something. Events can hold frozen objects
+// and getter-only properties (error causes, runtime objects); assigning to
+// those throws "Attempted to assign to readonly property" in strict mode, and
+// a throw inside beforeSend is captured as a new error that goes through
+// beforeSend again. Unchanged values are never written, and a property that
+// can't be written is replaced when it is configurable, else left alone.
+function assignMasked(target: object, key: string | number, depth: number): void {
+  const holder = target as Record<string | number, unknown>;
+  const current = holder[key];
+  const next = maskPreviewPaths(current, depth + 1);
+  if (next === current) return;
+  try {
+    holder[key] = next;
+  } catch {
+    try {
+      Object.defineProperty(target, key, { value: next, writable: true, enumerable: true, configurable: true });
+    } catch {
+      // Frozen and non-configurable: nothing more can be done in place.
+    }
+  }
 }
 
 // The free plan has no per-project rate limits, so one error thrown in a loop
@@ -215,8 +237,12 @@ export function getSentryOptions(config: SentryConfig) {
 //
 // Axios errors are reduced to toSafeError's summary first: logged or captured
 // whole, they carry the request config, params and headers.
-export function reportError(error: unknown, context: string, extra?: Record<string, unknown>): void {
+//
+// Identify a person only by their StreamWizard user id (`userId`). Twitch and
+// Discord identities, names and emails are dropped (see ./identity).
+export function reportError(error: unknown, context: string, rawExtra?: Record<string, unknown>): void {
   const safe = toSafeError(error);
+  const extra = stripIdentityKeys(rawExtra);
   if (extra) console.error(`[${context}]`, extra, safe);
   else console.error(`[${context}]`, safe);
   captureException(safe, { tags: { context }, extra });
