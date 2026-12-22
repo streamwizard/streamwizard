@@ -34,12 +34,23 @@ afterAll(async () => {
 
 test("lists every key with its owner, and turns off only one that isn't off yet", async () => {
   await dom.render(
-    <AgentKeysView keys={[row, { ...row, id: "2", name: "Old", state: "ended" }, { ...row, id: "3", name: "Left", state: "no admin" }]} />,
+    <AgentKeysView
+      keys={[row, { ...row, id: "2", name: "Old", state: "ended" }, { ...row, id: "3", name: "Left", state: "no admin" }]}
+      proposals={[]}
+    />,
   );
   const text = dom.text();
   for (const part of ["Claude", "swcms_0123456789ab…", "Alex", "Never", "Ended", "Owner is no admin"]) expect(text).toContain(part);
   const names = [...document.querySelectorAll("tbody button")].map((button) => button.getAttribute("aria-label"));
   expect(names).toEqual(["Turn off Claude", "Turn off Left"]);
+});
+
+test("links each proposed change to its post", async () => {
+  const proposal = { id: "p", contentId: "post-1", title: "Set up OBS", agent: "Claude", owner: null, createdAt: row.createdAt };
+  await dom.render(<AgentKeysView keys={[]} proposals={[proposal]} />);
+  const link = document.querySelector('a[href="/content/post-1"]')!;
+  expect(link.textContent).toContain("Set up OBS");
+  expect(link.textContent).toContain("Claude, an AI agent");
 });
 
 test("shows a new key once, with a name", async () => {

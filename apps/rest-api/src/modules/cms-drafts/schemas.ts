@@ -32,6 +32,8 @@ const textFields = {
   seoDescription: line(LIMITS.seoDescription).optional(),
 };
 
+const prerequisites = z.array(line(LIMITS.prerequisite).min(1)).max(LIMITS.prerequisites);
+
 const slug = z.string().refine(isValidSlug, "Use lowercase letters, numbers and single dashes, like obs-setup.");
 
 /** Challenges are left out: their data comes from the release and the README, in the editor. */
@@ -47,10 +49,31 @@ export const newDraftSchema = z.discriminatedUnion("type", [
     sections: z.array(section).max(LIMITS.sections).optional(),
     difficulty: z.enum(["beginner", "intermediate", "advanced"]).optional(),
     estimatedMinutes: z.number().int().min(1).max(LIMITS.estimatedMinutes).optional(),
-    prerequisites: z.array(line(LIMITS.prerequisite).min(1)).max(LIMITS.prerequisites).optional(),
+    prerequisites: prerequisites.optional(),
   }),
 ]);
 export type NewDraft = z.infer<typeof newDraftSchema>;
+
+/**
+ * A change to a post. What is left out stays as it is. `sections` is the whole
+ * list in its new order: a section with only its id stays, one that isn't in
+ * the list goes, and one without an id is new.
+ */
+export const proposalSchema = z.strictObject({
+  /** From reading the post: the version of the text the change was made on. */
+  contentVersion: z.number().int().min(0),
+  /** Why, for whoever decides. */
+  note: line(300).optional(),
+  title: line(LIMITS.title).min(1).optional(),
+  ...textFields,
+  body: body.optional(),
+  sections: z
+    .array(z.strictObject({ id: z.guid().optional(), title: section.shape.title.optional(), body: body.optional() }))
+    .max(LIMITS.sections)
+    .optional(),
+  prerequisites: prerequisites.optional(),
+});
+export type Proposal = z.infer<typeof proposalSchema>;
 
 export const listQuerySchema = z.strictObject({
   type: z.enum(["blog", "guide", "challenge"]).optional(),

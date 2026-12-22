@@ -26,3 +26,21 @@ export const createCmsAgentDraft = withMetrics(
       p_sections: input.sections as Json,
     }),
 );
+
+/** A proposed change, next to the post. `contentVersion` is the version of the text in `base`. */
+export const proposeCmsChange = withMetrics(
+  "cms_proposals",
+  "insert",
+  async (
+    client: DBClient,
+    input: { keyId: string; contentId: string; contentVersion: number; base: object; proposed: object; note: string | null },
+  ) =>
+    client.rpc("cms_agent_propose", {
+      p_key_id: input.keyId,
+      p_content_id: input.contentId,
+      p_base_version: input.contentVersion,
+      p_base: input.base as Json,
+      p_proposed: input.proposed as Json,
+      p_note: input.note as string,
+    }),
+);

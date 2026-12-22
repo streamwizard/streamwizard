@@ -129,6 +129,7 @@ const open = () =>
       setBeside={() => {}}
       replaceDraft={() => {}}
       replacing={false}
+      proposals={[]}
     />,
   );
 /** The text editors in page order: the intro, then the sections. */

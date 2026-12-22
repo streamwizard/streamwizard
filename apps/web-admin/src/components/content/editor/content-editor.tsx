@@ -64,6 +64,7 @@ import { slugNote } from "@repo/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
+import type { CmsProposal } from "@/types/cms";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
@@ -79,6 +80,7 @@ import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PageLinks } from "./page-links";
 import { PostComments } from "./post-comments";
+import { ProposedChanges } from "./proposals/proposed-changes";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
@@ -134,6 +136,8 @@ export interface ContentEditorProps {
   draftSavedAt: string | null;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
   review: Review;
+  /** Changes an AI agent proposed that wait for an answer. */
+  proposals: CmsProposal[];
   /** How it is read. Null when it was never counted. */
   stats: PostStats | null;
   /** The comment to open the page on, from a link. */
@@ -407,6 +411,13 @@ export function ContentEditor(props: ContentEditorProps) {
               </span>
             )}
             {unpublishedChanges && <UnpublishedChanges contentId={id} flush={flush} />}
+            <ProposedChanges
+              proposals={props.proposals}
+              saving={saving}
+              replaceDraft={props.replaceDraft}
+              goesLiveAt={status === "scheduled" ? props.publishAt : null}
+              disabled={pending || conflict || readOnly}
+            />
             <span className="tabular-nums">
               {labels.name} · <ReadingTime />
             </span>

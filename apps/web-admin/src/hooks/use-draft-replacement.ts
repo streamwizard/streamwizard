@@ -7,8 +7,8 @@ import { useActionTransition } from "@/hooks/use-action-transition";
 export const REPLACEMENT_WAIT_MS = 10_000;
 
 export interface Replacement {
-  /** Going back to what is on the site, or taking that back. */
-  what: "discard" | "undo";
+  /** Going back to what is on the site, taking that back, or taking over what an agent proposed. */
+  what: "discard" | "undo" | "proposal";
   /** The post's lock version once the server has the other text. Null until it says so. */
   stored: number | null;
   /** It takes so long that the person needs a way out. */

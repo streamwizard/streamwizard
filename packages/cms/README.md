@@ -42,6 +42,8 @@ have their own entry point.
   the way the editor reads a paste (`markdownToHtml`, then `cleanPastedHtml`).
 - `readAgentText` from `@repo/cms/agent/agent-text`: text an AI agent sends, Markdown
   or our own format, with a list of what is wrong instead of leaving it out.
+- `proposedText` from `@repo/cms/agent/proposed-text`: the parts of a post an agent can
+  propose a change to, as they are stored.
 - The draft itself: `ContentDraft` and `LIMITS` from
   `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`,
   `deriveDraft` (what the database stores of it) from `@repo/cms/draft/derive-draft`.

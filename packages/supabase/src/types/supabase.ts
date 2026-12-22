@@ -1246,6 +1246,62 @@ export type Database = {
           },
         ]
       }
+      cms_proposals: {
+        Row: {
+          agent_key_id: string | null
+          agent_name: string
+          base: Json
+          base_version: number
+          content_id: string
+          created_at: string
+          created_by: string | null
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          note: string | null
+          proposed: Json
+          status: string
+        }
+        Insert: {
+          agent_key_id?: string | null
+          agent_name: string
+          base: Json
+          base_version: number
+          content_id: string
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          proposed: Json
+          status?: string
+        }
+        Update: {
+          agent_key_id?: string | null
+          agent_name?: string
+          base?: Json
+          base_version?: number
+          content_id?: string
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          proposed?: Json
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_proposals_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: false
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_related_content: {
         Row: {
           content_id: string
@@ -5526,6 +5582,17 @@ export type Database = {
         Args: { p_fields: Json; p_key_id: string; p_sections: Json; p_type: string }
         Returns: string
       }
+      cms_agent_propose: {
+        Args: {
+          p_base: Json
+          p_base_version: number
+          p_content_id: string
+          p_key_id: string
+          p_note: string
+          p_proposed: Json
+        }
+        Returns: string
+      }
       cms_create_agent_key: {
         Args: { p_days: number; p_key_hash: string; p_name: string; p_public_id: string; p_user_id: string }
         Returns: { expires_at: string; id: string }[]
@@ -5968,6 +6035,16 @@ export type Database = {
       cms_snapshot_has_content: {
         Args: { p_snapshot: Json }
         Returns: boolean
+      }
+      cms_take_proposal: {
+        Args: {
+          p_actor: string
+          p_expected_lock_version: number
+          p_fields: Json
+          p_proposal_id: string
+          p_sections: Json
+        }
+        Returns: Json
       }
       cms_trash: {
         Args: {

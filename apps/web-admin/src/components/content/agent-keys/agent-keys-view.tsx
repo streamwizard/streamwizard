@@ -23,6 +23,7 @@ import { useActionTransition } from "@/hooks/use-action-transition";
 import type { AgentKeyRow } from "@/types/cms";
 import { ConfirmButton } from "../confirm-button";
 import { NewKeyDialog } from "./new-key-dialog";
+import { WaitingProposals, type WaitingProposal } from "./waiting-proposals";
 
 const STATE_LABELS: Record<AgentKeyRow["state"], string> = {
   works: "Works",
@@ -92,8 +93,8 @@ const COLUMNS: DataColumn<AgentKeyRow>[] = [
   },
 ];
 
-/** The keys of every admin's AI agent: who has one, whether it still works and when it was used. */
-export function AgentKeysView({ keys }: { keys: AgentKeyRow[] }) {
+/** The keys of every admin's AI agent, and the changes agents proposed that wait for an answer. */
+export function AgentKeysView({ keys, proposals }: { keys: AgentKeyRow[]; proposals: WaitingProposal[] }) {
   const router = useRouter();
   const [making, setMaking] = useState(false);
 
@@ -108,6 +109,8 @@ export function AgentKeysView({ keys }: { keys: AgentKeyRow[] }) {
           New key
         </Button>
       </PageHeader>
+
+      {proposals.length > 0 && <WaitingProposals proposals={proposals} />}
 
       {keys.length === 0 ? (
         <Empty className="border">

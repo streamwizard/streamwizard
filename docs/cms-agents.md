@@ -1,6 +1,6 @@
 # Connect an AI agent to the CMS
 
-An agent such as Claude can prepare blog posts and guides for you. It reads what is there, writes a draft and hands it over. A person reads it, changes it and decides whether it goes live.
+An agent such as Claude can prepare blog posts and guides for you. It reads what is there, writes a draft or proposes a change, and hands it over. A person reads it, changes it and decides whether it goes live.
 
 The CMS never calls an AI model. Your agent calls the CMS, with a key you made.
 
@@ -22,8 +22,11 @@ A key also stops working when its time is up, and when you're not an admin anymo
 | List and read posts, also the live ones | Publish, schedule or unpublish |
 | Have a text checked without storing it | Change or delete a post |
 | Add a draft, which starts as "Waiting for a read" | Choose who can see a post, its author, cover, category or tags |
+| Propose a change to a post, also a live one | Take its own change over |
 
 There is no setting that changes this. The database refuses it too: agents write with a database role of their own that has no right to do any of it.
+
+A proposed change is kept next to the post. The post stays the same until an admin takes the change over in the editor, and even then only the draft changes.
 
 ## Requests
 
@@ -39,8 +42,9 @@ curl "$API/api/cms-drafts" -H "Authorization: Bearer $CMS_AGENT_KEY"
 | `GET /api/cms-drafts/:id` | Read the text of one post | |
 | `POST /api/cms-drafts/check` | Check a text and store nothing | |
 | `POST /api/cms-drafts` | Add a draft | yes |
+| `POST /api/cms-drafts/:id/proposals` | Propose a change to a post | yes |
 
-**Limits, per key:** 60 writes in any hour, 120 requests a minute, 512 kB per request. Over a limit you get a `429`, and `Retry-After` says how many seconds to wait.
+**Limits, per key:** 60 writes in any hour, 120 requests a minute, 512 kB per request. Over a limit you get a `429`, and `Retry-After` says how many seconds to wait. At most 50 proposals of a key can wait for an answer. After that you get a `409` until an admin decides on some.
 
 ### List posts
 
@@ -128,6 +132,37 @@ Needed: `type` (`blog` or `guide`), `title` and `body`. For a guide, `body` is t
 
 A field that isn't in this guide is refused by name, so an agent that tries to set a status or a date hears that it can't.
 
+### Propose a change
+
+Read the post first, and send back its `contentVersion`. Send only what changes; the rest stays as it is.
+
+```sh
+curl "$API/api/cms-drafts/5f0c1c1e-0000-4000-8000-000000000001/proposals" \
+  -H "Authorization: Bearer $CMS_AGENT_KEY" -H "Content-Type: application/json" -d @- <<'JSON'
+{
+  "contentVersion": 7,
+  "note": "OBS 32 moved the recording settings.",
+  "summary": "Open Settings, then Recording, and pick a folder.",
+  "sections": [
+    { "id": "5f0c1c1e-0000-4000-8000-0000000000a1" },
+    { "id": "5f0c1c1e-0000-4000-8000-0000000000a2", "body": "Click **Recording** in the sidebar." },
+    { "title": "Check the file", "body": "Play it back before you go live." }
+  ]
+}
+JSON
+```
+
+```json
+{ "id": "5f0c1c1e-0000-4000-8000-000000000003", "status": "open" }
+```
+
+- You can change `title`, `excerpt`, `summary`, `seoTitle`, `seoDescription`, `body` and, for a guide, `sections` and `prerequisites`. The address stays the same, also with another title.
+- `sections` is the whole list in its new order. A section with only its `id` stays the same, one without an `id` is new, and one that isn't in the list goes.
+- `note` tells the person why, in 300 characters.
+- A `409` that says the text changed means someone saved the post after you read it. Read it again.
+
+In the editor the post says "1 proposed change". An admin sees the change next to the text, and picks **Take over** or **Dismiss**. When people wrote on after you read the post, their text stays unless they choose to replace it. **Content > AI agents** lists every change that waits.
+
 ## Text
 
 A body is either Markdown or our own format.
@@ -158,6 +193,7 @@ These are refused, with a list that says what is wrong and where. Nothing is sto
 | `400` | A filter isn't right |
 | `401` | This key doesn't work. The answer is the same for every reason |
 | `404` | There is no such post, or it's in the trash |
+| `409` | The text changed since you read it, or 50 proposals wait for an answer |
 | `413` | The request is too large |
 | `422` | Something is wrong with the text: see `problems` |
 | `429` | Too many requests or writes: wait for `Retry-After` |

@@ -55,6 +55,17 @@ export interface CmsPerson {
   avatarUrl: string | null;
 }
 
+/** A change an admin's AI agent proposes to a post, while nobody has decided on it. */
+export interface CmsProposal {
+  id: string;
+  agent: string;
+  /** Whose agent it is. Null when that account is gone. */
+  owner: CmsPerson | null;
+  /** Why, in the agent's words. */
+  note: string | null;
+  createdAt: string;
+}
+
 /** One post in the command palette: a search hit, or one opened lately. */
 export interface PalettePost {
   id: string;

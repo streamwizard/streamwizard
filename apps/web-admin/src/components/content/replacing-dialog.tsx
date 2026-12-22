@@ -11,7 +11,11 @@ import {
 } from "@repo/ui";
 import type { Replacement } from "@/hooks/use-draft-replacement";
 
-const WAITING = { discard: "Discarding your changes…", undo: "Bringing your changes back…" };
+const WAITING = {
+  discard: "Discarding your changes…",
+  undo: "Bringing your changes back…",
+  proposal: "Taking the change over…",
+};
 const STORED = {
   discard: {
     title: "Your changes are discarded",
@@ -20,6 +24,10 @@ const STORED = {
   undo: {
     title: "Your changes are back",
     text: "They didn't load here, though. Reload the page to see them.",
+  },
+  proposal: {
+    title: "The change is in your draft",
+    text: "It didn't load here, though. Reload the page to see it. The text it replaced is in history.",
   },
 };
 const UNKNOWN = {

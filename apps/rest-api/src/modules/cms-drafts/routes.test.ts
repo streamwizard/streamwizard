@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { createAgentKey } from "@repo/cms/agent/key";
 import type { EditorRow } from "@repo/cms/draft/draft-row";
 import { refusal, type CreateResult, type DraftStore } from "@/modules/cms-drafts/drafts";
+import { proposalRefusal, type ProposeResult, type StoredProposal } from "@/modules/cms-drafts/proposals";
 import { createCmsDraftRoutes } from "@/modules/cms-drafts/routes";
 
 // The API of an admin's AI agent, with the database answered from here. What
 // the database itself refuses is in cms_agent_drafts.test.sql.
 
 const POST = "aaaaaaaa-0000-4000-8000-000000000001";
+const PROPOSAL = "cccccccc-0000-4000-8000-000000000001";
+const SECTION = "dddddddd-0000-4000-8000-000000000001";
 const IMAGE = "bbbbbbbb-0000-4000-8000-000000000001";
 const { key, hash } = createAgentKey();
 
@@ -30,7 +33,7 @@ const row = {
   estimated_minutes: 5,
   prerequisites: [{ text: "OBS" }],
   body: { type: "doc", attrs: { v: 3 }, content: [] },
-  sections: [{ id: "s1", position: 0, title: "One", anchor: "one", body: { type: "doc", content: [] } }],
+  sections: [{ id: SECTION, position: 0, title: "One", anchor: "one", body: { type: "doc", content: [] } }],
   credits: [],
   categories: [],
   tags: [],
@@ -39,6 +42,8 @@ const row = {
 
 let created: Parameters<DraftStore["create"]>[];
 let answer: CreateResult;
+let proposed: StoredProposal[];
+let proposeAnswer: ProposeResult;
 let loaded: Partial<typeof row> | null;
 let works: boolean;
 let listed: unknown[];
@@ -57,6 +62,10 @@ const store: DraftStore = {
     created.push(call);
     return answer;
   },
+  propose: async (_keyId, proposal) => {
+    proposed.push(proposal);
+    return proposeAnswer;
+  },
 };
 const routes = createCmsDraftRoutes({
   store,
@@ -66,6 +75,8 @@ const routes = createCmsDraftRoutes({
 
 beforeEach(() => {
   created = [];
+  proposed = [];
+  proposeAnswer = { kind: "created", id: PROPOSAL };
   listed = [];
   answer = { kind: "created", id: POST };
   loaded = {};
@@ -92,14 +103,14 @@ const guide = {
 };
 
 describe("what there is", () => {
-  test("four endpoints, and none that changes, publishes or deletes a post", () => {
+  test("five endpoints, and none that changes, publishes or deletes a post", () => {
     const all = routes.routes.filter(({ method }) => method !== "ALL").map(({ method, path }) => `${method} ${path}`);
-    expect([...new Set(all)].sort()).toEqual(["GET /", "GET /:id", "POST /", "POST /check"]);
+    expect([...new Set(all)].sort()).toEqual(["GET /", "GET /:id", "POST /", "POST /:id/proposals", "POST /check"]);
   });
 
   test("a key that doesn't work gets into none of them", async () => {
     works = false;
-    for (const [method, path] of [["GET", "/"], ["GET", `/${POST}`], ["POST", "/"], ["POST", "/check"]] as const)
+    for (const [method, path] of [["GET", "/"], ["GET", `/${POST}`], ["POST", "/"], ["POST", "/check"], ["POST", `/${POST}/proposals`]] as const)
       expect((await call(method, path, method === "POST" ? blog : undefined)).status).toBe(401);
     expect(created).toEqual([]);
     expect(listed).toEqual([]);
@@ -234,6 +245,102 @@ test("a check stores nothing and says what a person still has to do", async () =
   expect(created).toEqual([]);
 });
 
+describe("a proposed change", () => {
+  const propose = (change: object, version = 7) => call("POST", `/${POST}/proposals`, { contentVersion: version, ...change });
+  const paragraph = (text: string) => [{ type: "paragraph", content: [{ type: "text", text }] }];
+
+  test("is stored next to the post, with the text it was made on", async () => {
+    const { status, body } = await propose({ title: "Set up OBS 32", body: "Start **here**.", note: "New version" });
+    expect([status, body]).toEqual([201, { id: PROPOSAL, status: "open" }]);
+    expect(proposed).toHaveLength(1);
+    const { base, proposed: text, ...rest } = proposed[0]!;
+    expect(rest).toEqual({ contentId: POST, contentVersion: 7, note: "New version" });
+    expect(base).toMatchObject({ title: "Set up OBS", summary: "Short.", prerequisites: ["OBS"], body: { content: [] } });
+    expect(text).toMatchObject({ title: "Set up OBS 32", summary: "Short.", prerequisites: ["OBS"] });
+    expect(text.sections).toEqual(base.sections);
+    expect(JSON.stringify(text.body)).toContain('"bold"');
+    // Nothing but text, so taking it over can't carry a setting along.
+    for (const side of [base, text])
+      expect(Object.keys(side).sort()).toEqual([
+        "body", "excerpt", "prerequisites", "sections", "seoDescription", "seoTitle", "summary", "title",
+      ]);
+    expect(created).toEqual([]);
+  });
+
+  test("can't set anything but text, on a live post either", async () => {
+    const asked = { status: "published", publishAt: "2027-01-01T00:00:00Z", slug: "other", noindex: true, difficulty: "advanced" };
+    const { status, body } = await propose({ title: "x", ...asked });
+    expect(status).toBe(422);
+    expect(body.problems.map(({ where }: { where: string }) => where)).toEqual(Object.keys(asked));
+    expect(proposed).toEqual([]);
+  });
+
+  test("keeps the sections it names, adds the ones without an id, and drops the rest", async () => {
+    await propose({ sections: [{ title: "New", body: "Text" }, { id: SECTION, title: "Renamed" }] });
+    expect(proposed[0]!.proposed.sections).toMatchObject([
+      { title: "New", anchor: null, body: { content: paragraph("Text") } },
+      { id: SECTION, title: "Renamed", anchor: "one", body: { content: [] } },
+    ]);
+    await propose({ sections: [] });
+    expect(proposed[1]!.proposed.sections).toEqual([]);
+  });
+
+  test("names every problem, and stores nothing", async () => {
+    const where = async (change: object) => (await propose(change)).body.problems?.map((one: { where: string }) => one.where);
+    expect(await where({ body: "<b>x</b>", sections: [{ id: SECTION, body: "[x](javascript:alert(1))" }] })).toEqual([
+      "body", "sections.0.body",
+    ]);
+    expect(await where({ sections: [{ id: POST }] })).toEqual(["sections.0.id"]);
+    expect(await where({ sections: [{ id: SECTION }, { id: SECTION }] })).toEqual(["sections.1.id"]);
+    expect(await where({ sections: [{ title: "No text" }] })).toEqual(["sections.0"]);
+    expect(await where({ body: { type: "doc", content: [{ type: "image", attrs: { assetId: POST, alt: "x" } }] } })).toEqual(["body"]);
+    expect(await where({ title: "Set up OBS" })).toEqual([""]);
+    expect(await where({ title: "x".repeat(201), note: "x".repeat(301) })).toEqual(["note", "title"]);
+    loaded = { type: "blog", sections: [] };
+    expect(await where({ sections: [], prerequisites: ["x"] })).toEqual(["sections", "prerequisites"]);
+    expect(proposed).toEqual([]);
+  });
+
+  test("leaves a picture that is in the post already alone, also when its file is gone", async () => {
+    const image = { type: "doc", content: [{ type: "image", attrs: { assetId: POST, alt: "Shot" } }] };
+    loaded = { body: image as never };
+    expect((await propose({ body: { ...image, content: [...image.content, ...paragraph("More")] } })).status).toBe(201);
+  });
+
+  test("on an older text has to be made again", async () => {
+    expect((await propose({ title: "x" }, 6)).status).toBe(409);
+    expect(proposed).toEqual([]);
+    proposeAnswer = { kind: "changed" };
+    expect((await propose({ title: "x" })).status).toBe(409);
+  });
+
+  test("needs a post that is there and that can be read", async () => {
+    for (const [post, status] of [
+      [null, 404], [{ deleted_at: "2026-12-22T10:00:00Z" }, 404], [{ body: { type: "doc", attrs: { v: 999 }, content: [] } }, 503],
+    ] as const) {
+      loaded = post as typeof loaded;
+      expect((await propose({ title: "x" })).status).toBe(status);
+    }
+    expect((await call("POST", "/nope/proposals", { contentVersion: 7, title: "x" })).status).toBe(404);
+    expect(proposed).toEqual([]);
+  });
+
+  test("passes on what the database refuses", async () => {
+    const refused = (message: string, details?: string) => proposalRefusal({ message, details });
+    expect(refused("cms_agent_too_many_proposals")).toEqual({ kind: "too_many_proposals" });
+    expect(refused("cms_conflict")).toEqual({ kind: "changed" });
+    expect(refused("cms_not_found")).toEqual({ kind: "not_found" });
+    expect(refused("cms_agent_key_refused")).toEqual({ kind: "key_refused" });
+    expect(refused("deadlock detected")).toBeNull();
+    for (const [answer, status] of [
+      [{ kind: "too_many_proposals" }, 409], [{ kind: "key_refused" }, 401], [{ kind: "too_many_writes", retryAfterS: 9 }, 429],
+    ] as const) {
+      proposeAnswer = answer;
+      expect((await propose({ title: "x" })).status).toBe(status);
+    }
+  });
+});
+
 describe("reading", () => {
   test("lists posts with what tells them apart", async () => {
     const { status, body } = await call("GET", "/?type=guide&status=published&page=2");
@@ -260,7 +367,7 @@ describe("reading", () => {
       title: "Set up OBS", slug: "set-up-obs", excerpt: "", summary: "Short.", seoTitle: "", seoDescription: "",
       difficulty: "beginner", estimatedMinutes: 5, prerequisites: ["OBS"],
       body: { type: "doc", content: [] },
-      sections: [{ id: "s1", title: "One", body: { type: "doc", content: [] } }],
+      sections: [{ id: SECTION, title: "One", body: { type: "doc", content: [] } }],
     });
   });
 

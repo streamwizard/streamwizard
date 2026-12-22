@@ -7,13 +7,14 @@ import { publishReadiness } from "@repo/cms/publish/readiness";
 import type { SlugUse } from "@repo/cms/publish/slug-use";
 import type { CmsContentListRow } from "@repo/supabase/queries/cms/content";
 import { imagesIn, readNewDraft, storedFields } from "@/modules/cms-drafts/new-draft";
+import type { ProposeResult, StoredProposal } from "@/modules/cms-drafts/proposals";
 import type { ListQuery, NewDraft } from "@/modules/cms-drafts/schemas";
 
 // What an admin's AI agent can do with posts: list them, read one, have a text
-// checked and add a draft. There is no function here that publishes, changes
+// checked and add a draft. Proposing a change is in proposals.ts. There is no function here that publishes, changes
 // or deletes one, and the database role behind `create` couldn't either.
 
-type Refusal = { kind: "key_refused" } | { kind: "too_many_writes"; retryAfterS: number };
+export type Refusal = { kind: "key_refused" } | { kind: "too_many_writes"; retryAfterS: number };
 export type CreateResult = { kind: "created"; id: string } | Refusal;
 
 /** What the database functions for agents refuse. Null: something else went wrong. */
@@ -33,6 +34,7 @@ export interface DraftStore {
   slugUse: (type: ContentType, slug: string) => Promise<SlugUse | null>;
   links: (type: ContentType, draft: ContentDraft) => Promise<LinkCheck>;
   create: (keyId: string, type: NewDraft["type"], stored: ReturnType<typeof storedFields>) => Promise<CreateResult>;
+  propose: (keyId: string, proposal: StoredProposal) => Promise<ProposeResult>;
 }
 
 export async function listDrafts(store: DraftStore, query: ListQuery) {
@@ -80,14 +82,20 @@ export async function readDraft(store: DraftStore, id: string) {
   };
 }
 
-async function read(store: DraftStore, input: NewDraft): Promise<ReturnType<typeof readNewDraft>> {
-  const result = readNewDraft(input);
-  const images = result.draft ? imagesIn(result.draft) : [];
-  if (images.length === 0) return result;
+/** The pictures in a draft that aren't in the media library. Those `before` had already don't count. */
+export async function missingImages(store: DraftStore, draft: ContentDraft, before?: ContentDraft): Promise<TextProblem[]> {
+  const had = new Set(before ? imagesIn(before).map(({ id }) => id) : []);
+  const images = imagesIn(draft).filter(({ id }) => !had.has(id));
+  if (images.length === 0) return [];
   const missing = new Set(await store.missingImages([...new Set(images.map(({ id }) => id))]));
-  const problems: TextProblem[] = images
+  return images
     .filter(({ id }) => missing.has(id))
     .map(({ id, where }) => ({ where, message: `There is no image ${id} in the media library.` }));
+}
+
+async function read(store: DraftStore, input: NewDraft): Promise<ReturnType<typeof readNewDraft>> {
+  const result = readNewDraft(input);
+  const problems = result.draft ? await missingImages(store, result.draft) : [];
   return problems.length > 0 ? { draft: null, problems } : result;
 }
 

@@ -3,6 +3,7 @@ import { asContentType } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import { getCmsContentForEditor, listCmsContentOptions } from "@repo/supabase/queries/cms/content";
+import { listOpenCmsProposals } from "@repo/supabase/queries/cms/proposals";
 import { getCmsScheduleFailure } from "@repo/supabase/queries/cms/schedule";
 import { listCmsCategories, listCmsTags } from "@repo/supabase/queries/cms/taxonomy";
 import { OpenEditor } from "@/components/content/editor/open-editor";
@@ -15,6 +16,7 @@ import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-noti
 import { publicContentUrl } from "@/lib/cms/publish/publish";
 import { postStats } from "@/lib/cms/post-stats";
 import { reviewOf } from "@/lib/cms/review";
+import { loadCmsPeople } from "@/lib/cms/people";
 import { loadDraftImages } from "@/lib/cms/media/draft-images";
 import { env } from "@/lib/env";
 import { isGuid } from "@repo/schemas/ids";
@@ -35,15 +37,18 @@ export default async function ContentEditorPage({
   if (error) throw error;
   if (!row || row.deleted_at) notFound();
 
-  const [authors, categories, tags, related, { draft: initial, images }, scheduleFailure, readerComments] = await Promise.all([
-    listCmsAuthors(supabaseAdmin, true),
-    listCmsCategories(supabaseAdmin),
-    listCmsTags(supabaseAdmin),
-    listCmsContentOptions(supabaseAdmin),
-    loadDraftImages(withPageLinks(draftFromRow(row))),
-    row.status === "scheduled" || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
-    areReaderCommentsOpen(supabaseAdmin, row.id),
-  ]);
+  const [authors, categories, tags, related, { draft: initial, images }, scheduleFailure, readerComments, proposals] =
+    await Promise.all([
+      listCmsAuthors(supabaseAdmin, true),
+      listCmsCategories(supabaseAdmin),
+      listCmsTags(supabaseAdmin),
+      listCmsContentOptions(supabaseAdmin),
+      loadDraftImages(withPageLinks(draftFromRow(row))),
+      row.status === "scheduled" || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
+      areReaderCommentsOpen(supabaseAdmin, row.id),
+      listOpenCmsProposals(supabaseAdmin, row.id),
+    ]);
+  const ownerOf = await loadCmsPeople((proposals.data ?? []).map((proposal) => proposal.created_by));
 
   return (
     <OpenEditor
@@ -69,6 +74,13 @@ export default async function ContentEditorPage({
       futureBody={rowHasFutureBody(row)}
       draftSavedAt={row.draft_saved_at}
       review={reviewOf(row)}
+      proposals={(proposals.data ?? []).map((proposal) => ({
+        id: proposal.id,
+        agent: proposal.agent_name,
+        owner: ownerOf(proposal.created_by),
+        note: proposal.note,
+        createdAt: proposal.created_at,
+      }))}
       stats={postStats(row.stats)}
       // Where the Discord message about a comment links to.
       linkedComment={isGuid(comment) ? comment : null}

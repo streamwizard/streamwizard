@@ -7,14 +7,20 @@ import type { NewDraft } from "@/modules/cms-drafts/schemas";
 
 // From what an agent sent to a draft like the editor's. Pure.
 
-/** `draft` is only there when nothing is wrong with the text. */
-export function readNewDraft(input: NewDraft): { draft: ContentDraft | null; problems: TextProblem[] } {
+/** Reads one text after the other, and collects what is wrong with them. */
+export function textReader() {
   const problems: TextProblem[] = [];
   const read = (text: unknown, where: string): Doc | null => {
     const result = readAgentText(text, where);
     problems.push(...result.problems);
     return result.doc;
   };
+  return { read, problems };
+}
+
+/** `draft` is only there when nothing is wrong with the text. */
+export function readNewDraft(input: NewDraft): { draft: ContentDraft | null; problems: TextProblem[] } {
+  const { read, problems } = textReader();
   const guide = input.type === "guide" ? input : null;
   const body = read(input.body, "body");
   const sections = (guide?.sections ?? []).flatMap((section, index) => {

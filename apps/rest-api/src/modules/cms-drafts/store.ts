@@ -3,13 +3,14 @@ import { loadSlugUse } from "@repo/cms/publish/load-slug-use";
 import { linksToCheck } from "@repo/cms/publish/link-check";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
-import { createCmsAgentDraft } from "@repo/supabase/queries/cms/agent-drafts";
+import { createCmsAgentDraft, proposeCmsChange } from "@repo/supabase/queries/cms/agent-drafts";
 import { findCmsAgentKey, markCmsAgentKeyUsed } from "@repo/supabase/queries/cms/agent-keys";
 import { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
 import { getCmsContentForEditor, listCmsContent } from "@repo/supabase/queries/cms/content";
 import { env } from "@/env";
 import type { StoredAgentKey } from "@/middleware/agent-key-auth";
 import { refusal, type DraftStore } from "@/modules/cms-drafts/drafts";
+import { proposalRefusal } from "@/modules/cms-drafts/proposals";
 
 // The database side of the agent API. A lookup that fails throws, and the
 // error handler answers with a plain 500.
@@ -61,6 +62,13 @@ export const draftStore: DraftStore = {
     const { data, error } = await createCmsAgentDraft(supabase, { keyId, type, fields, sections });
     if (!error) return { kind: "created", id: data };
     const refused = refusal(error);
+    if (!refused) throw error;
+    return refused;
+  },
+  async propose(keyId, proposal) {
+    const { data, error } = await proposeCmsChange(supabase, { keyId, ...proposal });
+    if (!error) return { kind: "created", id: data };
+    const refused = proposalRefusal(error);
     if (!refused) throw error;
     return refused;
   },
