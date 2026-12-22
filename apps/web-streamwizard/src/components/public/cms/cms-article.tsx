@@ -130,7 +130,12 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
   const updated = data.updatedAt && data.publishedAt && data.updatedAt.slice(0, 10) !== data.publishedAt.slice(0, 10);
 
   return (
-    <article className="mx-auto max-w-6xl px-4 py-12 selection:bg-[var(--color-three)]/30 sm:px-6 sm:py-16 lg:py-20">
+    <article
+      // The comments below line up with the text, which sits left of a rail
+      // and in the middle without one.
+      data-rail={hasRail || undefined}
+      className="peer mx-auto max-w-6xl px-4 py-12 selection:bg-[var(--color-three)]/30 sm:px-6 sm:py-16 lg:py-20"
+    >
       <div
         className={cn(
           hasRail &&

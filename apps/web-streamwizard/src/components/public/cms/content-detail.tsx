@@ -19,6 +19,7 @@ import {
 import { absoluteUrl } from "@/lib/seo/seo";
 import { ContentArticle } from "./content-article";
 import { ContentTracker } from "./content-tracker";
+import { ReaderComments } from "./reader-comments/reader-comments";
 
 // /blog/[slug], /guides/[slug] and /minecraft-challenges/[slug]. A slug that used to belong to a post
 // redirects (308) to where it lives now; anything else that isn't live is a
@@ -95,6 +96,7 @@ export async function ContentDetail({ type, params }: { type: ContentType; param
         parentHost={host}
         release={release}
       />
+      <ReaderComments contentId={row.content_id} type={type} slug={row.slug} />
       <ContentTracker content={trackingProps(row, taxonomy)} />
     </div>
   );

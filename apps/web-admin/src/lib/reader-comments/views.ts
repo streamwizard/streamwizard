@@ -15,7 +15,7 @@ export const VIEW_LABELS: Record<ReaderCommentView, string> = {
 export const EMPTY_VIEWS: Record<ReaderCommentView, { title: string; description: string }> = {
   waiting: {
     title: "Nothing is waiting",
-    description: "A reader's first comment shows up here.",
+    description: "A reader's first comment shows up here. Turn comments on for a post in its editor, under Details.",
   },
   reported: { title: "No open reports", description: "Comments readers report show up here. They stay on the site until you decide." },
   visible: { title: "No comments on the site", description: "Approved comments show up here." },

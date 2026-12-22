@@ -101,6 +101,7 @@ import { PerformanceTab } from "./performance-tab";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { useLinkCheck } from "@/hooks/use-link-check";
+import { ReaderCommentsSwitch } from "./reader-comments-switch";
 import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
@@ -146,6 +147,8 @@ export interface ContentEditorProps {
   publishedAt: string | null;
   /** A schedule that failed, or a post that is over its time. */
   scheduleNotice: ScheduleNotice | null;
+  /** Whether readers can comment. Null when that couldn't be read. */
+  readerCommentsOpen: boolean | null;
   scheduleCheckMs: number | null;
   /** The stored body was written by a newer deploy than this one. */
   futureBody: boolean;
@@ -254,6 +257,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const [draft, setDraft] = useState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
+  const [readerCommentsOpen, setReaderCommentsOpen] = useState(props.readerCommentsOpen);
   const [tagOptions, setTagOptions] = useState(options.tags);
   const [pending, start] = useActionTransition();
   const [duplicating, duplicate] = useDuplicateContent(id);
@@ -889,6 +893,9 @@ export function ContentEditor(props: ContentEditorProps) {
                           onChange={(event) => set("pinnedRank", wholeNumber(event.target.value, LIMITS.pinnedRank))}
                         />
                       </FormField>
+                      {type !== "challenge" && (
+                        <ReaderCommentsSwitch contentId={id} open={readerCommentsOpen} onChange={setReaderCommentsOpen} />
+                      )}
                     </div>
                   </CardContent>
                 </Card>
