@@ -1,7 +1,8 @@
 import { contentIndexPath, slugify } from "@repo/cms";
 import type { ContentType } from "@/lib/cms/draft";
-import { slugInUse, slugNote, slugProblem, type SlugUse } from "@repo/cms/publish/slug-use";
+import { slugNote, type SlugUse } from "@repo/cms/publish/slug-use";
 import { FormField, fieldState } from "../form-field";
+import { useFields } from "./checks/field-checks";
 import { EditButton, Input } from "./lockable";
 
 /** The slug, with what is wrong with it underneath. A bad one still saves; it only holds up publishing. */
@@ -22,14 +23,14 @@ export function SlugField({
   use: SlugUse | null;
   onChange: (slug: string) => void;
 }) {
-  const error = slugProblem(value) ?? (use?.kind === "taken" ? slugInUse(use.title) : null);
+  const field = useFields()("slug");
+  const { error } = field;
   const note = error ? null : slugNote(use);
   const fromTitle = slugify(title);
   return (
     <FormField
-      label="Slug"
+      {...field}
       htmlFor={id}
-      error={error}
       hint={
         <>
           {`streamwizard.org${contentIndexPath(type)}/${value || "…"}`}

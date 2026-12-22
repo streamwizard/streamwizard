@@ -3,6 +3,7 @@ import { useId } from "react";
 import { LIMITS, wholeNumber, type ContentType } from "@/lib/cms/draft";
 import type { SlugUse } from "@repo/cms/publish/slug-use";
 import { FormField, fieldState } from "../../form-field";
+import { useFields } from "../checks/field-checks";
 import { ChipPicker, type PickerOption } from "../chip-picker";
 import type { ContentEditorProps, EditorImage } from "../content-editor";
 import { Counter } from "../counter";
@@ -44,6 +45,7 @@ export function DetailsTab({
   onCommentsOpen,
 }: DetailsTabProps) {
   const uid = useId();
+  const field = useFields();
   const categoryOptions = options.categories.filter((option) => draft.categoryIds.includes(option.id));
   return (
     <Card>
@@ -58,7 +60,7 @@ export function DetailsTab({
           onChange={(slug) => set("slug", slug)}
         />
         <FormField
-          label="Excerpt"
+          {...field("excerpt")}
           htmlFor={`${uid}-excerpt`}
           hint={
             <>
@@ -70,42 +72,46 @@ export function DetailsTab({
           <Textarea
             id={`${uid}-excerpt`}
             value={draft.excerpt}
-            {...fieldState(`${uid}-excerpt`, draft.excerpt.length > LIMITS.excerpt)}
+            {...fieldState(`${uid}-excerpt`, draft.excerpt.length > LIMITS.excerpt || field("excerpt").error !== null)}
             rows={3}
             onChange={(event) => set("excerpt", event.target.value)}
           />
         </FormField>
         <ImageField
-          label="Cover image"
+          {...field("coverAssetId")}
+          id={`${uid}-cover`}
           hint="Shown on cards and at the top of the page. 1600 × 900 works well."
           image={cover}
           onPick={onPickCover}
           onClear={() => set("coverAssetId", null)}
         />
-        <div className="space-y-1.5">
-          <Label>Authors</Label>
+        <FormField
+          {...field("authorIds")}
+          id={`${uid}-authors`}
+          hint="The first one is the byline."
+        >
           <ChipPicker
-            label="Authors"
+            label={field("authorIds").label}
             options={options.authors}
             value={draft.authorIds}
             onChange={(ids) => set("authorIds", ids)}
             max={10}
+            describedBy={`${uid}-authors-hint ${uid}-authors-error`}
           />
-          <p className="text-xs text-muted-foreground">The first one is the byline.</p>
-        </div>
-        <div className="space-y-1.5">
-          <Label>Categories</Label>
+        </FormField>
+        <FormField {...field("categoryIds")} id={`${uid}-categories`}>
           <ChipPicker
-            label="Categories"
+            label={field("categoryIds").label}
             options={options.categories}
             value={draft.categoryIds}
             onChange={(ids) => set("categoryIds", ids)}
             max={10}
+            describedBy={`${uid}-categories-hint ${uid}-categories-error`}
           />
-        </div>
+        </FormField>
         {categoryOptions.length > 1 && (
           <FormField
-            label="Primary category"
+            {...field("primaryCategoryId")}
             htmlFor={`${uid}-primary`}
             hint="Used in the breadcrumb and for related posts."
           >
@@ -124,37 +130,38 @@ export function DetailsTab({
             </NativeSelect>
           </FormField>
         )}
-        <div className="space-y-1.5">
-          <Label>Tags</Label>
+        <FormField {...field("tagIds")} id={`${uid}-tags`}>
           <ChipPicker
-            label="Tags"
+            label={field("tagIds").label}
             options={tagOptions}
             value={draft.tagIds}
             onChange={(ids) => set("tagIds", ids)}
             max={30}
             onCreate={onCreateTag}
+            describedBy={`${uid}-tags-hint ${uid}-tags-error`}
           />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Related posts</Label>
+        </FormField>
+        <FormField
+          {...field("relatedIds")}
+          id={`${uid}-related`}
+          hint="Shown first under the post; the rest come from the same category and tags."
+        >
           <ChipPicker
-            label="Related"
+            label={field("relatedIds").label}
             options={options.related.filter((option) => option.id !== id)}
             value={draft.relatedIds}
             onChange={(ids) => set("relatedIds", ids)}
             max={10}
+            describedBy={`${uid}-related-hint ${uid}-related-error`}
           />
-          <p className="text-xs text-muted-foreground">
-            Shown first under the post; the rest come from the same category and tags.
-          </p>
-        </div>
+        </FormField>
         <div className="space-y-1.5">
           <p className="text-sm font-medium">Linked from</p>
           <LinkedFromList contentId={id} />
         </div>
         <div className="space-y-3 border-t pt-4">
           <div className="flex items-center justify-between gap-3">
-            <Label htmlFor={`${uid}-featured`}>Featured</Label>
+            <Label htmlFor={`${uid}-featured`}>{field("isFeatured").label}</Label>
             <Switch
               id={`${uid}-featured`}
               checked={draft.isFeatured}
@@ -162,7 +169,7 @@ export function DetailsTab({
             />
           </div>
           <FormField
-            label="Pin position"
+            {...field("pinnedRank")}
             htmlFor={`${uid}-pin`}
             hint="Empty: not pinned. 1 shows first on the index page."
           >

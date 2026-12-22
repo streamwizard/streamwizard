@@ -1,7 +1,7 @@
 import { getSchema } from "@tiptap/core";
 import type { Schema } from "@tiptap/pm/model";
 import type { ContentDraft } from "@/lib/cms/draft";
-import type { ContentType, Doc } from "@repo/cms";
+import { sanitizeDoc, type ContentType, type Doc } from "@repo/cms";
 import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
 
 // Tiptap shows an empty document when it can't read the one it is given, and
@@ -39,4 +39,14 @@ export function isReadableDraft(type: ContentType, draft: Pick<ContentDraft, "bo
     isReadable(draft.body, schemaFor(type === "challenge")) &&
     draft.sections.every((section) => isReadable(section.body, sectionSchema()))
   );
+}
+
+/** What the editors show of a draft they can't show all of. */
+export function readablePart(draft: ContentDraft): ContentDraft {
+  const part = (doc: Doc) => sanitizeDoc(doc).doc;
+  return {
+    ...draft,
+    body: part(draft.body),
+    sections: draft.sections.map((section) => ({ ...section, body: part(section.body) })),
+  };
 }

@@ -32,6 +32,8 @@ interface ChipPickerProps {
   placeholder?: string;
   /** Offers "Add <query>" when nothing matches. Resolves to the new option. */
   onCreate?: (name: string) => Promise<PickerOption | null>;
+  /** Ids of what is said about it. */
+  describedBy?: string;
 }
 
 /** Pick several from a searchable list. Chosen ones show as removable chips. */
@@ -43,6 +45,7 @@ export function ChipPicker({
   max = 50,
   placeholder = "Search…",
   onCreate,
+  describedBy,
 }: ChipPickerProps) {
   const locked = useLocked();
   const [open, setOpen] = useState(false);
@@ -91,7 +94,14 @@ export function ChipPicker({
       )}
       <Popover open={open && !locked} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <EditButton type="button" variant="outline" size="sm" className="h-11 md:h-8" disabled={full}>
+          <EditButton
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-11 md:h-8"
+            disabled={full}
+            aria-describedby={describedBy}
+          >
             <Plus aria-hidden />
             {full ? `Up to ${max}` : `Add ${label.toLowerCase()}`}
           </EditButton>

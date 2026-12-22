@@ -224,7 +224,13 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected: picke
           <Popover>
             <ToolbarItem>
               <PopoverTrigger asChild>
-                <Button type="button" variant="ghost" size="sm" className="relative h-11 px-2 text-xs md:h-8">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="relative h-11 px-2 text-xs md:h-8"
+                  data-alt-text
+                >
                   Alt text
                   {missingAlt && (
                     <span

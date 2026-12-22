@@ -226,7 +226,7 @@ describe("someone else's save", () => {
     expect(document.querySelector<HTMLInputElement>('[aria-label="Section 2 title"]')!.value).toBe("Their step");
     expect(wordsOf(1)).toBe("5");
     expect(document.querySelector("aside")!.textContent).toContain("Their step");
-    const details = [...document.querySelectorAll("[role=tab]")].find((tab) => tab.textContent === "Details")!;
+    const details = [...document.querySelectorAll("[role=tab]")].find((tab) => tab.textContent!.startsWith("Details"))!;
     await act(async () => void details.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect(document.querySelector<HTMLTextAreaElement>("aside textarea")!.value).toBe("Their excerpt.");
   });

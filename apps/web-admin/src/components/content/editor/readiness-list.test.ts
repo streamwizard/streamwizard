@@ -8,6 +8,7 @@ const show = (item: Partial<ReadinessItem>) =>
   renderToStaticMarkup(
     createElement(ReadinessList, {
       items: [{ code: "table_without_header", severity: "error", message: "No header row.", place: null, ...item }],
+      onJump: () => {},
     }),
   );
 const textOf = (item: Partial<ReadinessItem>) => show(item).replace(/<[^>]+>/g, "");
@@ -20,5 +21,10 @@ describe("ReadinessList", () => {
 
   test("leaves the section out for the post as a whole", () => {
     expect(textOf({ place: { kind: "field", field: "summary" } })).toBe("No header row.");
+  });
+
+  test("only what has a place can be clicked", () => {
+    expect(show({ place: { kind: "field", field: "summary" } })).toContain("<button");
+    expect(show({ place: null })).not.toContain("<button");
   });
 });

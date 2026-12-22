@@ -8,7 +8,9 @@ import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { SlugUse } from "@repo/cms/publish/slug-use";
 import { cn } from "@/lib/utils";
+import { DRAFT_FIELDS } from "@repo/cms/draft/fields";
 import { ImagePickerDialog } from "../../image-picker-dialog";
+import { useCheckJump, useSidebarTab } from "../checks/check-jumps";
 import type { PickerOption } from "../chip-picker";
 import type { ContentEditorProps, EditorImage } from "../content-editor";
 import { useOverview } from "../draft-overview";
@@ -43,9 +45,19 @@ interface EditorSidebarProps extends DetailsProps {
   onImage: (asset: CmsMediaItem) => void;
   /** The writing column, where the outline finds its headings. */
   writing: RefObject<HTMLElement | null>;
-  onFold: (update: (folded: string[]) => string[]) => void;
+  onUnfold: (sectionId: string) => void;
   /** The preview has its place on wide screens. */
   hidden: boolean;
+}
+
+/** Something on this tab has to be fixed before the post can go live. */
+function FixDot() {
+  return (
+    <>
+      <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden />
+      <span className="sr-only">, needs fixing</span>
+    </>
+  );
 }
 
 /**
@@ -70,18 +82,26 @@ export const EditorSidebar = memo(function EditorSidebar({
   og,
   onImage,
   writing,
-  onFold,
+  onUnfold,
   hidden,
 }: EditorSidebarProps) {
   const { toc, minutes, readiness } = useOverview();
   const locked = useLocked();
   const guide = type === "guide";
-  // A post with some structure opens on its outline; a fresh one on its details.
-  const [tab, setTab] = useState(() => (toc.length > 1 ? "outline" : "details"));
+  const { tab, setTab } = useSidebarTab();
+  const jump = useCheckJump();
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(readerCommentsOpen);
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
+
+  const toFix = new Set(errors.map(({ place }) => place?.kind === "field" && DRAFT_FIELDS[place.field].tab));
+
+  const openTab = (next: string) => {
+    // A field that goes with its tab wouldn't notice that it was left.
+    document.querySelector<HTMLElement>("[data-check-field] :focus")?.blur();
+    setTab(next);
+  };
 
   const pickImage = (asset: CmsMediaItem) => {
     onImage(asset);
@@ -116,13 +136,24 @@ export const EditorSidebar = memo(function EditorSidebar({
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       </button>
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={tab} onValueChange={openTab}>
         {/* With Performance the tabs no longer fit on one line. */}
         <TabsList className={cn("w-full", wasPublic && "h-auto! flex-wrap [&>button]:h-8")}>
           <TabsTrigger value="outline">Outline</TabsTrigger>
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="seo">SEO</TabsTrigger>
-          {guide && <TabsTrigger value="guide">Guide</TabsTrigger>}
+          <TabsTrigger value="details">
+            Details
+            {toFix.has("details") && <FixDot />}
+          </TabsTrigger>
+          <TabsTrigger value="seo">
+            SEO
+            {toFix.has("seo") && <FixDot />}
+          </TabsTrigger>
+          {guide && (
+            <TabsTrigger value="guide">
+              Guide
+              {toFix.has("guide") && <FixDot />}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="checks">
             Checks
             {errors.length > 0 && (
@@ -137,11 +168,7 @@ export const EditorSidebar = memo(function EditorSidebar({
         <TabsContent value="outline">
           <Card>
             <CardContent>
-              <EditorOutline
-                entries={toc}
-                root={writing}
-                onUnfold={(sectionId) => onFold((folded) => folded.filter((one) => one !== sectionId))}
-              />
+              <EditorOutline entries={toc} root={writing} onUnfold={onUnfold} />
             </CardContent>
           </Card>
         </TabsContent>
@@ -187,13 +214,13 @@ export const EditorSidebar = memo(function EditorSidebar({
                   {errors.length > 0 && (
                     <div className="space-y-2">
                       <p className="font-medium">Before it can go live</p>
-                      <ReadinessList items={errors} />
+                      <ReadinessList items={errors} onJump={jump} />
                     </div>
                   )}
                   {warnings.length > 0 && (
                     <div className="space-y-2">
                       <p className="font-medium">Worth a look</p>
-                      <ReadinessList items={warnings} />
+                      <ReadinessList items={warnings} onJump={jump} />
                     </div>
                   )}
                 </>

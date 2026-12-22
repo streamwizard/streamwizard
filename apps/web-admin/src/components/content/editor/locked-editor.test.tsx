@@ -151,7 +151,8 @@ const nameOf = (one: Element) =>
 /** Everything that takes a click or a key press now. */
 const working = () =>
   [...document.querySelectorAll<HTMLInputElement>("button, input, textarea, select, [contenteditable=true]")]
-    .filter((one) => !one.matches(":disabled, fieldset:disabled *") && !one.readOnly && one.type !== "file")
+    // A check only takes you to what it is about.
+    .filter((one) => !one.matches(":disabled, fieldset:disabled *, [data-check-jump]") && !one.readOnly && one.type !== "file")
     .map(nameOf);
 /** What works on every tab of the side panel. */
 const workingEverywhere = async () => {
@@ -194,7 +195,7 @@ const HARMLESS = [
   /^Share a preview link$/,
   /^(Fold all|(Fold|Actions for) section \d)$/,
   /can go live|^Ready to publish/,
-  /^(Outline|Details|SEO|Guide|Checks\d*)$/,
+  /^(Outline|Details|SEO|Guide|Checks\d*)(, needs fixing)?$/,
   /^Part \d$/,
   // The lookup of the post's links.
   /^Try again$/,
@@ -343,7 +344,7 @@ describe("a post that goes to the trash while someone types", () => {
 
   test("closes the image picker of the details", async () => {
     await open("blog");
-    const details = [...document.querySelectorAll('[role="tab"]')].find((one) => one.textContent === "Details")!;
+    const details = [...document.querySelectorAll('[role="tab"]')].find((one) => one.textContent!.startsWith("Details"))!;
     await act(async () => void details.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 })));
     await dom.click("Change");
     expect(dialog()).toBe(true);

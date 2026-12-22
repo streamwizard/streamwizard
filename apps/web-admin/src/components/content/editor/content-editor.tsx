@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -45,7 +45,6 @@ import { usePostSaves } from "@/hooks/use-post-saves";
 import { useSameValue } from "@/hooks/use-same-value";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
-  LIMITS,
   draftDetails,
   slugAfterTitle,
   type ContentDraft,
@@ -69,13 +68,11 @@ import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
 import type { TheirVersion } from "@/types/cms";
 import { EditLockBanner } from "../edit-lock-banner";
-import { FormField, fieldState } from "../form-field";
 import { MenuShortcut } from "../menu-shortcut";
-import { Counter, TooLong } from "./counter";
 import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
 import { DraftOverview, ReadingTime } from "./draft-overview";
-import { Lockable, Textarea } from "./lockable";
+import { Lockable } from "./lockable";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
@@ -87,12 +84,13 @@ import { PublishControls } from "./publish-controls";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
 import { DiscardDialog } from "../discard-dialog";
-import { isReadableDraft } from "@/components/content/editor/blocks/readable";
+import { isReadableDraft, readablePart } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { SaveStatus } from "./save-status";
 import { ScheduleBanner } from "./schedule-banner";
 import { SectionList } from "./section-list";
+import { TitleFields } from "./title-fields";
 import { EditorSidebar } from "./sidebar/editor-sidebar";
 import { BroughtBack } from "./brought-back";
 import { UnpublishedChanges } from "./unpublished-changes";
@@ -176,7 +174,6 @@ const STATUS_LABELS: Record<ContentStatus, string> = {
  */
 export function ContentEditor(props: ContentEditorProps) {
   const { id, type, status, publishedSlug, publishedAt, inTrash, options, beside, setBeside } = props;
-  const uid = useId();
   const router = useRouter();
   const [draft, setText, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
@@ -193,7 +190,6 @@ export function ContentEditor(props: ContentEditorProps) {
   const [commentsOpen, setCommentsOpen] = useState(props.linkedComment !== null);
   const [openComments, setOpenComments] = useState<number | null>(null);
   const writing = useRef<HTMLDivElement>(null);
-  const summaryField = useRef<HTMLTextAreaElement>(null);
   const publishDialogs = useRef<PublishDialogs>(null);
   const guide = type === "guide";
   const labels = CONTENT_TYPE_LABELS[type];
@@ -328,17 +324,23 @@ export function ContentEditor(props: ContentEditorProps) {
     (replace: (text: string) => string) => setDraft((current) => replaceInPlainFields(current, replace)),
     [setDraft],
   );
-  const findIn = useSameValue(plainFields(draft, guide));
   const openFind = useCallback(() => setFindOpen(true), []);
+  const findIn = useSameValue(plainFields(draft, guide));
+  const unfold = useCallback((id: string) => setFolded((current) => current.filter((other) => other !== id)), []);
+  const showSidebar = useCallback(() => setBeside(false), [setBeside]);
+  // The checks say where in the text a problem is, so they get the text that is on screen.
+  const shown = useMemo(() => (unreadable ? readablePart(draft) : draft), [unreadable, draft]);
 
   return (
     <DraftOverview
       type={type}
-      draft={draft}
+      draft={shown}
       images={images}
       slugUse={slugUse}
       linkablePosts={props.linkablePosts}
       siteUrl={props.siteUrl}
+      onUnfold={unfold}
+      onShowSidebar={showSidebar}
     >
       {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
       <BroughtBack
@@ -510,42 +512,13 @@ export function ContentEditor(props: ContentEditorProps) {
           )}
         >
           <div ref={writing} className="min-w-0 space-y-6">
-            <Textarea
-              value={draft.title}
-              {...fieldState(`${uid}-title`, draft.title.length > LIMITS.title)}
-              rows={1}
-              // A title is one line on the site: Enter moves on to the summary.
-              onChange={(event) => setTitle(event.target.value.replace(/\s*\n\s*/g, " "))}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  summaryField.current?.focus();
-                }
-              }}
-              placeholder={guide ? "How to …" : type === "challenge" ? "Minecraft, but …" : "Title"}
-              aria-label="Title"
-              className="min-h-0 resize-none rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-2xl leading-tight font-semibold tracking-tight shadow-none focus-visible:border-ring focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+            <TitleFields
+              type={type}
+              title={draft.title}
+              summary={draft.summary}
+              onTitle={setTitle}
+              onSummary={(summary) => set("summary", summary)}
             />
-            <TooLong id={`${uid}-title`} value={draft.title} max={LIMITS.title} />
-            <FormField
-              label="Summary"
-              htmlFor={`${uid}-summary`}
-              hint={
-                <>
-                  The short, direct answer at the top of the page. AI assistants and search snippets quote it.{" "}
-                  <Counter value={draft.summary} max={LIMITS.summary} />
-                </>
-              }
-            >
-              <Textarea
-                ref={summaryField}
-                id={`${uid}-summary`}
-                value={draft.summary}
-                {...fieldState(`${uid}-summary`, draft.summary.length > LIMITS.summary)}
-                rows={2}
-                onChange={(event) => set("summary", event.target.value)}
-              />
-            </FormField>
 
             <WorkspaceToolbar onFind={openFind} />
 
@@ -622,7 +595,7 @@ export function ContentEditor(props: ContentEditorProps) {
             og={draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null}
             onImage={rememberImage}
             writing={writing}
-            onFold={setFolded}
+            onUnfold={unfold}
             hidden={beside}
           />
         </Lockable>
