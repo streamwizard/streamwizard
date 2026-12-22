@@ -75,8 +75,9 @@ export function readLocalDrafts(contentId: string): LocalDraft[] {
   return found.sort((a, b) => b.stored.savedAt.localeCompare(a.stored.savedAt));
 }
 
-export function writeLocalDraft(key: string, copy: Omit<StoredContentDraft, "version" | "savedAt">) {
-  if (typeof window === "undefined") return;
+/** Whether the copy is stored now. */
+export function writeLocalDraft(key: string, copy: Omit<StoredContentDraft, "version" | "savedAt">): boolean {
+  if (typeof window === "undefined") return false;
 
   const payload = JSON.stringify({
     ...copy,
@@ -88,13 +89,15 @@ export function writeLocalDraft(key: string, copy: Omit<StoredContentDraft, "ver
   // that throws on every keystroke and leaves half of one behind.
   if (payload.length > MAX_DRAFT_CHARS) {
     clearLocalDraft(key);
-    return;
+    return false;
   }
 
   try {
     window.localStorage.setItem(key, payload);
+    return true;
   } catch {
     clearLocalDraft(key);
+    return false;
   }
 }
 

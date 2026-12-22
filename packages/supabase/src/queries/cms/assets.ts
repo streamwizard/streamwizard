@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
 
 /**
@@ -10,6 +11,7 @@ import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
 export type CmsAsset = Database["public"]["Tables"]["cms_assets"]["Row"];
+export type CmsAssetUsageRow = Database["public"]["Functions"]["cms_asset_usage"]["Returns"][number];
 
 const ASSET_COLUMNS =
   "id, key, original_name, mime_type, size_bytes, width, height, alt, is_decorative, status, created_at";
@@ -25,6 +27,8 @@ export interface InsertPendingCmsAssetInput {
   height: number;
   alt: string;
   isDecorative: boolean;
+  /** SHA-256 of the file as it was picked, when the browser could work it out. */
+  fingerprint: string | null;
   createdBy: string;
 }
 
@@ -42,6 +46,7 @@ export const insertPendingCmsAsset = withMetrics(
       height: input.height,
       alt: input.alt,
       is_decorative: input.isDecorative,
+      fingerprint: input.fingerprint,
       status: "pending",
       created_by: input.createdBy,
     }),
@@ -49,6 +54,22 @@ export const insertPendingCmsAsset = withMetrics(
 
 export const selectCmsAsset = withMetrics("cms_assets", "select", async (client: DBClient, id: string) =>
   client.from("cms_assets").select(ASSET_COLUMNS).eq("id", id).maybeSingle(),
+);
+
+/** The first ready image that was made from this file. Images from before the fingerprint have none. */
+export const selectCmsAssetByFingerprint = withMetrics(
+  "cms_assets",
+  "select",
+  async (client: DBClient, fingerprint: string) =>
+    client
+      .from("cms_assets")
+      .select(ASSET_COLUMNS)
+      .eq("fingerprint", fingerprint)
+      .eq("status", "ready")
+      .order("created_at")
+      .order("id")
+      .limit(1)
+      .maybeSingle(),
 );
 
 /** The size R2 reports is the one we keep: it is what was actually stored. */
@@ -63,6 +84,27 @@ export const markCmsAssetReady = withMetrics(
       .eq("status", "pending")
       .select(ASSET_COLUMNS)
       .maybeSingle(),
+);
+
+/**
+ * Takes an upload out of use before its file is thrown away: from here on it
+ * can't be confirmed or put in the place of another image. Null when that
+ * already happened. deleteClaimedCmsUpload finishes it.
+ */
+export const claimCmsUpload = withMetrics("cms_assets", "update", async (client: DBClient, id: string) =>
+  client.from("cms_assets").update({ status: "removing" }).eq("id", id).eq("status", "pending").select("id").maybeSingle(),
+);
+
+/**
+ * Gives an image the file of a finished upload, in every post and version at
+ * once. `data` has each live post with it: [{ footprint, refresh_id }]. Asking
+ * again for the same upload changes nothing and gives the same answer.
+ */
+export const replaceCmsAsset = withMetrics(
+  "cms_assets",
+  "update",
+  async (client: DBClient, id: string, uploadId: string) =>
+    client.rpc("cms_replace_asset", { p_asset_id: id, p_upload_id: uploadId }),
 );
 
 export const updateCmsAssetAlt = withMetrics(
@@ -97,6 +139,19 @@ export const deleteClaimedCmsUpload = withMetrics("cms_assets", "delete", async 
   client.from("cms_assets").delete().eq("id", id).eq("status", "removing"),
 );
 
+/** Files that were replaced more than `olderThan` ago and that nothing uses. */
+export const listReplacedCmsFiles = withMetrics(
+  "cms_replaced_files",
+  "select",
+  async (client: DBClient, olderThan: string, limit: number) =>
+    client.rpc("cms_replaced_files_to_delete", { p_older_than: olderThan, p_limit: limit }),
+);
+
+/** Forgets a replaced file, once it is deleted. `id` is the upload that replaced it. */
+export const deleteReplacedCmsFile = withMetrics("cms_replaced_files", "delete", async (client: DBClient, id: string) =>
+  client.from("cms_replaced_files").delete().eq("upload_id", id),
+);
+
 export interface CmsAssetListFilters {
   /** Every word has to be in the original file name or the alt text. */
   search?: string;
@@ -124,16 +179,25 @@ export const listCmsAssets = withMetrics(
   },
 );
 
-/**
- * Ready images nothing references (no post, section, revision, published copy
- * or avatar). Same rule the cleanup job uses, so "Unused" in the media
- * library means exactly "safe to delete".
- */
-export const selectUnreferencedCmsAssets = withMetrics(
+const listCmsAssetUsagePage = withMetrics(
   "cms_assets",
   "select",
-  async (client: DBClient, olderThan: string = "0 seconds") =>
-    client.rpc("cms_unreferenced_assets", { p_older_than: olderThan }),
+  async (client: DBClient, ids: string[], from: number, to: number) =>
+    client.rpc("cms_asset_usage", { p_asset_ids: ids }).order("asset_id").order("used_by").range(from, to),
+);
+
+/**
+ * Where these images are used, a row per image and post or author. An image
+ * without a row is safe to delete: the database checks the same list then.
+ * Throws on a failed read.
+ */
+export function listCmsAssetUsage(client: DBClient, ids: string[]): Promise<CmsAssetUsageRow[]> {
+  return fetchAllPages((from, to) => listCmsAssetUsagePage(client, ids, from, to));
+}
+
+/** Deletes an image that only saved versions use. The key of its file, or null when the image was gone already. */
+export const deleteCmsAssetFromVersions = withMetrics("cms_assets", "delete", async (client: DBClient, id: string) =>
+  client.rpc("cms_delete_asset_from_versions", { p_asset_id: id }),
 );
 
 /** Ready images by id, for resolving the images a draft points at (with its cover's alt text). */

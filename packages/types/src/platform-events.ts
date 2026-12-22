@@ -36,12 +36,24 @@ interface ActorIdentity {
 /** A blog post, guide or Minecraft challenge, as the CMS admin actions report it. */
 interface ContentEvent extends ActorIdentity {
   content_id: string;
-  /** Same values as ContentType in @repo/cms. */
-  content_type: "blog" | "guide" | "challenge";
-  title: string;
+  /** Same values as ContentType in @repo/cms. Null when the scheduler couldn't look the post up. */
+  content_type: "blog" | "guide" | "challenge" | null;
+  /** Empty for a post without one. Null when the scheduler couldn't look it up. */
+  title: string | null;
   slug: string;
   /** The public page, when the post is (still) on the site. */
   url?: string | null;
+}
+
+/** A live post that nobody updated for a long time. */
+export interface OutdatedPost {
+  content_id: string;
+  content_type: ContentEvent["content_type"];
+  title: string;
+  url: string | null;
+  updated_at: string;
+  /** In the last 30 days. */
+  views: number;
 }
 
 interface SubscriptionFields {
@@ -233,9 +245,17 @@ export interface PlatformEventPayloads {
   "content.unpublished": ContentEvent;
   "content.archived": ContentEvent;
   "content.trashed": ContentEvent & { was_public: boolean };
+  /** Emitted by cms_report_old_posts, at most once a month. */
+  "content.outdated": {
+    /** Not updated for this many days. */
+    days: number;
+    /** How many posts there are; `posts` holds the most read ones. */
+    total: number;
+    posts: OutdatedPost[];
+  };
   "content.scheduled": ContentEvent & { publish_at: string };
   "content.unscheduled": ContentEvent;
-  /** The post went back to a draft; `error` says why, in words for a person. */
+  /** The post went back to a draft; `publish_at` is the time it missed, `error` says why, in words for a person. */
   "content.schedule_failed": ContentEvent & { publish_at?: string | null; error: string };
   /** Emitted by cms_add_comment, once per comment. */
   "content.commented": ContentEvent & {

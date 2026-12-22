@@ -1,8 +1,8 @@
-import { reportError } from "@repo/sentry";
 import type { R2Storage } from "@repo/storage";
 import { supabase } from "@repo/supabase";
 import { claimUnfinishedCmsUploads, deleteClaimedCmsUpload } from "@repo/supabase/queries/cms/assets";
 import { r2 } from "@/lib/r2";
+import { createFileSweeper, type FileSweeperDeps } from "@/modules/cms/file-sweeper";
 
 /**
  * Blog and guide images whose upload was started in web-admin and never
@@ -19,89 +19,14 @@ import { r2 } from "@/lib/r2";
  * the bucket for files without a row: the key doesn't say which environment a
  * file belongs to, so one database can't tell that a file is nobody's.
  */
-const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
-const FIRST_SWEEP_DELAY_MS = 2 * 60 * 1000;
-/** The upload URL works for 5 minutes, so after a day nothing can still arrive. */
-const UNFINISHED_AFTER = "1 day";
-export const MAX_UPLOADS_PER_SWEEP = 100;
-
-export interface UnfinishedUpload {
-  id: string;
-  key: string;
-}
-
-export interface UnfinishedUploadsResult {
-  removed: number;
-  failed: number;
-}
-
-export interface UnfinishedUploadsDeps {
-  /** Claims up to `limit` uploads older than `olderThan`; nobody can confirm them after this. */
-  claim: (olderThan: string, limit: number) => Promise<UnfinishedUpload[]>;
-  deleteObject: (key: string) => Promise<void>;
-  deleteRow: (id: string) => Promise<void>;
-}
-
-export function createUnfinishedUploadsSweeper(deps: UnfinishedUploadsDeps) {
-  let firstTimer: ReturnType<typeof setTimeout> | null = null;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<UnfinishedUploadsResult> | null = null;
-  let stopping = false;
-
-  async function removeUnfinished(): Promise<UnfinishedUploadsResult> {
-    const result: UnfinishedUploadsResult = { removed: 0, failed: 0 };
-    for (const upload of await deps.claim(UNFINISHED_AFTER, MAX_UPLOADS_PER_SWEEP)) {
-      if (stopping) break; // the rest stays claimed for the next run
-      try {
-        await deps.deleteObject(upload.key);
-        await deps.deleteRow(upload.id);
-        result.removed += 1;
-      } catch (error) {
-        // One report per run, not one per file: storage being down fails them all.
-        if (result.failed === 0) reportError(error, "cms-unfinished-uploads.remove", { assetId: upload.id });
-        result.failed += 1;
-      }
-    }
-    return result;
-  }
-
-  function sweep(): Promise<UnfinishedUploadsResult> {
-    inFlight ??= removeUnfinished().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  }
-
-  async function run(): Promise<void> {
-    try {
-      const { removed, failed } = await sweep();
-      if (removed || failed) console.log(`[cms-unfinished-uploads] removed ${removed}, failed ${failed}`);
-    } catch (error) {
-      reportError(error, "cms-unfinished-uploads.sweep");
-    }
-  }
-
-  function start(): void {
-    if (timer) return;
-    stopping = false;
-    firstTimer = setTimeout(() => void run(), FIRST_SWEEP_DELAY_MS);
-    firstTimer.unref?.();
-    timer = setInterval(() => void run(), SWEEP_INTERVAL_MS);
-    timer.unref?.();
-  }
-
-  /** Stops the timers and waits for the file a run is working on. */
-  async function stop(): Promise<void> {
-    stopping = true;
-    if (firstTimer) clearTimeout(firstTimer);
-    if (timer) clearInterval(timer);
-    firstTimer = null;
-    timer = null;
-    await inFlight?.catch(() => null); // run() reports it
-  }
-
-  return { sweep, start, stop };
-}
+export const createUnfinishedUploadsSweeper = (deps: FileSweeperDeps) =>
+  createFileSweeper({
+    ...deps,
+    name: "cms-unfinished-uploads",
+    // The upload URL works for 5 minutes, so after a day nothing can still arrive.
+    olderThan: "1 day",
+    firstSweepDelayMs: 2 * 60 * 1000,
+  });
 
 function createLiveSweeper(storage: R2Storage) {
   return createUnfinishedUploadsSweeper({

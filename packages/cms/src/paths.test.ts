@@ -38,12 +38,31 @@ describe("isContentPath", () => {
 });
 
 describe("pathsForChange", () => {
-  const side = (slug?: string) => ({ id: "a", type: "guide" as const, categoryIds: [], tagIds: [], authorIds: [], slug });
+  const side = (slug?: string, noindex?: boolean) => ({
+    id: "a",
+    type: "guide" as const,
+    categoryIds: [],
+    tagIds: [],
+    authorIds: [],
+    slug,
+    noindex,
+  });
 
   it("has both addresses after a move, and the index", () => {
     expect(pathsForChange(side("old"), side("new"))).toEqual(["/guides/old", "/guides", "/guides/new"]);
     expect(pathsForChange(side("old"), null)).toEqual(["/guides/old", "/guides"]);
     expect(pathsForChange(null, side())).toEqual([]);
     expect(pathsForChange(null, null)).toEqual([]);
+  });
+
+  it("leaves out a post marked noindex, whether it goes on, changes or comes off", () => {
+    expect(pathsForChange(null, side("quiet", true))).toEqual([]);
+    expect(pathsForChange(side("quiet", true), side("still-quiet", true))).toEqual([]);
+    expect(pathsForChange(side("quiet", true), null)).toEqual([]);
+  });
+
+  it("has the address of a post that gets the mark or loses it", () => {
+    expect(pathsForChange(side("post", false), side("post", true))).toEqual(["/guides/post", "/guides"]);
+    expect(pathsForChange(side("post", true), side("post", false))).toEqual(["/guides/post", "/guides"]);
   });
 });

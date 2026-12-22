@@ -1,8 +1,9 @@
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { listCmsAssets, selectUnreferencedCmsAssets } from "@repo/supabase/queries/cms/assets";
+import { listCmsAssets, listCmsAssetUsage } from "@repo/supabase/queries/cms/assets";
 import { MediaLibrary } from "@/components/content/media-library";
 import { readListPage } from "@/lib/cms/list-page";
 import { toMediaItem } from "@/lib/cms/media/media-items";
+import { imageUses } from "@/lib/cms/media/usage";
 import { cmsUploadsEnabled } from "@/lib/cms/media/storage";
 
 export const dynamic = "force-dynamic";
@@ -16,17 +17,16 @@ export default async function MediaPage({ searchParams }: { searchParams: Promis
   const requestedPage = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const search = params.q?.trim() || undefined;
 
-  const [{ page, data, count, error }, unused] = await Promise.all([
-    readListPage(requestedPage, PAGE_SIZE, (target) => listCmsAssets(supabaseAdmin, { search }, target, PAGE_SIZE)),
-    selectUnreferencedCmsAssets(supabaseAdmin),
-  ]);
+  const { page, data, count, error } = await readListPage(requestedPage, PAGE_SIZE, (target) =>
+    listCmsAssets(supabaseAdmin, { search }, target, PAGE_SIZE),
+  );
   if (error) throw error;
-  if (unused.error) throw unused.error;
-  const unusedIds = new Set((unused.data ?? []).map((row) => row.id));
+  const rows = data ?? [];
+  const uses = imageUses(await listCmsAssetUsage(supabaseAdmin, rows.map((row) => row.id)));
 
   return (
     <MediaLibrary
-      items={(data ?? []).map((row) => ({ ...toMediaItem(row), unused: unusedIds.has(row.id) }))}
+      items={rows.map((row) => ({ ...toMediaItem(row), uses: uses.get(row.id) ?? [] }))}
       total={count ?? 0}
       page={page}
       pageSize={PAGE_SIZE}

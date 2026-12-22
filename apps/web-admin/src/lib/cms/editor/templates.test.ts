@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { CHALLENGE_BLOCKS, EMPTY_CHALLENGE_FIELDS, challengeFromDoc, pageOutline, sanitizeDoc } from "@repo/cms";
-import { CONTENT_TEMPLATES, findTemplate, templatesFor } from "@/lib/cms/editor/templates";
+import { CONTENT_TEMPLATES, findTemplate, startsFor, templatesFor } from "@/lib/cms/editor/templates";
 
 describe("CONTENT_TEMPLATES", () => {
   it("every template is content the renderer can draw", () => {
@@ -70,6 +70,25 @@ describe("templatesFor", () => {
 
   it("only a guide template has sections", () => {
     for (const template of templatesFor("blog")) expect(template.build().sections).toEqual([]);
+  });
+});
+
+describe("startsFor", () => {
+  const offered = (type: Parameters<typeof startsFor>[0]) =>
+    startsFor(type).map((start) => `${start.type}: ${start.template.name}`);
+
+  it("offers a release post and a how-to guide for a new post", () => {
+    expect(offered("blog")).toEqual(["blog: Blank", "blog: Release post", "blog: Troubleshooting", "guide: How-to guide"]);
+  });
+
+  it("only offers what the create action accepts", () => {
+    for (const type of ["blog", "guide", "challenge"] as const)
+      for (const start of startsFor(type)) expect(findTemplate(start.type, start.template.id)).toBe(start.template);
+  });
+
+  it("keeps the other buttons to their own kind", () => {
+    expect(offered("guide")).toEqual(["guide: Blank", "guide: How-to guide", "guide: Troubleshooting"]);
+    expect(offered("challenge")).toEqual(["challenge: Blank", "challenge: Challenge"]);
   });
 });
 

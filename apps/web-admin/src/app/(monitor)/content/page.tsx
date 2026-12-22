@@ -11,6 +11,7 @@ import { listCmsCategories } from "@repo/supabase/queries/cms/taxonomy";
 import { assertAdmin } from "@/lib/auth/assert-admin";
 import { ContentListView, type ContentListFilters } from "@/components/content/content-list-view";
 import { minutesLate } from "@/lib/cms/publish/schedule-notice";
+import { finishShare, lastCounted } from "@/lib/cms/post-stats";
 import { reviewOf, type ReviewState } from "@/lib/cms/review";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { isGuid } from "@repo/schemas/ids";
@@ -87,6 +88,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       page={page}
       pageSize={PAGE_SIZE}
       total={count ?? 0}
+      viewsCounted={lastCounted(data ?? [])}
       authors={(authors.data ?? []).map((author) => ({ id: author.id, label: author.name }))}
       categories={(categories.data ?? []).map((category) => ({ id: category.id, label: category.name }))}
       rows={(data ?? []).map((row) => ({
@@ -98,6 +100,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         slug: row.slug,
         match: "snippet" in row ? { section: row.section_title, snippet: row.snippet } : null,
         updatedAt: row.updated_at,
+        reading: row.stats && { views: row.stats.views, finished: finishShare(row.stats) },
         publishAt: row.publish_at,
         scheduleError: row.schedule_error ? scheduleFailureReason(row.schedule_error) : null,
         lateMinutes: minutesLate(row),

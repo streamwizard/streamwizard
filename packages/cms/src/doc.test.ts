@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { sanitizeDoc, sanitizeHref, type DocNode } from "./doc";
+import { normaliseHref, sanitizeDoc, sanitizeHref, type DocNode } from "./doc";
 
 const ASSET = "0b9f7c1e-6a3d-4c55-9b0e-2f1a8d7e6c4b";
 
@@ -12,6 +12,25 @@ function p(...content: unknown[]) {
 function text(value: string, marks?: unknown[]) {
   return marks ? { type: "text", text: value, marks } : { type: "text", text: value };
 }
+
+describe("normaliseHref", () => {
+  it("adds what people leave out", () => {
+    expect(normaliseHref("www.twitch.tv")).toBe("https://www.twitch.tv/");
+    expect(normaliseHref(" obsproject.com/download?os=mac ")).toBe("https://obsproject.com/download?os=mac");
+    expect(normaliseHref("example.com:8080/x")).toBe("https://example.com:8080/x");
+    expect(normaliseHref("sam@example.com")).toBe("mailto:sam@example.com");
+  });
+
+  it("leaves a complete address alone", () => {
+    for (const href of ["https://example.com/a@b", "mailto:sam@example.com", "/pricing", "#step-2"])
+      expect(normaliseHref(href)).toBe(href);
+  });
+
+  it("refuses words and addresses a post can't link to", () => {
+    for (const typed of ["", "hello", "two words.com", "sam@", "javascript:alert(1)", "//example.com"])
+      expect(normaliseHref(typed)).toBeNull();
+  });
+});
 
 describe("sanitizeHref", () => {
   it("keeps http(s), mailto, site and in-page links", () => {

@@ -1,42 +1,24 @@
 import { notFound } from "next/navigation";
 import { asContentType } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import { getCmsContentForEditor, listCmsContentOptions } from "@repo/supabase/queries/cms/content";
 import { getCmsScheduleFailure } from "@repo/supabase/queries/cms/schedule";
 import { listCmsCategories, listCmsTags } from "@repo/supabase/queries/cms/taxonomy";
-import { ContentEditor, type ContentStatus, type EditorImage } from "@/components/content/editor/content-editor";
+import { ContentEditor, type ContentStatus } from "@/components/content/editor/content-editor";
 import { contentType, draftFromRow, rowHasFutureBody } from "@/lib/cms/draft-row";
 import { linkablePosts } from "@/lib/cms/editor/linkable-posts";
 import { withPageLinks } from "@/lib/cms/editor/page-links";
 import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publicContentUrl } from "@/lib/cms/publish/publish";
+import { postStats } from "@/lib/cms/post-stats";
 import { reviewOf } from "@/lib/cms/review";
-import { cmsAssetUrl } from "@/lib/cms/media/storage";
+import { loadDraftImages } from "@/lib/cms/media/draft-images";
 import { env } from "@/lib/env";
 import { isGuid } from "@repo/schemas/ids";
 
 export const dynamic = "force-dynamic";
 
-
-async function loadImages(ids: (string | null)[]): Promise<Record<string, EditorImage>> {
-  const images: Record<string, EditorImage> = {};
-  await Promise.all(
-    ids.map(async (id) => {
-      if (!id) return;
-      const { data } = await selectCmsAsset(supabaseAdmin, id);
-      if (!data) return;
-      images[id] = {
-        url: cmsAssetUrl(data.key),
-        alt: data.alt,
-        decorative: data.is_decorative,
-        mimeType: data.mime_type,
-      };
-    }),
-  );
-  return images;
-}
 
 export default async function ContentEditorPage({
   params,
@@ -51,13 +33,12 @@ export default async function ContentEditorPage({
   if (error) throw error;
   if (!row || row.deleted_at) notFound();
 
-  const initial = withPageLinks(draftFromRow(row));
-  const [authors, categories, tags, related, images, scheduleFailure] = await Promise.all([
+  const [authors, categories, tags, related, { draft: initial, images }, scheduleFailure] = await Promise.all([
     listCmsAuthors(supabaseAdmin, true),
     listCmsCategories(supabaseAdmin),
     listCmsTags(supabaseAdmin),
     listCmsContentOptions(supabaseAdmin),
-    loadImages([row.cover_asset_id, row.og_asset_id]),
+    loadDraftImages(withPageLinks(draftFromRow(row))),
     row.status === "scheduled" || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
   ]);
 
@@ -83,9 +64,11 @@ export default async function ContentEditorPage({
       futureBody={rowHasFutureBody(row)}
       draftSavedAt={row.draft_saved_at}
       review={reviewOf(row)}
+      stats={postStats(row.stats)}
       // Where the Discord message about a comment links to.
       linkedComment={isGuid(comment) ? comment : null}
       images={images}
+      siteUrl={env.CMS_SITE_URL ?? null}
       options={{
         authors: (authors.data ?? [])
           .filter((author) => !author.deleted_at || row.credits.some((credit) => credit.author_id === author.id))

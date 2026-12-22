@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, mock, test } from "bun:test";
 import type { ContentListFilters, ContentRow } from "@/components/content/content-list-view";
+import type { Counted } from "@/lib/cms/post-stats";
 import { installDom } from "@/lib/test-dom";
 
 const dom = await installDom();
@@ -22,9 +23,14 @@ const row: ContentRow = {
   lateMinutes: null,
   unpublishedChanges: false,
   authors: [],
+  reading: null,
 };
 
-const show = (filters: Partial<ContentListFilters>, rows: ContentRow[] = [row]) =>
+const show = (
+  filters: Partial<ContentListFilters>,
+  rows: ContentRow[] = [row],
+  viewsCounted: Counted | null = null,
+) =>
   dom.render(
     <ContentListView
       rows={rows}
@@ -35,6 +41,7 @@ const show = (filters: Partial<ContentListFilters>, rows: ContentRow[] = [row]) 
       authors={[]}
       categories={[]}
       myAuthorId={null}
+      viewsCounted={viewsCounted}
     />,
   );
 const sortMenu = () => document.querySelector<HTMLSelectElement>('select[name="sort"]')!;
@@ -68,4 +75,20 @@ test("a view's link moves the filters, over what was picked in them before", asy
   expect(["q", "type", "status"].map((name) => field(name).value)).toEqual(["", "", "scheduled"]);
   await show({ status: "changed" });
   expect(field("status").selectedOptions[0]?.textContent).toBe("Changed since publish");
+});
+
+test("shows how often a post was read, and since when that isn't kept up", async () => {
+  const read = { ...row, reading: { views: 1240, finished: "31%" } };
+  const cell = () => [...document.querySelectorAll("tbody td")].map((td) => td.textContent);
+  const at = "2026-12-28T04:00:00+00:00";
+  await show({}, [read], { at, late: false });
+  expect(cell()).toContain("1,24031% got to 75%");
+  expect([...document.querySelectorAll("time")].map((time) => time.dateTime)).toContain(at);
+  expect(dom.text()).not.toContain("hasn't worked");
+
+  await show({}, [read], { at, late: true });
+  expect(dom.text()).toContain("The daily count of views hasn't worked lately.");
+  await show({}, [row]);
+  expect(cell()).toContain("–");
+  expect(dom.text()).not.toContain("Views counted");
 });

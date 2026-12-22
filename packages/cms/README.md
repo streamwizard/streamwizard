@@ -6,6 +6,8 @@ and web-streamwizard (rendering). No I/O: everything here is pure and tested.
 - `sanitizeDoc`: the only way a Tiptap JSON body reaches the database. Keeps the
   nodes, marks and attributes the public renderer draws; drops the rest and
   reports what it dropped. Links are limited to http(s), mailto and site links.
+- `normaliseHref`: what someone types in a link field, as an address one of those
+  links can have.
 - `parseEmbedUrl`: YouTube and Twitch URLs to `{ provider, id }`. Embeds never
   store a URL or iframe markup. `embedSrc` builds the iframe URL back.
 - `extractText`, `readingStats`: plain text for search, word count, reading

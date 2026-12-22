@@ -547,6 +547,7 @@ export type Database = {
           alt: string
           created_at: string
           created_by: string | null
+          fingerprint: string | null
           height: number | null
           id: string
           is_decorative: boolean
@@ -562,6 +563,7 @@ export type Database = {
           alt?: string
           created_at?: string
           created_by?: string | null
+          fingerprint?: string | null
           height?: number | null
           id?: string
           is_decorative?: boolean
@@ -577,6 +579,7 @@ export type Database = {
           alt?: string
           created_at?: string
           created_by?: string | null
+          fingerprint?: string | null
           height?: number | null
           id?: string
           is_decorative?: boolean
@@ -1015,6 +1018,44 @@ export type Database = {
           },
         ]
       }
+      cms_content_stats: {
+        Row: {
+          content_id: string
+          finished: number
+          measured_at: string
+          read_seconds: number | null
+          readers: number
+          top_links: Json
+          views: number
+        }
+        Insert: {
+          content_id: string
+          finished: number
+          measured_at: string
+          read_seconds?: number | null
+          readers: number
+          top_links?: Json
+          views: number
+        }
+        Update: {
+          content_id?: string
+          finished?: number
+          measured_at?: string
+          read_seconds?: number | null
+          readers?: number
+          top_links?: Json
+          views?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_content_stats_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_content_tags: {
         Row: {
           content_id: string
@@ -1091,6 +1132,21 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      cms_old_posts_reports: {
+        Row: {
+          month: string
+          sent_at: string
+        }
+        Insert: {
+          month: string
+          sent_at?: string
+        }
+        Update: {
+          month?: string
+          sent_at?: string
+        }
+        Relationships: []
       }
       cms_preview_tokens: {
         Row: {
@@ -1171,6 +1227,27 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      cms_replaced_files: {
+        Row: {
+          asset_id: string
+          key: string
+          replaced_at: string
+          upload_id: string
+        }
+        Insert: {
+          asset_id: string
+          key: string
+          replaced_at?: string
+          upload_id: string
+        }
+        Update: {
+          asset_id?: string
+          key?: string
+          replaced_at?: string
+          upload_id?: string
+        }
+        Relationships: []
       }
       cms_revalidate_queue: {
         Row: {
@@ -5223,6 +5300,20 @@ export type Database = {
         }
       }
       cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
+      cms_asset_usage: {
+        Args: { p_asset_ids: string[] }
+        Returns: {
+          asset_id: string
+          deleted: boolean
+          places: string[]
+          sections: string[]
+          status: string
+          title: string
+          type: string
+          used_by: string
+          versions: number
+        }[]
+      }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {
@@ -5244,6 +5335,10 @@ export type Database = {
       }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
       cms_doc_hrefs: { Args: { p_doc: Json }; Returns: string[] }
+      cms_delete_asset_from_versions: {
+        Args: { p_asset_id: string }
+        Returns: string
+      }
       cms_href_path: {
         Args: { p_href: string; p_site_host: string }
         Returns: string
@@ -5292,6 +5387,10 @@ export type Database = {
           type: string
         }[]
       }
+      cms_duplicate: {
+        Args: { p_actor: string; p_content_id: string; p_slug: string; p_title: string }
+        Returns: string
+      }
       cms_list_comments: {
         Args: { p_content_id: string; p_limit?: number }
         Returns: {
@@ -5323,6 +5422,10 @@ export type Database = {
           p_mentions?: string[]
         }
         Returns: undefined
+      }
+      cms_is_empty_draft: {
+        Args: { p_content_id: string; p_untouched_since: string }
+        Returns: boolean
       }
       cms_left_out: {
         Args: { p_found: string[]; p_key: string; p_wanted: string[] }
@@ -5408,6 +5511,18 @@ export type Database = {
         Args: { p_after: Json; p_before: Json }
         Returns: number
       }
+      cms_report_old_posts: { Args: { p_payload: Json }; Returns: boolean }
+      cms_replace_asset: {
+        Args: { p_asset_id: string; p_upload_id: string }
+        Returns: Json
+      }
+      cms_replaced_files_to_delete: {
+        Args: { p_limit: number; p_older_than: string }
+        Returns: {
+          id: string
+          key: string
+        }[]
+      }
       cms_restore_revision: {
         Args: {
           p_actor: string
@@ -5471,6 +5586,10 @@ export type Database = {
           total: number
         }[]
       }
+      cms_snapshot_has_content: {
+        Args: { p_snapshot: Json }
+        Returns: boolean
+      }
       cms_trash: {
         Args: {
           p_actor: string
@@ -5478,6 +5597,10 @@ export type Database = {
           p_expected_lock_version: number
         }
         Returns: Json
+      }
+      cms_trash_empty_drafts: {
+        Args: { p_limit: number; p_untouched: string }
+        Returns: string[]
       }
       cms_unpublish: {
         Args: {

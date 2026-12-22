@@ -1,4 +1,5 @@
 import { deriveDraft, type ContentDraft, type ContentType } from "@/lib/cms/draft";
+import { withoutFiles } from "@/lib/cms/media/doc-images";
 
 /** JSON with the keys in one order: Postgres doesn't keep the order a body was sent in. */
 function orderedJson(value: unknown): string {
@@ -11,7 +12,7 @@ function orderedJson(value: unknown): string {
 
 /** What a save would store for this draft. Categories and tags have no order there. */
 function stored(type: ContentType, draft: ContentDraft) {
-  const { fields, sections, removed } = deriveDraft(type, draft);
+  const { fields, sections, removed } = deriveDraft(type, withoutFiles(draft));
   const json = orderedJson([
     fields,
     sections,

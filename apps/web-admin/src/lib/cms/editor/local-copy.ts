@@ -4,8 +4,8 @@ import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
 
 /** The copy one open editor keeps in this browser. */
 export interface LocalCopy {
-  /** Keeps text the server doesn't have yet. */
-  keep: (draft: ContentDraft, lockVersion: number) => void;
+  /** Keeps text the server doesn't have yet. False when this browser couldn't store it. */
+  keep: (draft: ContentDraft, lockVersion: number) => boolean;
   /** A save landed: nothing left to keep. `savedAt` is the server's draft_saved_at after it. */
   landed: (savedAt: string | null) => void;
   /** The page goes away. Only unsaved text is kept: a copy of a saved post would be offered back as lost work. */

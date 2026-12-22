@@ -229,6 +229,15 @@ export function sanitizeHref(raw: unknown): string | null {
   return null;
 }
 
+// What someone types in a link field, as an address: "sam@site.com" becomes an
+// email link and "www.site.com" gets its https://. Null when it can't be one.
+export function normaliseHref(typed: string): string | null {
+  const value = typed.trim();
+  if (/^([/#]|[a-z][a-z0-9+-]*:)/i.test(value)) return sanitizeHref(value);
+  if (/^[^\s@/?#]+@[^\s@/?#]+\.[^\s@/?#.]+$/.test(value)) return sanitizeHref(`mailto:${value}`);
+  return /^[^\s/?#@]+\.[^\s/?#@]{2,}([/?#]\S*)?$/.test(value) ? sanitizeHref(`https://${value}`) : null;
+}
+
 function sanitizeMarks(raw: unknown, path: string, issues: SanitizeIssue[]): DocMark[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const marks: DocMark[] = [];

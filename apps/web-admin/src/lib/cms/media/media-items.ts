@@ -17,7 +17,7 @@ export interface CmsMediaItem {
   createdAt: string;
 }
 
-type AssetRow = Omit<CmsAsset, "status" | "created_by" | "updated_at">;
+type AssetRow = Omit<CmsAsset, "status" | "created_by" | "updated_at" | "fingerprint">;
 
 export function toMediaItem(row: AssetRow): CmsMediaItem {
   return {

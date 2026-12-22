@@ -14,6 +14,7 @@ import {
   describeLines,
   discordDate,
   discordDateTime,
+  discordDay,
   discordMention,
   discordUser,
   duration,
@@ -189,6 +190,8 @@ const contentKind = (payload: ContentPayload) =>
 // The title, linked to the live page when there is one. Brackets would end
 // the markdown link early, so they're dropped from a linked title.
 function contentTitle(payload: ContentPayload): string {
+  // Looked up and not found: the admin's search finds a post by its id.
+  if (payload.title === null && payload.content_id) return code(payload.content_id) ?? "Untitled";
   // A draft can hold a title of any length; an embed can't.
   const title = truncate(payload.title?.trim() || "Untitled", 200);
   const url = httpsUrl(payload.url);
@@ -544,6 +547,25 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
       )
       .addFields(contentFields(payload)),
 
+  "content.outdated": (payload, event) => {
+    const posts = Array.isArray(payload.posts) ? payload.posts : [];
+    const more = Math.max((payload.total ?? 0) - posts.length, 0);
+    return base(event, "content.outdated").setDescription(
+      truncate(
+        [
+          `People still open these posts, and nobody has updated them for ${payload.days ?? 180} days or more. Worth a check.`,
+          "",
+          ...posts.map(
+            (post) =>
+              `• ${contentTitle({ ...post, title: truncate(post.title, 80) })}: ${formatNumber(post.views)} ${post.views === 1 ? "view" : "views"} in 30 days, last updated ${discordDay(post.updated_at)}`,
+          ),
+          ...(more > 0 ? [`And ${formatNumber(more)} more.`] : []),
+        ].join("\n"),
+        DESCRIPTION_MAX,
+      ),
+    );
+  },
+
   "content.scheduled": (payload, event) =>
     withActor(base(event, "content.scheduled"), payload)
       .setDescription(
@@ -559,7 +581,7 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
   "content.schedule_failed": (payload, event) =>
     withActor(base(event, "content.schedule_failed"), payload)
       .setDescription(
-        `The ${contentKind(payload)} ${contentTitle(payload)} didn't go live at its time. It's a draft again.`,
+        `The ${contentKind(payload)} ${contentTitle(payload)} didn't go live at ${discordDateTime(payload.publish_at, "its time")}. It's a draft again.`,
       )
       .addFields([...field("Why", plain(payload.error), false), ...contentFields(payload)]),
 

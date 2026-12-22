@@ -17,6 +17,9 @@ let rpcs: string[] = [];
 let fields: Record<string, unknown> = {};
 let leftOut: unknown;
 let revision: unknown;
+/** What cms_save_draft raises instead of saving. */
+let refused: { message: string } | null = null;
+let counted: string[] = [];
 
 /** draft_saved_at, readable at the lock version the save left (5). Null: someone moved the post on since. */
 let savedAt: { draft_saved_at: string | null } | null = null;
@@ -37,12 +40,14 @@ const fakeClient = {
     rpcs.push(name);
     fields = args.p_fields;
     revision = args.p_revision;
+    if (refused) return { data: null, error: refused };
     return { data: { lock_version: 5, updated_at: "2026-12-22T10:00:00Z", left_out: leftOut }, error: null };
   },
 };
 
+let admin = (): string => ACTOR;
 const realAssertAdmin = await import("@/lib/auth/assert-admin");
-mock.module("@/lib/auth/assert-admin", () => ({ ...realAssertAdmin, assertAdmin: async () => ACTOR }));
+mock.module("@/lib/auth/assert-admin", () => ({ ...realAssertAdmin, assertAdmin: async () => admin() }));
 const realAdmin = await import("@repo/supabase/next/admin");
 mock.module("@repo/supabase/next/admin", () => ({
   ...realAdmin,
@@ -52,6 +57,9 @@ mock.module("@repo/supabase/next/admin", () => ({
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 
+const realMetrics = await import("@repo/metrics");
+mock.module("@repo/metrics", () => ({ ...realMetrics, trackCmsEvent: (event: string) => void counted.push(event) }));
+
 const { saveContentDraftAction } = await import("./content");
 
 const save = () => saveContentDraftAction(POST, "guide", 4, { ...emptyDraft(), title: "Hi", slug: "hi" }, "autosave");
@@ -60,6 +68,9 @@ const stamp = (v: number): Stamp => ({ attrs: { v } });
 beforeEach(() => {
   rpcs = [];
   leftOut = undefined;
+  refused = null;
+  counted = [];
+  admin = () => ACTOR;
 });
 
 describe("saveContentDraftAction", () => {
@@ -107,6 +118,24 @@ describe("saveContentDraftAction", () => {
     stored = { data: null, error: new Error("down") };
     expect(await save()).toMatchObject({ error: "Couldn't save. Your changes are still here, try again?" });
     expect(rpcs).toEqual([]);
+  });
+
+  test("counts conflicts and failed saves apart, and an ended session not at all", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    await save();
+    expect(counted).toEqual([]);
+
+    refused = { message: "cms_conflict" };
+    expect(await save()).toMatchObject({ conflict: true });
+    refused = { message: "connection lost" };
+    expect(await save()).toMatchObject({ conflict: false, lockVersion: null });
+    expect(counted).toEqual(["save_conflict", "save_failed"]);
+
+    admin = () => {
+      throw new Error("Not signed in");
+    };
+    expect(await save()).toMatchObject({ error: "Not signed in" });
+    expect(counted).toHaveLength(2);
   });
 
   test("an unfinished field is stored as typed and doesn't stop the rest", async () => {

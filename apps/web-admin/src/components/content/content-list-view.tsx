@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Box, FilePlus2, Newspaper, RotateCcw, Search, SearchX } from "lucide-react";
+import { BookOpen, Box, Copy, FilePlus2, Newspaper, RotateCcw, Search, SearchX } from "lucide-react";
 import { toast } from "sonner";
 import { CONTENT_TYPES, contentPath } from "@repo/cms";
 import {
@@ -34,6 +34,7 @@ import { CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from "@/lib/cms/content-ty
 import type { ContentType } from "@/lib/cms/draft";
 import { defaultListSort, listSortOptions, type ListSort } from "@/lib/cms/list-sort";
 import { listViews } from "@/lib/cms/list-views";
+import type { Counted } from "@/lib/cms/post-stats";
 import {
   REVIEW_FILTER_STATES,
   REVIEW_LABELS,
@@ -42,7 +43,7 @@ import {
   type Review,
   type ReviewState,
 } from "@/lib/cms/review";
-import { templatesFor } from "@/lib/cms/editor/templates";
+import { startsFor } from "@/lib/cms/editor/templates";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -52,7 +53,9 @@ import {
 } from "@/components/shared/responsive-dialog";
 import type { PickerOption } from "./editor/chip-picker";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { guardRequest } from "@/lib/actions/guard-request";
+import { cn } from "@/lib/utils";
 
 /** What a new post starts from. Blank is a template like any other. */
 function TemplatePicker({
@@ -62,7 +65,7 @@ function TemplatePicker({
 }: {
   type: ContentType | null;
   onClose: () => void;
-  onPick: (templateId: string) => void;
+  onPick: (type: ContentType, templateId: string) => void;
 }) {
   return (
     <ResponsiveDialog open={type !== null} onOpenChange={(open) => !open && onClose()}>
@@ -74,14 +77,21 @@ function TemplatePicker({
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ul className="space-y-2">
-          {(type ? templatesFor(type) : []).map((template) => (
+          {(type ? startsFor(type) : []).map(({ type: starts, template }) => (
             <li key={template.id}>
               <button
                 type="button"
-                onClick={() => onPick(template.id)}
+                onClick={() => onPick(starts, template.id)}
                 className="w-full rounded-lg border p-3 text-left hover:bg-muted"
               >
-                <span className="block text-sm font-medium">{template.name}</span>
+                <span className="block text-sm font-medium">
+                  {template.name}
+                  {starts !== type && (
+                    <Badge variant="outline" className="ml-2">
+                      {CONTENT_TYPE_LABELS[starts].badge}
+                    </Badge>
+                  )}
+                </span>
                 <span className="block text-sm text-muted-foreground">{template.description}</span>
               </button>
             </li>
@@ -120,6 +130,8 @@ export interface ContentRow {
   lateMinutes: number | null;
   unpublishedChanges: boolean;
   authors: string[];
+  /** The last 30 days: views, and the share of readers who got to 75% of the text. Null when it was never counted. */
+  reading: { views: number; finished: string | null } | null;
 }
 
 const SELECT = "h-11 text-base md:h-9 md:text-sm";
@@ -155,6 +167,25 @@ function Restore({ row }: { row: ContentRow }) {
   );
 }
 
+function Duplicate({ row }: { row: ContentRow }) {
+  const [pending, duplicate] = useDuplicateContent(row.id);
+  return (
+    // Its name shows on the phone card; in the table every row would repeat it.
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-11 @max-2xl:border @2xl:w-11 @2xl:px-0 md:h-8 md:@2xl:w-8"
+      aria-label={`Duplicate ${row.title.trim() || "Untitled"}`}
+      title="Duplicate"
+      disabled={pending}
+      onClick={() => duplicate()}
+    >
+      <Copy aria-hidden />
+      <span className="@2xl:hidden">Duplicate</span>
+    </Button>
+  );
+}
+
 export function ContentListView({
   rows,
   total,
@@ -164,6 +195,7 @@ export function ContentListView({
   authors,
   categories,
   myAuthorId,
+  viewsCounted,
   startNew,
 }: {
   rows: ContentRow[];
@@ -175,6 +207,8 @@ export function ContentListView({
   categories: PickerOption[];
   /** The author profile of the admin who is looking, for the "My drafts" view. */
   myAuthorId: string | null;
+  /** When the views in the list were counted. Null when none were. */
+  viewsCounted: Counted | null;
   /** Opens with the template picker for this type, for "New guide" in the command palette. */
   startNew?: ContentType;
 }) {
@@ -286,6 +320,22 @@ export function ContentListView({
       cell: (row) => (row.authors.length ? row.authors.join(", ") : "–"),
     },
     {
+      key: "views",
+      header: "Views, 30 days",
+      // A narrow table has no room for it without scrolling sideways.
+      headClassName: "hidden text-right @4xl:table-cell",
+      className: "hidden text-right text-muted-foreground tabular-nums @4xl:table-cell",
+      cell: ({ reading }) =>
+        reading ? (
+          <>
+            <span className="text-foreground">{reading.views.toLocaleString("en-US")}</span>
+            {reading.finished && <span className="block text-xs">{reading.finished} got to 75%</span>}
+          </>
+        ) : (
+          "–"
+        ),
+    },
+    {
       key: "updated",
       header: "Edited",
       headClassName: "text-right",
@@ -302,7 +352,7 @@ export function ContentListView({
         title={filters.trash ? "Trash" : "Posts"}
         description={
           filters.trash
-            ? "Posts, guides and challenges you moved to the trash. Restore one to bring it back as a draft."
+            ? "Posts, guides and challenges you moved to the trash, and drafts that stayed empty for a day. Restore one to bring it back as a draft."
             : "Blog posts, guides and Minecraft challenges for streamwizard.org."
         }
       >
@@ -330,7 +380,7 @@ export function ContentListView({
           setTemplateFor(null);
           if (startNew) router.replace(query({}));
         }}
-        onPick={(templateId) => templateFor && void create(templateFor, templateId)}
+        onPick={(type, templateId) => void create(type, templateId)}
       />
 
       <PageTabs label="Views" variant="pills" tabs={listViews(params, myAuthorId)} />
@@ -482,10 +532,17 @@ export function ContentListView({
               rowKey={(row) => row.id}
               rowHref={filters.trash ? undefined : (row) => `/content/${row.id}`}
               columns={columns}
-              actions={filters.trash ? (row) => <Restore row={row} /> : undefined}
+              actions={(row) => (filters.trash ? <Restore row={row} /> : <Duplicate row={row} />)}
             />
           </CardContent>
         </Card>
+      )}
+
+      {viewsCounted && (
+        <p className={cn("text-xs", viewsCounted.late ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+          {viewsCounted.late && "The daily count of views hasn't worked lately. "}
+          Views counted <LocalTime iso={viewsCounted.at} format="short" />.
+        </p>
       )}
 
       {rows.length > 0 && pages > 1 && (

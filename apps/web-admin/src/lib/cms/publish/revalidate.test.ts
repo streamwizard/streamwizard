@@ -5,13 +5,15 @@ import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:t
 
 let deleted: unknown[] = [];
 let inserted: unknown[] = [];
+let queueError: { message: string } | null = null;
+let counted: string[] = [];
 let answer: () => Response | Promise<Response>;
 
 const fakeClient = {
   from: () => ({
     insert: async (row: unknown) => {
       inserted.push(row);
-      return { error: null };
+      return { error: queueError };
     },
     delete: () => ({
       eq: async (_column: string, id: unknown) => {
@@ -26,6 +28,10 @@ mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, supabaseAdmin: f
 const realEnv = await import("@/lib/env");
 const env: { CMS_SITE_URL?: string; CMS_REVALIDATE_SECRET?: string } = { ...realEnv.env, CMS_REVALIDATE_SECRET: "test" };
 mock.module("@/lib/env", () => ({ ...realEnv, env }));
+const realMetrics = await import("@repo/metrics");
+mock.module("@repo/metrics", () => ({ ...realMetrics, trackCmsEvent: (event: string) => void counted.push(event) }));
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async () => answer()) as unknown as typeof fetch);
 const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
 
@@ -41,6 +47,8 @@ afterAll(() => {
 beforeEach(() => {
   deleted = [];
   inserted = [];
+  queueError = null;
+  counted = [];
   env.CMS_SITE_URL = "https://site.test";
   answer = () => new Response("{}");
 });
@@ -73,5 +81,13 @@ describe("revalidateCms", () => {
     await refresh(null);
     expect(inserted).toHaveLength(2);
     expect(inserted[0]).toMatchObject({ tags: ["cms:sitemap"], mode: "immediate" });
+  });
+  test("counts a missed refresh only when it can't be tried again either", async () => {
+    answer = () => new Response("", { status: 503 });
+    await refresh();
+    expect(counted).toEqual([]);
+    queueError = { message: "down" };
+    await refresh();
+    expect(counted).toEqual(["refresh_missed"]);
   });
 });

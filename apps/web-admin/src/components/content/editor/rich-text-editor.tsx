@@ -30,7 +30,6 @@ import { toast } from "sonner";
 import {
   parseEmbedUrl,
   sanitizeDoc,
-  sanitizeHref,
   type ContentType,
   type Doc,
 } from "@repo/cms";
@@ -52,6 +51,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { blocksFor, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
 import { removeCallout } from "@/lib/cms/editor/block-edits";
+import { canLink } from "@/lib/cms/editor/link-edits";
 import { sameContent } from "@/lib/cms/editor/same-content";
 import { activeTextStyle, TEXT_STYLES, textStyleLabel, type TextStyle, type TextStyleId } from "@/lib/cms/editor/text-styles";
 import { cn } from "@/lib/utils";
@@ -62,11 +62,15 @@ import { ImageUploadDialog } from "../image-upload-dialog";
 import { ImagesUploadDialog } from "../images-upload-dialog";
 import { BlockHandle } from "@/components/content/editor/blocks/block-handle";
 import { BlockInserter, insertBlock } from "@/components/content/editor/blocks/block-inserter";
-import { useEditorWorkspace, type EditorDialog, type LinkTarget } from "./editor-workspace";
+import { useEditorWorkspace, type EditorDialog } from "./editor-workspace";
+import { LinkDialog } from "@/components/content/editor/dialogs/link-dialog";
 import { ImportDocxDialog } from "@/components/content/editor/dialogs/import-docx-dialog";
 import { CODE_LANGUAGES, cmsExtensions } from "@/components/content/editor/blocks/extensions";
+import { FloatingBars, focusFloatingBar } from "@/components/content/editor/blocks/floating-bar";
+import { LinkBar } from "@/components/content/editor/blocks/link-bar";
 import { Paste } from "@/components/content/editor/blocks/paste";
 import { SlashMenu, SlashMenuList, type SlashMenuState } from "@/components/content/editor/blocks/slash-menu";
+import { TableBar } from "@/components/content/editor/blocks/table-bar";
 import { ChallengeInsertMenu } from "@/components/content/editor/blocks/challenge/challenge-insert-menu";
 import { CHALLENGE_BLOCK_TYPES } from "@/lib/cms/editor/challenge-nodes";
 
@@ -111,99 +115,6 @@ function ToolButton({
     >
       <Icon className="size-4" />
     </Button>
-  );
-}
-
-// Typed text that already looks like an address, rather than words to search for.
-const LOOKS_LIKE_URL = /^(#|\/|[a-z][a-z0-9+.-]*:)|\.[a-z]{2,}(\/|$)/i;
-const MAX_MATCHES = 6;
-
-function LinkDialog({ editor, targets, onClose }: { editor: Editor; targets: LinkTarget[]; onClose: () => void }) {
-  const uid = useId();
-  const current = editor.getAttributes("link").href as string | undefined;
-  const [href, setHref] = useState(current ?? "");
-  const query = href.trim();
-  const searching = query !== "" && !LOOKS_LIKE_URL.test(query);
-  const matches = useMemo(() => {
-    if (!searching) return [];
-    const words = query.toLowerCase().split(/\s+/);
-    return targets
-      .filter((target) => words.every((word) => target.label.toLowerCase().includes(word)))
-      .slice(0, MAX_MATCHES);
-  }, [searching, query, targets]);
-
-  const setLink = (value: string) => {
-    if (!value) {
-      editor.chain().focus().extendMarkRange("link").unsetLink().run();
-      return onClose();
-    }
-    const clean = sanitizeHref(value.match(/^[a-z]+:|^\/|^#/i) ? value : `https://${value}`);
-    if (!clean) return void toast.error("Use a full https:// link, a site link like /pricing, or #section.");
-    editor.chain().focus().extendMarkRange("link").setLink({ href: clean }).run();
-    onClose();
-  };
-  // Words that match a page link to it; anything else is taken as typed.
-  const apply = () => setLink(searching && matches[0] ? matches[0].href : query);
-
-  return (
-    <ResponsiveDialog open onOpenChange={(open) => !open && onClose()}>
-      <ResponsiveDialogContent className="sm:max-w-md">
-        <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>{current ? "Edit link" : "Add link"}</ResponsiveDialogTitle>
-          <ResponsiveDialogDescription>
-            Search your posts and guides, or paste a link. Leave it empty to remove the link.
-          </ResponsiveDialogDescription>
-        </ResponsiveDialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            apply();
-          }}
-        >
-          <FormField label="Link to" htmlFor={`${uid}-href`} hint="A title, https://…, /pricing or #a-heading">
-            <Input
-              id={`${uid}-href`}
-              value={href}
-              autoFocus
-              autoComplete="off"
-              role="combobox"
-              aria-expanded={matches.length > 0}
-              aria-controls={`${uid}-matches`}
-              onChange={(event) => setHref(event.target.value)}
-            />
-          </FormField>
-        </form>
-        {searching && (
-          <ul id={`${uid}-matches`} role="listbox" aria-label="Matching pages" className="-mx-1 space-y-0.5">
-            {matches.length === 0 ? (
-              <li className="px-2 py-1.5 text-sm text-muted-foreground">Nothing matches. Paste a full link instead.</li>
-            ) : (
-              matches.map((target, index) => (
-                <li key={target.href} role="option" aria-selected={index === 0}>
-                  <button
-                    type="button"
-                    onClick={() => setLink(target.href)}
-                    className={cn(
-                      "flex w-full items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
-                      index === 0 && "bg-muted/60",
-                    )}
-                  >
-                    <span className="min-w-0 truncate">{target.label}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{target.hint}</span>
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-        )}
-        <ResponsiveDialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={apply}>Apply</Button>
-        </ResponsiveDialogFooter>
-      </ResponsiveDialogContent>
-    </ResponsiveDialog>
   );
 }
 
@@ -311,6 +222,7 @@ function Toolbar({
       strike: e.isActive("strike"),
       code: e.isActive("code"),
       link: e.isActive("link"),
+      canLink: canLink(e.state),
       bulletList: e.isActive("bulletList"),
       orderedList: e.isActive("orderedList"),
       blockquote: e.isActive("blockquote"),
@@ -329,6 +241,7 @@ function Toolbar({
     <div
       role="toolbar"
       aria-label="Formatting"
+      data-editor-toolbar
       className={cn(
         "sticky top-14 z-[5] flex flex-wrap items-center gap-0.5 rounded-t-lg border-b bg-background/95 p-1 backdrop-blur",
         className,
@@ -350,7 +263,13 @@ function Toolbar({
         onClick={() => chain().toggleStrike().run()}
       />
       <ToolButton label="Inline code" icon={Code} active={state.code} onClick={() => chain().toggleCode().run()} />
-      <ToolButton label="Link" icon={LinkIcon} active={state.link} onClick={onLink} />
+      <ToolButton
+        label="Link (Ctrl K)"
+        icon={LinkIcon}
+        active={state.link}
+        disabled={!state.canLink}
+        onClick={onLink}
+      />
       <span className="mx-1 h-5 w-px bg-border" aria-hidden />
       <ToolButton
         label="Bulleted list"
@@ -410,14 +329,10 @@ function Toolbar({
       <ToolButton label="Image" icon={ImagePlus} onClick={onImage} />
       <ToolButton label="Embed video" icon={Film} onClick={onEmbed} />
       <ToolButton
-        label={state.table ? "Delete table" : "Table"}
+        label="Table"
         icon={TableIcon}
-        active={state.table}
-        onClick={() =>
-          state.table
-            ? chain().deleteTable().run()
-            : chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
-        }
+        disabled={state.table}
+        onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
       />
       <ToolButton label="Divider" icon={Minus} onClick={() => chain().setHorizontalRule().run()} />
       <ChallengeInsertMenu
@@ -449,6 +364,10 @@ function imageNode(asset: CmsMediaItem) {
   };
 }
 
+// Kept outside the component: a new object would redraw the menu on every render.
+const ABOVE = { placement: "top" } as const;
+const BELOW = { placement: "bottom" } as const;
+
 /** Bold, italic and link right at the selection, so formatting doesn't mean a trip to the toolbar. */
 function SelectionMenu({ editor, onLink }: { editor: Editor; onLink: () => void }) {
   const state = useEditorState({
@@ -459,12 +378,15 @@ function SelectionMenu({ editor, onLink }: { editor: Editor; onLink: () => void 
       link: e.isActive("link"),
       h2: e.isActive("heading", { level: 2 }),
       h3: e.isActive("heading", { level: 3 }),
+      table: e.isActive("table"),
     }),
   });
   const chain = () => editor.chain().focus();
   return (
     <BubbleMenu
       editor={editor}
+      // Above a table is the table's own bar.
+      options={state.table ? BELOW : ABOVE}
       shouldShow={({ editor: e, view, from, to }) =>
         // Hidden once focus leaves the editor (a dialog opened, the writer clicked away).
         view.hasFocus() &&
@@ -527,6 +449,8 @@ interface RichTextEditorProps {
   onChange: (doc: Doc) => void;
   placeholder: string;
   label: string;
+  /** The guide section this is the text of. */
+  section?: number;
   /** The kind of post whose body this is: a challenge's body also offers the challenge blocks. */
   contentType?: ContentType;
   /** Shows what this version can read of `initial`, and takes no edits. */
@@ -539,6 +463,7 @@ export function RichTextEditor({
   onChange,
   placeholder,
   label,
+  section,
   contentType,
   readOnly = false,
   className,
@@ -575,7 +500,17 @@ export function RichTextEditor({
     content: readOnly ? sanitizeDoc(initial).doc : initial,
     editable: !readOnly,
     immediatelyRender: false,
-    editorProps: { attributes: { class: SURFACE, "aria-label": label } },
+    editorProps: {
+      attributes: { class: SURFACE, "aria-label": label },
+      handleKeyDown: (view, event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k")
+          return false;
+        // Everywhere else this opens the admin search, which listens further up the page.
+        event.stopPropagation();
+        if (view.editable && canLink(view.state)) setDialog("link");
+        return true;
+      },
+    },
     // A plain copy: ProseMirror keeps node attributes (image ids, heading
     // levels, callout variants, link targets) in null-prototype objects, which
     // React can't send to a server action. They'd arrive as "$T" placeholders
@@ -589,14 +524,14 @@ export function RichTextEditor({
   useEffect(() => {
     editorRef.current = editor;
     if (!editor || !register || !focusWorkspace) return;
-    const unregister = register({ id, label, editor, blocks, open: setDialog });
+    const unregister = register({ id, label, section, editor, blocks, open: setDialog });
     const onFocus = () => focusWorkspace(id);
     editor.on("focus", onFocus);
     return () => {
       editor.off("focus", onFocus);
       unregister();
     };
-  }, [editor, register, focusWorkspace, id, label, blocks]);
+  }, [editor, register, focusWorkspace, id, label, section, blocks]);
 
   const insertImages = (assets: CmsMediaItem[], pos?: number) => {
     const chain = editorRef.current?.chain().focus();
@@ -610,8 +545,11 @@ export function RichTextEditor({
   // One image has the roomier dialog, where it can also be swapped for another.
   const single = incoming?.files.length === 1 && incoming.refused.length === 0 ? incoming : null;
 
+  // Gone while one of this editor's dialogs is open, so they can't float over it.
+  const floating = editor && !readOnly && !dialog && !incoming ? editor : null;
+
   return (
-    <div className={cn("rounded-lg border bg-background", className)}>
+    <div className={cn("rounded-lg border bg-background", className)} onKeyDown={focusFloatingBar}>
       {editor && !workspace && (
         <Toolbar
           editor={editor}
@@ -622,15 +560,20 @@ export function RichTextEditor({
           onImport={() => setDialog("docx")}
         />
       )}
-      {/* Gone while one of this editor's dialogs is open, so it can't float over it. */}
-      {editor && !readOnly && !dialog && !incoming && <SelectionMenu editor={editor} onLink={() => setDialog("link")} />}
-      {editor && !readOnly && !dialog && !incoming && <BlockInserter editor={editor} blocks={blocks} onDialog={setDialog} />}
+      {floating && <SelectionMenu editor={floating} onLink={() => setDialog("link")} />}
+      {floating && <BlockInserter editor={floating} blocks={blocks} onDialog={setDialog} />}
       {editor && slash && <SlashMenuList editor={editor} state={slash} />}
       {editor && !readOnly && <BlockHandle editor={editor} />}
       <EditorContent editor={editor} />
+      {floating && (
+        <FloatingBars editor={floating}>
+          <LinkBar editor={floating} onEdit={() => setDialog("link")} />
+          <TableBar editor={floating} />
+        </FloatingBars>
+      )}
 
       {editor && dialog === "link" && (
-        <LinkDialog editor={editor} targets={workspace?.linkTargets ?? []} onClose={() => setDialog(null)} />
+        <LinkDialog editor={editor} onClose={() => setDialog(null)} />
       )}
       {editor && dialog === "embed" && <EmbedDialog editor={editor} onClose={() => setDialog(null)} />}
       {editor && dialog === "docx" && <ImportDocxDialog editor={editor} onClose={() => setDialog(null)} />}

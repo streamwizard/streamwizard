@@ -8,6 +8,7 @@ import {
   Check,
   ChevronRight,
   CircleAlert,
+  Copy,
   History,
   ImagePlus,
   ListCollapse,
@@ -49,9 +50,13 @@ import {
 import { saveContentDraftAction, trashContentAction } from "@/actions/cms/content";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { LocalTime } from "@/components/shared/local-time";
+import { SignInBanner } from "@/components/shared/sign-in-banner";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
+import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useLeftOut } from "@/hooks/use-left-out";
+import { useSignInProblem } from "@/hooks/use-sign-in-problem";
+import { useSignInRetry } from "@/hooks/use-sign-in-retry";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
   DIFFICULTIES,
@@ -73,9 +78,11 @@ import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@/lib/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
+import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
+import type { LinkTarget } from "@/lib/cms/editor/links";
 import { cn } from "@/lib/utils";
 import { FormField, fieldState } from "../form-field";
 import { Counter, TooLong } from "./counter";
@@ -84,11 +91,12 @@ import { ChipPicker, type PickerOption } from "./chip-picker";
 import { SlugField } from "./slug-field";
 import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
 import { EditorOutline } from "./editor-outline";
-import { EditorWorkspace, type LinkTarget } from "./editor-workspace";
+import { EditorWorkspace } from "./editor-workspace";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PageLinks } from "./page-links";
+import { PerformanceTab } from "./performance-tab";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { useLinkCheck } from "@/hooks/use-link-check";
@@ -105,7 +113,6 @@ import { SectionList } from "./section-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useMovedPostLock } from "@/hooks/use-moved-post-lock";
 import { guardRequest } from "@/lib/actions/guard-request";
-import { SIGN_IN_PROBLEMS, signInProblemOf } from "@/lib/auth/sign-in-problem";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
 
@@ -141,11 +148,15 @@ export interface ContentEditorProps {
   draftSavedAt: string | null;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
   review: Review;
+  /** How it is read. Null when it was never counted. */
+  stats: PostStats | null;
   /** The comment to open the page on, from a link. */
   linkedComment: string | null;
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
   /** Cover and OG images the draft already points at. */
   images: Record<string, EditorImage>;
+  /** The public site, when known here: where a link that is only a path opens. */
+  siteUrl: string | null;
   /** Other posts and guides, for the link search. */
   linkablePosts: LinkablePost[];
 }
@@ -225,6 +236,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
   const [tagOptions, setTagOptions] = useState(options.tags);
   const [pending, start] = useActionTransition();
+  const [duplicating, duplicate] = useDuplicateContent(id);
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
@@ -272,15 +284,20 @@ export function ContentEditor(props: ContentEditorProps) {
 
   const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
 
+  const signIn = useSignInProblem();
+
   const save = async (value: ContentDraft, kind: DraftSaveKind = "autosave"): Promise<boolean> => {
     if (readOnly) return false;
     // Parked here first: if the request never lands, or a conflict means there
     // won't be one, the text survives the tab.
-    if (hasUnsaved()) copy.keep(value, lock.current);
+    const kept = hasUnsaved() && copy.keep(value, lock.current);
     if (conflict) return false;
     // A version asked for right after a restore is a second save: the first keeps what the restore replaces.
     if (kind === "manual" && copy.isRestored() && !(await save(value, "restore"))) return false;
-    const result = await saveContentDraftAction(id, type, lock.current, value, copy.isRestored() ? "restore" : kind);
+    const result = await signIn.watch(kept, () =>
+      saveContentDraftAction(id, type, lock.current, value, copy.isRestored() ? "restore" : kind),
+    );
+    if (!result) return false;
     if (result.conflict) {
       setConflict(true);
       return false;
@@ -304,14 +321,7 @@ export function ContentEditor(props: ContentEditorProps) {
     flushThen,
     saveNow,
     hasUnsaved,
-  } = useAutosave(draft, (value) =>
-    save(value).catch((error: unknown) => {
-      // The status line only says it couldn't save. Being signed out is something the writer can fix.
-      const problem = signInProblemOf(error);
-      if (problem) toast.error(SIGN_IN_PROBLEMS[problem].message, { id: "autosave-sign-in" });
-      return false;
-    }),
-  );
+  } = useAutosave(draft, (value) => save(value));
 
   // A tab closed inside the debounce, or while a save is failing, still leaves
   // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
@@ -336,6 +346,9 @@ export function ContentEditor(props: ContentEditorProps) {
       window.removeEventListener("focus", retry);
     };
   }, [flush, hasUnsaved]);
+
+  // With nothing left to save there is nothing to wait for either.
+  useSignInRetry(signIn.refused !== null, () => (hasUnsaved() ? void flush() : signIn.forget()));
 
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
@@ -363,6 +376,7 @@ export function ContentEditor(props: ContentEditorProps) {
         label: post.title,
         href: post.path,
         hint: `${CONTENT_TYPE_LABELS[post.type].name}${post.live ? "" : " · not live"}`,
+        live: post.live,
       })),
     ],
     [derived.toc, props.linkablePosts],
@@ -469,7 +483,7 @@ export function ContentEditor(props: ContentEditorProps) {
     }));
 
   return (
-    <EditorWorkspace linkTargets={linkTargets}>
+    <EditorWorkspace linkTargets={linkTargets} siteUrl={props.siteUrl}>
       {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
       <div className="flex flex-col gap-6">
         {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
@@ -536,7 +550,7 @@ export function ContentEditor(props: ContentEditorProps) {
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="w-52 max-md:[&>[role=menuitem]]:min-h-11">
                 <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict || readOnly}>
                   <Save aria-hidden />
                   Save version
@@ -552,6 +566,10 @@ export function ContentEditor(props: ContentEditorProps) {
                     <History aria-hidden />
                     Revisions
                   </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => duplicate(flushThen)} disabled={pending || duplicating}>
+                  <Copy aria-hidden />
+                  Duplicate
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending}>
@@ -584,6 +602,12 @@ export function ContentEditor(props: ContentEditorProps) {
               Reload their version
             </Button>
           </div>
+        )}
+        {signIn.refused && (
+          <SignInBanner
+            problem={signIn.refused.problem}
+            safe={signIn.refused.kept ? "Your text is safe on this device." : undefined}
+          />
         )}
         <ScheduleBanner
           contentId={id}
@@ -724,7 +748,8 @@ export function ContentEditor(props: ContentEditorProps) {
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </button>
             <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="w-full">
+              {/* With Performance the tabs no longer fit on one line. */}
+              <TabsList className={cn("w-full", props.wasPublic && "h-auto! flex-wrap [&>button]:h-8")}>
                 <TabsTrigger value="outline">Outline</TabsTrigger>
                 <TabsTrigger value="details">Details</TabsTrigger>
                 <TabsTrigger value="seo">SEO</TabsTrigger>
@@ -737,6 +762,7 @@ export function ContentEditor(props: ContentEditorProps) {
                     </Badge>
                   )}
                 </TabsTrigger>
+                {props.wasPublic && <TabsTrigger value="performance">Performance</TabsTrigger>}
               </TabsList>
 
               <TabsContent value="outline">
@@ -1101,6 +1127,16 @@ export function ContentEditor(props: ContentEditorProps) {
                   </CardContent>
                 </Card>
               </TabsContent>
+
+              {props.wasPublic && (
+                <TabsContent value="performance">
+                  <Card>
+                    <CardContent className="space-y-4 text-sm">
+                      <PerformanceTab stats={props.stats} />
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              )}
             </Tabs>
           </aside>
         </fieldset>

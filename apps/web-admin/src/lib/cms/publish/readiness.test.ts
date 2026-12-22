@@ -84,6 +84,16 @@ describe("publishReadiness", () => {
     expect(errors(ready(), "guide", { alt: "", decorative: true })).toEqual([]);
   });
 
+  it("says which table has no header row, so the list can offer to fix it", () => {
+    const cell: DocNode = { type: "tableCell", content: [{ type: "paragraph" }] };
+    const table: DocNode = { type: "table", content: [{ type: "tableRow", content: [cell] }] };
+    const body: Doc = { ...emptyDoc(), content: [{ type: "paragraph" }, table] };
+    const items = publishReadiness("guide", ready({ sections: [{ id: ID, title: "Install", anchor: null, body }] }));
+    expect(items.filter((item) => item.headerlessTable)).toMatchObject([
+      { severity: "warning", section: 0, headerlessTable: [1] },
+    ]);
+  });
+
   it("names untitled guide sections", () => {
     const items = publishReadiness("guide", ready({ sections: [{ id: ID, title: "", anchor: null, body: emptyDoc() }] }));
     expect(items).toContainEqual({ severity: "error", message: "Section 1 needs a title.", section: 0 });

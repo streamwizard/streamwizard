@@ -35,10 +35,12 @@ function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; ret
     retriedAt: [] as [number, string][],
     logged: [] as EmitPlatformEventInput[],
     runs: 0,
+    counted: [] as string[],
   };
   const deps: CmsSchedulerDeps = {
     claimDue: async () => overrides.due ?? [],
     summary: async () => ({ type: "guide", title: "Set up alerts", slug: "set-up-alerts" }),
+    missedTime: async () => "2026-10-14T11:59:00+00:00",
     revalidate: async (request) => {
       calls.revalidated.push(request);
       return true;
@@ -50,6 +52,7 @@ function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; ret
     log: async (event) => void calls.logged.push(event),
     actor: async () => ({ actor_twitch_username: "jochemwhite", actor_avatar_url: null }),
     reportRun: () => void calls.runs++,
+    count: (event) => void calls.counted.push(event),
     siteUrl: "https://streamwizard.org",
     now: () => NOW,
     ...overrides,
@@ -64,7 +67,7 @@ const published: DueResult = {
   error: null,
   result: {
     before: null,
-    after: { id: POST, type: "guide", category_ids: [], tag_ids: [], author_ids: [] },
+    after: { id: POST, type: "guide", slug: "set-up-alerts", category_ids: [], tag_ids: [], author_ids: [] },
     first_publish: true,
   },
 };
@@ -114,7 +117,14 @@ describe("cms scheduler", () => {
           ...published,
           result: {
             before: null,
-            after: { id: POST, type: "challenge", category_ids: [], tag_ids: [], author_ids: [] },
+            after: {
+              id: POST,
+              type: "challenge",
+              slug: "random-letter-blocks",
+              category_ids: [],
+              tag_ids: [],
+              author_ids: [],
+            },
             first_publish: true,
           },
         },
@@ -167,9 +177,56 @@ describe("cms scheduler", () => {
       },
     });
     await scheduler.tick();
-    expect(calls.revalidated[0]).toMatchObject({ mode: "immediate", indexNow: [] });
+    expect(calls.revalidated[0]).toMatchObject({
+      mode: "immediate",
+      indexNow: ["/guides/set-up-alerts", "/guides"],
+    });
     expect(calls.revalidated[0]!.tags).toContain(`cms:content:${POST}`);
     expect(reported).toContain("cms-scheduler: post summary");
+    // What went live says what it is, so the log doesn't have to guess.
+    expect(calls.logged[0]!.payload).toMatchObject({
+      content_type: "guide",
+      title: null,
+      slug: "set-up-alerts",
+      url: "https://streamwizard.org/guides/set-up-alerts",
+    });
+  });
+
+  it("doesn't guess what a post is that failed and can't be read", async () => {
+    const { scheduler, calls } = harness({
+      due: [{ ...published, ok: false, result: null, error: "Add at least one author." }],
+      summary: async () => {
+        throw new Error("read failed");
+      },
+    });
+    await scheduler.tick();
+    expect(calls.logged[0]!.payload).toMatchObject({ content_id: POST, content_type: null, title: null, slug: "" });
+  });
+
+  it("doesn't tell IndexNow about a post marked noindex", async () => {
+    const after = { id: POST, type: "guide", slug: "set-up-alerts", noindex: true };
+    const { scheduler, calls } = harness({
+      due: [{ ...published, result: { before: null, after } }],
+      retries: [retry({ tags: [], index_now_paths: [], after })],
+    });
+    await scheduler.tick();
+    expect(calls.revalidated).toHaveLength(2);
+    for (const request of calls.revalidated) {
+      expect(request.tags).toContain(`cms:content:${POST}`);
+      expect(request.indexNow).toEqual([]);
+    }
+  });
+
+  it("logs a failed schedule without its time when that can't be read", async () => {
+    const { scheduler, calls } = harness({
+      due: [{ ...published, ok: false, result: null, error: "Add at least one author." }],
+      missedTime: async () => {
+        throw new Error("read failed");
+      },
+    });
+    await scheduler.tick();
+    expect(calls.logged[0]!.payload).toMatchObject({ title: "Set up alerts", publish_at: null });
+    expect(reported).toContain("cms-scheduler: missed time");
   });
 
   it("logs a post the database couldn't publish, without refreshing anything", async () => {
@@ -177,10 +234,15 @@ describe("cms scheduler", () => {
       due: [{ ...published, ok: false, result: null, error: "cms_invalid: at least one author is required" }],
     });
     expect((await scheduler.tick()).failed).toBe(1);
+    expect(calls.counted).toEqual(["schedule_failed"]);
     expect(calls.revalidated).toEqual([]);
     expect(calls.logged[0]).toMatchObject({
       type: "content.schedule_failed",
-      payload: { error: "cms_invalid: at least one author is required", title: "Set up alerts" },
+      payload: {
+        error: "cms_invalid: at least one author is required",
+        title: "Set up alerts",
+        publish_at: "2026-10-14T11:59:00+00:00",
+      },
     });
   });
 
@@ -247,6 +309,7 @@ describe("cms scheduler", () => {
     await scheduler.tick();
     expect(calls.retriedAt).toEqual([[7, new Date(NOW + 2 * 60_000).toISOString()]]);
     expect(calls.deleted).toEqual([]);
+    expect(calls.counted).toEqual([]);
   });
 
   it("drops a retry older than the site's own hourly refresh", async () => {
@@ -256,6 +319,7 @@ describe("cms scheduler", () => {
     });
     expect((await scheduler.tick()).dropped).toBe(1);
     expect(calls.deleted).toEqual([7]);
+    expect(calls.counted).toEqual(["refresh_missed"]);
   });
 
   it("keeps publishing when the retry queue is broken", async () => {

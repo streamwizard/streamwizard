@@ -1,7 +1,9 @@
 import { confirmCmsUploadAction, createCmsUploadAction } from "@/actions/cms/media";
+import { replaceCmsImageAction } from "@/actions/cms/replace-image";
 import { animatedSizeProblem, validateCmsUpload, type CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { ImageFileError, UNREADABLE, type ImageFile } from "@/lib/cms/media/image-file/bytes";
+import { fingerprintOf } from "./fingerprint";
 import { prepareImage } from "./prepare-image";
 
 // Browser side of a CMS image upload, for every place that has one: prepare
@@ -39,6 +41,8 @@ export interface UploadOptions {
   decorative: boolean;
   purpose: CmsUploadPurpose;
   onProgress?: (percent: number) => void;
+  /** The image that gets this file, instead of a new image. Its own alt text stays. */
+  replaces?: string;
   /** Stops the transfer. */
   signal?: AbortSignal;
 }
@@ -63,6 +67,7 @@ export async function uploadCmsImage(
     alt: options.alt,
     decorative: options.decorative,
     purpose: options.purpose,
+    fingerprint: await fingerprintOf(picked),
   };
   const problem = animatedSizeProblem(image) ?? validateCmsUpload(request);
   if (problem) return { error: problem, asset: null };
@@ -75,5 +80,9 @@ export async function uploadCmsImage(
   } catch {
     return { error: STOPPED, asset: null };
   }
-  return confirmCmsUploadAction(created.upload.id);
+  const uploadId = created.upload.id;
+  if (!options.replaces) return confirmCmsUploadAction(uploadId);
+  const replacement = { id: options.replaces, uploadId };
+  // Asked once more when no answer came: the same replacement twice is the same as once.
+  return replaceCmsImageAction(replacement).catch(() => replaceCmsImageAction(replacement));
 }

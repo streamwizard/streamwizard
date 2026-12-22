@@ -1,13 +1,12 @@
 import {
   asContentType,
-  contentIndexPath,
   contentPath,
   parseFootprint,
   pathsForChange,
   tagsForChange,
   type ContentType,
 } from "@repo/cms";
-import { trackJobRun } from "@repo/metrics";
+import { trackCmsEvent, trackJobRun, type CmsEvent } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { getCmsContentSummary } from "@repo/supabase/queries/cms/content";
@@ -15,6 +14,7 @@ import {
   claimCmsRevalidations,
   claimDueCmsScheduled,
   deleteCmsRevalidation,
+  getCmsScheduleFailure,
   queueCmsRevalidation,
   retryCmsRevalidationAt,
   type CmsRevalidation,
@@ -72,6 +72,8 @@ export interface RevalidateRequest {
 export interface CmsSchedulerDeps {
   claimDue: (limit: number) => Promise<DueResult[]>;
   summary: (contentId: string) => Promise<ContentSummary | null>;
+  /** When a post that is a draft again should have gone live. */
+  missedTime: (contentId: string) => Promise<string | null>;
   /** True when the site confirmed the refresh. */
   revalidate: (request: RevalidateRequest) => Promise<boolean>;
   queue: (request: RevalidateRequest) => Promise<void>;
@@ -82,6 +84,8 @@ export interface CmsSchedulerDeps {
   actor: (userId: string | null) => Promise<{ actor_twitch_username: string | null; actor_avatar_url: string | null }>;
   /** Tells the alerting that due posts were handled. Silence for a few minutes raises an alert. */
   reportRun: () => void;
+  /** Counts what went wrong, for the metrics and the alert on missed refreshes. */
+  count: (event: CmsEvent) => void;
   /** web-streamwizard's origin, for links in the log channel. */
   siteUrl?: string;
   now?: () => number;
@@ -139,31 +143,44 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
       reportError(error, "cms-scheduler: post summary", { contentId: row.content_id });
       return null;
     });
-    const base = summary
-      ? { content_id: row.content_id, content_type: summary.type, title: summary.title, slug: summary.slug }
-      : { content_id: row.content_id, content_type: "blog" as const, title: "", slug: "" };
-
-    if (!row.ok) {
-      result.failed += 1;
-      await deps.log({
-        type: "content.schedule_failed",
-        actorUserId: row.scheduled_by,
-        payload: { ...base, ...(await deps.actor(row.scheduled_by)), error: row.error ?? "unknown error" },
-      });
-      return;
-    }
-
-    result.published += 1;
     const published = (row.result ?? {}) as {
       before?: unknown;
       after?: unknown;
       first_publish?: boolean;
       refresh_id?: number | null;
     };
+    const before = parseFootprint(published.before);
+    const after = parseFootprint(published.after);
+    // What went live says its own type and address. Of the rest, null means unknown.
+    const type = summary?.type ?? after?.type ?? null;
+    const slug = summary?.slug ?? after?.slug ?? "";
+    const base = { content_id: row.content_id, content_type: type, title: summary?.title ?? null, slug };
+
+    if (!row.ok) {
+      result.failed += 1;
+      deps.count("schedule_failed");
+      const publishAt = await deps.missedTime(row.content_id).catch((error) => {
+        reportError(error, "cms-scheduler: missed time", { contentId: row.content_id });
+        return null;
+      });
+      await deps.log({
+        type: "content.schedule_failed",
+        actorUserId: row.scheduled_by,
+        payload: {
+          ...base,
+          ...(await deps.actor(row.scheduled_by)),
+          publish_at: publishAt,
+          error: row.error ?? "unknown error",
+        },
+      });
+      return;
+    }
+
+    result.published += 1;
     const request: RevalidateRequest = {
-      tags: tagsForChange(parseFootprint(published.before), parseFootprint(published.after)),
+      tags: tagsForChange(before, after),
       mode: "immediate",
-      indexNow: summary ? [contentPath(summary.type, summary.slug), contentIndexPath(summary.type)] : [],
+      indexNow: pathsForChange(before, after),
     };
     await refreshNow(request, published.refresh_id ?? null);
     await deps.log({
@@ -172,7 +189,7 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
       payload: {
         ...base,
         ...(await deps.actor(row.scheduled_by)),
-        url: summary ? publicUrl(summary.type, summary.slug) : null,
+        url: type && slug ? publicUrl(type, slug) : null,
         first_publish: published.first_publish !== false,
         scheduled: true,
       },
@@ -201,6 +218,7 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
       if (now() - new Date(row.created_at).getTime() > RETRY_GIVE_UP_MS) {
         // The cached copies have expired by themselves by now.
         result.dropped += 1;
+        deps.count("refresh_missed");
         await deps.deleteRetry(row.id);
         continue;
       }
@@ -281,6 +299,11 @@ export const cmsScheduler = createCmsScheduler({
     if (error) throw error;
     return data ? { type: asContentType(data.type), title: data.title, slug: data.slug } : null;
   },
+  missedTime: async (contentId) => {
+    const { data, error } = await getCmsScheduleFailure(supabase, contentId);
+    if (error) throw error;
+    return data?.publish_at ?? null;
+  },
   revalidate: postRevalidate,
   queue: async (request) => {
     const { error } = await queueCmsRevalidation(supabase, {
@@ -288,7 +311,10 @@ export const cmsScheduler = createCmsScheduler({
       mode: request.mode,
       indexNowPaths: request.indexNow,
     });
-    if (error) reportError(error, "cms-scheduler: queue revalidate");
+    if (!error) return;
+    // Nothing is left to try it again.
+    trackCmsEvent("refresh_missed");
+    reportError(error, "cms-scheduler: queue revalidate");
   },
   claimRetries: async (limit, leaseSeconds) => {
     const { data, error } = await claimCmsRevalidations(supabase, limit, leaseSeconds);
@@ -314,5 +340,6 @@ export const cmsScheduler = createCmsScheduler({
     }
   },
   reportRun: () => trackJobRun("cms-scheduler"),
+  count: trackCmsEvent,
   siteUrl: env.CMS_SITE_URL,
 });

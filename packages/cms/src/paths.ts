@@ -27,11 +27,13 @@ export function isContentPath(path: string): boolean {
 
 /**
  * The pages to tell IndexNow about when a post goes from `before` to `after`:
- * its address on both sides and the index. Empty when neither has a slug.
+ * its address on both sides and the index. A side marked noindex is left out:
+ * there is nothing to index there. A post that gets the mark still has its old
+ * side, so the search engines come back and find it.
  */
 export function pathsForChange(before: PublicFootprint | null, after: PublicFootprint | null): string[] {
   const paths = [before, after].flatMap((side) =>
-    side?.slug ? [contentPath(side.type, side.slug), contentIndexPath(side.type)] : [],
+    side?.slug && !side.noindex ? [contentPath(side.type, side.slug), contentIndexPath(side.type)] : [],
   );
   return [...new Set(paths)];
 }

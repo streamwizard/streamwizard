@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Checkbox, Input, Label, Progress, Textarea } from "@repo/ui";
+import { KnownImage, useKnownImage } from "@/components/content/known-image";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -29,6 +30,8 @@ interface ImageUploadDialogProps {
   /** A file that's already chosen (pasted or dropped into the editor): only the alt text is left to write. */
   initialFile?: File;
   onUploaded: (asset: CmsMediaItem) => void;
+  /** What to do with an image that turns out to be in the library already. Without it, it counts as the upload. */
+  existing?: { label: string; use: (asset: CmsMediaItem) => void };
 }
 
 /** Pick a file, write its alt text, upload. Alt text is asked here, once, not afterwards. */
@@ -37,7 +40,7 @@ export function ImageUploadDialog(props: ImageUploadDialogProps) {
   return props.open ? <UploadForm {...props} /> : null;
 }
 
-function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUploaded }: ImageUploadDialogProps) {
+function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUploaded, existing }: ImageUploadDialogProps) {
   const uid = useId();
   const [file, setFile] = useState<File | null>(initialFile ?? null);
   const preview = useFilePreview(file);
@@ -46,6 +49,8 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
   const [progress, setProgress] = useState<number | null>(null);
 
   const uploading = progress !== null;
+  const complete = file !== null && (decorative || alt.trim() !== "");
+  const { known, check, accept } = useKnownImage(file);
 
   /** The upload that is running. Closing the dialog stops it. */
   const running = useRef<AbortController | null>(null);
@@ -65,6 +70,28 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
     toast.success("Uploaded.");
     onUploaded(result.asset);
     onOpenChange(false);
+  };
+
+  const start = async () => {
+    if (!file) return;
+    setProgress(0);
+    const { signal } = (running.current = new AbortController());
+    // Once more: a colleague may have just uploaded it, or this is a second try after the answer got lost.
+    const isKnown = await check(file);
+    if (signal.aborted) return;
+    if (isKnown) return setProgress(null);
+    await upload();
+  };
+
+  const takeExisting = (image: CmsMediaItem) => {
+    (existing?.use ?? onUploaded)(image);
+    onOpenChange(false);
+  };
+
+  const uploadAnyway = () => {
+    accept();
+    if (complete) void upload();
+    else document.getElementById(`${uid}-alt`)?.focus();
   };
 
   return (
@@ -105,6 +132,15 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
             </div>
           )}
 
+          {known && !uploading && (
+            <KnownImage
+              image={known}
+              useLabel={existing?.label ?? "Use it"}
+              onUse={() => takeExisting(known)}
+              onUploadAnyway={uploadAnyway}
+            />
+          )}
+
           <FormField
             label="Alt text"
             htmlFor={`${uid}-alt`}
@@ -143,7 +179,7 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={upload} disabled={!file || uploading || (!decorative && !alt.trim())}>
+          <Button onClick={start} disabled={!complete || uploading || known !== null}>
             {uploading ? `Uploading ${progress}%` : "Upload"}
           </Button>
         </ResponsiveDialogFooter>

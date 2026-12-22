@@ -36,7 +36,7 @@ src/
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
-    cms/          cleanup of blog and guide images whose upload was never finished
+    cms/          cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
     discord-live/ go-live posts, live role, role sweeper
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
@@ -62,9 +62,43 @@ The target layout is in [backend-services.md](../../.claude/rules/architecture/b
 
 It doesn't look for files under `cms/` without a row. The key doesn't say which environment a file belongs to, so one database can't tell that a file is nobody's.
 
+## Replaced image files
+
+`modules/cms/replaced-files.ts` deletes the old file of a blog or guide image that got another file in web-admin, 30 days after the replacement. Until then cached pages, share cards and open editors can still load it. Every hour (first pass 4 minutes after boot) it takes at most 100 files from `cms_replaced_files`; `cms_replaced_files_to_delete` leaves out a file that an image or a live post still uses. The file goes first and its row last, so a file that couldn't be deleted is tried again. It needs the four `R2_*` variables and logs like the one above, as `[cms-replaced-files]`. Both share `modules/cms/file-sweeper.ts`.
+
 ## Ended preview links
 
 `modules/cms/ended-preview-links.ts` deletes blog and guide preview links that no longer work, once a day (first pass 3 minutes after boot): the editor's own a day after they ended, shared ones after 30 days. Until then the page behind a shared link says it expired or was turned off; after that it's a 404. Always on, no variables. A run that removed something logs how many.
+
+## Empty drafts
+
+`modules/cms/empty-drafts.ts` moves blog, guide and challenge drafts nobody put anything in to the trash, once an hour (first pass 4 minutes after boot, at most 100 per pass), when they weren't touched for a day. The database decides, with the draft locked (`cms_is_empty_draft`): a title, text, a section, an image, any setting, a kept version with content, a comment, a review, a schedule or a preview link that still works keeps a draft. Nothing is deleted: they can be restored from the trash, and then have another day. Always on, no variables. A run that moved something logs the ids. It doesn't write a `content.trashed` event.
+
+## How posts are read
+
+`modules/cms/content-stats/` counts once a day (first pass 4 minutes after boot) how every post that is or was on the site was read, and overwrites its row in `cms_content_stats`. web-admin reads only that table. Two HogQL queries (`client.ts`) read the `content_*` events of the last 30 days, the same days as "Last 30 days" in PostHog:
+
+| Column | What |
+|--------|------|
+| `views` | `content_viewed` events, the same number a PostHog insight on that event filtered on `content_id` shows |
+| `readers` | People per day: somebody who comes back the next day counts again, because a visitor who declined cookies gets a new id every day |
+| `finished` | Readers who got to 75% of the text or further |
+| `read_seconds` | The median of the seconds a reader had the page in view |
+| `top_links` | The five most clicked links in the text; other sites by host only |
+
+Only totals leave PostHog, never a row about one reader. Visitors who declined cookies are counted (PostHog's cookieless mode, which has to be on in the project). Visitors who haven't answered the cookie banner and browsers that block tracking aren't. Our own visits count too.
+
+Both queries have to succeed before anything is written. After a failed run the old numbers stay, web-admin shows when they were counted, and Sentry gets a `cms-content-stats.run` error.
+
+After a count that worked, `modules/cms/old-posts.ts` looks for live posts that were opened in those 30 days but not updated for 180 days (a small fix doesn't count as an update), and queues one log channel message (`content.outdated`) with the ten most read. `cms_report_old_posts` keeps that to one a month, also across restarts. A month without old posts has no message. Turn it off, or give it its own channel, in web-admin under Discord, Logs.
+
+All of it is off, with one line in the log, unless these are set:
+
+| Variable | What |
+|----------|------|
+| `POSTHOG_PROJECT_ID` | The PostHog project the site's events go to |
+| `POSTHOG_READ_API_KEY` | Personal API key with only the `query:read` scope, limited to that project (secret). Not the project secret key of `POSTHOG_MESSAGING_API_KEY` |
+| `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
 
 ## Inactive accounts
 

@@ -43,6 +43,7 @@ const HINTS: Partial<Record<PlatformEventType, string>> = {
   "subscription.changed": "An admin changes a plan's status or expiry.",
   "subscription.revoked": "An admin revokes a plan.",
   "discord_settings.changed": "Anyone saves a setting in this dashboard.",
+  "content.outdated": "At most once a month: live posts people still open that weren't updated for 180 days.",
   "log.test": "The test button on this page. Always posted.",
   "eventsub.connected": "The bot started and got its first Twitch session. Shows restarts and deploys.",
   "eventsub.connection_lost": "Every outage, the moment it starts. A short blip shows as a lost row and a reconnected row.",

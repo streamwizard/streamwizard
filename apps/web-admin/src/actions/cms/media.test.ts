@@ -45,17 +45,16 @@ const fakeClient = {
       return { error: null };
     },
     select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
-    update: () => {
-      done.push("ready");
+    update: ({ status }: { status: string }) => {
+      done.push(status);
       const query = { eq: () => query, select: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) };
       return query;
     },
-    delete: () => ({
-      eq: async () => {
-        done.push("row deleted");
-        return { error: null };
-      },
-    }),
+    delete: () => {
+      done.push("row deleted");
+      const query = { eq: () => query, error: null };
+      return query;
+    },
   }),
 };
 
@@ -87,10 +86,10 @@ mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const cmsStorage = await import("@/lib/cms/media/storage");
 const assets = await import("@repo/supabase/queries/cms/assets");
 const sentry = await import("@repo/sentry");
-const { confirmCmsUploadAction, createCmsUploadAction, listCmsMediaAction } = await import("./media");
+const { confirmCmsUploadAction, createCmsUploadAction, findCmsImageAction, listCmsMediaAction } = await import("./media");
 
 const KEPT = "kept public, max-age=31536000, immutable";
-const DISCARDED = [`deleted ${KEY}`, "row deleted"];
+const DISCARDED = ["removing", `deleted ${KEY}`, "row deleted"];
 
 /** Announces `bytes` as a PNG of 4 x 3, the size of the fixture, and stores them. */
 function upload(bytes: Uint8Array<ArrayBuffer>, announced: Partial<Row> = {}) {
@@ -184,6 +183,28 @@ describe("confirmCmsUploadAction", () => {
 });
 
 describe("createCmsUploadAction", () => {
+  const request = {
+    fileName: "a.png",
+    mimeType: "image/png",
+    size: 10,
+    width: 4,
+    height: 3,
+    alt: "OBS",
+    decorative: false,
+    purpose: "content",
+  } as const;
+
+  test("keeps the fingerprint, and does without one from an older tab", async () => {
+    const fingerprint = "0a".repeat(32);
+    expect((await createCmsUploadAction({ ...request, fingerprint })).error).toBeNull();
+    expect(inserted).toMatchObject({ fingerprint });
+    expect((await createCmsUploadAction(request)).error).toBeNull();
+    expect(inserted).toMatchObject({ fingerprint: null });
+    inserted = null;
+    expect((await createCmsUploadAction({ ...request, fingerprint: "nonsense" })).error).not.toBeNull();
+    expect(inserted).toBeNull();
+  });
+
   test("keeps the file name as it was picked", async () => {
     const result = await createCmsUploadAction({
       // An e and a separate accent, the way a Mac writes it.
@@ -199,6 +220,24 @@ describe("createCmsUploadAction", () => {
     expect(result.error).toBeNull();
     expect(inserted).toMatchObject({ original_name: "OBS r\u00e9glages (v2).PNG" });
     expect(String(inserted?.key)).toEndWith("/obs-reglages-v2.png");
+  });
+});
+
+describe("findCmsImageAction", () => {
+  test("finds a ready image by its fingerprint", async () => {
+    const fingerprint = "0a".repeat(32);
+    upload(png());
+    const find = spyOn(assets, "selectCmsAssetByFingerprint");
+    find.mockImplementation((async (_: unknown, wanted: string) => ({
+      data: wanted === fingerprint ? row : null,
+      error: null,
+    })) as never);
+    expect(await findCmsImageAction({ fingerprint })).toMatchObject({ error: null, asset: { id: ID } });
+    expect(await findCmsImageAction({ fingerprint: "0b".repeat(32) })).toEqual({ error: null, asset: null });
+    find.mockClear();
+    expect((await findCmsImageAction({ fingerprint: "x" })).asset).toBeNull();
+    expect(find).not.toHaveBeenCalled();
+    find.mockRestore();
   });
 });
 
@@ -219,7 +258,7 @@ describe("listCmsMediaAction", () => {
   }));
 
   test("reaches every image, without checking which are used", async () => {
-    const usage = spyOn(assets, "selectUnreferencedCmsAssets");
+    const usage = spyOn(assets, "listCmsAssetUsage");
     spyOn(assets, "listCmsAssets").mockImplementation((async (_: unknown, __: unknown, page: number, size: number) => ({
       data: rows.slice((page - 1) * size, page * size),
       count: TOTAL,

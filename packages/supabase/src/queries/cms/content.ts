@@ -45,11 +45,13 @@ export interface CmsContentListRow {
   deleted_at: string | null;
   schedule_error: string | null;
   published: { snapshot_at: string } | null;
+  /** How it was read in the 30 days up to `measured_at`. Null until it was counted once. */
+  stats: { views: number; readers: number; finished: number; measured_at: string } | null;
   credits: { position: number; author: { id: string; name: string } | null }[];
 }
 
 const LIST_COLUMNS =
-  "id, type, status, review_state, reviewed_at, title, slug, updated_at, draft_saved_at, publish_at, first_published_at, deleted_at, schedule_error, published:cms_content_published(snapshot_at), credits:cms_content_authors(position, author:cms_authors(id, name))";
+  "id, type, status, review_state, reviewed_at, title, slug, updated_at, draft_saved_at, publish_at, first_published_at, deleted_at, schedule_error, published:cms_content_published(snapshot_at), stats:cms_content_stats(views, readers, finished, measured_at), credits:cms_content_authors(position, author:cms_authors(id, name))";
 
 export const listCmsContent = withMetrics(
   "cms_content",
@@ -118,12 +120,25 @@ export const insertCmsContent = withMetrics(
       .single(),
 );
 
+/** A new draft with a post's content and none of its settings (the lists are in the migration). Returns its id. */
+export const duplicateCmsContent = withMetrics(
+  "cms_content",
+  "insert",
+  async (client: DBClient, input: { contentId: string; actorId: string; title: string; slug: string }) =>
+    client.rpc("cms_duplicate", {
+      p_content_id: input.contentId,
+      p_actor: input.actorId,
+      p_title: input.title,
+      p_slug: input.slug,
+    }),
+);
+
 /** The working copy with everything the editor shows. */
 export const getCmsContentForEditor = withMetrics("cms_content", "select", async (client: DBClient, id: string) =>
   client
     .from("cms_content")
     .select(
-      "*, sections:cms_guide_sections(id, position, title, anchor, body), credits:cms_content_authors(author_id, position), categories:cms_content_categories(category_id), tags:cms_content_tags(tag_id), related:cms_related_content!cms_related_content_content_id_fkey(related_id, position), published:cms_content_published(snapshot_at, slug)",
+      "*, sections:cms_guide_sections(id, position, title, anchor, body), credits:cms_content_authors(author_id, position), categories:cms_content_categories(category_id), tags:cms_content_tags(tag_id), related:cms_related_content!cms_related_content_content_id_fkey(related_id, position), published:cms_content_published(snapshot_at, slug), stats:cms_content_stats(views, readers, finished, read_seconds, top_links, measured_at)",
     )
     .eq("id", id)
     .order("position", { referencedTable: "cms_guide_sections" })
@@ -282,6 +297,17 @@ export const trashCmsContent = withMetrics(
       // says number because the SQL argument has no default.
       p_expected_lock_version: expectedLockVersion as number,
     }),
+);
+
+/**
+ * To the trash: up to `limit` drafts without anything in them that nobody
+ * touched for `untouchedFor`. Returns their ids; see cms_is_empty_draft.
+ */
+export const trashEmptyCmsDrafts = withMetrics(
+  "cms_content",
+  "update",
+  async (client: DBClient, untouchedFor: string, limit: number) =>
+    client.rpc("cms_trash_empty_drafts", { p_untouched: untouchedFor, p_limit: limit }),
 );
 
 /** Out of the trash, as a draft. */

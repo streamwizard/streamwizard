@@ -97,12 +97,12 @@ SELECT is((SELECT v->0->'before' FROM r), '{
   "id": "e6400000-0000-4000-8000-000000000001", "type": "blog",
   "category_ids": ["c6400000-0000-4000-8000-000000000001"],
   "tag_ids": ["d6400000-0000-4000-8000-000000000002", "d6400000-0000-4000-8000-000000000003"],
-  "author_ids": ["b6400000-0000-4000-8000-000000000001"]}'::jsonb, 'the footprint before has the old tag');
+  "author_ids": ["b6400000-0000-4000-8000-000000000001"], "noindex": false}'::jsonb, 'the footprint before has the old tag');
 SELECT is((SELECT v->0->'after' FROM r), '{
   "id": "e6400000-0000-4000-8000-000000000001", "type": "blog",
   "category_ids": ["c6400000-0000-4000-8000-000000000001"],
   "tag_ids": ["d6400000-0000-4000-8000-000000000001", "d6400000-0000-4000-8000-000000000002"],
-  "author_ids": ["b6400000-0000-4000-8000-000000000001"]}'::jsonb, 'the footprint after has the new one');
+  "author_ids": ["b6400000-0000-4000-8000-000000000001"], "noindex": false}'::jsonb, 'the footprint after has the new one');
 
 -- History ----------------------------------------------------------------------
 SELECT results_eq(

@@ -109,6 +109,7 @@ export const PLATFORM_EVENTS = {
   "content.unpublished": { label: "Post unpublished", group: "content", defaultEnabled: true },
   "content.archived": { label: "Post archived", group: "content", defaultEnabled: true },
   "content.trashed": { label: "Post moved to the trash", group: "content", defaultEnabled: true },
+  "content.outdated": { label: "Old posts that still get views", group: "content", defaultEnabled: true },
   "content.scheduled": { label: "Post scheduled", group: "content", defaultEnabled: true },
   "content.unscheduled": { label: "Schedule cancelled", group: "content", defaultEnabled: true },
   "content.schedule_failed": { label: "Scheduled publish failed", group: "content", defaultEnabled: true },
