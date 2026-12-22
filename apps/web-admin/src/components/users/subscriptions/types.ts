@@ -18,6 +18,6 @@ export type SubscriptionRow = {
 export type UserRow = {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   avatar_url: string | null;
 };

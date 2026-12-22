@@ -45,14 +45,14 @@ export const EXPORT_TABLES: ExportSpec[] = [
     column: "user_id",
     owner: "user",
     columns:
-      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, email, created_at, updated_at",
+      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, created_at, updated_at",
   },
   {
     key: "discord_integration",
     table: "integrations_discord",
     column: "user_id",
     owner: "user",
-    columns: "discord_user_id, discord_username, avatar, email, server_id, roles, token_expires_at, created_at, updated_at",
+    columns: "discord_user_id, discord_username, avatar, server_id, roles, token_expires_at, created_at, updated_at",
   },
   { key: "feedback", table: "feedback", column: "user_id", owner: "user" },
   { key: "obs_beta_feedback", table: "obs_beta_feedback", column: "user_id", owner: "user" },
