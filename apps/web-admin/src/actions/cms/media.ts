@@ -171,8 +171,8 @@ export async function updateCmsAssetAction(
     const { data, error } = await updateCmsAssetAlt(supabaseAdmin, id, alt, parsed.decorative);
     if (error) throw error;
     if (!data) throw new CmsError(GONE);
-    // Avatars are read live. Images inside posts carry the alt text they had
-    // when the post was last published, until its next Update.
+    // Avatars are read live. A live post's cover changes on its next Update. An
+    // image inside a post has its own alt text, set in the editor.
     await revalidateCms([cmsTags.taxonomy]);
     revalidatePath(MEDIA_PATH);
     return { error: null };

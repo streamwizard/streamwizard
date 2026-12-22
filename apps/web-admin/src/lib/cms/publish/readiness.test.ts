@@ -63,6 +63,21 @@ describe("publishReadiness", () => {
     expect(errors(ready({ slug: "untitled-1a2b3c4d" }))).toEqual(["Give it a real slug: it becomes the page's URL."]);
   });
 
+  it("warns about a social image the share card can't show", () => {
+    const messages = (socialImageType?: string, ogAssetId: string | null = ID) =>
+      publishReadiness("guide", ready({ ogAssetId }), { socialImageType });
+    for (const type of ["image/webp", "image/gif", "image/avif"]) {
+      expect(messages(type)).toEqual([
+        {
+          severity: "warning",
+          message: "Link previews can't show this social image, so they use the generated card. Pick a PNG or JPG.",
+        },
+      ]);
+    }
+    for (const type of ["image/png", "image/jpeg", undefined]) expect(messages(type)).toEqual([]);
+    expect(messages("image/webp", null)).toEqual([]);
+  });
+
   it("needs alt text on the cover when it is known", () => {
     expect(errors(ready(), "guide", null)).toContain("The cover image needs alt text.");
     expect(errors(ready(), "guide", { alt: "", decorative: false })).toContain("The cover image needs alt text.");

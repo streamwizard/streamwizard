@@ -3,6 +3,7 @@ import {
   challengeFromDoc,
   checkAccessibility,
   extractText,
+  fitsShareCard,
   hasChallengeBlock,
   isValidSlug,
   type Doc,
@@ -28,6 +29,8 @@ export interface ReadinessContext {
   slugUse?: SlugUse | null;
   /** Alt text of the chosen cover (null: no alt, undefined: unknown here). */
   coverAlt?: { alt: string; decorative: boolean } | null;
+  /** Type of the chosen social image (undefined: none, or unknown here). */
+  socialImageType?: string;
 }
 
 const MIN_EXCERPT = 50;
@@ -53,6 +56,8 @@ export function publishReadiness(
   else if (context.coverAlt === null) error("The cover image needs alt text.");
   else if (context.coverAlt && !context.coverAlt.decorative && !context.coverAlt.alt.trim())
     error("The cover image needs alt text.");
+  if (draft.ogAssetId && context.socialImageType && !fitsShareCard(context.socialImageType))
+    warning("Link previews can't show this social image, so they use the generated card. Pick a PNG or JPG.");
   const canonical = canonicalProblem(draft.canonicalUrl);
   if (canonical) error(canonical);
   for (const item of tooLong(type, draft)) error(item.message, item.section);

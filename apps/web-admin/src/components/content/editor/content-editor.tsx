@@ -108,6 +108,7 @@ export interface EditorImage {
   url: string;
   alt: string;
   decorative: boolean;
+  mimeType: string;
 }
 
 export interface ContentEditorProps {
@@ -305,8 +306,9 @@ export function ContentEditor(props: ContentEditorProps) {
       publishReadiness(type, draft, {
         coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined,
         slugUse,
+        socialImageType: og?.mimeType,
       }),
-    [type, draft, cover, slugUse],
+    [type, draft, cover, slugUse, og],
   );
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
@@ -385,7 +387,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const rememberImage = (asset: CmsMediaItem) =>
     setImages((current) => ({
       ...current,
-      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative },
+      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative, mimeType: asset.mimeType },
     }));
 
   const pickImage = (asset: CmsMediaItem) => {
