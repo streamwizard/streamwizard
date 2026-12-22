@@ -15,7 +15,7 @@ export function createControlSocket(url: string, authHeader: AuthHeaderProvider,
     query: { role: "consumer", types: CONTROL_TYPES.join(",") },
     authHeader,
     name: "control-feed",
-    noCredentialMessage: "no ws-server credential (WS_SERVICE_SIGNING_JWK); Try it and change pushes are off",
+    noCredentialMessage: "no ws-server credential (WS_SERVICE_SIGNING_JWK); Try it, change pushes and camera triggers are off",
     onMessage: (data) => {
       const frame = parseControlFrame(String(data));
       if (!frame.ok) {

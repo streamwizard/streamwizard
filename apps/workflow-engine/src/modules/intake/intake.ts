@@ -1,13 +1,13 @@
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { type AudienceLookups, checkAudience } from "@repo/workflows/audience/check";
 import type { Cooldown } from "@repo/workflows/audience/schema";
-import { getStep } from "@repo/workflows/catalog/registry";
+import { getStep, missingProduct } from "@repo/workflows/catalog/registry";
 import { nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
-import { chatRules, triggerMatches } from "./match";
+import { chatRules, onlyWhileLive, triggerMatches } from "./match";
 
 /**
  * Turns one neutral event into runs: finds the streamer's switched-on
@@ -44,6 +44,10 @@ type IntakeDeps = {
   audienceLookups(broadcasterId: string): AudienceLookups;
   /** False while the cooldown runs, except for the event that started it (a retry). */
   passCooldown(workflowId: string, chatterId: string | null, cooldown: Cooldown, eventId: string): Promise<boolean>;
+  /** Whether the user has a paid product now ("cloud_obs"). */
+  hasProduct(userId: string, product: string): Promise<boolean>;
+  /** Whether a Twitch channel is live now. */
+  isLive(broadcasterId: string): Promise<boolean>;
   maxRunsPerMinute(userId: string): Promise<number>;
   /** Counts the run toward the per-minute cap, once per run. */
   allowRun(userId: string, maxPerMinute: number, runId: string): Promise<boolean>;
@@ -64,6 +68,7 @@ export type IntakeResult = {
 };
 
 const AUDIENCE_MESSAGE = "Skipped: we couldn't check whether this person may use it.";
+const CHECK_MESSAGE = "Skipped: we couldn't check whether this may run now.";
 const LOOP_MESSAGE = "Skipped: this looked like a loop between chat bots.";
 
 export function createIntake(deps: IntakeDeps) {
@@ -77,15 +82,25 @@ export function createIntake(deps: IntakeDeps) {
     return job.workflowId ? all.filter((t) => t.workflow_id === job.workflowId) : all;
   }
 
-  /** "Who can use this?" and the cooldown. Not applied to test runs: their chatter is a sample. */
+  /** "Who can use this?" and the cooldown. */
   async function chatAllowed(job: EventJob, trigger: ActiveWorkflowTrigger): Promise<boolean> {
     const { event } = job;
-    if (job.test || event.type !== "stream.chat_message") return true;
+    if (event.type !== "stream.chat_message") return true;
     const rules = chatRules(trigger, event);
     if (!rules) return true;
     const decision = await checkAudience(rules.who, event, deps.audienceLookups(event.broadcasterId));
     if (!decision.allowed) return false;
     return deps.passCooldown(trigger.workflow_id, event.data.user.id, rules.cooldown, eventJobId(event));
+  }
+
+  /** What the trigger needs besides the event itself: its paid product, being live, and the chat rules. Not checked for a test run. */
+  async function allowedNow(job: EventJob, trigger: ActiveWorkflowTrigger): Promise<boolean> {
+    if (job.test) return true;
+    const step = getStep(trigger.trigger_type);
+    const product = step && missingProduct(step, []);
+    if (product && !(await deps.hasProduct(job.userId, product))) return false;
+    if (onlyWhileLive(trigger, job.event) && !(await deps.isLive(job.event.broadcasterId))) return false;
+    return chatAllowed(job, trigger);
   }
 
   /**
@@ -135,17 +150,17 @@ export function createIntake(deps: IntakeDeps) {
       };
       let allowed: boolean;
       try {
-        allowed = await chatAllowed(job, trigger);
+        allowed = await allowedNow(job, trigger);
       } catch (error) {
         checkFailure ??= { error };
         if (lastAttempt && (await deps.claimSkipLine(trigger.workflow_id, "audience_unknown"))) {
-          await deps.startRun({ ...run, finished: { status: "skipped", error: AUDIENCE_MESSAGE } });
+          await deps.startRun({ ...run, finished: { status: "skipped", error: event.type === "stream.chat_message" ? AUDIENCE_MESSAGE : CHECK_MESSAGE } });
         }
         continue;
       }
       if (!allowed) {
-        // A viewer who may not use a command, or a command on cooldown, is
-        // normal chat traffic: no history line for it.
+        // A viewer who may not use a command, a command on cooldown or a
+        // camera test before the stream is normal: no history line for it.
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "not_allowed" });
         continue;
       }

@@ -16,6 +16,7 @@ const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   // Overlay steps act on StreamWizard's own overlays; the list names the product, the category the part of it.
   overlay: "StreamWizard",
   obs: "Cloud OBS",
+  camera: "Camera",
   flow: "Flow",
 };
 

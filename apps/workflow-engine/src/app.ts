@@ -7,6 +7,7 @@ import { supabase } from "@repo/supabase";
 import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
 import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
+import { isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
 import { pruneWorkflowRevisions, switchOffWorkflowsOverLimit } from "@repo/supabase/queries/workflows/workflows";
@@ -15,11 +16,12 @@ import { TwitchApi } from "@repo/twitch-api";
 import { TtlCache } from "@repo/ttl-cache";
 import { broadcastToUser } from "@repo/ws-client";
 import { WORKFLOW_MESSAGE_TYPES, type WorkflowRunMessage } from "@repo/workflows/messages";
-import { RUN_ID_NAMESPACE } from "@repo/workflows/queues";
+import { type EventJob, RUN_ID_NAMESPACE } from "@repo/workflows/queues";
 import { env } from "@/lib/env";
 import { createQueues } from "@/lib/queues";
 import { bullConnection, createCommandClient } from "@/lib/redis";
 import { createAudienceLookups } from "@/modules/audience/lookups";
+import { createCameraService } from "@/modules/camera/service";
 import { createControl } from "@/modules/control/control";
 import { createControlSocket } from "@/modules/control/socket";
 import { createDefinitionCache } from "@/modules/definitions/cache";
@@ -96,6 +98,8 @@ export function createApp() {
     definition: checkedDefinition,
     audienceLookups: createAudienceLookups(twitch),
     passCooldown: (workflowId, chatterId, cooldown, eventId) => rate.passCooldown(workflowId, chatterId, cooldown, eventId),
+    hasProduct,
+    isLive: (broadcasterId) => isBroadcasterLive(supabase, broadcasterId),
     maxRunsPerMinute: async (userId) => (await limits.forUser(userId)).max_runs_per_minute,
     allowRun: (userId, max, runId) => rate.allowRun(userId, max, runId),
     startRun: (run) => startWorkflowRun(supabase, run),
@@ -157,10 +161,18 @@ export function createApp() {
     },
   });
 
+  const queueEvent = async (job: EventJob, jobId: string) => void (await queues.events.add("event", job, { jobId }));
+
+  const channels = new TtlCache<string>({ ttlMs: 60_000, maxEntries: 5000 });
+  const camera = createCameraService(redis, {
+    triggers: (userId, eventType) => cache.triggers(userId, eventType),
+    channelId: (userId) => channels.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_user_id ?? null),
+    queue: queueEvent,
+  });
+
   const control = createControl({
-    queueEvent: async (job, jobId) => {
-      await queues.events.add("event", job, { jobId });
-    },
+    queueEvent,
+    camera: camera.handle,
     forget: (userId, workflowId) => cache.forget(userId, workflowId),
   });
   const controlSocket = env.WS_SERVER_URL ? createControlSocket(env.WS_SERVER_URL, () => serviceAuthHeader("consumer"), control) : null;
@@ -178,7 +190,7 @@ export function createApp() {
           runScheduleTick(
             {
               listSchedules: () => listScheduleTriggers(supabase),
-              queue: async (job, jobId) => void (await queues.events.add("event", job, { jobId })),
+              queue: queueEvent,
             },
             now,
           ),
@@ -199,11 +211,13 @@ export function createApp() {
       // run() resolves only when the worker closes.
       void worker.run();
     }
+    camera.start();
     controlSocket?.connect();
   }
 
   async function stop(): Promise<void> {
     controlSocket?.disconnect();
+    camera.stop();
     // close() waits for the jobs in progress to finish.
     await Promise.all(workers.map((w) => w.close()));
     await Promise.all([queues.events.close(), queues.steps.close(), queues.maintenance.close()]);

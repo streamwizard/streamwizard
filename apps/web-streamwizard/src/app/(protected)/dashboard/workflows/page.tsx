@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { listWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { tryAuthContext } from "@/lib/auth";
-import { loadWorkflowLimits } from "@/lib/workflows/limits";
+import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { NewWorkflowGallery } from "@/components/workflows/list/new-workflow-gallery";
 import { WorkflowList } from "@/components/workflows/list/workflow-list";
 
@@ -12,9 +12,10 @@ export default async function WorkflowsPage() {
   const ctx = await tryAuthContext();
   if (!ctx) redirect("/login");
 
-  const [workflows, limits] = await Promise.all([
+  const [workflows, limits, products] = await Promise.all([
     listWorkflows(ctx.supabase, ctx.user.id),
     loadWorkflowLimits(ctx.user.id),
+    loadStepProducts(ctx.user.id),
   ]);
   const atLimit = workflows.length >= limits.max_workflows;
 
@@ -47,7 +48,7 @@ export default async function WorkflowsPage() {
             You're using all {limits.max_workflows} of your workflows. Delete one to make room for a new one.
           </p>
         )}
-        <NewWorkflowGallery atLimit={atLimit} />
+        <NewWorkflowGallery atLimit={atLimit} products={products} />
       </section>
     </div>
   );

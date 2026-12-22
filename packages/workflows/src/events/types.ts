@@ -10,7 +10,7 @@ import { z } from "zod";
  * (`broadcasterId`) and the event `data` that triggers expose as variables.
  */
 
-/** Where an event came from: a platform, or StreamWizard itself (a schedule). */
+/** Where an event came from: a platform, or StreamWizard itself (a schedule, a camera on our ingest server). */
 export const ProviderSchema = z.enum(["twitch", "streamwizard"]);
 export type Provider = z.infer<typeof ProviderSchema>;
 
@@ -180,9 +180,23 @@ export const ScheduleEventSchema = envelope(
   }),
 );
 
+/**
+ * A camera that was gone this long is no longer "lost": when it returns it is
+ * connecting anew. Also the longest "gone for at least" a trigger can ask for.
+ */
+export const CAMERA_AWAY_MAX_SECONDS = 10 * 60;
+
+/** The name the streamer gave the camera's stream key ("Camera 1"). */
+const camera = z.string().max(1024);
+
+export const CameraConnectedEventSchema = envelope("camera.connected", z.object({ camera }));
+export const CameraLostEventSchema = envelope("camera.lost", z.object({ camera }));
+export const CameraBackEventSchema = envelope("camera.back", z.object({ camera, awaySeconds: z.number().int().min(0) }));
+export const CameraBitrateLowEventSchema = envelope("camera.bitrate_low", z.object({ camera, kbps: z.number().int().min(0) }));
+
 /** The provider an event type comes from, for the trigger index (workflow_triggers.provider). */
 export function eventProvider(type: NeutralEventType): Provider {
-  return type.startsWith("schedule.") ? "streamwizard" : "twitch";
+  return type.startsWith("schedule.") || type.startsWith("camera.") ? "streamwizard" : "twitch";
 }
 
 /** A chat message's "!command" (first word, when it starts with "!") and the text after it. */
@@ -207,6 +221,10 @@ export const NeutralEventSchema = z.discriminatedUnion("type", [
   HypeTrainBeginEventSchema,
   HypeTrainEndEventSchema,
   ScheduleEventSchema,
+  CameraConnectedEventSchema,
+  CameraLostEventSchema,
+  CameraBackEventSchema,
+  CameraBitrateLowEventSchema,
 ]);
 
 export type NeutralEvent = z.infer<typeof NeutralEventSchema>;

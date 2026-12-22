@@ -243,3 +243,10 @@ describe("validateDefinition", () => {
     expect(() => readDefinition({ nodes: [] })).toThrow();
   });
 });
+
+test("a trigger that needs a product is refused without it, like a step", () => {
+  const def = { schemaVersion: 1, nodes: [{ id: "t", type: "camera.lost", config: {} }], edges: [] };
+  const limits = { maxSteps: 20, allowedStepTypes: null };
+  expect(validateDefinition(def, { ...limits, products: [] }).issues.map((i) => i.message)).toContain('"Connection lost": This step comes with Cloud OBS.');
+  expect(validateDefinition(def, { ...limits, products: ["cloud_obs"] }).issues.filter((i) => i.nodeId === "t")).toEqual([]);
+});

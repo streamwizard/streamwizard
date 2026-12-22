@@ -1,4 +1,5 @@
-import { type ConsumerEventOf, parseConsumerFrame } from "@repo/schemas/ws-server";
+import { IngestStatsPayloadSchema } from "@repo/schemas/streamwizard-events";
+import { type ConsumerEventOf, ingestSessionEndedPayloadSchema, parseConsumerFrame } from "@repo/schemas/ws-server";
 import { WORKFLOW_MESSAGE_TYPES, WorkflowChangedMessageSchema, WorkflowTestMessageSchema } from "@repo/workflows/messages";
 
 /**
@@ -6,12 +7,15 @@ import { WORKFLOW_MESSAGE_TYPES, WorkflowChangedMessageSchema, WorkflowTestMessa
  * "Replay" requests and "workflow changed" pushes, sent with
  * `/internal/broadcast` by its server actions. The `userId` is the room the
  * dashboard broadcast to (its signed-in user); the workflow is checked to be
- * theirs before anything runs.
+ * theirs before anything runs. The live stats of every camera on our ingest
+ * server come over the same feed, for the camera triggers (modules/camera).
  */
 
 const CONTROL_SCHEMAS = {
   [WORKFLOW_MESSAGE_TYPES.test]: WorkflowTestMessageSchema,
   [WORKFLOW_MESSAGE_TYPES.changed]: WorkflowChangedMessageSchema,
+  "streamwizard.ingest_stats": IngestStatsPayloadSchema,
+  "streamwizard.ingest_session_ended": ingestSessionEndedPayloadSchema,
 };
 
 export type ControlEvent = ConsumerEventOf<typeof CONTROL_SCHEMAS>;
@@ -22,4 +26,4 @@ export function parseControlFrame(raw: string) {
 }
 
 /** The consumer socket's `types` filter: only these frames reach the engine. */
-export const CONTROL_TYPES = [WORKFLOW_MESSAGE_TYPES.test, WORKFLOW_MESSAGE_TYPES.changed];
+export const CONTROL_TYPES = Object.keys(CONTROL_SCHEMAS);

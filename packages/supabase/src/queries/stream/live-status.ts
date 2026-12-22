@@ -25,6 +25,17 @@ export async function getLiveStreamIdByBroadcasterId(
   return data?.stream_id ?? null;
 }
 
+/** Whether a channel is live now. Throws when that can't be read, so "we don't know" is never taken for "no". */
+export async function isBroadcasterLive(client: DBClient, broadcasterId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("broadcaster_live_status")
+    .select("is_live")
+    .eq("broadcaster_id", broadcasterId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.is_live ?? false;
+}
+
 /**
  * Every broadcaster the table still marks live, with the stream id the
  * online handler stamped. Used to rebuild in-memory pollers after a restart.

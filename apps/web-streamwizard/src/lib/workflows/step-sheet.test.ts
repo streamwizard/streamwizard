@@ -46,4 +46,7 @@ test("a step says when the plan or the trigger doesn't fit it", () => {
   expect(note("twitch.send_chat", "twitch.raid", ["twitch.raid"])).toEqual({ text: "Not part of your plan", inPlan: false });
   expect(note("obs.switch_scene", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
   expect(note("obs.switch_scene", "twitch.raid", null, ["cloud_obs"])).toBeNull();
+  // Triggers can need a product too.
+  expect(note("camera.lost", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
+  expect(note("camera.lost", "twitch.raid", null, ["cloud_obs"])).toBeNull();
 });
