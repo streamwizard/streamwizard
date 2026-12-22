@@ -7,6 +7,8 @@ import { getDiscordIntegrationByUserId, deleteUserData } from "@repo/supabase/qu
 import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
 import { createAdminClient, supabaseAdmin } from "@repo/supabase/next/admin";
 import { TwitchApi } from "@repo/twitch-api";
+import { destroyInstancesOnNodes } from "@repo/node-token/teardown";
+import { listUserInstanceNodes } from "@repo/supabase/queries/obs-nodes/instances";
 import { redirect } from "next/navigation";
 import { revokeVerifiedRole } from "@/server/discord/roles";
 import { getAssetsStorage } from "@/lib/media/assets-storage";
@@ -49,6 +51,22 @@ export async function deleteAccount() {
   // itself, so the Verified Member role goes first, while the integration row
   // still says who they are on Discord.
   await revokeVerifiedRole(supabase, user.id);
+
+  // Cloud OBS instances are destroyed on their nodes (container, local config,
+  // the instance's S3 folders) while their rows still exist: the node needs
+  // the row to reach storage. Best-effort like the steps above; rest-api's
+  // nightly storage sweep removes folders a node that was down left behind.
+  try {
+    const instances = await listUserInstanceNodes(supabase, user.id);
+    const failures = await destroyInstancesOnNodes(instances, user.id);
+    for (const failure of failures) {
+      reportError(new Error(`Cloud OBS instance not destroyed: ${failure.reason}`), "actions/delete-account: cloud obs", {
+        instanceId: failure.instanceId,
+      });
+    }
+  } catch (obsErr) {
+    reportError(obsErr, "actions/delete-account: cloud obs");
+  }
 
   // delete_user_data can't reach R2, so the user's files go first: Discord
   // ticket screenshots (it only anonymises the messages) and media library

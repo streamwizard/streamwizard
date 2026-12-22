@@ -15,6 +15,7 @@ import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
 import { bannedAccounts } from "@/jobs/banned-accounts";
 import { inactiveAccounts } from "@/jobs/inactive-accounts";
+import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 
@@ -42,6 +43,7 @@ const shutdown = async () => {
   bannedAccounts?.stop();
   inactiveAccounts?.stop();
   await socialStatsSync?.stop();
+  obsStorageSweeper?.stop();
   await flushTracking();
   await flushSentry();
   process.exit(0);
@@ -72,6 +74,12 @@ cmsScheduler.start();
 if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
+}
+// Cloud OBS storage folders whose instance row is gone (an account deletion
+// while the node was down). Daily. Null (off) unless OBS_STORAGE_SWEEP_ENABLED.
+if (obsStorageSweeper) {
+  obsStorageSweeper.start();
+  console.log("[obs-storage-sweeper] active");
 }
 // Permanently banned accounts: deleted 90 days after the ban was recorded,
 // keeping only the ban record (GDPR F29). Null (off) unless

@@ -11,6 +11,7 @@ import { TwitchApi } from "@repo/twitch-api";
 import { r2 } from "@/lib/r2";
 import { revokeAllUserSockets } from "@/lib/ws-server";
 import { createAccountDeleter } from "@/modules/accounts/account-deleter";
+import { destroyUserCloudObsInstances } from "@/modules/accounts/cloud-obs-teardown";
 import { liveEnv } from "@/modules/discord-live/target";
 
 export type { DeleteAccountOptions, DeleteAccountReason, DeleteAccountStatus } from "@/modules/accounts/account-deleter";
@@ -48,6 +49,7 @@ export const deleteAccount = createAccountDeleter({
       settings.verified_role_id,
     );
   },
+  destroyCloudObsInstances: destroyUserCloudObsInstances,
   files: storage
     ? {
         deleteTicketAttachments: (discordUserId) =>
