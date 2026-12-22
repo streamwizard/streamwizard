@@ -37,6 +37,7 @@ import { useEditorWorkspace, type EditorDialog } from "./editor-workspace";
 import { useLocked } from "./lockable";
 import { LinkDialog } from "@/components/content/editor/dialogs/link-dialog";
 import { ImportDocxDialog } from "@/components/content/editor/dialogs/import-docx-dialog";
+import { CheckMarks } from "@/components/content/editor/blocks/check-marks";
 import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
 import { FloatingBars, focusNextBar } from "@/components/content/editor/blocks/floating-bar";
 import { LinkBar } from "@/components/content/editor/blocks/link-bar";
@@ -276,6 +277,7 @@ const TextEditor = memo(function TextEditor({
     () => [
       ...cmsExtensions(placeholder, { challenge: contentType === "challenge" }),
       ReadOnly,
+      CheckMarks,
       SlashMenu.configure({ onChange: setSlash, onPick: pickBlock, blocks }),
       Paste.configure({ onImages: receiveImages, onAddImages: () => setDialog("image") }),
     ],

@@ -271,6 +271,56 @@ describe("the error under a field", () => {
   });
 });
 
+describe("the marks in the margin", () => {
+  /** Each marked block: how bad it is and its text. */
+  const marks = (index = 0) =>
+    [...editorAt(index).view.dom.querySelectorAll("[data-check-mark]")].map(
+      (one) => `${one.getAttribute("data-check-mark")} ${one.querySelector("img") ? "image" : one.textContent}`,
+    );
+  const vague = paragraph(text("See "), text("this", "https://site.test"));
+
+  const clear = paragraph(text("See "), text("the OBS site", "https://site.test"));
+
+  test("are on the blocks the checks are about, in lists and tables too", async () => {
+    const list = { type: "bulletList", content: [{ type: "listItem", content: [paragraph(text("One")), vague] }] };
+    await open("guide", {
+      ...COMPLETE,
+      body: { type: "doc", content: [vague, list] },
+      sections: [section(1, "One", table("tableCell"), image), section(2, "Two", clear)],
+    });
+    await settle();
+    expect([0, 1, 2].map(marks)).toEqual([["warning See this", "warning See this"], ["warning ab", "error image"], []]);
+  });
+
+  test("move along with their block, and go when it is fixed", async () => {
+    await open("blog", { ...COMPLETE, body: { type: "doc", content: [paragraph(text("Fine")), image, vague] } });
+    await settle();
+    const set = (pos: number, name: string, value: unknown) =>
+      act(async () => void editorAt(0).commands.command(({ tr }) => !!tr.setNodeMarkup(pos, null, { ...tr.doc.nodeAt(pos)!.attrs, [name]: value })));
+    // In the same go, before the checks ran again.
+    await act(async () => {
+      editorAt(0).commands.insertContentAt(0, { type: "paragraph", content: [{ type: "text", text: "New" }] });
+      expect(marks()).toEqual(["error image", "warning See this"]);
+    });
+    let pos = 0;
+    editorAt(0).state.doc.descendants((node, at) => void (node.type.name === "image" && (pos = at)));
+    await set(pos, "size", 50);
+    await settle();
+    expect(marks()).toEqual(["error image", "warning See this"]);
+    await set(pos, "alt", "A cat");
+    await settle();
+    expect(marks()).toEqual(["warning See this"]);
+    expect(JSON.stringify(editorAt(0).getJSON())).not.toContain("check-mark");
+  });
+
+  test("show in a post that can't be edited, and count as no change", async () => {
+    await open("blog", { ...COMPLETE, body: { type: "doc", content: [vague] } }, { inTrash: true });
+    await settle();
+    expect(marks()).toEqual(["warning See this"]);
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 test("a tab says that something on it needs fixing", async () => {
   await open("guide", { ...COMPLETE, authorIds: [], sections: [section(1, "One")] });
   expect(["Details", "SEO", "Guide"].map((name) => tabOf(name).textContent)).toEqual(["Details, needs fixing", "SEO", "Guide"]);

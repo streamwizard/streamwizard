@@ -168,6 +168,13 @@ test("typing in a section renders that section only, no text editor and no outli
   expect(outlines).toBe(0);
 });
 
+test("a block that gets a mark in the margin renders no other section and no text editor", async () => {
+  await act(async () => void type(2, "One — two. "));
+  expect(document.querySelectorAll(".ProseMirror [data-check-mark]").length).toBe(1);
+  expect(new Set(cards)).toEqual(new Set([2]));
+  expect(editors).toHaveLength(0);
+});
+
 test("typing in the intro renders no section", async () => {
   await act(async () => void type(0, "a"));
   expect(cards).toEqual([]);

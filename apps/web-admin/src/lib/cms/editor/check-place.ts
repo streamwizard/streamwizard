@@ -34,6 +34,14 @@ export function nodeAtPlace(doc: PMNode, place: BlockPlace): FoundNode | null {
   return found?.node.type.name === place.node ? found : null;
 }
 
+/** The block a check is about: for a link the paragraph it is in. */
+export function blockAtPlace(doc: PMNode, place: BlockPlace): FoundNode | null {
+  const found = nodeAtPlace(doc, place);
+  if (!found?.node.isText) return found;
+  const $pos = doc.resolve(found.pos);
+  return { node: $pos.parent, pos: $pos.before() };
+}
+
 /** Where the cursor goes for a check: in the link, the heading, the first cell, at the em dash. Or the image itself. */
 export function selectionAtPlace(doc: PMNode, code: string, place: BlockPlace): Selection | null {
   const found = nodeAtPlace(doc, place);

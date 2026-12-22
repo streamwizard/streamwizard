@@ -7,6 +7,7 @@ import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { LinkTarget } from "@/lib/cms/editor/links";
 import type { ReadinessItem } from "@repo/cms/publish/readiness";
+import { BlockMarks } from "./checks/block-marks";
 import { CheckJumps } from "./checks/check-jumps";
 import { FieldChecks } from "./checks/field-checks";
 import { EditorWorkspace } from "./editor-workspace";
@@ -91,6 +92,7 @@ export function DraftOverview({
     <OverviewContext.Provider value={overview}>
       <WordCountsContext.Provider value={counts}>
         <EditorWorkspace linkTargets={linkTargets} siteUrl={siteUrl}>
+          <BlockMarks />
           <CheckJumps onUnfold={onUnfold} onShowSidebar={onShowSidebar}>
             <FieldChecks attempted={attempted}>{children}</FieldChecks>
           </CheckJumps>
