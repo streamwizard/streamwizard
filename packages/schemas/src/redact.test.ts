@@ -3,7 +3,7 @@ import { redact } from "./redact";
 
 const UUID = "4f1b6a52-6a43-4b8e-9d0e-000000000001";
 const STREAM_KEY = "a".repeat(20) + "0123456789abcdef".repeat(3); // 68 hex-ish
-const SESSION_SECRET = "Zm9vYmFy_ZXhhbXBsZS1zZWNyZXQtdmFsdWUtMTIzNDU2"; // base64url, 46
+const SESSION_SECRET = "Zm9vYmFy_ZXhhbXBsZS1zZWNyZXQtdmFsdWUtMTIzNDU2"; // base64url, 46, made up. gitleaks:allow
 const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_nature";
 
 describe("redact", () => {

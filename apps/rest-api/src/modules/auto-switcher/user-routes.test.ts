@@ -13,6 +13,8 @@ let pushes: { userId: string; type: string }[];
 let pushFails: boolean;
 let updateError: { message: string } | null;
 let signedIn: { id: string } | null;
+/** An active Cloud OBS plan. */
+let hasPlan: boolean;
 /** Writes that find the row changed since it was read (another save in between). */
 let staleWrites: number;
 
@@ -41,6 +43,12 @@ mock.module("@repo/supabase/queries/irl/auto-switcher", () => ({
   selectAutoSwitcherConfig: async (_c: unknown, userId: string) => ({ data: rows.get(userId) ?? null, error: null }),
   updateAutoSwitcherPreset: update,
   updateSceneOverride: update,
+}));
+const realSubscriptions = await import("@repo/supabase/queries/subscriptions/subscriptions");
+mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
+  ...realSubscriptions,
+  getUserActiveSubscriptionId: async (_c: unknown, _userId: string, productId: string) =>
+    hasPlan && productId === "cloud_obs" ? "sub-1" : null,
 }));
 const wsServer = await import("@/lib/ws-server");
 const pushSpy = spyOn(wsServer, "postInternalBroadcast").mockImplementation(async (userId, type) => {
@@ -96,6 +104,7 @@ beforeEach(() => {
   pushFails = false;
   updateError = null;
   signedIn = { id: USER };
+  hasPlan = true;
 });
 
 const call = (method: string, path: string, body?: unknown) =>
@@ -234,5 +243,24 @@ describe("hold", () => {
     const bad = await call("PUT", "/place", { nonsense: true });
     expect(bad.status).toBe(429);
     expect(bad.headers.get("Cache-Control")).toBe("no-store");
+  });
+});
+
+describe("without an active plan", () => {
+  it("changes nothing, but still shows the settings and releases a hold", async () => {
+    hasPlan = false;
+    const writes: [string, unknown][] = [
+      ["/place", { place: "move" }],
+      ["/frozen-time", { frozen_s: 5 }],
+      ["/hold", { scene_uuid: "s-irl", scene_name: "IRL" }],
+    ];
+    for (const [path, body] of writes) {
+      const res = await call("PUT", path, body);
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toBe("no_plan");
+    }
+    expect(updates).toEqual([]);
+    expect((await call("GET", "")).status).toBe(200);
+    expect((await call("DELETE", "/hold")).status).toBe(200);
   });
 });

@@ -8,6 +8,7 @@ import {
   updateSceneOverride,
   type AutoSwitcherConfigRow,
 } from "@repo/supabase/queries/irl/auto-switcher";
+import { getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { AttemptLimiter } from "@/lib/attempt-limiter";
 import { postInternalBroadcast } from "@/lib/ws-server";
 import { supabaseAuth } from "@/middleware/auth";
@@ -78,11 +79,19 @@ function begin(c: Context, limiter: AttemptLimiter, limit: number): Limited {
   return { userId: user.id };
 }
 
-/** The user's row for a write: 404 without one, 409 while the switcher is off (a release still works). */
-async function rowForWrite(c: Context, userId: string, allowOff = false): Promise<AutoSwitcherConfigRow | Response> {
-  const row = await readConfigRow(userId);
+/**
+ * The user's row for a write: 403 without an active Cloud OBS plan, 404
+ * without a row, 409 while the switcher is off. A release (`release`) needs
+ * neither the plan nor the switcher on: stopping always works.
+ */
+async function rowForWrite(c: Context, userId: string, release = false): Promise<AutoSwitcherConfigRow | Response> {
+  const [row, plan] = await Promise.all([
+    readConfigRow(userId),
+    release ? null : getUserActiveSubscriptionId(supabase, userId, "cloud_obs"),
+  ]);
+  if (!release && !plan) return c.json({ error: "no_plan", message: "This needs an active Cloud OBS plan." }, 403);
   if (!row) return c.json({ error: "no_setup" }, 404);
-  if (!row.enabled && !allowOff) return c.json({ error: "switcher_off" }, 409);
+  if (!row.enabled && !release) return c.json({ error: "switcher_off" }, 409);
   return row;
 }
 
