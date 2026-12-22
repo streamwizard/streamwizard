@@ -49,3 +49,21 @@ In the build log, check the context transfer near the top:
   `.dockerignore` load shows a few hundred bytes (the repo-root `.dockerignore`).
 - ❌ Wrong (app folder): `transferring context: ~68 kB` and `.dockerignore`
   shows `2B` — the context is the app directory and `packages/` is missing.
+
+## How many copies each app may run
+
+Run every backend service as **one** copy unless this table says otherwise.
+Dokploy may run old and new side by side for a few seconds during a deploy;
+the apps below survive that, but not a second copy that stays.
+
+| App | Copies | Why |
+| --- | --- | --- |
+| web-streamwizard, web-admin, web-overlay | Several | No state between requests. In-process caches and rate limits are per copy, so N copies allow N times each limit. |
+| streamwizard-bot | Several, split by shard | Each copy needs its own `EVENTSUB_SHARD_IDS` out of `EVENTSUB_SHARD_COUNT`. A Twitch conduit shard follows the newest websocket, so two copies with the same shards keep taking it from each other and one goes silent. |
+| rest-api | One | Its jobs (viewer counts, token checks, live-role sweep, backups, CMS schedule, asset reconcile) start in every copy, and the EventSub duplicate check is in memory. |
+| ws-server | One | Overlay rooms live in memory: an event that reaches one copy never reaches overlays connected to the other. |
+| discord-bot | One | Each copy would get every Discord event (activity counted twice, welcomes sent twice). At startup it frees all `platform_events` leases, so a second copy can post a log event twice. Several copies need Discord sharding first. |
+| obs-auto-switcher | One | Streaks and overrides live in memory; two copies would race conflicting scene switches. |
+| alert-worker | One | A database lock stops two passes from overlapping, but two copies tick twice as often, so rules with `forTicks` fire sooner than set. |
+
+Change this table in the same PR that makes an app safe for more copies.

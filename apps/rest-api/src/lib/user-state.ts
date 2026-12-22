@@ -1,4 +1,4 @@
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { getTwitchIntegrationByBroadcasterId } from "@repo/supabase/queries/users/user";
 import { createUserStateService } from "@repo/user-state";
@@ -47,6 +47,6 @@ export async function setStreamUserState(
         : []),
     ]);
   } catch (error) {
-    reportError(error, "user-state.stream-lifecycle-write", { broadcasterId, streamId: stream?.id ?? null });
+    reportBroadcasterError(supabase, error, "user-state.stream-lifecycle-write", broadcasterId, { streamId: stream?.id ?? null });
   }
 }

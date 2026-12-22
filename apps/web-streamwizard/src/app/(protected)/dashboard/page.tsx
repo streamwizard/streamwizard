@@ -166,6 +166,7 @@ export default async function DashboardPage() {
               streamId={stream.stream_id}
               broadcasterId={broadcasterId}
               isLive={isLive}
+              streamStartedAt={stream.stream_started_at}
             />
           </Suspense>
 
