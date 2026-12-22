@@ -6,6 +6,12 @@ export function helixStatus(error: unknown): number | undefined {
   return isHttpClientError(error) ? (error as { response?: { status?: number } }).response?.status : undefined;
 }
 
+/** Whether a 401 is about the login (token or scope), for endpoints that also answer 401 for something else. */
+export function isLoginRefused(error: unknown): boolean {
+  const message = (error as { response?: { data?: { message?: unknown } } }).response?.data?.message;
+  return helixStatus(error) === 401 && typeof message === "string" && /oauth token|missing scope/i.test(message);
+}
+
 /**
  * Turns a Helix failure into a step outcome. 429 (rate limit, shoutout
  * cooldown) waits for the reset Twitch names; 401/403 means the streamer must
