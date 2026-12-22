@@ -63,6 +63,47 @@ describe("flush", () => {
   });
 });
 
+describe("flushThen", () => {
+  test("runs the job after the save, and a later save waits for the job", async () => {
+    const server = slowServer();
+    const chain = createSaveChain("a");
+    chain.change("ab");
+    let finish = (_: string) => {};
+    const job = chain.flushThen(server.save, () => new Promise<string>((resolve) => (finish = resolve)));
+    await settle();
+    await server.answer();
+    chain.change("abc");
+    const later = chain.flush(server.save);
+    await settle();
+    expect(server.received).toEqual(["ab"]);
+    finish("published");
+    expect(await job).toBe("published");
+    await settle();
+    await server.answer();
+    expect(await later).toBe(true);
+    expect(server.received).toEqual(["ab", "abc"]);
+  });
+
+  test("a failed save resolves to null and the job never runs", async () => {
+    const chain = createSaveChain("a");
+    chain.change("ab");
+    let ran = false;
+    const job = async () => {
+      ran = true;
+      return "published";
+    };
+    expect(await chain.flushThen(async () => false, job)).toBeNull();
+    expect(ran).toBe(false);
+  });
+
+  test("a job that throws tells whoever asked, and saving goes on", async () => {
+    const chain = createSaveChain("a");
+    await expect(chain.flushThen(async () => true, () => Promise.reject(new Error("offline")))).rejects.toThrow("offline");
+    chain.change("ab");
+    expect(await chain.flush(async () => true)).toBe(true);
+  });
+});
+
 describe("force", () => {
   test("sends the newest text, not the text from when it was asked", async () => {
     const server = slowServer();
