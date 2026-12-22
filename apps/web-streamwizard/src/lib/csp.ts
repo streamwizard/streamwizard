@@ -46,11 +46,12 @@ export function buildCsp(nonce: string, options: CspOptions = {}): string {
     ["script-src 'self'", `'nonce-${nonce}'`, "https://player.twitch.tv", ...(monaco ? ["'unsafe-eval'"] : [])].join(
       " ",
     ),
-    // Next.js inlines critical styles; Google Fonts load external stylesheets.
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    // Google Fonts actual font files, and fonts uploaded to the media library
-    // for overlay text, previewed in the editor.
-    ["font-src 'self' https://fonts.gstatic.com", env.NEXT_PUBLIC_ASSET_CDN_URL]
+    // Next.js inlines critical styles. Google Fonts stylesheets come from our
+    // own /api/fonts proxy (@repo/fonts), so no Google host is listed.
+    "style-src 'self' 'unsafe-inline'",
+    // Proxied Google Fonts files ('self'), and fonts uploaded to the media
+    // library for overlay text, previewed in the editor.
+    ["font-src 'self'", env.NEXT_PUBLIC_ASSET_CDN_URL]
       .filter(Boolean)
       .join(" "),
     // Twitch CDN images + our own R2 CDN (e.g. error page gifs) + data URIs used
