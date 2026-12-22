@@ -21,6 +21,9 @@ function schemaFor(challenge: boolean): Schema {
   return schema;
 }
 
+/** What a guide section's editor can hold. */
+export const sectionSchema = () => schemaFor(false);
+
 function isReadable(doc: Doc, schema: Schema): boolean {
   try {
     schema.nodeFromJSON(doc);
@@ -34,6 +37,6 @@ function isReadable(doc: Doc, schema: Schema): boolean {
 export function isReadableDraft(type: ContentType, draft: Pick<ContentDraft, "body" | "sections">): boolean {
   return (
     isReadable(draft.body, schemaFor(type === "challenge")) &&
-    draft.sections.every((section) => isReadable(section.body, schemaFor(false)))
+    draft.sections.every((section) => isReadable(section.body, sectionSchema()))
   );
 }

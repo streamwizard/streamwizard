@@ -14,7 +14,8 @@ import {
 
 /**
  * Wraps a trigger button in a confirm dialog for something you can't undo.
- * Without a trigger, `open` and `onOpenChange` show it from code instead.
+ * Without a trigger, `open` and `onOpenChange` show it from code instead, and
+ * `onCloseAutoFocus` says where focus goes afterwards.
  */
 export function ConfirmButton({
   children,
@@ -25,6 +26,7 @@ export function ConfirmButton({
   onConfirm,
   open,
   onOpenChange,
+  onCloseAutoFocus,
 }: {
   children?: React.ReactNode;
   title: string;
@@ -34,11 +36,12 @@ export function ConfirmButton({
   onConfirm: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: () => void;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       {children && <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>}
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
