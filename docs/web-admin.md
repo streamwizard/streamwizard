@@ -91,6 +91,7 @@ The sidebar has five groups and 19 items (`src/lib/nav/nav-config.ts`). Sub-page
 | `/content/authors`, `/content/authors/[id]` | Public author profiles: name, slug, role, bio, avatar (from Media), social links (https, checked per platform), optional private link to a StreamWizard account. Soft delete (posts keep the credit) and restore |
 | `/content/categories`, `/content/tags` | Topics shared by blog posts and guides. Categories have a description and an order; tags can be merged into another tag, on live posts too. Deleting either takes it off its posts, not the posts away |
 | `/obs-desktop?nodeId&instanceId&name` | Popup with an instance's OBS desktop: our header and controls around the node's Selkies viewer in an `<iframe>` (`CloudOBSViewer` in `@repo/obs-web`; opened from node/instance pages) |
+| `/content/[id]/revisions`, `/content/[id]/revisions/[revisionId]` | A post's versions, 50 per page, with who each one is credited to, and *Compare* with the draft: every setting and block that differs, struck through for that version and underlined for the draft. Formatting, links, both pictures of a swapped image, table cells and moves are named. The comparison is `@repo/cms/diff`; `src/lib/cms/revisions/` adds the settings and the names |
 
 ## How it talks to obs-instance-manager
 

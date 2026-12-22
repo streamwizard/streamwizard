@@ -262,13 +262,19 @@ export const untrashCmsContent = withMetrics("cms_content", "update", async (cli
     .maybeSingle(),
 );
 
-export const listCmsRevisions = withMetrics("cms_revisions", "select", async (client: DBClient, contentId: string) =>
-  client
-    .from("cms_revisions")
-    .select("id, kind, created_at, created_by, title:snapshot->>title, word_count:snapshot->>word_count")
-    .eq("content_id", contentId)
-    .order("created_at", { ascending: false })
-    .limit(100),
+/** One page of a post's versions, newest first, plus one more row when there is a next page. */
+export const listCmsRevisions = withMetrics(
+  "cms_revisions",
+  "select",
+  async (client: DBClient, contentId: string, page: number, pageSize: number) =>
+    client
+      .from("cms_revisions")
+      .select("id, kind, created_at, created_by, title:snapshot->>title, word_count:snapshot->>word_count")
+      .eq("content_id", contentId)
+      .order("created_at", { ascending: false })
+      // Versions from the same moment keep one order on every page.
+      .order("id")
+      .range((page - 1) * pageSize, page * pageSize),
 );
 
 /** One revision with its full snapshot, for comparing with the draft. */
@@ -278,10 +284,15 @@ export const getCmsRevision = withMetrics(
   async (client: DBClient, contentId: string, revisionId: string) =>
     client
       .from("cms_revisions")
-      .select("id, kind, created_at, snapshot")
+      .select("id, kind, created_at, created_by, snapshot")
       .eq("content_id", contentId)
       .eq("id", revisionId)
       .maybeSingle(),
+);
+
+/** The titles of these posts, trashed ones included. */
+export const listCmsContentTitles = withMetrics("cms_content", "select", async (client: DBClient, ids: string[]) =>
+  client.from("cms_content").select("id, title").in("id", ids),
 );
 
 /** Posts and guides to pick as related posts. */

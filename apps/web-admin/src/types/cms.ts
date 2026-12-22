@@ -30,3 +30,9 @@ export interface CmsPreviewLink {
   expiresAt: string;
   createdAt: string;
 }
+
+/** Who wrote a version or a comment. */
+export interface CmsPerson {
+  name: string;
+  avatarUrl: string | null;
+}
