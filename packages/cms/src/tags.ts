@@ -16,7 +16,7 @@ export const cmsTags = {
   category: (id: string) => `cms:category:${id}`,
   tag: (id: string) => `cms:tag:${id}`,
   author: (id: string) => `cms:author:${id}`,
-  // Names and slugs of categories, tags and authors.
+  // Names and slugs, old ones too, of categories, tags and authors.
   taxonomy: "cms:taxonomy",
   sitemap: "cms:sitemap",
   // The GitHub releases list behind the Minecraft challenge download buttons.

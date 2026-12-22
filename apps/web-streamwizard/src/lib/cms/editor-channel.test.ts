@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
-import { onEditorRefresh, tellEditor, whenDrawn } from "./editor-channel";
+import { onEditorMessage, tellEditor, whenDrawn } from "./editor-channel";
 
 const EDITOR = "https://admin.example";
 const ready = { kind: "preview:ready", live: true } as const;
@@ -7,8 +7,8 @@ const ready = { kind: "preview:ready", live: true } as const;
 function openPage(framed = true) {
   const page = Object.assign(new EventTarget(), { parent: { postMessage: mock() } });
   if (!framed) Object.assign(page, { parent: page, postMessage: mock() });
-  const refresh = mock();
-  const stop = onEditorRefresh(page as never, EDITOR, refresh);
+  const take = mock();
+  const stop = onEditorMessage(page as never, EDITOR, take);
   const receive = (over: object = {}) =>
     page.dispatchEvent(
       Object.assign(new Event("message"), {
@@ -18,26 +18,28 @@ function openPage(framed = true) {
         ...over,
       }),
     );
-  return { page: page as never, parent: page.parent, refresh, stop, receive };
+  return { page: page as never, parent: page.parent, take, stop, receive };
 }
 
 describe("a preview in the editor's pane", () => {
-  it("refreshes when the editor asks, until it stops listening", () => {
-    const { receive, refresh, stop } = openPage();
+  it("hears the editor, until it stops listening", () => {
+    const { receive, take, stop } = openPage();
+    const point = { kind: "preview:point", place: { kind: "field", field: "title" } };
     receive();
-    expect(refresh).toHaveBeenCalledTimes(1);
+    receive({ data: point });
     stop();
     receive();
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(take.mock.calls).toEqual([[{ kind: "preview:refresh" }], [point]]);
   });
 
   it("does nothing for another window, another origin or other content", () => {
-    const { receive, refresh } = openPage();
+    const { receive, take } = openPage();
     receive({ source: { postMessage: mock() } });
     receive({ origin: "https://other.example" });
     receive({ data: { kind: "preview:write", text: "Hello" } });
     receive({ data: "preview:refresh" });
-    expect(refresh).not.toHaveBeenCalled();
+    receive({ data: { kind: "preview:point", place: { kind: "field", field: "slug" } } });
+    expect(take).not.toHaveBeenCalled();
   });
 
   it("posts to the editor's exact origin", () => {
@@ -48,11 +50,11 @@ describe("a preview in the editor's pane", () => {
 });
 
 it("a preview in its own tab says nothing and listens to nobody", () => {
-  const { page, parent, receive, refresh } = openPage(false);
+  const { page, parent, receive, take } = openPage(false);
   tellEditor(page, EDITOR, ready);
   expect(parent.postMessage).not.toHaveBeenCalled();
   receive();
-  expect(refresh).not.toHaveBeenCalled();
+  expect(take).not.toHaveBeenCalled();
 });
 
 describe("whenDrawn", () => {

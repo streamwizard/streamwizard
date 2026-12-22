@@ -3,8 +3,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUp, ChevronDown } from "lucide-react";
 import { CONTENT_TYPES, categoryPath, contentIndexPath, pageOutline, type ContentType, type Doc } from "@repo/cms";
+import { startOf } from "@repo/cms/publish/post-place";
 import { ChallengeArticle } from "@/components/public/minecraft/challenge-article";
 import type { ChallengeView } from "@/lib/cms/challenge";
+import { FIELD_PLACES, placeAttribute } from "@/lib/cms/place-attribute";
 import { DIFFICULTY_LABELS, LONG_DATE, type ContentCard, type Term } from "@/lib/cms/published";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
@@ -108,9 +110,11 @@ export interface CmsArticleProps {
   parentHost: string;
   /** The challenge's newest jar, for a challenge. */
   release?: ChallengeRelease | null;
+  /** Only in the editor's preview: put on the title, the cover and each block where in the post it is. */
+  places?: boolean;
 }
 
-export function CmsArticle({ data, resolveImage, parentHost, release = null }: CmsArticleProps) {
+export function CmsArticle({ data, resolveImage, parentHost, release = null, places = false }: CmsArticleProps) {
   if (data.challenge) {
     return (
       <ChallengeArticle
@@ -119,6 +123,7 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
         release={release}
         resolveImage={resolveImage}
         parentHost={parentHost}
+        places={places}
       />
     );
   }
@@ -153,11 +158,17 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
               <ArrowLeft className="size-4" aria-hidden />
               {`All ${noun.many}`}
             </Link>
-            <h1 className="mt-8 text-balance text-4xl font-semibold tracking-tight sm:text-5xl sm:leading-[1.08]">
+            <h1
+              className="mt-8 text-balance text-4xl font-semibold tracking-tight sm:text-5xl sm:leading-[1.08]"
+              {...(places && FIELD_PLACES.title)}
+            >
               {data.title || "Untitled"}
             </h1>
             {data.summary && (
-              <p className="mt-6 max-w-2xl text-pretty text-lg leading-8 text-foreground/75 sm:text-xl sm:leading-9">
+              <p
+                className="mt-6 max-w-2xl text-pretty text-lg leading-8 text-foreground/75 sm:text-xl sm:leading-9"
+                {...(places && FIELD_PLACES.summary)}
+              >
                 {data.summary}
               </p>
             )}
@@ -217,7 +228,7 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
           )}
 
           {data.cover && (
-            <figure className="mt-10">
+            <figure className="mt-10" {...(places && FIELD_PLACES.coverAssetId)}>
               {data.cover.width && data.cover.height ? (
                 <Image
                   src={data.cover.src}
@@ -260,12 +271,17 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
               anchors={outline.bodyAnchors}
               resolveImage={resolveImage}
               parentHost={parentHost}
+              places={places ? {} : undefined}
             />
             {data.sections.map((section, index) => {
               const sectionOutline = outline.sections[index]!;
               return (
                 <section key={sectionOutline.anchor} aria-labelledby={sectionOutline.anchor}>
-                  <h2 id={sectionOutline.anchor} className="scroll-mt-24">
+                  <h2
+                    id={sectionOutline.anchor}
+                    className="scroll-mt-24"
+                    {...(places && placeAttribute({ kind: "section", section: index, start: startOf(section.title) }))}
+                  >
                     {section.title || "Untitled section"}
                   </h2>
                   <CmsDocument
@@ -273,6 +289,7 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
                     anchors={sectionOutline.headingAnchors}
                     resolveImage={resolveImage}
                     parentHost={parentHost}
+                    places={places ? { section: index } : undefined}
                   />
                 </section>
               );

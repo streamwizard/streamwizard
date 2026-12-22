@@ -47,7 +47,7 @@ interface EditorSidebarProps extends DetailsProps {
   /** The writing column, where the outline finds its headings. */
   writing: RefObject<HTMLElement | null>;
   onUnfold: (sectionId: string) => void;
-  /** The preview has its place on wide screens. */
+  /** The preview has its place. */
   hidden: boolean;
 }
 
@@ -113,8 +113,8 @@ export const EditorSidebar = memo(function EditorSidebar({
   return (
     <aside
       className={cn(
-        "min-w-0 space-y-3 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:self-start xl:overflow-y-auto xl:overscroll-contain xl:pb-4",
-        hidden && "xl:hidden",
+        "min-h-0 min-w-0 space-y-3 xl:overflow-y-auto xl:overscroll-contain xl:pb-4",
+        hidden && "hidden",
       )}
     >
       <button

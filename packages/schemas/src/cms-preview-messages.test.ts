@@ -57,8 +57,42 @@ describe("readMessage", () => {
     expect(read({ data })).toBeNull();
   });
 
+  const block = { kind: "block", section: 1, path: [2, 0], node: "paragraph", start: "Open OBS." };
+
+  test.each([
+    ["a field", { kind: "field", field: "title" }],
+    ["the title of a section", { kind: "section", section: 0, start: "Set up" }],
+    ["a block", block],
+    ["a block of the body", { ...block, section: undefined }],
+  ])("reads a click on %s, and a cursor in it", (_what, place) => {
+    expect(read({ data: { kind: "preview:pick", place } })).toEqual({ kind: "preview:pick", place } as never);
+    const point = event({ data: { kind: "preview:point", place } });
+    expect(readMessage(editorMessageSchema, point, from)).toEqual({ kind: "preview:point", place } as never);
+  });
+
+  test("reads a cursor that is nowhere, but no click on nothing", () => {
+    const point = { kind: "preview:point", place: null };
+    expect(readMessage(editorMessageSchema, event({ data: point }), from)).toEqual(point as never);
+    expect(read({ data: { kind: "preview:pick", place: null } })).toBeNull();
+  });
+
+  test.each([
+    ["another field", { kind: "field", field: "slug" }],
+    ["a selector", { kind: "selector", selector: "button" }],
+    ["no path", { ...block, path: [] }],
+    ["a path that isn't numbers", { ...block, path: ["2"] }],
+    ["an index below zero", { ...block, path: [-1] }],
+    ["a path without an end", { ...block, path: Array(21).fill(0) }],
+    ["more text than the start", { ...block, start: "x".repeat(81) }],
+  ])("refuses a place that is %s", (_what, place) => {
+    expect(read({ data: { kind: "preview:pick", place } })).toBeNull();
+    expect(readMessage(editorMessageSchema, event({ data: { kind: "preview:point", place } }), from)).toBeNull();
+  });
+
   test("drops what isn't in the message's shape", () => {
     expect(read({ data: { ...shown, html: "<p>text</p>" } })).toEqual(shown as never);
+    const withText = { kind: "preview:pick", place: { ...block, text: "New text" } };
+    expect(read({ data: withText })).toEqual({ kind: "preview:pick", place: block } as never);
     expect(
       readMessage(
         editorMessageSchema,
