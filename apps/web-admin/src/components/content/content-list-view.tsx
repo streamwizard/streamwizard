@@ -28,8 +28,10 @@ import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { FilterPanel } from "@/components/shared/filter-panel";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { LocalTime } from "@/components/shared/local-time";
+import { SearchMatch, type SearchMatchText } from "@/components/shared/search-match";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { ContentType } from "@/lib/cms/draft";
+import { defaultListSort, listSortOptions, type ListSort } from "@/lib/cms/list-sort";
 import {
   REVIEW_FILTER_STATES,
   REVIEW_LABELS,
@@ -96,7 +98,7 @@ export interface ContentListFilters {
   reviewState?: Exclude<ReviewState, "none">;
   authorId?: string;
   categoryId?: string;
-  sort: "updated" | "published" | "title";
+  sort: ListSort;
   trash: boolean;
 }
 
@@ -107,6 +109,8 @@ export interface ContentRow {
   review: Review;
   title: string;
   slug: string;
+  /** Where the search found it. Null when the list isn't a search. */
+  match: SearchMatchText | null;
   updatedAt: string;
   publishAt: string | null;
   scheduleError: string | null;
@@ -121,12 +125,6 @@ const STATUS_LABELS: Record<ContentRow["status"], string> = {
   scheduled: "Scheduled",
   published: "Published",
   archived: "Archived",
-};
-
-const SORT_LABELS: Record<ContentListFilters["sort"], string> = {
-  updated: "Last edited",
-  published: "Newest published",
-  title: "Title",
 };
 
 const SELECT = "h-11 text-base md:h-9 md:text-sm";
@@ -184,10 +182,11 @@ export function ContentListView({
   /** Which kind of post the template picker is open for. */
   const [templateFor, setTemplateFor] = useState<ContentType | null>(null);
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  const defaultSort = defaultListSort(!!filters.search);
   const activeFilters =
     [filters.type, filters.status, filters.reviewState, filters.authorId, filters.categoryId].filter(Boolean)
       .length +
-    (filters.sort !== "updated" ? 1 : 0);
+    (filters.sort !== defaultSort ? 1 : 0);
   const filtered = !!(filters.search || activeFilters);
 
   const query = (overrides: Record<string, string | undefined>) => {
@@ -199,7 +198,7 @@ export function ContentListView({
       review: filters.reviewState,
       author: filters.authorId,
       category: filters.categoryId,
-      sort: filters.sort !== "updated" ? filters.sort : undefined,
+      sort: filters.sort !== defaultSort ? filters.sort : undefined,
       trash: filters.trash ? "1" : undefined,
       ...overrides,
     };
@@ -234,6 +233,7 @@ export function ContentListView({
           <span className="block truncate text-xs font-normal text-muted-foreground">
             {contentPath(row.type, row.slug)}
           </span>
+          {row.match && <SearchMatch match={row.match} className="mt-1 line-clamp-2 whitespace-normal" />}
         </span>
       ),
     },
@@ -337,9 +337,9 @@ export function ContentListView({
         <Input
           name="q"
           defaultValue={filters.search}
-          placeholder="Title or slug"
+          placeholder="Search posts, or paste a link"
           aria-label="Search posts"
-          className="h-11 basis-full md:h-9 lg:basis-64 lg:flex-1"
+          className="h-11 basis-full md:h-9 lg:min-w-64 lg:flex-1"
         />
         <Button type="submit" variant="secondary" className="h-11 md:h-9">
           <Search aria-hidden />
@@ -414,15 +414,18 @@ export function ContentListView({
           </NativeSelect>
           <NativeSelect
             name="sort"
-            defaultValue={filters.sort === "updated" ? "" : filters.sort}
+            defaultValue={filters.sort === defaultSort ? "" : filters.sort}
             aria-label="Sort"
             className={`${SELECT} w-full sm:w-44`}
           >
-            {Object.entries(SORT_LABELS).map(([value, label]) => (
-              <NativeSelectOption key={value} value={value === "updated" ? "" : value}>
-                {label}
-              </NativeSelectOption>
-            ))}
+            {listSortOptions(!!filters.search)
+              // The default has no value, and its own key keeps it chosen when a search changes what it is.
+              .map(({ value, label }) => ({ value: value === defaultSort ? "" : value, label }))
+              .map(({ value, label }) => (
+                <NativeSelectOption key={value} value={value}>
+                  {label}
+                </NativeSelectOption>
+              ))}
           </NativeSelect>
         </FilterPanel>
         {filtered && (
@@ -441,7 +444,7 @@ export function ContentListView({
             </EmptyTitle>
             <EmptyDescription>
               {filtered
-                ? "Try a shorter search or another filter."
+                ? "Every word has to match. Try fewer words or another filter."
                 : filters.trash
                   ? "Posts you move to the trash show up here."
                   : "Start with a guide that answers a question streamers ask you a lot."}
