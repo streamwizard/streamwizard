@@ -181,6 +181,8 @@ export function createExecutor(deps: ExecutorDeps) {
     }
     if (node.type === "flow.wait_for") {
       const waitFor = config.data as { event: string; who: "anyone" | "same"; command: string; seconds: number };
+      // The command stays in the step when its event is changed from chat to something else.
+      const command = waitFor.event === "stream.chat_message" ? waitFor.command : "";
       if (job.resume?.outcome === "happened") {
         const values = job.resume.values ?? {};
         await log("ok", `It happened${values.name ? `: ${values.name}` : ""}`, undefined, values);
@@ -203,7 +205,7 @@ export function createExecutor(deps: ExecutorDeps) {
         userId: job.userId,
         nodeId: node.id,
         topic: waitFor.event,
-        match: { ...(personId ? { personId } : {}), ...(waitFor.command ? { command: waitFor.command } : {}) },
+        match: { ...(personId ? { personId } : {}), ...(command ? { command } : {}) },
         expiresAt: new Date(now() + waitFor.seconds * 1000).toISOString(),
       });
       const seq = job.seq + 1;

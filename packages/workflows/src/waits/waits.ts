@@ -27,15 +27,15 @@ export type WaitableEvent = (typeof WAITABLE_EVENTS)[number]["value"];
 export const WaitMatchSchema = z.object({
   /** Only this Twitch user (the trigger's person, for "the same person"). */
   personId: z.string().min(1).optional(),
-  /** Only a chat message starting with this command ("!yes"), any case. */
+  /** For chat: only a message starting with this command ("!yes"), any case. Says nothing about other events. */
   command: z.string().min(1).optional(),
 });
 export type WaitMatch = z.infer<typeof WaitMatchSchema>;
 
 export function waitMatches(match: WaitMatch, event: NeutralEvent): boolean {
   if (match.personId && eventPerson(event)?.id !== match.personId) return false;
-  if (match.command) {
-    if (event.type !== "stream.chat_message") return false;
+  // Only events the run waits for get here, so a command next to another event is left from when the step waited for chat.
+  if (match.command && event.type === "stream.chat_message") {
     const first = event.data.text.trim().split(/\s+/, 1)[0] ?? "";
     if (first.toLowerCase() !== match.command.toLowerCase()) return false;
   }

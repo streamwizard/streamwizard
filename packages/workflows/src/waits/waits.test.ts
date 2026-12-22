@@ -13,7 +13,11 @@ describe("waits", () => {
     expect(waitMatches({ personId: "1" }, twitchFollow.sample)).toBe(false);
     expect(waitMatches({ command: "!yes" }, chat("!YES please"))).toBe(true);
     expect(waitMatches({ command: "!yes" }, chat("no"))).toBe(false);
-    expect(waitMatches({ command: "!yes" }, twitchFollow.sample)).toBe(false);
+  });
+
+  test("a command left from waiting for chat doesn't stop another event", () => {
+    expect(waitMatches({ command: "!yes" }, twitchFollow.sample)).toBe(true);
+    expect(waitMatches({ command: "!yes", personId: "1" }, twitchFollow.sample)).toBe(false);
   });
 
   test("an anonymous gifter is nobody in particular", () => {

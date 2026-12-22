@@ -356,6 +356,17 @@ describe("executor", () => {
       expect(h.waitCalls).toEqual(["keepJob", "create"]);
     });
 
+    test("the command counts for a chat message only, not when the step was changed to another event", async () => {
+      const matchFor = async (event: string) => {
+        const nodes = waitFor.nodes.map((n) => (n.id === "wf" ? { ...n, config: { event, who: "anyone", command: "!yes", seconds: 300 } } : n));
+        const h = harness({ definition: { ...waitFor, nodes } });
+        await h.executor.run(job("wf", 1), false);
+        return h.waits[0];
+      };
+      expect(await matchFor("stream.chat_message")).toMatchObject({ topic: "stream.chat_message", match: { command: "!yes" } });
+      expect(await matchFor("stream.follow")).toHaveProperty("match", {});
+    });
+
     test("the event came: down It happened, with who did it for later steps", async () => {
       const h = harness({ definition: waitFor });
       const resumed = { ...job("wf", 2), resume: { waitId: IDS.run, outcome: "happened" as const, values: { name: "Raider", id: "67890", text: "" } } };
