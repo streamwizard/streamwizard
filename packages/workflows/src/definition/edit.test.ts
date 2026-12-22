@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { listSteps } from "../catalog/registry";
 import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "./edit";
+import { NodeIdSchema } from "./schema";
 import { listVariables } from "./variables";
 import { validateDefinition } from "./validate";
 
@@ -47,6 +49,22 @@ describe("insertStep", () => {
     const { def } = chain();
     const ids = def.nodes.map((n) => n.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test("a new step never gets a removed step's id, so a text that used the old one says its value is gone", () => {
+    const first = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "twitch.lookup_viewer", { userId: "{{ event.from.id }}" });
+    const said = insertStep(first.definition, { from: first.nodeId, kind: "next" }, "twitch.send_chat", { ...chat, message: `{{ steps.${first.nodeId}.name }}` });
+    expect(validateDefinition(said.definition, LIMITS).issues).toEqual([]);
+    const removed = removeStep(said.definition, first.nodeId);
+    const second = insertStep(removed, { from: "trigger", kind: "next" }, "twitch.lookup_viewer", { userId: "{{ event.from.id }}" });
+    expect(second.nodeId).not.toBe(first.nodeId);
+    expect(validateDefinition(second.definition, LIMITS).issues.map((i) => [i.code, i.nodeId])).toEqual([["unknown_variable", said.nodeId]]);
+  });
+
+  test("every step type gets an id the stored format allows", () => {
+    for (const step of listSteps().filter((s) => s.kind !== "trigger")) {
+      expect(NodeIdSchema.safeParse(insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, step.type).nodeId).success).toBe(true);
+    }
   });
 });
 
