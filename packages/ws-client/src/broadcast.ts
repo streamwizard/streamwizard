@@ -27,8 +27,9 @@ export interface BroadcastConfig {
 
 export type BroadcastResult =
   /**
-   * Delivered to ws-server. `delivered` (broadcast only) says whether the
-   * user's room had an open socket; undefined when ws-server didn't say.
+   * Delivered to ws-server. `delivered` (broadcast only) says whether an open
+   * socket of the user that listens to this message type got it; undefined
+   * when ws-server didn't say.
    */
   | { ok: true; delivered?: boolean }
   /** No ws-server URL, or no signing key — pushes are off here. */
