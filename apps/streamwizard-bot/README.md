@@ -1,23 +1,26 @@
 # streamwizard-bot
 
-The chat bot and event processor. It holds a persistent connection to Twitch EventSub, answers chat commands, logs every event, and fans real-time events out to overlays.
+The Twitch bot. It listens to everything that happens on a channel, answers chat commands and passes events on to the overlays.
 
 ## What it does
 
-- **Chat commands** — listens to Twitch chat over EventSub and responds via `@repo/twitch-api`. Command lookups go through `@repo/supabase/queries/twitch/commands`.
-- **Event processing** — handles follows, subs, gifts, raids, cheers, and stream state changes, validating each payload against shared schemas at the boundary.
-- **Overlay fan-out** — after every non-chat event, `processTwitchEvent` resolves the broadcaster to a user and pushes the event to `ws-server`, which relays it to that user's overlays. Only connects to the WS server if `OVERLAY_WS_URL` is set.
+- **Chat commands:** someone types `!uptime`, the bot answers.
+- **Events:** follows, subs, gifts, raids, cheers and more. It checks each one and saves what we need.
+- **Overlays:** it sends every event to [`ws-server`](../ws-server), which passes it on to the overlays.
 
-## Internal structure
+## Where to find things
 
-- `src/handlers/` — registration and dispatch (`eventHandler.ts` is the hub).
-- `src/functions/` — the per-event business logic (what actually happens on a follow, a sub, a raid).
+| Folder | What's inside |
+|---|---|
+| `src/handlers` | Which event goes where. Start at `eventHandler.ts` |
+| `src/functions` | What happens for each event and command |
+| `src/lib` | Settings, logs and the connection to Twitch |
 
-This is a connect-out service — it dials Twitch and the WS server rather than listening on a port of its own. See [`.claude/rules/architecture/backend-services.md`](../../.claude/rules/architecture/backend-services.md) for how it plugs into the event bus.
+The bot connects to Twitch itself. The only thing it serves is a health check on port `8030`.
 
-## Running locally
+## Run it
 
-From the repo root:
+It needs a Twitch app and a [conduit](https://dev.twitch.tv/docs/eventsub/handling-conduit-events/), so it takes more setup than the other apps. All settings are in [`src/lib/env.ts`](./src/lib/env.ts). On the team, with Doppler, in the main folder:
 
 ```bash
 bun dev --filter=@repo/streamwizard-bot

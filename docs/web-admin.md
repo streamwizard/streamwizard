@@ -1,16 +1,16 @@
-# web-admin — internal admin dashboard
+# web-admin: internal admin dashboard
 
 `apps/web-admin` (port 3003, `dev:admin`, Doppler config `dev_web_admin`) is the internal ops app. Since the admin-page migration it carries **all** product-admin tooling; `apps/web-streamwizard` has no admin routes left.
 
 ## Access model
 
-- Sign-in: Twitch OAuth via Supabase (own cookie/domain — separate session from the main app), then an authenticator-app code.
+- Sign-in: Twitch OAuth via Supabase (own cookie/domain, a separate session from the main app), then an authenticator-app code.
 - Gate: `src/lib/auth/admin-session.ts` (`getAdminSession()` / `requireAdminSession()`) is the single decision point. It requires a `user_roles` row with `role = 'admin'` (service-role lookup) **and** a strong session (see "Second factor" below). Non-admins land on `/no-access`; admins with a weak session land on `/auth/verify` or `/auth/setup`.
 - `src/proxy.ts` applies the same rule before any page renders, and `src/app/(monitor)/layout.tsx` and `src/app/obs-desktop/layout.tsx` (bare full-screen popup outside the group) both call `requireAdminSession()`.
 - A refused **page** request is redirected and takes its own address along as `?next=`, so the admin comes back to it after Twitch and the authenticator code. `src/lib/auth/return-path.ts` checks that address at every stop: only pages of the admin itself, never the sign-in pages.
 - A refused **server action** gets a short plain-text answer instead: 401 signed out, 403 for a missing second factor or no admin role, 503 when Supabase didn't answer. Next's action caller throws that text, and `signInProblemOf()` (`src/lib/auth/sign-in-problem.ts`) says which one it was.
 - When Supabase Auth or the role lookup **doesn't answer**, nobody gets in, but nobody is signed out either: pages answer 503 "Can't check your sign-in right now" on the same address.
-- Every server action re-checks through `src/lib/auth/admin-context.ts` (`requireAdmin()`, `requireAdminContext()`, `tryAdminContext()`), built on `assertAdmin()` (`src/lib/auth/assert-admin.ts`) — actions are their own POST endpoints, the layout guard doesn't cover them. It applies the same rule and refuses with `Not signed in` / `Not authorized` / `Verification required`, or "Can't check your sign-in right now" when Supabase didn't answer.
+- Every server action re-checks through `src/lib/auth/admin-context.ts` (`requireAdmin()`, `requireAdminContext()`, `tryAdminContext()`), built on `assertAdmin()` (`src/lib/auth/assert-admin.ts`): actions are their own POST endpoints, the layout guard doesn't cover them. It applies the same rule and refuses with `Not signed in` / `Not authorized` / `Verification required`, or "Can't check your sign-in right now" when Supabase didn't answer.
 - Calls to obs-instance-manager's `/admin/instances/*` go through server actions in `src/actions/nodes/obs.ts` for the same reason: that service checks the JWT and the role, not the second factor.
 - In the database, admin RLS policies use `public.is_strong_admin()`: the admin role **and** `aal2`.
 - The old `app_metadata.is_admin` JWT claim is no longer read anywhere; `user_roles` is the single source of admin truth.
@@ -24,8 +24,8 @@ Passkeys were removed in SW-483. They are a Supabase beta, and GoTrue lets any s
 | State after sign-in | Where the admin lands |
 |---|---|
 | Strong session | dashboard |
-| Weak, has a TOTP factor | `/auth/verify` — enter the code |
-| Weak, no TOTP factor | `/auth/setup` — forced enrolment |
+| Weak, has a TOTP factor | `/auth/verify`: enter the code |
+| Weak, no TOTP factor | `/auth/setup`: forced enrolment |
 
 `/security` (in the user menu at the bottom of the sidebar) shows the connected authenticator. It can't be removed there: it is the only second factor.
 
@@ -79,7 +79,7 @@ The sidebar has five groups and 19 items (`src/lib/nav/nav-config.ts`). Sub-page
 
 | Route | What it does |
 |---|---|
-| `/overview`, `/http`, `/eventsub`, `/database`, `/supabase`, `/ws/*`, `/alerts/*` | Monitoring (InfluxDB via `@repo/metrics`, alerting config) — pre-existing |
+| `/overview`, `/http`, `/eventsub`, `/database`, `/supabase`, `/ws/*`, `/alerts/*` | Monitoring (InfluxDB via `@repo/metrics`, alerting config) |
 | `/obs` | Two tabs in the page (`?tab=`, no extra routes). **Fleet**: stats, one node list (registry state, health probe and latest metrics merged; a node missing from one source still shows, with blanks), running instances linking to the instance page, history charts. **Manage** (`?tab=manage`): register/edit/delete GPU nodes, claim-token install command |
 | `/obs/[nodeId]` | Node detail: hardware card, live metrics stream, instance table (start/stop/remove/desktop), 24h history charts |
 | `/obs/[nodeId]/instances/[instanceId]` | Instance detail, tabbed: **Overview** (details incl. RAM limit, CPU quota, shm, config template, storage used/quota + live metrics), **Metrics history** (per-instance InfluxDB series), **Auto Switcher** (edit the owner's switcher config, hold/release scene override) |
@@ -99,23 +99,23 @@ The sidebar has five groups and 19 items (`src/lib/nav/nav-config.ts`). Sub-page
 
 ## How it talks to obs-instance-manager
 
-Base URL is always the node's `api_url`, resolved server-side (never from the query string — the URL gets tokens/tickets attached).
+Base URL is always the node's `api_url`, resolved server-side (never from the query string: the URL gets tokens/tickets attached).
 
 REST (Supabase JWT in `Authorization: Bearer`, verified against Supabase JWKS on the node; admin routes additionally check the role via rest-api `GET /api/obs-nodes/users/:userId/is-admin`):
 
-- `GET /health` — node health badges / fleet table / alert probes
-- `POST /instances` — create instance (from node detail)
+- `GET /health`: node health badges / fleet table / alert probes
+- `POST /instances`: create instance (from node detail)
 - `POST /admin/instances/:id/start|stop`, `DELETE /admin/instances/:id`
-- `POST /admin/ws-ticket`, `POST /admin/instances/:id/ws-ticket` — mint single-use ~30s WS tickets
+- `POST /admin/ws-ticket`, `POST /admin/instances/:id/ws-ticket`: mint single-use ~30s WS tickets
 
 WebSocket (ticket in query string, minted immediately before every connect):
 
-- `/admin/metrics/stream` — host + per-container metrics (Twitch-EventSub-style envelope)
-- `/admin/instances/:id/obsws` — obs-websocket proxy; powers the Auto Switcher tab's scene pickers. Password is the instance's OBS WS password, decrypted server-side (`getInstanceObsWsPasswordAdminAction`).
+- `/admin/metrics/stream`: host + per-container metrics (Twitch-EventSub-style envelope)
+- `/admin/instances/:id/obsws`: obs-websocket proxy; powers the Auto Switcher tab's scene pickers. Password is the instance's OBS WS password, decrypted server-side (`getInstanceObsWsPasswordAdminAction`).
 
 Framed page (ticket in the URL fragment, `#token=`, never sent to a server):
 
-- `/admin/instances/:id/selkies/` — the instance's Selkies viewer (OBS desktop with audio and two-way clipboard), shown in an `<iframe>` on `/obs-desktop`, so the Selkies client runs on the node's origin, never the admin's. The popup first probes the page with `HEAD` (no ticket) until OBS is up, then mints a ticket and frames it. The Selkies client presents the ticket on its API calls and WebSockets; the node checks it and the admin role on every connect, allows reconnects for 2 minutes after a disconnect, and adds the viewer's own basic auth upstream, so the browser never holds an OBS password. No cookie.
+- `/admin/instances/:id/selkies/`: the instance's Selkies viewer (OBS desktop with audio and two-way clipboard), shown in an `<iframe>` on `/obs-desktop`, so the Selkies client runs on the node's origin, never the admin's. The popup first probes the page with `HEAD` (no ticket) until OBS is up, then mints a ticket and frames it. The Selkies client presents the ticket on its API calls and WebSockets; the node checks it and the admin role on every connect, allows reconnects for 2 minutes after a disconnect, and adds the viewer's own basic auth upstream, so the browser never holds an OBS password. No cookie.
 - The node's page carries a relay that pairs with `/obs-desktop` over `postMessage` (only for origins in the node's `PANEL_ORIGIN`) and passes mute, volume and Actual size through. Copy and paste is Selkies' own (Ctrl+C / Ctrl+V in the frame). When the viewer session dies (2 minutes offline, or the 12-hour cap) it tells the popup, which mints a new ticket and loads a new frame. Against a node without the relay the popup shows the frame without controls; Reconnect still works. Protocol: OIM's `docs/PANEL_INTEGRATION.md`.
 - `frame-src` in `src/lib/csp.ts` allows `https://*.streamwizard.org` for this.
 
@@ -123,9 +123,9 @@ Framed page (ticket in the URL fragment, `#token=`, never sent to a server):
 
 ## Auto Switcher editing
 
-Config is **per user** (`obs_auto_switcher_configs`, one row per user), not per instance — the instance page edits its *owner's* row. Admin actions (`src/actions/nodes/auto-switcher.ts`) use the service-role client after `assertAdmin()`, then push the row through ws-server `POST /internal/broadcast` so the engine reacts in ~1s. Without `WS_SERVER_URL` and a ws-server credential (`WS_SERVICE_SIGNING_JWK`) the push is skipped and the engine's 60s DB reconcile picks the change up instead.
+Config is **per user** (`obs_auto_switcher_configs`, one row per user), not per instance: the instance page edits its *owner's* row. Admin actions (`src/actions/nodes/auto-switcher.ts`) use the service-role client after `assertAdmin()`, then push the row through ws-server `POST /internal/broadcast` so the engine reacts in ~1s. Without `WS_SERVER_URL` and a ws-server credential (`WS_SERVICE_SIGNING_JWK`) the push is skipped and the engine's 60s DB reconcile picks the change up instead.
 
-Scene pickers populate only while the instance's OBS is running (obsws session); the form saves fine without it — scenes are stored by uuid, names are display-only.
+Scene pickers populate only while the instance's OBS is running (obsws session); the form saves fine without it: scenes are stored by uuid, names are display-only.
 
 ## Environment (Doppler, per config)
 
@@ -134,7 +134,7 @@ Scene pickers populate only while the instance's OBS is running (obsws session);
 | `INFLUXDB_URL/TOKEN/ORG` | yes | metrics source (org per env, buckets fixed in `packages/metrics/src/buckets.ts`; the `webserver` bucket behind `/apps` exists in the prod org only) |
 | `SUPABASE_URL`, `SUPABASE_PUBLIC_KEY`, `SUPABASE_SECRET_KEY` | yes | auth + service-role |
 | `STREAMWIZARD_API_URL` | yes | embedded in node install commands (`/obs`, `/ingest`) |
-| `TOKEN_ENCRYPTION_KEY` | yes | encrypt/decrypt OBS WS passwords — **must be byte-identical to web-streamwizard's** |
+| `TOKEN_ENCRYPTION_KEY` | yes | encrypt/decrypt OBS WS passwords: **must be byte-identical to web-streamwizard's** |
 | `WS_SERVER_URL`, `WS_SERVICE_SIGNING_JWK` | no | ~1s auto-switcher config pushes (fallback: 60s reconcile), socket revokes, and the live monitor on `/ws/live`, `/ws/rooms`, `/ws/topology` and `/ingest` (web-admin signs a 60-second `monitor` token per dial; ws-server needs this app's public key in `WS_SERVICE_JWKS`) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ASSETS_BUCKET`, `NEXT_PUBLIC_CDN_URL` | no | banner image uploads in the Discord message builder (`discord-banners/` prefix) and Content section images (`cms/` prefix, presigned PUT from the browser: the bucket's CORS must allow this app's origin). Without them banners use theme images only and Media can't upload. The bot needs the same `NEXT_PUBLIC_CDN_URL`: it only attaches uploads that start with it |
 | `CMS_SITE_URL`, `CMS_REVALIDATE_SECRET` | no | `CMS_SITE_URL` is web-streamwizard's origin: preview links point there, and Content section changes refresh its cached pages (`POST {url}/api/revalidate`, secret shared with web-streamwizard). Without the secret saves still land and the site catches up within the hour; without the URL there are no preview links. A refresh the site doesn't confirm goes into `cms_revalidate_queue`; rest-api retries it (same two vars there). Changed posts are pinged to IndexNow by the site, on production only |

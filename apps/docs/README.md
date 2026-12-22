@@ -1,36 +1,28 @@
-# @repo/docs
+# docs
 
-The public documentation site for StreamWizard, served at
-[docs.streamwizard.org](https://docs.streamwizard.org). Built with
-[Mintlify](https://mintlify.com).
+The help pages for streamers, on [docs.streamwizard.org](https://docs.streamwizard.org). Built with [Mintlify](https://mintlify.com).
 
-## What it does
+Found a mistake? This is the easiest place for a first pull request. Every page is a text file, and you don't need any keys.
 
-- User-facing docs for streamers — getting started, clips, overlays, chat, analytics.
-- Written in StreamWizard's voice (see `docs/tone_of_voice.md` at the repo root).
+## Where to find things
 
-## How it's wired
+| File | What it is |
+|---|---|
+| `*.mdx` | The pages |
+| `docs.json` | The menu, colors and logo |
+| `images/` | Screenshots. [Which ones we need](./images/README.md) |
 
-- `docs.json` — site config: theme, brand colors, logo, navigation.
-- `*.mdx` — documentation pages.
-- `logo/`, `favicon.png` — brand assets (copied from `web-streamwizard`).
+Read the [tone of voice](../../docs/tone_of_voice.md) before you write. It's short.
 
-This package is **not** part of the Docker/CI build pipeline. It has no
-`build`/`lint`/`check-types` scripts, so Turborepo skips it. Mintlify cloud
-builds and hosts the site, auto-deploying on every push to `main` via the
-Mintlify GitHub app (configured to watch the `apps/docs` directory).
+## Run it
 
-## Running locally
+In this folder:
 
 ```bash
-bun run dev --filter=@repo/docs
-# or from this directory:
 bun run dev
 ```
 
-Opens a local preview at http://localhost:3004.
-
-Check for broken links before pushing:
+Open [localhost:3004](http://localhost:3004). Before you open a pull request, check the links:
 
 ```bash
 bun run check-links

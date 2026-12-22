@@ -6,9 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        The best features come from people who actually use the thing. So — what's missing?
+        The best features come from people who actually use the thing. So, what's missing?
 
-        You can also submit feature requests from Discord using the StreamWizard bot — `/feature` in the [StreamWizard Discord](https://discord.streamwizard.org). Same result, fewer tabs.
+        You can also submit feature requests from Discord using the StreamWizard bot: `/feature` in the [StreamWizard Discord](https://discord.streamwizard.org). Same result, fewer tabs.
         Want to talk it through before filing? Discord is faster.
 
   - type: dropdown
@@ -64,7 +64,7 @@ body:
     id: context
     attributes:
       label: Anything else?
-      description: Screenshots, mockups, links — whatever helps paint the picture.
+      description: Screenshots, mockups, links, whatever helps paint the picture.
 
   - type: checkboxes
     id: preflight

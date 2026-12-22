@@ -1,340 +1,219 @@
-# Contributing to StreamWizard
+<p align="center">
+  <img src=".github/assets/banner-contributing.webp" alt="Contributing to StreamWizard. Your first pull request starts here." width="100%">
+</p>
 
-Never opened a PR before? Never forked a repo? That's fine — this guide covers everything from zero. Read it top to bottom once, then use it as a reference.
+Thanks for helping out. Never opened a pull request before? That's fine, this guide starts from zero.
 
-Got stuck? [Join the Discord](https://discord.streamwizard.org) and ask. No question is too basic.
+Stuck? Ask in [Discord](https://discord.streamwizard.org). No question is too basic.
 
----
+- [Ways to help](#ways-to-help)
+- [Run it on your computer](#run-it-on-your-computer)
+- [Find your way around](#find-your-way-around)
+- [Make a change](#make-a-change)
+- [Check your work](#check-your-work)
+- [Open a pull request](#open-a-pull-request)
+- [Change the database](#change-the-database)
+- [Good to know](#good-to-know)
 
-## Table of Contents
+## Ways to help
 
-1. [What you need installed](#1-what-you-need-installed)
-2. [How the project is structured](#2-how-the-project-is-structured)
-3. [Fork and clone the repo](#3-fork-and-clone-the-repo)
-4. [Set up your local database](#4-set-up-your-local-database)
-5. [Known development differences](#5-known-development-differences)
-6. [Make your changes](#6-make-your-changes)  
-7. [Open a Pull Request](#7-open-a-pull-request)
-8. [The review process](#8-the-review-process)
-9. [Branch rules](#9-branch-rules)
-10. [Code style](#10-code-style)
-11. [Get help](#11-get-help)
+| You want to | Do this |
+|---|---|
+| Report a bug | [Open an issue](https://github.com/streamwizard/streamwizard/issues/new/choose), or tell us in Discord |
+| Suggest a feature | Tell us in Discord, or open an issue |
+| Fix the docs | Edit the page in [`apps/docs`](./apps/docs) and open a pull request |
+| Write code | Pick a [good first issue](https://github.com/streamwizard/streamwizard/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22), or ask in Discord what needs doing |
 
----
+Planning something big? Tell us in Discord first, so you don't build something we're already working on.
 
-## 1. What you need installed
+## Run it on your computer
 
-| Tool | What it does | Install |
-|------|-------------|---------|
-| [Git](https://git-scm.com/) | Tracks code changes | [git-scm.com/downloads](https://git-scm.com/downloads) |
-| [Bun](https://bun.sh/) | Runs the project | [bun.sh/docs/installation](https://bun.sh/docs/installation) |
-| [Supabase CLI](https://supabase.com/docs/guides/cli) | Manages the local database | [supabase.com/docs/guides/cli](https://supabase.com/docs/guides/cli) |
-| [Docker](https://www.docker.com/) | Required by Supabase CLI | [docs.docker.com/get-docker](https://docs.docker.com/get-docker/) |
-| A [GitHub account](https://github.com/signup) | To submit changes | [github.com/signup](https://github.com/signup) |
+### 1. Install the tools
 
-Check what's already installed by running these in your terminal:
+| Tool | What it does |
+|---|---|
+| [Git](https://git-scm.com/downloads) | Keeps track of code changes |
+| [Bun](https://bun.sh/docs/installation) | Installs packages and runs the apps |
+| [Docker](https://docs.docker.com/get-docker/) | Runs the local database |
+| [Supabase CLI](https://supabase.com/docs/guides/cli) | Starts and stops that database |
 
-```bash
-git --version
-bun --version
-supabase --version
-docker --version
-```
+### 2. Get the code
 
-Version number = good. Error = install it.
-
----
-
-## 2. How the project is structured
-
-StreamWizard is a **monorepo** — one repo, multiple apps and shared packages, managed with [Turborepo](https://turbo.build/) on [Bun](https://bun.sh/). Two folders matter: `apps/` (things that run) and `packages/` (things the apps share). You probably only need to touch one of these.
-
-### Apps
-
-| App | What it does |
-|-----|--------------|
-| `web-streamwizard` | The dashboard streamers actually log into. Clips, folders, overlays, analytics. Next.js App Router. |
-| `web-overlay` | The OBS browser source. Renders overlay scenes server-side so your stream doesn't drop frames. |
-| `web-admin` | Internal ops dashboard. Service graphs and metrics — for us, not your viewers. |
-| `rest-api` | Hono API. Handles Twitch EventSub webhooks and clip sync. |
-| `streamwizard-bot` | The chat bot. Connects to Twitch chat over EventSub and answers commands. |
-| `ws-server` | The real-time event bus. Fans out Twitch events and IRL GPS to overlays over WebSockets. |
-
-### Packages
-
-| Package | What it does |
-|---------|--------------|
-| `ui` | Shared React components and the canonical overlay widget renderers. |
-| `supabase` | The database client and every query function. All `.from()` calls live here. |
-| `twitch-api` | Typed Twitch Helix client. Tokens and refresh handled for you. |
-| `twitch-eventsub` | EventSub orchestration over both Webhook and WebSocket transports. |
-| `types` | Shared TypeScript types — Helix shapes, EventSub payloads, overlay events. |
-| `schemas` | Zod validation schemas. |
-| `logger` | Centralized logging. |
-| `metrics` | Metrics collection for `web-admin`. |
-| `posthog` | Product analytics wiring. |
-| `sentry` | Error tracking config shared across apps. |
-| `typescript-config` | Shared TS config so every package agrees on the rules. |
-
-### StreamWizard Live (phone app, ingest, OBS plugin)
-
-`mobile/`, `crates/` and `plugins/` hold the streaming side, written in Kotlin, Rust and C. You don't need any of it for the web apps, and you only install the tools for the part you touch:
-
-| Part | You need |
-|------|----------|
-| `crates/` | [Rust](https://rustup.rs) (the right version installs itself) and libsrt: `sudo apt install libsrt-openssl-dev` |
-| `mobile/android` | JDK 21 and the Android SDK, plus Rust, the NDK and `cargo-ndk` to run the app |
-| `plugins/obs` | Docker |
-
-Setup and commands are in [`docs/live/README.md`](./docs/live/README.md). Tests on a real phone are run by maintainers.
-
-Want the deeper map? [`ARCHITECTURE.md`](./ARCHITECTURE.md) has the golden rules and links to a detail page per area in [`.claude/rules/architecture/`](./.claude/rules/architecture/).
-
----
-
-## 3. Fork and clone the repo
-
-**Forking** creates your own copy of the repo on GitHub. You make changes there, then propose them back here.
-
-### Step 1 — Fork
-
-1. Go to [github.com/streamwizard/streamwizard](https://github.com/streamwizard/streamwizard)
-2. Click **Fork** in the top-right
-3. Click **Create fork**
-
-### Step 2 — Clone your fork
+Click **Fork** on [the repo page](https://github.com/streamwizard/streamwizard). That gives you your own copy. Then:
 
 ```bash
 git clone https://github.com/YOUR-USERNAME/streamwizard.git
 cd streamwizard
-```
-
-### Step 3 — Add the original repo as upstream
-
-This lets you pull in updates from the main project later:
-
-```bash
 git remote add upstream https://github.com/streamwizard/streamwizard.git
-```
-
-Verify it worked:
-
-```bash
-git remote -v
-```
-
-You should see `origin` (your fork) and `upstream` (the original).
-
-### Step 4 — Install dependencies
-
-```bash
 bun install
 ```
 
-### Step 5 — Environment variables
+### 3. Start the database
 
-The project uses [Doppler](https://www.doppler.com/) for secrets in production. Locally, you use a `.env` file.
-
-```bash
-cp .env.example .env
-```
-
-You don't need every variable — only the ones relevant to what you're working on. Not sure which ones? Ask in [Discord](https://discord.streamwizard.org).
-
----
-
-## 4. Set up your local database
-
-StreamWizard uses [Supabase](https://supabase.com/) for its database. For local development you run a **local Supabase instance** — you never touch staging or production.
-
-### Step 1 — Start the local stack
-
-Make sure Docker is running, then:
+Make sure Docker is running.
 
 ```bash
 supabase start
 ```
 
-First run takes a few minutes. When it's ready you'll see:
+The first time takes a few minutes. It also creates all tables. This database only lives on your computer, so you can't break anything of ours.
 
-```
-API URL:    http://127.0.0.1:54321
-DB URL:     postgresql://postgres:postgres@127.0.0.1:54322/postgres
-Studio URL: http://127.0.0.1:54323
-```
+You can look inside it at [127.0.0.1:54323](http://127.0.0.1:54323).
 
-### Step 2 — Apply existing migrations
+### 4. Fill in three keys
 
 ```bash
-supabase db push --local
+cp .env.example apps/web-streamwizard/.env
 ```
 
-### Step 3 — Open Supabase Studio
+Open that `.env` and fill in:
 
-Go to [http://127.0.0.1:54323](http://127.0.0.1:54323) — it's a visual interface for your local database. Use it to explore tables, run queries, and test changes.
+| Key | Where it comes from |
+|---|---|
+| `SUPABASE_PUBLIC_KEY` | `supabase status`: the publishable (or anon) key |
+| `SUPABASE_SECRET_KEY` | `supabase status`: the secret (or service_role) key |
+| `TOKEN_ENCRYPTION_KEY` | Run `openssl rand -hex 32` |
 
-### Step 4 — Making database changes
+Never commit a `.env` file. Git ignores them already.
 
-If your change needs a new table, column, or function:
-
-1. Make the change in Supabase Studio locally and verify it works
-2. Generate a migration file:
+### 5. Start the site
 
 ```bash
-supabase db diff -f your_migration_name
+cd apps/web-streamwizard
+bunx next dev --port 3000
 ```
 
-This creates a file in `supabase/migrations/`. **Commit it** — that's how the change gets applied to staging and production automatically through the CI pipeline.
+Open [localhost:3000](http://localhost:3000). You should see the StreamWizard homepage.
 
-### Step 5 — Stop when done
+### 6. Sign in with Twitch (only for the dashboard)
 
-```bash
-supabase stop
-```
+The dashboard needs a Twitch app of your own. It's free.
 
-### Step 6 — Run the dev servers
+1. Create an app in the [Twitch developer console](https://dev.twitch.tv/console). Use `http://localhost:54321/auth/v1/callback` as the OAuth Redirect URL.
+2. Put its client id and secret in `apps/web-streamwizard/.env`, as `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`.
+3. Make a second file called `.env` in the main folder of the repo, with the same two values under these names:
 
-With dependencies installed, your `.env` filled in, and Supabase running:
+   ```bash
+   SUPABASE_AUTH_EXTERNAL_TWITCH_CLIENT_ID=
+   SUPABASE_AUTH_EXTERNAL_TWITCH_SECRET=
+   ```
 
-```bash
-bun dev          # everything
-bun dev:main     # dashboard, overlay, bot, ws-server, rest-api
-bun dev:monitor  # just the monitoring dashboard
-```
+4. Restart the database: `supabase stop`, then `supabase start`.
 
-Other scripts you'll reach for:
+### Other apps
 
-- `bun build` — build everything for production
-- `bun lint` — lint the whole workspace
-- `bun format` — Prettier across the repo
-- `bun check-types` — typecheck every package
-- `bun gen-types` — regenerate Supabase types from the database schema
+Each app reads the `.env` in its own folder, so copy the file there first.
 
-> Config goes through the shared `@repo/env` package — don't reach for `process.env` directly.
+| App | Command, inside its folder | Opens at |
+|---|---|---|
+| `apps/web-overlay` | `bunx next dev --port 3001 --experimental-https` | https://localhost:3001 |
+| `apps/ws-server` | `bun --hot src/index.ts` | ws://localhost:8000 |
+| `apps/docs` | `bun run dev` | http://localhost:3004 |
 
----
+The API, the bots and the admin app need more keys than these. Ask in Discord if you want to work on one of them.
 
-## 5. Known development differences
+> [!NOTE]
+> `bun dev`, `bun dev:main` and the `dev` script of most apps get their keys from [Doppler](https://www.doppler.com), which only the StreamWizard team can use. Use the commands above instead.
 
-Some features behave differently in `NODE_ENV=development` to avoid errors that only make sense in production.
+## Find your way around
 
-### EventSub webhooks disabled
+This is a monorepo: one repo with many apps. You'll probably only touch one or two folders.
 
-Twitch requires HTTPS for webhook delivery. In a local dev environment (HTTP), the webhook subscription registration and the webhook endpoint are both disabled:
+| I want to change | Look in |
+|---|---|
+| The website or dashboard | [`apps/web-streamwizard`](./apps/web-streamwizard) |
+| What viewers see on stream | [`apps/web-overlay`](./apps/web-overlay) and [`packages/ui`](./packages/ui) |
+| The user docs | [`apps/docs`](./apps/docs) |
+| The Twitch bot | [`apps/streamwizard-bot`](./apps/streamwizard-bot) |
+| The Discord bot | [`apps/discord-bot`](./apps/discord-bot) |
+| The API | [`apps/rest-api`](./apps/rest-api) |
+| Live events between apps | [`apps/ws-server`](./apps/ws-server) |
+| Database tables or queries | [`supabase/`](./supabase) and [`packages/supabase`](./packages/supabase) |
+| The phone app, ingest server or OBS plugin | [`docs/live`](./docs/live/README.md) |
 
-- **`apps/web-streamwizard`** — on login, only conduit (WebSocket) subscriptions are registered. Webhook subscriptions (`stream.online`, `stream.offline`, `channel.update`) are skipped.
-- **`apps/rest-api`** — the `POST /webhooks/twitch/eventsub` route is not registered.
+Every app and package has a README. For the rules behind the code, read [ARCHITECTURE.md](./ARCHITECTURE.md). [docs/](./docs/README.md) lists everything else.
 
-EventSub WebSocket transport works normally in dev — Twitch events delivered via conduit are unaffected.
+## Make a change
 
----
-
-## 7. Make your changes
-
-### Step 1 — Sync with staging
-
-Before touching any code, pull in the latest changes:
+Start from the newest `staging`:
 
 ```bash
 git fetch upstream
-git checkout staging
-git merge upstream/staging
+git checkout -b fix/the-thing-you-fix upstream/staging
 ```
 
-### Step 2 — Create a branch
+Name your branch `<type>/<short-name>`. Types: `feat`, `fix`, `chore`, `refactor`, `docs`, `perf`, `ci`.
 
-Never work directly on `staging` or `main`. Create a branch:
+Then save your work in commits:
 
 ```bash
-git checkout -b feat/your-feature-name
+git add path/to/the/file
+git commit -s -m "Add clip sorting by view count"
 ```
 
-Good branch names (`<type>/<slug>`, with the Jira key when there is one):
-- `feat/add-clip-sorting`
-- `fix/sw-494-service-tokens`
-- `docs/update-readme`
+- **Add files by name**, not with `git add .`, so nothing sneaks in.
+- **Start with a verb:** "Add", "Fix", "Remove". Put the app in front if it helps: `rest-api: fix clip sync`.
+- **Use `-s`.** It adds a line that says you wrote this and may share it under our license (the [Developer Certificate of Origin](https://developercertificate.org)).
+- **Writing text for users?** Read [the tone of voice](./docs/tone_of_voice.md) first. Changing how something looks? Read [the branding guide](./docs/branding.md).
 
-Types: `feat`, `fix`, `chore`, `refactor`, `docs`, `perf`, `ci`.
+## Check your work
 
-### Step 3 — Commit your changes
+Run these in the main folder before you open a pull request. GitHub runs them too.
 
 ```bash
-git add <the files you changed>
-git commit -m "Add clip sorting by view count"
+SKIP_ENV_VALIDATION=true bunx turbo run check-types test --filter='...[upstream/staging]'
+bun run check:dupes
 ```
 
-Stage the files you mean to commit by path rather than `git add .`.
+The first one checks types and runs the tests of everything you changed. The second one looks for copied code.
 
-Commit messages use a short imperative subject ("Add ...", "Fix ..."), optionally prefixed with the app or package (`rest-api: fix ...`). Explain why in the body when it isn't obvious, and keep one logical change per commit.
+Changed Rust, Android or the OBS plugin? The commands for those are in [ARCHITECTURE.md](./ARCHITECTURE.md#checking-your-work).
 
-Sign off each commit with `git commit -s`. That adds a `Signed-off-by` line, which says you wrote the change and may share it under this repo's licence (the [Developer Certificate of Origin](https://developercertificate.org/)). The licence is MIT, except in `plugins/obs` and `infra/obs-cloud-container/plugin`, which are GPL-2.0-or-later.
-
-### Step 4 — Push to your fork
+## Open a pull request
 
 ```bash
-git push origin feat/your-feature-name
+git push origin fix/the-thing-you-fix
 ```
 
----
+1. Go to your fork on GitHub and click **Compare & pull request**.
+2. Set the base branch to **`staging`**. Pull requests to `main` or `production` can't be merged.
+3. Say what you changed, why, and how you tested it. Add a screenshot if it's something you can see.
+4. Click **Create pull request**.
 
-## 8. Open a Pull Request
+**What happens next**
 
-1. Go to your fork on GitHub: `github.com/YOUR-USERNAME/streamwizard`
-2. Click **Compare & pull request**
-3. **Set the base branch to `staging` — not `main`**
+- A maintainer reads it and may ask for changes. Push them to the same branch and the pull request updates itself.
+- A review can take a few days. No answer after a week? Leave a comment.
+- After the merge it goes to `staging` first. When it works there, it goes to `main` and then to `production`, where streamers use it.
 
-   > PRs against `main` won't be accepted. Always target `staging`.
+## Change the database
 
-4. Fill in the PR description:
-   - What does this change do?
-   - Why is it needed?
-   - How did you test it? Include screenshots for UI changes.
+Need a new table, column or function?
 
-5. Click **Create pull request**
+1. Make the change in your local [Supabase Studio](http://127.0.0.1:54323) and try it out.
+2. Turn it into a migration file:
 
----
+   ```bash
+   supabase db diff -f your_migration_name
+   ```
 
-## 9. The review process
+3. Every new table needs row level security and its policies in that same file. See the [migration rules](./.claude/rules/architecture/database-migrations.md).
+4. Test it, and commit the new file in `supabase/migrations/`:
 
-1. A maintainer reviews your code and may leave comments
-2. Make changes on your branch and push — the PR updates automatically
-3. Once approved, it gets merged into `staging`
-4. The staging database migration pipeline runs automatically
-5. After verification on staging, changes go to `main` and hit production
+   ```bash
+   bun run test:db
+   ```
 
-Reviews can take a few days. If you haven't heard back in a week, leave a comment on the PR.
+GitHub runs the migration on our databases after the merge. You never have to touch those.
 
----
+Pulled new code with new migrations? `supabase migration up --local` adds them to your database.
 
-## 10. Branch rules
+## Good to know
 
-| Branch | Purpose | Who can PR here |
-|--------|---------|-----------------|
-| `staging` | Pre-production — tested before going live | Anyone via a fork |
-| `main` | Verified — triggers database migrations | Maintainers only |
-| `production` | Production — what real users see | Automated only |
+**Twitch webhooks are off on your computer.** Twitch only sends them to HTTPS addresses, so you won't get `stream.online`, `stream.offline` and `channel.update` locally. Events that come in over a WebSocket work as normal.
 
-The `production` branch is never touched manually. When migrations on `main` succeed, it gets updated automatically and Dokploy deploys from there.
+**Settings go through `env.ts`.** Each app checks its settings in one file. Use `env` from there instead of `process.env`.
 
----
+**License.** Your code is shared under [MIT](./LICENSE), like the rest of the repo. Code in `plugins/obs` and `infra/obs-cloud-container/plugin` is GPL-2.0-or-later.
 
-## 11. Code style
-
-Run these before opening a PR:
-
-```bash
-bun format       # auto-formats your code
-bun lint         # checks for issues
-bun check-types  # validates TypeScript types
-```
-
-PRs with failing checks won't be merged.
-
----
-
-## 12. Get help
-
-- **Stuck on setup or have a question?** [Join the Discord](https://discord.streamwizard.org) — fastest way to get help
-- **General discussion or ideas?** [Discord](https://discord.streamwizard.org)
-- **Not sure what to work on?** Ask in Discord or look for issues tagged `good first issue`
-- **Found a bug or have a feature request?** Open an issue on [GitHub](https://github.com/streamwizard/streamwizard/issues) — or use the StreamWizard Discord bot directly. `/bug`, `/feature`, `/docs`, and `/perf` all create a GitHub issue without leaving Discord.
+**Be nice.** We have a short [code of conduct](./CODE_OF_CONDUCT.md).

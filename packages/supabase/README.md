@@ -1,19 +1,23 @@
 # @repo/supabase
 
-Shared database client and utility functions for the StreamWizard platform, built on top of [Supabase](https://supabase.com/).
+Everything that talks to our database, which runs on [Supabase](https://supabase.com). Apps never query a table themselves: they import a function from here.
 
-## 🚀 Overview
+The tables themselves are made in [`supabase/migrations`](../../supabase/migrations).
 
-This package centralizes all database interactions, ensuring consistent schema access and helper logic across all applications in the monorepo.
+## Use it
 
-## 🛠 Features
+```typescript
+import { supabase } from "@repo/supabase";
 
-- **Centralized Client**: Single source of truth for the Supabase client initialization.
-- **Type Safety**: Includes generated types for the entire database schema.
-- **Token Cryptography**: Secure helpers for encrypting and decrypting Twitch tokens before storage.
-- **Migrations**: Tracks the evolution of the database schema (see `migrations/`).
+const { data, error } = await supabase
+  .from("broadcaster_live_status")
+  .select("broadcaster_id, is_live")
+  .eq("is_live", true);
+```
 
-## 📁 Entry points
+Code like this goes in a file in `src/queries/`, not in an app.
+
+## What you can import
 
 Every entry point is listed in `exports` in `package.json`; anything else is private.
 
@@ -30,13 +34,13 @@ Every entry point is listed in `exports` in `package.json`; anything else is pri
 
 Internal helpers (`with-metrics`, `clip-folder-utils`, `fetch-all-pages`) live in `src/lib/` and are never exported.
 
-## 🔑 Environment variables
+## Settings
 
 - `SUPABASE_URL` (falls back to `NEXT_PUBLIC_SUPABASE_URL`), `SUPABASE_SECRET_KEY`: the service-role client.
 - `SUPABASE_PUBLIC_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`: the anon and Next clients.
 - `TOKEN_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_KEY_ID`: the token keyring used by `crypto`, the Twitch token helpers and the ingest output keys (parsed in `src/env.ts`, on first use).
 
-## 🔐 Rotating the token key
+## Rotating the token key
 
 Each ciphertext names the key it was written with: `<keyId>:<base64>`. A ciphertext without a prefix belongs to the original key, `TOKEN_ENCRYPTION_KEY`, and while that key is current new writes stay unprefixed.
 
@@ -47,20 +51,11 @@ Each ciphertext names the key it was written with: `<keyId>:<base64>`. A ciphert
 
 A new encrypted column goes in `ENCRYPTED_COLUMNS` so rotation reaches it.
 
-## 🏁 Usage
 
-```typescript
-import { supabase } from "@repo/supabase";
 
-const { data, error } = await supabase
-  .from("broadcaster_live_status")
-  .select("*")
-  .eq("is_live", true);
-```
+## Tables to know
 
-## 🛠 Database Schema
-
-Key tables managed by this package:
+There are many more, but these come up a lot:
 
 - `integrations_twitch`: Stores user tokens and profile data.
 - `broadcaster_live_status`: Real-time tracking of who is live.

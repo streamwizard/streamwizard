@@ -1,35 +1,31 @@
 # web-overlay
 
-The OBS browser source. This is what your viewers see on stream — overlay scenes rendered server-side so you don't drop frames during a raid. Built on the Next.js App Router.
+What your viewers see on stream. You build a scene in the dashboard ([`web-streamwizard`](../web-streamwizard)), and this app shows it in OBS as a browser source. It's a [Next.js](https://nextjs.org) app.
 
-## What it does
+## How it works
 
-Takes the scenes you build in the dashboard (`web-streamwizard`) and renders them as a live canvas OBS can point a browser source at. Clip playlists, text, timers, IRL GPS widgets — all of it.
+1. OBS opens the link of your overlay. The page is `src/app/[overlayId]/page.tsx`.
+2. The server loads the scene (`src/lib/overlay-loader.ts`). OBS can't sign in, so the link itself is the key.
+3. The page connects to [`ws-server`](../ws-server) and reacts to follows, subs, chat and the rest, live.
 
-## How it's wired
+**Widgets have two halves.** How they look is in [`packages/ui`](../../packages/ui), shared with the editor. Where they get their data is here.
 
-- **`app/[overlayId]/page.tsx`** — the server-rendered canvas. `overlayId` is either an active overlay **slug** or a scene **UUID** (the UUID path skips the `is_active` check, for embed tooling).
-- **Scene loading** (`src/lib/overlay-loader.ts`, server-only) — trusted reads via the service-role Supabase client (`@repo/supabase/next/admin`) and the shared `queries/*`. No end-user auth — OBS just loads a URL.
-- **Server actions** (`src/actions/*`) — clip playlists and custom widgets. Each parses the scene token and item id with Zod, then checks them with `resolveOverlayItem`.
-- **Clip video** — played straight from Twitch's CDN. The server only mints the signed MP4 URL; no video passes through this app.
-- **Widgets** — pure renderers live in `@repo/ui`; this app supplies the data containers (e.g. `ClipsWidgetContainer`) and registers them in `page.tsx`.
+**Clips play straight from Twitch.** No video goes through this app.
 
-The widget container/renderer split and the overlay data rules are documented in [`.claude/rules/architecture/web-apps.md`](../../.claude/rules/architecture/web-apps.md).
-
-> **Heads up:** this app runs a pinned, modified build of Next.js — see [`AGENTS.md`](./AGENTS.md). Check the bundled docs in `node_modules/next/dist/docs/` before assuming an API behaves the way the public docs say.
+The rules for widgets and overlay data are in [web-apps.md](../../.claude/rules/architecture/web-apps.md).
 
 ## Environment
 
 Every variable is in [`src/lib/env.ts`](./src/lib/env.ts). `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (optional) also has to reach the Docker build: it keeps server action ids the same, so an overlay that is already open in OBS still works after a deploy. Setup is in [`docs/dokploy-deploy.md`](../../docs/dokploy-deploy.md).
 
-## Running locally
+## Run it
 
-From the repo root:
+Copy `.env.example` here as `.env` and fill in the keys ([how](../../CONTRIBUTING.md#4-fill-in-three-keys)). Then, in this folder:
 
 ```bash
-bun dev --filter=@repo/web-overlay
+bunx next dev --port 3001 --experimental-https
 ```
 
-Runs on [https://localhost:3001](https://localhost:3001) — it serves over **HTTPS** (`--experimental-https`) because OBS browser sources expect a secure origin.
+Open [https://localhost:3001](https://localhost:3001). It uses HTTPS, so your browser warns you about the certificate the first time. The start page is empty: open the link of an overlay. On the team, with Doppler: `bun dev --filter=@repo/web-overlay` in the main folder.
 
-To open it from another device (OBS on a second PC), set `DEV_ALLOWED_ORIGINS` to a comma-separated list of the hosts you use, for example your machine's LAN address. Next blocks dev requests and HMR from any other origin; `127.0.0.1` is always allowed.
+To open it from another device, like a second PC with OBS, set `DEV_ALLOWED_ORIGINS` to the addresses you use, with commas in between. Next.js blocks all others.

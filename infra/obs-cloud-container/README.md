@@ -12,9 +12,9 @@ SELKIES_BASIC_AUTH_PASSWORD=change-me docker compose up -d --build
 ```
 
 Exposes:
-- `8080` — Selkies web client and `/api/websockets` (basic auth, user `app`,
+- `8080`: Selkies web client and `/api/websockets` (basic auth, user `app`,
   password `SELKIES_BASIC_AUTH_PASSWORD`; plain HTTP, put TLS in front of it)
-- `4455` — OBS websocket
+- `4455`: OBS websocket
 
 In production obs-instance-manager reaches `8080` over the instance's own
 Docker network only and adds the Authorization header itself, behind its
