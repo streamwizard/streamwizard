@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTimeZone } from "../schedule/schedule";
 
 /**
  * The stored definition: a small graph. Nodes hold a step type and its config;
@@ -55,6 +56,8 @@ export type WorkflowEdge = z.infer<typeof WorkflowEdgeSchema>;
 
 export const WorkflowDefinitionSchema = z.object({
   schemaVersion: z.literal(DEFINITION_SCHEMA_VERSION),
+  /** What its date, time and weekday values go by (time-zone.ts `workflowTimeZone`). Unset is UTC. */
+  timeZone: z.string().min(1).max(64).refine(isTimeZone).optional(),
   nodes: z.array(WorkflowNodeSchema).min(1).max(MAX_DEFINITION_NODES),
   edges: z.array(WorkflowEdgeSchema).max(MAX_DEFINITION_NODES * 2),
 });

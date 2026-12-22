@@ -8,7 +8,7 @@ import { WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows
 import { getStep } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
 import { startInTimeZone } from "@repo/workflows/definition/time-zone";
-import { ScheduleSchema } from "@repo/workflows/schedule/schedule";
+import { isTimeZone } from "@repo/workflows/schedule/schedule";
 import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
@@ -63,12 +63,17 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
   }
 }
 
+/** The browser's timezone, or UTC when it isn't one. */
+function ownTimeZone(timeZone: unknown): string {
+  return typeof timeZone === "string" && timeZone.length <= 64 && isTimeZone(timeZone) ? timeZone : "UTC";
+}
+
 /**
  * Makes a workflow from a template, switched off so the streamer can look it
  * over first. Steps that play in an overlay get the streamer's first visible
  * Workflow player; without one they stay unset and the builder asks for it.
  */
-export async function createWorkflowFromTemplate(slug: string): Promise<{ data: { workflowId: string } | null; error: string | null }> {
+export async function createWorkflowFromTemplate(slug: string, timeZone: string): Promise<{ data: { workflowId: string } | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: SIGNED_OUT };
   const parsed = templateSlugSchema.safeParse(slug);
@@ -81,7 +86,7 @@ export async function createWorkflowFromTemplate(slug: string): Promise<{ data: 
     const saved = await persistWorkflow(ctx, {
       workflowId: null,
       name: template.name,
-      definition: template.build({ overlayItemId: player?.id ?? null }),
+      definition: { ...template.build({ overlayItemId: player?.id ?? null }), timeZone: ownTimeZone(timeZone) },
       enabled: false,
       expectedVersion: null,
     });
@@ -92,19 +97,19 @@ export async function createWorkflowFromTemplate(slug: string): Promise<{ data: 
   }
 }
 
-/** "Start from scratch": a workflow that only knows what starts it, switched off. A schedule starts in the browser's timezone. */
+/** "Start from scratch": a workflow that only knows what starts it, switched off, in the browser's timezone. */
 export async function createBlankWorkflow(triggerType: string, timeZone: string): Promise<{ data: { workflowId: string } | null; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: SIGNED_OUT };
   const step = typeof triggerType === "string" && triggerType.length <= 80 ? getStep(triggerType) : undefined;
   if (step?.kind !== "trigger" || step.hidden) return { data: null, error: "Pick what starts this workflow." };
-  const zone = ScheduleSchema.shape.timeZone.safeParse(timeZone);
+  const zone = ownTimeZone(timeZone);
 
   try {
     const saved = await persistWorkflow(ctx, {
       workflowId: null,
       name: step.label,
-      definition: startInTimeZone(definitionWithTrigger(step.type), "trigger", zone.success ? zone.data : "UTC"),
+      definition: { ...startInTimeZone(definitionWithTrigger(step.type), "trigger", zone), timeZone: zone },
       enabled: false,
       expectedVersion: null,
     });

@@ -9,6 +9,7 @@ import { eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
 import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
+import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
 import { cutText } from "@repo/workflows/lib/text";
 import { RUN_TEXT_MAX, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { MAX_RUN_JOBS, stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
@@ -158,7 +159,8 @@ export function createExecutor(deps: ExecutorDeps) {
         ...(note ? { note } : {}),
       });
     };
-    const scope = { event: job.event.data, steps: job.outputs };
+    const timeZone = workflowTimeZone(definition);
+    const scope = { event: job.event.data, steps: job.outputs, timeZone };
 
     const config = step.config.safeParse(node.config);
     if (!config.success) {
@@ -171,13 +173,13 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "succeeded", null);
     }
     if (node.type === "flow.condition") {
-      const yes = evaluateCondition((config.data as { when: Condition }).when, { ...scope, ...globalScope() });
+      const yes = evaluateCondition((config.data as { when: Condition }).when, { ...scope, ...globalScope({ timeZone }) });
       await log("ok", yes ? "Condition met: Yes" : "Condition not met: No");
       return advance(job, nextNodeId(definition, node.id, yes ? "yes" : "no"), job.outputs);
     }
     if (node.type === "flow.choose_path") {
       // The scope is the job's own event and earlier outputs, so a retry of this job picks the same path.
-      const path = choosePath((config.data as { paths: WorkflowPath[] }).paths, { ...scope, ...globalScope() });
+      const path = choosePath((config.data as { paths: WorkflowPath[] }).paths, { ...scope, ...globalScope({ timeZone }) });
       await log("ok", `Took path: ${path.label}`);
       return advance(job, nextNodeId(definition, node.id, path.kind), job.outputs);
     }
@@ -238,6 +240,11 @@ export function createExecutor(deps: ExecutorDeps) {
     // Scopes are checked on save too, but a token can lose one after that.
     if (missingScopesForStep(node.type, await deps.grantedScopes(job.userId)).length > 0) {
       await log("skipped", "Reconnect Twitch to use this step.", "reconnect_twitch");
+      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+    }
+
+    if (job.test && step.kind === "action" && step.skippedInTest) {
+      await log("skipped", step.skippedInTest);
       return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }
 

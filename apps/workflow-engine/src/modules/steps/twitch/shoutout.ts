@@ -13,7 +13,6 @@ export const shoutoutHandler = defineHandler(twitchShoutout, async ({ config, sc
   if (!/^\d{1,20}$/.test(userId)) return { skip: "There was no channel to shout out." };
   if (userId === ctx.broadcasterId) return { skip: "You can't shout out your own channel." };
   // A test run doesn't spend the real shoutout cooldown.
-  if (ctx.test) return { skip: "Shoutouts are skipped in a test run." };
   try {
     await services.twitch(ctx.broadcasterId).chat.sendShoutout(userId);
   } catch (error) {

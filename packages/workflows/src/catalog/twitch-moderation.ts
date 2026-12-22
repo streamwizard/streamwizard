@@ -25,6 +25,7 @@ const ON_OFF = [
 export const twitchChatMode = defineAction({
   type: "twitch.chat_mode",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Change a chat mode",
@@ -65,6 +66,7 @@ export const twitchChatMode = defineAction({
 export const twitchShieldMode = defineAction({
   type: "twitch.shield_mode",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Shield mode",
@@ -80,6 +82,7 @@ export const twitchShieldMode = defineAction({
 export const twitchDeleteMessage = defineAction({
   type: "twitch.delete_message",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Delete the chat message",
@@ -94,6 +97,7 @@ export const twitchDeleteMessage = defineAction({
 export const twitchClearChat = defineAction({
   type: "twitch.clear_chat",
   kind: "action",
+  skippedInTest: "Chat isn't cleared in a test run.",
   provider: "twitch",
   category: "Moderation",
   label: "Clear chat",
@@ -108,6 +112,7 @@ export const twitchClearChat = defineAction({
 export const twitchWarn = defineAction({
   type: "twitch.warn",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Warn a chatter",
@@ -128,6 +133,7 @@ export const twitchWarn = defineAction({
 export const twitchVip = defineAction({
   type: "twitch.vip",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Add or remove a VIP",

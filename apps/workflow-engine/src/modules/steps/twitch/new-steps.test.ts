@@ -72,18 +72,6 @@ describe("new Twitch steps", () => {
     expect(calls).toEqual(["bio:", "cancel:s1"]);
   });
 
-  test("Try it runs leave chat, the bio, AutoMod and the schedule alone", async () => {
-    const services = servicesWith({});
-    const test = { ...ctx, test: true };
-    const { clearChatHandler } = await import("./moderation-actions");
-    const { vacationHandler } = await import("./schedule");
-    const { autoModLevelHandler } = await import("./automod");
-    expect(await clearChatHandler.run({ config: {}, scope, ctx: test, services })).toMatchObject({ skip: expect.any(String) });
-    expect(await bioHandler.run({ config: { bio: "x" }, scope, ctx: test, services })).toMatchObject({ skip: expect.any(String) });
-    expect(await vacationHandler.run({ config: { state: "on", startInDays: 0, days: 3 }, scope, ctx: test, services })).toMatchObject({ skip: expect.any(String) });
-    expect(await autoModLevelHandler.run({ config: { mode: "overall", level: "2" }, scope, ctx: test, services })).toMatchObject({ skip: expect.any(String) });
-  });
-
   test("a whisper at Twitch's daily limit is a skip, not a retry loop", async () => {
     const services = servicesWith({ chat: { sendWhisper: async () => Promise.reject(httpError(429)) } });
     expect(await whisperHandler.run({ config: { userId: "67890", message: "hi" }, scope, ctx, services })).toMatchObject({ skip: expect.stringContaining("40") });

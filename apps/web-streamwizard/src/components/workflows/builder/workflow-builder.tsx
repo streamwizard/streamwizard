@@ -22,9 +22,10 @@ import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
 import { followTestRun, NO_TEST_RUN, nextTestRun } from "@/lib/workflows/try-it-outcomes";
-import { planTryIt } from "@/lib/workflows/try-it-plan";
+import { tryItAsks, tryItProblem } from "@/lib/workflows/try-it-plan";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
-import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
+import { TestConfirm } from "../test-confirm";
+import { LostStepsDialog } from "./lost-steps-dialog";
 import { ChangedElsewhereDialog } from "./changed-elsewhere-dialog";
 import { listFillsPhone, useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
@@ -221,8 +222,8 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       else setEnabled(next);
     });
 
-  // Before the first Try it of a session, and before any that saves edits, the
-  // streamer sees what it will really do and says OK.
+  // Before a Try it that saves edits or does something to a viewer or the
+  // channel, the streamer sees what it will really do and says OK.
   const [confirming, setConfirming] = useState<{ values: TryItValues; actions: PreviewAction[]; savesFirst: boolean } | null>(null);
 
   const runTest = async (values: TryItValues) => {
@@ -234,16 +235,16 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   };
 
   const onTry = (values: TryItValues) => {
-    const plan = planTryIt({ dirty, enabled, issues: validation.issues, needsReconnect: reconnect !== null, warningSeen: tryItWarningSeen() });
-    if (plan.next === "stop") {
-      toast.error(plan.message, { description: "Fix that first, then try it. Nothing was saved or run." });
+    const problem = tryItProblem({ dirty, enabled, issues: validation.issues, needsReconnect: reconnect !== null });
+    if (problem) {
+      toast.error(problem, { description: "Fix that first, then try it. Nothing was saved or run." });
       return;
     }
     startTransition(async () => {
-      if (plan.next === "run") return await runTest(values);
-      const { actions, error } = await previewTryWorkflow(workflowId, values, plan.savesFirst ? current : undefined);
+      const { actions, error } = await previewTryWorkflow(workflowId, values, dirty ? current : undefined);
       if (error) toast.error(error);
-      else setConfirming({ values, actions, savesFirst: plan.savesFirst });
+      else if (tryItAsks(dirty, actions)) setConfirming({ values, actions, savesFirst: dirty });
+      else await runTest(values);
     });
   };
 
@@ -314,10 +315,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         <StepDetailsDialog workflowId={workflowId} />
         <UnsavedChangesDialog {...unsavedDialogProps} />
         <ChangedElsewhereDialog open={changedElsewhere !== null} onCancel={() => setChangedElsewhere(null)} onLoadNewer={loadNewer} onSaveMine={saveMine} />
-        <TryItConfirm
+        <LostStepsDialog />
+        <TestConfirm
           actions={confirming?.actions ?? null}
-          savesFirst={confirming?.savesFirst ?? false}
-          live={enabled}
+          savesFirst={confirming?.savesFirst ? { live: enabled } : false}
           onCancel={() => setConfirming(null)}
           onConfirm={onConfirmTry}
         />

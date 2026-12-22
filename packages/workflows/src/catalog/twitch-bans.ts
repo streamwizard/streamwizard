@@ -13,6 +13,7 @@ const personId = z.string().trim().min(1).max(200);
 export const twitchBan = defineAction({
   type: "twitch.ban",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Ban or unban a viewer",
@@ -44,6 +45,7 @@ export const twitchBan = defineAction({
 export const twitchModerator = defineAction({
   type: "twitch.moderator",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Add or remove a moderator",
@@ -76,6 +78,7 @@ export const SUSPICIOUS_STATES = [
 export const twitchSuspicious = defineAction({
   type: "twitch.suspicious_user",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Monitor or restrict a chatter",
@@ -111,6 +114,7 @@ export const twitchUnbanRequestTrigger = defineTrigger({
 export const twitchResolveUnbanRequest = defineAction({
   type: "twitch.resolve_unban_request",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Approve or deny the unban request",

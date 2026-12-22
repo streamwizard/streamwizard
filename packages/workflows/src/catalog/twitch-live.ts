@@ -67,6 +67,7 @@ export const twitchClipFromVod = defineAction({
 export const twitchStartRaid = defineAction({
   type: "twitch.start_raid",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Stream",
   label: "Start a raid",
@@ -84,6 +85,7 @@ export const twitchStartRaid = defineAction({
 export const twitchCancelRaid = defineAction({
   type: "twitch.cancel_raid",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Stream",
   label: "Cancel the raid",
@@ -101,6 +103,7 @@ export const AD_LENGTHS = ["30", "60", "90", "120", "150", "180"] as const;
 export const twitchRunAd = defineAction({
   type: "twitch.run_ad",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Ads",
   label: "Run an ad",
@@ -124,6 +127,7 @@ export const twitchRunAd = defineAction({
 export const twitchSnoozeAd = defineAction({
   type: "twitch.snooze_ad",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Ads",
   label: "Snooze the next ad",

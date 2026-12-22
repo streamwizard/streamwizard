@@ -32,6 +32,7 @@ const levelEnum = z.enum(AUTOMOD_LEVELS.map((l) => l.value) as [AutoModLevel, ..
 export const twitchAutoModLevel = defineAction({
   type: "twitch.automod_level",
   kind: "action",
+  skippedInTest: "AutoMod isn't changed in a test run.",
   provider: "twitch",
   category: "Moderation",
   label: "Change the AutoMod level",
@@ -100,6 +101,7 @@ export const twitchAutoModHoldTrigger = defineTrigger({
 export const twitchAutoModMessage = defineAction({
   type: "twitch.automod_message",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Allow or deny the held message",
@@ -128,6 +130,7 @@ export const BLOCKED_TERM_LIMITS = { min: 2, max: 500 } as const;
 export const twitchBlockedTerm = defineAction({
   type: "twitch.blocked_term",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Add or remove a blocked term",

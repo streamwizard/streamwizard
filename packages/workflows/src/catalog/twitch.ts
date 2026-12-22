@@ -292,6 +292,7 @@ export const twitchAnnouncement = defineAction({
 export const twitchShoutout = defineAction({
   type: "twitch.shoutout",
   kind: "action",
+  skippedInTest: "Shoutouts are skipped in a test run.",
   provider: "twitch",
   category: "Chat",
   label: "Give a shoutout",

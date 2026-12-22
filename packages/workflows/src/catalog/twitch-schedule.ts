@@ -15,6 +15,7 @@ export const MAX_VACATION_DAYS = 90;
 export const twitchScheduleStream = defineAction({
   type: "twitch.schedule_stream",
   kind: "action",
+  skippedInTest: "Your schedule isn't changed in a test run.",
   provider: "twitch",
   category: "Schedule",
   label: "Add a stream to my schedule",
@@ -46,6 +47,7 @@ export const twitchScheduleStream = defineAction({
 export const twitchCancelScheduled = defineAction({
   type: "twitch.cancel_scheduled_stream",
   kind: "action",
+  skippedInTest: "Your schedule isn't changed in a test run.",
   provider: "twitch",
   category: "Schedule",
   label: "Cancel a scheduled stream",
@@ -61,6 +63,7 @@ export const twitchCancelScheduled = defineAction({
 export const twitchVacation = defineAction({
   type: "twitch.vacation",
   kind: "action",
+  skippedInTest: "Vacation mode isn't changed in a test run.",
   provider: "twitch",
   category: "Schedule",
   label: "Vacation mode",

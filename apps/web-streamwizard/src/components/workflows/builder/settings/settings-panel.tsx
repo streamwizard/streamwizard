@@ -10,6 +10,7 @@ import { StepIcon } from "../../step-icon";
 import { useBuilderStatus } from "../builder-status";
 import { removeStepWithUndo } from "../remove-step";
 import { FieldInput } from "./field-input";
+import { TimeZoneField } from "./time-zone-field";
 
 function withValue(config: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> {
   const next = { ...config };
@@ -119,6 +120,7 @@ export function SettingsPanel() {
           </p>
         </div>
         {basic.map(renderField)}
+        {isTrigger && !step?.fields.some((f) => f.input === "schedule") && <TimeZoneField id={`${node.id}-timezone`} />}
         {basic.length === 0 && advanced.length === 0 && !isTrigger && (
           <p className="text-muted-foreground text-sm">This step has nothing to set.</p>
         )}

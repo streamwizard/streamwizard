@@ -20,7 +20,7 @@ export type ResolveOptions = {
   maxValueLength?: number;
   /** Cap for the whole result (Twitch chat allows 500). Default 500. */
   maxLength?: number;
-  /** IANA zone for date, time and weekday. Default UTC. */
+  /** IANA zone for date, time and weekday. Default the scope's, else UTC. */
   timeZone?: string;
   now?: () => Date;
   random?: () => number;
@@ -29,6 +29,8 @@ export type ResolveOptions = {
 export type TemplateScope = {
   event: unknown;
   steps?: Record<string, Record<string, unknown>>;
+  /** The workflow's timezone (definition/time-zone.ts). */
+  timeZone?: string;
 };
 
 export class UnknownVariableError extends Error {
@@ -86,7 +88,7 @@ function toText(value: unknown, path: string, maxValueLength: number): string {
 function lookup(path: string, scope: TemplateScope, options: ResolveOptions): unknown {
   const [root, ...rest] = path.split(".");
   if (root === "global" && rest.length === 1) {
-    const value = globalValue(rest[0] as string, options);
+    const value = globalValue(rest[0] as string, { ...options, timeZone: options.timeZone ?? scope.timeZone });
     if (value === undefined) throw new UnknownVariableError(path);
     return value;
   }

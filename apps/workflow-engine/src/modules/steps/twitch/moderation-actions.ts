@@ -58,7 +58,6 @@ export const deleteMessageHandler = defineHandler(twitchDeleteMessage, async ({ 
 });
 
 export const clearChatHandler = defineHandler(twitchClearChat, async ({ ctx, services }) => {
-  if (ctx.test) return { skip: "Chat isn't cleared in a test run." };
   try {
     await services.twitch(ctx.broadcasterId).moderation.clearChat();
   } catch (error) {

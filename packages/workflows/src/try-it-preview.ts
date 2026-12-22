@@ -2,27 +2,37 @@ import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
 import { formatSeconds } from "./catalog/flow";
 import { getStep } from "./catalog/registry";
 import { type FieldDef, isFieldShown, type TriggerDef } from "./catalog/types";
-import { evaluateCondition, type Condition } from "./conditions/evaluate";
-import { choosePath, type WorkflowPath } from "./conditions/paths";
-import { pickRandomPath, type RandomPath } from "./conditions/random-split";
-import { findNode, nextNodeId } from "./definition/graph";
-import type { WorkflowDefinition } from "./definition/schema";
+import { type Condition, conditionFields, evaluateCondition } from "./conditions/evaluate";
+import type { WorkflowPath } from "./conditions/paths";
+import { branchesOf, findNode, isBranching, nextNodeId } from "./definition/graph";
+import { type EdgeKind, pathEdgeKind, type WorkflowDefinition, type WorkflowNode } from "./definition/schema";
+import { workflowTimeZone } from "./definition/time-zone";
 import type { NeutralEvent } from "./events/types";
 import { readPath } from "./lib/path";
 import { globalScope, resolveTemplate, type TemplateScope, UnknownVariableError } from "./variables/resolve";
 
 /**
- * What a "Try it" will really do, shown before the first test of a session:
- * the steps it reaches on this event, in order, each with its settings filled
- * in the way the engine fills them. Only steps that change something on
- * Twitch or the overlay are listed; Wait, End and the checks only steer.
+ * What a test ("Try it", "Run again") will really do, shown before one that
+ * does something to a viewer or the channel: the steps it reaches on this
+ * event, in order, each with its settings filled in the way the engine fills
+ * them. Wait, End and the checks only steer, so they aren't listed.
  */
 
 /** The tag the engine puts in front of chat text in a test run. */
 export const TEST_CHAT_TAG = "[test] ";
 
 export type PreviewDetail = { label: string; value: string };
-export type PreviewAction = { nodeId: string; step: string; details: PreviewDetail[] };
+export type PreviewAction = {
+  nodeId: string;
+  step: string;
+  details: PreviewDetail[];
+  /** The ways out that lead here when they aren't known before the run ("Only if: Yes"), outermost first. */
+  when: string[];
+  /** Why it won't happen: a test leaves it out, or it isn't finished. */
+  skipped?: string;
+  /** It does something to a viewer or the channel (the catalog's `askBeforeTest`). */
+  asksFirst: boolean;
+};
 
 const LATER = "(filled in when it runs)";
 const PERSON_TOKEN = /^\{\{\s*event\.([A-Za-z0-9_.]+)\.id\s*\}\}$/;
@@ -30,6 +40,7 @@ const PERSON_TOKEN = /^\{\{\s*event\.([A-Za-z0-9_.]+)\.id\s*\}\}$/;
 /** A user field ("{{ event.from.id }}") as the person's name in this event; a fixed account by its id. */
 function personName(value: string, event: NeutralEvent): string {
   if (/^\d{1,20}$/.test(value.trim())) return `Twitch account ${value.trim()}`;
+  if (/^\{\{\s*steps\./.test(value.trim())) return LATER;
   const match = PERSON_TOKEN.exec(value.trim());
   const name = match ? readPath(event.data, `${match[1]}.name`) : undefined;
   return typeof name === "string" && name ? name : "Someone from the event";
@@ -92,52 +103,86 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
   }
 }
 
-/** The steps this event reaches that do something real, in run order, with their settings filled in. */
+/** Whether a check can only be answered while the workflow runs: it reads an earlier step's value, or a random number. */
+function isOpenCheck(condition: Condition): boolean {
+  return conditionFields(condition).some((field) => field.startsWith("steps.") || field === "global.random_number");
+}
+
+/** The ways out this event can take from a branching step; more than one when that isn't known before the run. */
+function possibleWays(node: WorkflowNode, config: Record<string, unknown>, scope: unknown): EdgeKind[] {
+  if (node.type === "flow.condition") {
+    const when = config.when as Condition;
+    if (isOpenCheck(when)) return ["yes", "no"];
+    return [evaluateCondition(when, scope) ? "yes" : "no"];
+  }
+  if (node.type === "flow.choose_path") {
+    // The first path that holds is taken: an open one may be passed by, a sure one ends the list.
+    const ways: EdgeKind[] = [];
+    for (const path of config.paths as WorkflowPath[]) {
+      const open = isOpenCheck(path.when);
+      if (!open && !evaluateCondition(path.when, scope)) continue;
+      ways.push(pathEdgeKind(path.id));
+      if (!open) return ways;
+    }
+    return [...ways, "otherwise"];
+  }
+  return branchesOf(node).map((branch) => branch.kind);
+}
+
+/**
+ * The steps this event reaches that do something real, in run order, with
+ * their settings filled in. Where the way isn't known before the run (a check
+ * on an earlier step's value, a random split, "Wait for something") every way
+ * is followed and `when` says which one a step is on.
+ */
 export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef, event: NeutralEvent): PreviewAction[] {
-  const scope: TemplateScope = { event: event.data, steps: {} };
-  const triggerNode = definition.nodes.find((node) => node.type === trigger.type);
+  const timeZone = workflowTimeZone(definition);
+  const scope: TemplateScope = { event: event.data, steps: {}, timeZone };
+  const checks = { ...scope, ...globalScope({ timeZone }) };
   const actions: PreviewAction[] = [];
   const seen = new Set<string>();
-  let id = triggerNode ? nextNodeId(definition, triggerNode.id, "next") : null;
 
-  while (id && !seen.has(id)) {
-    seen.add(id);
-    const node = findNode(definition, id);
+  function follow(id: string | null, when: string[]): void {
+    const node = id ? findNode(definition, id) : undefined;
     const step = node ? getStep(node.type) : undefined;
-    if (!node || !step) break;
+    if (!node || !step || seen.has(node.id)) return;
+    seen.add(node.id);
+    const base = { nodeId: node.id, step: node.label ?? step.label, when };
+
     const parsed = step.config.safeParse(node.config);
-    if (!parsed.success) break;
+    if (!parsed.success) {
+      actions.push({ ...base, details: [], skipped: "This step isn't finished, so the run stops here.", asksFirst: false });
+      return;
+    }
     const config = parsed.data as Record<string, unknown>;
 
-    if (node.type === "flow.condition") {
-      id = nextNodeId(definition, id, evaluateCondition(config.when as Condition, { ...scope, ...globalScope() }) ? "yes" : "no");
-      continue;
+    if (isBranching(node)) {
+      const ways = possibleWays(node, config, checks);
+      for (const way of ways) {
+        const label = branchesOf(node).find((branch) => branch.kind === way)?.label ?? "";
+        follow(nextNodeId(definition, node.id, way), ways.length > 1 ? [...when, `${base.step}: ${label}`] : when);
+      }
+      return;
     }
-    if (node.type === "flow.wait_for") {
-      // The preview can't know if it will happen; it shows the run where it does.
-      id = nextNodeId(definition, id, "yes");
-      continue;
-    }
-    if (node.type === "flow.random_split") {
-      // The real run draws its own path; the preview shows one possible draw.
-      id = nextNodeId(definition, id, pickRandomPath(config.paths as RandomPath[], Math.random()).kind);
-      continue;
-    }
-    if (node.type === "flow.choose_path") {
-      id = nextNodeId(definition, id, choosePath(config.paths as WorkflowPath[], { ...scope, ...globalScope() }).kind);
-      continue;
-    }
-    if (step.provider !== "flow") {
+    if (step.kind === "action" && step.provider !== "flow") {
       const details = step.fields.flatMap((field) => {
         const value = isFieldShown(field, config) ? fieldText(field, config[field.key], scope, event) : null;
         return value === null ? [] : [{ label: field.label, value }];
       });
-      actions.push({ nodeId: node.id, step: node.label ?? step.label, details });
+      const skipped = step.skippedInTest;
+      actions.push({ ...base, details, ...(skipped ? { skipped } : {}), asksFirst: !skipped && step.askBeforeTest === true });
     }
-    if (node.type === "flow.end") break;
-    id = nextNodeId(definition, id, "next");
+    follow(nextNodeId(definition, node.id, "next"), when);
   }
+
+  const triggerNode = definition.nodes.find((node) => node.type === trigger.type);
+  if (triggerNode) follow(nextNodeId(definition, triggerNode.id, "next"), []);
   return actions;
+}
+
+/** Whether a test asks before it runs: it can reach a step that does something to a viewer or the channel. */
+export function asksBeforeTest(actions: readonly PreviewAction[]): boolean {
+  return actions.some((action) => action.asksFirst);
 }
 
 /** The people in the event whose name the streamer typed: `from` for "from.name", if the trigger has `from.id`. */

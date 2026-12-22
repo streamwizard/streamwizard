@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { getStep } from "../catalog/registry";
-import { definitionWithTrigger, insertStep } from "./edit";
-import { startInTimeZone } from "./time-zone";
+import { resolveTemplate } from "../variables/resolve";
+import { definitionWithTrigger, insertStep, setTrigger } from "./edit";
+import { readDefinition } from "./migrate";
+import { startInTimeZone, workflowTimeZone } from "./time-zone";
 
 const ZONE = "Europe/Amsterdam";
 
@@ -23,4 +25,24 @@ test("the other steps, with the schedules saved in them, stay as they are", () =
   expect(startInTimeZone(definition, nodeId, ZONE).nodes[0]?.config).toEqual(saved);
   // The catalog's own starting settings aren't changed for the next workflow.
   expect(getStep("twitch.schedule_stream")?.initialConfig).toMatchObject({ when: { timeZone: "UTC" } });
+});
+
+test("a workflow goes by its schedule's timezone, else its own, else UTC", () => {
+  const raid = definitionWithTrigger("twitch.raid");
+  expect(workflowTimeZone(raid)).toBe("UTC");
+  expect(workflowTimeZone({ ...raid, timeZone: ZONE })).toBe(ZONE);
+  const schedule = definitionWithTrigger("flow.schedule", { schedule: { days: [1], time: "20:00", timeZone: "Asia/Tokyo" } });
+  expect(workflowTimeZone({ ...schedule, timeZone: ZONE })).toBe("Asia/Tokyo");
+});
+
+test("its own timezone stays when it is edited and stored, and one that doesn't exist is refused", () => {
+  const def = { ...definitionWithTrigger("twitch.raid"), timeZone: ZONE };
+  expect(readDefinition(setTrigger(insertStep(def, { from: "trigger", kind: "next" }, "flow.condition").definition, "twitch.follow")).timeZone).toBe(ZONE);
+  expect(() => readDefinition({ ...def, timeZone: "Mars/Base" })).toThrow();
+});
+
+test("the built-in time and date read the scope's timezone", () => {
+  const now = () => new Date("2026-12-22T23:30:00Z");
+  expect(resolveTemplate("{{ global.weekday }} {{ global.time }}", { event: {}, timeZone: ZONE }, { now })).toBe("Wednesday 00:30");
+  expect(resolveTemplate("{{ global.weekday }} {{ global.time }}", { event: {} }, { now })).toBe("Tuesday 23:30");
 });
