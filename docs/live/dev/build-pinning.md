@@ -14,6 +14,7 @@ what still floats and how to move a pin.
 | OBS plugin images | `plugins/obs/docker/Dockerfile` | `ubuntu:24.04@sha256:…` (builder default and test stage) |
 | rustup in the plugin builder | same file | `RUSTUP_VERSION` + `RUSTUP_SHA256` |
 | cargo-ndk | `docs/live/README.md`, `android-check.yml`, `scripts/android/build-native.sh` (setup lines) | `cargo install --locked cargo-ndk@4.1.2` |
+| cargo-nextest, cargo-deny | `.github/workflows/rust-check.yml` | version + SHA-256 of the release archive |
 | Crates | `Cargo.lock` | builds run `--locked` (Docker images, plugin, Android `build-native.sh`) |
 
 Still floating:

@@ -39,3 +39,6 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
   the file moves.
 - A refactor that only moves code changes no logic and no test bodies; compare
   `cargo test -p <crate> --all-targets -- --list --format terse` before and after.
+- CI runs the tests with `cargo-nextest` (`.config/nextest.toml`): each test in its own
+  process, four at once, spread over four runners. A test must not count on another test in
+  the same binary, and one that measures time must hold with three others running.
