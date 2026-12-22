@@ -1,4 +1,5 @@
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
+import { supabase } from "@repo/supabase";
 import type { TwitchApi } from "@repo/twitch-api";
 
 /**
@@ -23,7 +24,7 @@ export async function findVideoIdForStream(
     });
     return data.find((video) => video.stream_id === streamId)?.id ?? null;
   } catch (error) {
-    reportError(error, "stream-video.lookup", { broadcasterId, streamId });
+    reportBroadcasterError(supabase, error, "stream-video.lookup", broadcasterId, { streamId });
     return null;
   }
 }

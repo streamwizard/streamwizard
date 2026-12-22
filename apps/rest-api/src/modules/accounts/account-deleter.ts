@@ -13,9 +13,14 @@ export interface DeleteAccountOptions {
   // Revoke the Twitch token and delete the channel's EventSub subscriptions.
   // Off for twitch_revoked: the user already did that on Twitch.
   revokeTwitch: boolean;
+  /**
+   * Asked right before the first step that can't be undone. False stops the
+   * deletion with nothing touched. For jobs, whose list can be minutes old.
+   */
+  stillDue?: () => Promise<boolean>;
 }
 
-export type DeleteAccountStatus = "deleted" | "not_found" | "skipped_active_obs";
+export type DeleteAccountStatus = "deleted" | "not_found" | "skipped_active_obs" | "no_longer_due";
 
 export interface AccountDeleterDeps {
   /** Null when there is no such account. */
@@ -56,8 +61,9 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
 
   /**
    * Deletes the account and everything it owns. `userId` is the auth user id.
-   * Returns not_found when there is no such account (already deleted), and
-   * skipped_active_obs (inactive only) while a Cloud OBS instance is still up.
+   * Returns not_found when there is no such account (already deleted),
+   * skipped_active_obs (inactive only) while a Cloud OBS instance is still up,
+   * and no_longer_due when options.stillDue says no.
    */
   return async function deleteAccount(userId: string, options: DeleteAccountOptions): Promise<{ status: DeleteAccountStatus }> {
     const authUser = await deps.getAuthUser(userId);
@@ -72,6 +78,8 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
 
     const twitchUserId = await deps.getTwitchUserId(userId);
     const discordUserId = await best("discord lookup", userId, () => deps.getDiscordUserId(userId), null);
+
+    if (options.stillDue && !(await options.stillDue())) return { status: "no_longer_due" };
 
     if (twitchUserId && options.revokeTwitch) {
       // Twitch marks EventSub subscriptions revoked but keeps counting them

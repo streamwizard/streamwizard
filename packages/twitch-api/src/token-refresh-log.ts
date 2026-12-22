@@ -1,4 +1,4 @@
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import axios from "axios";
 
@@ -37,6 +37,6 @@ export async function logTokenRefreshFailure(broadcasterId: string, error: unkno
     });
     if (rpcError) throw rpcError;
   } catch (logError) {
-    reportError(logError, "twitch-api: token refresh log", { broadcasterId });
+    reportBroadcasterError(supabase, logError, "twitch-api: token refresh log", broadcasterId);
   }
 }

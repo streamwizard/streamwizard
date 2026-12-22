@@ -45,6 +45,8 @@ export async function setMarketingEmailOptOut(
 }
 
 export interface TransactionalEmail {
+  // Names the email, so PostHog groups its sends. Letters, digits, - and _.
+  templateKey: string;
   to: string;
   subject: string;
   html: string;
@@ -61,7 +63,9 @@ export interface TransactionalEmail {
 // email skips every opt-out list, so it must never carry offers.
 //
 // Needs a key with the transactional_email:write scope (hog_flow:write also
-// works). Throws on a failed call, with the status only: the caller reports it.
+// works). Resolves once PostHog has queued the email (202); it refuses an
+// address it can't reach. Throws on a failed call, with the status only: the
+// caller reports it.
 export async function sendTransactionalEmail(config: MessagingConfig, email: TransactionalEmail): Promise<void> {
   const url = `${config.host.replace(/\/$/, "")}/api/projects/${encodeURIComponent(config.projectId)}/messaging/send/email/`;
   const response = await (config.fetch ?? fetch)(url, {
@@ -72,6 +76,7 @@ export async function sendTransactionalEmail(config: MessagingConfig, email: Tra
       "Idempotency-Key": email.idempotencyKey,
     },
     body: JSON.stringify({
+      template_key: email.templateKey,
       to: email.to,
       subject: email.subject,
       html: email.html,

@@ -37,11 +37,13 @@ supabase db push
 
 rest-api deletes accounts with no activity for 24 months (storage limitation, GDPR Art. 5(1)(e)). Activity is the latest of sign-up, sign-in, a dashboard session refresh and a stream start (`account_last_activity()` in SQL). The job (`apps/rest-api/src/jobs/inactive-accounts.ts`, rules in `modules/accounts/inactivity-sweep.ts`) runs every 6 hours:
 
-1. 30 days before the due date it sends a warning email through PostHog's transactional email API and records it in `account_inactivity_warnings`. A failed send records nothing, so the account is never deleted unwarned. Accounts without an email get the warning row without an email.
-2. Activity after the warning clears it (`clear_stale_inactivity_warnings()`).
-3. Once the due date and the 30-day notice have both passed, it runs the same clean-up as a Twitch revoke (`apps/rest-api/src/modules/accounts/delete-account.ts`), plus the Twitch token revoke and EventSub clean-up. The `user.deleted` event carries reason `inactive`.
+1. 30 days before the due date it sends a warning email through PostHog's transactional email API. The warning in `account_inactivity_warnings` counts only once PostHog accepted the email (`sent_at`), and the 30 days start there. A failed send is tried again on the next run.
+2. Activity after the warning clears it (`clear_stale_inactivity_warnings()`), and so does getting a plan.
+3. Once the due date and the 30-day notice have both passed, `inactive_account_is_due()` checks the warning, the notice and the activity once more, and then it runs the same clean-up as a Twitch revoke (`apps/rest-api/src/modules/accounts/delete-account.ts`), plus the Twitch token revoke and EventSub clean-up. The `user.deleted` event carries reason `inactive`.
 
-At most 25 deletions per run; a hit cap is reported to Sentry. The job is off unless `POSTHOG_PROJECT_ID` and `POSTHOG_MESSAGING_API_KEY` (scope `transactional_email:write`) are set on rest-api.
+Never warned and never deleted: accounts with a paid or admin-granted plan (`account_has_plan()`), and accounts without an email address.
+
+At most 25 deletions per run; a hit cap is reported to Sentry. The job is off unless `INACTIVE_ACCOUNT_DELETION_ENABLED` is `true` on the rest-api deployment and `POSTHOG_PROJECT_ID` and `POSTHOG_MESSAGING_API_KEY` (scope `transactional_email:write`) are set.
 
 ---
 

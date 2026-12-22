@@ -1,8 +1,24 @@
-import type { TransactionalEmail } from "@repo/posthog/messaging";
+import type { MessagingConfig, TransactionalEmail } from "@repo/posthog/messaging";
+import type { Env } from "@/schemas/env";
 
 // The warning an inactive account gets 30 days before it is deleted
 // (jobs/inactive-accounts.ts). A service notice: no offers, nothing to sell,
 // so it may go out as a transactional email to everyone, opt-outs included.
+
+type WarningEnv = Pick<
+  Env,
+  "INACTIVE_ACCOUNT_DELETION_ENABLED" | "POSTHOG_PROJECT_ID" | "POSTHOG_MESSAGING_API_KEY" | "POSTHOG_API_HOST"
+>;
+
+/**
+ * How the inactive-accounts job sends its warnings, or null when the job must
+ * stay off: it is not switched on, or there is no way to send email.
+ */
+export function inactivityMessaging(env: WarningEnv): MessagingConfig | null {
+  if (env.INACTIVE_ACCOUNT_DELETION_ENABLED !== "true") return null;
+  if (!env.POSTHOG_PROJECT_ID || !env.POSTHOG_MESSAGING_API_KEY) return null;
+  return { host: env.POSTHOG_API_HOST, projectId: env.POSTHOG_PROJECT_ID, apiKey: env.POSTHOG_MESSAGING_API_KEY };
+}
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
@@ -35,6 +51,7 @@ export function inactivityWarningEmail(input: {
     ...outro.map((p) => `<p>${escapeHtml(p)}</p>`),
   ].join("\n");
   return {
+    templateKey: "inactivity-warning",
     to: input.to,
     subject,
     text,

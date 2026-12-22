@@ -9,10 +9,12 @@ import type { DeleteAccountStatus } from "@/modules/accounts/account-deleter";
  * activity is defined in SQL (account_last_activity). jobs/inactive-accounts.ts
  * wires the real services.
  *
- * Nobody is deleted without a recorded warning at least NOTICE_DAYS old, and
- * a warning only stands once its email went out (or the account has no email
- * to send to). One run deletes at most MAX_DELETIONS_PER_RUN: a bug in
- * the activity query should stop at a report, not empty the user table.
+ * A warning only counts once the email provider accepted it, and the
+ * NOTICE_DAYS start there. No email address, a failed send or a run that
+ * stopped halfway means no warning, so no deletion. Right before each deletion
+ * the database is asked again (isStillDue). Accounts with a paid or granted
+ * plan are left alone. One run tries at most MAX_DELETIONS_PER_RUN deletions:
+ * a bug in the activity query should stop at a report, not empty the user table.
  */
 export const INACTIVE_MONTHS = 24;
 export const NOTICE_DAYS = 30;
@@ -33,10 +35,15 @@ export interface InactiveAccountsDeps {
   now: () => Date;
   clearStaleWarnings: () => Promise<number>;
   listInactive: (inactiveBefore: Date, limit: number) => Promise<InactiveAccount[]>;
-  claimWarning: (userId: string, warning: { deletionDueAt: Date; emailSent: boolean }) => Promise<boolean>;
+  claimWarning: (userId: string) => Promise<boolean>;
+  /** Records the accepted email. False when the claim is gone. */
+  confirmWarning: (userId: string, deletionDueAt: Date) => Promise<boolean>;
   releaseWarning: (userId: string) => Promise<void>;
+  /** Resolves only when the email provider accepted the email. */
   sendWarning: (account: { userId: string; email: string; lastActiveAt: Date; deletionDueAt: Date }) => Promise<void>;
-  deleteAccount: (userId: string) => Promise<{ status: DeleteAccountStatus }>;
+  isStillDue: (userId: string, inactiveBefore: Date) => Promise<boolean>;
+  /** Must ask `stillDue` right before the first step that can't be undone. */
+  deleteAccount: (userId: string, stillDue: () => Promise<boolean>) => Promise<{ status: DeleteAccountStatus }>;
   report: (error: unknown, context: string, extra?: Record<string, unknown>) => void;
 }
 
@@ -52,25 +59,32 @@ export function createInactivitySweep(deps: InactiveAccountsDeps) {
   let inFlight: Promise<InactiveSweepResult> | null = null;
 
   async function warn(account: InactiveAccount, now: Date, result: InactiveSweepResult): Promise<void> {
+    // Nobody to warn, so nothing may happen to the account.
+    const email = account.email?.trim();
+    if (!email) {
+      result.skipped++;
+      return;
+    }
     const lastActiveAt = new Date(account.lastActiveAt);
     // Never less than the full notice, also for accounts already past 24 months.
     const due = addMonths(lastActiveAt, INACTIVE_MONTHS);
     const earliest = new Date(now.getTime() + NOTICE_DAYS * DAY_MS);
     const deletionDueAt = due > earliest ? due : earliest;
-    const email = account.email?.trim() || null;
 
     // Claimed first, so a second run (or a second replica) never mails twice.
-    if (!(await deps.claimWarning(account.userId, { deletionDueAt, emailSent: email !== null }))) return;
-    if (email) {
-      try {
-        await deps.sendWarning({ userId: account.userId, email, lastActiveAt, deletionDueAt });
-      } catch (error) {
-        // No email, no warning: the next run tries again.
-        deps.report(error, "inactive-accounts: warning email", { userId: account.userId });
-        await deps.releaseWarning(account.userId);
-        result.failed++;
-        return;
-      }
+    // The claim is not a warning yet: confirmWarning makes it one.
+    if (!(await deps.claimWarning(account.userId))) return;
+    try {
+      await deps.sendWarning({ userId: account.userId, email, lastActiveAt, deletionDueAt });
+    } catch (error) {
+      // No email, no warning: the next run tries again.
+      deps.report(error, "inactive-accounts: warning email", { userId: account.userId });
+      result.failed++;
+      await deps.releaseWarning(account.userId);
+      return;
+    }
+    if (!(await deps.confirmWarning(account.userId, deletionDueAt))) {
+      throw new Error("The warning was sent but its claim is gone");
     }
     result.warned++;
   }
@@ -84,6 +98,7 @@ export function createInactivitySweep(deps: InactiveAccountsDeps) {
       // Everyone whose warning is due: last active before (now + notice) - 24 months.
       const inactiveBefore = addMonths(new Date(now.getTime() + NOTICE_DAYS * DAY_MS), -INACTIVE_MONTHS);
       const accounts = await deps.listInactive(inactiveBefore, LIST_LIMIT);
+      let attempts = 0;
       let capped = false;
 
       for (const account of accounts) {
@@ -95,13 +110,21 @@ export function createInactivitySweep(deps: InactiveAccountsDeps) {
           const noticeEnds = new Date(account.warnedAt).getTime() + NOTICE_DAYS * DAY_MS;
           const due = Math.max(new Date(account.deletionDueAt).getTime(), noticeEnds);
           if (due > now.getTime()) continue;
-          if (result.deleted >= MAX_DELETIONS_PER_RUN) {
+          if (attempts >= MAX_DELETIONS_PER_RUN) {
             capped = true;
             continue;
           }
-          const { status } = await deps.deleteAccount(account.userId);
+          // Counted before it runs: a deletion that fails halfway counts too.
+          attempts++;
+          const { status } = await deps.deleteAccount(account.userId, () =>
+            deps.isStillDue(account.userId, addMonths(deps.now(), -INACTIVE_MONTHS)),
+          );
           if (status === "deleted") result.deleted++;
-          else if (status === "skipped_active_obs") result.skipped++;
+          else if (status !== "not_found") {
+            // Nothing was deleted, so it doesn't use up the run's limit.
+            attempts--;
+            result.skipped++;
+          }
         } catch (error) {
           deps.report(error, "inactive-accounts: account", { userId: account.userId });
           result.failed++;

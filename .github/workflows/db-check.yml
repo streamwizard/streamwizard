@@ -4,14 +4,7 @@ name: DB Check
 # deploy-prod-db.yml runs on merge. Needs no secrets and never touches a
 # remote database.
 on:
-  pull_request:
-    branches:
-      - staging
-      - main
-    paths:
-      - "supabase/**"
-      - ".github/scripts/check-migrations.sh"
-      - ".github/workflows/db-check.yml"
+  workflow_call:
 
 permissions:
   contents: read

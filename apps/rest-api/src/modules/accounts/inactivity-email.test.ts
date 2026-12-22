@@ -1,5 +1,21 @@
 import { describe, expect, it } from "bun:test";
-import { inactivityWarningEmail } from "./inactivity-email";
+import { inactivityMessaging, inactivityWarningEmail } from "./inactivity-email";
+
+describe("inactivityMessaging", () => {
+  const configured = { POSTHOG_API_HOST: "https://eu.posthog.com", POSTHOG_PROJECT_ID: "7", POSTHOG_MESSAGING_API_KEY: "key" };
+
+  it("is off unless switched on", () => {
+    expect(inactivityMessaging(configured)).toBeNull();
+    expect(inactivityMessaging({ ...configured, INACTIVE_ACCOUNT_DELETION_ENABLED: "false" })).toBeNull();
+  });
+
+  it("stays off without a way to send email, also when switched on", () => {
+    const on = { ...configured, INACTIVE_ACCOUNT_DELETION_ENABLED: "true" as const };
+    expect(inactivityMessaging({ ...on, POSTHOG_PROJECT_ID: undefined })).toBeNull();
+    expect(inactivityMessaging({ ...on, POSTHOG_MESSAGING_API_KEY: undefined })).toBeNull();
+    expect(inactivityMessaging(on)).toEqual({ host: "https://eu.posthog.com", projectId: "7", apiKey: "key" });
+  });
+});
 
 describe("inactivityWarningEmail", () => {
   const email = inactivityWarningEmail({
