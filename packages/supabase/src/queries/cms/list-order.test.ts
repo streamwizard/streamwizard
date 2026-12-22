@@ -22,6 +22,12 @@ function recordingClient() {
   return { client, requests };
 }
 
+it("the posts list says when the content last changed, for its badges", async () => {
+  const { client, requests } = recordingClient();
+  await listCmsContent(client, {}, 1, 25);
+  expect(requests[0]?.get("select")?.split(",")).toContain("draft_saved_at");
+});
+
 describe("paged CMS lists sort by id last", () => {
   const cases: [string, string, (client: ReturnType<typeof recordingClient>["client"]) => Promise<unknown>][] = [
     ["posts, last edited", "updated_at.desc,id.asc", (c) => listCmsContent(c, {}, 2, 25)],

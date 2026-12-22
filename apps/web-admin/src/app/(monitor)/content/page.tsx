@@ -11,6 +11,7 @@ import { listCmsCategories } from "@repo/supabase/queries/cms/taxonomy";
 import { ContentListView, type ContentListFilters } from "@/components/content/content-list-view";
 import { minutesLate } from "@/lib/cms/publish/schedule-notice";
 import { reviewOf, type ReviewState } from "@/lib/cms/review";
+import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { isGuid } from "@repo/schemas/ids";
 import { readListPage } from "@/lib/cms/list-page";
 
@@ -77,7 +78,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         publishAt: row.publish_at,
         scheduleError: row.schedule_error ? scheduleFailureReason(row.schedule_error) : null,
         lateMinutes: minutesLate(row),
-        unpublishedChanges: !!row.published && row.updated_at > row.published.snapshot_at,
+        unpublishedChanges: hasUnpublishedChanges(row.draft_saved_at, row.published?.snapshot_at ?? null),
         authors: [...row.credits]
           .sort((a, b) => a.position - b.position)
           .flatMap((credit) => (credit.author ? [credit.author.name] : [])),

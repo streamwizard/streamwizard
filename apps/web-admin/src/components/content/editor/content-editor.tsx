@@ -82,6 +82,7 @@ import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { slugNote } from "@/lib/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { Review } from "@/lib/cms/review";
+import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { cn } from "@/lib/utils";
 import { FormField, fieldState } from "../form-field";
@@ -133,16 +134,15 @@ export interface ContentEditorProps {
   liveUrl: string | null;
   /** When a scheduled post goes live. */
   publishAt: string | null;
-  /** The working copy changed after the live copy was made. */
-  unpublishedChanges: boolean;
+  /** When the live copy was made. Null when the post isn't on the site. */
+  publishedAt: string | null;
   /** A schedule that failed, or a post that is over its time. */
   scheduleNotice: ScheduleNotice | null;
   scheduleCheckMs: number | null;
   /** The stored body was written by a newer deploy than this one. */
   futureBody: boolean;
-  /** When the working copy was last saved on the server, to judge a local copy against. */
-  /** When the content itself was last saved. Publishing or scheduling doesn't move it. */
-  savedAt: string;
+  /** When the content last changed on the server. Null when nothing was saved since it was created. */
+  draftSavedAt: string | null;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
   review: Review;
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
@@ -218,7 +218,7 @@ function ImageField({
  * newer version stops autosaving and asks for a reload instead of overwriting.
  */
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, unpublishedChanges, futureBody, options } = props;
+  const { id, type, status, publishedSlug, publishedAt, futureBody, options } = props;
   const uid = useId();
   const router = useRouter();
   const [draft, setDraft] = useState<ContentDraft>(props.initial);
@@ -233,6 +233,9 @@ export function ContentEditor(props: ContentEditorProps) {
   // The side-by-side preview, on wide screens. `saves` ticks after every save so it reloads.
   const [beside, setBeside] = useState(false);
   const [saves, setSaves] = useState(0);
+  // When the last save here changed the content. The page's own time is from when it was rendered.
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const unpublishedChanges = [props.draftSavedAt, savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
   // Bumped by a restore: the editors own their content after mount, so the
   // only way to put different text in them is to mount them again.
   const [restoreKey, setRestoreKey] = useState(0);
@@ -258,7 +261,7 @@ export function ContentEditor(props: ContentEditorProps) {
     setMounted(recovered);
     setRestoreKey((key) => key + 1);
   }, []);
-  const recovery = useContentDraftRecovery(id, props.savedAt, restoreLocal);
+  const recovery = useContentDraftRecovery(id, props.draftSavedAt, restoreLocal);
 
   const set = <K extends keyof ContentDraft>(key: K, value: ContentDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -284,6 +287,7 @@ export function ContentEditor(props: ContentEditorProps) {
     clearLocalDraft(id);
     forgetOpeningDraft(id);
     setSaves((count) => count + 1);
+    setSavedAt(result.savedAt);
     if (result.leftOut) dropLeftOut(value, result.leftOut);
     if (result.removed > 0) toast.warning("Some pasted content isn't supported here and was left out when saving.");
     return true;
@@ -481,7 +485,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 Goes live <LocalTime iso={props.publishAt} format="weekday" />
               </span>
             )}
-            {publishedSlug && unpublishedChanges && <Badge variant="secondary">Unpublished changes</Badge>}
+            {unpublishedChanges && <Badge variant="secondary">Unpublished changes</Badge>}
             <span className="tabular-nums">
               {labels.name} · {derived.words} words · {derived.minutes} min read
             </span>

@@ -28,7 +28,7 @@ export interface DraftRecoveryPrompt {
  */
 export function useContentDraftRecovery(
   contentId: string,
-  serverSavedAt: string,
+  serverSavedAt: string | null,
   restore: (draft: ContentDraft) => void,
 ): DraftRecoveryPrompt {
   // localStorage only exists in the browser, so the server render and the
