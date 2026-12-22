@@ -14,7 +14,17 @@ import { cmsImageUrl, docAssetIds, type AssetRecord } from "./images";
 export type PreviewResult =
   | { state: "missing" }
   | { state: Exclude<PreviewState, "active"> }
-  | { state: "active"; article: ArticleData; assets: Map<string, AssetRecord>; release: ChallengeRelease | null };
+  | {
+      state: "active";
+      contentId: string;
+      /** On the site right now, in this version or an older one. */
+      live: boolean;
+      article: ArticleData;
+      assets: Map<string, AssetRecord>;
+      release: ChallengeRelease | null;
+    };
+
+type DraftContent = NonNullable<NonNullable<Awaited<ReturnType<typeof getCmsPreviewByHash>>["data"]>["content"]>;
 
 const asDoc = (value: unknown): Doc => migrateDoc(value).doc;
 
@@ -26,7 +36,10 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
   if (!data || !content || content.deleted_at) return { state: "missing" };
   const state = previewState(data);
   if (state !== "active") return { state };
+  return { ...(await loadDraft(content)), state, contentId: content.id, live: content.status === "published" };
+}
 
+async function loadDraft(content: DraftContent) {
   const type = asContentType(content.type);
   const guide = type === "guide";
   // Read defensively: the preview query only returns it once it selects the column.
