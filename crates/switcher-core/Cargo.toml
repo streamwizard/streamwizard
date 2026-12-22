@@ -1,0 +1,23 @@
+[package]
+name = "switcher-core"
+version.workspace = true
+edition.workspace = true
+description = "Decisions of the auto scene switcher (architecture §17): sans-IO, time passed in"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+# No clock, no I/O, no async: the service (crates/switcher, phase 4) does that.
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1.0.154"
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+# Replays sample traces against the new and the old rules (SWIRL-484).
+[[example]]
+name = "switcher-replay"
+path = "examples/switcher-replay.rs"

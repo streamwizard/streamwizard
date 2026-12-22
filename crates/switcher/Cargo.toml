@@ -1,0 +1,39 @@
+[package]
+name = "switcher"
+version.workspace = true
+edition.workspace = true
+description = "The auto scene switcher service (architecture §17): feed, rest-api, status, /health around switcher-core"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "switcher"
+path = "src/main.rs"
+
+[dependencies]
+switcher-core = { path = "../switcher-core" }
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+# EdDSA service tokens (@repo/service-token's format), aws-lc-rs as rustls.
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+time = { version = "0.3.55", default-features = false, features = ["std", "parsing", "formatting"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util"] }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "ansi", "env-filter"] }
+zeroize = { version = "1.9.2", features = ["serde"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8.5"
+# Transition ids and token ids (random v4).
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+wiremock = "0.6.5"
+tokio = { version = "1.54.1", features = ["test-util"] }

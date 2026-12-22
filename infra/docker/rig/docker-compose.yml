@@ -1,0 +1,211 @@
+# SWIRL-214: one test rig, its own Docker Compose project swl-rig-<id>, built
+# from the calling worktree. Run it only through scripts/dev/rig.sh, which
+# sets every variable below; several rigs run side by side and share nothing
+# but the local rest-api and Supabase (see architecture §16).
+#
+#   ingest     `ingest serve`. Inside the rig network it keeps the plugin
+#              test stack's ports, so the tools' defaults fit:
+#                UDP 7100  custom protocol (phones)
+#                UDP 9100  SRT output (OBS, srt-pull)
+#                UDP 7001  plugin connections
+#              On the host each is published on an ephemeral port of
+#              127.0.0.1 only (`rig.sh ports`), never a fixed host port.
+#   phone      the fake phone; not started by `up`, run on demand
+#              (`rig.sh phone`). Streams to ingest:7100 in the rig network.
+#              The access token and stream key come only from the calling
+#              process's environment (`docker compose run -e NAME`).
+#   srt-pull   pulls the SRT output inside the rig network (srt-dump; the
+#              output key only from the environment); for `rig.sh smoke`.
+#   obs        (SWIRL-215) a headless OBS with the plugin, image
+#              swl-obs-rig:<id> built from the calling worktree
+#              (plugins/obs/docker/Dockerfile --target rig). Profile
+#              `obs`: `rig.sh up` does not start it, `rig.sh obs up` does.
+#              No published port: obs-websocket (4455) is reached only with
+#              `docker compose exec obs rig ...` (rig.sh obs exec), and it
+#              has a random per-rig password because the other containers
+#              share this network. Its CPUs: a block of 6 that rig.sh picks
+#              (SWL_RIG_OBS_CPUSET). Secrets (websocket password, output key,
+#              SRT URL with the output key) only in the 0600 env file
+#              SWL_RIG_OBS_DIR/obs.env that rig.sh writes; the plugin's
+#              dev-connection.json read-only from SWL_RIG_OBS_DIR/conn; the
+#              recordings in SWL_RIG_OBS_DIR/rec (rw). Exchange mode
+#              (SWIRL-223, `rig.sh obs up --exchange`): no dev connection,
+#              the plugin token file read-only from SWL_RIG_OBS_DIR/auth,
+#              the plugin's settings in SWL_RIG_OBS_DIR/mode.env. It runs as the WSL
+#              user (SWL_UID/SWL_GID), so it can read the 0600 files and
+#              writes recordings the caller owns.
+#
+# The node key comes read-only from SWL_INGEST_ENV_FILE. The ingest's dev
+# plugin sessions file is in the rig's secrets dir (SWL_RIG_RUN_DIR, 0700/
+# 0600, git-ignored), mounted read-only; the containers run as the WSL user
+# (SWL_UID/SWL_GID) so they can read it.
+#
+# Receive buffer (SWIRL-268): the ingest asks for SO_RCVBUF of
+# SWL_UDP_RCVBUF_MIB (8 MiB) on the phone socket. The kernel grants at most
+# net.core.rmem_max, which is host-wide: it is not per network namespace on
+# Docker Desktop's WSL2 kernel (6.6), so neither `sysctls:` nor any
+# container setting can raise it (`--sysctl net.core.rmem_max=...` fails at
+# container start). With the WSL default (212992) the kernel grants 416 KiB
+# and the ingest warns at start ("UDP receive buffer is smaller than
+# asked"). To give it, on the host: Docker Desktop runs on the same WSL2
+# kernel, so in WSL (until `wsl --shutdown`; not tried yet)
+#   sudo sysctl -w net.core.rmem_max=8388608
+# Not set by any script here. SO_RCVBUFFORCE would need CAP_NET_ADMIN for
+# the public-facing ingest; not used.
+name: ${SWL_RIG_PROJECT:?run through scripts/dev/rig.sh}
+
+services:
+  ingest:
+    image: swl-rig:${SWL_RIG_ID:?run through scripts/dev/rig.sh}
+    build:
+      context: ../../..
+      dockerfile: infra/docker/rig/Dockerfile
+      args:
+        RIG_ID: ${SWL_RIG_ID:?run through scripts/dev/rig.sh}
+        RIG_CARGO_JOBS: ${SWL_RIG_CARGO_JOBS:-}
+    command: ["serve"]
+    user: "${SWL_UID:?run through scripts/dev/rig.sh}:${SWL_GID:?run through scripts/dev/rig.sh}"
+    env_file:
+      - path: ${SWL_INGEST_ENV_FILE:?set SWL_INGEST_ENV_FILE (SWL_NODE_API_KEY)}
+        required: true
+    environment:
+      SWL_REST_API_URL: ${SWL_RIG_REST_API_URL:-http://host.docker.internal:8080}
+      SWL_LISTEN: 0.0.0.0:7100
+      # SO_RCVBUF asked for the phone socket (see the top; 0 = kernel default).
+      SWL_UDP_RCVBUF_MIB: ${SWL_UDP_RCVBUF_MIB:-8}
+      SWL_SRT_OUTPUT: 0.0.0.0:9100
+      SWL_SRT_EGRESS_LATENCY_MS: ${SWL_SRT_EGRESS_LATENCY_MS:-300}
+      SWL_SRT_CALLER_LEAD_MS: ${SWL_SRT_CALLER_LEAD_MS:-800}
+      SWL_PLUGIN_LISTEN: 0.0.0.0:7001
+      SWL_PLUGIN_DEV_SESSIONS: /run/swl/plugin-sessions.json
+      SWL_PLUGIN_LATENCY_MS: ${SWL_PLUGIN_LATENCY_MS:-300}
+      SWL_PLUGIN_AUDIO: ${SWL_PLUGIN_AUDIO:-release}
+      SWL_RECORD: "0"
+      SWL_LATENCY_MS: ${SWL_LATENCY_MS:-2000}
+      SWL_STATS_INTERVAL_MS: ${SWL_STATS_INTERVAL_MS:-10000}
+      RUST_LOG: ${RUST_LOG:-info,ingest::plugin=debug}
+      # SWIRL-279: /trace with SWL_RIG_TRACE=1 at `rig.sh up`; empty = off.
+      SWL_TRACE_DIR: ${SWL_RIG_TRACE_DIR:-}
+    ports:
+      - "127.0.0.1::7100/udp"
+      - "127.0.0.1::9100/udp"
+      - "127.0.0.1::7001/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - type: bind
+        source: ${SWL_RIG_RUN_DIR:?run through scripts/dev/rig.sh}
+        target: /run/swl
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SWL_RIG_TRACE_HOST:?run through scripts/dev/rig.sh}
+        target: /trace
+        bind:
+          create_host_path: false
+    stop_grace_period: 15s
+    restart: "no"
+
+  phone:
+    image: swl-rig:${SWL_RIG_ID:?run through scripts/dev/rig.sh}
+    pull_policy: never
+    profiles: ["tools"]
+    entrypoint: ["fake-phone"]
+    user: "${SWL_UID:?run through scripts/dev/rig.sh}:${SWL_GID:?run through scripts/dev/rig.sh}"
+    environment:
+      SWL_REST_API_URL: ${SWL_RIG_REST_API_URL:-http://host.docker.internal:8080}
+      RUST_LOG: ${SWL_RIG_PHONE_LOG:-info}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - type: bind
+        source: ${SWL_RIG_FIXTURE_DIR:?run through scripts/dev/rig.sh}
+        target: /fixture
+        read_only: true
+        bind:
+          create_host_path: false
+      # SWIRL-279: for `rig.sh phone --trace-dir /trace`.
+      - type: bind
+        source: ${SWL_RIG_TRACE_HOST:?run through scripts/dev/rig.sh}
+        target: /trace
+        bind:
+          create_host_path: false
+    restart: "no"
+
+  srt-pull:
+    image: swl-rig:${SWL_RIG_ID:?run through scripts/dev/rig.sh}
+    pull_policy: never
+    profiles: ["tools"]
+    entrypoint: ["rig-srt-pull"]
+    user: "${SWL_UID:?run through scripts/dev/rig.sh}:${SWL_GID:?run through scripts/dev/rig.sh}"
+    restart: "no"
+
+  obs:
+    image: swl-obs-rig:${SWL_RIG_ID:?run through scripts/dev/rig.sh}
+    build:
+      context: ../../..
+      dockerfile: plugins/obs/docker/Dockerfile
+      target: rig
+      args:
+        # Not the real-time decode tests (they fail under load), and a cargo
+        # target cache of this rig's own (SWIRL-216); see the Dockerfile.
+        SWIRL_CTEST: no-realtime
+        SWIRL_TARGET_CACHE: swl-obs-rig-target-${SWL_RIG_ID:?run through scripts/dev/rig.sh}
+    profiles: ["obs"]
+    user: "${SWL_UID:?run through scripts/dev/rig.sh}:${SWL_GID:?run through scripts/dev/rig.sh}"
+    init: true
+    shm_size: 512m
+    cpuset: "${SWL_RIG_OBS_CPUSET:-}"
+    # For `rig.sh obs up`: it gives the OBS process real-time scheduling
+    # (SCHED_RR 1) from root inside the container, so other sessions' builds
+    # and tests on the same CPUs cannot take frames from it. Bounded by the
+    # cpuset above; nothing outside this container changes.
+    cap_add: ["SYS_NICE"]
+    env_file:
+      # SWIRL_RIG_WS_PASSWORD, SWIRL_RIG_OUTPUT_KEY, SWIRL_RIG_SRT_URL (0600).
+      - path: ${SWL_RIG_OBS_DIR:?run through scripts/dev/rig.sh}/obs.env
+        required: false
+      # SWIRL-223, only with `obs up --exchange` or `--relay` (absent in the
+      # default mode): SWL_API_URL, SWL_PLUGIN_ALLOW_HTTP,
+      # SWL_PLUGIN_TOKEN_FILE (a path, not the token) and
+      # SWIRL_RIG_UDP_RELAY (0600).
+      - path: ${SWL_RIG_OBS_DIR:?run through scripts/dev/rig.sh}/mode.env
+        required: false
+    # The plugin's exchange reaches the local rest-api (SWL_API_URL) here.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      HOME: ${SWL_RIG_OBS_HOME:-/home/obs}
+      # The host's time zone: OBS log times and recording.env's epoch must
+      # agree (scripts/obs-plugin/av-sync-slew.py).
+      TZ: ${SWL_RIG_TZ:-UTC}
+      SWIRL_RIG_REC_DIR: /rec
+      SWIRL_RIG_DEV_CONNECTION: /run/swirl/dev-connection.json
+      SWIRL_RIG_SRT_BUFFERING_MB: ${SWL_SRT_BUFFERING_MB:-1}
+      # SWIRL-306: the plugin's frame trace (SWIRL-194), e.g. /rec/trace; empty = off.
+      SWL_PLUGIN_TRACE_DIR: ${SWL_RIG_PLUGIN_TRACE_DIR:-}
+    volumes:
+      - type: bind
+        source: ${SWL_RIG_OBS_DIR:?run through scripts/dev/rig.sh}/rec
+        target: /rec
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SWL_RIG_OBS_DIR:?run through scripts/dev/rig.sh}/conn
+        target: /run/swirl
+        read_only: true
+        bind:
+          create_host_path: false
+      # SWIRL-223: the plugin token file of `obs up --exchange` (0600;
+      # empty dir in the other modes).
+      - type: bind
+        source: ${SWL_RIG_OBS_DIR:?run through scripts/dev/rig.sh}/auth
+        target: /run/swirl-auth
+        read_only: true
+        bind:
+          create_host_path: false
+    # OBS finalizes a running recording on SIGTERM (the entrypoint waits up
+    # to 30 s for it).
+    stop_grace_period: 40s
+    restart: "no"

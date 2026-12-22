@@ -1,0 +1,29 @@
+[package]
+name = "feed-client"
+version.workspace = true
+edition.workspace = true
+description = "Plugin side of a StreamWizard Live plugin connection: sans-IO downlink and a blocking UDP driver"
+# Linked into the OBS plugin (SWIRL-153); see the root LICENSE.
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+# No tokio, HTTP or libsrt: this links into the OBS plugin (crates/ffi) on
+# Linux and Windows.
+[features]
+# Tests only: `Client::inject_failure_after` makes the client thread fail
+# (SWIRL-130). Never in a release build of the plugin.
+fault-injection = []
+
+[dependencies]
+protocol = { path = "../protocol" }
+thiserror = "2"
+zeroize = { version = "1.9.2", default-features = false }
+
+[dev-dependencies]
+# For the `watch` example only (reads the dev sessions file).
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+serde_json = "1.0.154"
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }

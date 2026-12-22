@@ -1,0 +1,2 @@
+RS (reed-solomon-simd): 2356 loss patterns, 1134 decoded, MDS rule held in all, restored bytes identical
+XOR matrix: 3000 loss patterns, 6300 packets rebuilt byte-exact, sim::mat_peel agreed on every packet

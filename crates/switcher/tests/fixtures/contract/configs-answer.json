@@ -1,0 +1,30 @@
+{
+  "configs": [
+    {
+      "user_id": "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "live_scenes": [{"uuid": "10000000-0000-4000-8000-000000000001", "name": "Live"}, {"uuid": "10000000-0000-4000-8000-000000000002", "name": null}],
+      "low_scene": {"uuid": "10000000-0000-4000-8000-000000000003", "name": "Low"},
+      "offline_scene": {"uuid": "10000000-0000-4000-8000-000000000004", "name": "BRB"},
+      "preset": "move",
+      "settings": {"low_bitrate_kbps": 450, "min_fps": 12, "max_drop_pct": 3, "rtt_limit_ms": 0, "fallback_after_s": 4, "offline_grace_s": 3, "recover_after_s": 6, "startup_after_s": 4, "min_scene_time_s": 8, "flap_backoff_max": 4},
+      "pinned_stream_key_id": "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "hold": {"scene_uuid": "10000000-0000-4000-8000-000000000003", "scene_name": "Low", "expires_at": "2026-12-15T13:00:00+00:00"},
+      "warning_source": {"uuid": null, "name": "Unstable connection"},
+      "auto_stop_minutes": 10,
+      "updated_at": "2026-12-15T12:00:00+00:00"
+    },
+    {
+      "user_id": "5f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "live_scenes": [{"uuid": "20000000-0000-4000-8000-000000000001", "name": "Live"}],
+      "low_scene": null,
+      "offline_scene": {"uuid": "20000000-0000-4000-8000-000000000004", "name": "BRB"},
+      "preset": "custom",
+      "settings": {"low_bitrate_kbps": 0, "min_fps": 0, "max_drop_pct": 0.5, "rtt_limit_ms": 900, "fallback_after_s": 2, "offline_grace_s": 0, "recover_after_s": 5, "startup_after_s": 3, "min_scene_time_s": 5, "flap_backoff_max": 1},
+      "pinned_stream_key_id": null,
+      "hold": null,
+      "warning_source": null,
+      "auto_stop_minutes": null,
+      "updated_at": "2026-12-15T12:00:00+00:00"
+    }
+  ]
+}

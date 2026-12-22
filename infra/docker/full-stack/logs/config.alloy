@@ -1,0 +1,76 @@
+// Grafana Alloy: the container logs of the full stack's Rust and backend
+// services into Loki (SWIRL-498). Label `service` = the compose service
+// name. Reads the Docker socket (read-only mount); only containers of this
+// compose project (swl-full) and of the services below are read.
+
+discovery.docker "stack" {
+	host = "unix:///var/run/docker.sock"
+
+	filter {
+		name   = "label"
+		values = ["com.docker.compose.project=swl-full"]
+	}
+}
+
+discovery.relabel "services" {
+	targets = discovery.docker.stack.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		regex         = "ingest|ingest-b|switcher|obs-instance-manager|rest-api|ws-server"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "service"
+	}
+}
+
+loki.source.docker "services" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.services.output
+	forward_to = [loki.process.redact.receiver]
+}
+
+// Defence in depth: secrets a service printed by mistake are masked before
+// they are stored. web-admin redacts every line again when it shows it.
+loki.process "redact" {
+	forward_to = [loki.write.local.receiver]
+
+	stage.replace {
+		expression = "(?i)bearer\\s+([^\\s\"',]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(?i)(?:passphrase|password|passwd)[\"']?\\s*[=:]\\s*[\"']?([^\\s\"'&,;]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(?i)streamid=([^\\s\"'&]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "#!::(?:[^\\s\"',]*,)*r=([^\\s\"',]+)"
+		replace    = "<redacted>"
+	}
+
+	stage.replace {
+		expression = "(?i)(?:\\b|_)key=([^\\s\"'&,;]+)"
+		replace    = "<redacted>"
+	}
+}
+
+loki.write "local" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}

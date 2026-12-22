@@ -1,0 +1,14 @@
+# The same 8 s outage made by the fake phone itself (--outage: it drops every
+# datagram both ways), timed in stream time: 210 s after the fake phone's
+# start. The windows are stream time too (timebase stream); the run's
+# recording.env gives the offset to the recording (the live wait, ~10-30 s;
+# a window is clamped to start 5 s into the recording at the earliest).
+# Guard 45 s for the recovery backoff, as in outage-8s.scn.
+name      outage-fake
+about     8 s outage in the fake phone at stream time 210 s
+record_s  400
+timebase  stream
+fake_args --outage 210+8
+window    before 45 155
+window    after 263 135
+set       guard_s 45

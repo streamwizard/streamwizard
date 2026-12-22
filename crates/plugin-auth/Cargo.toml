@@ -1,0 +1,42 @@
+[package]
+name = "plugin-auth"
+version.workspace = true
+edition.workspace = true
+description = "The StreamWizard Live OBS plugin's exchange client: trades the plugin token for a plugin session over HTTPS"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+# Linked into the OBS plugin through crates/ffi (GPL-2.0-or-later,
+# SWIRL-153): blocking only, no tokio, no OpenSSL, no aws-lc. Every crate
+# added here must be on the licence allow list of
+# plugins/obs/tools/core-gates.sh (run by the Linux builds) and in
+# plugins/obs/NOTICE.md.
+[dependencies]
+# No default features: no gzip, no built-in root list (webpki-roots), no
+# built-in crypto provider. `rustls-no-provider` = rustls without a
+# provider, `platform-verifier` = certificates checked with the system's
+# trust store (rustls-platform-verifier).
+ureq = { version = "3.5.2", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+# The crypto provider is ring, given to ureq explicitly (no process default).
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+# The session answer is nested JSON (architecture §11.2).
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+# Token, answer body and session secret live in zeroizing buffers.
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+# The worker's fingerprint of a token a 401 refused (in memory only), so a
+# dead token is never sent twice. Already in the tree (crates/ffi).
+sha2 = { version = "0.11.1", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+# Only the O_NONBLOCK constant: a FIFO in place of the token file must not
+# block the exchange worker at open. Already in the tree (ring, getrandom).
+libc = { version = "0.2.191", default-features = false }
+
+[dev-dependencies]
+# Tests only (never in the plugin): a self-signed certificate for the local
+# TLS server that proves certificates are checked. ring backend, no aws-lc.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }

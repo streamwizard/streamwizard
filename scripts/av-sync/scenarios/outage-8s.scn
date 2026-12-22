@@ -1,0 +1,12 @@
+# The uplink drops every datagram for 8 s (netem loss 100 % in the ingest
+# container), so the ingest sees the outage as a real one. The fake phone's
+# recovery backs off 3, 6, 12 s, so the stream may come back up to ~20 s
+# after the outage ends: guard 45 s. Before the fixes (S24): plugin -9 ms,
+# SRT Media Source "Restarting source audio" and a new offset (-25 ms).
+name      outage-8s
+about     clean 3 min, 8 s outage on the link, clean 2 min 15 s
+record_s  370
+at 180    outage 8
+window    before 15 160
+window    after 233 135
+set       guard_s 45

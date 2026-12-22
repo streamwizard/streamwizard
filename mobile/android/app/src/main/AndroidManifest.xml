@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Session recovery (SWIRL-132): whether the default network is usable (validated). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Several links (SWIRL-35): requestNetwork for Wi-Fi and cellular keeps mobile data up while Wi-Fi is connected. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Microphone for the stream's audio (SWIRL-17); optional, video runs without it. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Mic latency test in Settings > Developer (SWIRL-197): the motor makes a buzz and a shake. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Mic latency test: accelerometer above 200 Hz (normal permission, no prompt). -->
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <!-- Overlay location (SWIRL-387): asked when an overlay's "Share location" switch is turned
+         on; only that overlay's own origin gets the position. Foreground only, no background location. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Streaming foreground service (SWIRL-98): camera + microphone with the screen off or the
+         app in the background, a partial wake lock and a Wi-Fi lock while streaming, and its
+         notification (Android 13+ asks; without it streaming still works). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Location type (SWIRL-390): used only while the stream overlay shares location (SWIRL-387)
+         or the debug location log (SWIRL-198) is on, and only with fine/coarse granted
+         (StreamingService / streamForegroundTypes). No ACCESS_BACKGROUND_LOCATION. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Hotspot helper on phone 2 (SWIRL-43); CHANGE_NETWORK_STATE above qualifies the type. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Relay phone (SWIRL-72): Wi-Fi Direct between the camera phone and a second phone that
+         forwards over its mobile data. Nearby devices from Android 13 (no location), fine location
+         before (declared above). The relay side runs as a connectedDevice foreground service. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
+    <!-- The camera is needed for camera mode only; control mode (§3.2) runs without one. -->
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.wifi.direct"
+        android:required="false" />
+
+    <!-- No backup or device-to-device transfer: the encrypted session is bound to this
+         device's Keystore key and must not leave the app. -->
+    <application
+        android:name=".SwirlApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.Swirl">
+        <!-- Crash reports (SWIRL-125): Sentry starts from SwirlApplication (CrashReporting) with
+             the scrubbing callbacks, never on its own from the manifest. -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
+        <!-- Rotation (the camera screens lock landscape) must not recreate the activity: the camera would open, close and open again. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Supabase OAuth (PKCE) callback: com.streamwizard.irl://login-callback?code=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="login-callback"
+                    android:scheme="com.streamwizard.irl" />
+            </intent-filter>
+        </activity>
+        <!-- Started from the Stream test screen while the app is in front; swiping the app away
+             keeps the stream (only Stop ends it). The location type is used only while the stream
+             overlay shares location or the debug location log is on (SWIRL-390). -->
+        <service
+            android:name=".stream.StreamingService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone|location"
+            android:stopWithTask="false" />
+        <!-- Relay mode (SWIRL-72): started from its screen while the app is in front. -->
+        <service
+            android:name=".net.relay.RelayService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="false" />
+        <!-- Phone 2 of the hotspot relay (SWIRL-43): answers the camera phone's carrier query. -->
+        <service
+            android:name=".stream.HotspotHelperService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <!-- "Share event log" (SWIRL-126): shares only cache/diagnostics/. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.diagnostics"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+
+</manifest>

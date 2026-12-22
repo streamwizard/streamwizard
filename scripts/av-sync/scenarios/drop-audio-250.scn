@@ -1,0 +1,12 @@
+# Every 250th audio frame never reaches the ingest (one lost frame every
+# 5.3 s) for 5 min. The chain must fill the gap with silence and keep the
+# offset. Before the fixes: plugin -21 ms per drop down to -64 ms and an OBS
+# snap (85 ms) every 4th drop; SRT flat at -45.5 ms (silence fill works).
+# The losses go on all the time, so the whole recording is "clean": no
+# disturbance periods, every OBS audio event counts.
+name      drop-audio-250
+about     every 250th audio frame lost, 5 min
+record_s  300
+fake_args --drop-audio-every 250
+window    w1 15 140
+window    w2 155 140

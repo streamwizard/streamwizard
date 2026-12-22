@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/protocol", "crates/sender", "crates/feed-client", "crates/ingest", "crates/ffi", "crates/phone-ffi", "crates/srt", "crates/plugin-auth", "crates/srtla", "crates/switcher-core", "crates/switcher"]
+
+[workspace.package]
+version = "0.1.1"
+edition = "2024"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# The crypto crates are slow unoptimized; optimize them even in dev/test builds
+# so the reliability simulations (crates/protocol/tests/sim.rs) stay fast.
+[profile.dev.package.chacha20]
+opt-level = 3
+
+[profile.dev.package.poly1305]
+opt-level = 3
+
+[profile.dev.package.chacha20poly1305]
+opt-level = 3
