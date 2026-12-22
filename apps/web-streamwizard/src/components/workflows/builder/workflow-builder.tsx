@@ -24,6 +24,7 @@ import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
 import { BuilderHeader } from "./builder-header";
+import { builderShortcut, hasOpenLayer, keyFocus } from "./builder-shortcuts";
 import { type BuilderStatus, BuilderStatusContext } from "./builder-status";
 import { WorkflowCanvas } from "./canvas/workflow-canvas";
 import { SettingsPanel } from "./settings/settings-panel";
@@ -43,11 +44,6 @@ type WorkflowBuilderProps = {
   /** The run history, rendered on the server and shown in the side panel. */
   history: ReactNode;
 };
-
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
-}
 
 /** The workflow editor: header, the locked canvas, the step picker and the settings panel. */
 export function WorkflowBuilder({ workflowId, name, definition, enabled: initialEnabled, grantedScopes, limits, options, history }: WorkflowBuilderProps) {
@@ -119,14 +115,14 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      const shortcut = builderShortcut(e, keyFocus(e.target), hasOpenLayer());
+      if (shortcut === "undo") {
         e.preventDefault();
         undo();
-      } else if (e.key === "Escape") {
+      } else if (shortcut === "deselect") {
         // Back to the step list.
         select(null);
-      } else if (e.key === "Delete" || e.key === "Backspace") {
+      } else if (shortcut === "remove") {
         const { selectedId: id } = useWorkflowBuilderStore.getState();
         if (!id) return;
         e.preventDefault();
