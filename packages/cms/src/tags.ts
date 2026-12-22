@@ -39,6 +39,9 @@ const CMS_TAG = new RegExp(
   `^cms(?::(?:list:(?:blog|guide|challenge|all)|taxonomy|sitemap|challenge-releases|(?:content|category|tag|author|comments):${UUID}))?$`,
 );
 
+/** The most cache tags one request to the revalidate endpoint can have, and one row in cms_revalidate_queue. */
+export const MAX_REFRESH_TAGS = 200;
+
 // The revalidate endpoint refuses anything else, so a leaked secret can't be
 // used to flush unrelated caches.
 export function isCmsTag(tag: string): boolean {

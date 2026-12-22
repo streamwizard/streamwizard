@@ -5375,9 +5375,17 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      cms_delete_category: {
+        Args: { p_cache_tags: string[]; p_id: string }
+        Returns: number
+      }
       cms_delete_comment: {
         Args: { p_actor: string; p_comment_id: string; p_content_id: string }
         Returns: string
+      }
+      cms_delete_tag: {
+        Args: { p_cache_tags: string[]; p_id: string }
+        Returns: number
       }
       cms_linked_from: {
         Args: {
@@ -5492,7 +5500,11 @@ export type Database = {
         }
       }
       cms_merge_tags: {
-        Args: { p_source_id: string; p_target_id: string }
+        Args: {
+          p_cache_tags?: string[]
+          p_source_id: string
+          p_target_id: string
+        }
         Returns: Json
       }
       cms_publish: {
@@ -5521,6 +5533,10 @@ export type Database = {
         Returns: number
       }
       cms_report_old_posts: { Args: { p_payload: Json }; Returns: boolean }
+      cms_queue_cache_tags: {
+        Args: { p_cache_tags: string[]; p_mode: string }
+        Returns: number
+      }
       cms_replace_asset: {
         Args: { p_asset_id: string; p_upload_id: string }
         Returns: Json
@@ -5542,6 +5558,31 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_save_author: {
+        Args: {
+          p_avatar_asset_id?: string
+          p_bio?: string
+          p_cache_tags: string[]
+          p_id?: string
+          p_name: string
+          p_role_title?: string
+          p_slug: string
+          p_social_links: Json
+          p_user_id?: string
+        }
+        Returns: Json
+      }
+      cms_save_category: {
+        Args: {
+          p_cache_tags: string[]
+          p_description?: string
+          p_id?: string
+          p_name: string
+          p_position: number
+          p_slug: string
+        }
+        Returns: Json
+      }
       cms_save_draft: {
         Args: {
           p_actor: string
@@ -5559,6 +5600,28 @@ export type Database = {
           p_tag_ids?: string[]
         }
         Returns: Json
+      }
+      cms_save_tag: {
+        Args: {
+          p_cache_tags: string[]
+          p_id?: string
+          p_name: string
+          p_slug: string
+        }
+        Returns: Json
+      }
+      cms_set_asset_alt: {
+        Args: {
+          p_alt: string
+          p_cache_tags: string[]
+          p_decorative: boolean
+          p_id: string
+        }
+        Returns: number
+      }
+      cms_set_author_deleted: {
+        Args: { p_cache_tags: string[]; p_deleted: boolean; p_id: string }
+        Returns: number
       }
       cms_set_review_state: {
         Args: { p_actor: string; p_content_id: string; p_state: string }

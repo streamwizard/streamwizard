@@ -5,7 +5,8 @@ import { withMetrics } from "../../lib/with-metrics";
 /**
  * CMS authors. Service-role client only for writes; anon reads live authors
  * without user_id. Authors are soft-deleted (deleted_at) so posts that credit
- * them keep resolving.
+ * them keep resolving. Writes queue a refresh of the cache tags they are given,
+ * in the same transaction; refresh_id is null when nothing changed.
  */
 
 type DBClient = SupabaseClient<Database>;
@@ -34,29 +35,28 @@ export const getCmsAuthor = withMetrics("cms_authors", "select", async (client: 
   client.from("cms_authors").select(AUTHOR_COLUMNS).eq("id", id).maybeSingle(),
 );
 
-export const insertCmsAuthor = withMetrics(
-  "cms_authors",
-  "insert",
-  async (client: DBClient, input: Pick<CmsAuthorInput, "slug" | "name">) =>
-    client.from("cms_authors").insert(input).select("id").single(),
-);
-
-export const updateCmsAuthor = withMetrics(
+/** Saves an author, a new one when `id` is null. Returns { id, refresh_id }. */
+export const saveCmsAuthor = withMetrics(
   "cms_authors",
   "update",
-  async (client: DBClient, id: string, input: CmsAuthorInput) =>
-    client.from("cms_authors").update(input).eq("id", id).select("id").maybeSingle(),
+  async (client: DBClient, id: string | null, input: CmsAuthorInput, cacheTags: string[]) =>
+    client.rpc("cms_save_author", {
+      p_id: id ?? undefined,
+      p_slug: input.slug,
+      p_name: input.name,
+      p_role_title: input.role_title ?? undefined,
+      p_bio: input.bio ?? undefined,
+      p_avatar_asset_id: input.avatar_asset_id ?? undefined,
+      p_social_links: input.social_links,
+      p_user_id: input.user_id ?? undefined,
+      p_cache_tags: cacheTags,
+    }),
 );
 
-/** Deleted authors keep their credits; their slug frees up for someone else. */
+/** Deleted authors keep their credits; their slug frees up for someone else. Returns the refresh_id. */
 export const setCmsAuthorDeleted = withMetrics(
   "cms_authors",
   "update",
-  async (client: DBClient, id: string, deleted: boolean) =>
-    client
-      .from("cms_authors")
-      .update({ deleted_at: deleted ? new Date().toISOString() : null })
-      .eq("id", id)
-      .select("id")
-      .maybeSingle(),
+  async (client: DBClient, id: string, deleted: boolean, cacheTags: string[]) =>
+    client.rpc("cms_set_author_deleted", { p_id: id, p_deleted: deleted, p_cache_tags: cacheTags }),
 );

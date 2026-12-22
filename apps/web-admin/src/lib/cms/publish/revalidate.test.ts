@@ -16,8 +16,8 @@ const fakeClient = {
       return { error: queueError };
     },
     delete: () => ({
-      eq: async (_column: string, id: unknown) => {
-        deleted.push(id);
+      in: async (_column: string, ids: unknown[]) => {
+        deleted.push(...ids);
         return { error: null };
       },
     }),
@@ -59,6 +59,14 @@ describe("revalidateCms", () => {
   test("deletes the queued refresh once the site confirms", async () => {
     expect(await refresh(12)).toBe(true);
     expect(deleted).toEqual([12]);
+  });
+
+  test("deletes every refresh one request covered, or none", async () => {
+    await revalidateCms(["cms:taxonomy"], "immediate", { queuedIds: [3, 4] });
+    expect(deleted).toEqual([3, 4]);
+    answer = () => new Response("", { status: 503 });
+    await revalidateCms(["cms:taxonomy"], "immediate", { queuedIds: [5, 6] });
+    expect({ deleted, inserted }).toEqual({ deleted: [3, 4], inserted: [] });
   });
 
   test("leaves it for the retry job when the site doesn't", async () => {

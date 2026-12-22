@@ -5,9 +5,9 @@ import { withMetrics } from "../../lib/with-metrics";
 /**
  * Scheduled publishing and the cache-refresh retry queue. Service-role only:
  * web-admin schedules and queues failed refreshes, the rest-api scheduler
- * publishes due posts and works the queue. cms_publish, cms_unpublish and
- * cms_trash queue their own refresh; its id is refresh_id in what they return,
- * and whoever got the site to refresh deletes it.
+ * publishes due posts and works the queue. The database functions that change
+ * something on the site queue their own refresh; its id is refresh_id in what
+ * they return, and whoever got the site to refresh deletes it.
  */
 
 type DBClient = SupabaseClient<Database>;
@@ -90,6 +90,13 @@ export const deleteCmsRevalidation = withMetrics(
   "cms_revalidate_queue",
   "delete",
   async (client: DBClient, id: number) => client.from("cms_revalidate_queue").delete().eq("id", id),
+);
+
+/** For one request that covered several of them. */
+export const deleteCmsRevalidations = withMetrics(
+  "cms_revalidate_queue",
+  "delete",
+  async (client: DBClient, ids: number[]) => client.from("cms_revalidate_queue").delete().in("id", ids),
 );
 
 export const retryCmsRevalidationAt = withMetrics(

@@ -38,7 +38,7 @@ import {
 import { imageUses, usageState } from "@/lib/cms/media/usage";
 import { readListPage } from "@/lib/cms/list-page";
 import { toMediaItem, type CmsMediaItem } from "@/lib/cms/media/media-items";
-import { revalidateCms } from "@/lib/cms/publish/revalidate";
+import { refreshChange } from "@/lib/cms/publish/refresh-change";
 import { cmsIdSchema } from "@/schemas/cms";
 
 // Content section: images for posts, guides and author avatars. Upload is
@@ -185,12 +185,12 @@ export async function updateCmsAssetAction(
     const alt = parsed.decorative ? "" : parsed.alt.trim();
     if (!parsed.decorative && !alt) throw new CmsError("Add alt text, or mark the image as decorative.");
 
-    const { data, error } = await updateCmsAssetAlt(supabaseAdmin, id, alt, parsed.decorative);
-    if (error) throw error;
-    if (!data) throw new CmsError(GONE);
+    const cacheTags = [cmsTags.taxonomy];
+    const { data: refreshId, error } = await updateCmsAssetAlt(supabaseAdmin, id, alt, parsed.decorative, cacheTags);
+    if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
     // Avatars are read live. A live post's cover changes on its next Update. An
     // image inside a post has its own alt text, set in the editor.
-    await revalidateCms([cmsTags.taxonomy]);
+    await refreshChange(refreshId, cacheTags);
     revalidatePath(MEDIA_PATH);
     return { error: null };
   } catch (error) {

@@ -35,8 +35,8 @@ import { settledPosts, type ClaimedPost } from "@/jobs/cms-due-results";
  * - cache refreshes the site didn't confirm (cms_revalidate_queue, from
  *   web-admin or from here) are retried with backoff. Every cached CMS read
  *   expires after an hour anyway, so a retry older than that is dropped.
- *   Publishing and taking a post down queue theirs in the same transaction,
- *   so one is there too when whoever did it never got to the refresh.
+ *   Every change queues its refresh in the same transaction, so one is there
+ *   too when whoever made it never got to the refresh.
  */
 const TICK_MS = 30 * 1000;
 const FIRST_TICK_DELAY_MS = 10 * 1000;
