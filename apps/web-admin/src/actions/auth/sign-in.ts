@@ -6,8 +6,9 @@ import { reportError } from "@repo/sentry";
 import { createClient } from "@repo/supabase/next/server";
 import { adminReturnPath, RETURN_COOKIE, withReturnPath } from "@/lib/auth/return-path";
 
-// Takes the login form, whose only field is the page to come back to. redirect() is how this action answers: Next turns its
-// NEXT_REDIRECT throw into a navigation, so it is the one throw allowed here.
+// Takes the login form, whose only field is the page to come back to.
+// redirect() is how this action answers: Next turns its NEXT_REDIRECT throw
+// into a navigation, so it is the one throw allowed here.
 
 export async function signInWithTwitch(form: FormData) {
   let url: string | null = null;
