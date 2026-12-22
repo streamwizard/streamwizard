@@ -59,6 +59,7 @@ import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { FormField } from "../form-field";
 import { ImagePickerDialog } from "../image-picker-dialog";
 import { ImageUploadDialog } from "../image-upload-dialog";
+import { ImagesUploadDialog } from "../images-upload-dialog";
 import { BlockHandle } from "@/components/content/editor/blocks/block-handle";
 import { BlockInserter, insertBlock } from "@/components/content/editor/blocks/block-inserter";
 import { useEditorWorkspace, type EditorDialog, type LinkTarget } from "./editor-workspace";
@@ -548,16 +549,15 @@ export function RichTextEditor({
   const focusWorkspace = workspace?.focus;
   const [dialog, setDialog] = useState<EditorDialog | null>(null);
   const [slash, setSlash] = useState<SlashMenuState | null>(null);
-  // An image pasted or dropped in: it needs alt text before it can upload.
-  const [incoming, setIncoming] = useState<{ file: File; pos: number } | null>(null);
+  // Images pasted or dropped in: they need alt text before they can upload.
+  const [incoming, setIncoming] = useState<{ files: File[]; refused: string[]; pos: number } | null>(null);
   const editorRef = useRef<Editor | null>(null);
 
   // Every callback here is a stable setState, so the extensions can be built
   // once: useEditor takes them at mount and never looks again.
   const receiveImages = useCallback((files: File[], refused: string[], pos: number) => {
-    if (refused.length > 0) toast.warning(refused.join(" "), { duration: 10_000 });
-    if (files.length > 1) toast.message("One image at a time: the first one is ready to upload.");
-    if (files[0]) setIncoming({ file: files[0], pos });
+    if (files.length > 0) setIncoming({ files, refused, pos });
+    else toast.warning(refused.join(" "), { duration: 10_000 });
   }, []);
   const pickBlock = useCallback((instance: Editor, id: BlockId) => insertBlock(instance, id, setDialog), []);
   const blocks = useMemo(() => blocksFor(contentType), [contentType]);
@@ -598,14 +598,17 @@ export function RichTextEditor({
     };
   }, [editor, register, focusWorkspace, id, label, blocks]);
 
-  const insertImage = (asset: CmsMediaItem, pos?: number) => {
+  const insertImages = (assets: CmsMediaItem[], pos?: number) => {
     const chain = editorRef.current?.chain().focus();
     if (!chain) return;
-    if (pos === undefined) return void chain.insertContent(imageNode(asset)).run();
+    const nodes = assets.map(imageNode);
+    if (pos === undefined) return void chain.insertContent(nodes).run();
     // Text may have moved while the alt text was written: stay inside the document.
     const size = editorRef.current!.state.doc.content.size;
-    chain.insertContentAt(Math.min(pos, size), imageNode(asset)).run();
+    chain.insertContentAt(Math.min(pos, size), nodes).run();
   };
+  // One image has the roomier dialog, where it can also be swapped for another.
+  const single = incoming?.files.length === 1 && incoming.refused.length === 0 ? incoming : null;
 
   return (
     <div className={cn("rounded-lg border bg-background", className)}>
@@ -635,15 +638,23 @@ export function RichTextEditor({
         open={dialog === "image"}
         onOpenChange={(open) => !open && setDialog(null)}
         purpose="content"
-        onPick={(asset) => insertImage(asset)}
+        onPick={(asset) => insertImages([asset])}
       />
       <ImageUploadDialog
-        open={incoming !== null}
-        initialFile={incoming?.file}
+        open={single !== null}
+        initialFile={single?.files[0]}
         onOpenChange={(open) => !open && setIncoming(null)}
         purpose="content"
-        onUploaded={(asset) => incoming && insertImage(asset, incoming.pos)}
+        onUploaded={(asset) => single && insertImages([asset], single.pos)}
       />
+      {incoming && !single && (
+        <ImagesUploadDialog
+          files={incoming.files}
+          refused={incoming.refused}
+          onClose={() => setIncoming(null)}
+          onUploaded={(assets) => insertImages(assets, incoming.pos)}
+        />
+      )}
     </div>
   );
 }
