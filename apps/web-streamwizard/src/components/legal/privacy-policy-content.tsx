@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "16 December 2026";
+const LAST_UPDATED = "22 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -94,6 +94,14 @@ function NormalContent() {
           own privacy policies apply. Turn off the location or weather field in
           the widget&apos;s settings and those requests stop. Custom widgets
           you add to an overlay can make the same requests.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">IRL Streams</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          If you send an IRL stream to our servers, we store when it started
+          and ended, the protocol, the IP address it came from, and
+          measurements of the connection such as bitrate and packet loss. We
+          use this to keep streams stable and to help you when one drops.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Discord Support Tickets</h3>
@@ -198,7 +206,8 @@ function NormalContent() {
           above, on the same basis and whatever you answered on the cookie
           banner. An objection stops that too. Anything you type in the
           optional text box stays in our own database: it never goes to
-          PostHog, and it is deleted with your account.
+          PostHog, and it is deleted after 1 year, or with your account if
+          you delete that sooner.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Emails We Send</h3>
@@ -432,8 +441,15 @@ function NormalContent() {
           </li>
           <li>Session replays (PostHog): deleted after 30 days.</li>
           <li>
-            Answers to questions in the dashboard: kept with your account and
-            deleted with it.
+            Answers to questions in the dashboard: the option you picked is
+            kept with your account and deleted with it. Anything you typed is
+            deleted after 1 year.
+          </li>
+          <li>Feedback you send us from the dashboard: deleted after 1 year.</li>
+          <li>
+            IRL streams: the IP address is deleted 30 days after the stream
+            ended and the connection measurements 30 days after they were
+            taken. The record of the stream itself is deleted after 90 days.
           </li>
           <li>
             IRL GPS readings: deleted 30 days after they are saved, or right
@@ -448,11 +464,28 @@ function NormalContent() {
             our team stay.
           </li>
           <li>
-            Discord server moderation log: the text of edited and deleted
-            messages is removed from our database after 30 days, or right away
-            if you delete your account while your Discord account is linked.
-            The rest of the entry (who, where, when) is kept. Copies already
-            posted in our staff channels stay until a moderator removes them.
+            Event log and Discord server moderation log: what happened to your
+            account (for example signing up or linking Discord) and in our
+            Discord server is deleted from our database after 30 days. An
+            entry our bot failed to post to our staff channels is deleted
+            after 90 days, and one still waiting to be posted stays until it
+            is handled. The text of edited and deleted messages is always
+            removed after 30 days, or right away if you delete your account
+            while your Discord account is linked. Copies already posted in our
+            staff channels stay until a moderator removes them.
+          </li>
+          <li>
+            Changes our team makes to the settings of our Discord server:
+            deleted after 1 year.
+          </li>
+          <li>
+            Permanently banned accounts: deleted 90 days after the ban. We
+            keep your Twitch and Discord IDs, the reason and the dates for as
+            long as the ban stands, so the account can&apos;t sign up again.
+          </li>
+          <li>
+            Alerts and backup reports about our own servers: deleted after 90
+            days.
           </li>
           <li>Error reports (Sentry): retained for 90 days.</li>
           <li>Server logs: retained for 30 days.</li>
@@ -747,6 +780,14 @@ function GenZContent() {
           requests stop. custom widgets u add can do the same.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">IRL streams</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          sending an IRL stream to our servers? we save when it started +
+          ended, the protocol, the IP it came from, and how the connection was
+          doing (bitrate, packet loss). it&apos;s so streams stay stable and we
+          can help when one drops.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">support tickets 🎫</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           opened a ticket in our Discord? we save the chat as it happens: the
@@ -819,8 +860,8 @@ function GenZContent() {
           we keep the answer with ur account and PostHog counts which option u
           picked, same deal as the account stuff above (cookie answer or not,
           and objecting stops it). anything u type in the optional box stays
-          in our own database, never goes to PostHog, and goes when ur account
-          does.
+          in our own database, never goes to PostHog, and is gone after 1
+          year, or sooner if u delete ur account.
         </p>
 
         <h3 className="text-lg font-medium mb-2">emails we send 📬</h3>
@@ -1033,7 +1074,16 @@ function GenZContent() {
             can&apos;t trace back to u can stick around up to 7 years.
           </li>
           <li>session replays (PostHog): gone after 30 days.</li>
-          <li>answers to dashboard questions: kept with ur account, gone when it goes.</li>
+          <li>
+            answers to dashboard questions: the option u picked stays with ur
+            account and goes when it goes. anything u typed: gone after 1 year.
+          </li>
+          <li>feedback u send us from the dashboard: gone after 1 year.</li>
+          <li>
+            IRL streams: the IP is gone 30 days after the stream ended, the
+            connection numbers 30 days after we took them. the record of the
+            stream itself: 90 days.
+          </li>
           <li>
             GPS readings: gone 30 days after we save them, or straight away if
             u delete ur account.
@@ -1046,11 +1096,25 @@ function GenZContent() {
             stay.
           </li>
           <li>
-            Discord mod log: message text gets wiped from our database after
-            30 days, or straight away if u delete ur account with Discord
-            linked. the who/where/when stays. posts already in the staff
-            channels stay until a mod cleans them up.
+            event log + Discord mod log: what happened to ur account (signing
+            up, linking Discord) and in our server is gone from our database
+            after 30 days. if our bot failed to post an entry to the staff
+            channels it&apos;s 90 days, and one still waiting to be posted
+            stays until that&apos;s done. message text always goes after 30
+            days, or straight away if u delete ur account with Discord linked.
+            posts already in the staff channels stay until a mod cleans them
+            up.
           </li>
+          <li>
+            changes our team makes to our Discord server settings: gone after
+            1 year.
+          </li>
+          <li>
+            got permanently banned? ur account is deleted 90 days after the
+            ban. we keep ur Twitch + Discord IDs, the reason and the dates for
+            as long as the ban stands, so u can&apos;t just sign up again.
+          </li>
+          <li>alerts + backup reports about our own servers: gone after 90 days.</li>
           <li>error reports (Sentry): 90 days.</li>
           <li>server logs: 30 days.</li>
         </ul>
