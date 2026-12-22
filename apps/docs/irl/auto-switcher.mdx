@@ -1,6 +1,6 @@
 ---
 title: "The auto switcher"
-description: "Watches your connection and switches scenes when it goes bad. Here's exactly how it thinks."
+description: "Switches your cloud OBS to another scene when your connection goes bad, and back when it is good again."
 tag: "Soon"
 ---
 
@@ -8,216 +8,212 @@ import IrlComingSoon from '/snippets/irl-coming-soon.mdx';
 
 <IrlComingSoon />
 
-You're walking, you go under a bridge, your bitrate falls off a cliff. Chat
-stares at a frozen frame for forty seconds. The auto switcher is what stops
-that: it watches your incoming signal and moves your OBS to a fallback scene
-when the connection goes bad, then comes back once it's properly stable.
+You walk under a bridge and your picture freezes. Without help, chat stares at
+a frozen frame. The auto switcher judges your stream every second. When the
+connection is bad for longer than you set, it moves your cloud OBS to another
+scene. When the connection is good again, it goes back.
 
-You'll find it in the **Auto Switcher** tab on the Cloud OBS page. The
-container has to be running to open it; the scene pickers read the real scene
-list from your OBS.
+You'll find it in the **Auto Switcher** tab on the Cloud OBS page. Your cloud
+OBS has to run to pick scenes: the lists come from your OBS.
 
 ## What it reads
 
-The ingest server measures your incoming stream once a second and hands the
-switcher three numbers:
+The ingest measures your stream once a second and hands the switcher these
+numbers:
 
-- **Bitrate** in kbps. A floor: below it counts as bad.
-- **Ping (RTT)** in milliseconds. A ceiling.
-- **Packet loss** as a percentage. A ceiling. This is measured as packets
-  that were actually given up on, damage your viewers can see, not raw
-  radio loss that SRT quietly repairs. Cellular connections routinely lose
-  and recover several percent without anyone noticing, so raw loss was
-  never a useful signal.
+- **Bitrate**: how much video arrives.
+- **Lost packets**: the share of video that never arrived in time. This is
+  damage your viewers see, not the loss SRT repairs on the way.
+- **Ping**: only when you set a limit under **All values**. It is off in
+  every place.
 
-Each second, every metric is scored good or bad against its limit. On plain
-RTMP only bitrate arrives, so only bitrate is judged. One more reason to
-[stream SRT or SRTLA](/irl/irl-pro#srt-or-srtla).
+Each second is judged on its own. A bitrate under the lowest, more lost
+packets than the most, or a ping over the highest makes it a bad second.
+
+On plain RTMP only bitrate arrives, so only bitrate is judged. One more reason
+to [stream SRT or SRTLA](/irl/irl-pro#srt-or-srtla).
 
 ## How it decides
 
-It never reacts to one bad second. Everything runs on streaks:
+It never reacts to one bad second. Everything is counted in seconds in a row:
 
-- **Falling back**: if any one metric has been bad for its trigger count in
-  a row, the switcher leaves your live scene.
-- **Coming back**: all three metrics must be good for the recover count in
-  a row. One bad second resets the whole streak.
-- **Startup**: a fresh stream is checked before it's allowed on your live
-  scene. Bad from the first second means it opens on the fallback instead
-  of showing chat a mess.
-- **Offline**: if samples stop arriving entirely for the offline timeout,
-  the stream counts as gone, not just bad, and you land on your connection
-  lost scene.
-
-Recovery is deliberately slower than falling back. The ingest holds a 4
-second buffer, and during an outage that buffer drains; it needs about its
-own depth of good delivery to refill. Switch back faster than that and your
-viewers get a stuttering picture. That's also why a stream that flaps
-between scenes every ten seconds is worse than one that waits a few extra
-seconds to be sure.
+- **Switching away**: when a number has been bad for your frozen time in a
+  row, OBS switches scene. One good second starts that count again.
+- **Going back**: when every number has been good for **Good connection before
+  going back** in a row, your live scene comes back. One bad second starts
+  that count again.
+- **Startup**: a new stream needs **Good connection at the start** before it
+  goes on your live scene. A stream that was gone and comes back is checked
+  the same way.
+- **No picture at all**: when nothing comes in any more, OBS still has about 4
+  seconds of video to play. After those 4 seconds plus **Extra wait when the
+  picture is gone**, you land on your connection-lost scene. The two together
+  are never more than 60 seconds. When your phone ends the stream itself, you
+  land there right away.
 
 ## The scenes
 
-Two or three, your choice:
+Under **What OBS shows** you pick a scene for each situation:
 
-- **Live scene**: your normal scene with the feed in it.
-- **Connection lost scene**: your BRB screen.
-- **Low bitrate scene** (3-scene setup only): for rough-but-alive, maybe a
-  cropped camera or a "signal is struggling" banner. On a 2-scene setup,
-  rough and gone both land on the connection lost scene.
+- **Good connection**: one or more live scenes. The first one in the list is
+  the one the switcher goes back to. **Make first** changes which one that is.
+- **Bad connection** (optional): a scene for a rough but working connection,
+  like a cropped camera or a banner. Leave it on **Same as no connection** and
+  a bad connection goes to your connection-lost scene too.
+- **No connection**: your connection-lost scene, usually your BRB screen.
 
-Start with two if you're unsure.
+The switcher tracks scenes by their id inside OBS, so renaming a scene later
+is fine. If you delete one, the list says **(not in OBS)** next to its name.
+Pick a new one and save.
 
-<Frame caption="Two scenes or three.">
-  <img src="/images/irl/switcher-02-scene-model.png" alt="Auto switcher scene model choice" />
+<Frame caption="Two live scenes, and one scene for everything that goes wrong.">
+  <img src="/images/irl/switcher-scenes.png" alt="What OBS shows card with two live scenes, bad connection set to same as no connection, and a connection lost scene" />
 </Frame>
 
-Point the pickers at real scenes and save. The switcher tracks scenes by
-their internal id, so renaming a scene in OBS later is fine; deleting one
-makes the picker tell you it's gone so you can re-pick.
+## Where are you streaming?
 
-<Frame caption="Scene pickers read your actual OBS scene list.">
-  <img src="/images/irl/switcher-03-scene-pickers.png" alt="Auto switcher scene pickers" />
+Four places set how patient the switcher is. **On the move** is the default.
+
+|                                     | Fixed spot | City | On the move | Remote |
+| ----------------------------------- | ---------- | ---- | ----------- | ------ |
+| For                                 | Home, café, venue | Walking in town | Car, train, bike | Far from towns |
+| Bad connection before a switch      | 3 s        | 3 s  | 4 s         | 6 s    |
+| Extra wait when the picture is gone | 1 s        | 1 s  | 3 s         | 6 s    |
+| Good connection before going back   | 5 s        | 4 s  | 6 s         | 10 s   |
+| Good connection at the start        | 3 s        | 3 s  | 4 s         | 6 s    |
+| Lowest bitrate                      | 550 kbit/s | 500 kbit/s | 450 kbit/s | 350 kbit/s |
+| Most lost packets                   | 1%         | 2%   | 3%          | 6%     |
+| Highest ping                        | off        | off  | off         | off    |
+
+Pick **Fixed spot** when your connection is usually stable and a frozen
+picture stands out. Pick **Remote** when dead spots are normal and you'd
+rather ride them out. Save, and the switcher picks up the change within a
+second, while you stream.
+
+You don't need a laptop for this. [The deck](/irl/deck) has the same place
+cards in its **Switcher** tab.
+
+<Frame caption="Pick a place, then change the frozen time if you want.">
+  <img src="/images/irl/switcher-places.png" alt="Four place cards with On the move picked, and the frozen time line under them" />
 </Frame>
 
-## Sensitivity presets
+### The frozen time
 
-Three presets set all the numbers at once. **Balanced** is the default and
-right for most streams.
+Under the place cards: **Switch scene when the picture is frozen for**, 1 to
+60 seconds. It sets **Bad connection before a switch** and **Extra wait when
+the picture is gone** together. The striped part of the bar is a short dip of
+about 2 seconds. At 3 seconds or more, a short dip stays on your picture.
+Under 3, a short dip also switches your scene.
 
-<Frame caption="Relaxed, Balanced, Fast.">
-  <img src="/images/irl/switcher-04-presets.png" alt="Auto switcher sensitivity presets" />
+Change it and your place stays picked. The line under it tells you the place's
+own number, and setting that number again takes you back to the plain place.
+
+### All values
+
+Open **All values** to see every setting on its own row, in two groups:
+**When it switches** and **What counts as bad**. Change any of them and the
+cards show **Your own values**. Pick a place to go back. Your own values stay
+one click away.
+
+Some rules of thumb:
+
+- Switches on every short dip? Raise the frozen time before you change what
+  counts as bad.
+- Comes back and drops again? Raise **Good connection before going back**. Not
+  to 20 or 30 seconds: one bad second starts the count again, so a stream that
+  is fine to watch can stay on the other scene for a long time.
+- Keep **Lowest bitrate** well under what you normally send, or every small
+  dip becomes a switch.
+
+## Hold a scene yourself
+
+The switcher doesn't notice when you pick a scene in OBS. The next time your
+connection turns bad or good, it switches, whatever is on air. To keep a scene
+on air, hold it.
+
+Select **Hold a scene**, pick a scene and how long: **15 minutes**, **1 hour**
+or **Until I release it**. A tap on a scene tile on [the deck](/irl/deck) holds
+it until you release it. While it holds, the switcher switches nothing.
+
+On **Release**, or when the time is up, the switcher takes over again. It
+checks your connection first: your live scene comes back after **Good
+connection before going back**.
+
+For a break, hold your BRB scene. Release it when you're back.
+
+## More options
+
+Under the scenes, **More options** has these. Only logging is on at the
+start.
+
+- **Log switches to your stream events** puts every switch in your activity
+  feed and VOD timeline, with the reason. Useful the morning after, when you
+  want to know whether it was you or the connection.
+- **Post in Twitch chat when it switches** posts as you, not as a bot. You
+  write three messages: **Bad connection**, **Connection lost** and **Back
+  live**. Four placeholders work in all of them: `{bitrate}` in kbps, `{rtt}`
+  in ms, `{loss}` as a percentage and `{scene}` for where it switched. Chat
+  hears once per switch, not once per second. "Back live" only goes out if
+  chat heard about a problem first, and only within 10 minutes of it. When
+  you stop sending from your phone while OBS is still live, chat gets the
+  **Connection lost** message too.
+- **Show a warning source before switching** shows a source in your first
+  live scene, like a bad-connection banner, after 2 seconds of bad
+  connection. It hides again after 5 good seconds. The polite warning before
+  the real switch.
+- **Stop the stream after a long outage** stops the stream in OBS after
+  **Minutes without connection**, 1 to 120. It counts from the moment your
+  stream is gone. Your cloud OBS and scenes stay as they are.
+- **Only watch one camera (optional)** takes a stream key label. Leave it
+  empty to always watch your most recent stream.
+
+<Frame caption="Chat messages and the warning source switched on.">
+  <img src="/images/irl/switcher-more-options.png" alt="More options opened with the chat messages and the warning source fields" />
 </Frame>
 
-The numbers behind them:
+## The status block
 
-|                | Relaxed | Balanced | Fast |
-| -------------- | ------- | -------- | ---- |
-| Bitrate floor  | 300 kbps | 500 kbps | 800 kbps |
-| Ping max       | 2000 ms | 1500 ms  | 1000 ms |
-| Loss max       | 2%      | 1%       | 0.5% |
-| Switch after   | 6s bad  | 4s bad   | 2s bad |
-| Back after     | 15s good | 8s good | 5s good |
-| Startup check  | 8s      | 6s       | 4s |
-| Offline after  | 10s quiet | 7s quiet | 5s quiet |
+At the top of the tab, one block tells you what the switcher is doing:
 
-The ping ceilings look high next to other tools, and that's on purpose: the
-4 second ingest buffer absorbs latency spikes from tower handovers that
-would otherwise trigger a switch on an ordinary walk. The bitrate floors
-look low for the same reason: adaptive encoders like IRL Pro ride down to
-500-1000 kbps in bad spots and stay watchable, so the floor is a last-resort
-signal, not the primary one.
+- **The status in words**, like **Live**, **Bad connection**, **Connection
+  lost** or **Starting up**. Every status has its own icon too, so nothing
+  depends on colour.
+- **Your scenes**, with **on air** next to the one OBS shows.
+- **A countdown** while the connection is bad or getting better: "OBS switches
+  scene in 3 s." or "Back to live in 5 s."
+- **Hold a scene** and **Release**, from
+  [Hold a scene yourself](#hold-a-scene-yourself).
+- **The last switch**, with the time and the reason.
 
-Pick **Relaxed** for mobile in a city, where short dips are normal life.
-Pick **Fast** for a connection that's usually stable, where a drop means
-something actually broke. Save, and the engine picks the change up within a
-second, mid-stream, no restart.
-
-You don't need a laptop to change this. [The deck](/irl/deck) has the same
-three presets in its bottom bar, so you can loosen things up the moment you
-walk into a packed venue and tighten them again on the way out.
-
-## Advanced thresholds
-
-If no preset fits, flip on **Advanced mode** for the raw table. It starts
-from whichever preset you had, so flipping the switch changes nothing by
-itself. One sample arrives per second, so every count in the table is really
-"this many seconds in a row".
-
-<Frame caption="The advanced threshold matrix.">
-  <img src="/images/irl/switcher-05-advanced-matrix.png" alt="Auto switcher advanced thresholds" />
-</Frame>
-
-- **Limit**: what counts as bad. Bitrate is a floor, ping and loss are
-  ceilings.
-- **Trigger**: seconds a metric must be bad before leaving your live scene.
-- **Recover**: seconds every metric must be good before coming back.
-- **Startup**: the check a new stream passes before it's allowed on the
-  live scene.
-- **Offline after**: seconds of complete silence that count as gone. Keep
-  it above 5; OBS still has about 4 seconds of buffered good video when
-  stats stop, and cutting away sooner abandons a picture that's still fine.
-
-When you edit, change one row at a time; change all three and you learn
-nothing. Some rules of thumb:
-
-- Switches too often? Raise **trigger** seconds before you loosen limits.
-- Comes back too eagerly and drops again? Raise **recover**. But don't
-  park it at 20-30 seconds: the good streak resets to zero on a single bad
-  sample, so a huge recover count can leave a perfectly usable stream stuck
-  on the backup scene.
-- Keep the bitrate floor well under what you normally stream at, or every
-  small dip becomes a scene change.
-
-## The extras
-
-Four options under the settings, all optional. Logging is the only one on
-by default.
-
-<Frame caption="Logging, chat notices, warning source, auto stop.">
-  <img src="/images/irl/switcher-06-extras.png" alt="Auto switcher extras" />
-</Frame>
-
-- **Logging** puts every switch in your activity feed and VOD timeline with
-  the reason. Useful the morning after, when you want to know whether it
-  was you or the connection.
-- **Chat notices** post in your channel as you, not as a bot, so chat
-  hears what's going on without you typing. You write three messages:
-  quality dropped, signal lost, back live. Four placeholders work in all
-  of them: `{bitrate}` in kbps, `{rtt}` in ms, `{loss}` as a percentage,
-  `{scene}` for where it switched. Chat gets told once per switch, not
-  once per second. "Back live" only goes out if chat heard about a problem
-  first, and only within 10 minutes of it. Going from Starting Soon to
-  your live scene is not a recovery, and a stream that ended half an hour
-  ago shouldn't open the next one with an all clear.
-- **Warning source** is a source in your live scene, an "unstable
-  connection" banner for example, that appears after two bad seconds and
-  disappears after five good ones, without any scene switch. The polite
-  warning before the real fallback.
-- **Auto stop** ends the OBS stream output after a set number of minutes
-  offline, 1 to 120. Nobody needs three hours of BRB loop. Your container
-  and scenes are left alone.
-
-There's also a field to **pin one stream key label**, so the switcher
-judges that stream only and ignores anything else arriving at your ingest.
-
-## The status card
-
-While a stream is arriving, the status card shows the state, which stream
-key it's watching, and three progress bars, one per metric. Live, the bars
-fill toward a switch; recovering, they fill toward going back. The same
-status is available as an overlay widget in the Overlay Editor if you want
-it on stream. The quickest way in is **New Overlay → Auto switcher monitor**,
-which drops the widget on a canvas already set up for it. It hides itself
-while everything is healthy, so it costs you nothing on screen until it has
+The same status is available as an overlay widget in the Overlay Editor if
+you want it on stream. The quickest way in is **New Overlay → Auto switcher
+monitor**, which drops the widget on a canvas already set up for it. It stays
+small while all is well, so it costs you nothing on screen until it has
 something to say.
 
-A red **Problem** line is the engine's last error, usually a scene switch
-that couldn't reach your OBS. It retries every few seconds by itself; if it
-sticks, restart the container.
+A **Problem** line says what went wrong, like "OBS is not running." or "The
+last scene switch did not work. Retrying." It tries again every few seconds by
+itself. If it stays, check that your scenes are still in OBS, pick them again
+and save. Still there? Tell us in Discord.
 
 ## Watching it from the street
 
-You can't see the status card while you're out filming. The **Auto switcher
-monitor** overlay puts the same information on your phone's own preview,
-visible to you and not to your viewers. See
+You can't see the status block while you're out filming. The **Auto switcher
+monitor** overlay puts the same status on your phone's own preview, visible
+to you and not to your viewers. See
 [switcher status on your phone](/irl/switcher-monitor).
 
 ## When nothing switches
 
-Work down this list:
+Look at the status block first. It usually says why:
 
-1. Is the switcher on, and did you actually hit save?
-2. Are scenes picked? Without a live and a connection lost scene there's
-   nothing to switch between.
-3. Does the badge say **OBS Connected**?
-4. Is a stream arriving, or does the status card say "Waiting for stream"?
-5. Are you holding a scene? "Held by you" means it's standing down on
-   purpose.
-6. "This scene no longer exists" means you deleted it in OBS. Pick a new
-   one and save.
+1. **Save to turn it on**: the switch is on but not saved yet.
+2. **Waiting for your stream**: nothing is arriving at your ingest yet.
+3. **Holding** and a scene name: select **Release**.
+4. **Problem: OBS is not running**: start your cloud OBS.
+5. A scene that says **(not in OBS)**: you deleted it in OBS. Pick another
+   scene and save.
 
 Still stuck? Open a ticket in [our Discord](https://discord.streamwizard.org).
-We answer fast, usually faster than your stream takes to reconnect under a
-bridge. Bring your stream key label and roughly when it happened, and we'll
-dig through the logs with you.
+Bring your stream key label and roughly when it happened, and we'll dig
+through the logs with you.

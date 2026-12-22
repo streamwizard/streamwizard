@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderTree, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +30,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface CategoryRow {
   id: string;
@@ -57,7 +58,7 @@ function CategoryDialog({
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [position, setPosition] = useState(String(initial?.position ?? nextPosition));
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const save = () =>
     start(async () => {
@@ -137,7 +138,7 @@ function CategoryDialog({
 }
 
 function DeleteCategory({ category, onDeleted }: { category: CategoryRow; onDeleted: () => void }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const remove = () =>
     start(async () => {
       const result = await deleteCategoryAction(category.id);

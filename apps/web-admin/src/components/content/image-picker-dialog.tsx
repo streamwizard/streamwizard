@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Input } from "@repo/ui";
@@ -15,6 +15,7 @@ import {
 import type { CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { ImageUploadDialog } from "./image-upload-dialog";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface ImagePickerDialogProps {
   open: boolean;
@@ -29,7 +30,7 @@ export function ImagePickerDialog({ open, onOpenChange, purpose, defaultAlt, onP
   const [items, setItems] = useState<CmsMediaItem[]>([]);
   const [search, setSearch] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [loading, start] = useTransition();
+  const [loading, start] = useActionTransition();
 
   const load = useCallback(
     (term: string) =>
@@ -38,7 +39,7 @@ export function ImagePickerDialog({ open, onOpenChange, purpose, defaultAlt, onP
         if (result.error) return void toast.error(result.error);
         setItems(result.items);
       }),
-    [],
+    [start],
   );
 
   useEffect(() => {

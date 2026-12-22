@@ -146,13 +146,20 @@ describe("GET /api/auto-switcher", () => {
 });
 
 describe("PUT /place and /frozen-time", () => {
-  it("writes only preset and custom_settings of the token's user, pushes and answers the new view", async () => {
+  it("writes only the place, the custom values and the old columns that follow, of the token's user, pushes and answers the new view", async () => {
     const res = await call("PUT", "/frozen-time", { frozen_s: 9 });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ place: "city", frozen_s: 9, place_frozen_s: 3 });
     expect(updates).toHaveLength(1);
     expect(updates[0]!.userId).toBe(USER);
-    expect(Object.keys(updates[0]!.values as object).sort()).toEqual(["custom_settings", "preset"]);
+    expect(Object.keys(updates[0]!.values as object).sort()).toEqual(
+      ["advanced_thresholds", "custom_settings", "mode", "preset", "sensitivity_preset"],
+    );
+    // apps/obs-auto-switcher reads only the old columns: 9 s frozen there too.
+    expect(updates[0]!.values).toMatchObject({
+      mode: "advanced",
+      advanced_thresholds: { bitrate_trigger_polls: 9, offline_timeout_seconds: 13 },
+    });
     expect(pushes).toEqual([{ userId: USER, type: "streamwizard.auto_switcher_config" }]);
 
     const place = await call("PUT", "/place", { place: "remote" });

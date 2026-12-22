@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@repo/ui";
-import { AutoSwitcherForm, AutoSwitcherOverrideControls, mintWsUrl, useObsWebSocket } from "@repo/obs-web";
+import { AutoSwitcherForm, mintWsUrl, useObsWebSocket } from "@repo/obs-web";
 import type { AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
 import { getInstanceObsWsPasswordAdminAction } from "@/actions/nodes/obs";
 import { adminNodeToken } from "@/lib/nodes/node-token";
@@ -47,7 +47,6 @@ export function InstanceSwitcherTab({ userId, instanceId, apiUrl, instanceRunnin
   });
 
   const obsConnected = obs.status === "open";
-  const enabled = initialConfig?.enabled ?? false;
 
   return (
     // min-w-0: the form comes from the shared package and must not widen the page on a phone.
@@ -58,21 +57,14 @@ export function InstanceSwitcherTab({ userId, instanceId, apiUrl, instanceRunnin
         </Badge>
         {!obsConnected && <span>Scene pickers need the instance&apos;s OBS running. Saved scene names still show below.</span>}
       </div>
-      <AutoSwitcherOverrideControls
-        scenes={obs.scenes}
-        status={null}
-        enabled={enabled}
-        onHold={(sceneUuid, sceneName, durationMinutes) =>
-          setSceneOverrideForUser(userId, sceneUuid, sceneName, durationMinutes)
-        }
-        onRelease={() => clearSceneOverrideForUser(userId)}
-      />
       <AutoSwitcherForm
         initialConfig={initialConfig}
         scenes={obs.scenes}
         sceneItems={obs.sceneItems}
         obsConnected={obsConnected}
         onSave={(values: AutoSwitcherFormValues) => upsertAutoSwitcherConfigForUser(userId, values)}
+        onHold={(sceneUuid, sceneName, durationMinutes) => setSceneOverrideForUser(userId, sceneUuid, sceneName, durationMinutes)}
+        onRelease={() => clearSceneOverrideForUser(userId)}
       />
     </div>
   );

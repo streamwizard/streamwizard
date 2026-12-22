@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { denyConsent, getConsentStatus, grantConsent, hasGlobalPrivacyControl } from "@repo/posthog";
 import { ChevronDown } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { enableSentryReplay } from "@/lib/tracking/sentry-replay";
 
@@ -46,6 +46,33 @@ export function CookieBanner() {
   // Phones only: the long text and the voice switch stay folded away until
   // asked for, so the card does not cover the page. From sm up both always show.
   const [open, setOpen] = useState(false);
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  // While the banner shows, --cookie-banner-space holds the room it takes at the
+  // bottom of the screen, so sticky bars (the switcher's save bar) sit above it.
+  useEffect(() => {
+    const el = bannerRef.current;
+    if (!visible || !el) return;
+    const root = document.documentElement;
+    // Height plus the gap below it; layout values, so the slide-in animation does not count.
+    // The left edge tells a bar whether the banner is under it (a phone) or a corner card beside it.
+    const update = () => {
+      root.style.setProperty("--cookie-banner-space", `${el.offsetHeight + parseFloat(getComputedStyle(el).bottom)}px`);
+      root.style.setProperty("--cookie-banner-left", `${el.offsetLeft}px`);
+      window.dispatchEvent(new Event("cookie-banner-change"));
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    window.addEventListener("resize", update);
+    update();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+      root.style.removeProperty("--cookie-banner-space");
+      root.style.removeProperty("--cookie-banner-left");
+      window.dispatchEvent(new Event("cookie-banner-change"));
+    };
+  }, [visible, mounted]);
 
   useEffect(() => {
     setMounted(true);
@@ -84,7 +111,9 @@ export function CookieBanner() {
     // events for everything outside itself, so the question could not be
     // answered until onboarding was done. z-[60] puts the banner over the
     // dialog and its backdrop; pointer-events-auto opts it back in.
-    <div className="pointer-events-auto fixed inset-x-3 bottom-3 z-[60] animate-in slide-in-from-bottom-4 duration-300 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-full sm:max-w-sm">
+    <div
+      ref={bannerRef}
+      className="pointer-events-auto fixed inset-x-3 bottom-3 z-[60] animate-in slide-in-from-bottom-4 duration-300 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-full sm:max-w-sm">
       <div className="rounded-xl border border-border bg-card shadow-2xl overflow-hidden">
         {/* Tabs */}
         <div id="cookie-banner-tabs" className={`${open ? "flex" : "hidden"} border-b border-border sm:flex`}>

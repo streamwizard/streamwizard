@@ -7,6 +7,7 @@ import {
   isDemoEventType,
 } from "./demo-events";
 import { OverlayGeoEventSchema } from "../streamwizard-events";
+import { autoSwitcherStatusSchema } from "../auto-switcher/auto-switcher";
 import { ChannelChatMessageEventSchema } from "../eventsub/chat";
 import {
   ChannelPollBeginEventSchema,
@@ -15,7 +16,9 @@ import {
 } from "../eventsub/polls-predictions";
 import {
   initPollCycle,
+  initSwitcherDegrade,
   stepPollCycle,
+  stepSwitcherDegrade,
   initChatStream,
   initGeoWalk,
   stepChatStream,
@@ -204,6 +207,29 @@ describe("poll cycle simulator", () => {
 
   it("replays exactly", () => {
     expect(run(12)).toEqual(run(12));
+  });
+});
+
+describe("switcher degrade simulator", () => {
+  it("sends valid statuses with a countdown that switches when it runs out", () => {
+    let state = initSwitcherDegrade();
+    const frames = [];
+    for (let i = 0; i < 20; i++) {
+      const stepped = stepSwitcherDegrade(state, undefined, 1_000_000);
+      state = stepped.state;
+      expect(autoSwitcherStatusSchema.safeParse(stepped.event).success).toBe(true);
+      frames.push(stepped.event as { state: string; progress: { toward: string | null; elapsed_ms: number; needed_ms: number } });
+    }
+    const building = frames.filter((f) => f.progress.toward === "fallback");
+    expect(building.length).toBeGreaterThan(0);
+    for (const f of building) {
+      expect(f.state).toBe("live");
+      expect(f.progress.elapsed_ms).toBeLessThan(f.progress.needed_ms);
+    }
+    // The tick the fallback time runs out is the switch.
+    const switched = frames.findIndex((f) => f.state === "degraded");
+    expect(frames[switched]!.progress.toward).toBe("recover");
+    expect(frames.some((f, i) => i > switched && f.state === "live" && f.progress.toward === null)).toBe(true);
   });
 });
 

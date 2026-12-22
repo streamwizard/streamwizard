@@ -22,7 +22,12 @@ export function readImageSize(file: File): Promise<{ width: number; height: numb
   });
 }
 
-function putToPresignedUrl(url: string, file: File, onProgress: (percent: number) => void): Promise<void> {
+function putToPresignedUrl(
+  url: string,
+  file: File,
+  onProgress: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
@@ -33,6 +38,8 @@ function putToPresignedUrl(url: string, file: File, onProgress: (percent: number
     xhr.onload = () =>
       xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`R2 answered ${xhr.status}`));
     xhr.onerror = () => reject(new Error("network"));
+    xhr.onabort = () => reject(new Error("stopped"));
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(file);
   });
 }
@@ -42,6 +49,8 @@ export interface UploadOptions {
   decorative: boolean;
   purpose: CmsUploadPurpose;
   onProgress?: (percent: number) => void;
+  /** Stops the transfer. */
+  signal?: AbortSignal;
 }
 
 export async function uploadCmsImage(
@@ -70,7 +79,7 @@ export async function uploadCmsImage(
   const created = await createCmsUploadAction(request);
   if (created.error || !created.upload) return { error: created.error ?? "Couldn't start the upload.", asset: null };
   try {
-    await putToPresignedUrl(created.upload.url, file, options.onProgress ?? (() => {}));
+    await putToPresignedUrl(created.upload.url, file, options.onProgress ?? (() => {}), options.signal);
   } catch {
     return { error: "The upload didn't go through. Check your connection and try again.", asset: null };
   }
