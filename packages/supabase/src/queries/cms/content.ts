@@ -187,8 +187,8 @@ export const restoreCmsRevision = withMetrics(
 
 /**
  * Puts the working copy on the site, or pushes a live post's changes ("Update").
- * Returns { before, after, lock_version, first_publish }; before/after are the
- * public footprints for tagsForChange.
+ * Returns { before, after, lock_version, first_publish, refresh_id }; before/after
+ * are the public footprints for tagsForChange, refresh_id the refresh it queued.
  */
 export const publishCmsContent = withMetrics(
   "cms_content",
@@ -202,7 +202,7 @@ export const publishCmsContent = withMetrics(
     }),
 );
 
-/** Takes a live post off the site, back to draft or into the archive. Returns { before, lock_version }. */
+/** Takes a live post off the site, back to draft or into the archive. Returns { before, lock_version, refresh_id }. */
 export const unpublishCmsContent = withMetrics(
   "cms_content",
   "update",
@@ -240,7 +240,7 @@ export const unarchiveCmsContent = withMetrics(
       .maybeSingle(),
 );
 
-/** Takes it off the site (if it was on) and into the trash. Returns { before }. */
+/** Takes it off the site (if it was on) and into the trash. Returns { before, refresh_id }. */
 export const trashCmsContent = withMetrics(
   "cms_content",
   "update",

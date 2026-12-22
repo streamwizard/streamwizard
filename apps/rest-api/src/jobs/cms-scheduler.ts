@@ -3,6 +3,7 @@ import {
   contentIndexPath,
   contentPath,
   parseFootprint,
+  pathsForChange,
   tagsForChange,
   type ContentType,
 } from "@repo/cms";
@@ -34,6 +35,8 @@ import { settledPosts, type ClaimedPost } from "@/jobs/cms-due-results";
  * - cache refreshes the site didn't confirm (cms_revalidate_queue, from
  *   web-admin or from here) are retried with backoff. Every cached CMS read
  *   expires after an hour anyway, so a retry older than that is dropped.
+ *   Publishing and taking a post down queue theirs in the same transaction,
+ *   so one is there too when whoever did it never got to the refresh.
  */
 const TICK_MS = 30 * 1000;
 const FIRST_TICK_DELAY_MS = 10 * 1000;
@@ -91,6 +94,17 @@ export interface CmsTickResult {
   dropped: number;
 }
 
+/** What a queue row asks for: its own tags, and those of the post it holds from before and after a change. */
+export function queuedRequest(row: CmsRevalidation): RevalidateRequest {
+  const before = parseFootprint(row.before);
+  const after = parseFootprint(row.after);
+  return {
+    tags: [...new Set([...row.tags, ...tagsForChange(before, after)])],
+    mode: row.mode === "stale" ? "stale" : "immediate",
+    indexNow: [...new Set([...row.index_now_paths, ...pathsForChange(before, after)])],
+  };
+}
+
 /** 1, 2, 4, 8 … minutes, capped at 15. */
 export function retryDelayMs(attempts: number): number {
   return Math.min(2 ** Math.max(attempts - 1, 0), 15) * 60 * 1000;
@@ -103,6 +117,21 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
 
   const publicUrl = (type: ContentType, slug: string) =>
     deps.siteUrl ? new URL(contentPath(type, slug), deps.siteUrl).toString() : null;
+
+  /** Refreshes the site for a post that just went live. What doesn't work stays in the queue. */
+  async function refreshNow(request: RevalidateRequest, queuedId: number | null): Promise<void> {
+    if (request.tags.length === 0) return;
+    if (!(await deps.revalidate(request))) {
+      // A database from before the queued refresh doesn't have one yet.
+      if (queuedId === null) await deps.queue(request);
+      return;
+    }
+    if (queuedId === null) return;
+    // Left behind, it only costs one refresh too many.
+    await deps
+      .deleteRetry(queuedId)
+      .catch((error) => reportError(error, "cms-scheduler: delete queued refresh", { id: queuedId }));
+  }
 
   async function handleDue(row: DueResult, result: CmsTickResult): Promise<void> {
     // The post is live by now: not knowing its title must not cost it the refresh.
@@ -125,13 +154,18 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
     }
 
     result.published += 1;
-    const published = (row.result ?? {}) as { before?: unknown; after?: unknown; first_publish?: boolean };
+    const published = (row.result ?? {}) as {
+      before?: unknown;
+      after?: unknown;
+      first_publish?: boolean;
+      refresh_id?: number | null;
+    };
     const request: RevalidateRequest = {
       tags: tagsForChange(parseFootprint(published.before), parseFootprint(published.after)),
       mode: "immediate",
       indexNow: summary ? [contentPath(summary.type, summary.slug), contentIndexPath(summary.type)] : [],
     };
-    if (request.tags.length > 0 && !(await deps.revalidate(request))) await deps.queue(request);
+    await refreshNow(request, published.refresh_id ?? null);
     await deps.log({
       type: "content.published",
       actorUserId: row.scheduled_by,
@@ -157,12 +191,9 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
 
   async function retryRefreshes(result: CmsTickResult): Promise<void> {
     for (const row of await deps.claimRetries(RETRY_BATCH, RETRY_LEASE_SECONDS)) {
-      const request: RevalidateRequest = {
-        tags: row.tags,
-        mode: row.mode === "stale" ? "stale" : "immediate",
-        indexNow: row.index_now_paths,
-      };
-      if (await deps.revalidate(request)) {
+      const request = queuedRequest(row);
+      // No tags: a post this version can't read. The next version may.
+      if (request.tags.length > 0 && (await deps.revalidate(request))) {
         result.retried += 1;
         await deps.deleteRetry(row.id);
         continue;

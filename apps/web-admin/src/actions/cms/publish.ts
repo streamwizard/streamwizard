@@ -141,12 +141,19 @@ export async function publishContentAction(
 
     const { data, error } = await publishCmsContent(supabaseAdmin, id, actor, lockVersion, update && minorEdit);
     if (error) throwDbError(error);
-    const result = data as { before?: unknown; after?: unknown; lock_version: number; first_publish: boolean };
+    const result = data as {
+      before?: unknown;
+      after?: unknown;
+      lock_version: number;
+      first_publish: boolean;
+      refresh_id?: number | null;
+    };
 
     // Immediate, not stale-while-revalidate: the next visit is usually the
     // admin's own "View on site", and it has to show what they just pushed.
     await revalidateCms(tagsForChange(parseFootprint(result.before), parseFootprint(result.after)), "immediate", {
       indexNow: indexNowPaths(type, [row.slug, row.published?.slug]),
+      queuedId: result.refresh_id,
     });
     const url = publicContentUrl(env.CMS_SITE_URL, type, row.slug);
     const base = { ...(await eventBase(id, row, actor)), url };
@@ -183,11 +190,12 @@ export async function unpublishContentAction(
 
     const { data, error } = await unpublishCmsContent(supabaseAdmin, id, actor, lockVersion, to);
     if (error) throwDbError(error);
-    const result = data as { before?: unknown; lock_version: number };
+    const result = data as { before?: unknown; lock_version: number; refresh_id?: number | null };
 
     const type = contentType(row);
     await revalidateCms(tagsForChange(parseFootprint(result.before), null), "immediate", {
       indexNow: indexNowPaths(type, [row.published?.slug ?? row.slug]),
+      queuedId: result.refresh_id,
     });
     await logPlatformEvent(
       supabaseAdmin,

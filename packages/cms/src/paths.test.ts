@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { contentIndexPath, contentPath, isContentPath } from "./paths";
+import { contentIndexPath, contentPath, isContentPath, pathsForChange } from "./paths";
 
 describe("contentPath", () => {
   it("puts blog posts under /blog and guides under /guides", () => {
@@ -34,5 +34,16 @@ describe("isContentPath", () => {
     ]) {
       expect(isContentPath(path)).toBe(false);
     }
+  });
+});
+
+describe("pathsForChange", () => {
+  const side = (slug?: string) => ({ id: "a", type: "guide" as const, categoryIds: [], tagIds: [], authorIds: [], slug });
+
+  it("has both addresses after a move, and the index", () => {
+    expect(pathsForChange(side("old"), side("new"))).toEqual(["/guides/old", "/guides", "/guides/new"]);
+    expect(pathsForChange(side("old"), null)).toEqual(["/guides/old", "/guides"]);
+    expect(pathsForChange(null, side())).toEqual([]);
+    expect(pathsForChange(null, null)).toEqual([]);
   });
 });

@@ -1165,7 +1165,9 @@ export type Database = {
       }
       cms_revalidate_queue: {
         Row: {
+          after: Json | null
           attempts: number
+          before: Json | null
           created_at: string
           id: number
           index_now_paths: string[]
@@ -1175,17 +1177,21 @@ export type Database = {
           tags: string[]
         }
         Insert: {
+          after?: Json | null
           attempts?: number
+          before?: Json | null
           created_at?: string
           id?: never
           index_now_paths?: string[]
           last_error?: string | null
           mode?: string
           next_attempt_at?: string
-          tags: string[]
+          tags?: string[]
         }
         Update: {
+          after?: Json | null
           attempts?: number
+          before?: Json | null
           created_at?: string
           id?: never
           index_now_paths?: string[]
@@ -5201,7 +5207,9 @@ export type Database = {
       cms_claim_revalidations: {
         Args: { p_lease_seconds: number; p_limit: number }
         Returns: {
+          after: Json
           attempts: number
+          before: Json
           created_at: string
           id: number
           index_now_paths: string[]
@@ -5322,6 +5330,10 @@ export type Database = {
         Returns: {
           asset_id: string
         }[]
+      }
+      cms_queue_refresh: {
+        Args: { p_after: Json; p_before: Json }
+        Returns: number
       }
       cms_restore_revision: {
         Args: {

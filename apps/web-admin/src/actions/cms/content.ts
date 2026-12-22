@@ -231,8 +231,9 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
       if (failure.kind === "not_found") return { error: null };
       throw error;
     }
-    const before = parseFootprint((data as { before?: unknown } | null)?.before);
-    await revalidateCms(tagsForChange(before, null), "immediate");
+    const trashed = data as { before?: unknown; refresh_id?: number | null } | null;
+    const before = parseFootprint(trashed?.before);
+    await revalidateCms(tagsForChange(before, null), "immediate", { queuedId: trashed?.refresh_id });
     if (summary) {
       await logPlatformEvent(
         supabaseAdmin,
