@@ -50,6 +50,10 @@
     "./request-client": {
       "types": "./src/request-client.ts",
       "default": "./src/request-client.ts"
+    },
+    "./overlay-slug": {
+      "types": "./src/overlay-slug.ts",
+      "default": "./src/overlay-slug.ts"
     }
   },
   "scripts": {
@@ -61,6 +65,7 @@
     "@repo/metrics": "workspace:*",
     "@repo/schemas": "workspace:*",
     "@repo/sentry": "workspace:*",
+    "@repo/ttl-cache": "workspace:*",
     "@repo/types": "workspace:*",
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.105.1",

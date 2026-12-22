@@ -11,7 +11,7 @@ import type { supabase } from "@repo/supabase";
 /**
  * Moves every stored secret onto the current token key, and encrypts the
  * output keys still stored as plaintext. Run after TOKEN_ENCRYPTION_KEY_ID
- * changes (and once after 20261216210000); when a run reports nothing left on
+ * changes (and once after 20261222145000); when a run reports nothing left on
  * an old key id, that key can be removed from every app.
  *
  * Safe to re-run and to run while the apps write: each row is only replaced

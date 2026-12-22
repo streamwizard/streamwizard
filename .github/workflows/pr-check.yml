@@ -1,17 +1,7 @@
 name: PR Check
 
 on:
-  pull_request:
-    branches:
-      - staging
-      - main
-    paths:
-      - "apps/**"
-      - "packages/**"
-      - "package.json"
-      - "bun.lock"
-      - "turbo.json"
-      - "tsconfig*.json"
+  workflow_call:
 
 jobs:
   check:

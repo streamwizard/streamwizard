@@ -1,9 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { EXPORT_TABLES, type ExportSpec, type OwnerKind, SECRETS_NOT_EXPORTED } from "./data-export-tables";
 
 /**
- * "Download my data" export. Every table a user owns rows in, paged out in full.
+ * "Download my data" export. Every table a user owns rows in, paged out in full
+ * (the list is in data-export-tables.ts), plus their sign-in details.
  *
- * Typed against a loose client on purpose: this walks ~18 tables generically,
+ * Takes a service-role client: several tables (ingest, Cloud OBS, roles,
+ * Discord activity) give users no read access through RLS, and an RLS client
+ * would silently return nothing for them. Every query filters on the ids the
+ * caller passes, which must come from the authenticated session.
+ *
+ * Typed against a loose client on purpose: this walks ~50 tables generically,
  * and threading the generated Database union through a dynamic table name buys
  * nothing here — the rows go straight into a JSON blob.
  */
@@ -12,45 +19,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 type AnyClient = SupabaseClient<any, any, any>;
 
 const PAGE_SIZE = 500;
-
-/** Which column ties a table's rows to the requesting user. */
-type OwnerColumn = "user_id" | "channel_id" | "broadcaster_id";
-
-interface ExportSpec {
-  /** Key in the exported JSON. */
-  key: string;
-  table: string;
-  ownedBy: OwnerColumn;
-  /** Defaults to every column. */
-  columns?: string;
-}
-
-const EXPORT_TABLES: ExportSpec[] = [
-  { key: "preferences", table: "user_preferences", ownedBy: "user_id" },
-  { key: "marketing_consent", table: "marketing_consents", ownedBy: "user_id" },
-  {
-    key: "twitch_integration",
-    table: "integrations_twitch",
-    ownedBy: "user_id",
-    columns:
-      "twitch_user_id, twitch_username, broadcaster_type, description, profile_image_url, email, created_at, updated_at",
-  },
-  { key: "overlay_scenes", table: "overlay_scenes", ownedBy: "user_id" },
-  { key: "widgets", table: "overlay_widgets", ownedBy: "user_id" },
-  { key: "widget_library", table: "overlay_widget_library_entries", ownedBy: "user_id" },
-  { key: "clips", table: "clips", ownedBy: "user_id" },
-  { key: "clip_folders", table: "clip_folders", ownedBy: "user_id" },
-  { key: "clip_folder_junction", table: "clip_folder_junction", ownedBy: "user_id" },
-  { key: "twitch_clip_syncs", table: "twitch_clip_syncs", ownedBy: "user_id" },
-  { key: "commands", table: "commands", ownedBy: "channel_id" },
-  { key: "vods", table: "vods", ownedBy: "broadcaster_id" },
-  { key: "stream_events", table: "stream_events", ownedBy: "broadcaster_id" },
-  { key: "stream_viewer_counts", table: "stream_viewer_counts", ownedBy: "broadcaster_id" },
-  { key: "irl_geo_track", table: "irl_geo_track", ownedBy: "user_id" },
-  { key: "feedback", table: "feedback", ownedBy: "user_id" },
-  { key: "setup_blocker_response", table: "setup_blocker_responses", ownedBy: "user_id" },
-  { key: "testimonials", table: "testimonials", ownedBy: "user_id" },
-];
 
 /**
  * Throws on a failed page instead of breaking out: silently stopping used to
@@ -69,7 +37,7 @@ async function fetchAllPages(
     const { data, error } = await client
       .from(spec.table)
       .select(spec.columns ?? "*")
-      .eq(spec.ownedBy, ownerValue)
+      .eq(spec.column, ownerValue)
       .range(from, from + PAGE_SIZE - 1);
 
     if (error) {
@@ -84,6 +52,36 @@ async function fetchAllPages(
   return rows;
 }
 
+/** Sign-in details from Supabase Auth, without tokens or factors' secrets. */
+async function fetchSignInDetails(client: AnyClient, userId: string): Promise<Record<string, unknown> | null> {
+  const { data, error } = await client.auth.admin.getUserById(userId);
+  if (error) throw new Error("data export: sign-in details lookup failed", { cause: error });
+  const user = data.user;
+  if (!user) return null;
+  return {
+    email: user.email ?? null,
+    created_at: user.created_at,
+    last_sign_in_at: user.last_sign_in_at ?? null,
+    providers: user.app_metadata?.providers ?? [],
+    identities: (user.identities ?? []).map((identity) => ({
+      provider: identity.provider,
+      created_at: identity.created_at ?? null,
+      last_sign_in_at: identity.last_sign_in_at ?? null,
+    })),
+  };
+}
+
+/** Not in the file, so the reader knows they exist and how to get them. */
+const ABOUT_THIS_EXPORT = {
+  secrets_not_included: SECRETS_NOT_EXPORTED,
+  media_files:
+    "media_library lists your uploaded files. Download the files themselves from the media library in the dashboard.",
+  cloud_obs_files:
+    "Your Cloud OBS scene collections and media stay inside your Cloud OBS instance. Export them from OBS while it runs.",
+  analytics_and_error_reports:
+    "Product analytics (PostHog) and error reports (Sentry) aren't in this file. Email support@streamwizard.org to get a copy.",
+};
+
 /**
  * Collects everything the user owns. Rejects if any table fails — a partial
  * export that looks complete is worse than none.
@@ -92,24 +90,40 @@ export async function exportUserData(
   client: AnyClient,
   owner: { userId: string; broadcasterId: string },
 ): Promise<Record<string, unknown>> {
-  const ownerValueFor = (ownedBy: OwnerColumn) =>
-    ownedBy === "user_id" ? owner.userId : owner.broadcasterId;
+  // Discord community tables are keyed by the Discord id of the linked account.
+  const { data: discord, error: discordError } = await client
+    .from("integrations_discord")
+    .select("discord_user_id")
+    .eq("user_id", owner.userId)
+    .maybeSingle();
+  if (discordError) throw new Error("data export: discord link lookup failed", { cause: discordError });
+  const discordUserId: string | null = discord?.discord_user_id ?? null;
+
+  const ownerValues: Record<OwnerKind, string | null> = {
+    user: owner.userId,
+    broadcaster: owner.broadcasterId,
+    discord: discordUserId,
+  };
+  const specs = EXPORT_TABLES.filter((spec) => ownerValues[spec.owner] !== null);
 
   const profilePromise = client
     .from("users")
     .select("name, email, avatar_url, created_at")
     .eq("id", owner.userId)
     .single();
-  const tablesPromise = Promise.all(
-    EXPORT_TABLES.map((spec) => fetchAllPages(client, spec, ownerValueFor(spec.ownedBy))),
-  );
+  const tablesPromise = Promise.all(specs.map((spec) => fetchAllPages(client, spec, ownerValues[spec.owner]!)));
 
-  const [profile, tables] = await Promise.all([profilePromise, tablesPromise]);
+  const [profile, signIn, tables] = await Promise.all([
+    profilePromise,
+    fetchSignInDetails(client, owner.userId),
+    tablesPromise,
+  ]);
 
-  const exportData: Record<string, unknown> = {};
+  const exportData: Record<string, unknown> = { about_this_export: ABOUT_THIS_EXPORT };
   if (profile.data) exportData.profile = profile.data;
+  if (signIn) exportData.sign_in = signIn;
 
-  EXPORT_TABLES.forEach((spec, index) => {
+  specs.forEach((spec, index) => {
     const rows = tables[index] ?? [];
     if (rows.length) exportData[spec.key] = rows;
   });

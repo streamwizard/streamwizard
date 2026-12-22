@@ -1,4 +1,4 @@
--- Ingest keys at rest (20261216210000): stream keys are kept as a SHA-256 hash
+-- Ingest keys at rest (20261222145000): stream keys are kept as a SHA-256 hash
 -- plus an 8-character prefix, filled by a trigger for any writer that still
 -- sends a plaintext key; output keys may be stored encrypted only.
 -- Run: supabase test db --local

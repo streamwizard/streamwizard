@@ -9,6 +9,27 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      account_inactivity_warnings: {
+        Row: {
+          claimed_at: string
+          deletion_due_at: string | null
+          sent_at: string | null
+          user_id: string
+        }
+        Insert: {
+          claimed_at?: string
+          deletion_due_at?: string | null
+          sent_at?: string | null
+          user_id: string
+        }
+        Update: {
+          claimed_at?: string
+          deletion_due_at?: string | null
+          sent_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       alert_events: {
         Row: {
           created_at: string
@@ -278,6 +299,36 @@ export type Database = {
           id?: string
           polled_at?: string | null
           updated_at?: string
+        }
+        Relationships: []
+      }
+      banned_accounts: {
+        Row: {
+          banned_at: string
+          discord_user_id: string | null
+          id: string
+          purge_due_at: string
+          reason: string
+          twitch_user_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          banned_at?: string
+          discord_user_id?: string | null
+          id?: string
+          purge_due_at?: string
+          reason: string
+          twitch_user_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          banned_at?: string
+          discord_user_id?: string | null
+          id?: string
+          purge_due_at?: string
+          reason?: string
+          twitch_user_id?: string | null
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -1388,6 +1439,24 @@ export type Database = {
           created_at?: string
           guild_id?: string
           id?: string
+        }
+        Relationships: []
+      }
+      discord_activity_opt_outs: {
+        Row: {
+          created_at: string
+          guild_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          guild_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          guild_id?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -2772,7 +2841,7 @@ export type Database = {
         }
         Relationships: []
       }
-      // Hand-edited for 20261216210000_hash_ingest_stream_keys (gen-types needs a full local stack).
+      // Hand-edited for 20261222145000_hash_ingest_stream_keys (gen-types needs a full local stack).
       ingest_output_keys: {
         Row: {
           created_at: string
@@ -2933,7 +3002,7 @@ export type Database = {
           },
         ]
       }
-      // Hand-edited for 20261216210000_hash_ingest_stream_keys (gen-types needs a full local stack).
+      // Hand-edited for 20261222145000_hash_ingest_stream_keys (gen-types needs a full local stack).
       ingest_stream_keys: {
         Row: {
           created_at: string
@@ -5240,6 +5309,34 @@ export type Database = {
         Returns: undefined
       }
       admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
+      account_has_plan: { Args: { p_user_id: string }; Returns: boolean }
+      account_last_activity: { Args: { p_user_id: string }; Returns: string }
+      banned_account_is_due: { Args: { p_user_id: string }; Returns: boolean }
+      claim_inactivity_warning: { Args: { p_user_id: string }; Returns: boolean }
+      clear_stale_inactivity_warnings: { Args: never; Returns: number }
+      confirm_inactivity_warning: {
+        Args: { p_deletion_due_at: string; p_user_id: string }
+        Returns: boolean
+      }
+      inactive_account_is_due: {
+        Args: { p_inactive_before: string; p_user_id: string }
+        Returns: boolean
+      }
+      list_banned_accounts_due: { Args: { p_limit: number }; Returns: { user_id: string }[] }
+      list_inactive_accounts: {
+        Args: { p_inactive_before: string; p_limit: number }
+        Returns: {
+          deletion_due_at: string | null
+          email: string | null
+          last_active_at: string
+          user_id: string
+          warned_at: string | null
+        }[]
+      }
+      delete_discord_member_activity: {
+        Args: { p_guild_id: string; p_opt_out?: boolean; p_user_id: string }
+        Returns: undefined
+      }
       delete_user_data: {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string

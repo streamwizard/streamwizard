@@ -1,5 +1,5 @@
 import { trackServer } from "@repo/posthog/server";
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { upsertBroadcasterLiveStatus } from "@repo/supabase/queries/stream/live-status";
 import { getCurrentStreamDetails, getVodVideoIdByStreamId, setVodVideoId } from "@repo/supabase/queries/stream/vods";
@@ -44,7 +44,7 @@ export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: 
       metadata: null,
     });
   } catch (error) {
-    reportError(error, "eventsub.stream-offline.log-event", { broadcasterUserId: event.broadcaster_user_id });
+    reportBroadcasterError(supabase, error, "eventsub.stream-offline.log-event", event.broadcaster_user_id);
   }
 
   // update the database with the stream offline event
@@ -67,11 +67,11 @@ export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: 
         if (videoId) {
           await setVodVideoId(supabase, streamId, videoId);
         } else {
-          console.warn(`[stream.offline] Stream ${streamId} (${event.broadcaster_user_id}) ended without an archive video (VODs off?)`);
+          console.warn(`[stream.offline] Stream ${streamId} ended without an archive video (VODs off?)`);
         }
       }
     } catch (error) {
-      reportError(error, "eventsub.stream-offline.video-id", { broadcasterUserId: event.broadcaster_user_id, streamId });
+      reportBroadcasterError(supabase, error, "eventsub.stream-offline.video-id", event.broadcaster_user_id, { streamId });
     }
   }
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 
 /**
  * Drives the poller through `tick()` directly; the 5-minute interval never
@@ -47,8 +47,20 @@ mock.module("@repo/sentry", () => ({
     reported.push(context);
   },
 }));
+// Reports that only know the broadcaster resolve the user first; record them
+// synchronously so the assertions below see them.
+mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
+  reportBroadcasterError: (_client: unknown, _error: unknown, context: string) => {
+    reported.push(context);
+  },
+  userIdForBroadcaster: async () => null,
+  resetBroadcasterUserIds: () => {},
+}));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+// Spread the real exports: bun shares module mocks across test files.
+const realClips = await import("@repo/supabase/queries/clips/clips");
 mock.module("@repo/supabase/queries/clips/clips", () => ({
+  ...realClips,
   upsertClips: async (_client: unknown, rows: unknown[]) => {
     if (upsertFails) throw new Error("upsert failed");
     upserts.push(rows);
@@ -58,10 +70,10 @@ mock.module("@repo/supabase/queries/stream/live-status", () => ({
   getLiveBroadcasters: async () => liveRows,
   upsertBroadcasterLiveStatus: async () => {},
 }));
-// Every export the rest-api tests need: bun's mock.module is process-wide,
-// so a partial mock here would break stream-online.test.ts in the same run.
+// Spread the real exports: clip-sync imports more of this module than the poller.
+const realVods = await import("@repo/supabase/queries/stream/vods");
 mock.module("@repo/supabase/queries/stream/vods", () => ({
-  upsertVod: async () => {},
+  ...realVods,
   getVodVideoIdByStreamId: async () => dbVideoId,
   setVodVideoId: async (_client: unknown, streamId: string, videoId: string) => {
     callLog.push("setVodVideoId");
@@ -75,7 +87,6 @@ mock.module("@/modules/streams/stream-video", () => ({
     return lookupResult();
   },
 }));
-// Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
@@ -99,20 +110,25 @@ mock.module("@repo/twitch-api", () => ({
     };
   },
 }));
-mock.module("@/modules/streams/clip-sync", () => ({
-  formatClipsForDB: async (clips: Clip[]) => {
-    if (formatGate) await formatGate;
-    return clips.map((clip) => ({ twitch_clip_id: clip.id }));
-  },
-}));
 
 let poller: typeof import("@/modules/streams/viewer-count-poller").viewerCountPoller;
 let clipWindowStart: typeof import("@/modules/streams/viewer-count-poller").clipWindowStart;
 
 beforeAll(async () => {
+  // A spy, not mock.module: clip-sync.test.ts needs the real module back.
+  const clipSync = await import("@/modules/streams/clip-sync");
+  spyOn(clipSync, "formatClipsForDB").mockImplementation((async (clips: Clip[]) => {
+    if (formatGate) await formatGate;
+    return clips.map((clip) => ({ twitch_clip_id: clip.id }));
+  }) as never);
+
   const mod = await import("@/modules/streams/viewer-count-poller");
   poller = mod.viewerCountPoller;
   clipWindowStart = mod.clipWindowStart;
+});
+
+afterAll(() => {
+  mock.restore();
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));

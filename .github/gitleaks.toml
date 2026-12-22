@@ -1,0 +1,25 @@
+# Used by the "Secret scan" job in ci.yml. Starts from the built-in gitleaks
+# rules and only exempts values that are known not to be secrets. For a one-off
+# false positive, put a `gitleaks:allow` comment on the line instead.
+title = "StreamWizard gitleaks config"
+
+[extend]
+useDefault = true
+
+# The two rules that match on shape alone trip over made-up keys and ids in
+# tests. Rules for real token formats (GitHub, AWS, Stripe, ...) still apply.
+[[allowlists]]
+description = "Made-up keys and ids in tests"
+targetRules = ["generic-api-key", "discord-client-id"]
+paths = ['''\.test\.tsx?$''', '''^supabase/tests/''']
+
+[[allowlists]]
+description = "Reading a key from the parsed env is not a key"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''env\.[A-Z][A-Z0-9_]+''']
+
+[[allowlists]]
+description = "The IndexNow key is public: it is served as a file on the site"
+targetRules = ["generic-api-key"]
+paths = ['''^apps/web-streamwizard/src/lib/indexnow\.ts$''']

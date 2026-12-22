@@ -46,6 +46,11 @@ export const alertConfig = {
   get streamwizardBotHealthUrl() {
     return optional("STREAMWIZARD_BOT_HEALTH_URL");
   },
+  /** Base URL of the self-hosted NetBird server. When set, its dashboard, MCP
+   * endpoint, STUN port and certificate are probed (rule mesh.down). */
+  get netbirdUrl() {
+    return optional("NETBIRD_URL");
+  },
   get alertDiscordChannelId() {
     return optional("ALERT_DISCORD_CHANNEL_ID");
   },

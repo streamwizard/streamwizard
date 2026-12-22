@@ -32,6 +32,11 @@ export const envSchema = z.object({
   OBS_S3_ENDPOINT: z.url(),
   OBS_S3_REGION: z.string().min(1),
   OBS_S3_SECRET_KEY: z.string().min(1),
+  // Turns on the daily sweep that deletes instance folders this environment's
+  // database has no obs_instances row for (modules/obs-nodes/storage-sweeper.ts).
+  // Off unless "true". Set it per deployment, never in a config environments
+  // share, and only where no other environment stores instances in the bucket.
+  OBS_STORAGE_SWEEP_ENABLED: z.enum(["true", "false"]).optional(),
 
   // Tailscale OAuth client, scoped to auth_keys for tag:ingest-node and
   // tag:obs-node. Used by /api/ingest-nodes/claim and /api/obs-nodes/claim (via
@@ -54,6 +59,23 @@ export const envSchema = z.object({
   // Shared secret PostHog's webhook destination sends with email unsubscribes;
   // the receiver answers 404 while it is unset.
   POSTHOG_WEBHOOK_SECRET: z.string().min(16).optional(),
+  // Turns on the job that deletes permanently banned accounts after 90 days
+  // (jobs/banned-accounts.ts). Off unless "true". Set it on the deployment
+  // itself, never in a config environments share.
+  BANNED_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
+  // Turns on the job that warns and then deletes accounts without activity for
+  // 24 months (jobs/inactive-accounts.ts). Off unless "true". Set it on the
+  // deployment itself, never in a config environments share.
+  INACTIVE_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
+  // PostHog's REST API (@repo/posthog/messaging), for the inactive account
+  // warning email. The key needs transactional_email:write. Without the
+  // project id and key the inactive-accounts job stays off, also when it is
+  // switched on: nobody is deleted without being warned first.
+  POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
+  POSTHOG_MESSAGING_API_KEY: z.string().min(1).optional(),
+  POSTHOG_API_HOST: z.url().default("https://eu.posthog.com"),
+  // The dashboard, for the sign-in link in the inactive account warning.
+  WEB_APP_URL: z.url().default("https://streamwizard.org"),
 
   // Shared CDN bucket, for removing a user's ticket attachments when Twitch
   // revokes StreamWizard (user.authorization.revoke). Optional: without all
@@ -141,6 +163,14 @@ export const envSchema = z.object({
   YOUTUBE_CLIENT_ID: z.string().min(1).optional(),
   YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
   YOUTUBE_REFRESH_TOKEN: z.string().min(1).optional(),
+
+  // Private node-token key (@repo/node-token), the same value the web apps
+  // hold. Account deletion signs instances:delete tokens with it to destroy
+  // the user's Cloud OBS instances on their nodes. Secret; it never goes to a
+  // node (GET /api/obs-nodes/me sends only NODE_TOKEN_PUBLIC_JWKS). Optional:
+  // without it the storage sweep removes what deletion leaves behind, where
+  // OBS_STORAGE_SWEEP_ENABLED turns that on.
+  NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
 
   // Public half of the node-token key pair (@repo/node-token) as a JWKS,
   // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify

@@ -2,6 +2,7 @@
 
 import { reportError } from "@repo/sentry";
 import { exportUserData } from "@repo/supabase/queries/users/data-export";
+import { createAdminClient } from "@repo/supabase/next/admin";
 
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
@@ -11,7 +12,9 @@ export async function requestUserData() {
   if (!ctx) return { data: null, error: "Unauthorized" };
 
   try {
-    const data = await exportUserData(ctx.supabase, {
+    // Service role: some of the user's tables give users no read access
+    // through RLS. Both ids come from the session, never from the client.
+    const data = await exportUserData(createAdminClient(), {
       userId: ctx.user.id,
       broadcasterId: ctx.broadcasterId,
     });

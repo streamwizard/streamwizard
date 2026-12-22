@@ -85,7 +85,7 @@ export async function replaceEncryptedValue(
   return (data ?? []).length > 0;
 }
 
-/** One page of output keys still stored as plaintext (from before 20261216210000). */
+/** One page of output keys still stored as plaintext (from before 20261222145000). */
 export async function listPlaintextOutputKeys(
   client: DBClient,
   afterId: string | null,

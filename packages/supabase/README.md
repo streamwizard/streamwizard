@@ -22,6 +22,7 @@ Every entry point is listed in `exports` in `package.json`; anything else is pri
 - `@repo/supabase/anon`, `/request-client`: the anon client and a per-request client.
 - `@repo/supabase/auth/session-strength`: the admin session-strength check.
 - `@repo/supabase/crypto`: AES-256-GCM encryption for tokens, node keys, OBS/VNC passwords and ingest output keys, with a keyring for rotation.
+- `@repo/supabase/overlay-slug`: overlay URL slugs: generating them, spotting the old short ones and the date those stop loading.
 - `@repo/supabase/types/supabase`: the generated `Database` types (type-only, safe in client code).
 - `@repo/supabase/queries/*`: every file in `src/queries/`, by its path. One file per domain, with related files grouped in a folder named after the domain (`queries/discord/voice`, `queries/tickets/config`, `queries/obs-nodes/instances`, `queries/twitch/tokens`). No barrels: import the file that has the function.
 

@@ -43,3 +43,46 @@ export async function setMarketingEmailOptOut(
   });
   if (!response.ok) throw new Error(`PostHog ${path} failed with status ${response.status}`);
 }
+
+export interface TransactionalEmail {
+  // Names the email, so PostHog groups its sends. Letters, digits, - and _.
+  templateKey: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  // The account the email is about, so PostHog lists it on that person.
+  distinctId?: string;
+  // PostHog drops a second send with the same key, so a retried call never
+  // mails twice.
+  idempotencyKey: string;
+}
+
+// Sends an email we rendered ourselves through PostHog's transactional email
+// API. For service notices only (account deletion warnings): transactional
+// email skips every opt-out list, so it must never carry offers.
+//
+// Needs a key with the transactional_email:write scope (hog_flow:write also
+// works). Resolves once PostHog has queued the email (202); it refuses an
+// address it can't reach. Throws on a failed call, with the status only: the
+// caller reports it.
+export async function sendTransactionalEmail(config: MessagingConfig, email: TransactionalEmail): Promise<void> {
+  const url = `${config.host.replace(/\/$/, "")}/api/projects/${encodeURIComponent(config.projectId)}/messaging/send/email/`;
+  const response = await (config.fetch ?? fetch)(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": email.idempotencyKey,
+    },
+    body: JSON.stringify({
+      template_key: email.templateKey,
+      to: email.to,
+      subject: email.subject,
+      html: email.html,
+      text: email.text,
+      ...(email.distinctId ? { distinct_id: email.distinctId } : {}),
+    }),
+  });
+  if (!response.ok) throw new Error(`PostHog transactional email failed with status ${response.status}`);
+}
