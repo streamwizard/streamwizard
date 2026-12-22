@@ -21,6 +21,10 @@ See [`.claude/rules/architecture/web-apps.md`](../../.claude/rules/architecture/
 
 **EventSub webhook subscriptions are skipped in development** (`NODE_ENV=development`). When `checkEventSubscriptions` runs on login, only conduit (WebSocket) subscriptions register. Webhook subscriptions (`stream.online`, `stream.offline`, `channel.update`) are skipped because Twitch requires HTTPS for webhook delivery — which your local HTTP setup doesn't have.
 
+## Environment
+
+Every variable is in [`src/lib/env.ts`](./src/lib/env.ts). `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (optional) also has to reach the Docker build: it keeps server action ids the same, so a tab that was already open still works after a deploy. Setup is in [`docs/dokploy-deploy.md`](../../docs/dokploy-deploy.md).
+
 ## Running locally
 
 From the repo root (see the root [README](../../README.md) and [CONTRIBUTING](../../CONTRIBUTING.md) for full setup):

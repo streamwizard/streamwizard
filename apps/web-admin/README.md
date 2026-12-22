@@ -16,6 +16,10 @@ Sections, one per subsystem:
 
 Graphs are laid out with [`@xyflow/react`](https://reactflow.dev/) and [`dagre`](https://github.com/dagrejs/dagre); the data layer is `@repo/metrics`.
 
+## Environment
+
+Every variable is in [`src/lib/env.ts`](./src/lib/env.ts). `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (optional) also has to reach the Docker build: it keeps server action ids the same, so a tab that was already open still works after a deploy. Setup is in [`docs/dokploy-deploy.md`](../../docs/dokploy-deploy.md).
+
 ## Running locally
 
 From the repo root:

@@ -62,6 +62,7 @@ The sidebar has five groups and 19 items (`src/lib/nav/nav-config.ts`). Sub-page
 | Infrastructure | Backups | `/backups` | |
 
 - **Counters** next to Tickets (waiting for a reply), Alerts (firing, not silenced) and Widget review (pending) come from `GET /api/nav-counts`, polled every 45 s.
+- **New version notice**: an open tab asks `GET /api/version` when it gets focus (at most once a minute) and every 15 minutes, and shows "A new version of the admin is out." with a *Reload* button when another build answers (`src/components/layout/new-version-notice.tsx`). The build id is made in `next.config.ts` on every build.
 - **Phones** (below 768px) get a bottom bar: Home, Tickets, Alerts, Users, More. "More" opens the full menu as a drawer.
 - **Breadcrumb**: group, item and tab come from the nav config; a detail page adds its own level by rendering `<PageCrumb label href />` (`src/lib/nav/crumbs.tsx`). On phones the header shows the last level plus a back arrow.
 - **Header controls** (range, refresh, bandwidth) only show on pages whose nav entry lists them under `controls`.
@@ -134,6 +135,7 @@ Scene pickers populate only while the instance's OBS is running (obsws session);
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ASSETS_BUCKET`, `NEXT_PUBLIC_CDN_URL` | no | banner image uploads in the Discord message builder (`discord-banners/` prefix) and Content section images (`cms/` prefix, presigned PUT from the browser: the bucket's CORS must allow this app's origin). Without them banners use theme images only and Media can't upload. The bot needs the same `NEXT_PUBLIC_CDN_URL`: it only attaches uploads that start with it |
 | `CMS_SITE_URL`, `CMS_REVALIDATE_SECRET` | no | `CMS_SITE_URL` is web-streamwizard's origin: preview links point there, and Content section changes refresh its cached pages (`POST {url}/api/revalidate`, secret shared with web-streamwizard). Without the secret saves still land and the site catches up within the hour; without the URL there are no preview links. A refresh the site doesn't confirm goes into `cms_revalidate_queue`; rest-api retries it (same two vars there). Changed posts are pinged to IndexNow by the site, on production only |
 | `CMS_ADMIN_URL` (on web-streamwizard) | no | The admin's origin. Lets `/preview/[token]` be framed by it (CSP `frame-ancestors`, those routes only) for the editor's side-by-side preview. Unset: previews can't be framed, everything else is unchanged |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | no | Keeps server action ids the same across builds, so a tab opened before a deploy can still save after it. Needed at build time: see `docs/dokploy-deploy.md` |
 | `SENTRY_DSN`, `ALERT_*`, `DISCORD_BOT_TOKEN`, `TELEGRAM_*` | no | observability + alert routing |
 
 ## Known gaps / roadmap
