@@ -99,6 +99,7 @@ export interface EditorImage {
   url: string;
   alt: string;
   decorative: boolean;
+  mimeType: string;
 }
 
 export interface ContentEditorProps {
@@ -295,8 +296,11 @@ export function ContentEditor(props: ContentEditorProps) {
   const og = draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null;
   const readiness = useMemo(
     () =>
-      publishReadiness(type, draft, { coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined }),
-    [type, draft, cover],
+      publishReadiness(type, draft, {
+        coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined,
+        socialImageType: og?.mimeType,
+      }),
+    [type, draft, cover, og],
   );
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
@@ -368,7 +372,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const rememberImage = (asset: CmsMediaItem) =>
     setImages((current) => ({
       ...current,
-      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative },
+      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative, mimeType: asset.mimeType },
     }));
 
   const pickImage = (asset: CmsMediaItem) => {

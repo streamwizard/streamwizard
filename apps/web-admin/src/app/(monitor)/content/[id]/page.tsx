@@ -23,7 +23,13 @@ async function loadImages(ids: (string | null)[]): Promise<Record<string, Editor
     ids.map(async (id) => {
       if (!id) return;
       const { data } = await selectCmsAsset(supabaseAdmin, id);
-      if (data) images[id] = { url: cmsAssetUrl(data.key), alt: data.alt, decorative: data.is_decorative };
+      if (!data) return;
+      images[id] = {
+        url: cmsAssetUrl(data.key),
+        alt: data.alt,
+        decorative: data.is_decorative,
+        mimeType: data.mime_type,
+      };
     }),
   );
   return images;
