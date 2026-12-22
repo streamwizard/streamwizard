@@ -1,29 +1,33 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
+import type { CmsContentType } from "./content";
 
 /**
  * The public site's reads: published posts and guides (cms_content_published,
  * the copy cms_publish writes), their old slugs, and the authors, categories
- * and tags they point at. Everything here works with the anon client, so the
- * site can call it inside unstable_cache (no cookies there).
+ * and tags they point at. Everything here but listDeletedCmsBylines works with
+ * the anon client, so the site can call it inside unstable_cache (no cookies there).
  */
 
 type DBClient = SupabaseClient<Database>;
-export type CmsPublishedType = "blog" | "guide";
 
 /** Everything a detail page renders. Not `search`: the tsvector is for queries only. */
 const DETAIL_COLUMNS =
-  "content_id, type, slug, title, excerpt, summary, cover, og_image, body, sections, toc, assets, word_count, reading_time_minutes, seo_title, seo_description, canonical_url, noindex, difficulty, estimated_minutes, prerequisites, author_ids, category_ids, tag_ids, related_ids, primary_category_id, is_featured, pinned_rank, comments_enabled, first_published_at, content_updated_at";
+  "content_id, type, slug, title, excerpt, summary, cover, og_image, body, sections, toc, assets, word_count, reading_time_minutes, seo_title, seo_description, canonical_url, noindex, difficulty, estimated_minutes, prerequisites, challenge, author_ids, category_ids, tag_ids, related_ids, primary_category_id, is_featured, pinned_rank, comments_enabled, first_published_at, content_updated_at";
 
 /** Enough for a card and the index filters: no body. `assets` carries the cover's key and size. */
 const CARD_COLUMNS =
-  "content_id, type, slug, title, excerpt, cover, assets, reading_time_minutes, difficulty, estimated_minutes, prerequisites, author_ids, category_ids, tag_ids, primary_category_id, is_featured, pinned_rank, first_published_at, content_updated_at";
+  "content_id, type, slug, title, excerpt, cover, assets, reading_time_minutes, difficulty, estimated_minutes, prerequisites, challenge, author_ids, category_ids, tag_ids, primary_category_id, is_featured, pinned_rank, first_published_at, content_updated_at";
+
+/** A card on the page of an author or a category, plus what decides whether search engines may list that page. */
+const LISTED_COLUMNS = `${CARD_COLUMNS}, noindex, canonical_url` as const;
 
 export const getPublishedCmsContent = withMetrics(
   "cms_content_published",
   "select",
-  async (client: DBClient, type: CmsPublishedType, slug: string) =>
+  async (client: DBClient, type: CmsContentType, slug: string) =>
     client.from("cms_content_published").select(DETAIL_COLUMNS).eq("type", type).eq("slug", slug).maybeSingle(),
 );
 
@@ -33,7 +37,7 @@ export const getCmsSlugRedirect = withMetrics(
   "select",
   async (
     client: DBClient,
-    type: CmsPublishedType,
+    type: CmsContentType,
     slug: string,
   ): Promise<{ data: { type: string; slug: string } | null; error: Error | null }> => {
     const redirect = await client
@@ -52,19 +56,45 @@ export const getCmsSlugRedirect = withMetrics(
   },
 );
 
-/** One type's index: pinned first (by rank), then newest. */
-export const listPublishedCmsContent = withMetrics(
+const listPublishedCmsContentPage = withMetrics(
   "cms_content_published",
   "select",
-  async (client: DBClient, type: CmsPublishedType, limit: number) =>
+  async (client: DBClient, type: CmsContentType, from: number, to: number) =>
     client
       .from("cms_content_published")
       .select(CARD_COLUMNS)
       .eq("type", type)
       .order("pinned_rank", { ascending: true, nullsFirst: false })
       .order("first_published_at", { ascending: false })
-      .limit(limit),
+      .order("content_id")
+      .range(from, to),
 );
+
+/** One type's whole index: pinned first (by rank), then newest. Throws on a failed read. */
+export function listPublishedCmsContent(client: DBClient, type: CmsContentType) {
+  return fetchAllPages((from, to) => listPublishedCmsContentPage(client, type, from, to));
+}
+
+/** The columns that say whose page a post is on. */
+export type CmsListColumn = "author_ids" | "category_ids";
+
+const listPublishedCmsContentWithPage = withMetrics(
+  "cms_content_published",
+  "select",
+  async (client: DBClient, column: CmsListColumn, id: string, from: number, to: number) =>
+    client
+      .from("cms_content_published")
+      .select(LISTED_COLUMNS)
+      .contains(column, [id])
+      .order("first_published_at", { ascending: false })
+      .order("content_id")
+      .range(from, to),
+);
+
+/** Everything by an author or in a category, any type, newest first. Throws on a failed read. */
+export function listPublishedCmsContentWith(client: DBClient, column: CmsListColumn, id: string) {
+  return fetchAllPages((from, to) => listPublishedCmsContentWithPage(client, column, id, from, to));
+}
 
 /** Cards for a known set of posts (related posts). Order is the caller's. */
 export const listPublishedCmsContentByIds = withMetrics(
@@ -74,11 +104,11 @@ export const listPublishedCmsContentByIds = withMetrics(
     client.from("cms_content_published").select(CARD_COLUMNS).in("content_id", ids),
 );
 
-/** Every published URL, for the sitemap. */
+/** Every published URL, who wrote it and what it is about, for the sitemap. */
 export const listPublishedCmsSitemap = withMetrics("cms_content_published", "select", async (client: DBClient) =>
   client
     .from("cms_content_published")
-    .select("type, slug, noindex, canonical_url, content_updated_at")
+    .select("type, slug, noindex, canonical_url, author_ids, category_ids, content_updated_at")
     .order("first_published_at", { ascending: false })
     .limit(5000),
 );
@@ -90,9 +120,21 @@ export const listPublishedCmsSitemap = withMetrics("cms_content_published", "sel
 export const listPublicCmsAuthors = withMetrics("cms_authors", "select", async (client: DBClient) =>
   client
     .from("cms_authors")
-    .select("id, slug, name, role_title, bio, social_links, avatar:cms_assets(key, width, height)")
+    .select("id, slug, name, role_title, bio, social_links, avatar:cms_assets(key, width, height, focus_x, focus_y)")
     .is("deleted_at", null)
     .order("name"),
+);
+
+/**
+ * Deleted authors, only what a byline shows: posts keep the credit, the rest
+ * of the profile went with the author. RLS hides them from anon, so this one
+ * takes the service-role client. Never list these as authors.
+ */
+export const listDeletedCmsBylines = withMetrics("cms_authors", "select", async (client: DBClient) =>
+  client
+    .from("cms_authors")
+    .select("id, slug, name, role_title, avatar:cms_assets(key, focus_x, focus_y)")
+    .not("deleted_at", "is", null),
 );
 
 export const listPublicCmsCategories = withMetrics("cms_categories", "select", async (client: DBClient) =>

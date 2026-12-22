@@ -1,0 +1,10 @@
+# 3 % loss + 30 ms delay with 20 ms jitter on the uplink (netem in the
+# ingest container) for 3 min between clean stretches. Before the fixes
+# (S24 run) the plugin moved -2 -> +4 ms, the SRT Media Source -65 ms.
+name      loss-jitter
+about     clean 3 min, 3 % loss + 30 +-20 ms for 3 min, clean 3 min
+record_s  540
+at 180    loss 3 30 20 180
+window    before 15 160
+window    after 390 145
+observe   during 180 180

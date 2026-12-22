@@ -64,7 +64,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { overlayUrl } from "@/lib/overlays/overlay-url";
-import { isLegacySlug } from "@/lib/overlays/overlay-slug";
+import { isLegacySlug } from "@repo/supabase/overlay-slug";
 import { formatDate } from "@/lib/format";
 import {
   createOverlayScene,

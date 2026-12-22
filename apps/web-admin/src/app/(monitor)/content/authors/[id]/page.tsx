@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
+import type { SocialLinks } from "@repo/cms";
+import { focusPointOf } from "@repo/cms/focus-point";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listUsers } from "@repo/supabase/queries/users/admin-users";
 import { getCmsAuthor } from "@repo/supabase/queries/cms/authors";
 import { AuthorEditor } from "@/components/content/author-editor";
-import type { SocialLinks } from "@/lib/cms/authors";
 import { cmsAssetUrl } from "@/lib/cms/media/storage";
 import { userAvatarUrl, userDisplayName } from "@/lib/users/users";
 import { isGuid } from "@repo/schemas/ids";
@@ -34,7 +35,12 @@ export default async function AuthorPage({ params }: { params: Promise<{ id: str
         bio: author.bio ?? "",
         socialLinks: (author.social_links ?? {}) as SocialLinks,
         avatar: author.avatar
-          ? { id: author.avatar.id, url: cmsAssetUrl(author.avatar.key), alt: author.avatar.alt }
+          ? {
+              id: author.avatar.id,
+              url: cmsAssetUrl(author.avatar.key),
+              alt: author.avatar.alt,
+              focus: focusPointOf(author.avatar),
+            }
           : null,
         account: account
           ? { id: account.id, name: userDisplayName(account), email: account.email, avatarUrl: userAvatarUrl(account) }

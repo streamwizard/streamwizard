@@ -1,19 +1,20 @@
 import { unstable_cache } from "next/cache";
-import { cmsTags, type ContentType } from "@repo/cms";
+import { slimCardRow } from "./index-pages";
+import { cmsTags, withKnownType, type ContentType } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import { createAnonClient } from "@repo/supabase/anon";
 import {
   getCmsSlugRedirect,
   getPublishedCmsContent,
-  listPublicCmsAuthors,
-  listPublicCmsCategories,
-  listPublicCmsTags,
   listPublishedCmsContent,
   listPublishedCmsContentByIds,
+  listPublishedCmsContentWith,
   listPublishedCmsSitemap,
 } from "@repo/supabase/queries/cms/published";
-import { authorSameAs, type PublicTaxonomy, type PublishedCardRow, type PublishedRow } from "./published";
+import { isListable, type ListedRow, type PublishedCardRow, type PublishedRow } from "./published";
+import { loadPublicTaxonomy } from "./taxonomy";
 
-// Server-only. Every read the public blog and guides make, cached per
+// Server-only. Every read the public blog, guides and challenges make, cached per
 // container (option A in docs/cms-plan.md): the pages stay dynamic for the
 // CSP nonce, the data doesn't hit the database again until a tag it carries
 // is refreshed by POST /api/revalidate, or an hour passes.
@@ -25,7 +26,10 @@ import { authorSameAs, type PublicTaxonomy, type PublishedCardRow, type Publishe
 // id's tag.
 
 const HOUR = 3600;
-const INDEX_LIMIT = 60;
+
+/** For reads of any type: a post this version can't show yet is left out and reported. */
+const known = <Row extends { type: unknown }>(rows: Row[]) =>
+  withKnownType(rows, (error) => reportError(error, "cms: unknown type"));
 
 export const getPublishedPost = (type: ContentType, slug: string) =>
   unstable_cache(
@@ -50,15 +54,29 @@ export const getCurrentSlug = (type: ContentType, slug: string) =>
     { tags: [cmsTags.all, cmsTags.list(type)], revalidate: HOUR },
   )();
 
+/** Every published post of a type, in index order. The index pages, search and filters all work on this one entry. */
 export const listPublishedPosts = (type: ContentType) =>
   unstable_cache(
     async (): Promise<PublishedCardRow[]> => {
-      const { data, error } = await listPublishedCmsContent(createAnonClient(), type, INDEX_LIMIT);
-      if (error) throw error;
-      return (data ?? []) as PublishedCardRow[];
+      const rows = await listPublishedCmsContent(createAnonClient(), type);
+      return (rows as PublishedCardRow[]).map(slimCardRow);
     },
     ["cms-list", type],
     { tags: [cmsTags.all, cmsTags.list(type)], revalidate: HOUR },
+  )();
+
+/**
+ * The published posts of every type by one author or in one category, newest
+ * first. Look the id up first: a made-up one would get an entry too.
+ */
+export const listPostsOf = (kind: "author" | "category", id: string) =>
+  unstable_cache(
+    async (): Promise<ListedRow[]> => {
+      const rows = await listPublishedCmsContentWith(createAnonClient(), `${kind}_ids`, id);
+      return known(rows as ListedRow[]).map(slimCardRow);
+    },
+    [`cms-${kind}`, id],
+    { tags: [cmsTags.all, cmsTags[kind](id)], revalidate: HOUR },
   )();
 
 export const listPostsById = (ids: string[]) => {
@@ -68,7 +86,7 @@ export const listPostsById = (ids: string[]) => {
     async (): Promise<PublishedCardRow[]> => {
       const { data, error } = await listPublishedCmsContentByIds(createAnonClient(), unique);
       if (error) throw error;
-      return (data ?? []) as PublishedCardRow[];
+      return known((data ?? []) as PublishedCardRow[]);
     },
     ["cms-by-id", ...unique],
     { tags: [cmsTags.all, ...unique.map((id) => cmsTags.content(id))], revalidate: HOUR },
@@ -76,54 +94,31 @@ export const listPostsById = (ids: string[]) => {
 };
 
 /** Authors, categories and tags by id. Small, read by every CMS page. */
-export const getPublicTaxonomy = unstable_cache(
-  async (): Promise<PublicTaxonomy> => {
-    const client = createAnonClient();
-    const [authors, categories, tags] = await Promise.all([
-      listPublicCmsAuthors(client),
-      listPublicCmsCategories(client),
-      listPublicCmsTags(client),
-    ]);
-    if (authors.error) throw authors.error;
-    if (categories.error) throw categories.error;
-    if (tags.error) throw tags.error;
-    const taxonomy: PublicTaxonomy = { authors: {}, categories: {}, tags: {} };
-    for (const author of authors.data ?? []) {
-      const avatar = Array.isArray(author.avatar) ? author.avatar[0] : author.avatar;
-      taxonomy.authors[author.id] = {
-        id: author.id,
-        slug: author.slug,
-        name: author.name,
-        roleTitle: author.role_title,
-        avatarKey: avatar?.key ?? null,
-        sameAs: authorSameAs(author.social_links),
-      };
-    }
-    for (const category of categories.data ?? [])
-      taxonomy.categories[category.id] = { slug: category.slug, name: category.name };
-    for (const tag of tags.data ?? []) taxonomy.tags[tag.id] = { slug: tag.slug, name: tag.name };
-    return taxonomy;
-  },
-  ["cms-taxonomy"],
-  { tags: [cmsTags.all, cmsTags.taxonomy], revalidate: HOUR },
-);
+export const getPublicTaxonomy = unstable_cache(loadPublicTaxonomy, ["cms-taxonomy"], {
+  tags: [cmsTags.all, cmsTags.taxonomy],
+  revalidate: HOUR,
+});
 
 export interface SitemapEntry {
   type: ContentType;
   slug: string;
+  authorIds: string[];
+  categoryIds: string[];
   lastModified: string;
 }
 
-/** Indexable published posts. A post with its own canonical elsewhere isn't ours to list. */
+/** Indexable published posts. */
 export const listSitemapEntries = unstable_cache(
   async (): Promise<SitemapEntry[]> => {
     const { data, error } = await listPublishedCmsSitemap(createAnonClient());
     if (error) throw error;
-    return (data ?? [])
-      .filter((row) => !row.noindex && !row.canonical_url)
+    return known(data ?? [])
+      .filter(isListable)
       .map((row) => ({
-        type: row.type === "guide" ? "guide" : "blog",
+        type: row.type,
         slug: row.slug,
+        authorIds: row.author_ids,
+        categoryIds: row.category_ids,
         lastModified: row.content_updated_at,
       }));
   },

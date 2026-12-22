@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderTree, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { slugify } from "@repo/cms";
+import { categoryPath, slugify } from "@repo/cms";
 import {
   Button,
   Card,
@@ -30,6 +30,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface CategoryRow {
   id: string;
@@ -57,7 +58,9 @@ function CategoryDialog({
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [position, setPosition] = useState(String(initial?.position ?? nextPosition));
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
+
+  const address = slug || slugify(name);
 
   const save = () =>
     start(async () => {
@@ -94,7 +97,7 @@ function CategoryDialog({
           <FormField
             label="Slug"
             htmlFor={`${uid}-slug`}
-            hint={`streamwizard.org/categories/${slug || slugify(name) || "…"}`}
+            hint={`streamwizard.org/categories/${address || "…"}${initial && address !== initial.slug ? ". The old address stops working." : ""}`}
           >
             <Input
               id={`${uid}-slug`}
@@ -112,7 +115,7 @@ function CategoryDialog({
               onChange={(event) => setDescription(event.target.value)}
             />
           </FormField>
-          <FormField label="Order" htmlFor={`${uid}-position`} hint="Lower numbers come first in menus.">
+          <FormField label="Order" htmlFor={`${uid}-position`} hint="Lower numbers come first in this admin's lists.">
             <Input
               id={`${uid}-position`}
               type="number"
@@ -137,7 +140,7 @@ function CategoryDialog({
 }
 
 function DeleteCategory({ category, onDeleted }: { category: CategoryRow; onDeleted: () => void }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const remove = () =>
     start(async () => {
       const result = await deleteCategoryAction(category.id);
@@ -150,8 +153,8 @@ function DeleteCategory({ category, onDeleted }: { category: CategoryRow; onDele
       title={`Delete ${category.name}?`}
       description={
         category.postCount > 0
-          ? `${category.postCount} post${category.postCount === 1 ? "" : "s"} lose this category. The posts stay. You can't undo this.`
-          : "No posts use it. You can't undo this."
+          ? `${category.postCount} post${category.postCount === 1 ? "" : "s"} lose this category, and its page goes offline. The posts stay. You can't undo this.`
+          : "No posts use it. Its page goes offline. You can't undo this."
       }
       onConfirm={remove}
     >
@@ -181,7 +184,7 @@ export function CategoriesView({ categories }: { categories: CategoryRow[] }) {
       cell: (category) => (
         <span className="min-w-0">
           <span className="block truncate font-medium">{category.name}</span>
-          <span className="block truncate text-xs font-normal text-muted-foreground">/{category.slug}</span>
+          <span className="block truncate text-xs font-normal text-muted-foreground">{categoryPath(category.slug)}</span>
         </span>
       ),
     },

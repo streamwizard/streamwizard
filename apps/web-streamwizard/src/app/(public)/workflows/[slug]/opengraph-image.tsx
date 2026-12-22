@@ -1,4 +1,4 @@
-import { splitTitle } from "@/lib/cms/published";
+import { splitTitle } from "@/lib/cms/split-title";
 import { OG_CONTENT_TYPE, OG_SIZE, renderOgImage } from "@/lib/seo/og-image";
 import { loadLibraryPage } from "@/lib/workflows/library";
 import { sharedSlugSchema } from "@/schemas/workflows";

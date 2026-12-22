@@ -3,7 +3,7 @@ import type { AdminUserDetail } from "@repo/supabase/queries/users/admin-users";
 import { Avatar, AvatarFallback, AvatarImage } from "@repo/ui/components/ui/avatar";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { Button } from "@repo/ui/components/ui/button";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { userAvatarUrl, userDisplayName } from "@/lib/users/users";
 import { CopyIdsMenu } from "./copy-ids-menu";
 import { CopyValue } from "./copy-value";
@@ -60,10 +60,7 @@ export function UserHeader({
   // The exact join time is a row on the Account card; the title is a desktop shortcut to it.
   const contact = (
     <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
-      {user.email} · joined{" "}
-      <time dateTime={user.createdAt} title={formatDateTime(user.createdAt)}>
-        {formatRelativeTime(user.createdAt)}
-      </time>
+      {user.email ?? "No email"} · joined <LocalTime iso={user.createdAt} format="relative" />
     </p>
   );
 

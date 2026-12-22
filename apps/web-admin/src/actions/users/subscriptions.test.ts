@@ -45,8 +45,10 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 mock.module("next/cache", () => ({ revalidatePath: () => {} }));
-mock.module("@/lib/auth/assert-admin", () => ({ assertAdmin: async () => "admin-1" }));
-mock.module("@/lib/platform-events", () => ({ actorIdentity: async () => ({}), eventIdentity: async () => ({}) }));
+const realAssertAdmin = await import("@/lib/auth/assert-admin");
+mock.module("@/lib/auth/assert-admin", () => ({ ...realAssertAdmin, assertAdmin: async () => "admin-1" }));
+const realIdentities = await import("@/lib/platform-events");
+mock.module("@/lib/platform-events", () => ({ ...realIdentities, actorIdentity: async () => ({}), eventIdentity: async () => ({}) }));
 // Spread the real exports: bun shares module mocks across test files, and
 // nodes.test.ts imports the real actions from this module.
 const realNodes = await import("@/actions/nodes/obs");
@@ -57,8 +59,10 @@ mock.module("@/actions/nodes/obs", () => ({
     return { error: null };
   },
 }));
-mock.module("@repo/supabase/next/admin", () => ({ createAdminClient: () => ({}), supabaseAdmin: {} }));
-mock.module("@repo/supabase/queries/platform/events", () => ({ logPlatformEvent: async () => {} }));
+const realAdmin = await import("@repo/supabase/next/admin");
+mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, createAdminClient: () => ({}), supabaseAdmin: {} }));
+const realEvents = await import("@repo/supabase/queries/platform/events");
+mock.module("@repo/supabase/queries/platform/events", () => ({ ...realEvents, logPlatformEvent: async () => {} }));
 
 const realSubscriptions = await import("@repo/supabase/queries/subscriptions/subscriptions");
 mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({

@@ -9,13 +9,17 @@ There is no `.` entry. Import the file you need by subpath (`"./*": "./src/*.ts"
 - `@repo/schemas/eventsub/<type>`: the Twitch EventSub payload schemas, one file per area: `automod`, `channel`, `channel-points`, `chat`, `conduit`, `drops`, `extensions`, `guest-star`, `moderate`, `polls-predictions`, `stream`, `user`, and `misc` (hype train, goals, charity, shoutouts, shield mode, shared chat). `eventsub/shared` holds the pieces they share (badges, users, message fragments, currency amounts).
 - `@repo/schemas/streamwizard-events`: payloads of the `streamwizard.*` events (overlay geo and status, OBS instance lifecycle and scene changes, ingest stats, user state updates).
 - `@repo/schemas/ids`: shared id checks: `guidSchema` / `isGuid` (database ids, route params), `uuidSchema` / `isUuid` (RFC UUIDs only), `snowflakeSchema` / `isSnowflake` (Discord ids).
+- `@repo/schemas/server-actions-key`: `serverActionsKeySchema`, the format of `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` for the Next apps' env schemas.
+- `@repo/schemas/cms-preview-messages`: what the CMS editor and the draft preview in its pane tell each other with `postMessage`, and `readMessage`, which checks the window, the origin and the shape of one.
 - `@repo/schemas/ws-server`: frames and `/internal/*` bodies ws-server receives, and the consumer feed it sends.
 - `@repo/schemas/workflow-overlay`, `/overlay-live`: what workflows send to an open overlay: commands for a Workflow player, and changes to its other elements.
 - `@repo/schemas/platform-events`: the platform event tables (`PLATFORM_EVENTS`, groups, statuses), `PlatformEventType` and its helpers (`isPlatformEventType`, `platformEventMeta`, ...). Payload types are in `@repo/types/platform-events`.
 - `@repo/schemas/twitch-scopes`: the Twitch OAuth scope sets per feature and `twitchScopesFor` / `missingTwitchScopes`.
 - `@repo/schemas/auto-switcher/auto-switcher`: auto switcher thresholds, config row and status schemas.
-- `@repo/schemas/auto-switcher/constants`: the sensitivity presets, their wording and the default chat notices, with no Zod at runtime (safe for marketing pages).
-- `@repo/schemas/auto-switcher/form`: the switcher settings form schema and its defaults.
+- `@repo/schemas/auto-switcher/settings`: the new switcher's settings (place or own values), `resolveSettings` and `convertLegacyConfig` from the old columns.
+- `@repo/schemas/auto-switcher/constants`: the places and sensitivity presets, their wording and the default chat notices, with no Zod at runtime (safe for marketing pages).
+- `@repo/schemas/auto-switcher/form`: the switcher settings form schema and its defaults, the place-only form, and the row a save writes (`autoSwitcherFormToRow`, `autoSwitcherPresetToRow`), old columns included.
+- `@repo/schemas/redact`: `redact` takes secrets and IP addresses out of free text before it is stored.
 - `@repo/schemas/widgets/<file>`: widget data and fixtures: `test-events` (the editor's Test buttons), `demo-events`, `simulator-steps`, `credits`, `stream-labels`, and the Monaco declarations `editor-declarations` (generated) and `editor-lib-declarations`.
 
 ## Usage

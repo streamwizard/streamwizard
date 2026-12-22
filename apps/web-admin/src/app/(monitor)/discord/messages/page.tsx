@@ -15,7 +15,6 @@ import { NewBuiltMessageButton } from "@/components/discord/messages/built-messa
 import { PageHeader } from "@/components/shared/page/page-header";
 import { getGuildChannels, requireDiscordContext } from "@/lib/discord/api";
 import { builtMessageStatus, channelNameFor } from "@/lib/discord/messages/built-messages";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +42,7 @@ export default async function DiscordMessagesPage() {
       createChannel: row.draft_create_channel,
       channelId: row.channel_id,
     }),
-    publishedAt: row.published_at ? formatDateTime(row.published_at) : null,
+    publishedAt: row.published_at,
   }));
 
   return (

@@ -116,9 +116,10 @@ export type StreamWizardGeoEvent = OverlayGeoEvent;
 export type StreamWizardEventType =
   | "streamwizard.geo"
   | "streamwizard.ingest_stats"
-  // obs-auto-switcher: engine → user room (state/heartbeat for the status card)
+  // auto switcher → user room (state/heartbeat for the status card). Old fields
+  // stay; the new switcher adds optional ones (mode, progress, actual_scene...)
   | "streamwizard.auto_switcher_status"
-  // obs-auto-switcher: web server actions → /internal/broadcast → consumer
+  // auto switcher config: web server actions → /internal/broadcast → consumer
   // feed (config/override changes; payload is the obs_auto_switcher_configs row)
   | "streamwizard.auto_switcher_config"
   // obs-instance-manager: container start/stop/delete/crash → /internal/broadcast

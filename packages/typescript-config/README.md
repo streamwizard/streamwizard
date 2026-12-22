@@ -1,18 +1,14 @@
 # @repo/typescript-config
 
-Shared TypeScript configurations for the StreamWizard platform.
+The `tsconfig.json` files our apps and packages build on, so they all follow the same rules.
 
-## 🚀 Overview
+## Which one to pick
 
-This package provides a set of standardized `tsconfig.json` bases to ensure consistent compiler settings across all applications and packages in the monorepo.
+- `base.json`: for most packages.
+- `nextjs.json`: for Next.js apps.
+- `react-library.json`: for packages with React components.
 
-## 🛠 Configurations Available
-
-- `base.json`: The core configuration used by most internal packages.
-- `nextjs.json`: Optimized settings for Next.js applications.
-- `react-library.json`: Configuration for building shared React component libraries.
-
-## 🏁 Usage
+## Use it
 
 In your app or package's `tsconfig.json`:
 

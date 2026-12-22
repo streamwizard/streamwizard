@@ -29,7 +29,7 @@ import type { WidgetFieldSchema } from "@repo/ui/overlay";
 import { guidSchema } from "@repo/schemas/ids";
 import { tryAuthContext } from "@/lib/auth";
 import { getOverlayScene } from "./scenes";
-import { generateSlug } from "@/lib/overlays/overlay-slug";
+import { generateSlug } from "@repo/supabase/overlay-slug";
 import { OVERLAYS_ERROR_SCOPE, overlayItemColumns } from "@/lib/overlays/overlay-items";
 
 /** Stands in while items are validated, before a real scene row exists. */

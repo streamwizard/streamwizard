@@ -13,7 +13,9 @@
  * keyed by this union, so the bot won't type-check until it exists.
  *
  * Keep PII minimal: Twitch username and id, Discord user id and name. Never
- * emails. Message text only on message.* events, blanked after 30 days.
+ * emails. Message text only on message.* events, blanked after 30 days, and
+ * the first 200 characters of a comment on content.commented. A reader's
+ * comment never: the message stays in Discord when they delete their account.
  */
 
 export type PlatformEventGroup =
@@ -43,7 +45,11 @@ export const PLATFORM_EVENT_GROUPS: { id: PlatformEventGroup; label: string; hin
     hint: "The bot's Twitch EventSub connection: outages, reconnects, session moves and revoked subscriptions.",
   },
   { id: "tickets", label: "Tickets", hint: "Tickets opened, claimed, closed, rated and replied to from the dashboard." },
-  { id: "content", label: "Blog and guides", hint: "Posts and guides published, scheduled, updated, taken down or moved to the trash." },
+  {
+    id: "content",
+    label: "Site content",
+    hint: "Posts, guides and Minecraft challenges published, scheduled, updated, taken down or moved to the trash, plus reader comments to look at, admins' own comments and review requests. Those quote drafts, so keep them in a channel only admins can read.",
+  },
   { id: "members", label: "Members", hint: "Joins, leaves, kicks, bans, timeouts, nicknames and roles." },
   { id: "messages", label: "Messages", hint: "Edited and deleted messages, including their text." },
   { id: "roles", label: "Roles", hint: "Roles created, changed or deleted." },
@@ -104,9 +110,14 @@ export const PLATFORM_EVENTS = {
   "content.unpublished": { label: "Post unpublished", group: "content", defaultEnabled: true },
   "content.archived": { label: "Post archived", group: "content", defaultEnabled: true },
   "content.trashed": { label: "Post moved to the trash", group: "content", defaultEnabled: true },
+  "content.outdated": { label: "Old posts that still get views", group: "content", defaultEnabled: true },
   "content.scheduled": { label: "Post scheduled", group: "content", defaultEnabled: true },
   "content.unscheduled": { label: "Schedule cancelled", group: "content", defaultEnabled: true },
   "content.schedule_failed": { label: "Scheduled publish failed", group: "content", defaultEnabled: true },
+  "content.commented": { label: "Comment on a post", group: "content", defaultEnabled: true },
+  "content.review_changed": { label: "Review requested", group: "content", defaultEnabled: true },
+  "content.reader_comment_waiting": { label: "Reader comment waiting", group: "content", defaultEnabled: true },
+  "content.reader_comment_reported": { label: "Reader comment reported", group: "content", defaultEnabled: true },
 
   "member.joined": { label: "Member joined", group: "members", defaultEnabled: true },
   "member.left": { label: "Member left", group: "members", defaultEnabled: true },

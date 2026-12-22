@@ -124,10 +124,10 @@ export const WIDGET_SIMULATORS: Record<string, SimulatorDef> = {
     id: "switcher.degrade",
     label: "Auto switcher degrade + recover",
     description:
-      "Loops the full auto switcher arc: a healthy link, bitrate failing one poll at a time until the switch fires, then good polls climbing back to the recover threshold. The only way to watch the poll bars actually fill without throttling a real uplink.",
+      "Loops the auto switcher's arc: a good connection, a bad one counting down to the switch, then the countdown back to live. The way to watch the countdown run without breaking a real connection.",
     listeners: ["streamwizard.auto_switcher_status"],
-    // 1 Hz because that is the real ingest sample rate, and the engine now
-    // publishes on every sample while a streak is moving -- one tick here is
+    // 1 Hz because that is the real ingest sample rate, and the switcher
+    // publishes on every sample while a countdown runs -- one tick here is
     // one status frame there. Slow it down in the panel if you prefer.
     defaultIntervalMs: 1000,
     start(emit, opts) {

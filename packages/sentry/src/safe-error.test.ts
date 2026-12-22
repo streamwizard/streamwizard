@@ -123,11 +123,12 @@ describe("reportError", () => {
     consoleError = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       logged.push(args);
     });
-    reportError(fakeAxiosError(), "twitch-api.token-refresh", { broadcasterId: "123" });
+    reportError(fakeAxiosError(), "twitch-api.token-refresh", { userId: "user-uuid", broadcasterId: "twitch-123" });
     expect(logged).toHaveLength(1);
     const output = logged[0]!.map((arg) => Bun.inspect(arg)).join(" ");
     expect(output).toContain("POST /oauth2/token -> 400");
-    expect(output).toContain("123");
+    expect(output).toContain("user-uuid");
+    expect(output).not.toContain("twitch-123");
     expectNoSecrets(output);
   });
 });

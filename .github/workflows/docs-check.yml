@@ -2,16 +2,11 @@ name: Docs Check
 
 # apps/docs is deliberately outside the Turbo pipeline (no build/lint/
 # check-types scripts), so pr-check.yml runs nothing against it even though
-# its paths filter matches apps/**. This checks the one thing that can break
+# ci.yml calls it for every change under apps/**. This checks the one thing that can break
 # a docs deploy: a link or a navigation entry pointing at a page that is not
 # there.
 on:
-  pull_request:
-    branches:
-      - staging
-      - main
-    paths:
-      - "apps/docs/**"
+  workflow_call:
 
 jobs:
   links:

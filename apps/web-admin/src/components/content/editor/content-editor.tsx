@@ -1,93 +1,101 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
-  Check,
-  ChevronRight,
-  CircleAlert,
+  Copy,
   History,
-  ImagePlus,
   ListCollapse,
-  Loader2,
   MessageSquare,
   MoreHorizontal,
   PanelRight,
-  Plus,
   Save,
   Search,
   Trash2,
-  X,
+  Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { contentPath, countWords } from "@repo/cms";
+import { CONTENT_TYPES, contentPath } from "@repo/cms";
+import type { FocusPoint } from "@repo/cms/focus-point";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
-  Card,
-  CardContent,
-  Checkbox,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
-  Input,
   Label,
-  NativeSelect,
-  NativeSelectOption,
-  Switch,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  Textarea,
 } from "@repo/ui";
-import { setContentReviewStateAction } from "@/actions/cms/comments";
-import { saveContentDraftAction, trashContentAction } from "@/actions/cms/content";
 import { createTagAction } from "@/actions/cms/taxonomy";
-import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
-import { forgetOpeningDraft, useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
+import { LocalTime } from "@/components/shared/local-time";
+import { SignInBanner } from "@/components/shared/sign-in-banner";
+import { useDiscardChanges } from "@/hooks/use-discard-changes";
+import { useDiscarded } from "@/hooks/use-discarded";
+import type { ReplaceDraft } from "@/hooks/use-draft-replacement";
+import { useHeldDraft } from "@/hooks/use-held-draft";
+import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
+import { useDuplicateContent } from "@/hooks/use-duplicate-content";
+import { useEditLock } from "@/hooks/use-edit-lock";
+import { useEdits } from "@/hooks/use-edits";
+import { useLeftOut } from "@/hooks/use-left-out";
+import { useNewestState } from "@/hooks/use-newest-state";
+import { usePostSaves } from "@/hooks/use-post-saves";
+import { useSameValue } from "@/hooks/use-same-value";
+import { useSlugUse } from "@/hooks/use-slug-use";
 import {
-  DIFFICULTIES,
-  LIMITS,
-  deriveDraft,
-  slugForTitle,
+  draftDetails,
+  slugAfterTitle,
   type ContentDraft,
   type ContentType,
-  type Difficulty,
+  type DraftDetails,
 } from "@/lib/cms/draft";
+import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
+import { isShortcut } from "@/lib/cms/shortcuts";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
-import { clearLocalDraft, writeLocalDraft } from "@/lib/cms/editor/local-draft";
-import { publishReadiness } from "@/lib/cms/publish/readiness";
-import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from "@/lib/cms/review";
+import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
+import { rememberPost } from "@/lib/cms/recent-posts";
+import { slugNote } from "@repo/cms/publish/slug-use";
+import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
+import { plainFields, replaceInPlainFields } from "@/lib/cms/editor/replace-limits";
+import type { PostStats } from "@/lib/cms/post-stats";
+import type { Review } from "@/lib/cms/review";
+import type { CmsProposal } from "@/types/cms";
+import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
+import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
-import { FormField } from "../form-field";
-import { ImagePickerDialog } from "../image-picker-dialog";
-import { ChipPicker, type PickerOption } from "./chip-picker";
-import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
-import { EditorOutline } from "./editor-outline";
-import { EditorWorkspace, type LinkTarget } from "./editor-workspace";
+import type { TheirVersion } from "@/types/cms";
+import { EditLockBanner } from "../edit-lock-banner";
+import { MenuShortcut } from "../menu-shortcut";
+import type { PickerOption } from "./chip-picker";
+import { ConflictBanner } from "./conflict-banner";
+import { DraftOverview, ReadingTime } from "./draft-overview";
+import { Lockable } from "./lockable";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
+import { PageLinks } from "./page-links";
+import { PostComments } from "./post-comments";
+import { ProposedChanges } from "./proposals/proposed-changes";
+import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
+import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
+import { DiscardDialog } from "../discard-dialog";
+import { isReadableDraft, readablePart } from "@/components/content/editor/blocks/readable";
+import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
-import { SearchPreview } from "@/components/content/editor/preview/search-preview";
+import { SaveStatus } from "./save-status";
+import { ScheduleBanner } from "./schedule-banner";
 import { SectionList } from "./section-list";
+import { TitleFields } from "./title-fields";
+import { EditorSidebar } from "./sidebar/editor-sidebar";
+import { BroughtBack } from "./brought-back";
+import { UnpublishedChanges } from "./unpublished-changes";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
 
@@ -95,6 +103,8 @@ export interface EditorImage {
   url: string;
   alt: string;
   decorative: boolean;
+  mimeType: string;
+  focus: FocusPoint;
 }
 
 export interface ContentEditorProps {
@@ -102,27 +112,52 @@ export interface ContentEditorProps {
   type: ContentType;
   status: ContentStatus;
   lockVersion: number;
+  /** The version of the text in `initial`. */
+  contentVersion: number;
   initial: ContentDraft;
   /** The live copy's slug, when the post is on the site. */
   publishedSlug: string | null;
+  /** It has been on the site at some point, also when it isn't now. */
+  wasPublic: boolean;
   /** The live page on the site, when published and the site URL is known. */
   liveUrl: string | null;
   /** When a scheduled post goes live. */
   publishAt: string | null;
-  /** The working copy changed after the live copy was made. */
-  unpublishedChanges: boolean;
-  scheduleError: string | null;
+  /** When the live copy was made. Null when the post isn't on the site. */
+  publishedAt: string | null;
+  /** A schedule that failed, or a post that is over its time. */
+  scheduleNotice: ScheduleNotice | null;
+  /** Whether readers can comment. Null when that couldn't be read. */
+  readerCommentsOpen: boolean | null;
+  scheduleCheckMs: number | null;
   /** The stored body was written by a newer deploy than this one. */
   futureBody: boolean;
-  /** When the working copy was last saved on the server, to judge a local copy against. */
-  updatedAt: string;
+  /** Deleted, but it can come back. */
+  inTrash: boolean;
+  /** When the content last changed on the server. Null when nothing was saved since it was created. */
+  draftSavedAt: string | null;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
-  reviewState: ReviewState;
+  review: Review;
+  /** Changes an AI agent proposed that wait for an answer. */
+  proposals: CmsProposal[];
+  /** How it is read. Null when it was never counted. */
+  stats: PostStats | null;
+  /** The comment to open the page on, from a link. */
+  linkedComment: string | null;
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
   /** Cover and OG images the draft already points at. */
   images: Record<string, EditorImage>;
+  /** The public site, when known here: where a link that is only a path opens. */
+  siteUrl: string | null;
   /** Other posts and guides, for the link search. */
-  linkablePosts: { title: string; path: string; type: ContentType; live: boolean }[];
+  linkablePosts: LinkablePost[];
+  /** The side-by-side preview, on wide screens. */
+  beside: boolean;
+  setBeside: (beside: boolean) => void;
+  /** Puts other text in the draft on the server, and opens a new editor on it. */
+  replaceDraft: ReplaceDraft;
+  /** That is going on: the text here is about to go. */
+  replacing: boolean;
 }
 
 const STATUS_LABELS: Record<ContentStatus, string> = {
@@ -132,220 +167,117 @@ const STATUS_LABELS: Record<ContentStatus, string> = {
   archived: "Archived",
 };
 
-function SaveStatus({ status, conflict }: { status: AutosaveStatus; conflict: boolean }) {
-  if (conflict) return null;
-  if (status === "idle") return null;
-  return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status" aria-live="polite">
-      {status === "saving" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-      {status === "saved" && <Check className="size-3.5" aria-hidden />}
-      {status === "error" && <AlertTriangle className="size-3.5 text-destructive" aria-hidden />}
-      {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : "Couldn't save · kept on this device"}
-    </span>
-  );
-}
-
-function Counter({ value, max }: { value: string; max: number }) {
-  return (
-    <span className={value.length > max * 0.9 ? "text-amber-600 dark:text-amber-400" : undefined}>
-      {value.length}/{max}
-    </span>
-  );
-}
-
-function ImageField({
-  label,
-  hint,
-  image,
-  onPick,
-  onClear,
-}: {
-  label: string;
-  hint: string;
-  image: EditorImage | null;
-  onPick: () => void;
-  onClear: () => void;
-}) {
-  return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">{label}</p>
-      {image ? (
-        // eslint-disable-next-line @next/next/no-img-element -- CDN image in an internal tool
-        <img src={image.url} alt={image.alt} className="aspect-video w-full rounded-md border bg-muted object-cover" />
-      ) : (
-        <div className="flex aspect-video w-full items-center justify-center rounded-md border border-dashed text-muted-foreground">
-          <ImagePlus aria-hidden className="size-6" />
-        </div>
-      )}
-      <div className="flex gap-2">
-        <Button type="button" variant="outline" size="sm" className="h-11 md:h-8" onClick={onPick}>
-          {image ? "Change" : "Choose"}
-        </Button>
-        {image && (
-          <Button type="button" variant="ghost" size="sm" className="h-11 md:h-8" onClick={onClear}>
-            <X aria-hidden />
-            Remove
-          </Button>
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
-
 /**
- * One blog post or guide. Everything autosaves into the working copy; the live
+ * One blog post, guide or challenge. Everything autosaves into the working copy; the live
  * site only changes when it is published. A save that finds someone else's
- * newer version stops autosaving and asks for a reload instead of overwriting.
+ * newer version merges the two, or asks when both changed the same thing.
  */
-const SCHEDULED_AT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, unpublishedChanges, scheduleError, futureBody, options } = props;
-  const uid = useId();
+  const { id, type, status, publishedSlug, publishedAt, inTrash, options, beside, setBeside } = props;
   const router = useRouter();
-  const [draft, setDraft] = useState<ContentDraft>(props.initial);
+  const [draft, setText, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
-  const [conflict, setConflict] = useState(false);
-  const [picker, setPicker] = useState<"cover" | "og" | null>(null);
   const [tagOptions, setTagOptions] = useState(options.tags);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
+  const [duplicating, duplicate] = useDuplicateContent(id);
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
-  // The side-by-side preview, on wide screens. `saves` ticks after every save so it reloads.
-  const [beside, setBeside] = useState(false);
-  const [saves, setSaves] = useState(0);
   // Bumped by a restore: the editors own their content after mount, so the
   // only way to put different text in them is to mount them again.
   const [restoreKey, setRestoreKey] = useState(0);
   const [mounted, setMounted] = useState<ContentDraft>(props.initial);
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(props.linkedComment !== null);
   const [openComments, setOpenComments] = useState<number | null>(null);
-  const [review, setReview] = useState<ReviewState>(props.reviewState);
-  const lock = useRef(props.lockVersion);
-  const latest = useRef(props.initial);
   const writing = useRef<HTMLDivElement>(null);
-  const summaryField = useRef<HTMLTextAreaElement>(null);
-  const guide = type === "guide";
-
+  const publishDialogs = useRef<PublishDialogs>(null);
+  const { hasSections } = CONTENT_TYPES[type];
+  const labels = CONTENT_TYPE_LABELS[type];
+  // "Recent posts" in the command palette.
   useEffect(() => {
-    latest.current = draft;
-  });
+    if (!inTrash) rememberPost(id);
+  }, [id, inTrash]);
 
-  const set = <K extends keyof ContentDraft>(key: K, value: ContentDraft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+  // This version can't show all of it, so nothing here may be saved over it.
+  const unreadable = useMemo(() => !isReadableDraft(type, mounted), [type, mounted]);
+  const { readOnly, lockWith, onLocked } = useEditLock({ inTrash, newer: props.futureBody || unreadable });
+  // For everything someone changes here. Text that comes from elsewhere goes through setText.
+  const setDraft = useEdits(setText, readOnly);
 
-  const save = async (value: ContentDraft, kind: "autosave" | "manual" = "autosave"): Promise<boolean> => {
-    if (conflict) return false;
-    // Parked here first: if the request never lands, the text survives the tab.
-    writeLocalDraft(id, value, lock.current);
-    const result = await saveContentDraftAction(id, type, lock.current, value, kind);
-    if (result.conflict) {
-      setConflict(true);
-      return false;
-    }
-    if (result.error || result.lockVersion === null) {
-      toast.error(result.error ?? "Couldn't save.");
-      return false;
-    }
-    lock.current = result.lockVersion;
-    clearLocalDraft(id);
-    forgetOpeningDraft(id);
-    setSaves((count) => count + 1);
-    if (result.removed > 0) toast.warning("Some pasted content isn't supported here and was left out when saving.");
-    return true;
+  const restoreLocal = useCallback(
+    (recovered: ContentDraft) => {
+      setText(recovered);
+      setMounted(recovered);
+      setRestoreKey((key) => key + 1);
+    },
+    [setText],
+  );
+  const { copy, recovery } = useContentDraftRecovery(
+    id,
+    { type, draft: props.initial, savedAt: props.draftSavedAt, lockVersion: props.lockVersion },
+    restoreLocal,
+  );
+
+  // These stay the same between renders, so a key press only renders the editor and the section it is in.
+  const set = useCallback(
+    <K extends keyof DraftDetails>(key: K, value: DraftDetails[K]) =>
+      setDraft((current) => ({ ...current, [key]: value })),
+    [setDraft],
+  );
+  const setBody = useCallback((body: ContentDraft["body"]) => setDraft((current) => ({ ...current, body })), [setDraft]);
+  const changeSections = useCallback(
+    (update: (sections: ContentDraft["sections"]) => ContentDraft["sections"]) =>
+      setDraft((current) => ({ ...current, sections: update(current.sections) })),
+    [setDraft],
+  );
+
+  const dropLeftOut = useLeftOut(setText, { ...options, tags: tagOptions });
+
+  const showMerged = (merged: ContentDraft, theirs: TheirVersion) => {
+    setText(merged);
+    setMounted(merged);
+    setImages((current) => ({ ...current, ...theirs.images }));
+    setTagOptions((current) => withNewTags(current, theirs));
   };
 
-  const { status: saveStatus, flush } = useAutosave(draft, (value) => save(value));
+  const saving = usePostSaves({
+    id,
+    type,
+    ...useHeldDraft({ draft, newest: newestDraft, show: showMerged }, props.replacing),
+    page: { lockVersion: props.lockVersion, contentVersion: props.contentVersion, inTrash },
+    copy,
+    readOnly,
+    onLocked,
+    onLeftOut: dropLeftOut,
+  });
+  const { conflict, flush, flushThen } = saving;
+  const lock = lockWith(conflict);
+  const discard = useDiscardChanges(id, saving.move, props.replaceDraft);
+  useDiscarded(id, saving.move, props.replaceDraft);
+  const unpublishedChanges = [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
 
-  // A tab closed inside the debounce, or while a save is failing, still leaves
-  // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
-  // bfcache), and localStorage is synchronous, so it always completes.
-  useEffect(() => {
-    const park = () => writeLocalDraft(id, latest.current, lock.current);
-    window.addEventListener("pagehide", park);
-    return () => window.removeEventListener("pagehide", park);
-  }, [id]);
-
-  // Back online: send what's waiting instead of sitting on "Couldn't save"
-  // until the next keystroke.
-  useEffect(() => {
-    const retry = () => void flush();
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [flush]);
-
-  const restoreLocal = useCallback((recovered: ContentDraft) => {
-    setDraft(recovered);
-    setMounted(recovered);
-    setRestoreKey((key) => key + 1);
-  }, []);
-  const recovery = useContentDraftRecovery(id, props.updatedAt, restoreLocal);
-
-  const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
-  const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
-  const og = draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null;
-  const readiness = useMemo(
-    () =>
-      publishReadiness(type, draft, { coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined }),
-    [type, draft, cover],
-  );
-  const errors = readiness.filter((item) => item.severity === "error");
-  const warnings = readiness.filter((item) => item.severity === "warning");
-  const linkTargets = useMemo<LinkTarget[]>(
-    () => [
-      ...derived.toc
-        .filter((entry) => entry.text)
-        .map((entry) => ({ label: entry.text, href: `#${entry.anchor}`, hint: "On this page" })),
-      ...props.linkablePosts.map((post) => ({
-        label: post.title,
-        href: post.path,
-        hint: `${post.type === "guide" ? "Guide" : "Blog post"}${post.live ? "" : " · not live"}`,
-      })),
-    ],
-    [derived.toc, props.linkablePosts],
-  );
-
-  // A post with some structure opens on its outline; a fresh one on its details.
-  const [tab, setTab] = useState(() => (derived.toc.length > 1 ? "outline" : "details"));
+  const slugUse = useSlugUse(id, type, draft.slug);
+  const details = useSameValue(draftDetails(draft));
 
   const setTitle = (title: string) =>
-    setDraft((current) => {
-      // The slug follows the title until the post has been on the site or the slug was set by hand.
-      const placeholder =
-        /^untitled-[0-9a-f]{8}$/.test(current.slug) || current.slug === slugForTitle(current.title, current.slug);
-      return {
-        ...current,
-        title,
-        slug: !publishedSlug && placeholder ? slugForTitle(title, current.slug) : current.slug,
-      };
-    });
+    setDraft((current) => ({ ...current, title, slug: slugAfterTitle(current, title, props.wasPublic) }));
 
-  const saveVersion = () =>
+  const saveVersion = () => {
+    const version = saving.saveVersion();
+    if (!version) return;
     start(async () => {
-      if (!(await flush())) return;
-      if (await save(draft, "manual")) toast.success("Version saved. Find it under Revisions.");
+      if (await version) toast.success("Version saved. Find it under Revisions.");
     });
+  };
 
-  // Ctrl/Cmd+S saves a version instead of opening the browser's save dialog.
-  // Ctrl/Cmd+H opens find and replace, like in most editors.
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if (key === "s") {
-      event.preventDefault();
-      saveVersion();
-    } else if (key === "h") {
-      event.preventDefault();
-      setFindOpen(true);
-    }
+    const saves = isShortcut(event, "save");
+    if (!saves && !isShortcut(event, "find")) return;
+    // The browser has something of its own for both.
+    event.preventDefault();
+    if (readOnly || props.replacing) return;
+    if (saves) saveVersion();
+    else setFindOpen(true);
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => onShortcut(event);
@@ -353,26 +285,32 @@ export function ContentEditor(props: ContentEditorProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const trash = () =>
+  const trash = (unsavedToo = false) =>
     start(async () => {
-      await flush();
-      const result = await trashContentAction(id, lock.current);
+      const result = await saving.trash(unsavedToo);
+      if (!result) {
+        // Someone who throws a post away may not care about its last edits, but it's theirs to say.
+        return void toast.error("Couldn't save your last changes, so it's not in the trash yet.", {
+          action: { label: "Trash it anyway", onClick: () => trash(true) },
+        });
+      }
       if (result.error) return void toast.error(result.error);
       toast.success(publishedSlug ? "Moved to the trash and taken off the site." : "Moved to the trash.");
       router.push("/content");
     });
 
-  const pickImage = (asset: CmsMediaItem) => {
-    setImages((current) => ({
-      ...current,
-      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative },
-    }));
-    if (picker === "cover") set("coverAssetId", asset.id);
-    if (picker === "og") set("ogAssetId", asset.id);
-  };
+  const rememberImage = useCallback(
+    (asset: CmsMediaItem) =>
+      setImages((current) => ({
+        ...current,
+        [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative, mimeType: asset.mimeType, focus: asset.focus },
+      })),
+    [],
+  );
 
-  const createTag = async (name: string): Promise<PickerOption | null> => {
-    const result = await createTagAction(name);
+  const createTag = useCallback(async (name: string): Promise<PickerOption | null> => {
+    const result = await guardRequest(() => createTagAction(name));
+    if (!result) return null;
     if (result.error || !result.tag) {
       toast.error(result.error ?? "Couldn't add the tag.");
       return null;
@@ -380,99 +318,91 @@ export function ContentEditor(props: ContentEditorProps) {
     const option = { id: result.tag.id, label: result.tag.name };
     setTagOptions((current) => [...current, option].sort((a, b) => a.label.localeCompare(b.label)));
     return option;
-  };
+  }, []);
 
-  const categoryOptions = options.categories.filter((option) => draft.categoryIds.includes(option.id));
-
-  const plainFields = [
-    { label: "Title", value: draft.title },
-    { label: "Summary", value: draft.summary },
-    { label: "Excerpt", value: draft.excerpt },
-    { label: "SEO title", value: draft.seoTitle },
-    { label: "Meta description", value: draft.seoDescription },
-    ...(guide
-      ? [
-          ...draft.sections.map((section, index) => ({ label: `Section ${index + 1} title`, value: section.title })),
-          ...draft.prerequisites.map((item, index) => ({ label: `Prerequisite ${index + 1}`, value: item })),
-        ]
-      : []),
-  ];
-  const replaceInFields = (replace: (text: string) => string) =>
-    setDraft((current) => ({
-      ...current,
-      title: replace(current.title),
-      summary: replace(current.summary),
-      excerpt: replace(current.excerpt),
-      seoTitle: replace(current.seoTitle),
-      seoDescription: replace(current.seoDescription),
-      sections: current.sections.map((section) => ({ ...section, title: replace(section.title) })),
-      prerequisites: current.prerequisites.map(replace),
-    }));
+  const replaceInFields = useCallback(
+    (replace: (text: string) => string) => setDraft((current) => replaceInPlainFields(current, replace)),
+    [setDraft],
+  );
+  const openFind = useCallback(() => setFindOpen(true), []);
+  const findIn = useSameValue(plainFields(draft, hasSections));
+  const unfold = useCallback((id: string) => setFolded((current) => current.filter((other) => other !== id)), []);
+  const showSidebar = useCallback(() => setBeside(false), [setBeside]);
+  // The checks say where in the text a problem is, so they get the text that is on screen.
+  const shown = useMemo(() => (unreadable ? readablePart(draft) : draft), [unreadable, draft]);
 
   return (
-    <EditorWorkspace linkTargets={linkTargets}>
+    <DraftOverview
+      type={type}
+      draft={shown}
+      images={images}
+      slugUse={slugUse}
+      linkablePosts={props.linkablePosts}
+      siteUrl={props.siteUrl}
+      onUnfold={unfold}
+      onShowSidebar={showSidebar}
+    >
+      {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
+      <BroughtBack
+        contentId={id}
+        type={type}
+        draft={draft}
+        setDraft={setDraft}
+        copy={copy}
+        flushThen={flushThen}
+        waiting={recovery.open}
+        readOnly={readOnly}
+        addImages={(more) => setImages((current) => ({ ...current, ...more }))}
+      />
       <div className="flex flex-col gap-6">
-        <RestoreDraftDialog {...recovery} />
-        <CommentsSheet
+        {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
+        <RestoreDraftDialog {...recovery} open={recovery.open && !readOnly} />
+        <PostComments
           contentId={id}
           open={commentsOpen}
           onOpenChange={setCommentsOpen}
-          headings={derived.toc.map((entry) => ({ anchor: entry.anchor, text: entry.text || "Untitled heading" }))}
           onCountChange={setOpenComments}
+          linkedId={props.linkedComment}
         />
         <PageCrumb label={draft.title.trim() || "Untitled"} href={`/content/${id}`} />
-        <h1 className="sr-only">{draft.title.trim() || (guide ? "Untitled guide" : "Untitled post")}</h1>
+        <h1 className="sr-only">{draft.title.trim() || labels.untitled}</h1>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
             <Badge variant={status === "published" ? "default" : "outline"}>{STATUS_LABELS[status]}</Badge>
-            {status === "scheduled" && props.publishAt && (
+            {status === "scheduled" && props.publishAt && props.scheduleNotice === null && (
               <span className="text-xs">
-                Goes live {/* The server renders in its own timezone; the browser corrects it to the admin's. */}
-                <time dateTime={props.publishAt} suppressHydrationWarning>
-                  {SCHEDULED_AT.format(new Date(props.publishAt))}
-                </time>
+                Goes live <LocalTime iso={props.publishAt} format="weekday" />
               </span>
             )}
-            {publishedSlug && unpublishedChanges && <Badge variant="secondary">Unpublished changes</Badge>}
+            {unpublishedChanges && <UnpublishedChanges contentId={id} flush={async () => readOnly || flush()} />}
+            <ProposedChanges
+              proposals={props.proposals}
+              saving={saving}
+              replaceDraft={props.replaceDraft}
+              goesLiveAt={status === "scheduled" ? props.publishAt : null}
+              disabled={pending || conflict}
+              readOnly={readOnly}
+            />
             <span className="tabular-nums">
-              {guide ? "Guide" : "Blog post"} · {derived.words} words · {derived.minutes} min read
+              {labels.name} · <ReadingTime />
             </span>
-            <SaveStatus status={saveStatus} conflict={conflict} />
+            <SaveStatus status={saving.status} conflict={conflict} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="h-11 md:h-9">
-                  <Badge variant={REVIEW_BADGE[review]}>{REVIEW_LABELS[review]}</Badge>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {nextReviewStates(review).map((state) => (
-                  <DropdownMenuItem
-                    key={state}
-                    onSelect={() =>
-                      start(async () => {
-                        const previous = review;
-                        setReview(state);
-                        const result = await setContentReviewStateAction(id, state);
-                        if (result.error) {
-                          setReview(previous);
-                          toast.error(result.error);
-                        }
-                      })
-                    }
-                  >
-                    {REVIEW_LABELS[state]}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <ReviewMenu
+              contentId={id}
+              review={props.review}
+              draft={draft}
+              flushThen={flushThen}
+              start={start}
+              disabled={readOnly}
+            />
             <Button variant="ghost" className="h-11 md:h-9" onClick={() => setCommentsOpen(true)}>
               <MessageSquare aria-hidden />
               Comments
               {openComments !== null && openComments > 0 && <Badge variant="secondary">{openComments}</Badge>}
             </Button>
-            <PreviewMenu contentId={id} flush={flush} />
+            <PreviewMenu contentId={id} live={status === "published"} flush={flush} readOnly={readOnly} canShare={!inTrash} />
             <Button
               variant={beside ? "secondary" : "ghost"}
               size="icon"
@@ -480,20 +410,21 @@ export function ContentEditor(props: ContentEditorProps) {
               aria-pressed={beside}
               aria-label="Preview next to the editor"
               title="Preview next to the editor"
-              onClick={() => setBeside((open) => !open)}
+              onClick={() => setBeside(!beside)}
             >
               <PanelRight />
             </Button>
             <PublishControls
+              dialogs={publishDialogs}
               contentId={id}
               status={status}
               path={contentPath(type, draft.slug)}
+              livePath={publishedSlug && contentPath(type, publishedSlug)}
+              addressNote={slugUse?.kind === "moved" ? slugNote(slugUse) : null}
               liveUrl={props.liveUrl}
-              readiness={readiness}
               publishAt={props.publishAt}
-              flush={flush}
-              lockVersion={() => lock.current}
-              disabled={pending || conflict}
+              move={saving.move}
+              disabled={pending || conflict || readOnly}
             />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -501,16 +432,14 @@ export function ContentEditor(props: ContentEditorProps) {
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict}>
+              <DropdownMenuContent align="end" className="w-52 max-md:[&>[role=menuitem]]:min-h-11">
+                <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict || readOnly}>
                   <Save aria-hidden />
-                  Save version
-                  <DropdownMenuShortcut>Ctrl S</DropdownMenuShortcut>
+                  Save version <MenuShortcut name="save" />
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setFindOpen(true)}>
+                <DropdownMenuItem onSelect={() => setFindOpen(true)} disabled={readOnly}>
                   <Search aria-hidden />
-                  Find and replace
-                  <DropdownMenuShortcut>Ctrl H</DropdownMenuShortcut>
+                  Find and replace <MenuShortcut name="find" />
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href={`/content/${id}/revisions`}>
@@ -518,116 +447,95 @@ export function ContentEditor(props: ContentEditorProps) {
                     Revisions
                   </Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => duplicate(flushThen)} disabled={pending || duplicating || inTrash}>
+                  <Copy aria-hidden />
+                  Duplicate
+                </DropdownMenuItem>
+                {unpublishedChanges && (
+                  <DropdownMenuItem onSelect={() => discard.setOpen(true)} disabled={pending || conflict || readOnly}>
+                    <Undo2 aria-hidden />
+                    Discard changes…
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending}>
+                <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending || inTrash}>
                   <Trash2 aria-hidden />
                   Move to trash
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <AlertDialog open={trashOpen} onOpenChange={setTrashOpen}>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Move to the trash?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {publishedSlug
-                      ? "It comes off the site right away. You can restore it from the trash."
-                      : "You can restore it from the trash."}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Keep it</AlertDialogCancel>
-                  <AlertDialogAction onClick={trash}>Move to trash</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <DiscardDialog {...discard} />
+            <TrashDialog
+              contentId={id}
+              open={trashOpen && !inTrash}
+              onOpenChange={setTrashOpen}
+              live={publishedSlug !== null}
+              onConfirm={() => trash()}
+            />
           </div>
         </div>
 
-        {conflict && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm"
-          >
-            <CircleAlert className="size-4 text-destructive" aria-hidden />
-            <span className="flex-1">
-              Someone else saved this post in another tab or session. Autosave is paused so nothing gets overwritten.
-            </span>
-            <Button size="sm" className="h-11 md:h-8" onClick={() => window.location.reload()}>
-              Reload their version
-            </Button>
-          </div>
+        {lock?.readOnly && (
+          <EditLockBanner contentId={id} reason={lock.reason} held={recovery.open || saving.held} />
         )}
-        {scheduleError && (
-          <div role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
-            The scheduled publish didn&apos;t go through, so this is a draft again. {scheduleError}
-          </div>
+        {lock?.reason === "conflict" && saving.question && (
+          <ConflictBanner
+            type={type}
+            conflict={saving.question}
+            draft={draft}
+            names={optionNames({ ...options, tags: tagOptions })}
+            images={images}
+            onChoose={saving.choose}
+            busy={saving.choosing}
+          />
         )}
+        {saving.refused && (
+          <SignInBanner
+            problem={saving.refused.problem}
+            safe={saving.refused.kept ? "Your text is safe on this device." : undefined}
+          />
+        )}
+        <ScheduleBanner
+          contentId={id}
+          notice={readOnly ? null : props.scheduleNotice}
+          checkMs={props.scheduleCheckMs}
+          onSchedule={() => publishDialogs.current?.schedule()}
+          onPublish={() => publishDialogs.current?.publish()}
+          disabled={pending || conflict || readOnly}
+        />
 
-        {futureBody && (
-          <div role="alert" className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm">
-            This post was last edited on a newer version of the admin. Saving it here could drop parts of it. Reload
-            once this deploy has caught up.
-          </div>
-        )}
-
-        <div
+        <Lockable
+          locked={readOnly}
           className={cn(
-            "grid gap-6",
+            "grid min-w-0 gap-6",
             beside ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "xl:grid-cols-[minmax(0,1fr)_22rem]",
           )}
         >
           <div ref={writing} className="min-w-0 space-y-6">
-            <Textarea
-              value={draft.title}
-              maxLength={LIMITS.title}
-              rows={1}
-              // A title is one line on the site: Enter moves on to the summary.
-              onChange={(event) => setTitle(event.target.value.replace(/\s*\n\s*/g, " "))}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  summaryField.current?.focus();
-                }
-              }}
-              placeholder={guide ? "How to …" : "Title"}
-              aria-label="Title"
-              className="min-h-0 resize-none rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-2xl leading-tight font-semibold tracking-tight shadow-none focus-visible:border-ring focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+            <TitleFields
+              type={type}
+              title={draft.title}
+              summary={draft.summary}
+              onTitle={setTitle}
+              onSummary={(summary) => set("summary", summary)}
             />
-            <FormField
-              label="Summary"
-              htmlFor={`${uid}-summary`}
-              hint={
-                <>
-                  The short, direct answer at the top of the page. AI assistants and search snippets quote it.{" "}
-                  <Counter value={draft.summary} max={LIMITS.summary} />
-                </>
-              }
-            >
-              <Textarea
-                ref={summaryField}
-                id={`${uid}-summary`}
-                value={draft.summary}
-                maxLength={LIMITS.summary}
-                rows={2}
-                onChange={(event) => set("summary", event.target.value)}
-              />
-            </FormField>
 
-            <WorkspaceToolbar onFind={() => setFindOpen(true)} />
+            <WorkspaceToolbar onFind={openFind} />
 
             <div className="space-y-1.5">
-              <Label>{guide ? "Intro" : "Body"}</Label>
+              <Label>{hasSections ? "Intro" : "Body"}</Label>
               <RichTextEditor
                 key={restoreKey}
                 initial={mounted.body}
-                onChange={(body) => set("body", body)}
-                placeholder={guide ? "What will the reader have built by the end?" : "Start writing…"}
-                label={guide ? "Intro" : "Body"}
+                onChange={setBody}
+                placeholder={hasSections ? "What will the reader have built by the end?" : "Start writing…"}
+                label={hasSections ? "Intro" : "Body"}
+                contentType={type}
+                readOnly={readOnly}
               />
             </div>
 
-            {guide && (
+            {hasSections && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-base font-semibold">Sections</h2>
@@ -647,10 +555,10 @@ export function ContentEditor(props: ContentEditorProps) {
                 <SectionList
                   key={restoreKey}
                   sections={draft.sections}
-                  onChange={(update) => setDraft((current) => ({ ...current, sections: update(current.sections) }))}
-                  words={(derived.sections ?? []).map((section) => countWords(section.body_text))}
+                  onChange={changeSections}
                   folded={folded}
                   onFold={setFolded}
+                  readOnly={readOnly}
                 />
               </div>
             )}
@@ -658,446 +566,47 @@ export function ContentEditor(props: ContentEditorProps) {
 
           {beside && (
             <aside className="hidden min-w-0 xl:sticky xl:top-[4.5rem] xl:block xl:h-[calc(100dvh-5.5rem)] xl:self-start xl:pb-4">
-              <PreviewPane contentId={id} flush={flush} reloadKey={saves} onClose={() => setBeside(false)} />
+              <PreviewPane
+                // The trash ends every preview link, so this one needs another.
+                key={String(inTrash)}
+                contentId={id}
+                flush={flush}
+                version={saving.version}
+                saving={saving.status}
+                live={props.status === "published" && unpublishedChanges}
+                onClose={() => setBeside(false)}
+              />
             </aside>
           )}
-          <aside
-            className={cn(
-              "min-w-0 space-y-3 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:self-start xl:overflow-y-auto xl:overscroll-contain xl:pb-4",
-              beside && "xl:hidden",
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => setTab("checks")}
-              className="flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              {errors.length > 0 ? (
-                <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
-              ) : (
-                <Check className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-              )}
-              <span className="flex-1">
-                {errors.length > 0
-                  ? `${errors.length} ${errors.length === 1 ? "thing" : "things"} to fix before it can go live`
-                  : "Ready to publish"}
-                {warnings.length > 0 && (
-                  <span className="text-muted-foreground"> · {warnings.length} worth a look</span>
-                )}
-              </span>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            </button>
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="w-full">
-                <TabsTrigger value="outline">Outline</TabsTrigger>
-                <TabsTrigger value="details">Details</TabsTrigger>
-                <TabsTrigger value="seo">SEO</TabsTrigger>
-                {guide && <TabsTrigger value="guide">Guide</TabsTrigger>}
-                <TabsTrigger value="checks">
-                  Checks
-                  {errors.length > 0 && (
-                    <Badge variant="destructive" className="ml-1 px-1.5 text-[10px] tabular-nums">
-                      {errors.length}
-                    </Badge>
-                  )}
-                </TabsTrigger>
-              </TabsList>
+          <EditorSidebar
+            id={id}
+            type={type}
+            draft={details}
+            set={set}
+            publishedSlug={publishedSlug}
+            wasPublic={props.wasPublic}
+            stats={props.stats}
+            readerCommentsOpen={props.readerCommentsOpen}
+            slugUse={slugUse}
+            options={options}
+            tagOptions={tagOptions}
+            onCreateTag={createTag}
+            cover={draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null}
+            og={draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null}
+            onImage={rememberImage}
+            writing={writing}
+            onUnfold={unfold}
+            hidden={beside}
+          />
+        </Lockable>
 
-              <TabsContent value="outline">
-                <Card>
-                  <CardContent>
-                    <EditorOutline
-                      entries={derived.toc}
-                      root={writing}
-                      onUnfold={(sectionId) => setFolded((current) => current.filter((id) => id !== sectionId))}
-                    />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="details">
-                <Card>
-                  <CardContent className="space-y-5">
-                    <FormField
-                      label="Slug"
-                      htmlFor={`${uid}-slug`}
-                      hint={`streamwizard.org/${guide ? "guides" : "blog"}/${draft.slug || "…"}${publishedSlug && publishedSlug !== draft.slug ? ". The old URL will redirect." : ""}`}
-                    >
-                      <Input
-                        id={`${uid}-slug`}
-                        value={draft.slug}
-                        maxLength={80}
-                        onChange={(event) => set("slug", event.target.value)}
-                      />
-                    </FormField>
-                    <FormField
-                      label="Excerpt"
-                      htmlFor={`${uid}-excerpt`}
-                      hint={
-                        <>
-                          One or two sentences for cards and link previews.{" "}
-                          <Counter value={draft.excerpt} max={LIMITS.excerpt} />
-                        </>
-                      }
-                    >
-                      <Textarea
-                        id={`${uid}-excerpt`}
-                        value={draft.excerpt}
-                        maxLength={LIMITS.excerpt}
-                        rows={3}
-                        onChange={(event) => set("excerpt", event.target.value)}
-                      />
-                    </FormField>
-                    <ImageField
-                      label="Cover image"
-                      hint="Shown on cards and at the top of the page. 1600 × 900 works well."
-                      image={cover}
-                      onPick={() => setPicker("cover")}
-                      onClear={() => set("coverAssetId", null)}
-                    />
-                    <div className="space-y-1.5">
-                      <Label>Authors</Label>
-                      <ChipPicker
-                        label="Authors"
-                        options={options.authors}
-                        value={draft.authorIds}
-                        onChange={(ids) => set("authorIds", ids)}
-                        max={10}
-                      />
-                      <p className="text-xs text-muted-foreground">The first one is the byline.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Categories</Label>
-                      <ChipPicker
-                        label="Categories"
-                        options={options.categories}
-                        value={draft.categoryIds}
-                        onChange={(ids) => set("categoryIds", ids)}
-                        max={10}
-                      />
-                    </div>
-                    {categoryOptions.length > 1 && (
-                      <FormField
-                        label="Primary category"
-                        htmlFor={`${uid}-primary`}
-                        hint="Used in the breadcrumb and for related posts."
-                      >
-                        <NativeSelect
-                          id={`${uid}-primary`}
-                          value={draft.primaryCategoryId ?? ""}
-                          onChange={(event) => set("primaryCategoryId", event.target.value || null)}
-                          className="w-full"
-                        >
-                          <NativeSelectOption value="">First one</NativeSelectOption>
-                          {categoryOptions.map((option) => (
-                            <NativeSelectOption key={option.id} value={option.id}>
-                              {option.label}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </FormField>
-                    )}
-                    <div className="space-y-1.5">
-                      <Label>Tags</Label>
-                      <ChipPicker
-                        label="Tags"
-                        options={tagOptions}
-                        value={draft.tagIds}
-                        onChange={(ids) => set("tagIds", ids)}
-                        max={30}
-                        onCreate={createTag}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Related posts</Label>
-                      <ChipPicker
-                        label="Related"
-                        options={options.related.filter((option) => option.id !== id)}
-                        value={draft.relatedIds}
-                        onChange={(ids) => set("relatedIds", ids)}
-                        max={10}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Shown first under the post; the rest come from the same category and tags.
-                      </p>
-                    </div>
-                    <div className="space-y-3 border-t pt-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor={`${uid}-featured`}>Featured</Label>
-                        <Switch
-                          id={`${uid}-featured`}
-                          checked={draft.isFeatured}
-                          onCheckedChange={(checked) => set("isFeatured", checked)}
-                        />
-                      </div>
-                      <FormField
-                        label="Pin position"
-                        htmlFor={`${uid}-pin`}
-                        hint="Empty: not pinned. 1 shows first on the index page."
-                      >
-                        <Input
-                          id={`${uid}-pin`}
-                          type="number"
-                          min={1}
-                          max={999}
-                          value={draft.pinnedRank ?? ""}
-                          className="w-28"
-                          onChange={(event) =>
-                            set(
-                              "pinnedRank",
-                              event.target.value ? Math.max(1, Number.parseInt(event.target.value, 10) || 1) : null,
-                            )
-                          }
-                        />
-                      </FormField>
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor={`${uid}-comments`}>Comments</Label>
-                        <Switch
-                          id={`${uid}-comments`}
-                          checked={draft.commentsEnabled}
-                          onCheckedChange={(checked) => set("commentsEnabled", checked)}
-                        />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="seo">
-                <Card>
-                  <CardContent className="space-y-5">
-                    <SearchPreview
-                      title={draft.seoTitle.trim() || draft.title.trim()}
-                      description={draft.seoDescription.trim() || draft.excerpt.trim() || draft.summary.trim()}
-                      path={contentPath(type, draft.slug)}
-                    />
-                    <FormField
-                      label="SEO title"
-                      htmlFor={`${uid}-seo-title`}
-                      hint={
-                        <>
-                          Empty: the title is used. Around 60 characters shows in full.{" "}
-                          <Counter value={draft.seoTitle} max={LIMITS.seoTitle} />
-                        </>
-                      }
-                    >
-                      <Input
-                        id={`${uid}-seo-title`}
-                        value={draft.seoTitle}
-                        maxLength={LIMITS.seoTitle}
-                        placeholder={draft.title}
-                        onChange={(event) => set("seoTitle", event.target.value)}
-                      />
-                    </FormField>
-                    <FormField
-                      label="Meta description"
-                      htmlFor={`${uid}-seo-description`}
-                      hint={
-                        <>
-                          Empty: the excerpt is used. Around 155 characters shows in full.{" "}
-                          <Counter value={draft.seoDescription} max={LIMITS.seoDescription} />
-                        </>
-                      }
-                    >
-                      <Textarea
-                        id={`${uid}-seo-description`}
-                        value={draft.seoDescription}
-                        maxLength={LIMITS.seoDescription}
-                        rows={3}
-                        placeholder={draft.excerpt}
-                        onChange={(event) => set("seoDescription", event.target.value)}
-                      />
-                    </FormField>
-                    <ImageField
-                      label="Social image"
-                      hint="Empty: one is generated from the title. 1200 × 630."
-                      image={og}
-                      onPick={() => setPicker("og")}
-                      onClear={() => set("ogAssetId", null)}
-                    />
-                    <FormField
-                      label="Canonical URL"
-                      htmlFor={`${uid}-canonical`}
-                      hint="Only when this post first appeared somewhere else. Empty: this page."
-                    >
-                      <Input
-                        id={`${uid}-canonical`}
-                        type="url"
-                        value={draft.canonicalUrl}
-                        placeholder="https://"
-                        onChange={(event) => set("canonicalUrl", event.target.value)}
-                      />
-                    </FormField>
-                    <div className="flex items-start gap-2">
-                      <Checkbox
-                        id={`${uid}-noindex`}
-                        checked={draft.noindex}
-                        onCheckedChange={(checked) => set("noindex", checked === true)}
-                      />
-                      <div className="grid gap-0.5">
-                        <Label htmlFor={`${uid}-noindex`}>Hide from search engines</Label>
-                        <p className="text-xs text-muted-foreground">
-                          The page stays reachable by link but asks not to be indexed.
-                        </p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              {guide && (
-                <TabsContent value="guide">
-                  <Card>
-                    <CardContent className="space-y-5">
-                      <FormField label="Difficulty" htmlFor={`${uid}-difficulty`}>
-                        <NativeSelect
-                          id={`${uid}-difficulty`}
-                          value={draft.difficulty ?? ""}
-                          onChange={(event) => set("difficulty", (event.target.value || null) as Difficulty | null)}
-                          className="w-full"
-                        >
-                          <NativeSelectOption value="">Not set</NativeSelectOption>
-                          {Object.entries(DIFFICULTIES).map(([value, label]) => (
-                            <NativeSelectOption key={value} value={value}>
-                              {label}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </FormField>
-                      <FormField
-                        label="Time to complete (minutes)"
-                        htmlFor={`${uid}-minutes`}
-                        hint={`Reading alone takes about ${derived.minutes} min.`}
-                      >
-                        <Input
-                          id={`${uid}-minutes`}
-                          type="number"
-                          min={1}
-                          value={draft.estimatedMinutes ?? ""}
-                          className="w-28"
-                          onChange={(event) =>
-                            set(
-                              "estimatedMinutes",
-                              event.target.value ? Math.max(1, Number.parseInt(event.target.value, 10) || 1) : null,
-                            )
-                          }
-                        />
-                      </FormField>
-                      <div className="space-y-2">
-                        <Label>Before you start</Label>
-                        <ul className="space-y-2">
-                          {draft.prerequisites.map((item, index) => (
-                            <li key={index} className="flex gap-2">
-                              <Input
-                                value={item}
-                                maxLength={LIMITS.prerequisite}
-                                aria-label={`Prerequisite ${index + 1}`}
-                                onChange={(event) =>
-                                  set(
-                                    "prerequisites",
-                                    draft.prerequisites.map((p, i) => (i === index ? event.target.value : p)),
-                                  )
-                                }
-                              />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="size-11 shrink-0 md:size-9"
-                                aria-label={`Remove prerequisite ${index + 1}`}
-                                onClick={() =>
-                                  set(
-                                    "prerequisites",
-                                    draft.prerequisites.filter((_, i) => i !== index),
-                                  )
-                                }
-                              >
-                                <X />
-                              </Button>
-                            </li>
-                          ))}
-                        </ul>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-11 md:h-8"
-                          disabled={draft.prerequisites.length >= LIMITS.prerequisites}
-                          onClick={() => set("prerequisites", [...draft.prerequisites, ""])}
-                        >
-                          <Plus aria-hidden />
-                          Add prerequisite
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              )}
-
-              <TabsContent value="checks">
-                <Card>
-                  <CardContent className="space-y-4 text-sm">
-                    {readiness.length === 0 ? (
-                      <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
-                        <Check className="size-4" aria-hidden />
-                        Ready to publish.
-                      </p>
-                    ) : (
-                      <>
-                        {errors.length > 0 && (
-                          <div className="space-y-2">
-                            <p className="font-medium">Before it can go live</p>
-                            <ul className="space-y-1.5">
-                              {errors.map((item, index) => (
-                                <li key={index} className="flex gap-2">
-                                  <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-                                  <span>
-                                    {item.section !== undefined && (
-                                      <span className="text-muted-foreground">Section {item.section + 1}: </span>
-                                    )}
-                                    {item.message}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                        {warnings.length > 0 && (
-                          <div className="space-y-2">
-                            <p className="font-medium">Worth a look</p>
-                            <ul className="space-y-1.5">
-                              {warnings.map((item, index) => (
-                                <li key={index} className="flex gap-2 text-muted-foreground">
-                                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
-                                  {item.message}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
-              </TabsContent>
-            </Tabs>
-          </aside>
-        </div>
-
-        <ImagePickerDialog
-          open={picker !== null}
-          onOpenChange={(open) => !open && setPicker(null)}
-          purpose="content"
-          defaultAlt={draft.title}
-          onPick={pickImage}
-        />
         <FindReplaceDialog
-          open={findOpen}
+          open={findOpen && !readOnly}
           onOpenChange={setFindOpen}
-          fields={plainFields}
+          fields={findIn}
           onReplaceFields={replaceInFields}
         />
       </div>
-    </EditorWorkspace>
+    </DraftOverview>
   );
 }

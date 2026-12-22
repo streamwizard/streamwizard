@@ -41,6 +41,8 @@ updates:
       - "/apps/ws-server"
       - "/apps/web-streamwizard"
       - "/apps/web-overlay"
+      - "/apps/obs-instance-manager"
+      - "/infra/obs-cloud-container"
     schedule:
       interval: "weekly"
     target-branch: "staging"
@@ -48,5 +50,31 @@ updates:
       - "dependencies"
     groups:
       docker-base-images:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "cargo"
+    open-pull-requests-limit: 0
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    target-branch: "staging"
+    labels:
+      - "dependencies"
+    groups:
+      cargo:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "gradle"
+    open-pull-requests-limit: 0
+    directory: "/mobile/android"
+    schedule:
+      interval: "weekly"
+    target-branch: "staging"
+    labels:
+      - "dependencies"
+    groups:
+      gradle:
         patterns:
           - "*"

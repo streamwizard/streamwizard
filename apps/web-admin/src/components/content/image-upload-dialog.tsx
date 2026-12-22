@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Checkbox, Input, Label, Progress, Textarea } from "@repo/ui";
+import { KnownImage, useKnownImage } from "@/components/content/known-image";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -12,10 +13,11 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
+import { useFilePreview } from "@/hooks/use-file-preview";
 import { CMS_IMAGE_TYPES, MAX_ALT_LENGTH, type CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { FormField } from "./form-field";
-import { uploadCmsImage } from "./upload-image";
+import { uploadFromDialog } from "./upload-from-dialog";
 
 const ACCEPT = Object.keys(CMS_IMAGE_TYPES).join(",");
 
@@ -28,6 +30,8 @@ interface ImageUploadDialogProps {
   /** A file that's already chosen (pasted or dropped into the editor): only the alt text is left to write. */
   initialFile?: File;
   onUploaded: (asset: CmsMediaItem) => void;
+  /** What to do with an image that turns out to be in the library already. Without it, it counts as the upload. */
+  existing?: { label: string; use: (asset: CmsMediaItem) => void };
 }
 
 /** Pick a file, write its alt text, upload. Alt text is asked here, once, not afterwards. */
@@ -36,38 +40,29 @@ export function ImageUploadDialog(props: ImageUploadDialogProps) {
   return props.open ? <UploadForm {...props} /> : null;
 }
 
-function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUploaded }: ImageUploadDialogProps) {
+function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUploaded, existing }: ImageUploadDialogProps) {
   const uid = useId();
   const [file, setFile] = useState<File | null>(initialFile ?? null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const preview = useFilePreview(file);
   const [alt, setAlt] = useState(defaultAlt);
   const [decorative, setDecorative] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
 
-  // A data URL rather than a blob URL: nothing to revoke, so a pasted file's
-  // preview survives the dialog mounting twice (React dev mode does that).
-  useEffect(() => {
-    if (!file) return;
-    let current = true;
-    const reader = new FileReader();
-    reader.onload = () => current && setPreview(String(reader.result));
-    reader.readAsDataURL(file);
-    return () => {
-      current = false;
-    };
-  }, [file]);
-
-  const choose = (next: File | null) => {
-    setFile(next);
-    if (!next) setPreview(null);
-  };
-
   const uploading = progress !== null;
+  const complete = file !== null && (decorative || alt.trim() !== "");
+  const { known, check, accept } = useKnownImage(file);
+
+  /** The upload that is running. Closing the dialog stops it. */
+  const running = useRef<AbortController | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
 
   const upload = async () => {
     if (!file) return;
     setProgress(0);
-    const result = await uploadCmsImage(file, { alt, decorative, purpose, onProgress: setProgress });
+    const { signal } = (running.current = new AbortController());
+    const result = await uploadFromDialog(file, { alt, decorative, purpose, signal, onProgress: setProgress });
+    if (signal.aborted) return;
+    if (!result) return setProgress(null);
     if (result.error || !result.asset) {
       setProgress(null);
       return void toast.error(result.error ?? "Couldn't upload the image.");
@@ -77,13 +72,35 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
     onOpenChange(false);
   };
 
+  const start = async () => {
+    if (!file) return;
+    setProgress(0);
+    const { signal } = (running.current = new AbortController());
+    // Once more: a colleague may have just uploaded it, or this is a second try after the answer got lost.
+    const isKnown = await check(file);
+    if (signal.aborted) return;
+    if (isKnown) return setProgress(null);
+    await upload();
+  };
+
+  const takeExisting = (image: CmsMediaItem) => {
+    (existing?.use ?? onUploaded)(image);
+    onOpenChange(false);
+  };
+
+  const uploadAnyway = () => {
+    accept();
+    if (complete) void upload();
+    else document.getElementById(`${uid}-alt`)?.focus();
+  };
+
   return (
-    <ResponsiveDialog open onOpenChange={(next) => !uploading && onOpenChange(next)}>
+    <ResponsiveDialog open onOpenChange={onOpenChange}>
       <ResponsiveDialogContent className="sm:max-w-lg">
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Upload an image</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            JPG, PNG, WebP, AVIF or GIF, up to {purpose === "avatar" ? "2" : "8"} MB.
+            JPG, PNG, WebP, AVIF or GIF, up to {purpose === "avatar" ? "2 MB." : "8 MB. Animated images up to 2 MB."}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
@@ -102,7 +119,7 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
               type="file"
               accept={ACCEPT}
               disabled={uploading}
-              onChange={(event) => choose(event.target.files?.[0] ?? null)}
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             />
           </FormField>
 
@@ -113,6 +130,15 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
             <div className="flex h-32 items-center justify-center rounded-md border border-dashed text-muted-foreground">
               <ImagePlus aria-hidden className="size-6" />
             </div>
+          )}
+
+          {known && !uploading && (
+            <KnownImage
+              image={known}
+              useLabel={existing?.label ?? "Use it"}
+              onUse={() => takeExisting(known)}
+              onUploadAnyway={uploadAnyway}
+            />
           )}
 
           <FormField
@@ -150,10 +176,10 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
         </div>
 
         <ResponsiveDialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={uploading}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={upload} disabled={!file || uploading || (!decorative && !alt.trim())}>
+          <Button onClick={start} disabled={!complete || uploading || known !== null}>
             {uploading ? `Uploading ${progress}%` : "Upload"}
           </Button>
         </ResponsiveDialogFooter>

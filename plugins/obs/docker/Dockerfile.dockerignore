@@ -1,0 +1,11 @@
+# Context for plugins/obs/docker/Dockerfile (repository root). Used by
+# BuildKit instead of the root .dockerignore, which leaves out apps/.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates
+!plugins/obs
+**/target
+plugins/obs/build*
+**/.env*

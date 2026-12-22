@@ -1,19 +1,23 @@
 # rest-api
 
-The API gateway. Twitch EventSub webhooks, clip sync, and analytics endpoints — built on [Hono](https://hono.dev/) over the [Bun](https://bun.sh/) runtime, so it stays fast even when a big stream dumps a burst of events on it.
+The StreamWizard API. Twitch, our own servers and some background jobs all go through here. Built with [Hono](https://hono.dev) on [Bun](https://bun.sh).
 
 ## What it does
 
-- **Twitch webhooks** — the HMAC-verified entry point for EventSub notifications.
-- **Clip sync** — `src/modules/streams/clip-sync.ts` is the canonical sync, used by both the HTTP route and the `stream.offline` handler.
-- **Analytics** — serves historical viewer-count data.
-- **Auth** — Supabase-backed middleware on the user-facing endpoints.
+- **Twitch webhooks:** Twitch tells us here when a stream starts or stops.
+- **Clips:** keeps the clips of every channel up to date.
+- **Servers:** cloud OBS and ingest servers report here and get their settings.
+- **Jobs:** viewer counts, backups, clean-ups and more, on a timer.
 
 ## Key routes
 
-- `POST /webhooks/twitch/eventsub` — entry point for all Twitch events.
-- `POST /api/clips/sync` — manually trigger a clip sync.
-- `GET /api/clips/sync-status` — current sync status.
+- `POST /webhooks/twitch/eventsub`: entry point for all Twitch events.
+- `POST /api/clips/sync`: manually trigger a clip sync.
+- `GET /api/clips/sync-status`: current sync status.
+- `/internal/backups`: backup state for web-admin's `/backups` page. Server-to-server only: web-admin signs a 60-second service token (`@repo/service-token`, scope `backups`, audience `rest-api`) per request, checked against the public keys in `REST_API_SERVICE_JWKS`. Without that (or, until the follow-up release, the old `REST_API_INTERNAL_SECRET`) the routes answer 404.
+- `/internal/auto-switcher`: what the auto scene switcher needs (settings per user, OBS commands on the user's running cloud OBS, switch reports for chat notices and the event log). Server-to-server only: a 60-second service token of `obs-auto-switcher` (scope `auto-switcher`, audience `rest-api`), checked against `REST_API_SERVICE_JWKS`; without that variable the routes answer 404. The JSON both sides speak is pinned by the fixtures in `src/modules/auto-switcher/switcher-contract/`.
+- `/api/cms-drafts`: an admin's AI agent lists and reads posts, has a text checked, adds a draft that waits for a read and proposes changes to a post (at most 50 open ones per key). The key comes from web-admin (Content, AI agents). 60 writes an hour and 120 requests a minute per key. Nothing here can publish, change or delete a post, and neither can the database role behind it. Guide: `docs/cms-agents.md`.
+- `/api/auto-switcher`: the signed-in user's own switcher for the phone app (`GET /`, `PUT /place`, `PUT /frozen-time`, `PUT` and `DELETE /hold`), 30 reads and 30 writes a minute per user.
 
 EventSub notifications go through `src/modules/eventsub/registry.ts`, which dispatches to typed handlers in `src/modules/eventsub/handlers/`. All database access goes through `@repo/supabase/queries/*`; every Helix call goes through `@repo/twitch-api`.
 
@@ -27,11 +31,14 @@ src/
   env.ts          parses process.env against schemas/env.ts once at boot (legacy location)
   sentry.ts       preloaded before index.ts
   schemas/        legacy: env and Proxmox webhook schemas
-  middleware/     HTTP middleware: user auth, OBS/ingest node auth, Twitch signature check, raw body, security/
+  middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
   lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS)
-  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator)
+  jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, inactive accounts)
   modules/
+    auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
+    cms/          the check and publishing of a scheduled post that is due, cleanup of blog and guide images (uploads that were never finished, files that were replaced) and of ended preview links, content-stats/ (how posts are read), monthly message about old posts
+    cms-drafts/   the API for an admin's AI agent: routes.ts, schemas.ts, drafts.ts (what it can do), new-draft.ts (from its text to a draft), proposals.ts (a change to a post), store.ts (the database)
     discord-live/ go-live posts, live role, role sweeper
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
@@ -46,6 +53,89 @@ src/
 ```
 
 The target layout is in [backend-services.md](../../.claude/rules/architecture/backend-services.md): a module's `routes.ts` reads and parses the request, calls plain domain functions (no Hono `Context`), and shapes the response. Zod schemas for a module's input live in its `schemas.ts`; Twitch EventSub schemas come from the shared `@repo/schemas` package. Tests sit next to the file they cover.
+
+## Cloud OBS storage sweep
+
+`modules/obs-nodes/storage-sweeper.ts` deletes `obs-configs/` and `obs-media/` folders that have no `obs_instances` row, once a day (first pass 5 minutes after boot). It judges them by this environment's own database, so it is off unless `OBS_STORAGE_SWEEP_ENABLED` is `true`. Set that on the deployment itself, not in the Doppler config staging and production share, and only where the bucket holds no other environment's instances. When it runs, the log says `[obs-storage-sweeper] active`.
+
+## Scheduled posts
+
+`jobs/cms-scheduler.ts` publishes scheduled blog posts, guides and challenges, every 30 seconds, oldest first and at most 20 per tick. `modules/cms/due-posts.ts` handles one post: it reads it, runs the publish checks of `@repo/cms` on it (the ones behind web-admin's *Publish now*), and calls `cms_finish_scheduled` with the version it checked. A post that was saved in between isn't touched; the next tick checks the new version.
+
+| What happened | What the post does |
+|---------------|--------------------|
+| The checks pass, or only warn | Goes live |
+| Something blocks publishing | Back to a draft, with what the checks found in `cms_schedule_failures.problems`. The editor's banner and the Discord message name it |
+| A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft |
+| A newer web-admin wrote it (`too_new`) | The same tries, so a deploy of rest-api can catch up |
+
+`CMS_SITE_URL` has to be the same as web-admin's: the checks recognise full links to our own posts by it.
+
+## Unfinished image uploads
+
+`modules/cms/unfinished-uploads.ts` cleans up blog and guide images whose upload was started in web-admin and never confirmed. Every hour (first pass 2 minutes after boot) it takes at most 100 uploads that started more than a day ago: `cms_claim_unfinished_uploads` marks the `cms_assets` rows `removing`, so they can't be confirmed any more, then the file goes and the row last. A file that couldn't be deleted keeps its row and is tried again the next hour. Finished images, and images that a post, revision or author points at, are never claimed. It needs the four `R2_*` variables; when it runs, the log says `[cms-unfinished-uploads] active`, and a run that removed something logs how many.
+
+It doesn't look for files under `cms/` without a row. The key doesn't say which environment a file belongs to, so one database can't tell that a file is nobody's.
+
+## Replaced image files
+
+`modules/cms/replaced-files.ts` deletes the old file of a blog or guide image that got another file in web-admin, 30 days after the replacement. Until then cached pages, share cards and open editors can still load it. Every hour (first pass 4 minutes after boot) it takes at most 100 files from `cms_replaced_files`; `cms_replaced_files_to_delete` leaves out a file that an image or a live post still uses. The file goes first and its row last, so a file that couldn't be deleted is tried again. It needs the four `R2_*` variables and logs like the one above, as `[cms-replaced-files]`. Both share `modules/cms/file-sweeper.ts`.
+
+## Ended preview links
+
+`modules/cms/ended-preview-links.ts` deletes blog and guide preview links that no longer work, once a day (first pass 3 minutes after boot): the editor's own a day after they ended, shared ones after 30 days. Until then the page behind a shared link says it expired or was turned off; after that it's a 404. Always on, no variables. A run that removed something logs how many.
+
+## Empty drafts
+
+`modules/cms/empty-drafts.ts` moves blog, guide and challenge drafts nobody put anything in to the trash, once an hour (first pass 4 minutes after boot, at most 100 per pass), when they weren't touched for a day. The database decides, with the draft locked (`cms_is_empty_draft`): a title, text, a section, an image, any setting, a kept version with content, a comment, a review, a schedule or a preview link that still works keeps a draft. Nothing is deleted: they can be restored from the trash, and then have another day. Always on, no variables. A run that moved something logs the ids. It doesn't write a `content.trashed` event.
+
+## How posts are read
+
+`modules/cms/content-stats/` counts once a day (first pass 4 minutes after boot) how every post that is or was on the site was read, and overwrites its row in `cms_content_stats`. web-admin reads only that table. Two HogQL queries (`client.ts`) read the `content_*` events of the last 30 days, the same days as "Last 30 days" in PostHog:
+
+| Column | What |
+|--------|------|
+| `views` | `content_viewed` events, the same number a PostHog insight on that event filtered on `content_id` shows |
+| `readers` | People per day: somebody who comes back the next day counts again, because a visitor who declined cookies gets a new id every day |
+| `finished` | Readers who got to 75% of the text or further |
+| `read_seconds` | The median of the seconds a reader had the page in view |
+| `top_links` | The five most clicked links in the text; other sites by host only |
+
+Only totals leave PostHog, never a row about one reader. Visitors who declined cookies are counted (PostHog's cookieless mode, which has to be on in the project). Visitors who haven't answered the cookie banner and browsers that block tracking aren't. Our own visits count too.
+
+Both queries have to succeed before anything is written. After a failed run the old numbers stay, web-admin shows when they were counted, and Sentry gets a `cms-content-stats.run` error.
+
+After a count that worked, `modules/cms/old-posts.ts` looks for live posts that were opened in those 30 days but not updated for 180 days (a small fix doesn't count as an update), and queues one log channel message (`content.outdated`) with the ten most read. `cms_report_old_posts` keeps that to one a month, also across restarts. A month without old posts has no message. Turn it off, or give it its own channel, in web-admin under Discord, Logs.
+
+All of it is off, with one line in the log, unless these are set:
+
+| Variable | What |
+|----------|------|
+| `POSTHOG_PROJECT_ID` | The PostHog project the site's events go to |
+| `POSTHOG_READ_API_KEY` | Personal API key with only the `query:read` scope, limited to that project (secret). Not the project secret key of `POSTHOG_MESSAGING_API_KEY` |
+| `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
+
+## Inactive accounts
+
+`jobs/inactive-accounts.ts` (rules in `modules/accounts/inactivity-sweep.ts`) warns accounts without activity for 24 months by email and deletes them at least 30 days after PostHog accepted that email. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Accounts with a paid or admin-granted plan, or without an email address, are left alone. Right before each deletion the database checks again that the warning was sent, the 30 days have passed and the account is still inactive.
+
+It is off unless the switch and both PostHog variables are set:
+
+| Variable | What |
+|----------|------|
+| `INACTIVE_ACCOUNT_DELETION_ENABLED` | `true` turns the job on. Set it on the deployment itself, not in the Doppler config staging and production share |
+| `POSTHOG_PROJECT_ID` | PostHog project the email is sent from |
+| `POSTHOG_MESSAGING_API_KEY` | Project secret API key with `transactional_email:write` (secret) |
+| `POSTHOG_API_HOST` | Optional, default `https://eu.posthog.com` |
+| `WEB_APP_URL` | Optional, default `https://streamwizard.org`; the sign-in link in the email |
+
+PostHog needs a verified sending domain, or it refuses email to anyone outside our organization. To stop the job, remove `INACTIVE_ACCOUNT_DELETION_ENABLED` and restart rest-api. When it runs, the log says `[inactive-accounts] active`.
+
+## Banned accounts
+
+`jobs/banned-accounts.ts` (rules in `modules/accounts/banned-account-purge.ts`) deletes permanently banned accounts 90 days after the ban was recorded in `banned_accounts`. Bans from before that table existed get their 90 days from the migration that added it. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Right before each deletion the database checks again that the ban still stands. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run. Only the ban record stays: Twitch id, Discord id, reason and dates.
+
+It is off unless `BANNED_ACCOUNT_DELETION_ENABLED` is `true`. Set it on the deployment itself, not in the Doppler config staging and production share. To stop the job, remove it and restart rest-api. When it runs, the log says `[banned-accounts] active`.
 
 ## Social stats sync
 
@@ -82,18 +172,16 @@ Done once, signed in as the Google account that owns (or manages) the StreamWiza
 5. **Refresh token:** open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), click the gear icon, tick **Use your own OAuth credentials** and enter the client id and secret. In *Step 1* type both scopes above into the box, press **Authorize APIs**, sign in and pick the StreamWizard channel (if it is a Brand Account, choose that one, not your personal channel). In *Step 2* press **Exchange authorization code for tokens** and copy the **refresh token**.
 6. **Secrets:** add `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN` to rest-api's Doppler config for staging and production (they share one, so staging fills its own database too, which is harmless), and to `dev_rest_api` only if you want to test locally. Never paste them in chat, Jira or a PR. Restart rest-api; the log says `[social-stats] active`, and two minutes later `[social-stats] youtube: N videos, ...`.
 
-## Development notes
+## Good to know
 
-**EventSub webhooks are disabled in development** (`NODE_ENV=development`). Twitch requires HTTPS for webhook delivery, which your local HTTP setup can't provide, so the `POST /webhooks/twitch/eventsub` route isn't registered.
+Twitch webhooks are off on your computer, because Twitch only sends them to HTTPS addresses. So `POST /webhooks/twitch/eventsub` doesn't exist locally. Events over a WebSocket ([`packages/twitch-eventsub`](../../packages/twitch-eventsub)) work everywhere.
 
-EventSub **WebSocket** transport (`packages/twitch-eventsub`) is unaffected and works everywhere.
+## Run it
 
-## Running locally
-
-From the repo root:
+It needs more keys than the other apps. All of them are in [`src/schemas/env.ts`](./src/schemas/env.ts). On the team, with Doppler, in the main folder:
 
 ```bash
 bun dev --filter=@repo/rest-api
 ```
 
-Listens on port `8080` (override with `PORT`).
+It answers on `http://localhost:8080`. Set `PORT` to change that.

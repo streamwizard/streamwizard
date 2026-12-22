@@ -1,0 +1,11 @@
+# The phone stops streaming at 180 s of recording and starts a new stream
+# (new session) 8 s later (windows-av-sync-test.sh SWL_SYNC_RESTART_AT_S /
+# _GAP_S): the feed goes offline and live again. Before the fixes (S24):
+# the plugin came back in sync 4 of 4 times; the SRT Media Source restarted
+# its audio and re-rolled its offset every time.
+name      reconnect
+about     stream stopped at 180 s, a new one 8 s later
+record_s  420
+restart   180 8
+window    before 15 160
+window    after 230 185

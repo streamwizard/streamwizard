@@ -2,6 +2,8 @@
 
 StreamWizard is a Bun and TypeScript monorepo managed with Turborepo (`bun@1.3.5`, workspaces `apps/*` and `packages/*`). It contains the streamer-facing web app, an internal admin app, browser-source overlays, backend services and shared packages. Apps share code through `@repo/*` workspace packages.
 
+It also contains StreamWizard Live: a Cargo workspace (`crates/`), the Android app (`mobile/android`) and an OBS plugin (`plugins/obs`). Turborepo and Cargo don't know about each other; Gradle and CMake call Cargo themselves. The index of that design is [docs/live/architecture.md](docs/live/architecture.md).
+
 This file is the shared rulebook. Every change, whoever or whatever makes it, should use the clients, helpers and patterns named here instead of inventing new ones. The detail lives in `.claude/rules/architecture/`. Claude Code loads each page automatically when it reads or edits a matching file (the `paths:` list at the top of each page); people can read them directly (table below). If a rule no longer matches the code, fix the rule in the same PR.
 
 ## Golden rules
@@ -11,7 +13,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 3. **`process.env` appears only in `env.ts`.** Apps import the parsed `env` from `src/lib/env.ts`; packages take config as arguments, or read it in one lazily parsed `src/env.ts`. There is no shared `@repo/env` package ([env](.claude/rules/architecture/env.md)).
 4. **Twitch Helix calls use `@repo/twitch-api`.** No ad hoc `fetch` to `api.twitch.tv`.
 5. **Everything that crosses a boundary is parsed with Zod before use:** server action args, request params and bodies, webhooks, WebSocket queries and messages, node and service calls, JSON columns, uploads. Use `parsed.data`, never the raw input ([validation](.claude/rules/architecture/validation.md)).
-6. **Machines prove who they are with short-lived signed tokens or per-node keys**, never a user's session: `@repo/service-token` for calls into ws-server, `@repo/node-token` for calls into OBS nodes, claim-issued API keys for nodes calling rest-api ([auth and security](.claude/rules/architecture/auth-and-security.md)).
+6. **Machines prove who they are with short-lived signed tokens or per-node keys**, never a user's session: `@repo/service-token` for calls into ws-server, rest-api `/internal/*` and the discord-bot API, `@repo/node-token` for calls into OBS nodes, claim-issued API keys for nodes calling rest-api ([auth and security](.claude/rules/architecture/auth-and-security.md)).
 7. **Shared behavior lives in a package; orchestration, routing and UI live in the owning app.** Check `packages/*` before writing a helper.
 8. **Migrations: by hand only on the local DB; staging and prod are migrated by CI on merge.** `db-check` must pass on the PR ([database](.claude/rules/architecture/database.md)).
 9. **Imports: `@/` inside apps, relative inside packages, `@repo/*` across workspaces** ([packages](.claude/rules/architecture/packages.md)).
@@ -33,6 +35,8 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 25. **A module's API types are exported from that module; types shared with no single owner live in `src/types/<domain>.ts`; types only one file uses sit at the top of that file, unexported.** Zod-inferred types stay with their schema, props with their component ([types](.claude/rules/architecture/types.md)).
 26. **Every rule a tool can check is checked in CI:** Biome, dependency-cruiser, knip and `check:dupes` must pass, baselines only go down ([repo hygiene](.claude/rules/architecture/repo-hygiene.md)).
 27. **No dead code or clutter:** delete instead of commenting out, `docs/` holds lasting docs only (plans go to Confluence or Jira), every `TODO` names a Jira ticket, files stay under about 400 lines ([repo hygiene](.claude/rules/architecture/repo-hygiene.md)).
+28. **The wire protocol changes only in `crates/protocol`,** and stays compatible with apps already released. No custom crypto, and every `unsafe` block says why it is safe ([protocol and crypto](.claude/rules/native/protocol-and-crypto.md)).
+29. **GPL code stays in `plugins/obs/`.** The plugin links four MIT crates and nothing else from this repo; `core-gates.sh` must pass ([OBS plugin](.claude/rules/native/obs-plugin.md)).
 
 ## Detail pages
 
@@ -58,6 +62,10 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | where a type lives, exporting types | [.claude/rules/architecture/types.md](.claude/rules/architecture/types.md) |
 | validating input, Zod schemas | [.claude/rules/architecture/validation.md](.claude/rules/architecture/validation.md) |
 | lint, dead code, docs folder, TODOs, CI checks, hooks | [.claude/rules/architecture/repo-hygiene.md](.claude/rules/architecture/repo-hygiene.md) |
+| Rust code | [.claude/rules/native/rust.md](.claude/rules/native/rust.md) |
+| the Android app | [.claude/rules/native/kotlin.md](.claude/rules/native/kotlin.md) |
+| the wire protocol, encryption, `unsafe` code | [.claude/rules/native/protocol-and-crypto.md](.claude/rules/native/protocol-and-crypto.md) |
+| the OBS plugin or a crate it links | [.claude/rules/native/obs-plugin.md](.claude/rules/native/obs-plugin.md) |
 
 ## Applications
 
@@ -70,10 +78,15 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | `apps/ws-server` | Real-time WebSocket service: overlay event fan-out, ingest-node traffic, monitor endpoints. | Bun WebSocket |
 | `apps/streamwizard-bot` | Twitch EventSub/chat automation; forwards events to ws-server. | Bun |
 | `apps/discord-bot` | Discord bot: commands, events, tickets, voice, logs, plus an internal HTTP API. | Bun, discord.js, Hono |
-| `apps/obs-auto-switcher` | Watches stream/OBS health and switches scenes. | Bun |
 | `apps/alert-worker` | Evaluates alert rules and sends notifications. | Bun, `@repo/alerting` |
 | `apps/workflow-engine` | Runs streamers' workflows: event intake, step execution, retention. | Bun, BullMQ (Redis), `@repo/workflows` |
+| `apps/obs-instance-manager` | Runs on every OBS node: starts and stops cloud OBS containers, proxies their viewer and OBS websocket, reports metrics. | Bun, Hono, Docker |
 | `apps/docs` | User and operator docs. | Mintlify |
+| `mobile/android` | StreamWizard Live phone app: camera, encoder, bonded sending, overlays. | Kotlin, Compose, Rust through JNI |
+| `crates/ingest` | Receives phone streams (own protocol, SRT, SRTLA) and serves them to OBS. | Rust |
+| `crates/switcher` | Auto switcher: watches stream and OBS health and switches scenes. | Rust |
+| `infra/obs-cloud-container` | The cloud OBS image the instance manager starts: headless OBS, GPU rendering, Selkies viewer. Its `plugin/` is GPL-2.0-or-later. | Docker, Bash, C++ |
+| `plugins/obs` | OBS source that shows a phone's feed. GPL-2.0-or-later. | C, CMake, Rust |
 
 Each app has a `README.md` with app-specific detail. `bun run dev:main` starts web-streamwizard, ws-server, web-admin, streamwizard-bot and web-overlay. App `dev` scripts run under Doppler (`doppler run --config dev_<app>`).
 
@@ -83,6 +96,9 @@ Each app has a `README.md` with app-specific detail. `bun run dev:main` starts w
 - Tests: `bun test` in the app or package (web apps: `SKIP_ENV_VALIDATION=1 bun test`). Tests sit next to the code as `*.test.ts`.
 - Duplicates: `bun run check:dupes` at the root (about 15 seconds).
 - Lint, imports and dead code: Biome, dependency-cruiser and knip, once they are set up (see repo hygiene).
+- Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `scripts/dev/file-sizes.sh`.
+- Android: `./gradlew :app:testDebugUnitTest :app:lintDebug` in `mobile/android`.
+- OBS plugin: `docker build -f plugins/obs/docker/Dockerfile --target builder .`
 - Migrations: `.github/scripts/check-migrations.sh origin/staging` after `git fetch origin`, whenever the branch adds one.
 - Debug against the local stack first. The prod DB is read-only.
 

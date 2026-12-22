@@ -1,0 +1,33 @@
+# SWIRL-165: opt-in SRT input for the plugin test stack. Added as a second
+# compose file by plugin-test-stack.sh only with SWL_PLUGIN_TEST_SRT_INPUT=1;
+# without it the stack is exactly docker-compose.yml.
+#
+#   UDP 8888  SRT input for SRT senders (ffmpeg, IRL Pro, Larix): published
+#             on 127.0.0.1 of the host unless SWL_SRT_INPUT_PUBLISH_IP is set
+#             (the PC's LAN address for a phone test; the Windows firewall
+#             rule and the port publishing on the Windows side are yours)
+#
+# Senders are authorized at rest-api (SWIRL-421: the node's only control
+# plane); here that is the local stand-in scripts/obs-plugin/control-standin.py
+# on the host, which then also answers the ingest's other rest-api calls (no
+# phone sessions in this mode). Its node key comes from
+# ./.secrets/srt-input.env (git-ignored, 0600, generated per run by
+# plugin-test-stack.sh), not from the command line.
+services:
+  ingest:
+    env_file:
+      - path: ./.secrets/srt-input.env
+        required: false
+    environment:
+      SWL_SRT_INPUT: 0.0.0.0:8888
+      SWL_REST_API_URL: ${SWL_PLUGIN_TEST_CONTROL_URL:-http://host.docker.internal:8787}
+      SWL_SRT_INGRESS_LATENCY_MS: ${SWL_SRT_INGRESS_LATENCY_MS:-4000}
+      SWL_SRT_PLUGIN_HOLD_MS: ${SWL_SRT_PLUGIN_HOLD_MS:-100}
+      # Off unless set, e.g. 0.0.0.0:8889 with a BELABOX srtla_rec container on
+      # this stack's network in front of it (SRTLA tests with IRL Pro).
+      SWL_SRTLA_INPUT: ${SWL_SRTLA_INPUT:-}
+      # Empty (unset on the host): the ingest's default, 40 (SWIRL-193);
+      # set 0 to compare without reorder tolerance.
+      SWL_SRTLA_LOSSMAXTTL: ${SWL_SRTLA_LOSSMAXTTL:-}
+    ports:
+      - "${SWL_SRT_INPUT_PUBLISH_IP:-127.0.0.1}:${SWL_SRT_INPUT_PORT:-8888}:8888/udp"

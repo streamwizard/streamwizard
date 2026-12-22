@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
-import { contentIndexPath, contentPath } from "@repo/cms";
+import { authorPath, categoryPath, CONTENT_TYPE_IDS, contentIndexPath, contentPath } from "@repo/cms";
 import { reportError } from "@repo/sentry";
-import { listSitemapEntries } from "@/lib/cms/public";
+import { authorsWithPage } from "@/lib/cms/author-page";
+import { getPublicTaxonomy, listSitemapEntries, type SitemapEntry } from "@/lib/cms/public";
 import { workflowLibraryLink } from "@/lib/constant";
 import { PUBLIC_ROUTES, absoluteUrl } from "@/lib/seo/seo";
 import { loadLibrary } from "@/lib/workflows/library";
@@ -10,9 +11,10 @@ import { loadLibrary } from "@/lib/workflows/library";
 export const dynamic = "force-dynamic";
 
 /**
- * The hand-listed public routes, plus the blog, the guides, every published
- * post and the shared workflows. A database hiccup drops the posts or the
- * workflows for this request rather than the whole sitemap.
+ * The hand-listed public routes, plus the blog, the guides, the Minecraft
+ * challenges, every published post, every author and category that has one, and
+ * the shared workflows. A database hiccup drops those for this request rather
+ * than the whole sitemap.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const routes: MetadataRoute.Sitemap = PUBLIC_ROUTES.map((route) => ({
@@ -20,16 +22,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: new Date(route.lastModified),
   }));
   try {
-    const entries = await listSitemapEntries();
+    const [entries, taxonomy] = await Promise.all([listSitemapEntries(), getPublicTaxonomy()]);
     // ISO timestamps sort as strings.
-    const newest = (type: "blog" | "guide") =>
+    const newest = (has: (entry: SitemapEntry) => boolean) =>
       entries
-        .filter((entry) => entry.type === type)
+        .filter(has)
         .map((entry) => entry.lastModified)
         .sort()
         .at(-1);
-    for (const type of ["blog", "guide"] as const) {
-      const lastModified = newest(type);
+    for (const type of CONTENT_TYPE_IDS) {
+      const lastModified = newest((entry) => entry.type === type);
       routes.push({
         url: absoluteUrl(contentIndexPath(type)),
         ...(lastModified ? { lastModified: new Date(lastModified) } : {}),
@@ -41,6 +43,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         lastModified: new Date(entry.lastModified),
       });
     }
+    // One without a post here has a page that is kept out of search (post-list.ts).
+    const addList = (path: string, has: (entry: SitemapEntry) => boolean) => {
+      const lastModified = newest(has);
+      if (lastModified) routes.push({ url: absoluteUrl(path), lastModified: new Date(lastModified) });
+    };
+    for (const { id, slug } of authorsWithPage(taxonomy)) addList(authorPath(slug), (entry) => entry.authorIds.includes(id));
+    for (const [id, { slug }] of Object.entries(taxonomy.categories))
+      addList(categoryPath(slug), (entry) => entry.categoryIds.includes(id));
   } catch (error) {
     reportError(error, "cms: sitemap");
   }

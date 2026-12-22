@@ -1,0 +1,15 @@
+# Uplink squeezed to 400 kbit/s (link-shape.sh, tbf in the ingest
+# container) for 30 s and for 2 min, clean in between and after. After a bad
+# link the stream must come back in sync without a restart. Before the
+# fixes (S24 run): the plugin ended ~21 ms later after every squeeze, the SRT
+# Media Source was closed and re-rolled its offset.
+name      squeeze-400k
+about     clean 3 min, 400 kbit/s 30 s, clean 3 min, 400 kbit/s 2 min, clean 4 min
+record_s  750
+at 180    squeeze 400 30
+at 390    squeeze 400 120
+window    before 15 160
+window    mid 240 145
+window    after 540 205
+observe   squeeze1 180 30
+observe   squeeze2 390 120

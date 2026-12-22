@@ -8,12 +8,21 @@ import { supabase } from "@repo/supabase";
 import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { createApp } from "@/app";
+import { kidsWithoutSigner } from "@/lib/node-token-jwks";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
+import { bannedAccounts } from "@/jobs/banned-accounts";
+import { inactiveAccounts } from "@/jobs/inactive-accounts";
+import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
+import { emptyCmsDrafts } from "@/modules/cms/empty-drafts";
+import { contentStats } from "@/modules/cms/content-stats/live";
+import { endedPreviewLinks } from "@/modules/cms/ended-preview-links";
+import { replacedCmsFiles } from "@/modules/cms/replaced-files";
+import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
 import { workflowIntake } from "@/modules/workflows/intake";
 
@@ -38,7 +47,15 @@ configureTracking({
 const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
+  bannedAccounts?.stop();
+  inactiveAccounts?.stop();
   await socialStatsSync?.stop();
+  obsStorageSweeper?.stop();
+  await unfinishedCmsUploads?.stop();
+  await replacedCmsFiles?.stop();
+  endedPreviewLinks.stop();
+  emptyCmsDrafts.stop();
+  contentStats?.stop();
   await workflowIntake?.close();
   await flushTracking();
   await flushSentry();
@@ -48,6 +65,11 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
 console.log(`[rest-api] listening on port ${env.PORT}`);
+
+const unnamedKids = kidsWithoutSigner(env.NODE_TOKEN_PUBLIC_JWKS);
+if (unnamedKids.length > 0) {
+  console.warn(`[node-token] NODE_TOKEN_PUBLIC_JWKS keys without svc: ${unnamedKids.join(", ")}. See the @repo/node-token README`);
+}
 
 // Pollers live in memory only; pick up streams that were live across the restart.
 void viewerCountPoller.resume();
@@ -70,6 +92,52 @@ cmsScheduler.start();
 if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
+}
+// Blog and guide images whose upload was never finished. Null (off) unless the
+// R2 env vars are set.
+if (unfinishedCmsUploads) {
+  unfinishedCmsUploads.start();
+  console.log("[cms-unfinished-uploads] active");
+}
+// The old files of images that were replaced, 30 days later. Null (off) unless
+// the R2 env vars are set.
+if (replacedCmsFiles) {
+  replacedCmsFiles.start();
+  console.log("[cms-replaced-files] active");
+}
+// Blog and guide preview links that ended a while ago. Always on.
+endedPreviewLinks.start();
+// Blog and guide drafts nobody put anything in, to the trash after a day. Always on.
+emptyCmsDrafts.start();
+// How posts are read, counted in PostHog once a day for web-admin. Null (off)
+// unless the project id and the key to read with are set.
+if (contentStats) {
+  contentStats.start();
+  console.log("[cms-content-stats] active");
+} else {
+  console.log("[cms-content-stats] off: set POSTHOG_PROJECT_ID and POSTHOG_READ_API_KEY to count how posts are read");
+}
+// Cloud OBS storage folders whose instance row is gone (an account deletion
+// while the node was down). Daily. Null (off) unless OBS_STORAGE_SWEEP_ENABLED.
+if (obsStorageSweeper) {
+  obsStorageSweeper.start();
+  console.log("[obs-storage-sweeper] active");
+}
+// Permanently banned accounts: deleted 90 days after the ban was recorded,
+// keeping only the ban record (GDPR F29). Null (off) unless
+// BANNED_ACCOUNT_DELETION_ENABLED is "true".
+if (bannedAccounts) {
+  bannedAccounts.start();
+  console.log("[banned-accounts] active");
+}
+// Accounts with no activity for 24 months: a warning email, then deletion
+// 30 days later. Null (off) unless INACTIVE_ACCOUNT_DELETION_ENABLED is "true"
+// and the PostHog messaging variables are set, so nobody goes without a warning.
+if (inactiveAccounts) {
+  inactiveAccounts.start();
+  console.log("[inactive-accounts] active");
+} else if (env.INACTIVE_ACCOUNT_DELETION_ENABLED === "true") {
+  console.warn("[inactive-accounts] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY to send the warnings");
 }
 // StreamWizard's own social channel stats, every 6 h. Null (off) unless a
 // platform's credentials are set (YOUTUBE_* for now).

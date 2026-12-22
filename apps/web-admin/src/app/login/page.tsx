@@ -1,18 +1,27 @@
 import { signInWithTwitch } from "@/actions/auth/sign-in";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { adminReturnPath } from "@/lib/auth/return-path";
+import { SIGN_IN_PROBLEMS } from "@/lib/auth/sign-in-problem";
 
 interface LoginPageProps {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string | string[] }>;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
+  const returnPath = adminReturnPath(next);
 
   return (
     <AuthShell title="StreamWizard Admin" description="Admin access only">
       {error === "signin_required" && (
         <p className="rounded-md bg-muted px-4 py-3 text-center text-sm text-muted-foreground">
           Please sign in to continue.
+        </p>
+      )}
+
+      {error === "auth_unavailable" && (
+        <p className="rounded-md bg-muted px-4 py-3 text-center text-sm text-muted-foreground">
+          {SIGN_IN_PROBLEMS.unavailable.message}
         </p>
       )}
 
@@ -29,6 +38,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       )}
 
       <form action={signInWithTwitch}>
+        {returnPath && <input type="hidden" name="next" value={returnPath} />}
         <button
           type="submit"
           className="flex w-full items-center justify-center gap-3 rounded-lg bg-[#9146FF] px-4 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"

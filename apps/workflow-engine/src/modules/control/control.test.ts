@@ -13,6 +13,8 @@ describe("control feed", () => {
     expect(test.ok && test.event?.type).toBe("workflow.test");
     expect(parseControlFrame(JSON.stringify({ userId: USER, type: "channel.follow", payload: {} }))).toEqual({ ok: true, event: null });
     expect(parseControlFrame(JSON.stringify({ userId: USER, type: "workflow.test", payload: { workflowId: "nope" } }))).toEqual({ ok: false, reason: "workflow.test" });
+    const stats = { session_id: WF, protocol: "swl", kbps: 2500, feed_state: "live" };
+    expect(parseControlFrame(JSON.stringify({ userId: USER, type: "streamwizard.ingest_stats", payload: stats }))).toMatchObject({ ok: true, event: { payload: stats } });
     expect(parseControlFrame("{")).toEqual({ ok: false, reason: "invalid_json" });
   });
 

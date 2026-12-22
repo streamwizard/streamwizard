@@ -1,3 +1,5 @@
+import { proxyGoogleFontUrls } from "@repo/fonts/stylesheet";
+
 export interface WidgetFieldDef {
   // Free-form, but the editors special-case: "text", "number", "color",
   // "dropdown", "checkbox", the media-library asset types "image", "audio",
@@ -78,5 +80,9 @@ export function resolveWidgetTemplate(
     template.replace(/\{\{(\w+)\}\}/g, (_, key) =>
       key in merged ? String(merged[key] ?? "") : ""
     );
-  return { resolvedHtml: replace(html), resolvedCss: replace(extraCss) };
+  // Widget code that links Google Fonts directly gets our font proxy instead.
+  return {
+    resolvedHtml: proxyGoogleFontUrls(replace(html)),
+    resolvedCss: proxyGoogleFontUrls(replace(extraCss)),
+  };
 }

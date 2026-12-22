@@ -18,6 +18,9 @@ const schema = z.object({
   SUPABASE_SECRET_KEY: z.string().min(1),
   // @repo/twitch-api decrypts the streamers' Twitch tokens with it.
   TOKEN_ENCRYPTION_KEY: z.string().min(1),
+  // Token key rotation (@repo/supabase/crypto): extra keys as id:hex pairs, and the id new writes use.
+  TOKEN_ENCRYPTION_KEYS: z.string().min(1).optional(),
+  TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
 
   // Twitch app credentials (@repo/twitch-api: chat, shoutouts, announcements, markers)
   TWITCH_CLIENT_ID: z.string().min(1),

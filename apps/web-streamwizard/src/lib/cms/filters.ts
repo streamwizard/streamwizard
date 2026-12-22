@@ -1,7 +1,7 @@
-import type { ContentType } from "@repo/cms";
+import { CONTENT_TYPES, type ContentType } from "@repo/cms/content-types";
 import { DIFFICULTY_LABELS, type ContentCard, type Difficulty, type Term } from "./published";
 
-// Pure: the search and filters on /blog and /guides. The URL holds the state
+// Pure: the search and filters on /blog, /guides and /minecraft-challenges. The URL holds the state
 // (?q=, ?category=, ?tag= repeated, ?level= on guides), the server parses it
 // and filters the cached list, and the client toolbar writes it back. Values
 // are slugs, never ids, so a shared link reads like what it shows.
@@ -79,7 +79,7 @@ export function parseContentFilters(params: RawSearchParams, type: ContentType, 
     q: normalizeQuery(first(params.q) ?? ""),
     category: category && categories.has(category) ? category : null,
     tags: [...new Set(all(params.tag).filter((slug) => tags.has(slug)))].sort(),
-    level: type === "guide" && level && (LEVELS as string[]).includes(level) ? (level as Difficulty) : null,
+    level: CONTENT_TYPES[type].hasSections && level && (LEVELS as string[]).includes(level) ? (level as Difficulty) : null,
   };
 }
 

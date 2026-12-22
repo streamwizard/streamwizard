@@ -21,8 +21,20 @@ export function probeRules(overrides: RuleOverrides): AlertRule[] {
         id: "probe.fail",
         title: "Black-box probe failing",
         forTicks: 2,
-        match: (id) => !id.startsWith("obs-node:") && !id.startsWith("ingest-node:"),
+        match: (id) => !id.startsWith("obs-node:") && !id.startsWith("ingest-node:") && !id.startsWith("mesh:"),
         severity: (_id, alertEnv) => (alertEnv === "prod" ? "crit" : "warn"),
+      },
+      overrides,
+    ),
+    // The NetBird control plane is a pilot that no production node relies on
+    // yet, so it only warns. Probes run only when NETBIRD_URL is set.
+    probeRule(
+      {
+        id: "mesh.down",
+        title: "NetBird mesh unreachable",
+        forTicks: 2,
+        match: (id) => id.startsWith("mesh:"),
+        severity: () => "warn",
       },
       overrides,
     ),

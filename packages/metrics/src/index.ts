@@ -14,9 +14,11 @@ export {
   type EventSubTransport,
   type EventSubShardHeartbeat,
 } from "./eventsub-metrics";
-export { trackAutoSwitcherEvent } from "./auto-switcher-metrics";
+export { trackAutoSwitcherEvent, trackAutoSwitcherDecision, type AutoSwitcherDecision } from "./auto-switcher-metrics";
 export { trackWorkflowJob, type WorkflowJobOutcome } from "./workflow-metrics";
 export { trackBackupPoll, type BackupPollMetrics } from "./backup-metrics";
+export { trackJobRun } from "./job-metrics";
+export { trackCmsEvent, type CmsEvent } from "./cms-metrics";
 
 // Query (read) exports — server-only, InfluxDB read path
 export { runFluxQuery, assertValidFluxDuration } from "./query-client";
@@ -24,6 +26,7 @@ export * from "./queries/ws-queries";
 export * from "./queries/http-queries";
 export * from "./queries/system-queries";
 export * from "./queries/obs-queries";
+export * from "./queries/obs-output-queries";
 export * from "./queries/alert-queries";
 export * from "./queries/eventsub-queries";
 export * from "./queries/supabase-platform-queries";

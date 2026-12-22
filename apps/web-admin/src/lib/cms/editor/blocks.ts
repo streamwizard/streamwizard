@@ -1,6 +1,8 @@
+import { CHALLENGE_BLOCKS, CONTENT_TYPES, type ContentType } from "@repo/cms";
+
 // Everything a writer can add to a page, named the way they'd ask for it.
-// One catalog, so the "+" button and (later) a slash menu can never drift
-// apart on what exists or what it's called.
+// One catalog, so the "+" button, the slash menu and the toolbar can never
+// drift apart on what exists or what it's called.
 
 export type BlockId =
   | "paragraph"
@@ -17,9 +19,10 @@ export type BlockId =
   | "image"
   | "embed"
   | "table"
-  | "divider";
+  | "divider"
+  | (typeof CHALLENGE_BLOCKS)[keyof typeof CHALLENGE_BLOCKS];
 
-export type BlockGroup = "text" | "media" | "structure";
+export type BlockGroup = "text" | "media" | "structure" | "challenge";
 
 export interface BlockOption {
   id: BlockId;
@@ -31,10 +34,11 @@ export interface BlockOption {
   keywords: string[];
 }
 
-export const BLOCK_GROUP_LABELS: Record<BlockGroup, string> = {
+const BLOCK_GROUP_LABELS: Record<BlockGroup, string> = {
   text: "Text",
   media: "Media",
   structure: "Structure",
+  challenge: "Challenge",
 };
 
 export const BLOCKS: readonly BlockOption[] = [
@@ -59,7 +63,87 @@ export const BLOCKS: readonly BlockOption[] = [
   { id: "embed", label: "Video", hint: "YouTube, Twitch clip or VOD", group: "media", keywords: ["youtube", "clip"] },
   { id: "table", label: "Table", hint: "Rows and columns", group: "structure", keywords: ["grid", "rows"] },
   { id: "divider", label: "Divider", hint: "A line between parts", group: "structure", keywords: ["hr", "rule"] },
+  // Minecraft challenges only (blocksFor).
+  {
+    id: CHALLENGE_BLOCKS.download,
+    label: "Download",
+    hint: "Release, Minecraft version and store links",
+    group: "challenge",
+    keywords: ["release", "version", "modrinth", "hangar", "curseforge"],
+  },
+  {
+    id: CHALLENGE_BLOCKS.quickStart,
+    label: "Quick start",
+    hint: "Install steps, ready to edit",
+    group: "challenge",
+    keywords: ["install", "setup", "steps"],
+  },
+  {
+    id: CHALLENGE_BLOCKS.commands,
+    label: "Commands",
+    hint: "Typed in, or imported from the README",
+    group: "challenge",
+    keywords: ["readme", "command"],
+  },
+  {
+    id: CHALLENGE_BLOCKS.settings,
+    label: "Settings",
+    hint: "Typed in, or imported from the README",
+    group: "challenge",
+    keywords: ["readme", "config"],
+  },
 ];
+
+/** Some blocks to choose from, under the name of their group or without one. */
+export interface BlockSection {
+  label: string | null;
+  blocks: BlockOption[];
+}
+
+const GROUP_ORDER: BlockGroup[] = ["text", "structure", "media", "challenge"];
+
+/** The blocks under the name of their group, without the groups that have none. */
+export function groupBlocks(blocks: readonly BlockOption[]): BlockSection[] {
+  return GROUP_ORDER.map((group) => ({
+    label: BLOCK_GROUP_LABELS[group],
+    blocks: blocks.filter((block) => block.group === group),
+  })).filter((section) => section.blocks.length > 0);
+}
+
+/** Blocks a page can only hold once. */
+const SINGLE_BLOCKS: ReadonlySet<BlockId> = new Set([CHALLENGE_BLOCKS.download]);
+
+/** Whether an editor's text can hold challenge blocks. No type: the text of a section. */
+export function takesChallengeBlocks(type: ContentType | undefined): boolean {
+  return type !== undefined && CONTENT_TYPES[type].hasChallengeBlocks;
+}
+
+/** The blocks an editor offers: challenge blocks only in a challenge's body. */
+export function blocksFor(type: ContentType | undefined): BlockOption[] {
+  return BLOCKS.filter((block) => block.group !== "challenge" || takesChallengeBlocks(type));
+}
+
+const CALLOUT_BLOCKS: Record<string, BlockId> = { info: "note", tip: "tip", warning: "warning" };
+const HEADING_BLOCKS: Record<number, BlockId> = { 2: "heading", 3: "subheading", 4: "smallHeading" };
+/** Blocks whose type in the document has another name than here. The rest is the same. */
+const NODE_BLOCKS: Record<string, BlockId> = { blockquote: "quote", horizontalRule: "divider" };
+
+/** Which block of the catalog something in the document is, or undefined when it isn't in there. */
+export function blockOf(node: { type: { name: string }; attrs: Record<string, unknown> }): BlockOption | undefined {
+  const type = node.type.name;
+  const id =
+    type === "heading"
+      ? HEADING_BLOCKS[Number(node.attrs.level)]
+      : type === "callout"
+        ? CALLOUT_BLOCKS[String(node.attrs.variant)]
+        : (NODE_BLOCKS[type] ?? type);
+  return BLOCKS.find((block) => block.id === id);
+}
+
+/** Why a block can't be added right now (a single block that is already on the page), or null. */
+export function blockUnavailable(id: BlockId, inDoc: (id: BlockId) => boolean): string | null {
+  return SINGLE_BLOCKS.has(id) && inDoc(id) ? "Already on the page" : null;
+}
 
 /**
  * The blocks worth showing for what has been typed so far. An empty query

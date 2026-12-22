@@ -3,10 +3,8 @@ import {
   articleBreadcrumbSchema,
   articleMeta,
   articleSchema,
-  authorSameAs,
   inOrder,
   relatedByTopic,
-  splitTitle,
   toArticle,
   toCard,
   type PublicTaxonomy,
@@ -31,11 +29,14 @@ const taxonomy: PublicTaxonomy = {
       name: "Jochem",
       roleTitle: "Founder",
       avatarKey: "cms/avatar.png",
-      sameAs: ["https://twitch.tv/jochemwhite"],
+      profile: {
+        bio: "Builds things.",
+        links: [{ key: "twitch", label: "Twitch", url: "https://twitch.tv/jochemwhite" }],
+      },
     },
   },
   categories: {
-    [CATEGORY]: { slug: "overlays", name: "Overlays" },
+    [CATEGORY]: { slug: "overlays", name: "Overlays", description: "Only on its own page." },
     [OTHER_CATEGORY]: { slug: "obs", name: "OBS" },
   },
   tags: { [TAG]: { slug: "alerts", name: "Alerts" } },
@@ -94,11 +95,20 @@ describe("toArticle", () => {
       width: 1600,
       height: 900,
       alt: "The alert box",
+      position: "50% 50%",
     });
     expect(article.authors).toEqual([
-      { name: "Jochem", roleTitle: "Founder", avatarUrl: "https://cdn.example/cms/avatar.png" },
+      {
+        name: "Jochem",
+        roleTitle: "Founder",
+        avatarUrl: "https://cdn.example/cms/avatar.png",
+        path: "/authors/jochem",
+      },
     ]);
-    expect(article.categories).toEqual(["Overlays", "OBS"]);
+    expect(article.categories).toEqual([
+      { slug: "overlays", name: "Overlays" },
+      { slug: "obs", name: "OBS" },
+    ]);
     expect(article.tags).toEqual(["Alerts"]);
     expect(article.prerequisites).toEqual(["OBS installed"]);
     expect(article.sections.map((section) => section.title)).toEqual(["Add the widget"]);
@@ -111,6 +121,13 @@ describe("toArticle", () => {
     expect(article.sections).toEqual([]);
     expect(article.difficulty).toBeNull();
     expect(article.prerequisites).toEqual([]);
+  });
+
+  it("keeps the cover's focus point in view, and the middle of one without a point", () => {
+    const { assets } = row();
+    const cover = { ...(assets as Record<string, object>)[COVER], focus_x: 20, focus_y: 80 };
+    expect(toArticle(row({ assets: { [COVER]: cover } }), taxonomy, imageUrl).cover?.position).toBe("20% 80%");
+    expect(toCard(row(), taxonomy, imageUrl).cover?.position).toBe("50% 50%");
   });
 
   it("gives a decorative cover empty alt text", () => {
@@ -128,6 +145,21 @@ describe("toCard", () => {
     expect(card.tags).toEqual([{ slug: "alerts", name: "Alerts" }]);
     expect(card.prerequisiteCount).toBe(1);
     expect(card.authors).toEqual(["Jochem"]);
+  });
+
+  it("names the only category when no primary one was stored", () => {
+    const card = toCard(row({ primary_category_id: null, category_ids: [CATEGORY] }), taxonomy, imageUrl);
+    expect(card.category).toEqual({ slug: "overlays", name: "Overlays" });
+  });
+
+  it("names the category the article leads with when several have no primary one", () => {
+    const post = row({ primary_category_id: null });
+    expect(toCard(post, taxonomy, imageUrl).category?.name).toBe("OBS");
+    expect(toArticle(post, taxonomy, imageUrl).categories[0]?.name).toBe("OBS");
+  });
+
+  it("names no category for a post without any", () => {
+    expect(toCard(row({ primary_category_id: null, category_ids: [] }), taxonomy, imageUrl).category).toBeNull();
   });
 });
 
@@ -160,6 +192,14 @@ describe("relatedByTopic", () => {
     expect(ranked.map((row) => row.content_id)).toEqual(["same-category", "tag-only"]);
   });
 
+  it("counts the only category as the primary one when none was stored", () => {
+    const ranked = relatedByTopic({ ...self, primary_category_id: null }, [
+      post("tag-only", { tags: [TAG] }),
+      post("same-category", { categories: [CATEGORY] }),
+    ]);
+    expect(ranked.map((row) => row.content_id)).toEqual(["same-category", "tag-only"]);
+  });
+
   it("skips the post itself and the hand-picked ones", () => {
     const ranked = relatedByTopic(
       self,
@@ -176,6 +216,80 @@ describe("relatedByTopic", () => {
       post("new-guide", { tags: [TAG], at: "2026-10-10T00:00:00Z" }),
     ]);
     expect(ranked.map((row) => row.content_id)).toEqual(["new-guide", "old-guide", "blog"]);
+  });
+});
+
+describe("challenges", () => {
+  const challengeRow = () =>
+    row({
+      type: "challenge",
+      slug: "random-letter-blocks",
+      title: "Minecraft, but every block is a letter",
+      sections: [],
+      difficulty: null,
+      challenge: {
+        release_slug: "random-letter-blocks",
+        loader: "paper",
+        minecraft_version: "26.4.1",
+        links: { hangar: "https://hangar.papermc.io/streamwizard/RandomLetterBlocks" },
+      },
+    });
+
+  it("maps the challenge fields of a body without a download block", () => {
+    const article = toArticle(challengeRow(), taxonomy, imageUrl);
+    expect(article.type).toBe("challenge");
+    expect(article.difficulty).toBeNull();
+    expect(article.challenge).toMatchObject({
+      releaseSlug: "random-letter-blocks",
+      loader: "paper",
+      minecraftVersion: "26.4.1",
+      links: [{ kind: "hangar", label: "Hangar", url: "https://hangar.papermc.io/streamwizard/RandomLetterBlocks" }],
+    });
+  });
+
+  it("takes the page's challenge data from the body's download block", () => {
+    const body = {
+      type: "doc",
+      content: [{ type: "challengeDownload", attrs: { releaseSlug: "sky-only", loader: "fabric", links: {} } }],
+    };
+    expect(toArticle({ ...challengeRow(), body }, taxonomy, imageUrl).challenge).toEqual({
+      releaseSlug: "sky-only",
+      loader: "fabric",
+      minecraftVersion: "",
+      links: [],
+    });
+    // Cards keep reading the published column.
+    expect(toCard(challengeRow(), taxonomy, imageUrl).challenge?.releaseSlug).toBe("random-letter-blocks");
+  });
+
+  it("gives a challenge without fields the defaults, and posts no challenge at all", () => {
+    expect(toArticle(row({ type: "challenge", challenge: null }), taxonomy, imageUrl).challenge).toMatchObject({
+      loader: "paper",
+      minecraftVersion: "",
+      links: [],
+    });
+    expect(toArticle(row(), taxonomy, imageUrl).challenge).toBeNull();
+    expect(toCard(row(), taxonomy, imageUrl).challenge).toBeNull();
+  });
+
+  it("links the card under /minecraft-challenges with its loader and version", () => {
+    const card = toCard(challengeRow(), taxonomy, imageUrl);
+    expect(card.path).toBe("/minecraft-challenges/random-letter-blocks");
+    expect(card.challenge).toEqual({
+      releaseSlug: "random-letter-blocks",
+      loader: "paper",
+      minecraftVersion: "26.4.1",
+    });
+  });
+
+  it("puts the challenge under Minecraft challenges in the breadcrumbs", () => {
+    const crumbs = articleBreadcrumbSchema(challengeRow(), absoluteUrl) as {
+      itemListElement: { name: string; item: string }[];
+    };
+    expect(crumbs.itemListElement[1]).toMatchObject({
+      name: "Minecraft challenges",
+      item: "https://streamwizard.org/minecraft-challenges",
+    });
   });
 });
 
@@ -200,7 +314,15 @@ describe("articleSchema", () => {
       "@id": "https://streamwizard.org/guides/set-up-alerts#article",
       description: "Add the alert box widget, copy its URL into OBS, done.",
       image: ["https://cdn.example/cms/og.jpg"],
-      author: [{ "@type": "Person", name: "Jochem", sameAs: ["https://twitch.tv/jochemwhite"] }],
+      author: [
+        {
+          "@type": "Person",
+          "@id": "https://streamwizard.org/authors/jochem#person",
+          url: "https://streamwizard.org/authors/jochem",
+          name: "Jochem",
+          sameAs: ["https://twitch.tv/jochemwhite"],
+        },
+      ],
       articleSection: "Overlays",
       keywords: "Alerts",
       proficiencyLevel: "Beginner",
@@ -225,33 +347,5 @@ describe("articleSchema", () => {
       "https://streamwizard.org/blog",
       "https://streamwizard.org/blog/launch",
     ]);
-  });
-});
-
-describe("splitTitle", () => {
-  it("splits near the middle on a space", () => {
-    expect(splitTitle("Set up alerts in OBS")).toEqual(["Set up", "alerts in OBS"]);
-    expect(splitTitle("Add a chat box to your stream")).toEqual(["Add a chat box", "to your stream"]);
-  });
-
-  it("cuts long lines at a word", () => {
-    const [first, second] = splitTitle("A very long guide title that keeps going well past what fits on a share card");
-    expect(first.length).toBeLessThanOrEqual(30);
-    expect(second.length).toBeLessThanOrEqual(30);
-    expect(second.endsWith("…")).toBe(true);
-  });
-
-  it("handles one word and nothing", () => {
-    expect(splitTitle("Alerts")).toEqual(["Alerts", ""]);
-    expect(splitTitle("  ")).toEqual(["Untitled", ""]);
-  });
-});
-
-describe("authorSameAs", () => {
-  it("keeps https links only", () => {
-    expect(authorSameAs({ twitch: "https://twitch.tv/x", x: "http://x.com/y", website: "javascript:1" })).toEqual([
-      "https://twitch.tv/x",
-    ]);
-    expect(authorSameAs(null)).toEqual([]);
   });
 });

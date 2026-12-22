@@ -1,96 +1,82 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import {
   clearLocalDraft,
-  isDraftNewerThan,
+  isDraftBehind,
+  newLocalDraftKey,
   parseLocalDraft,
-  readLocalDraft,
+  readLocalDrafts,
   writeLocalDraft,
   type StoredContentDraft,
 } from "@/lib/cms/editor/local-draft";
-import { emptyDoc, type ContentDraft } from "@/lib/cms/draft";
+import { emptyDraft, type ContentDraft } from "@/lib/cms/draft";
+import { installLocalStorage, removeLocalStorage } from "./__fixtures__/local-storage";
 
-/** The helpers only touch getItem/setItem/removeItem, so this is enough of one. */
-function installLocalStorage(onSet?: (key: string, value: string) => void) {
-  const rows = new Map<string, string>();
-  (globalThis as { window?: unknown }).window = {
-    localStorage: {
-      getItem: (key: string) => rows.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        onSet?.(key, value);
-        rows.set(key, value);
-      },
-      removeItem: (key: string) => void rows.delete(key),
-    },
-  };
-  return rows;
-}
+const SAVED = "2026-10-22T09:00:00.123456+00:00";
 
-function makeDraft(title = "Hello"): ContentDraft {
-  return {
-    title,
-    slug: "hello",
-    excerpt: "",
-    summary: "",
-    coverAssetId: null,
-    body: emptyDoc(),
-    seoTitle: "",
-    seoDescription: "",
-    ogAssetId: null,
-    canonicalUrl: "",
-    noindex: false,
-    primaryCategoryId: null,
-    isFeatured: false,
-    pinnedRank: null,
-    commentsEnabled: true,
-    difficulty: null,
-    estimatedMinutes: null,
-    prerequisites: [],
-    sections: [],
-    authorIds: [],
-    categoryIds: [],
-    tagIds: [],
-    relatedIds: [],
-  };
-}
+const makeDraft = (title = "Hello"): ContentDraft => ({ ...emptyDraft(), title, slug: "hello" });
 
 const stored = (overrides: Partial<StoredContentDraft> = {}): StoredContentDraft => ({
   contentId: "post-1",
   version: 1,
   lockVersion: 3,
+  baseSavedAt: SAVED,
   savedAt: "2026-10-22T10:00:00.000Z",
   draft: makeDraft(),
   ...overrides,
 });
 
+/** Writes a copy the way an editor does, and returns its key. */
+function write(contentId: string, title: string, key = newLocalDraftKey(contentId)) {
+  writeLocalDraft(key, { contentId, draft: makeDraft(title), lockVersion: 7, baseSavedAt: SAVED });
+  return key;
+}
+const titles = (contentId: string) => readLocalDrafts(contentId).map((copy) => copy.stored.draft.title);
+
+let rows: Map<string, string>;
 beforeEach(() => {
-  installLocalStorage();
+  rows = installLocalStorage();
 });
 
-afterAll(() => {
-  delete (globalThis as { window?: unknown }).window;
-});
+afterAll(removeLocalStorage);
 
 test("writes and reads back a draft", () => {
-  writeLocalDraft("post-1", makeDraft("Draft title"), 7);
-  const read = readLocalDraft("post-1");
-  expect(read?.draft.title).toBe("Draft title");
-  expect(read?.lockVersion).toBe(7);
-  expect(read?.contentId).toBe("post-1");
+  const key = write("post-1", "Draft title");
+  const [read, ...others] = readLocalDrafts("post-1");
+  expect(others).toEqual([]);
+  expect(read?.key).toBe(key);
+  expect(read?.stored).toMatchObject({ contentId: "post-1", lockVersion: 7, baseSavedAt: SAVED });
+  expect(read?.stored.draft).toEqual(makeDraft("Draft title"));
 });
 
 test("keeps each post's draft apart", () => {
-  writeLocalDraft("post-1", makeDraft("One"), 1);
-  writeLocalDraft("post-2", makeDraft("Two"), 1);
-  expect(readLocalDraft("post-1")?.draft.title).toBe("One");
-  expect(readLocalDraft("post-2")?.draft.title).toBe("Two");
+  write("post-1", "One");
+  write("post-2", "Two");
+  write("post-10", "Ten");
+  expect(titles("post-1")).toEqual(["One"]);
+  expect(titles("post-2")).toEqual(["Two"]);
+});
+
+test("two tabs with the same post each keep their own", () => {
+  const first = write("post-1", "First tab");
+  write("post-1", "Second tab");
+  expect(titles("post-1").sort()).toEqual(["First tab", "Second tab"]);
+  clearLocalDraft(first);
+  expect(titles("post-1")).toEqual(["Second tab"]);
+});
+
+test("the newest copy comes first, and one from before each tab had its own is still found", () => {
+  rows.set("cms-draft:post-1:a", JSON.stringify(stored({ savedAt: "2026-10-22T10:00:00.000Z", draft: makeDraft("Older") })));
+  const old = stored({ baseSavedAt: undefined, savedAt: "2026-10-22T11:00:00.000Z", draft: makeDraft("Old key") });
+  rows.set("cms-draft:post-1", JSON.stringify(old));
+  expect(titles("post-1")).toEqual(["Old key", "Older"]);
 });
 
 test("clearing removes only that post", () => {
-  writeLocalDraft("post-1", makeDraft("One"), 1);
-  writeLocalDraft("post-2", makeDraft("Two"), 1);
-  clearLocalDraft("post-1");
-  expect(readLocalDraft("post-1")).toBeNull();
-  expect(readLocalDraft("post-2")).not.toBeNull();
+  const key = write("post-1", "One");
+  write("post-2", "Two");
+  clearLocalDraft(key);
+  expect(titles("post-1")).toEqual([]);
+  expect(titles("post-2")).toEqual(["Two"]);
 });
 
 test("a draft stored under another post is not offered", () => {
@@ -105,31 +91,47 @@ test("rejects an envelope from another version or shape", () => {
   expect(parseLocalDraft(null, "post-1")).toBeNull();
 });
 
+test("a copy from before a field existed gets it empty", () => {
+  const older = { ...makeDraft("Older"), tagIds: undefined };
+  expect(parseLocalDraft(JSON.stringify({ ...stored(), draft: older }), "post-1")?.draft).toEqual(makeDraft("Older"));
+});
+
+test("says whether the copy was stored", () => {
+  const copy = { contentId: "post-1", draft: makeDraft(), lockVersion: 7, baseSavedAt: SAVED };
+  expect(writeLocalDraft("key", copy)).toBe(true);
+  expect(writeLocalDraft("key", { ...copy, draft: makeDraft("x".repeat(2_100_000)) })).toBe(false);
+  installLocalStorage(() => {
+    throw new Error("quota");
+  });
+  expect(writeLocalDraft("key", copy)).toBe(false);
+});
+
 test("a post too big to store leaves nothing behind", () => {
-  const rows = installLocalStorage();
-  const huge = makeDraft("x".repeat(2_100_000));
-  writeLocalDraft("post-1", huge, 1);
+  write("post-1", "x".repeat(2_100_000));
   expect(rows.size).toBe(0);
 });
 
 test("a browser that refuses the write leaves nothing behind", () => {
-  const rows = installLocalStorage(() => {
+  rows = installLocalStorage(() => {
     throw new Error("quota");
   });
-  writeLocalDraft("post-1", makeDraft(), 1);
+  write("post-1", "One");
   expect(rows.size).toBe(0);
 });
 
-test("only a draft newer than the server's copy is worth offering", () => {
-  const draft = stored({ savedAt: "2026-10-22T10:00:00.000Z" });
-  expect(isDraftNewerThan(draft, "2026-10-22T09:59:00.000Z")).toBe(true);
-  expect(isDraftNewerThan(draft, "2026-10-22T10:00:00.000Z")).toBe(false);
-  expect(isDraftNewerThan(draft, "2026-10-22T10:01:00.000Z")).toBe(false);
+test("a copy is behind once the content was saved again, whatever this computer's clock says", () => {
+  const server = { savedAt: SAVED, lockVersion: 9 };
+  for (const savedAt of ["2020-01-01T00:00:00.000Z", "2030-01-01T00:00:00.000Z", "whenever"]) {
+    // The lock version moved, for a publish or a review, but the content didn't.
+    expect(isDraftBehind(stored({ savedAt }), server)).toBe(false);
+    expect(isDraftBehind(stored({ savedAt }), { ...server, savedAt: "2026-10-22T09:00:00.123457+00:00" })).toBe(true);
+  }
+  expect(isDraftBehind(stored({ baseSavedAt: null }), { savedAt: null, lockVersion: 9 })).toBe(false);
+  expect(isDraftBehind(stored({ baseSavedAt: null }), server)).toBe(true);
 });
 
-test("an unreadable date decides safely", () => {
-  // No idea when the draft was written: don't offer it.
-  expect(isDraftNewerThan(stored({ savedAt: "whenever" }), "2026-10-22T10:00:00.000Z")).toBe(false);
-  // No idea when the server saved: the draft is all we have.
-  expect(isDraftNewerThan(stored(), "whenever")).toBe(true);
+test("a copy without a base goes by the lock version", () => {
+  const old = stored({ baseSavedAt: undefined });
+  expect(isDraftBehind(old, { savedAt: SAVED, lockVersion: 3 })).toBe(false);
+  expect(isDraftBehind(old, { savedAt: SAVED, lockVersion: 4 })).toBe(true);
 });

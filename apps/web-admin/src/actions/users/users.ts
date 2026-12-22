@@ -8,6 +8,7 @@ import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { ADMIN_ROLE, deleteUserRole, getAdminRoleId, grantAdminRole } from "@repo/supabase/queries/auth/roles";
 import { countActiveObsInstances, getAdminUser, revokeUserSessions } from "@repo/supabase/queries/users/admin-users";
+import { recordPermanentBan, removePermanentBan } from "@repo/supabase/queries/users/banned-accounts";
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
 import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
@@ -319,6 +320,20 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
   }
 
   const warnings: string[] = [];
+  // Every ban from here is permanent: rest-api deletes the account's data 90
+  // days from now and keeps only this record, so the ban outlives the account.
+  try {
+    await recordPermanentBan(supabaseAdmin, {
+      userId,
+      twitchUserId: user.twitch?.userId ?? null,
+      discordUserId: user.discord?.userId ?? null,
+      reason,
+    });
+  } catch (e) {
+    reportError(e, "users.ban-record", { userId });
+    warnings.push("Couldn't record the ban for the 90-day cleanup. Ban them again to retry.");
+  }
+
   // Dashboard sockets ride the session; end them with it.
   await revokeWsSockets(userId, "session");
   try {
@@ -391,6 +406,13 @@ async function unbanUser({ userId: actorId, adminClient }: AdminContext, options
   }
 
   const warnings: string[] = [];
+  try {
+    await removePermanentBan(supabaseAdmin, userId);
+  } catch (e) {
+    reportError(e, "users.unban-record", { userId });
+    warnings.push("Couldn't clear the ban record, so their data is still set to be deleted. Unban them again to retry.");
+  }
+
   let discordUnbanned = false;
   if (options.unbanDiscord && user.discord) {
     const discord = getDiscordContext();

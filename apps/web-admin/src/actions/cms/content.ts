@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { parseFootprint, tagsForChange } from "@repo/cms";
+import { CONTENT_TYPES, EMPTY_CHALLENGE_FIELDS, asContentType, parseFootprint, pathsForChange, tagsForChange } from "@repo/cms";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
@@ -13,6 +13,8 @@ import {
   restoreCmsRevision,
   saveCmsDraft,
   selectCmsAuthorForUser,
+  selectCmsRevisionSettings,
+  selectCmsSettings,
   trashCmsContent,
   untrashCmsContent,
 } from "@repo/supabase/queries/cms/content";
@@ -25,33 +27,52 @@ import {
   type CmsActionResult,
 } from "@/lib/cms/action";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
-import { canonicalProblem, deriveDraft, draftSchema, emptyDraft, type ContentDraft, type ContentType } from "@/lib/cms/draft";
+import {
+  deriveDraft,
+  emptyDraft,
+  placeholderSlug,
+  type ContentDraft,
+  type ContentType,
+  type DraftSaveKind,
+} from "@/lib/cms/draft";
 import { findTemplate } from "@/lib/cms/editor/templates";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
+import {
+  RESTORE_SETTINGS,
+  restoredSchema,
+  restoreNotes,
+  restoreOptions,
+  type RestoreOption,
+  type RestoreSetting,
+} from "@/lib/cms/restore/restore-settings";
+import {
+  BAD_DRAFT,
+  CHANGED,
+  saveDraft,
+  saveDraftRequestSchema,
+  saveDraftSchema,
+  type SaveDraftRequest,
+  type SaveDraftResult,
+} from "@/lib/cms/save-draft";
+import { GONE } from "@/lib/cms/their-version";
 import { actorIdentity } from "@/lib/platform-events";
 import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms";
 
-// Content section: blog posts and guides, the working copy. Nothing here
+// Content section: blog posts, guides and challenges, the working copy. Nothing here
 // changes the live site except the trash (it takes a live post down).
 // Publishing lives in its own actions.
 
 const CONTENT_PATH = "/content";
-const GONE = "That post doesn't exist anymore, or it's in the trash.";
-
 const REVISION_GONE = "That revision doesn't exist anymore.";
-const CHANGED = "The post changed since you opened it. Reload and try again.";
 
 const idSchema = cmsIdSchema(GONE);
 
 const createSchema = z.object({ type: contentTypeSchema, templateId: z.string().max(80).optional() });
-const saveDraftSchema = z.object({
-  id: idSchema,
-  type: contentTypeSchema,
+const revisionSchema = z.object({ id: idSchema, revisionId: cmsIdSchema(REVISION_GONE) });
+const restoreSchema = revisionSchema.extend({
   lockVersion: lockVersionSchema,
-  draft: draftSchema,
-  kind: z.enum(["autosave", "manual"]),
+  settings: z.array(z.enum(RESTORE_SETTINGS)).max(RESTORE_SETTINGS.length),
 });
-const restoreSchema = z.object({ id: idSchema, lockVersion: lockVersionSchema, revisionId: cmsIdSchema(REVISION_GONE) });
 const trashSchema = z.object({ id: idSchema, lockVersion: lockVersionSchema.nullable() });
 
 interface CreateContentResult extends CmsActionResult {
@@ -66,9 +87,10 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
   try {
     const actor = await requireCmsAdmin();
     const { type, templateId } = parseCmsInput(createSchema, { type: rawType, templateId: rawTemplateId });
-    // Unique until the title gives it a real one.
-    const slug = `untitled-${randomUUID().slice(0, 8)}`;
-    const { data, error } = await insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor });
+    const slug = placeholderSlug();
+    // The database requires a post with challenge blocks to carry its fields from the start.
+    const challenge = CONTENT_TYPES[type].hasChallengeBlocks ? (EMPTY_CHALLENGE_FIELDS as unknown as Json) : null;
+    const { data, error } = await insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor, challenge });
     if (error) throw error;
 
     const { data: author } = await selectCmsAuthorForUser(supabaseAdmin, actor);
@@ -94,9 +116,9 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
       await saveCmsDraft(supabaseAdmin, {
         contentId: data.id,
         actorId: actor,
-        expectedLockVersion: 0,
+        expected: { lockVersion: 0 },
         fields: derived ? (derived.fields as Record<string, Json>) : {},
-        sections: derived && type === "guide" ? (derived.sections as unknown as Json) : null,
+        sections: (derived?.sections ?? null) as unknown as Json,
         authorIds: author ? [author.id] : null,
         categoryIds: null,
         tagIds: null,
@@ -111,92 +133,95 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
   }
 }
 
-interface SaveDraftResult extends CmsActionResult {
-  /** Someone else saved since this editor loaded it. Nothing was written. */
-  conflict: boolean;
-  lockVersion: number | null;
-  savedAt: string | null;
-  /** Blocks or links the cleaner had to drop. */
-  removed: number;
-}
-
 /**
- * Saves the whole draft in one transaction. `kind`: autosave (a revision at
- * most every 10 minutes) or manual ("Save version", always a revision).
+ * Saves the whole draft in one transaction, checked on lock_version. Only for
+ * tabs opened before saveDraftAction: delete it a release later.
  */
 export async function saveContentDraftAction(
   rawId: string,
   rawType: ContentType,
   rawLockVersion: number,
   rawDraft: ContentDraft,
-  rawKind: "autosave" | "manual",
+  rawKind: DraftSaveKind,
 ): Promise<SaveDraftResult> {
-  const failed = (result: CmsActionResult, conflict = false): SaveDraftResult => ({
-    ...result,
-    conflict,
-    lockVersion: null,
-    savedAt: null,
-    removed: 0,
-  });
-  try {
-    const actor = await requireCmsAdmin();
-    const { id, type, lockVersion, draft, kind } = parseCmsInput(
-      saveDraftSchema,
+  return saveDraft(() => {
+    const { lockVersion, ...input } = parseCmsInput(
+      saveDraftSchema.extend({ lockVersion: lockVersionSchema }),
       { id: rawId, type: rawType, lockVersion: rawLockVersion, draft: rawDraft, kind: rawKind },
-      "Something in the draft doesn't fit. Check the fields.",
+      BAD_DRAFT,
     );
-    const canonical = canonicalProblem(draft.canonicalUrl);
-    if (canonical) throw new CmsError(canonical);
+    return { ...input, expected: { lockVersion } };
+  });
+}
 
-    const derived = deriveDraft(type, draft as ContentDraft);
-    const { data, error } = await saveCmsDraft(supabaseAdmin, {
-      contentId: id,
-      actorId: actor,
-      expectedLockVersion: lockVersion,
-      fields: derived.fields as Record<string, Json>,
-      sections: (derived.sections as unknown as Json) ?? null,
-      authorIds: draft.authorIds,
-      categoryIds: draft.categoryIds,
-      tagIds: draft.tagIds,
-      relatedIds: draft.relatedIds,
-      revision: kind,
-    });
-    if (error) {
-      if (classifyContentError(error).kind === "conflict")
-        return failed({ error: "Someone else saved this post. Reload to get their changes." }, true);
-      throwContentError(error, { conflict: CHANGED, notFound: GONE });
-    }
-    const result = data as { lock_version: number; updated_at: string };
+/** Saves the whole draft in one transaction, checked on the version of the text it was written on. */
+export async function saveDraftAction(raw: SaveDraftRequest): Promise<SaveDraftResult> {
+  return saveDraft(() => {
+    const { contentVersion, editorId, saveNumber, ...input } = parseCmsInput(saveDraftRequestSchema, raw, BAD_DRAFT);
+    return { ...input, expected: { contentVersion, editorId, saveNumber } };
+  });
+}
+
+export interface RestoreOptionsResult extends CmsActionResult {
+  /** The version's settings that differ from now. Null when they couldn't be loaded. */
+  settings: RestoreOption[] | null;
+  /** When a scheduled post goes live, and a restored version with it. */
+  goesLiveAt: string | null;
+}
+
+/** What the restore dialog lists: the settings that only come back when asked. */
+export async function loadRestoreOptionsAction(rawId: string, rawRevisionId: string): Promise<RestoreOptionsResult> {
+  try {
+    await requireCmsAdmin();
+    const { id, revisionId } = parseCmsInput(revisionSchema, { id: rawId, revisionId: rawRevisionId });
+    const [now, then] = await Promise.all([
+      selectCmsSettings(supabaseAdmin, id),
+      selectCmsRevisionSettings(supabaseAdmin, id, revisionId),
+    ]);
+    if (now.error) throw now.error;
+    if (then.error) throw then.error;
+    if (!now.data) throw new CmsError(GONE);
+    if (!then.data) throw new CmsError(REVISION_GONE);
     return {
       error: null,
-      conflict: false,
-      lockVersion: result.lock_version,
-      savedAt: result.updated_at,
-      removed: derived.removed.reduce((count, entry) => count + entry.issues.length, 0),
+      settings: restoreOptions(then.data, now.data),
+      goesLiveAt: now.data.status === "scheduled" ? now.data.publish_at : null,
     };
   } catch (error) {
-    return failed(toCmsActionError(error, "save draft", "Couldn't save. Your changes are still here, try again?"));
+    const failure = toCmsActionError(error, "load restore options", "Couldn't load that revision. Try again?");
+    return { ...failure, settings: null, goesLiveAt: null };
   }
+}
+
+interface RestoreResult extends CmsActionResult {
+  /** The post's new lock version. Null when nothing was restored. */
+  lockVersion: number | null;
+  /** What didn't come back, a sentence each. */
+  notes: string[];
 }
 
 export async function restoreRevisionAction(
   rawId: string,
   rawLockVersion: number,
   rawRevisionId: string,
-): Promise<CmsActionResult> {
+  rawSettings: RestoreSetting[],
+): Promise<RestoreResult> {
   try {
     const actor = await requireCmsAdmin();
-    const { id, lockVersion, revisionId } = parseCmsInput(restoreSchema, {
+    const { id, lockVersion, revisionId, settings } = parseCmsInput(restoreSchema, {
       id: rawId,
       lockVersion: rawLockVersion,
       revisionId: rawRevisionId,
+      settings: rawSettings,
     });
-    const { error } = await restoreCmsRevision(supabaseAdmin, id, actor, lockVersion, revisionId);
+    const { data, error } = await restoreCmsRevision(supabaseAdmin, id, actor, lockVersion, revisionId, settings);
     if (error) throwContentError(error, { conflict: CHANGED, notFound: REVISION_GONE });
     revalidatePath(`${CONTENT_PATH}/${id}`, "layout");
-    return { error: null };
+    const restored = restoredSchema.parse(data);
+    return { error: null, lockVersion: restored.lock_version, notes: restoreNotes(restored) };
   } catch (error) {
-    return toCmsActionError(error, "restore revision", "Couldn't restore that revision. Try again?");
+    const failure = toCmsActionError(error, "restore revision", "Couldn't restore that revision. Try again?");
+    return { ...failure, lockVersion: null, notes: [] };
   }
 }
 
@@ -206,6 +231,8 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
     const actor = await requireCmsAdmin();
     const { id, lockVersion } = parseCmsInput(trashSchema, { id: rawId, lockVersion: rawLockVersion });
     const { data: summary } = await getCmsContentSummary(supabaseAdmin, id);
+    // Throws on a type this version doesn't know, before the post moves.
+    const type = summary && asContentType(summary.type);
     const { data, error } = await trashCmsContent(supabaseAdmin, id, actor, lockVersion);
     if (error) {
       const failure = classifyContentError(error);
@@ -213,9 +240,13 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
       if (failure.kind === "not_found") return { error: null };
       throw error;
     }
-    const before = parseFootprint((data as { before?: unknown } | null)?.before);
-    await revalidateCms(tagsForChange(before, null), "immediate");
-    if (summary) {
+    const trashed = data as { before?: unknown; refresh_id?: number | null } | null;
+    const before = parseFootprint(trashed?.before);
+    await revalidateCms(tagsForChange(before, null), "immediate", {
+      indexNow: pathsForChange(before, null),
+      queuedId: trashed?.refresh_id,
+    });
+    if (summary && type) {
       await logPlatformEvent(
         supabaseAdmin,
         {
@@ -223,7 +254,7 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
           actorUserId: actor,
           payload: {
             content_id: id,
-            content_type: summary.type === "guide" ? "guide" : "blog",
+            content_type: type,
             title: summary.title,
             slug: summary.slug,
             was_public: before !== null,
@@ -246,12 +277,7 @@ export async function untrashContentAction(rawId: string): Promise<CmsActionResu
     await requireCmsAdmin();
     const id = parseCmsInput(idSchema, rawId);
     const { error } = await untrashCmsContent(supabaseAdmin, id);
-    if (error) {
-      const failure = classifyContentError(error);
-      if (failure.kind === "message")
-        throw new CmsError(`${failure.message} Another post took its slug while it was in the trash.`);
-      throw error;
-    }
+    if (error) throw error;
     revalidatePath(CONTENT_PATH, "layout");
     return { error: null };
   } catch (error) {

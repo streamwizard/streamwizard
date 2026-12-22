@@ -17,6 +17,13 @@ export async function isUserAdmin(client: DBClient, userId: string): Promise<boo
   return !!data;
 }
 
+/** The user ids of every admin. */
+export async function listAdminIds(client: DBClient): Promise<string[]> {
+  const { data, error } = await client.from("user_roles").select("user_id").eq("role", ADMIN_ROLE);
+  if (error) throw error;
+  return data.map((row) => row.user_id);
+}
+
 /** The id of the user's admin role row, or null when they aren't an admin. Throws on a read error. */
 export async function getAdminRoleId(client: DBClient, userId: string): Promise<string | null> {
   const { data, error } = await client

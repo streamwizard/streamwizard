@@ -25,7 +25,7 @@ Both must point at the repository root, **not** the app folder:
 > at `/apps/<app-name>`. When that happens, Dokploy resolves the build context
 > *and* the Dockerfile path inside the app folder, so `packages/` is never sent
 > to the build and `bun install` fails with "Workspace dependency not found".
-> Setting Docker Context Path alone does not fix it — check Build Path too.
+> Setting Docker Context Path alone does not fix it: check Build Path too.
 
 Examples:
 
@@ -48,4 +48,65 @@ In the build log, check the context transfer near the top:
 - ✅ Correct (repo root): `transferring context: <several> MB` and the
   `.dockerignore` load shows a few hundred bytes (the repo-root `.dockerignore`).
 - ❌ Wrong (app folder): `transferring context: ~68 kB` and `.dockerignore`
-  shows `2B` — the context is the app directory and `packages/` is missing.
+  shows `2B`: the context is the app directory and `packages/` is missing.
+
+## Server actions key (web-streamwizard, web-admin, web-overlay)
+
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` keeps Next.js server action ids the same
+from build to build. Without it every build makes a new key, and a tab that was
+open during a deploy can't save anymore until it is reloaded. The variable is
+optional: a build without it works as before.
+
+Make one key per app and per environment. Never share one between apps:
+
+```bash
+openssl rand -base64 32
+```
+
+Then set it in **one** of these places:
+
+1. **Doppler** (preferred), in that app's config. The Dockerfile runs both the
+   build and the server under `doppler run`, so this covers both.
+2. **Dokploy build secret** (Environment tab, build-time secrets, *not* build
+   arguments) with the id `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, for an app whose
+   Doppler config doesn't have it. By hand it is:
+
+   ```bash
+   docker build --secret id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY -f apps/web-admin/Dockerfile .
+   ```
+
+   Next writes the key into the server files of the build, so the server doesn't
+   need it at runtime.
+
+If both are set, Doppler's value wins, at build and at runtime.
+
+- Docker doesn't rebuild a cached layer because a secret or a Doppler value
+  changed. Deploy a new commit, or build without cache, after adding the key.
+- The first deploy with the key still gives every action a new id. Tabs stay
+  usable from the deploy after that.
+- To change the key, change it and deploy. Don't only restart the container: the
+  running server would then use another key than its build. Tabs open at that
+  moment need a reload.
+- The key ends up inside the built image, as the generated one always did.
+  Treat images as private.
+- The apps' env check refuses a value that isn't base64 of 16, 24 or 32 bytes,
+  and the app doesn't work until it is fixed.
+
+## How many copies each app may run
+
+Run every backend service as **one** copy unless this table says otherwise.
+Dokploy may run old and new side by side for a few seconds during a deploy;
+the apps below survive that, but not a second copy that stays.
+
+| App | Copies | Why |
+| --- | --- | --- |
+| web-streamwizard, web-admin, web-overlay | Several | No state between requests. In-process caches and rate limits are per copy, so N copies allow N times each limit. |
+| streamwizard-bot | Several, split by shard | Each copy needs its own `EVENTSUB_SHARD_IDS` out of `EVENTSUB_SHARD_COUNT`. A Twitch conduit shard follows the newest websocket, so two copies with the same shards keep taking it from each other and one goes silent. |
+| rest-api | One | Its jobs (viewer counts, token checks, live-role sweep, backups, CMS schedule, asset reconcile) start in every copy, and the EventSub duplicate check is in memory. |
+| ws-server | One | Overlay rooms live in memory: an event that reaches one copy never reaches overlays connected to the other. |
+| discord-bot | One | Each copy would get every Discord event (activity counted twice, welcomes sent twice). At startup it frees all `platform_events` leases, so a second copy can post a log event twice. Several copies need Discord sharding first. |
+| obs-auto-switcher | One | Streaks and overrides live in memory; two copies would race conflicting scene switches. |
+| alert-worker | One | A database lock stops two passes from overlapping, but two copies tick twice as often, so rules with `forTicks` fire sooner than set. |
+| workflow-engine | Any number | Every job is claimed by one of them. They share one Redis. |
+
+Change this table in the same PR that makes an app safe for more copies.

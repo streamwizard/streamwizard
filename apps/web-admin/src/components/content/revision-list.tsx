@@ -1,10 +1,8 @@
 "use client";
 
-import { useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { GitCompare, History, RotateCcw } from "lucide-react";
-import { toast } from "sonner";
+import { GitCompare, History } from "lucide-react";
+import type { EditLock } from "@repo/cms/edit-lock";
 import {
   Badge,
   Button,
@@ -16,13 +14,16 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@repo/ui";
-import { restoreRevisionAction } from "@/actions/cms/content";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
+import type { CmsPerson } from "@/types/cms";
 import { REVISION_KIND_LABELS, type RevisionKind } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
-import { ConfirmButton } from "./confirm-button";
+import { LocalTime } from "@/components/shared/local-time";
+import { EditLockBanner } from "./edit-lock-banner";
+import { PersonName } from "./person-name";
+import { RevisionPager } from "./revisions/revision-pager";
+import { RestoreButton } from "./restore-button";
 
 export interface RevisionRow {
   id: string;
@@ -30,64 +31,36 @@ export interface RevisionRow {
   createdAt: string;
   title: string;
   words: number;
-}
-
-export function RestoreButton({
-  contentId,
-  lockVersion,
-  revision,
-}: {
-  contentId: string;
-  lockVersion: number;
-  revision: RevisionRow;
-}) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const restore = () =>
-    start(async () => {
-      const result = await restoreRevisionAction(contentId, lockVersion, revision.id);
-      if (result.error) return void toast.error(result.error);
-      toast.success("Restored into the draft. Nothing changed on the site.");
-      router.push(`/content/${contentId}`);
-      router.refresh();
-    });
-  return (
-    <ConfirmButton
-      title="Restore this version?"
-      description="It replaces the current draft. The current draft is kept as a revision, so you can go back. The live site doesn't change until you publish."
-      confirmLabel="Restore"
-      cancelLabel="Cancel"
-      onConfirm={restore}
-    >
-      <Button variant="ghost" size="sm" className="h-11 md:h-8" disabled={pending}>
-        <RotateCcw aria-hidden />
-        Restore
-      </Button>
-    </ConfirmButton>
-  );
+  /** Who the version is credited to. Null when it doesn't say. */
+  person: CmsPerson | null;
+  /** The name of the AI agent that made it, for that person. Null for a version a person made. */
+  agent: string | null;
 }
 
 export function RevisionList({
   contentId,
   title,
   lockVersion,
+  lock,
   revisions,
+  page,
+  hasOlder,
 }: {
   contentId: string;
   title: string;
   lockVersion: number;
+  /** Why no version can be restored now. */
+  lock: EditLock | null;
   revisions: RevisionRow[];
+  page: number;
+  hasOlder: boolean;
 }) {
   const columns: DataColumn<RevisionRow>[] = [
     {
       key: "when",
       header: "When",
       mobile: "title",
-      cell: (revision) => (
-        <time dateTime={revision.createdAt} title={formatDateTime(revision.createdAt)}>
-          {formatRelativeTime(revision.createdAt)}
-        </time>
-      ),
+      cell: (revision) => <LocalTime iso={revision.createdAt} format="relative" />,
     },
     {
       key: "kind",
@@ -98,6 +71,11 @@ export function RevisionList({
           {REVISION_KIND_LABELS[revision.kind]}
         </Badge>
       ),
+    },
+    {
+      key: "person",
+      header: "By",
+      cell: (revision) => <PersonName person={revision.person} agent={revision.agent} />,
     },
     {
       key: "title",
@@ -119,9 +97,10 @@ export function RevisionList({
       <PageCrumb label="Revisions" href={`/content/${contentId}/revisions`} />
       <PageHeader
         title="Revisions"
-        description={`${title}. Autosaves keep one copy per 10 minutes; saved versions and publishes are all kept.`}
+        description={`${title}. Earlier versions of the draft: one per 10 minutes of writing, and one before someone else edits it or most of the text goes. Saved versions and publishes are all kept.`}
       />
-      {revisions.length === 0 ? (
+      {lock?.readOnly && <EditLockBanner contentId={contentId} reason={lock.reason} />}
+      {revisions.length === 0 && page === 1 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -146,13 +125,14 @@ export function RevisionList({
                       Compare
                     </Link>
                   </Button>
-                  <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />
+                  {!lock?.readOnly && <RestoreButton contentId={contentId} lockVersion={lockVersion} revision={revision} />}
                 </>
               )}
             />
           </CardContent>
         </Card>
       )}
+      <RevisionPager contentId={contentId} page={page} hasOlder={hasOlder} />
     </div>
   );
 }

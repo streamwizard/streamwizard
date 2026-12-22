@@ -10,6 +10,26 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./setting-row": {
+      "types": "./src/setting-row.tsx",
+      "default": "./src/setting-row.tsx"
+    },
+    "./auto-switcher-place": {
+      "types": "./src/auto-switcher-place.tsx",
+      "default": "./src/auto-switcher-place.tsx"
+    },
+    "./auto-switcher-status-text": {
+      "types": "./src/auto-switcher-status-text.ts",
+      "default": "./src/auto-switcher-status-text.ts"
+    },
+    "./auto-switcher-view": {
+      "types": "./src/auto-switcher-view.ts",
+      "default": "./src/auto-switcher-view.ts"
+    },
+    "./auto-switcher-settings-list": {
+      "types": "./src/auto-switcher-settings-list.ts",
+      "default": "./src/auto-switcher-settings-list.ts"
     }
   },
   "scripts": {
@@ -23,7 +43,7 @@
     "lucide-react": "^1.14.0",
     "react-hook-form": "^7.75.0",
     "sonner": "^2.0.7",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "react": "^19.0.0",

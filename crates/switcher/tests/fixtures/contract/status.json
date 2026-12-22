@@ -1,0 +1,222 @@
+{
+  "hold": {
+    "actual_scene": {
+      "kind": "low",
+      "name": "Low",
+      "uuid": "10000000-0000-4000-8000-000000000003"
+    },
+    "armed": false,
+    "auto_stop_deadline": 1797336600000,
+    "last_error": null,
+    "last_switch": null,
+    "latest": null,
+    "mode": "hold",
+    "offline_since": 1797336000000,
+    "override": {
+      "expires_at": "2026-12-15T13:00:00+00:00",
+      "scene_name": "Low",
+      "scene_uuid": "10000000-0000-4000-8000-000000000003"
+    },
+    "pause_reason": null,
+    "progress": {
+      "elapsed_ms": 0,
+      "needed_ms": 0,
+      "toward": null
+    },
+    "selected_session": null,
+    "settings": {
+      "fallback_after_s": 4.0,
+      "flap_backoff_max": 4.0,
+      "low_bitrate_kbps": 450.0,
+      "max_drop_pct": 3.0,
+      "min_fps": 12.0,
+      "min_scene_time_s": 8.0,
+      "offline_grace_s": 3.0,
+      "recover_after_s": 6.0,
+      "rtt_limit_ms": 0.0,
+      "startup_after_s": 4.0
+    },
+    "signals": {
+      "bitrate": {
+        "bad": false,
+        "limit": null,
+        "value": null
+      },
+      "buffer_ms": null,
+      "drop": {
+        "bad": false,
+        "limit": null,
+        "value": null
+      },
+      "feed_state": null,
+      "fps": {
+        "bad": false,
+        "limit": null,
+        "value": null
+      },
+      "latency_ms": null,
+      "links": null,
+      "links_alive": null,
+      "rtt": {
+        "bad": false,
+        "limit": null,
+        "value": null
+      }
+    },
+    "state": "override",
+    "streaks": {
+      "bitrate": {
+        "bad": 0.0,
+        "good": 0.0
+      },
+      "loss": {
+        "bad": 0.0,
+        "good": 0.0
+      },
+      "rtt": {
+        "bad": 0.0,
+        "good": 0.0
+      }
+    },
+    "thresholds": {
+      "bitrate_min_kbps": 450,
+      "bitrate_recover_polls": 6,
+      "bitrate_startup_polls": 4,
+      "bitrate_trigger_polls": 4,
+      "loss_max_pct": 3.0,
+      "loss_recover_polls": 6,
+      "loss_startup_polls": 4,
+      "loss_trigger_polls": 4,
+      "offline_timeout_seconds": 7,
+      "rtt_max_ms": 0,
+      "rtt_recover_polls": 6,
+      "rtt_startup_polls": 4,
+      "rtt_trigger_polls": 4
+    },
+    "verdict": null,
+    "wanted_scene": null,
+    "warning_shown": false
+  },
+  "live": {
+    "actual_scene": {
+      "kind": "live",
+      "name": "Live",
+      "uuid": "20000000-0000-4000-8000-000000000001"
+    },
+    "armed": true,
+    "auto_stop_deadline": null,
+    "last_error": null,
+    "last_switch": {
+      "at": 1797336000000,
+      "chat_notice": "offline",
+      "detail": "auto_offline: 0 kbps, rtt - ms, drop 0.0%",
+      "from_scene": "Live",
+      "label": "Camera 1",
+      "metrics": {
+        "drop_pct": 0.0,
+        "kbps": 0.0,
+        "loss_pct": null,
+        "protocol": null,
+        "rtt_ms": null
+      },
+      "reason": "auto_offline",
+      "session_id": "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "to_scene": "BRB",
+      "transition_id": "00000000-0000-0000-0000-000000000000"
+    },
+    "latest": {
+      "at": 1797336020000,
+      "kbps": 2500.0,
+      "loss_pct": 0.0,
+      "rtt_ms": 60.0
+    },
+    "mode": "auto",
+    "offline_since": null,
+    "override": null,
+    "pause_reason": null,
+    "progress": {
+      "elapsed_ms": 0,
+      "needed_ms": 0,
+      "toward": null
+    },
+    "selected_session": {
+      "label": "Camera 1",
+      "session_id": "s1"
+    },
+    "settings": {
+      "fallback_after_s": 2.0,
+      "flap_backoff_max": 1.0,
+      "low_bitrate_kbps": 0.0,
+      "max_drop_pct": 0.5,
+      "min_fps": 0.0,
+      "min_scene_time_s": 5.0,
+      "offline_grace_s": 0.0,
+      "recover_after_s": 5.0,
+      "rtt_limit_ms": 900.0,
+      "startup_after_s": 3.0
+    },
+    "signals": {
+      "bitrate": {
+        "bad": false,
+        "limit": null,
+        "value": 2500.0
+      },
+      "buffer_ms": 2000.0,
+      "drop": {
+        "bad": false,
+        "limit": 0.5,
+        "value": 0.0
+      },
+      "feed_state": "live",
+      "fps": {
+        "bad": false,
+        "limit": null,
+        "value": 30.0
+      },
+      "latency_ms": 2000.0,
+      "links": 2.0,
+      "links_alive": 2.0,
+      "rtt": {
+        "bad": false,
+        "limit": 900.0,
+        "value": 60.0
+      }
+    },
+    "state": "live",
+    "streaks": {
+      "bitrate": {
+        "bad": 0.0,
+        "good": 0.0
+      },
+      "loss": {
+        "bad": 0.0,
+        "good": 0.0
+      },
+      "rtt": {
+        "bad": 0.0,
+        "good": 0.0
+      }
+    },
+    "thresholds": {
+      "bitrate_min_kbps": 0,
+      "bitrate_recover_polls": 5,
+      "bitrate_startup_polls": 3,
+      "bitrate_trigger_polls": 2,
+      "loss_max_pct": 0.5,
+      "loss_recover_polls": 5,
+      "loss_startup_polls": 3,
+      "loss_trigger_polls": 2,
+      "offline_timeout_seconds": 4,
+      "rtt_max_ms": 900,
+      "rtt_recover_polls": 5,
+      "rtt_startup_polls": 3,
+      "rtt_trigger_polls": 2
+    },
+    "verdict": "good",
+    "wanted_scene": {
+      "name": "Live",
+      "uuid": "20000000-0000-4000-8000-000000000001"
+    },
+    "warning_shown": false
+  }
+}

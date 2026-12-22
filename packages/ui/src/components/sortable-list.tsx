@@ -4,6 +4,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { GripVertical } from "lucide-react";
 import { cn } from "../lib/utils";
 
@@ -29,12 +30,21 @@ interface SortableListProps<T extends { id: string }> {
   disabled?: boolean;
   /** "Bug", "Cloud OBS": names the row for screen readers on its drag handle. */
   itemLabel: (item: T) => string;
-  /** `move` is opt-in: a row that ignores it is drag-only, as before. */
-  children: (item: T, move: SortableMove) => React.ReactNode;
+  /**
+   * `move` is opt-in: a row that ignores it is drag-only, as before. With a
+   * function that stays the same between renders, only changed rows render.
+   */
+  children: (item: T, move: SortableMove, index: number) => React.ReactNode;
   className?: string;
   /** Extra classes for the drag handle, e.g. to hide it on a phone where the row offers `move` instead. */
   handleClassName?: string;
 }
+
+// Written once: dnd-kit renders every row again when it gets a new one of these.
+// A few pixels of travel before a drag starts, so a click on the handle isn't one.
+const POINTER = { activationConstraint: { distance: 4 } };
+const KEYBOARD = { coordinateGetter: sortableKeyboardCoordinates };
+const MODIFIERS = [restrictToVerticalAxis, restrictToParentElement];
 
 /** A vertical list whose rows can be dragged (or moved with the keyboard) into a new order. */
 export function SortableList<T extends { id: string }>({
@@ -48,10 +58,25 @@ export function SortableList<T extends { id: string }>({
   handleClassName,
 }: SortableListProps<T>) {
   const sensors = useSensors(
-    // A few pixels of travel before a drag starts, so a click on the handle isn't one.
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(PointerSensor, POINTER),
+    useSensor(KeyboardSensor, KEYBOARD),
   );
+
+  // The same array while the order is the same. dnd-kit hands a new one to every
+  // row through context, and React then searches everything inside the rows.
+  const order = JSON.stringify(items.map((item) => item.id));
+  const ids = useMemo(() => JSON.parse(order) as string[], [order]);
+
+  // A row that didn't render again still moves in the list as it is now.
+  const latest = useRef({ items, onReorder });
+  useEffect(() => {
+    latest.current = { items, onReorder };
+  });
+  const onMove = useCallback((rowId: string, by: -1 | 1) => {
+    const { items: now, onReorder: reorder } = latest.current;
+    const from = now.findIndex((item) => item.id === rowId);
+    if (from >= 0 && now[from + by]) reorder(arrayMove(now, from, from + by));
+  }, []);
 
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over || active.id === over.id) return;
@@ -66,23 +91,24 @@ export function SortableList<T extends { id: string }>({
       id={id}
       sensors={sensors}
       collisionDetection={closestCenter}
-      modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+      modifiers={MODIFIERS}
       onDragEnd={onDragEnd}
     >
-      <SortableContext items={items.map((item) => item.id)} strategy={verticalListSortingStrategy}>
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <ul className={cn("divide-y", className)}>
           {items.map((item, index) => (
             <SortableRow
               key={item.id}
-              id={item.id}
+              item={item}
+              index={index}
               label={itemLabel(item)}
               disabled={disabled || items.length < 2}
+              up={!disabled && index > 0}
+              down={!disabled && index < items.length - 1}
+              onMove={onMove}
               handleClassName={handleClassName}
             >
-              {children(item, {
-                up: disabled || index === 0 ? undefined : () => onReorder(arrayMove(items, index, index - 1)),
-                down: disabled || index === items.length - 1 ? undefined : () => onReorder(arrayMove(items, index, index + 1)),
-              })}
+              {children as RowProps["children"]}
             </SortableRow>
           ))}
         </ul>
@@ -91,19 +117,31 @@ export function SortableList<T extends { id: string }>({
   );
 }
 
-function SortableRow({
-  id,
-  label,
-  disabled,
-  handleClassName,
-  children,
-}: {
-  id: string;
+interface RowProps {
+  item: { id: string };
+  index: number;
   label: string;
   disabled?: boolean;
+  /** Whether the row can go a step up or down. */
+  up: boolean;
+  down: boolean;
+  onMove: (id: string, by: -1 | 1) => void;
   handleClassName?: string;
-  children: React.ReactNode;
-}) {
+  children: (item: { id: string }, move: SortableMove, index: number) => React.ReactNode;
+}
+
+const SortableRow = memo(function SortableRow({
+  item,
+  index,
+  label,
+  disabled,
+  up,
+  down,
+  onMove,
+  handleClassName,
+  children,
+}: RowProps) {
+  const { id } = item;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled,
@@ -129,7 +167,9 @@ function SortableRow({
       >
         <GripVertical className="size-4" aria-hidden="true" />
       </button>
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-0 flex-1">
+        {children(item, { up: up ? () => onMove(id, -1) : undefined, down: down ? () => onMove(id, 1) : undefined }, index)}
+      </div>
     </li>
   );
-}
+});

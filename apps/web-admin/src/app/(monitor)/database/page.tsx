@@ -1,22 +1,12 @@
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getPlatformStats } from "@repo/supabase/queries/platform/stats";
+import { LocalTime } from "@/components/shared/local-time";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { SectionHeading } from "@/components/shared/page/section-heading";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
 
 export const dynamic = "force-dynamic";
-
-function formatDate(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 export default async function DatabaseDashboard() {
   const stats = await getPlatformStats(supabaseAdmin);
@@ -33,7 +23,7 @@ export default async function DatabaseDashboard() {
           <StatCard title="Total sync records" value={stats.clipSyncs} description="Users with a sync history" />
           <StatCard
             title="Last sync"
-            value={formatDate(stats.lastClipSyncAt)}
+            value={stats.lastClipSyncAt ? <LocalTime iso={stats.lastClipSyncAt} /> : "—"}
             description="Most recent clip sync across all users"
           />
         </StatGrid>

@@ -1,0 +1,17 @@
+[package]
+name = "srt"
+version.workspace = true
+edition.workspace = true
+description = "Minimal safe bindings to the system libsrt (SRT live mode)"
+license = "MIT"
+publish = false
+links = "srt"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+# A connection's SRTO_PASSPHRASE (SWIRL-502); already in the tree (ingest).
+secrecy = "0.10.3"
+thiserror = "2.0.21"

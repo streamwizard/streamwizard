@@ -4,8 +4,8 @@
  * see the header there for how to add an event type.
  */
 
-/** `admin`: removed from web-admin's /users page. */
-export type UserDeletedReason = "requested" | "twitch_revoked" | "admin";
+/** `admin`: removed from web-admin's /users page. `inactive`: no activity for 24 months (rest-api's inactive-accounts job). */
+export type UserDeletedReason = "requested" | "twitch_revoked" | "admin" | "inactive";
 /**
  * `stream_not_found`: Twitch never listed the stream, even after retrying.
  * `ended_before_tracked`: stream.offline arrived while we were still waiting.
@@ -33,14 +33,27 @@ interface ActorIdentity {
   actor_avatar_url?: string | null;
 }
 
-/** A blog post or guide, as the CMS admin actions report it. */
+/** A blog post, guide or Minecraft challenge, as the CMS admin actions report it. */
 interface ContentEvent extends ActorIdentity {
   content_id: string;
-  content_type: "blog" | "guide";
-  title: string;
+  /** Same values as ContentType in @repo/cms. Null when the scheduler couldn't look the post up. */
+  content_type: "blog" | "guide" | "challenge" | null;
+  /** Empty for a post without one. Null when the scheduler couldn't look it up. */
+  title: string | null;
   slug: string;
   /** The public page, when the post is (still) on the site. */
   url?: string | null;
+}
+
+/** A live post that nobody updated for a long time. */
+export interface OutdatedPost {
+  content_id: string;
+  content_type: ContentEvent["content_type"];
+  title: string;
+  url: string | null;
+  updated_at: string;
+  /** In the last 30 days. */
+  views: number;
 }
 
 interface SubscriptionFields {
@@ -232,10 +245,46 @@ export interface PlatformEventPayloads {
   "content.unpublished": ContentEvent;
   "content.archived": ContentEvent;
   "content.trashed": ContentEvent & { was_public: boolean };
+  /** Emitted by cms_report_old_posts, at most once a month. */
+  "content.outdated": {
+    /** Not updated for this many days. */
+    days: number;
+    /** How many posts there are; `posts` holds the most read ones. */
+    total: number;
+    posts: OutdatedPost[];
+  };
   "content.scheduled": ContentEvent & { publish_at: string };
   "content.unscheduled": ContentEvent;
-  /** The post went back to a draft; `error` says why (as the database raised it). */
+  /** The post went back to a draft; `publish_at` is the time it missed, `error` says why, in words for a person. */
   "content.schedule_failed": ContentEvent & { publish_at?: string | null; error: string };
+  /** Emitted by cms_add_comment, once per comment. */
+  "content.commented": ContentEvent & {
+    comment_id: string;
+    /** A reply in a thread, not a new one. */
+    reply: boolean;
+    /** The heading it is about, when it is about one. */
+    section?: string | null;
+    /** First 200 characters. */
+    excerpt: string;
+    /**
+     * Discord ids of the admins it mentions, looked up by the database. The
+     * only accounts a log message ever notifies.
+     */
+    mention_discord_ids: string[];
+  };
+  /**
+   * Emitted by cms_set_review_state, and by cms_agent_create_draft for a draft
+   * an admin's AI agent made. Only the states that ask something of someone.
+   */
+  "content.review_changed": ContentEvent & { state: "requested" | "changes"; agent_name?: string | null };
+  /**
+   * A reader of the site commented and an admin has to approve it. Emitted by
+   * post_reader_comment, once until nothing waits on that post anymore. Neither
+   * this one nor the next says who it was or what they wrote.
+   */
+  "content.reader_comment_waiting": ContentEvent;
+  /** Emitted by report_reader_comment for the first open report on a comment. */
+  "content.reader_comment_reported": ContentEvent;
 
   "member.joined": MemberEvent & { account_created_at?: string | null; member_count?: number | null };
   "member.left": MemberEvent & { joined_at?: string | null; roles?: DiscordRoleRef[]; member_count?: number | null };

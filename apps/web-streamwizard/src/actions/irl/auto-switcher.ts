@@ -2,16 +2,26 @@
 
 import {
   selectAutoSwitcherConfig,
+  selectStreamKeyIdByLabel,
+  updateAutoSwitcherPreset,
   updateSceneOverride,
   upsertAutoSwitcherConfig as upsertConfigRow,
   type AutoSwitcherConfigRow,
 } from "@repo/supabase/queries/irl/auto-switcher";
-import { autoSwitcherFormSchema, type AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
+import {
+  autoSwitcherFormSchema,
+  autoSwitcherFormToRow,
+  autoSwitcherPresetFormSchema,
+  autoSwitcherPresetToRow,
+  type AutoSwitcherFormValues,
+  type AutoSwitcherPresetFormValues,
+} from "@repo/schemas/auto-switcher/form";
 import { reportError } from "@repo/sentry";
 import { track } from "@/lib/tracking/track";
 import { broadcastToUser } from "@repo/ws-client";
 import { env } from "@/lib/env";
 import { tryAuthContext } from "@/lib/auth";
+import { getCloudObsAccess, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access";
 import { sceneOverrideSchema } from "@/schemas/auto-switcher";
 
 // Every write ends with a push through ws-server /internal/broadcast so the
@@ -43,8 +53,19 @@ export async function upsertAutoSwitcherConfig(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
   }
+  if (!(await getCloudObsAccess(supabase)).canInteract) return { ok: false, error: NO_CLOUD_OBS_PLAN };
 
-  const { data, error } = await upsertConfigRow(supabase, user.id, parsed.data);
+  const label = parsed.data.pinned_stream_key_label;
+  const pin = label ? await selectStreamKeyIdByLabel(supabase, user.id, label) : { data: null, error: null };
+  if (pin.error) {
+    reportError(pin.error, "auto-switcher: pin lookup");
+    return { ok: false, error: "Could not save settings" };
+  }
+
+  const { data, error } = await upsertConfigRow(supabase, user.id, {
+    ...autoSwitcherFormToRow(parsed.data),
+    pinned_stream_key_id: pin.data,
+  });
   if (error) {
     reportError(error, "auto-switcher: upsert");
     return { ok: false, error: "Could not save settings" };
@@ -57,11 +78,46 @@ export async function upsertAutoSwitcherConfig(
   return { ok: true, data };
 }
 
+/**
+ * The phone deck's save: only the place and the custom values (and the old
+ * columns that follow from them), so an open deck cannot put back old scenes,
+ * chat templates or the pin. Needs an existing row.
+ */
+export async function saveAutoSwitcherPreset(
+  values: AutoSwitcherPresetFormValues,
+): Promise<{ ok: boolean; data?: AutoSwitcherConfigRow; error?: string }> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { ok: false, error: "Not signed in" };
+  const { supabase, user } = ctx;
+
+  const parsed = autoSwitcherPresetFormSchema.safeParse(values);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
+  }
+  if (!(await getCloudObsAccess(supabase)).canInteract) return { ok: false, error: NO_CLOUD_OBS_PLAN };
+
+  const { data, error } = await updateAutoSwitcherPreset(supabase, user.id, autoSwitcherPresetToRow(parsed.data));
+  if (error) {
+    reportError(error, "auto-switcher: preset update");
+    return { ok: false, error: "Could not save settings" };
+  }
+  if (!data) {
+    return {
+      ok: false,
+      error: "Your switcher setup is missing something (a scene, most likely). Open the auto switcher tab on the dashboard to finish it, then this saves fine.",
+    };
+  }
+
+  await pushConfigToEngine(data);
+  await track("auto_switcher_config_saved", {}, user);
+  return { ok: true, data };
+}
+
 export async function setSceneOverride(
   sceneUuid: string,
   sceneName: string | null,
   durationMinutes: number | null,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; data?: AutoSwitcherConfigRow; error?: string }> {
   // tryAuthContext's getUser refreshes an expired session (and distinguishes
   // "logged out" from "no config row") -- the deck stays open for hours on a
   // phone, so a stale cookie is a real path here, not an edge case.
@@ -72,6 +128,7 @@ export async function setSceneOverride(
   const parsed = sceneOverrideSchema.safeParse({ sceneUuid, sceneName, durationMinutes });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid scene" };
   const override = parsed.data;
+  if (!(await getCloudObsAccess(supabase)).canInteract) return { ok: false, error: NO_CLOUD_OBS_PLAN };
 
   const { data, error } = await updateSceneOverride(supabase, user.id, {
     override_scene_uuid: override.sceneUuid,
@@ -87,10 +144,10 @@ export async function setSceneOverride(
 
   await pushConfigToEngine(data);
   await track("scene_override_set", { timed: override.durationMinutes !== null }, user);
-  return { ok: true };
+  return { ok: true, data };
 }
 
-export async function clearSceneOverride(): Promise<{ ok: boolean; error?: string }> {
+export async function clearSceneOverride(): Promise<{ ok: boolean; data?: AutoSwitcherConfigRow; error?: string }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { ok: false, error: "Session expired. Refresh the page." };
   const { supabase, user } = ctx;
@@ -107,5 +164,5 @@ export async function clearSceneOverride(): Promise<{ ok: boolean; error?: strin
 
   await pushConfigToEngine(data);
   await track("scene_override_cleared", {}, user);
-  return { ok: true };
+  return { ok: true, data };
 }

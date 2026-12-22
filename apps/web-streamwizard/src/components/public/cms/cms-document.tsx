@@ -1,20 +1,18 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import { Info, Lightbulb, TriangleAlert } from "lucide-react";
-import {
-  embedSrc,
-  isEmbedProvider,
-  sanitizeHref,
-  type CalloutVariant,
-  type Doc,
-  type DocMark,
-  type DocNode,
-} from "@repo/cms";
+import { isEmbedProvider, sanitizeHref, type CalloutVariant, type Doc, type DocMark, type DocNode } from "@repo/cms";
+import { blockKeys } from "@/lib/cms/block-keys";
+import { isChallengeBlock, renderChallengeBlock } from "@/components/public/minecraft/challenge-block";
+import type { ChallengeSummary } from "@/lib/cms/challenge";
+import { EmbedFrame } from "./embed-frame";
 
 // Renders a stored Tiptap document as React, node by node. The document was
 // cleaned by @repo/cms sanitizeDoc before it was saved, and this only knows
 // the nodes on that allowlist: anything else renders nothing. No HTML string
-// is ever built or injected.
+// is ever built or injected. The Minecraft challenge blocks only draw on a
+// challenge page, which passes its challenge data in; anywhere else they
+// render nothing.
 
 export interface ResolvedImage {
   src: string;
@@ -30,6 +28,14 @@ export interface CmsDocumentProps {
   resolveImage: (attrs: Record<string, unknown>) => ResolvedImage | null;
   /** This site's hostname: Twitch embeds only play when they are told it. */
   parentHost: string;
+  /** The challenge page's data, which the challenge blocks need. Without it they render nothing. */
+  challenge?: ChallengeSummary | null;
+  /**
+   * When set, runs of ordinary nodes are wrapped in a div with this class
+   * (the prose styles) and challenge blocks sit between them, outside it, so
+   * the article typography never reaches their lists and tables.
+   */
+  proseClassName?: string;
 }
 
 interface Context {
@@ -37,18 +43,13 @@ interface Context {
   heading: number;
   resolveImage: CmsDocumentProps["resolveImage"];
   parentHost: string;
+  challenge: ChallengeSummary | null;
 }
 
 const CALLOUTS: Record<CalloutVariant, { label: string; icon: typeof Info; className: string }> = {
-  info: { label: "Note", icon: Info, className: "border-sky-400/60 bg-sky-400/[0.06]" },
-  tip: { label: "Tip", icon: Lightbulb, className: "border-emerald-400/60 bg-emerald-400/[0.06]" },
-  warning: { label: "Heads up", icon: TriangleAlert, className: "border-amber-400/70 bg-amber-400/[0.07]" },
-};
-
-const EMBED_TITLES: Record<string, string> = {
-  youtube: "YouTube video",
-  twitch_clip: "Twitch clip",
-  twitch_video: "Twitch video",
+  info: { label: "Note", icon: Info, className: "border-sky-700 dark:border-sky-400/60 bg-sky-400/[0.06]" },
+  tip: { label: "Tip", icon: Lightbulb, className: "border-emerald-700 dark:border-emerald-400/60 bg-emerald-400/[0.06]" },
+  warning: { label: "Heads up", icon: TriangleAlert, className: "border-amber-700 dark:border-amber-400/70 bg-amber-400/[0.07]" },
 };
 
 function isExternal(href: string): boolean {
@@ -184,7 +185,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
               width={image.width}
               height={image.height}
               sizes={`(min-width: 768px) ${Math.round((720 * size) / 100)}px, ${size}vw`}
-              className="h-auto w-full rounded-xl border border-white/[0.08]"
+              className="h-auto w-full rounded-xl border border-foreground/[0.08]"
             />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- no stored size to give next/image
@@ -192,7 +193,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
               src={image.src}
               alt={alt}
               loading="lazy"
-              className="h-auto w-full rounded-xl border border-white/[0.08]"
+              className="h-auto w-full rounded-xl border border-foreground/[0.08]"
             />
           )}
           {caption && <figcaption className="mt-2 text-sm text-muted-foreground">{caption}</figcaption>}
@@ -203,21 +204,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
       const provider = node.attrs?.provider;
       const id = node.attrs?.id;
       if (!isEmbedProvider(provider) || typeof id !== "string") return null;
-      return (
-        <div
-          key={key}
-          className="not-prose my-8 aspect-video overflow-hidden rounded-xl border border-white/[0.08] bg-black"
-        >
-          <iframe
-            src={embedSrc({ provider, id }, ctx.parentHost)}
-            title={EMBED_TITLES[provider] ?? "Video"}
-            loading="lazy"
-            allow="fullscreen; picture-in-picture"
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="size-full"
-          />
-        </div>
-      );
+      return <EmbedFrame key={key} embed={{ provider, id }} parentHost={ctx.parentHost} className="my-8" />;
     }
     case "table":
       return (
@@ -242,32 +229,67 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
         </Cell>
       );
     }
-    default:
-      return null;
+    default: {
+      if (!ctx.challenge || !isChallengeBlock(node.type)) return null;
+      const block = renderChallengeBlock(node.type, node.attrs ?? {}, ctx.challenge);
+      return block ? (
+        <div key={key} data-cms-block={node.type} className="my-10">
+          {block}
+        </div>
+      ) : null;
+    }
   }
 }
 
-export function CmsDocument({ doc, anchors, resolveImage, parentHost }: CmsDocumentProps) {
-  const ctx: Context = { anchors, heading: 0, resolveImage, parentHost };
-  return <>{doc.content.map((node, index) => renderNode(node, ctx, String(index)))}</>;
+/** Top-level nodes with each run of ordinary ones in a prose wrapper and challenge blocks between them. */
+function splitProse(doc: Doc, ctx: Context, proseClassName: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let run: ReactNode[] = [];
+  const flush = () => {
+    if (run.length === 0) return;
+    out.push(
+      <div key={`prose-${out.length}`} className={proseClassName}>
+        {run}
+      </div>,
+    );
+    run = [];
+  };
+  const keys = blockKeys(doc.content);
+  doc.content.forEach((node, index) => {
+    const rendered = renderNode(node, ctx, keys[index]!);
+    if (!isChallengeBlock(node.type)) run.push(rendered);
+    else if (rendered) {
+      flush();
+      out.push(rendered);
+    }
+  });
+  flush();
+  return out;
+}
+
+export function CmsDocument({ doc, anchors, resolveImage, parentHost, challenge, proseClassName }: CmsDocumentProps) {
+  const ctx: Context = { anchors, heading: 0, resolveImage, parentHost, challenge: challenge ?? null };
+  if (proseClassName) return <>{splitProse(doc, ctx, proseClassName)}</>;
+  const keys = blockKeys(doc.content);
+  return <>{doc.content.map((node, index) => renderNode(node, ctx, keys[index]!))}</>;
 }
 
 /**
  * Article typography. No typography plugin in this app, so the styles are
  * spelled out: Geist, the site's muted foreground for body text, the wizard
- * purple only as an underline (it fails contrast as small text on light).
+ * purple only as an underline, and only on dark (it fails contrast on light).
  */
 export const CMS_PROSE =
   "text-base leading-8 text-foreground/90 " +
   "[&_h2]:mt-12 [&_h2]:mb-4 [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-foreground " +
   "[&_h3]:mt-8 [&_h3]:mb-3 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-foreground [&_h4]:mt-6 [&_h4]:mb-2 [&_h4]:font-semibold [&_h4]:text-foreground " +
   "[&_p]:my-4 [&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1.5 [&_li>p]:my-1 " +
-  "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:decoration-[var(--color-three)] [&_a]:decoration-2 [&_a]:underline-offset-4 hover:[&_a]:decoration-foreground " +
+  "[&_a]:font-medium [&_a]:text-foreground [&_a]:underline [&_a]:decoration-muted-foreground [&_a]:decoration-2 [&_a]:underline-offset-4 hover:[&_a]:decoration-foreground dark:[&_a]:decoration-[var(--color-three)] dark:hover:[&_a]:decoration-foreground [&_:focus-visible]:outline-ring " +
   "[&_strong]:font-semibold [&_strong]:text-foreground " +
-  "[&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:border-white/20 [&_blockquote]:pl-5 [&_blockquote]:text-muted-foreground " +
-  "[&_code]:rounded [&_code]:bg-white/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] " +
-  "[&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-white/[0.08] [&_pre]:bg-black/40 [&_pre]:p-4 [&_pre]:text-sm [&_pre]:leading-6 " +
+  "[&_blockquote]:my-6 [&_blockquote]:border-l-2 [&_blockquote]:border-foreground/20 [&_blockquote]:pl-5 [&_blockquote]:text-muted-foreground " +
+  "[&_code]:rounded [&_code]:bg-foreground/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] " +
+  "[&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-border [&_pre]:bg-card dark:[&_pre]:bg-black/40 [&_pre]:p-4 [&_pre]:text-sm [&_pre]:leading-6 " +
   "[&_pre_code]:bg-transparent [&_pre_code]:p-0 " +
-  "[&_hr]:my-10 [&_hr]:border-white/10 " +
-  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-white/10 [&_th]:bg-white/[0.04] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left " +
-  "[&_td]:border [&_td]:border-white/10 [&_td]:px-3 [&_td]:py-2";
+  "[&_hr]:my-10 [&_hr]:border-border " +
+  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-border [&_th]:bg-foreground/[0.04] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left " +
+  "[&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2";

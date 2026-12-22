@@ -59,8 +59,8 @@ to SRT or SRTLA if you can. The longer comparison is in the guide
 
     The key goes in the **streamid** field, not in the URL. If you paste a
     URL with `?streamid=` in it, IRL Pro refuses it and asks you to move the
-    key. Sending the key to yourself with the Discord DM button beats typing
-    64 characters on a phone keyboard.
+    key. With Discord linked, the key lands in your DMs when you create or
+    rotate it, which beats typing 64 characters on a phone keyboard.
 
     Leave the rest alone. The defaults (sender mode Caller, latency 2500 ms)
     work with StreamWizard as they are.
@@ -139,8 +139,8 @@ Settings, **Video**.
 - **FPS**: System default lands on 30, and 30 is the right call for IRL.
   Smoother motion doesn't survive a moving connection; the bitrate is
   better spent on image quality.
-- **Keyframe frequency**: 2 seconds, leave it. That's what the ingest and
-  the auto switcher expect.
+- **Keyframe frequency**: 2 seconds, leave it. That's what the ingest
+  expects.
 - **Adaptive bitrate mode**: keep **Recommended**. IRL Pro drops quality
   before dropping frames, and the [auto switcher](/irl/auto-switcher)
   handles the rest server-side. Leave **Adaptive frame rate** off; the app

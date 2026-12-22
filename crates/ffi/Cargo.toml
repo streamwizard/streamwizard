@@ -1,0 +1,36 @@
+[package]
+name = "ffi"
+version.workspace = true
+edition.workspace = true
+description = "C API of the StreamWizard Live OBS plugin's Rust core (swirl_core.h)"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+# Linked into the OBS plugin (GPL-2.0-or-later, SWIRL-153), so only what
+# the plugin needs: feed-client, protocol and their dependencies. The
+# phone side (sender, jni) is crates/phone-ffi and must never be added here.
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[features]
+# Tests only (SWIRL-130): a dev connection file's "fault_fail_after_ms"
+# makes the started client's thread fail after that many ms. Never in a
+# release build of the plugin.
+fault-injection = ["feed-client/fault-injection"]
+
+[dependencies]
+feed-client = { path = "../feed-client" }
+protocol = { path = "../protocol" }
+# The exchange client and its worker thread (SWIRL-223): `swirl_auth_*`
+# and `swirl_client_start_from_session` (src/auth.rs).
+plugin-auth = { path = "../plugin-auth" }
+# Fingerprints of used plugin secrets (one secret per process run, §4.3).
+sha2 = { version = "0.11.1", default-features = false }
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+# The unit tests make clients fail (`Client::inject_failure_after`).
+feed-client = { path = "../feed-client", features = ["fault-injection"] }

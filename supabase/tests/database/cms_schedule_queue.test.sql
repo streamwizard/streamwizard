@@ -6,6 +6,8 @@ SELECT plan(18);
 INSERT INTO cms_content (id, type, title, slug, status) VALUES
   ('e5000000-0000-4000-8000-000000000001', 'blog', 'Draft', 'sched-draft', 'draft'),
   ('e5000000-0000-4000-8000-000000000002', 'blog', 'Archived', 'sched-archived', 'archived');
+INSERT INTO cms_authors (id, slug, name) VALUES ('b5000000-0000-4000-8000-000000000001', 'sched-writer', 'Writer');
+INSERT INTO cms_content_authors (content_id, author_id) VALUES ('e5000000-0000-4000-8000-000000000001', 'b5000000-0000-4000-8000-000000000001');
 
 -- Schedule ---------------------------------------------------------------------
 SELECT is(

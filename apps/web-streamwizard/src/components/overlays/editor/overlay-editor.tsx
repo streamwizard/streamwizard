@@ -38,7 +38,7 @@ import {
 } from "@/components/overlays/widgets/custom/widget-cache";
 import { DemoDeck } from "@/components/shared/demo/demo-deck";
 import { overlayUrl } from "@/lib/overlays/overlay-url";
-import { isLegacySlug } from "@/lib/overlays/overlay-slug";
+import { isLegacySlug } from "@repo/supabase/overlay-slug";
 import { asCustomWidgetConfig } from "@repo/ui/components/overlay/types/item";
 import type {
   OverlayItemConfig,

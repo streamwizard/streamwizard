@@ -7,13 +7,14 @@ import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { approveShared, refuseShared } from "@/actions/workflow-library/workflow-library";
+import { LocalTime } from "@/components/shared/local-time";
 import { ReasonDialog } from "@/components/workflow-library/reason-dialog";
 import { useDecision } from "@/components/workflow-library/use-decision";
 
 export interface ReviewItem {
   id: string;
   submissionId: string;
-  submitted: string;
+  submittedAt: string;
   name: string;
   description: string;
   maker: { userId: string; twitchName: string | null; shows: boolean };
@@ -42,7 +43,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
           <Link href={`/users/${item.maker.userId}`} className="underline">
             {item.maker.twitchName ?? "someone without Twitch"}
           </Link>{" "}
-          ({item.maker.shows ? "name shows in the library" : "name stays hidden"}), sent {item.submitted}
+          ({item.maker.shows ? "name shows in the library" : "name stays hidden"}), sent <LocalTime iso={item.submittedAt} format="date" />
         </p>
       </CardHeader>
       <CardContent className="space-y-4">

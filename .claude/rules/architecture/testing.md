@@ -3,7 +3,9 @@ paths:
   - "**/*.test.ts"
   - "**/*.test.tsx"
   - "supabase/tests/**"
+  - "apps/web-admin/e2e/**"
   - ".github/workflows/pr-check.yml"
+  - ".github/workflows/cms-e2e.yml"
 ---
 
 # Testing
@@ -23,11 +25,21 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Running:** `bun test` in one workspace, `bunx turbo run test` at the root for all of them. Web apps run with `SKIP_ENV_VALIDATION=1`. web-streamwizard and web-overlay preload `test/setup.ts` through `bunfig.toml` `[test] preload`; it stubs `server-only`, so tests can import server-only modules. A Next app whose tests start importing one adds the same pair.
 - **Unit tests use no database, no outside network and no secrets.** `pr-check` runs affected tests without any. A fake server on loopback (`Bun.serve({ port: 0 })`, stopped in `afterEach`) is fine for testing a client or socket; a real Supabase, Twitch or other remote host is not. Mock the edges with `mock.module("@repo/supabase", ...)` (and the query module you call) before importing the code under test with `await import(...)`.
 - **`mock.module` is process-wide in `bun test`:** a mock stays in place for every later test file in the run. Keep every export: `const real = await import("<module>"); mock.module("<module>", () => ({ ...real, fnUnderTest: fake }))`. A mock that returns only the one function you need makes other files fail to link or quietly get your fake.
+- **Fake the app's own modules with `spyOn`, not `mock.module`:** `spyOn(await import("@/modules/<x>"), "fn").mockImplementation(...)` in `beforeAll` and `mock.restore()` in `afterAll`. `mock.restore()` does not undo `mock.module`, so a mocked own module, even with the real exports spread in, still hands your fake to that module's own test file when it runs later. Try a new mock with `bun test --randomize` a few times: GitHub runs the files in another order than your computer.
 - **Env in tests:** prefer `mock.module("@/lib/env", () => ({ env: { ... } }))` (rest-api: `@/env`) before `await import(...)`. When the code reads `process.env` through a package's `env.ts`, set dummy, non-secret values with `??=` before the import, and restore any value you overwrite in `afterEach` / `afterAll`.
 - **Time:** give the code an injectable `now` (the existing pattern), or use `setSystemTime()` and reset it at the end. Never wait a fixed number of milliseconds for something to happen. A zero-delay tick (`setTimeout(r, 0)`) to let pending promises settle is fine, and so is a bounded `waitFor(condition)` poll when the test drives a real loopback socket.
+- **Component tests in web-admin** use `installDom()` from `src/lib/test-dom.ts` (happy-dom): install it before importing the component, answer the server actions with `spyOn`, and call `restore()` in `afterAll`. Only for behaviour worth a test (what a form keeps, what a failed load shows), never for markup or styling. `test/setup.ts` loads `@repo/ui` with a DOM once before every run, because React and Radix check for one only when they are first imported.
 - **Test the public function**, not private helpers. If something is hard to test, pass its dependencies in (`createX({ lookup, now })`) instead of reaching into module state.
 - **Keep tests independent:** use unique keys (ids, IPs) per test, and reset module-level state in `beforeEach`. Prefer passing state in (`createX({ ... })`). When a module must hold state (key caches, lockout counters), it exports one `reset<Thing>()` that tests call, and production code never does.
 - **Database rules** (RLS policies, security-definer functions, triggers) are tested with pgTAP in `supabase/tests/database/<area>.test.sql` (see [database-migrations.md](database-migrations.md)), added in the same PR as the migration. Run them with `bun run test:db` against the local DB (never staging or prod). `db-check.yml` runs them on a fresh database for every PR that touches `supabase/`.
+
+## Browser tests (CMS)
+
+- **`apps/web-admin/e2e/`** has Playwright tests that write, save and publish in a real browser, against built apps and a local Supabase stack. How to run and write them is in its [README](../../../apps/web-admin/e2e/README.md). They are for timing between the editor, the server and the database; everything else stays a `bun test`.
+- **Named `*.e2e.ts`**, so `bun test` doesn't pick them up. `cms-e2e.yml` runs the ones tagged `@pr` on PRs that touch the CMS, and all of them every night.
+- **A test fails on any error screen or unhandled error**, also when its own checks pass. What it breaks on purpose goes in `watch.expect(...)`.
+- **Force the timing:** hold or fail a request, move the clock, stop a server. No fixed waits, no skipped tests, at most one retry and only in CI.
+- **The app has no way around sign-in for tests.** The setup makes a session with the local stack's service key and a real authenticator code, and refuses a Supabase that isn't local.
 
 ## Before you call it done
 

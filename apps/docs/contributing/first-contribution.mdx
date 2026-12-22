@@ -51,15 +51,16 @@ The name is more formal than the thing.
     Make a branch for your change. Never work on `staging` or `main` directly:
 
     ```bash
-    git checkout -b fix/the-thing-you-are-fixing
+    git checkout -b fix/the-thing-you-are-fixing origin/staging
     ```
   </Step>
   <Step title="Make your changes">
-    Edit, test, repeat. Commit as you go so each step is saved:
+    Edit, test, repeat. Commit as you go so each step is saved. The `-s` says you
+    wrote it yourself and may share it:
 
     ```bash
-    git add .
-    git commit -m "fix: describe what you changed"
+    git add path/to/the/file
+    git commit -s -m "Fix the thing you fixed"
     ```
   </Step>
   <Step title="Push to your fork">
@@ -95,9 +96,9 @@ testing, then `production`, where real streamers see it.
 ## Ready for the details?
 
 This page is the map. The full
-[CONTRIBUTING guide](https://github.com/streamwizard/streamwizard/blob/main/CONTRIBUTING.md)
+[CONTRIBUTING guide](https://github.com/streamwizard/streamwizard/blob/staging/CONTRIBUTING.md)
 is the terrain: what to install, how to run the local database, branch naming,
-commit prefixes, and the checks to run before you push.
+commit messages, and the checks to run before you push.
 
 Not sure what to work on? Look for issues tagged **good first issue** on
 [GitHub](https://github.com/streamwizard/streamwizard/issues), or ask in

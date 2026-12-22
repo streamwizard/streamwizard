@@ -1,0 +1,63 @@
+[versions]
+agp = "8.9.1"
+# 2.4.x: supabase-kt 3.8.0 is compiled with Kotlin 2.4; Kotlin 2.1 cannot read its metadata.
+kotlin = "2.4.21"
+coreKtx = "1.15.0"
+activityCompose = "1.9.3"
+# Compose 1.9.0. Must not fall below what supabase-kt's lifecycle 2.10 pulls in (Compose runtime/ui
+# 1.9.0), or release mixes ui 1.9 with foundation 1.7 while debug (ui-tooling) lifts foundation too.
+composeBom = "2025.08.00"
+navigation = "2.8.5"
+# Overlay sound (SWIRL-359): native mute, document-start script and message listener for WebViews.
+webkit = "1.18.0"
+# supabase-kt and the versions it is built against (keep Ktor/serialization/coroutines aligned).
+# 3.9.0 (Ktor 3.6 / OkHttp 5.5, lifecycle 2.11) needs AGP 9.1 + compileSdk 37; 3.8.0 is the newest
+# release that builds with AGP 8.9.1 / compileSdk 36.
+supabase = "3.8.0"
+ktor = "3.5.1"
+kotlinxSerialization = "1.11.0"
+kotlinxCoroutines = "1.11.0"
+junit = "4.13.2"
+robolectric = "4.16"
+androidxTestRunner = "1.6.2"
+androidxTestExtJunit = "1.2.1"
+# Crash/ANR reports (SWIRL-125). Only core + ndk: no session replay, no other integrations.
+sentry = "8.64.0"
+# Chat emote images (SWIRL-364); coil-gif plays animated emotes and chat GIFs (SWIRL-432).
+coil = "3.3.0"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+supabase-bom = { group = "io.github.jan-tennert.supabase", name = "bom", version.ref = "supabase" }
+supabase-auth = { group = "io.github.jan-tennert.supabase", name = "auth-kt" }
+ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
+ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-mock = { group = "io.ktor", name = "ktor-client-mock", version.ref = "ktor" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
+androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
+sentry-android-core = { group = "io.sentry", name = "sentry-android-core", version.ref = "sentry" }
+sentry-android-ndk = { group = "io.sentry", name = "sentry-android-ndk", version.ref = "sentry" }
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+coil-gif = { group = "io.coil-kt.coil3", name = "coil-gif", version.ref = "coil" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

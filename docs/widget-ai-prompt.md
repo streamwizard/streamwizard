@@ -22,6 +22,7 @@ Hard constraints:
 - No `import`/`require`, no npm, no extra `<script src>`. Plain ES2020 only.
 - `fetch()` is restricted by CSP `connect-src` to: the overlay origin (widget state API and `StreamWizard.twitch`), the StreamWizard media CDN, `https://api.open-meteo.com`, `https://nominatim.openstreetmap.org`. Everything else is blocked.
 - `<img>`, `<audio>`, `<video>` tags load any URL (CSP above only limits `connect-src`).
+- Google Fonts `<link>` and `@import` URLs work (they are rewritten to our own proxy). In JS, write the start of the URL (`https://fonts.googleapis.com/css2?`) as one string literal and don't wrap it in `new URL()`.
 - You cannot call `api.twitch.tv`, 7TV, BTTV or FrankerFaceZ directly — blocked origin, and there's no token in the page anyway. Use `StreamWizard.twitch` (below) for every Twitch lookup.
 - Never set a background on `html` or `body`.
 - Widget size comes from the overlay canvas. Lay out with `%`, `vw`/`vh`, flex/grid, or absolute offsets from edges — never a fixed px canvas.

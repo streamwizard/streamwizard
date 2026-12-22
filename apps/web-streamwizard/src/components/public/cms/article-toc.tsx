@@ -55,7 +55,7 @@ export function ArticleToc({ entries, track = false }: { entries: TocEntry[]; tr
               aria-current={current ? "location" : undefined}
               className={cn(
                 "relative block py-1.5 pr-2 leading-snug text-muted-foreground transition-colors hover:text-foreground",
-                "before:absolute before:inset-y-1 before:-left-px before:w-px before:bg-[var(--color-three)] before:opacity-0 before:transition-opacity",
+                "before:absolute before:inset-y-1 before:-left-px before:w-px before:bg-foreground before:opacity-0 before:transition-opacity dark:before:bg-[var(--color-three)]",
                 "focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 entry.level >= 3 ? "pl-7" : "pl-4",
                 current && "text-foreground before:opacity-100",

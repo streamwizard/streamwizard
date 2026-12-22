@@ -1,75 +1,39 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { createAutosave, type Autosave, type AutosaveStatus } from "@/lib/autosave";
+import type { SaveDraft } from "@/lib/save-chain";
+import { useLeaveWarning } from "./use-leave-warning";
 
-export type AutosaveStatus = "idle" | "saving" | "saved" | "error";
+export type { AutosaveStatus };
 
 /**
  * Saves `value` a moment after it stops changing. Saves never overlap: a
  * change made while one is in flight is saved right after it, so the last
- * write is always the newest value. `save` resolves to whether it worked.
+ * write is always the newest value. `save` resolves to whether it worked, or
+ * to "retry" to be called again later. With `park` the text is also kept in
+ * the browser until it is saved. `change` is for a value that has to be saved
+ * before this component renders again.
  */
-export function useAutosave<T>(value: T, save: (value: T) => Promise<boolean>, delayMs = 800) {
+export function useAutosave<T>(
+  value: T,
+  save: SaveDraft<T>,
+  park?: (value: T, unsaved: boolean) => void,
+): Pick<Autosave<T>, "change" | "flush" | "flushThen" | "saveNow" | "hasUnsaved" | "park"> & { status: AutosaveStatus } {
   const [status, setStatus] = useState<AutosaveStatus>("idle");
-  const latest = useRef(value);
-  const saved = useRef(JSON.stringify(value));
-  const saveRef = useRef(save);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const running = useRef<Promise<boolean> | null>(null);
+  const [autosave] = useState(() => createAutosave<T>({ initial: value, save, park, onStatus: setStatus }));
   useEffect(() => {
-    saveRef.current = save;
-    latest.current = value;
+    autosave.update({ save, park });
+    autosave.change(value);
   });
 
-  /** Saves now if anything is unsaved. Resolves to false when the save failed. */
-  const flush = useCallback(async (): Promise<boolean> => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    if (running.current) await running.current;
-
-    // Loops when something changed while a save was on its way.
-    while (JSON.stringify(latest.current) !== saved.current) {
-      const snapshot = latest.current;
-      setStatus("saving");
-      running.current = saveRef.current(snapshot).catch(() => false);
-      const ok = await running.current;
-      running.current = null;
-      if (!ok) {
-        setStatus("error");
-        return false;
-      }
-      saved.current = JSON.stringify(snapshot);
-    }
-    setStatus((current) => (current === "idle" ? "idle" : "saved"));
-    return true;
-  }, []);
-
-  const serialized = JSON.stringify(value);
-  useEffect(() => {
-    if (serialized === saved.current) return;
-    // "Saving…" shows while the debounce runs, not only once the request starts.
-    setStatus("saving");
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), delayMs);
-  }, [serialized, delayMs, flush]);
-
   // Closing the tab mid-edit would lose the last few keystrokes.
-  useEffect(() => {
-    if (status !== "saving" && status !== "error") return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [status]);
+  const waiting = status === "saving" || status === "error" || status === "retrying";
+  useLeaveWarning(waiting);
 
-  // Leaving the page inside the debounce still saves what was typed.
-  useEffect(
-    () => () => {
-      if (!timer.current) return;
-      clearTimeout(timer.current);
-      void saveRef.current(latest.current).catch(() => false);
-    },
-    [],
-  );
+  // Leaving the page still saves what was typed.
+  useEffect(() => autosave.open(), [autosave]);
 
-  return { status, flush };
+  const { change, flush, flushThen, saveNow, hasUnsaved, park: parkNow } = autosave;
+  return { status, change, flush, flushThen, saveNow, hasUnsaved, park: parkNow };
 }

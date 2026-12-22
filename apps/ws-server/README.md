@@ -1,17 +1,17 @@
 # ws-server
 
-The real-time overlay event bus. One Bun WebSocket server that fans Twitch events and IRL GPS out to every overlay that's listening — not just an IRL relay, the single pipe all live overlay data flows through.
+The live connection between StreamWizard and your overlay. Someone follows, and this server tells every overlay that wants to know, right away. It's one WebSocket server on [Bun](https://bun.sh).
 
 ## How it works
 
-Three connection roles share one server, each authenticated differently:
+Every streamer has a room. Services put events in, overlays and apps get them out. Everyone who connects has a role, and each role proves who it is in its own way:
 
 | Role | Auth | Who it is |
 |------|------|-----------|
 | `publisher` | Supabase JWT *or* `overlay_scenes.subscriber_token` | The GPS overlay page sending on-device GPS. One per user room. |
 | `subscriber` | `overlay_scenes.subscriber_token` *or* Supabase JWT, in `Authorization: Bearer` (native clients, preferred) or `?token=` (browser sources, which can't set WebSocket headers) | An OBS overlay or a signed-in app. Many per user room. |
-| `bot` | `Bearer <service token, scope bot>` | `streamwizard-bot` and `obs-auto-switcher` — persistent connections that push events into users' rooms. |
-| `consumer` | `Bearer <service token, scope consumer>` | `obs-auto-switcher` — the firehose of every user's events. |
+| `bot` | `Bearer <service token, scope bot>` | `streamwizard-bot` and `obs-auto-switcher`, persistent connections that push events into users' rooms. |
+| `consumer` | `Bearer <service token, scope consumer>` | `obs-auto-switcher`: the firehose of every user's events. |
 | `ingest-node` | `Bearer <service token, scope ingest-node>` signed by rest-api, with the node in its `node` claim | one ingest node: live session stats and NIC bandwidth. |
 | `monitor` | service token (scope `monitor`) signed by web-admin, in `?token=` or `Authorization: Bearer` | web-admin's live monitor pages: the sanitized ops feed. |
 
@@ -66,7 +66,7 @@ reaches one of them.
 ws://<host>/ws?role=<publisher|subscriber|bot>&token=<token>&channels=<comma-separated-event-types>
 ```
 
-`channels` is optional for subscribers — leave it off to receive every event type.
+`channels` is optional for subscribers: leave it off to receive every event type.
 
 Event types are Twitch EventSub strings (`channel.follow`, `channel.subscribe`, `channel.raid`, …) plus internal ones (`streamwizard.geo`, `streamwizard.status`). Role auth is in [`.claude/rules/architecture/auth-and-security.md`](../../.claude/rules/architecture/auth-and-security.md); message shapes live in `@repo/types`.
 
@@ -89,12 +89,12 @@ src/
     monitor/               ops monitor feed, sanitizing, jobs.ts (snapshots)
 ```
 
-## Running locally
+## Run it
 
-From the repo root:
+Copy `.env.example` here as `.env` and fill in the keys ([how](../../CONTRIBUTING.md#4-fill-in-three-keys)). Then, in this folder:
 
 ```bash
-bun dev --filter=@repo/ws-server
+bun --hot src/index.ts
 ```
 
-Listens on port `8000` (override with `PORT`).
+It listens on port `8000`. Set `PORT` to change that. On the team, with Doppler: `bun dev --filter=@repo/ws-server` in the main folder.

@@ -1,0 +1,52 @@
+# Used by the "Secret scan" job in ci.yml. Starts from the built-in gitleaks
+# rules and only exempts values that are known not to be secrets. For a one-off
+# false positive, put a `gitleaks:allow` comment on the line instead.
+title = "StreamWizard gitleaks config"
+
+[extend]
+useDefault = true
+
+# The two rules that match on shape alone trip over made-up keys and ids in
+# tests. Rules for real token formats (GitHub, AWS, Stripe, ...) still apply.
+[[allowlists]]
+description = "Made-up keys and ids in tests"
+targetRules = ["generic-api-key", "discord-client-id"]
+paths = ['''\.test\.tsx?$''', '''^supabase/tests/''']
+
+[[allowlists]]
+description = "Reading a key from the parsed env is not a key"
+targetRules = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''env\.[A-Z][A-Z0-9_]+''']
+
+[[allowlists]]
+description = "The IndexNow key is public: it is served as a file on the site"
+targetRules = ["generic-api-key"]
+paths = ['''^apps/web-streamwizard/src/lib/indexnow\.ts$''']
+
+[[allowlists]]
+description = "A keyboard shortcut in the CMS editor's test helper"
+targetRules = ["generic-api-key"]
+regexes = ['''^Alt\+Shift\+ArrowUp$''']
+
+# By value and not by folder: a real key in one of these tests is still found.
+[[allowlists]]
+description = "Made-up keys in the StreamWizard Live tests"
+targetRules = ["generic-api-key", "jwt"]
+regexTarget = "match"
+regexes = [
+  # Bytes 0, 1, 2, ... and 16, 17, 18, ... in base64
+  '''AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8''',
+  '''EBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8''',
+  # "secret-value" and "signature(-value)" in base64
+  '''c2VjcmV0LXZhbHVl''',
+  '''c2lnbmF0dXJl''',
+  # The example token of jwt.io
+  '''dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U''',
+  '''q83vEjRWeJCrze8SNFZ4mpq83vEjRWeJCrze8SNFZ4k''',
+  '''live_48151623_Q7zXk2PmA9sLw4''',
+  '''live_77_KeyThatStaysAllNight''',
+  '''ok_live_0123456789abcdefSECRET''',
+  '''swirl238-dummy''',
+  '''(key|outkey)-SECRET-[0-9]-0123456789''',
+]

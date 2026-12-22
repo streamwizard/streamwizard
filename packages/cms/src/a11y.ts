@@ -1,4 +1,5 @@
 import { inlineText, walk, type Doc, type DocNode } from "./doc";
+import { linkRuns } from "./links";
 
 export type A11yIssueCode =
   | "image_missing_alt"
@@ -14,6 +15,8 @@ export interface A11yIssue {
   severity: "error" | "warning";
   // Child indexes from the root, so the editor can scroll to the node.
   path: number[];
+  /** The type of the node at `path`. */
+  node: string;
   message: string;
 }
 
@@ -21,28 +24,13 @@ export interface A11yIssue {
 // (screen readers list links on their own).
 const VAGUE_LINK_TEXT = new Set(["click here", "here", "this", "link", "read more", "more", "this link", "click"]);
 
-function linkHref(node: DocNode): string | null {
-  const link = node.marks?.find((mark) => mark.type === "link");
-  return typeof link?.attrs?.href === "string" ? link.attrs.href : null;
+/** Whether an image has neither alt text nor the mark that it needs none. Publishing waits for it. */
+export function needsAltText(image: { alt?: unknown; decorative?: unknown }): boolean {
+  return image.decorative !== true && !String(image.alt ?? "").trim();
 }
 
-// Consecutive text nodes with the same href are one link on the page.
 function checkLinks(container: DocNode, path: number[], issues: A11yIssue[]): void {
-  const children = container.content ?? [];
-  let index = 0;
-  while (index < children.length) {
-    const child = children[index]!;
-    const href = child.type === "text" ? linkHref(child) : null;
-    if (!href) {
-      index++;
-      continue;
-    }
-    const start = index;
-    let text = "";
-    while (index < children.length && children[index]!.type === "text" && linkHref(children[index]!) === href) {
-      text += children[index]!.text ?? "";
-      index++;
-    }
+  for (const { text, start } of linkRuns(container)) {
     const label = text
       .trim()
       .toLowerCase()
@@ -53,6 +41,7 @@ function checkLinks(container: DocNode, path: number[], issues: A11yIssue[]): vo
         code: "link_text_empty",
         severity: "error",
         path: at,
+        node: "text",
         message: "This link has no text. Add words that say where it goes.",
       });
     } else if (VAGUE_LINK_TEXT.has(label)) {
@@ -60,6 +49,7 @@ function checkLinks(container: DocNode, path: number[], issues: A11yIssue[]): vo
         code: "link_text_vague",
         severity: "warning",
         path: at,
+        node: "text",
         message: `"${text.trim()}" doesn't say where the link goes. Try something like "OBS setup guide".`,
       });
     }
@@ -88,11 +78,12 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
   walk(doc, (node, path) => {
     switch (node.type) {
       case "image":
-        if (node.attrs?.decorative !== true && !String(node.attrs?.alt ?? "").trim()) {
+        if (needsAltText(node.attrs ?? {})) {
           issues.push({
             code: "image_missing_alt",
             severity: "error",
             path,
+            node: node.type,
             message: "This image needs alt text. Describe what it shows, or mark it as decorative.",
           });
         }
@@ -104,6 +95,7 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
             code: "heading_empty",
             severity: "error",
             path,
+            node: node.type,
             message: "This heading is empty. Add text or remove it.",
           });
         }
@@ -112,6 +104,7 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
             code: "heading_skipped_level",
             severity: "error",
             path,
+            node: node.type,
             message: `This heading jumps from H${previousLevel} to H${level}. Use H${previousLevel + 1} here.`,
           });
         }
@@ -129,6 +122,7 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
             code: "table_without_header",
             severity: "warning",
             path,
+            node: node.type,
             message:
               "This table has no header row. Turn the first row into headers so screen readers can label each column.",
           });

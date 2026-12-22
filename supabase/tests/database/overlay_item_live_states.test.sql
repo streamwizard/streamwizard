@@ -1,6 +1,6 @@
 -- overlay_item_live_states: owners read theirs and never write them, only the
 -- service role runs the operations, and an edit in the editor wins
--- (20261222090000).
+-- (20261230100700).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;

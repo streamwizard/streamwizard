@@ -1,10 +1,9 @@
-import type { IngestStatsPayload } from "@repo/schemas/streamwizard-events";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import { cameraBack, cameraBitrateLow, cameraLost, LOW_BITRATE_MAX_SECONDS } from "@repo/workflows/catalog/camera";
 import { CAMERA_AWAY_MAX_SECONDS, type NeutralEvent, type NeutralEventOf } from "@repo/workflows/events/types";
 import { cutText } from "@repo/workflows/lib/text";
 import { type EventJob, eventJobId } from "@repo/workflows/queues";
-import { averageKbps, type BitrateSample, hasVideo } from "./health";
+import { averageKbps, type BitrateSample, type CameraSample, hasVideo } from "./health";
 
 /**
  * Turns the live stats of every camera into the four camera events: connected,
@@ -136,7 +135,7 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
     else if (stored.awaySince !== null) await tellBack(camera, camera.seenAt - stored.awaySince);
   }
 
-  async function onStats(userId: string, sample: IngestStatsPayload): Promise<void> {
+  async function onStats(userId: string, sample: CameraSample): Promise<void> {
     const video = hasVideo(sample);
     if (video === null) return;
     const id = sample.stream_key_id ?? sample.session_id;

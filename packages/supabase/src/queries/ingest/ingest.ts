@@ -1,14 +1,81 @@
+import { createHash } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { decryptToken, encryptToken } from "../../crypto";
 import type { Database } from "../../types/supabase";
-import { getUserActiveSubscriptionId } from "../subscriptions/subscriptions";
+import { usersWithActiveSubscription } from "../subscriptions/subscriptions";
 import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
+type StreamKeyRow = Database["public"]["Tables"]["ingest_stream_keys"]["Row"];
+type OutputKeyRow = Database["public"]["Tables"]["ingest_output_keys"]["Row"];
 
-/** A row of `ingest_stream_keys`, as `selectIngestKeys` and `insertIngestKey` return it. */
-export type IngestStreamKey = Database["public"]["Tables"]["ingest_stream_keys"]["Row"];
-/** A row of `ingest_output_keys`, as `selectOutputKeys` and `insertOutputKey` return it. */
-export type IngestOutputKey = Database["public"]["Tables"]["ingest_output_keys"]["Row"];
+/** The columns of `ingest_stream_keys` the dashboard may see: never the key or its hash. */
+const INGEST_STREAM_KEY_COLUMNS = "id, user_id, label, is_active, created_at, last_used_at, stream_key_prefix" as const;
+
+/** An ingest key as the dashboard sees it. The key itself is only ever returned
+ *  once, by `insertIngestKey` and `rotateIngestKeySecret`'s caller. */
+export type IngestStreamKey = Pick<
+  StreamKeyRow,
+  "id" | "user_id" | "label" | "is_active" | "created_at" | "last_used_at" | "stream_key_prefix"
+>;
+
+/** The columns of `ingest_output_keys` read to build an `IngestOutputKey`. */
+const INGEST_OUTPUT_KEY_COLUMNS =
+  "id, user_id, key_id, label, is_active, created_at, last_used_at, output_key, output_key_ciphertext, output_key_iv, output_key_tag" as const;
+
+/** An output key, decrypted. Server-side only: the owner's dashboard gets it
+ *  to build the OBS pull URL, the ingest node to accept the pull. */
+export type IngestOutputKey = Pick<
+  OutputKeyRow,
+  "id" | "user_id" | "key_id" | "label" | "is_active" | "created_at" | "last_used_at"
+> & { output_key: string };
+
+/** A just-created or rotated ingest key with its plaintext. Returned to the
+ *  owner once; afterwards only `stream_key_prefix` is readable. */
+export type RevealedIngestKey = IngestStreamKey & { stream_key: string };
+
+/** Hex SHA-256 of a stream key, as stored in `stream_key_hash`. */
+export function hashStreamKey(streamKey: string): string {
+  return createHash("sha256").update(streamKey, "utf8").digest("hex");
+}
+
+/** What `ingest_stream_keys` stores for a new or rotated key. */
+function storedStreamKey(streamKey: string) {
+  return { stream_key_hash: hashStreamKey(streamKey), stream_key_prefix: streamKey.slice(0, 8) };
+}
+
+/** What `ingest_output_keys` stores for a new or rotated key. */
+function storedOutputKey(outputKey: string) {
+  const { ciphertext, iv, authTag } = encryptToken(outputKey);
+  return { output_key: null, output_key_ciphertext: ciphertext, output_key_iv: iv, output_key_tag: authTag };
+}
+
+type StoredOutputKey = Pick<OutputKeyRow, "output_key" | "output_key_ciphertext" | "output_key_iv" | "output_key_tag">;
+
+/** The plaintext of a stored output key. Every write of this code and of the
+ *  re-encrypt script clears the plaintext column, so a row that still has one
+ *  was written by an older deploy (or not reached by the script yet), and that
+ *  value is the current key. */
+function readOutputKeySecret(row: StoredOutputKey): string {
+  if (row.output_key) return row.output_key;
+  if (row.output_key_ciphertext && row.output_key_iv && row.output_key_tag) {
+    return decryptToken(row.output_key_ciphertext, row.output_key_iv, row.output_key_tag);
+  }
+  throw new Error("Output key row has no key");
+}
+
+function toOutputKey(row: OutputKeyRow): IngestOutputKey {
+  const { output_key_ciphertext: _c, output_key_iv: _i, output_key_tag: _t, output_key: _p, ...rest } = row;
+  return { ...rest, output_key: readOutputKeySecret(row) };
+}
+
+/** Maps a `{ data, error }` result's row(s) to `IngestOutputKey`. */
+function mapOutputKeys<R extends { data: OutputKeyRow[] | null; error: unknown }>(result: R) {
+  return { ...result, data: result.data ? result.data.map(toOutputKey) : null };
+}
+function mapOutputKey<R extends { data: OutputKeyRow | null; error: unknown }>(result: R) {
+  return { ...result, data: result.data ? toOutputKey(result.data) : null };
+}
 
 export type IngestProtocol = "rtmp" | "srt" | "srtla";
 
@@ -24,23 +91,26 @@ export interface StreamKeyOwner {
  * on every connect. Mirrors getIrlCollectorTokenUserId in ./irl.ts.
  *
  * The key must be active and its owner must hold a plan for `productId` that
- * may start things (getUserActiveSubscriptionId: active or trialing, period
- * not over). Null otherwise, the same answer as for an unknown key.
+ * may start things (active or trialing, period not over). Null otherwise, the
+ * same answer as for an unknown key. Throws when a query fails, so a database
+ * error is never taken for a bad key.
  */
 export async function getStreamKeyOwner(
   client: DBClient,
   streamKey: string,
   productId: string,
 ): Promise<StreamKeyOwner | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("ingest_stream_keys")
     .select("id, user_id, label")
-    .eq("stream_key", streamKey)
+    .eq("stream_key_hash", hashStreamKey(streamKey))
     .eq("is_active", true)
     .maybeSingle();
 
+  if (error) throw error;
   if (!data) return null;
-  if (!(await getUserActiveSubscriptionId(client, data.user_id, productId))) return null;
+  // Not getUserActiveSubscriptionId: that answers "no plan" when its query fails.
+  if (!(await usersWithActiveSubscription(client, [data.user_id], productId)).has(data.user_id)) return null;
   return { user_id: data.user_id, key_id: data.id, label: data.label };
 }
 
@@ -59,11 +129,8 @@ export async function setIngestKeysActiveForUser(client: DBClient, userId: strin
   return (data ?? []).map((row) => row.id);
 }
 
-export async function touchStreamKey(client: DBClient, streamKey: string): Promise<void> {
-  await client
-    .from("ingest_stream_keys")
-    .update({ last_used_at: new Date().toISOString() })
-    .eq("stream_key", streamKey);
+export async function touchStreamKey(client: DBClient, keyId: string): Promise<void> {
+  await client.from("ingest_stream_keys").update({ last_used_at: new Date().toISOString() }).eq("id", keyId);
 }
 
 export interface IngestSessionInsert {
@@ -83,13 +150,32 @@ export const insertIngestSession = withMetrics(
     client.from("ingest_sessions").insert(data).select("id").single(),
 );
 
-/** OBS output keys an authorized ingest key pushes to (active ones only). */
-export const getOutputKeysForKey = withMetrics(
+const selectActiveOutputKeySecrets = withMetrics(
   "ingest_output_keys",
   "select",
   async (client: DBClient, keyId: string) =>
-    client.from("ingest_output_keys").select("output_key").eq("key_id", keyId).eq("is_active", true),
+    client
+      .from("ingest_output_keys")
+      .select("output_key, output_key_ciphertext, output_key_iv, output_key_tag")
+      .eq("key_id", keyId)
+      .eq("is_active", true),
 );
+
+/** OBS output keys an authorized ingest key pushes to (active ones only), decrypted. */
+export async function getOutputKeysForKey(
+  client: DBClient,
+  keyId: string,
+): Promise<{ data: { output_key: string }[] | null; error: unknown }> {
+  const result = await selectActiveOutputKeySecrets(client, keyId);
+  if (result.error || !result.data) return { data: null, error: result.error };
+  try {
+    return { data: result.data.map((row) => ({ output_key: readOutputKeySecret(row) })), error: null };
+  } catch (error) {
+    // A key that won't decrypt (its token key isn't configured) fails the
+    // session open like a database error would.
+    return { data: null, error };
+  }
+}
 
 const closeOpenSessionForNode = withMetrics(
   "ingest_sessions",
@@ -204,13 +290,6 @@ export const insertIngestSessionStatsBatch = withMetrics(
 // (what OBS pulls). Both are service-role only: the tables hold live secrets,
 // so the web app reaches them through admin-client actions, never RLS.
 
-export const selectIngestKeyForUser = withMetrics(
-  "ingest_stream_keys",
-  "select",
-  async (client: DBClient, id: string, userId: string) =>
-    client.from("ingest_stream_keys").select("label, stream_key").eq("id", id).eq("user_id", userId).maybeSingle(),
-);
-
 export const selectIngestKeyIds = withMetrics(
   "ingest_stream_keys",
   "select",
@@ -222,26 +301,36 @@ export const selectIngestKeys = withMetrics(
   "ingest_stream_keys",
   "select",
   async (client: DBClient, userId: string) =>
-    client.from("ingest_stream_keys").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+    client
+      .from("ingest_stream_keys")
+      .select(INGEST_STREAM_KEY_COLUMNS)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
 );
 
+/** Stores a new key as its hash. The caller shows `streamKey` once; it can't be read back. */
 export const insertIngestKey = withMetrics(
   "ingest_stream_keys",
   "insert",
-  async (client: DBClient, values: { user_id: string; stream_key: string; label: string }) =>
-    client.from("ingest_stream_keys").insert(values).select("*").single(),
+  async (client: DBClient, values: { user_id: string; label: string; streamKey: string }) =>
+    client
+      .from("ingest_stream_keys")
+      .insert({ user_id: values.user_id, label: values.label, ...storedStreamKey(values.streamKey) })
+      .select(INGEST_STREAM_KEY_COLUMNS)
+      .single(),
 );
 
+/** Replaces a key with `streamKey` (stored as its hash); the old key stops working. */
 export const rotateIngestKeySecret = withMetrics(
   "ingest_stream_keys",
   "update",
   async (client: DBClient, id: string, userId: string, streamKey: string) =>
     client
       .from("ingest_stream_keys")
-      .update({ stream_key: streamKey })
+      .update({ stream_key: null, ...storedStreamKey(streamKey) })
       .eq("id", id)
       .eq("user_id", userId)
-      .select("*")
+      .select(INGEST_STREAM_KEY_COLUMNS)
       .single(),
 );
 
@@ -263,19 +352,27 @@ export const ingestKeyBelongsToUser = async (client: DBClient, keyId: string, us
   return !!data;
 };
 
+/** Stores a new output key encrypted and returns it decrypted. */
 export const insertOutputKey = withMetrics(
   "ingest_output_keys",
   "insert",
-  async (client: DBClient, values: { user_id: string; key_id: string; output_key: string; label: string }) =>
-    client.from("ingest_output_keys").insert(values).select("*").single(),
+  async (client: DBClient, values: { user_id: string; key_id: string; outputKey: string; label: string }) =>
+    mapOutputKey(
+      await client
+        .from("ingest_output_keys")
+        .insert({ user_id: values.user_id, key_id: values.key_id, label: values.label, ...storedOutputKey(values.outputKey) })
+        .select(INGEST_OUTPUT_KEY_COLUMNS)
+        .single(),
+    ),
 );
 
+/** The user's output keys, decrypted. */
 export const selectOutputKeys = withMetrics(
   "ingest_output_keys",
   "select",
   async (client: DBClient, userId: string, keyId?: string) => {
-    const query = client.from("ingest_output_keys").select("*").eq("user_id", userId);
-    return (keyId ? query.eq("key_id", keyId) : query).order("created_at", { ascending: false });
+    const query = client.from("ingest_output_keys").select(INGEST_OUTPUT_KEY_COLUMNS).eq("user_id", userId);
+    return mapOutputKeys(await (keyId ? query.eq("key_id", keyId) : query).order("created_at", { ascending: false }));
   },
 );
 
@@ -283,13 +380,15 @@ export const rotateOutputKeySecret = withMetrics(
   "ingest_output_keys",
   "update",
   async (client: DBClient, id: string, userId: string, outputKey: string) =>
-    client
-      .from("ingest_output_keys")
-      .update({ output_key: outputKey })
-      .eq("id", id)
-      .eq("user_id", userId)
-      .select("*")
-      .single(),
+    mapOutputKey(
+      await client
+        .from("ingest_output_keys")
+        .update(storedOutputKey(outputKey))
+        .eq("id", id)
+        .eq("user_id", userId)
+        .select(INGEST_OUTPUT_KEY_COLUMNS)
+        .single(),
+    ),
 );
 
 export const deleteOutputKey = withMetrics(

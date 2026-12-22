@@ -1,0 +1,19 @@
+[package]
+name = "srtla"
+version.workspace = true
+edition.workspace = true
+description = "SRTLA receiver protocol logic, no I/O (SWIRL-88)"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Stateless REG1 cookie (design §4.7 rule 3); `zeroize` wipes the keyed state.
+hmac = { version = "0.13.0", features = ["zeroize"] }
+sha2 = { version = "0.11.1", default-features = false, features = ["zeroize"] }
+zeroize = { version = "1.9.2", default-features = false }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

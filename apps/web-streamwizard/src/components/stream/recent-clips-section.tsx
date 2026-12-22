@@ -16,7 +16,7 @@ export async function RecentClipsSection({ broadcasterId, compact = false }: Rec
 
   const { data, error } = await getRecentClipsByBroadcaster(supabase, broadcasterId, 10);
 
-  if (error) reportError(error, "recent-clips: list", { broadcasterId });
+  if (error) reportError(error, "recent-clips: list");
 
   const clips = data ?? [];
   const label = "Recent clips";

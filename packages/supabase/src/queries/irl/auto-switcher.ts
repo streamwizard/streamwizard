@@ -36,6 +36,34 @@ export const upsertAutoSwitcherConfig = withMetrics(
       .single(),
 );
 
+/** The place and the custom values, with the old columns that follow from them (autoSwitcherPresetToRow). */
+export type AutoSwitcherPresetUpdate = Required<
+  Pick<
+    AutoSwitcherConfigInsert,
+    "preset" | "custom_settings" | "mode" | "sensitivity_preset" | "advanced_thresholds"
+  >
+>;
+
+/**
+ * Writes only the place and the custom values of the user's existing row (the
+ * phone deck edits nothing else). `data` is null when the user has no row, or,
+ * with `ifUpdatedAt`, when the row changed since it was read (the phone app's
+ * routes compute the new values from the row they read).
+ */
+export const updateAutoSwitcherPreset = withMetrics(
+  TABLE,
+  "update",
+  async (
+    client: DBClient,
+    userId: string,
+    values: AutoSwitcherPresetUpdate,
+    ifUpdatedAt?: string,
+  ) => {
+    const query = client.from(TABLE).update(values).eq("user_id", userId);
+    return (ifUpdatedAt ? query.eq("updated_at", ifUpdatedAt) : query).select().maybeSingle();
+  },
+);
+
 export const updateSceneOverride = withMetrics(
   TABLE,
   "update",
@@ -70,4 +98,44 @@ export const clearSceneOverride = withMetrics(
       .from(TABLE)
       .update({ override_scene_uuid: null, override_scene_name: null, override_expires_at: null })
       .eq("user_id", userId),
+);
+
+/**
+ * Clears a hold only when it has expired (`expires_at` at or before `now`), in
+ * one statement: a hold the user set after the switcher saw the old one expire
+ * has a later expiry (at least a minute ahead) and is left alone. Returns
+ * whether a row was cleared. `now` comes from the caller's clock.
+ */
+export const clearExpiredSceneOverride = withMetrics(
+  TABLE,
+  "update",
+  async (client: DBClient, userId: string, now: Date) =>
+    client
+      .from(TABLE)
+      .update({ override_scene_uuid: null, override_scene_name: null, override_expires_at: null })
+      .eq("user_id", userId)
+      .not("override_expires_at", "is", null)
+      .lte("override_expires_at", now.toISOString())
+      .select("user_id"),
+);
+
+/**
+ * The id of the user's one active stream key with this label, or null when no
+ * key or more than one has it. Turns the old label pin into a key id, like the
+ * backfill in 20261222150000_auto_switcher_settings.sql.
+ */
+export const selectStreamKeyIdByLabel = withMetrics(
+  "ingest_stream_keys",
+  "select",
+  async (client: DBClient, userId: string, label: string): Promise<{ data: string | null; error: { message: string } | null }> => {
+    const { data, error } = await client
+      .from("ingest_stream_keys")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .eq("label", label)
+      .limit(2);
+    if (error) return { data: null, error };
+    return { data: data.length === 1 ? data[0]!.id : null, error: null };
+  },
 );

@@ -11,14 +11,15 @@
 import type { Doc, DocNode } from "./doc";
 
 /** Bumped whenever a stored document's shape changes. 1 is everything written before versions existed. */
-export const DOC_VERSION = 2;
+export const DOC_VERSION = 3;
 
 const FIRST_VERSION = 1;
 
 /**
  * One step up. Each entry takes a document at version N and returns it at
  * N + 1. Empty today: version 2 only marks that headings may carry an
- * `anchor`, which older documents are simply missing.
+ * `anchor`, and version 3 that a body may hold the Minecraft challenge
+ * blocks (challenge-blocks.ts). Older documents are simply missing those.
  */
 const UPGRADES: Record<number, (doc: Doc) => Doc> = {};
 
@@ -35,6 +36,14 @@ export function docVersion(input: unknown): number {
   return typeof version === "number" && Number.isInteger(version) && version >= FIRST_VERSION
     ? version
     : FIRST_VERSION;
+}
+
+/**
+ * Written by a newer deploy than this one. This one can't read all of it, so
+ * saving it back would drop the rest.
+ */
+export function isFutureDoc(input: unknown): boolean {
+  return docVersion(input) > DOC_VERSION;
 }
 
 /** The document as it is stored: content plus the version it was written at. */
@@ -64,7 +73,7 @@ export function migrateDoc(input: unknown): MigrateResult {
   const from = docVersion(input);
   const content = Array.isArray(input.content) ? (input.content as DocNode[]) : [];
   let doc: Doc = { type: "doc", content };
-  if (from > DOC_VERSION) return { doc, from, future: true };
+  if (isFutureDoc(input)) return { doc, from, future: true };
   for (let version = from; version < DOC_VERSION; version++) {
     const upgrade = UPGRADES[version];
     if (upgrade) doc = { type: "doc", content: upgrade(doc).content };

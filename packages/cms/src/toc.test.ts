@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Doc } from "./doc";
-import { AnchorRegistry, extractToc, pageOutline } from "./toc";
+import { AnchorRegistry, extractToc, pageOutline, stampAnchors, stampShownAnchors } from "./toc";
 
 function heading(level: number, text: string) {
   return { type: "heading", attrs: { level }, content: [{ type: "text", text }] };
@@ -79,5 +79,52 @@ describe("stored anchors", () => {
   it("keeps a guide section's anchor when its title changes", () => {
     const outline = pageOutline(body(), [{ title: "Renamed", body: body(), anchor: "install-obs" }]);
     expect(outline.sections[0]?.anchor).toBe("install-obs");
+  });
+});
+
+describe("writing anchors down", () => {
+  const heading = (text: string, anchor?: string) => ({
+    type: "heading",
+    attrs: anchor ? { level: 3, anchor } : { level: 3 },
+    content: text ? [{ type: "text", text }] : [],
+  });
+  const doc = (...content: Doc["content"]): Doc => ({ type: "doc", content });
+  const anchorsOf = (page: { body: Doc; sections: { body: Doc; anchor?: string | null }[] }) => [
+    ...page.body.content.map((node) => node.attrs?.anchor),
+    ...page.sections.flatMap((section) => [section.anchor, ...section.body.content.map((node) => node.attrs?.anchor)]),
+  ];
+
+  it("never gives a new heading or section an anchor something already has", () => {
+    const page = stampAnchors(doc(heading("Install")), [
+      { title: "Windows", anchor: null, body: doc() },
+      { title: "Install", anchor: "install", body: doc(heading("Windows", "windows")) },
+    ]);
+    expect(anchorsOf(page)).toEqual(["install-2", "windows-2", "install", "windows"]);
+  });
+
+  it("lets the first of two copies keep the anchor, and a section before any heading", () => {
+    const page = stampAnchors(doc(heading("Setup", "setup"), heading("Setup", "setup"), heading("Intro", "start")), [
+      { title: "Start", anchor: "start", body: doc() },
+    ]);
+    expect(anchorsOf(page)).toEqual(["setup", "setup-2", "intro", "start"]);
+  });
+
+  it("finds headings inside other blocks and leaves the rest of the doc alone", () => {
+    const quote = { type: "blockquote", content: [heading("Inside")] };
+    const { body } = stampAnchors(doc(quote, heading("")));
+    expect(body.content).toEqual([{ type: "blockquote", content: [heading("Inside", "inside")] }, heading("")]);
+  });
+
+  it("agrees with the page once everything is written down", () => {
+    const page = stampAnchors(doc(heading("A"), heading("A")), [{ title: "A", anchor: null, body: doc(heading("A")) }]);
+    expect(pageOutline(page.body, page.sections).toc.map((entry) => entry.anchor)).toEqual(anchorsOf(page) as string[]);
+  });
+
+  it("keeps the links an older page shows, whichever ones were stored", () => {
+    const body = doc(heading("Windows"));
+    const sections = [{ title: "Two", anchor: "two", body: doc(heading("Windows", "windows")) }];
+    const shown = pageOutline(body, sections).toc.map((entry) => entry.anchor);
+    expect(shown).toEqual(["windows", "two", "windows-2"]);
+    expect(anchorsOf(stampShownAnchors(body, sections))).toEqual(shown);
   });
 });

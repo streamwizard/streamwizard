@@ -1,0 +1,39 @@
+# @repo/alerting
+
+The rules that decide when something is wrong with StreamWizard, and the code that tells us about it.
+
+## What you can import
+
+| Import | What it gives you |
+|---|---|
+| `@repo/alerting` | Everything below, in one import |
+| `@repo/alerting/engine` | Runs the rules once and works out what changed |
+| `@repo/alerting/rules` | The list of all rules |
+| `@repo/alerting/notify` | Sends an alert to Discord and Telegram |
+| `@repo/alerting/probes` | Checks if our services answer |
+| `@repo/alerting/state` | Remembers which alerts are open |
+| `@repo/alerting/thresholds` | The numbers the rules compare with |
+| `@repo/alerting/types` | The TypeScript types |
+| `@repo/alerting/home-env` | Which environment watches the shared machines |
+
+## Add a rule
+
+Put it in the file in `src/rules/` that fits, with a test next to it. Rules get their data handed to them, so you can test one without a database.
+
+## Settings
+
+| Variable | What it is |
+|---|---|
+| `INFLUXDB_URL` | Where the metrics are. Required |
+| `SUPABASE_URL` | The database. Required |
+| `ALERT_ENV` | `prod`, `staging` or `dev` |
+| `TICK_SECONDS` | Seconds between two runs. Default 15 |
+| `ALERT_LOCK_ENABLED` | `false` turns off the lock that stops two workers running at once |
+| `DISCORD_BOT_TOKEN, ALERT_DISCORD_CHANNEL_ID` | Optional: send alerts to Discord |
+| `TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID` | Optional: send alerts to Telegram |
+| `WS_SERVER_URL, STREAMWIZARD_API_URL, OVERLAY_URL, *_HEALTH_URL, NETBIRD_URL` | Optional: services to check |
+| `MONITOR_BASE_URL` | Optional: adds an "Open dashboard" button to Discord alerts |
+
+## Who uses it
+
+`alert-worker` runs the rules. `web-admin` shows them.

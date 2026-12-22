@@ -1,6 +1,7 @@
 import { updateSession } from "@repo/supabase/next/proxy";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { logCrawlerVisit } from "@/lib/seo/crawler-log";
+import { adminOrigin } from "@/lib/cms/admin-origin";
 import { buildCsp } from "@/lib/csp";
 import { env } from "@/lib/env";
 
@@ -8,20 +9,15 @@ import { env } from "@/lib/env";
 // They reach the proxy only so a crawler fetching them can be recorded.
 const CRAWLER_FILES = new Set(["/robots.txt", "/sitemap.xml", "/llms.txt"]);
 
-/** The admin app's origin (CMS_ADMIN_URL), allowed to frame draft previews. Null when unset or invalid. */
-function adminOrigin(): string | null {
-  try {
-    return env.CMS_ADMIN_URL ? new URL(env.CMS_ADMIN_URL).origin : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // Handed to waitUntil, so the response does not wait for PostHog.
   const crawlerLog = logCrawlerVisit(request);
   if (crawlerLog) event.waitUntil(crawlerLog);
   if (CRAWLER_FILES.has(request.nextUrl.pathname)) return NextResponse.next();
+  // The font proxy (@repo/fonts) serves public, long-cached files: no session
+  // to refresh, and a refreshed cookie on the response would stop a CDN from
+  // caching it.
+  if (request.nextUrl.pathname.startsWith("/api/fonts/")) return NextResponse.next();
 
   // Per-request nonce'd CSP. The header must be on the *request* before
   // updateSession builds its pass-through response (Next reads the nonce from

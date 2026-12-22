@@ -1,60 +1,60 @@
-import { notFound } from "next/navigation";
-import { sanitizeDoc } from "@repo/cms";
-import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { getCmsContentForEditor, getCmsRevision } from "@repo/supabase/queries/cms/content";
+import { notFound, redirect } from "next/navigation";
 import { RevisionCompare } from "@/components/content/revision-compare";
-import { contentType, draftFromRow } from "@/lib/cms/draft-row";
-import { compareRevision, type ComparableFields } from "@/lib/cms/revisions/revision-diff";
+import { CONTENT_TYPES } from "@repo/cms";
+import { contentType, rowHasFutureBody } from "@repo/cms/draft/draft-row";
+import { editLock } from "@repo/cms/edit-lock";
+import { loadCmsPeople } from "@/lib/cms/people";
+import { compareContent } from "@/lib/cms/revisions/compare-content";
+import { loadDraftImages } from "@/lib/cms/media/draft-images";
+import { draftWriter } from "@/lib/cms/revisions/draft-writer";
+import { loadVersion } from "@/lib/cms/revisions/load-version";
+import { loadImages, loadNames } from "@/lib/cms/revisions/names";
+import { LIVE_VERSION, type RevisionKind } from "@/lib/cms/revisions/revision-kinds";
 import { isGuid } from "@repo/schemas/ids";
 
 export const dynamic = "force-dynamic";
 
 
-const str = (value: unknown) => (typeof value === "string" ? value : "");
-
-/** A revision snapshot is a row-shaped copy of the working copy at that moment. */
-function fromSnapshot(snapshot: Record<string, unknown>): ComparableFields {
-  const sections = Array.isArray(snapshot.sections) ? (snapshot.sections as Record<string, unknown>[]) : [];
-  return {
-    title: str(snapshot.title),
-    slug: str(snapshot.slug),
-    summary: str(snapshot.summary),
-    excerpt: str(snapshot.excerpt),
-    seoTitle: str(snapshot.seo_title),
-    seoDescription: str(snapshot.seo_description),
-    body: sanitizeDoc(snapshot.body).doc,
-    sections: sections.map((section) => ({ title: str(section.title), body: sanitizeDoc(section.body).doc })),
-  };
-}
-
 export default async function RevisionComparePage({ params }: { params: Promise<{ id: string; revisionId: string }> }) {
   const { id, revisionId } = await params;
-  if (!isGuid(id) || !isGuid(revisionId)) notFound();
-  const [{ data: row, error }, revision] = await Promise.all([
-    getCmsContentForEditor(supabaseAdmin, id),
-    getCmsRevision(supabaseAdmin, id, revisionId),
-  ]);
-  if (error) throw error;
-  if (revision.error) throw revision.error;
-  if (!row || row.deleted_at || !revision.data) notFound();
+  if (!isGuid(id) || (revisionId !== LIVE_VERSION && !isGuid(revisionId))) notFound();
+  const loaded = await loadVersion(id, revisionId);
+  // Taken off the site in the meantime: the versions are still there.
+  if (!loaded) return revisionId === LIVE_VERSION ? redirect(`/content/${id}/revisions`) : notFound();
 
-  const draft = draftFromRow(row);
-  const guide = contentType(row) === "guide";
-  const snapshot = (revision.data.snapshot ?? {}) as Record<string, unknown>;
+  const { row, draft, revision, version, live } = loaded;
+  const diff = compareContent(version.draft, draft, version.otherColumns);
+  const writer = draftWriter(row);
+  const [personOf, names, images, parts] = await Promise.all([
+    loadCmsPeople([revision.created_by, writer]),
+    loadNames(diff),
+    loadImages(diff),
+    loadDraftImages(version.draft),
+  ]);
 
   return (
     <RevisionCompare
       contentId={row.id}
       title={row.title.trim() || "Untitled"}
       lockVersion={row.lock_version}
+      lock={editLock({ inTrash: row.deleted_at !== null, newer: rowHasFutureBody(row), conflict: false })}
+      live={live}
+      goesLiveAt={row.status === "scheduled" ? row.publish_at : null}
       revision={{
-        id: revision.data.id,
-        kind: revision.data.kind as "autosave" | "manual" | "publish" | "restore",
-        createdAt: revision.data.created_at,
-        title: str(snapshot.title),
-        words: Number(snapshot.word_count ?? 0),
+        id: revision.id,
+        kind: revision.kind as RevisionKind,
+        createdAt: revision.created_at,
+        title: version.draft.title,
+        words: version.words,
+        person: personOf(revision.created_by),
+        agent: revision.agent_name,
       }}
-      changes={compareRevision(fromSnapshot(snapshot), draft, guide)}
+      version={parts}
+      diff={diff}
+      guide={CONTENT_TYPES[contentType(row)].hasSections}
+      draftPerson={writer === undefined ? undefined : personOf(writer)}
+      names={names}
+      images={images}
     />
   );
 }

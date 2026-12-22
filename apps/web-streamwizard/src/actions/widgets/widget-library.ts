@@ -34,6 +34,7 @@ import {
   updateWidgetSchema,
   widgetIdsSchema,
   widgetInstanceSchema,
+  widgetSnapshotSchema,
 } from "@/schemas/widgets";
 
 const ERROR_SCOPE = "actions/widgets";
@@ -189,6 +190,10 @@ export async function publishWidgetToLibrary(
   if (!parsed.success) return { error: zodErrorMessage(parsed.error, "Couldn't publish that widget") };
   const listing = parsed.data;
 
+  // RLS refuses someone else's widget too; this gives the clear answer.
+  const { data: owned } = await selectOverlayWidget(ctx.supabase, listing.widgetId, ctx.user.id);
+  if (!owned) return { error: NOT_FOUND };
+
   const { error } = await insertLibraryEntry(ctx.supabase, {
     widget_id: listing.widgetId,
     user_id: ctx.user.id,
@@ -269,11 +274,15 @@ export async function installWidgetFromLibrary(rawEntryId: string) {
     return { data: null, error: "Entry not found" };
   }
 
-  const source = entry.overlay_widgets;
+  const source = widgetSnapshotSchema.safeParse(entry.source);
+  if (!source.success) {
+    reportError(source.error, ERROR_SCOPE, { entryId });
+    return { data: null, error: "Couldn't install that widget. Try again?" };
+  }
 
   const { data: forked, error: forkError } = await insertOverlayWidget(
     ctx.supabase,
-    overlayWidgetColumns(source, ctx.user.id),
+    overlayWidgetColumns(source.data, ctx.user.id),
   );
 
   if (forkError) {

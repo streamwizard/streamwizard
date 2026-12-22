@@ -41,6 +41,15 @@ describe("validateCmsUpload", () => {
     expect(validateCmsUpload({ ...ok, alt: "x".repeat(301) })).toContain("300");
   });
 
+  it("lets the alt text wait when several go up at once, and nothing else", () => {
+    const later = { ...ok, alt: "", altLater: true };
+    expect(validateCmsUpload(later)).toBeNull();
+    expect(validateCmsUpload({ ...later, purpose: "avatar" })).toContain("alt text");
+    expect(validateCmsUpload({ ...later, mimeType: "image/svg+xml" })).toContain("SVG isn't allowed");
+    expect(validateCmsUpload({ ...later, size: MAX_CONTENT_IMAGE_BYTES + 1 })).toContain("8 MB");
+    expect(validateCmsUpload({ ...later, width: 0 })).toContain("image size");
+  });
+
   it("needs a readable size", () => {
     expect(validateCmsUpload({ ...ok, width: 0 })).toContain("image size");
     expect(validateCmsUpload({ ...ok, height: 1.5 })).toContain("image size");

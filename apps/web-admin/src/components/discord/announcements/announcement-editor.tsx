@@ -45,6 +45,7 @@ import {
 } from "@/actions/discord/announcements";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
+import { useHydrated } from "@/hooks/use-hydrated";
 import {
   ANNOUNCEMENT_STATUS_LABELS,
   ANNOUNCEMENT_VALIDATE_OPTIONS,
@@ -58,7 +59,7 @@ import { uploadBanner } from "@/lib/discord/messages/banner-upload-client";
 import type { PickerOption } from "@/lib/discord/options";
 import { DeleteAnnouncementButton } from "@/components/discord/announcements/announcement-delete";
 import { AnnouncementPreview } from "@/components/discord/announcements/announcement-preview";
-import { LocalDateTime } from "@/components/discord/announcements/local-date-time";
+import { LocalTime } from "@/components/shared/local-time";
 import { Picker } from "@/components/discord/pickers";
 
 interface AnnouncementEditorProps {
@@ -122,7 +123,9 @@ export function AnnouncementEditor({ id, initial, state, channels, roles, bot, u
   const [uploading, setUploading] = useState(false);
   const [working, startWork] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
-  const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  // The reader's zone and the picker's times exist only in the browser: left out until both renders agree.
+  const hydrated = useHydrated();
+  const timeZone = useMemo(() => (hydrated ? Intl.DateTimeFormat().resolvedOptions().timeZone : null), [hydrated]);
   // The picker's floor, from when the page opened. The action checks the real clock.
   const [minWhen] = useState(() => toLocalInputValue(new Date()));
 
@@ -247,14 +250,14 @@ export function AnnouncementEditor({ id, initial, state, channels, roles, bot, u
       )}
       {state.status === "scheduled" && state.scheduledFor && (
         <p className="text-sm text-muted-foreground">
-          Goes out <LocalDateTime iso={state.scheduledFor} className="font-medium text-foreground" /> ({timeZone}). Edits made before then go out with it.
+          Goes out <LocalTime iso={state.scheduledFor} className="font-medium text-foreground" />{timeZone && ` (${timeZone})`}. Edits made before then go out with it.
         </p>
       )}
       {inDiscord && (
         <p className="text-sm text-muted-foreground">
           {state.postedAt && (
             <>
-              Posted <LocalDateTime iso={state.postedAt} className="font-medium text-foreground" />.{" "}
+              Posted <LocalTime iso={state.postedAt} className="font-medium text-foreground" />.{" "}
             </>
           )}
           Updating edits the message in place. Nobody is pinged again.
@@ -496,12 +499,12 @@ export function AnnouncementEditor({ id, initial, state, channels, roles, bot, u
                       />
                     </div>
                     {postLater && (
-                      <Field label="When" htmlFor={`${uid}-when`} hint={`Times are in your zone, ${timeZone}.`}>
+                      <Field label="When" htmlFor={`${uid}-when`} hint={`Times are in your zone${timeZone ? `, ${timeZone}` : ""}.`}>
                         <Input
                           id={`${uid}-when`}
                           type="datetime-local"
-                          value={when}
-                          min={minWhen}
+                          value={hydrated ? when : ""}
+                          min={hydrated ? minWhen : undefined}
                           onChange={(e) => setWhen(e.target.value)}
                           className="h-11 w-full sm:w-fit md:h-9"
                           disabled={busy || state.status === "scheduled"}

@@ -1,4 +1,4 @@
--- Shared workflows (20261222110000): makers only read their own row, a submission belongs to the workflow's owner and its live version,
+-- Shared workflows (20261230101000): makers only read their own row, a submission belongs to the workflow's owner and its live version,
 -- and an approval only takes what the admin looked at.
 -- Run: supabase test db --local
 BEGIN;

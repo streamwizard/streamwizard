@@ -9,7 +9,7 @@ import { UserHeader } from "@/components/users/user-header";
 import { PageTabs } from "@/components/shared/page/page-tabs";
 import { assertAdmin } from "@/lib/auth/assert-admin";
 import { PageCrumb } from "@/lib/nav/crumbs";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { loadUserAuthState } from "@/lib/users/user-auth";
 import { LIVE_PLAN_STATUSES, loadAdminUser, userDisplayName } from "@/lib/users/users";
 
@@ -44,7 +44,7 @@ export default async function UserLayout({ children, params }: { children: React
                     {auth.ban.at && (
                       <>
                         {" "}
-                        on <time dateTime={auth.ban.at}>{formatDateTime(auth.ban.at)}</time>
+                        on <LocalTime iso={auth.ban.at} />
                       </>
                     )}
                     {auth.ban.discord && ", Discord server included"}: {auth.ban.reason}

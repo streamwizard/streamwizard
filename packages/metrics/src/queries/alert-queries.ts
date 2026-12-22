@@ -1,4 +1,5 @@
 import { runFluxQuery, assertValidFluxDuration } from "../query-client";
+import type { CmsEvent } from "../cms-metrics";
 import { fluxFrom, fluxFromAll, type Measurement } from "../buckets";
 
 // Read side of the web-admin alert engine. Unlike the dashboard queries
@@ -497,6 +498,27 @@ export async function queryObsInstanceEvents(range = "10m"): Promise<ObsInstance
     instanceId: row.instance_id ?? "unknown",
     nodeId: row.node_id ?? "unknown",
     event: row.event ?? "unknown",
+    count: Number(row._value ?? 0),
+  }));
+}
+
+export interface CmsEventCount {
+  event: CmsEvent;
+  count: number;
+}
+
+/** How often each thing went wrong in the CMS over the range. One that didn't happen has no row. */
+export async function queryCmsEvents(range = "1h"): Promise<CmsEventCount[]> {
+  assertValidFluxDuration(range, "range");
+  const query = `
+    ${fluxFrom("cms_event", `-${range}`)}
+      |> filter(fn: (r) => r._measurement == "cms_event" and r._field == "count")
+      |> group(columns: ["event"])
+      |> sum()
+      |> yield(name: "cms_events")
+  `;
+  return runFluxQuery(query, (row) => ({
+    event: row.event as CmsEvent,
     count: Number(row._value ?? 0),
   }));
 }

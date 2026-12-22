@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { toast } from "sonner";
 import { Button, Checkbox, Input, Label } from "@repo/ui";
@@ -14,17 +14,13 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { FormField } from "@/components/content/form-field";
 import { useEditorWorkspace } from "@/components/content/editor/editor-workspace";
+import { overLimitAfter, type PlainField } from "@/lib/cms/editor/replace-limits";
 
 // Find and replace across the whole post: the plain fields (title, summary,
 // SEO text, section titles) and every rich text editor. Text in an editor is
 // replaced through the editor itself, so formatting stays and Ctrl+Z undoes
 // it there. A match has to sit inside one run of formatting: half bold, half
 // not, it isn't found.
-
-export interface PlainField {
-  label: string;
-  value: string;
-}
 
 function patternFor(find: string, matchCase: boolean): RegExp | null {
   if (!find) return null;
@@ -42,7 +38,7 @@ function editorRanges(editor: Editor, pattern: RegExp): { from: number; to: numb
   return ranges;
 }
 
-export function FindReplaceDialog({
+export const FindReplaceDialog = memo(function FindReplaceDialog({
   open,
   onOpenChange,
   fields,
@@ -68,14 +64,17 @@ export function FindReplaceDialog({
       ...fields.map((field) => ({ label: field.label, count: field.value.match(pattern)?.length ?? 0 })),
       ...editors.map((handle) => ({ label: handle.label, count: editorRanges(handle.editor, pattern).length })),
     ].filter((place) => place.count > 0);
-    // The editors' text isn't React state: a new search term or toggle is what re-counts.
+    // The editors' text isn't React state: opening, a new search term or a toggle is what re-counts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [find, matchCase, fields, editors]);
+  }, [open, find, matchCase, fields, editors]);
   const total = places.reduce((sum, place) => sum + place.count, 0);
 
+  const replaceText = (text: string) => (pattern ? text.replace(pattern, () => replacement) : text);
+  const tooLong = overLimitAfter(fields, replaceText);
+
   const replaceAll = () => {
-    if (!pattern || total === 0) return;
-    onReplaceFields((text) => text.replace(pattern, () => replacement));
+    if (!pattern || total === 0 || tooLong.length > 0) return;
+    onReplaceFields(replaceText);
     for (const { editor } of editors) {
       const ranges = editorRanges(editor, pattern);
       if (ranges.length === 0) continue;
@@ -148,6 +147,21 @@ export function FindReplaceDialog({
                     </li>
                   ))}
                 </ul>
+                {tooLong.length > 0 && (
+                  <div className="mt-3 text-destructive">
+                    <p className="font-medium">That gets too long. Use a shorter replacement.</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {tooLong.map((field) => (
+                        <li key={field.label} className="flex justify-between gap-3">
+                          <span className="truncate">{field.label}</span>
+                          <span className="tabular-nums">
+                            {field.length} of {field.max} characters
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -156,11 +170,11 @@ export function FindReplaceDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={replaceAll} disabled={total === 0}>
+          <Button onClick={replaceAll} disabled={total === 0 || tooLong.length > 0}>
             Replace all
           </Button>
         </ResponsiveDialogFooter>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   );
-}
+});

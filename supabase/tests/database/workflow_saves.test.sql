@@ -1,5 +1,5 @@
--- Saving workflows (20261222100000) and the plan's limit after a downgrade
--- (20261222101000): the last 10 versions stay, a save on an old version is
+-- Saving workflows (20261230100800) and the plan's limit after a downgrade
+-- (20261230100900): the last 10 versions stay, a save on an old version is
 -- refused, On/Off is only touched when asked, used overlay items are recorded,
 -- and extra workflows are switched off, the ones changed last staying on.
 -- Run: supabase test db --local

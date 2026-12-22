@@ -784,7 +784,8 @@ addEventListener('onEventReceived', (obj) => {
    ```
 7. **Keep JS self-contained.** No `import`/`require`. Write plain ES2020 JavaScript.
 8. **Widget dimensions** come from the overlay editor. Design layouts in percentage or `vw`/`vh` units so they scale correctly, or use absolute positioning from edges.
-9. **No demo mode.** Don't add a `demoMode` field or a fake-data loop — the editor's Demo mode covers it. See [Don't build a demo mode](#dont-build-a-demo-mode).
+9. **Google Fonts links work, other font hosts don't.** `<link>`, `@import` and URLs in JS to `fonts.googleapis.com` (`/css2?`, `/css?`, `/icon?`) and `fonts.gstatic.com` are rewritten to StreamWizard's own font proxy. A URL that JS assembles from smaller pieces at run time, or passes to `new URL()`, can't be rewritten and is blocked.
+10. **No demo mode.** Don't add a `demoMode` field or a fake-data loop — the editor's Demo mode covers it. See [Don't build a demo mode](#dont-build-a-demo-mode).
 
 ---
 

@@ -17,10 +17,31 @@ export function generateClaimToken(ttlMs: number): ClaimToken {
   return { rawToken, tokenHash, expiresAt: new Date(Date.now() + ttlMs).toISOString() };
 }
 
-/** `curl … install.sh | sudo bash` for one of our node repos on GitHub. */
-export function nodeInstallCommand(repo: "obs-instance-manager" | "ingest-server", restApiUrl: string, rawToken: string): string {
-  return (
-    `curl -fsSL https://raw.githubusercontent.com/streamwizard/${repo}/main/scripts/install.sh \\\n` +
-    `  | sudo bash -s -- --rest-api-url=${restApiUrl} --token=${rawToken} --start`
-  );
+const RAW_GITHUB = "https://raw.githubusercontent.com/streamwizard";
+
+function installCommand(scriptUrl: string, args: string[]): string {
+  return `curl -fsSL ${scriptUrl} \\\n  | sudo bash -s -- ${args.join(" ")}`;
+}
+
+/** Install command for an ingest node, from the ingest-server repo. */
+export function ingestNodeInstallCommand(restApiUrl: string, rawToken: string): string {
+  return installCommand(`${RAW_GITHUB}/ingest-server/main/scripts/install.sh`, [
+    `--rest-api-url=${restApiUrl}`,
+    `--token=${rawToken}`,
+    "--start",
+  ]);
+}
+
+/**
+ * Install command for an OBS node, from apps/obs-instance-manager on the
+ * branch this environment runs. The installer fetches its other files, and
+ * picks the image, by the same ref.
+ */
+export function obsNodeInstallCommand(ref: "production" | "staging", restApiUrl: string, rawToken: string): string {
+  return installCommand(`${RAW_GITHUB}/streamwizard/${ref}/apps/obs-instance-manager/scripts/install.sh`, [
+    `--ref=${ref}`,
+    `--rest-api-url=${restApiUrl}`,
+    `--token=${rawToken}`,
+    "--start",
+  ]);
 }

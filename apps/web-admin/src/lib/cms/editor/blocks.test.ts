@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { BLOCKS, matchBlocks } from "@/lib/cms/editor/blocks";
+import { getSchema } from "@tiptap/core";
+import { CHALLENGE_BLOCKS } from "@repo/cms";
+import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
+import { BLOCKS, blockOf, blockUnavailable, blocksFor, matchBlocks } from "@/lib/cms/editor/blocks";
 
 describe("BLOCKS", () => {
   it("names everything in the writer's words", () => {
@@ -10,6 +13,24 @@ describe("BLOCKS", () => {
   it("has unique ids", () => {
     const ids = BLOCKS.map((block) => block.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("blockOf", () => {
+  const name = (type: string, attrs = {}) => blockOf({ type: { name: type }, attrs })?.label;
+
+  it("finds the writer's word for what is in the document", () => {
+    expect(name("paragraph")).toBe("Normal text");
+    expect(name("heading", { level: 2 })).toBe("Heading");
+    expect(name("callout", { variant: "tip" })).toBe("Tip");
+    expect(name("blockquote")).toBe("Quote");
+  });
+
+  it("knows every block that can be at the top of a page", () => {
+    const schema = getSchema(cmsExtensions(""));
+    const top = Object.values(schema.nodes).filter((type) => type.isInGroup("block"));
+    const nameless = top.filter((type) => !["heading", "callout"].includes(type.name) && !name(type.name));
+    expect(nameless.map((type) => type.name)).toEqual([]);
   });
 });
 
@@ -39,5 +60,36 @@ describe("matchBlocks", () => {
 
   it("returns nothing when nothing matches", () => {
     expect(matchBlocks("zzzz")).toEqual([]);
+  });
+});
+
+describe("blocksFor", () => {
+  const challengeIds = Object.values(CHALLENGE_BLOCKS) as string[];
+
+  it("offers the challenge blocks only in a challenge", () => {
+    expect(blocksFor("challenge").filter((block) => block.group === "challenge").map((block) => block.id)).toEqual([
+      CHALLENGE_BLOCKS.download,
+      CHALLENGE_BLOCKS.quickStart,
+      CHALLENGE_BLOCKS.commands,
+      CHALLENGE_BLOCKS.settings,
+    ]);
+    for (const type of ["blog", "guide", undefined] as const) {
+      expect(blocksFor(type).some((block) => challengeIds.includes(block.id))).toBe(false);
+    }
+  });
+
+  it("keeps everything else for every type", () => {
+    expect(blocksFor("blog")).toHaveLength(BLOCKS.length - challengeIds.length);
+    expect(blocksFor("challenge")).toHaveLength(BLOCKS.length);
+  });
+});
+
+describe("blockUnavailable", () => {
+  it("allows one download block per page", () => {
+    expect(blockUnavailable(CHALLENGE_BLOCKS.download, () => false)).toBeNull();
+    expect(blockUnavailable(CHALLENGE_BLOCKS.download, (id) => id === CHALLENGE_BLOCKS.download)).toBe(
+      "Already on the page",
+    );
+    expect(blockUnavailable(CHALLENGE_BLOCKS.commands, () => true)).toBeNull();
   });
 });

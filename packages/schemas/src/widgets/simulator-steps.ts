@@ -156,6 +156,9 @@ const SWITCHER_DEGRADE_DEFAULTS: Required<SwitcherDegradeOptions> = {
   thresholds: AUTO_SWITCHER_PRESET_THRESHOLDS.balanced,
 };
 
+const LIVE_SCENE = { uuid: "demo-scene-live", name: "Live", kind: "live" } as const;
+const OFFLINE_SCENE = { uuid: "demo-scene-offline", name: "Connection Lost", kind: "offline" } as const;
+
 /** Mirrors user-monitor.ts's WARNING_SHOW_BAD_POLLS, which is fixed in v1. */
 const WARNING_SHOW_BAD_POLLS = 2;
 
@@ -204,6 +207,7 @@ export function stepSwitcherDegrade(
         streaks: goodStreak(recover + t),
         thresholds: thr,
         latest: { kbps: 6000, rtt_ms: 42, loss_pct: 0.2, at: now },
+        progress: { toward: null, elapsed_ms: 0, needed_ms: 0 },
       }),
     };
   }
@@ -218,6 +222,12 @@ export function stepSwitcherDegrade(
       state: next,
       event: status({
         state: switched ? "degraded" : "live",
+        verdict: switched ? "poor" : "good",
+        actual_scene: switched ? OFFLINE_SCENE : LIVE_SCENE,
+        // Once switched, the time toward going back starts at zero.
+        progress: switched
+          ? { toward: "recover", elapsed_ms: 0, needed_ms: recover * 1000 }
+          : { toward: "fallback", elapsed_ms: bad * 1000, needed_ms: trigger * 1000 },
         // The engine zeroes every streak on the way into the fallback scene, so
         // the bad bar vanishes the instant it fires rather than sitting full.
         streaks: switched
@@ -232,7 +242,7 @@ export function stepSwitcherDegrade(
               from_scene: "Live",
               to_scene: "Connection Lost",
               reason: "auto_fallback",
-              detail: `bitrate ${kbps} kbps < ${thr.bitrate_min_kbps} kbps`,
+              detail: `auto_fallback: ${kbps} kbps, rtt ${42 + 30 * bad} ms, drop ${(0.2 * bad).toFixed(1)}%`,
               session_id: "demo-session",
               label: "Camera 1",
             }
@@ -249,6 +259,11 @@ export function stepSwitcherDegrade(
     state: next,
     event: status({
       state: recovered ? "live" : "degraded",
+      verdict: recovered ? "good" : "poor",
+      actual_scene: recovered ? LIVE_SCENE : OFFLINE_SCENE,
+      progress: recovered
+        ? { toward: null, elapsed_ms: 0, needed_ms: 0 }
+        : { toward: "recover", elapsed_ms: good * 1000, needed_ms: recover * 1000 },
       streaks: goodStreak(good),
       thresholds: thr,
       latest: { kbps: 5200, rtt_ms: 48, loss_pct: 0.1, at: now },
@@ -257,7 +272,7 @@ export function stepSwitcherDegrade(
         from_scene: recovered ? "Connection Lost" : "Live",
         to_scene: recovered ? "Live" : "Connection Lost",
         reason: recovered ? "auto_recover" : "auto_fallback",
-        detail: recovered ? "link stable (5200 kbps, 48 ms RTT)" : "bitrate below floor",
+        detail: recovered ? "auto_recover: 5200 kbps, rtt 48 ms, drop 0.1%" : "auto_fallback: 780 kbps, rtt 96 ms, drop 0.4%",
         session_id: "demo-session",
         label: "Camera 1",
       },

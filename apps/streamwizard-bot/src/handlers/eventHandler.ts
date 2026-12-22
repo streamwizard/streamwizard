@@ -1,5 +1,6 @@
 import { TwitchApi } from "@repo/twitch-api";
-import { reportError } from "@repo/sentry";
+import { supabase } from "@repo/supabase";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { extractReceivingBroadcasterId } from "@repo/twitch-eventsub/receiving-broadcaster";
 import type { EventSubSubscriptionType, WebSocketNotificationMessage } from "@repo/types/eventsub";
@@ -68,7 +69,7 @@ export class HandlerRegistry {
       if (schema) {
         const result = schema.safeParse(data);
         if (!result.success) {
-          if (allowSchemaReport(eventType)) reportError(result.error, "eventsub: schema mismatch", { type: eventType, broadcasterId });
+          if (allowSchemaReport(eventType)) reportBroadcasterError(supabase, result.error, "eventsub: schema mismatch", broadcasterId, { type: eventType });
           return;
         }
         parsedData = result.data;
@@ -77,7 +78,7 @@ export class HandlerRegistry {
         await handler(parsedData, context);
       } catch (error) {
         if (allowFailureReport(`${eventType} ${errorFingerprint(error)}`)) {
-          reportError(error, "eventsub: handler", { type: eventType, broadcasterId });
+          reportBroadcasterError(supabase, error, "eventsub: handler", broadcasterId, { type: eventType });
         }
       }
     });
@@ -115,7 +116,7 @@ export class HandlerRegistry {
         })
         .catch((error) => {
           if (allowFailureReport(`log ${eventType} ${errorFingerprint(error)}`)) {
-            reportError(error, "eventsub: log event", { type: eventType, broadcasterId });
+            reportBroadcasterError(supabase, error, "eventsub: log event", broadcasterId, { type: eventType });
           }
         });
 
@@ -127,7 +128,7 @@ export class HandlerRegistry {
     // Caught here so a failed broadcast still lets the bot handler run.
     await broadcastOverlayEvent(broadcasterId, eventType, data.payload.event).catch((error) => {
       if (allowFailureReport(`overlay ${eventType} ${errorFingerprint(error)}`)) {
-        reportError(error, "eventsub: overlay broadcast", { type: eventType, broadcasterId });
+        reportBroadcasterError(supabase, error, "eventsub: overlay broadcast", broadcasterId, { type: eventType });
       }
     });
     // Workflows run in their own engine; this only queues the event (and never throws).

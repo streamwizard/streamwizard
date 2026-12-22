@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { DiscordTicket, DiscordTicketEvent } from "@repo/supabase/queries/tickets/tickets";
 import { Button } from "@repo/ui";
 import { displayName, type DiscordProfile } from "@/lib/discord/profile-names";
-import { formatDateTime, formatDateTimeShort } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { cn } from "@/lib/utils";
 import { TicketPanel } from "@/components/discord/tickets/detail/ticket-panel";
 
@@ -119,9 +119,7 @@ export function TicketTimeline({
               </p>
               <p className="text-xs text-muted-foreground">
                 {event.actor_name && <>{event.actor_name} · </>}
-                <time dateTime={event.created_at} title={formatDateTime(event.created_at)} className="tabular-nums">
-                  {formatDateTimeShort(event.created_at)}
-                </time>
+                <LocalTime iso={event.created_at} format="short" className="tabular-nums" />
               </p>
               {index === 0 && hidden > 0 && (
                 <Button

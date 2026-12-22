@@ -133,6 +133,18 @@ describe("cleanPastedHtml", () => {
     });
   });
 
+  it("keeps every line of a mail a line", () => {
+    const mail =
+      '<div dir="ltr">First line<div>Second <span style="font-weight:700">line</span></div><div><br></div>' +
+      '<div class="gmail_default">Third line<br></div></div>';
+    expect(cleanPastedHtml(mail).html).toBe(
+      "<div>First line<div>Second <strong>line</strong></div><div>Third line<br></div></div>",
+    );
+    expect(cleanPastedHtml("<section><header>Head</header><center>Middle</center></section>").html).toBe(
+      "<div><div>Head</div><div>Middle</div></div>",
+    );
+  });
+
   it("survives a fragment with no closing tags", () => {
     const { html } = cleanPastedHtml("<p>one<p>two");
     expect(html).toContain("one");

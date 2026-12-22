@@ -4,11 +4,12 @@ import { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
   selectAutoSwitcherConfig,
+  selectStreamKeyIdByLabel,
   updateSceneOverride,
   upsertAutoSwitcherConfig,
   type AutoSwitcherConfigRow,
 } from "@repo/supabase/queries/irl/auto-switcher";
-import { autoSwitcherFormSchema, type AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
+import { autoSwitcherFormSchema, autoSwitcherFormToRow, type AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { broadcastToUser } from "@repo/ws-client";
@@ -16,7 +17,7 @@ import { assertAdmin } from "@/lib/auth/assert-admin";
 import { FORBIDDEN, tryAdminContext } from "@/lib/auth/admin-context";
 import { env } from "@/lib/env";
 
-type SwitcherResult = { ok: boolean; error?: string };
+type SwitcherResult = { ok: boolean; data?: AutoSwitcherConfigRow; error?: string };
 
 const overrideSchema = z.object({
   userId: guidSchema,
@@ -64,7 +65,16 @@ export async function upsertAutoSwitcherConfigForUser(
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
 
   try {
-    const { data, error } = await upsertAutoSwitcherConfig(supabaseAdmin, id.data, parsed.data);
+    const label = parsed.data.pinned_stream_key_label;
+    const pin = label ? await selectStreamKeyIdByLabel(supabaseAdmin, id.data, label) : { data: null, error: null };
+    if (pin.error) {
+      reportError(pin.error, "auto-switcher.pin-lookup", { userId: id.data });
+      return { ok: false, error: "Could not save settings" };
+    }
+    const { data, error } = await upsertAutoSwitcherConfig(supabaseAdmin, id.data, {
+      ...autoSwitcherFormToRow(parsed.data),
+      pinned_stream_key_id: pin.data,
+    });
     if (error) {
       reportError(error, "auto-switcher.upsert", { userId: id.data });
       return { ok: false, error: "Could not save settings" };
@@ -92,7 +102,7 @@ async function writeOverride(
       return { ok: false, error: error ? messages.failed : messages.missing };
     }
     await pushConfigToEngine(data);
-    return { ok: true };
+    return { ok: true, data };
   } catch (err) {
     reportError(err, tag, { userId });
     return { ok: false, error: messages.failed };

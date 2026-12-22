@@ -1,0 +1,10 @@
+# SWIRL-214: build context of infra/docker/rig/Dockerfile only (BuildKit reads
+# <Dockerfile>.dockerignore instead of the root .dockerignore). A whitelist:
+# the rig's secrets (infra/docker/rig/.secrets) never go to the builder.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!infra/docker/rig/rig-srt-pull
+**/target/
+**/.env*

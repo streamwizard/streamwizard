@@ -1,6 +1,7 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
 import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk"
+import { serverActionsKeySchema } from "@repo/schemas/server-actions-key"
 
 // Derive NEXT_PUBLIC_ vars from their non-prefixed Doppler counterparts so they
 // exist in process.env before createEnv validates them. The next.config.ts env:
@@ -41,6 +42,9 @@ export const env = createEnv({
     SUPABASE_PUBLIC_KEY: z.string().min(1),
     SUPABASE_SECRET_KEY: z.string().min(1),
     TOKEN_ENCRYPTION_KEY: z.string().min(1),
+    // Token key rotation (@repo/supabase/crypto): extra keys as id:hex pairs, and the id new writes use.
+    TOKEN_ENCRYPTION_KEYS: z.string().min(1).optional(),
+    TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
     TWITCH_CLIENT_ID: z.string().min(1),
     TWITCH_CLIENT_SECRET: z.string().min(1),
     TWITCH_WEBHOOK_SECRET: z.string().min(1),
@@ -53,6 +57,10 @@ export const env = createEnv({
     STREAMWIZARD_API_URL: z.string().url(),
     SENTRY_DSN: z.string().url().optional(),
     SENTRY_RELEASE: z.string().optional(),
+    // Next reads this itself, at build and at runtime. The same key in every
+    // build keeps server action ids the same, so a tab opened before a deploy
+    // can still save after it. Secret, one per app and environment.
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: serverActionsKeySchema.optional(),
     // Comma-separated account ids that objected to server-side analytics.
     // Nothing is sent to PostHog for them.
     POSTHOG_OPT_OUT_USER_IDS: z.string().optional(),
@@ -77,8 +85,8 @@ export const env = createEnv({
     CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
     // Ed25519 private JWK that signs the 60-second node tokens sent to OBS
     // nodes instead of the user's Supabase session (@repo/node-token). Secret,
-    // one per environment, never per node. Optional so the app boots without
-    // it; node calls fail with a clear error until it is set.
+    // this app's own key per environment, never per node. Optional so the app
+    // boots without it; node calls fail with a clear error until it is set.
     NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
     // Ed25519 private JWK that signs this app's ws-server tokens (broadcasts,
     // socket revokes; @repo/service-token reads it). Secret. Optional: without
@@ -90,6 +98,10 @@ export const env = createEnv({
     // websocket (next.config.ts allowedDevOrigins), e.g. a LAN address for
     // testing from another device. Dev only; 127.0.0.1 is always allowed.
     DEV_ALLOWED_ORIGINS: z.string().optional(),
+    // Read-only GitHub token for the Minecraft challenge releases
+    // (lib/minecraft/releases.ts). Only raises the rate limit: without it the
+    // public API is used unauthenticated. No scopes needed (public repo).
+    GITHUB_TOKEN: z.string().min(1).optional(),
   },
   client: {
     NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
@@ -119,6 +131,8 @@ export const env = createEnv({
     SUPABASE_PUBLIC_KEY: process.env.SUPABASE_PUBLIC_KEY,
     SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
     TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
+    TOKEN_ENCRYPTION_KEYS: process.env.TOKEN_ENCRYPTION_KEYS,
+    TOKEN_ENCRYPTION_KEY_ID: process.env.TOKEN_ENCRYPTION_KEY_ID,
     TWITCH_CLIENT_ID: process.env.TWITCH_CLIENT_ID,
     TWITCH_CLIENT_SECRET: process.env.TWITCH_CLIENT_SECRET,
     TWITCH_WEBHOOK_SECRET: process.env.TWITCH_WEBHOOK_SECRET,
@@ -131,6 +145,7 @@ export const env = createEnv({
     STREAMWIZARD_API_URL: process.env.STREAMWIZARD_API_URL,
     SENTRY_DSN: process.env.SENTRY_DSN,
     SENTRY_RELEASE: process.env.SENTRY_RELEASE,
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
     POSTHOG_OPT_OUT_USER_IDS: process.env.POSTHOG_OPT_OUT_USER_IDS,
     R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
     R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
@@ -146,6 +161,7 @@ export const env = createEnv({
     POSTHOG_API_HOST: process.env.POSTHOG_API_HOST,
     CMS_ADMIN_URL: process.env.CMS_ADMIN_URL,
     DEV_ALLOWED_ORIGINS: process.env.DEV_ALLOWED_ORIGINS,
+    GITHUB_TOKEN: process.env.GITHUB_TOKEN,
     // Derived in next.config.ts env: block from their non-prefixed Doppler counterparts
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,

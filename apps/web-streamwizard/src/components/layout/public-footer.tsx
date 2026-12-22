@@ -17,6 +17,7 @@ const navigation = {
     { name: "Clips", href: productLinks.clips, cta: "clips" },
     { name: "VOD clipping", href: productLinks.vods, cta: "vods" },
     { name: "Analytics", href: productLinks.analytics, cta: "analytics" },
+    { name: "Minecraft challenges", href: contentLinks.minecraftChallenges, cta: "minecraft_challenges" },
     { name: "Pricing", href: pricingLink, cta: "pricing" },
     { name: "Docs", href: docsLink, cta: "docs" },
     { name: "Guides", href: contentLinks.guides, cta: "guides" },
@@ -43,7 +44,8 @@ export function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-black text-white py-16">
+    // Black in both themes, so it always takes the dark tokens.
+    <footer className="dark bg-black text-white py-16">
       <div className="container px-4 mx-auto">
         <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-12">
           {/* Branding Section */}
@@ -63,7 +65,7 @@ export function Footer() {
               Cloud OBS, overlays, clip management, and stream analytics for Twitch. One login, no
               install, and the code is on GitHub.
             </p>
-            <p className="text-sm text-muted-foreground/60">Free and open source. Built by the community.</p>
+            <p className="text-sm text-muted-foreground/75">Free and open source. Built by the community.</p>
           </div>
 
           {/* Navigation Links */}

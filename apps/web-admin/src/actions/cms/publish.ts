@@ -3,16 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
-  contentIndexPath,
-  contentPath,
   parseFootprint,
+  pathsForChange,
   tagsForChange,
   transition,
   type ContentStatus,
-  type ContentType,
 } from "@repo/cms";
+import { contentType, type EditorRow } from "@repo/cms/draft/draft-row";
+import { checkRow } from "@repo/cms/publish/check-row";
+import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import {
   getCmsContentForEditor,
   publishCmsContent,
@@ -29,10 +29,9 @@ import {
   toCmsActionError,
   type CmsActionResult,
 } from "@/lib/cms/action";
-import { contentType, draftFromRow } from "@/lib/cms/draft-row";
 import { blockingMessage, publicContentUrl } from "@/lib/cms/publish/publish";
-import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
+import { siteHost } from "@/lib/cms/publish/site-host";
 import { env } from "@/lib/env";
 import { actorIdentity } from "@/lib/platform-events";
 import { cmsIdSchema, lockVersionSchema } from "@/schemas/cms";
@@ -63,6 +62,8 @@ async function loadForMove(id: string, lockVersion: number) {
   if (error) throw error;
   if (!row || row.deleted_at) throw new CmsError(GONE);
   if (row.lock_version !== lockVersion) throw new CmsError(MOVED);
+  // Throws on a type this version doesn't know, before anything moves.
+  contentType(row);
   return row;
 }
 
@@ -70,27 +71,15 @@ function throwDbError(error: unknown): never {
   throwContentError(error, { conflict: MOVED, notFound: GONE });
 }
 
-type EditorRow = Awaited<ReturnType<typeof loadForMove>>;
-
 /** The editor's publish checks, again on the server: an old tab or a crafted request can't skip them. */
 async function assertPublishable(row: EditorRow): Promise<void> {
-  const cover = row.cover_asset_id ? (await selectCmsAsset(supabaseAdmin, row.cover_asset_id)).data : null;
-  const blocked = blockingMessage(
-    publishReadiness(contentType(row), draftFromRow(row), {
-      coverAlt: row.cover_asset_id
-        ? cover
-          ? { alt: cover.alt ?? "", decorative: cover.is_decorative }
-          : null
-        : undefined,
-    }),
-  );
+  const items = await checkRow(supabaseAdmin, row, {
+    siteHost: siteHost(),
+    // It doesn't stop anyone from publishing.
+    onLinksFailed: (error) => reportError(error, "cms.check-links"),
+  });
+  const blocked = blockingMessage(items);
   if (blocked) throw new CmsError(blocked);
-}
-
-/** The pages to tell IndexNow about: the post, its old URL after a slug change, and its index. */
-function indexNowPaths(type: ContentType, slugs: (string | null | undefined)[]): string[] {
-  const paths = slugs.flatMap((slug) => (slug ? [contentPath(type, slug)] : []));
-  return [...new Set([...paths, contentIndexPath(type)])];
 }
 
 /** What every content.* log line carries about the post and who moved it. */
@@ -136,12 +125,20 @@ export async function publishContentAction(
 
     const { data, error } = await publishCmsContent(supabaseAdmin, id, actor, lockVersion, update && minorEdit);
     if (error) throwDbError(error);
-    const result = data as { before?: unknown; after?: unknown; lock_version: number; first_publish: boolean };
+    const result = data as {
+      before?: unknown;
+      after?: unknown;
+      lock_version: number;
+      first_publish: boolean;
+      refresh_id?: number | null;
+    };
 
     // Immediate, not stale-while-revalidate: the next visit is usually the
     // admin's own "View on site", and it has to show what they just pushed.
-    await revalidateCms(tagsForChange(parseFootprint(result.before), parseFootprint(result.after)), "immediate", {
-      indexNow: indexNowPaths(type, [row.slug, row.published?.slug]),
+    const [before, after] = [parseFootprint(result.before), parseFootprint(result.after)];
+    await revalidateCms(tagsForChange(before, after), "immediate", {
+      indexNow: pathsForChange(before, after),
+      queuedId: result.refresh_id,
     });
     const url = publicContentUrl(env.CMS_SITE_URL, type, row.slug);
     const base = { ...(await eventBase(id, row, actor)), url };
@@ -178,11 +175,12 @@ export async function unpublishContentAction(
 
     const { data, error } = await unpublishCmsContent(supabaseAdmin, id, actor, lockVersion, to);
     if (error) throwDbError(error);
-    const result = data as { before?: unknown; lock_version: number };
+    const result = data as { before?: unknown; lock_version: number; refresh_id?: number | null };
 
-    const type = contentType(row);
-    await revalidateCms(tagsForChange(parseFootprint(result.before), null), "immediate", {
-      indexNow: indexNowPaths(type, [row.published?.slug ?? row.slug]),
+    const before = parseFootprint(result.before);
+    await revalidateCms(tagsForChange(before, null), "immediate", {
+      indexNow: pathsForChange(before, null),
+      queuedId: result.refresh_id,
     });
     await logPlatformEvent(
       supabaseAdmin,

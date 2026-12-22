@@ -7,7 +7,7 @@ import { assignRole, DiscordMemberNotFoundError } from "@/server/discord/roles";
 import { env } from "@/lib/env";
 import { reportError } from "@repo/sentry";
 import { track } from "@/lib/tracking/track";
-import { safeNextPath } from "@/lib/safe-next-path";
+import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);

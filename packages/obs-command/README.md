@@ -12,8 +12,7 @@ the node's `obs_command` key with a service-role client and
 - `invalidateInstanceCache(userId)`: forgets where a user's OBS runs.
 
 The node only accepts a short list of requests (scenes, showing a source, the
-stream's status and stopping it). Used by the obs-auto-switcher and the
-workflow engine.
+stream's status and stopping it). Used by the workflow engine.
 
 Env: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `TOKEN_ENCRYPTION_KEY`, all read
 by `@repo/supabase`.
