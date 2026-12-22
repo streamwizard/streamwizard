@@ -24,12 +24,12 @@ async function purgeR2Files(twitchUserId: string): Promise<void> {
     if (!integration) return;
     userId = integration.user_id;
   } catch (error) {
-    reportError(error, "eventsub.revoke: r2 files", { twitchUserId });
+    reportError(error, "eventsub.revoke: r2 files");
     return;
   }
   const storage = r2;
   if (!storage) {
-    reportError(new Error("R2 not configured; user files kept"), "eventsub.revoke: r2 files", { twitchUserId });
+    reportError(new Error("R2 not configured; user files kept"), "eventsub.revoke: r2 files", { userId });
     return;
   }
 
@@ -37,13 +37,13 @@ async function purgeR2Files(twitchUserId: string): Promise<void> {
     const discordUserId = await getDiscordUserIdForUser(supabase, userId);
     if (discordUserId) await deleteTicketAttachments(supabase, discordUserId, (key) => storage.deleteObject(key));
   } catch (error) {
-    reportError(error, "eventsub.revoke: attachments", { twitchUserId });
+    reportError(error, "eventsub.revoke: attachments", { userId });
   }
 
   try {
     await storage.deletePrefix(`assets/${userId}/`);
   } catch (error) {
-    reportError(error, "eventsub.revoke: media", { twitchUserId });
+    reportError(error, "eventsub.revoke: media", { userId });
   }
 }
 

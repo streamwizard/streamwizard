@@ -34,6 +34,11 @@ const content = {
 
 type Tab = keyof typeof content;
 
+// Accept and Decline share one style on purpose: neither answer is the
+// highlighted default, so saying no is as easy as saying yes.
+const choiceButton =
+  "flex-1 rounded-lg border border-border bg-secondary px-3 py-3 text-xs font-medium text-secondary-foreground transition-colors hover:bg-secondary/80 cursor-pointer sm:py-2";
+
 export function CookieBanner() {
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -111,13 +116,13 @@ export function CookieBanner() {
           <div className="mt-3 flex gap-2 sm:mt-4">
             <button
               onClick={accept}
-              className="flex-1 rounded-lg bg-primary px-3 py-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 cursor-pointer sm:py-2"
+              className={choiceButton}
             >
               {c.accept}
             </button>
             <button
               onClick={decline}
-              className="flex-1 rounded-lg border border-border px-3 py-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer sm:py-2"
+              className={choiceButton}
             >
               {c.decline}
             </button>
