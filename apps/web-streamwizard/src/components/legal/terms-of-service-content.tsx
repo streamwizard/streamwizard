@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "26 May 2026";
+const LAST_UPDATED = "16 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -56,7 +56,7 @@ function NormalContent() {
             </Link>
             {" "}and Community Guidelines at all times.
           </li>
-          <li>Be at least 13 years of age, or the minimum age required in your country of residence.</li>
+          <li>Be at least 16 years of age.</li>
         </ul>
       </section>
 
@@ -181,10 +181,12 @@ function NormalContent() {
       <section>
         <h2 className="text-2xl font-semibold mt-10 mb-4">12. Changes to These Terms</h2>
         <p className="text-muted-foreground leading-relaxed">
-          We may update these Terms at any time. We will update the &quot;Last updated&quot; date at the top
-          of this page when we do. Continued use of the Service after changes take effect constitutes
-          your acceptance of the revised Terms. If we make material changes we will make reasonable
-          efforts to notify active users.
+          We may update these Terms from time to time and will change the &quot;Last updated&quot; date at
+          the top of this page when we do. Before a material change takes effect, we will tell signed-in
+          users about it in the app and give them time to read the new Terms. If you do not agree with
+          the change, you can stop using the Service and delete your account before it takes effect.
+          Small changes, such as fixing typos or wording that does not change your rights, take effect
+          when we publish them.
         </p>
       </section>
 
@@ -256,7 +258,7 @@ function GenZContent() {
             </Link>
             {" "}and their Community Guidelines. if twitch bans u, that&apos;s a you problem.
           </li>
-          <li>be at least 13 (or whatever ur country requires). no cap.</li>
+          <li>be at least 16. no cap.</li>
         </ul>
       </section>
 
@@ -364,8 +366,9 @@ function GenZContent() {
       <section>
         <h2 className="text-2xl font-semibold mt-10 mb-4">12. if these terms change 📝</h2>
         <p className="text-muted-foreground leading-relaxed">
-          we&apos;ll update the date at the top. continuing to use StreamWizard after changes = u accept them.
-          if it&apos;s something big we&apos;ll try to actually tell u about it. we&apos;re not trying to sneak anything in.
+          we&apos;ll update the date at the top. if it&apos;s something big, we tell u in the app before it kicks in,
+          so u have time to read it. don&apos;t like it? u can stop using StreamWizard and delete ur account before
+          it starts. tiny stuff like typo fixes just goes live. we&apos;re not trying to sneak anything in.
         </p>
       </section>
 

@@ -48,7 +48,10 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+// Spread the real exports: bun shares module mocks across test files.
+const realClips = await import("@repo/supabase/queries/clips/clips");
 mock.module("@repo/supabase/queries/clips/clips", () => ({
+  ...realClips,
   upsertClips: async (_client: unknown, rows: unknown[]) => {
     if (upsertFails) throw new Error("upsert failed");
     upserts.push(rows);
@@ -75,7 +78,6 @@ mock.module("@/modules/streams/stream-video", () => ({
     return lookupResult();
   },
 }));
-// Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
