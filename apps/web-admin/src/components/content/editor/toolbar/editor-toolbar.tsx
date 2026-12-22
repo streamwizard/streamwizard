@@ -42,6 +42,7 @@ import { escapeToText } from "@/components/content/editor/blocks/floating-bar";
 import { insertBlock } from "@/components/content/editor/blocks/block-inserter";
 import { ChallengeInsertMenu } from "@/components/content/editor/blocks/challenge/challenge-insert-menu";
 import { CODE_LANGUAGES } from "@/components/content/editor/blocks/extensions";
+import { useLocked } from "@/components/content/editor/lockable";
 import { BlockActionsMenu } from "./block-actions-menu";
 import { useMenuToText } from "./focus-text";
 import { ToolButton } from "./tool-button";
@@ -120,6 +121,7 @@ export function EditorToolbar({
 }) {
   // First in the row there, or undoing a slip means scrolling past everything else.
   const onPhone = useWideScreen() === false;
+  const locked = useLocked();
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -172,7 +174,7 @@ export function EditorToolbar({
       data-editor-toolbar
       onKeyDown={escapeToText(editor)}
       // Nothing in it works on a post that can only be read, so it is no Tab stop either.
-      {...(!editor.isEditable && { tabIndex: -1 })}
+      {...((locked || !editor.isEditable) && { tabIndex: -1 })}
       className={cn(
         "sticky top-14 z-[5] flex items-center gap-0.5 rounded-t-lg border-b bg-background/95 p-1 backdrop-blur",
         // One row that scrolls sideways on a phone: wrapped it takes three or four, on a screen that is half keyboard.

@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
 } from "@repo/ui";
+import { useLocked } from "@/components/content/editor/lockable";
 import { BLOCK_SHORTCUTS, NO_BLOCK, blockPlace, runBlockAction, type BlockAction } from "./block-actions";
 
 const ITEMS: { action: BlockAction; label: string; icon: LucideIcon }[] = [
@@ -30,6 +31,7 @@ export function BlockMenuItems({
   find: () => number | null;
   onPick?: () => void;
 }) {
+  const locked = useLocked();
   const labelId = useId();
   const [pos] = useState(find);
   const [place] = useState(() => blockPlace(editor, pos));
@@ -43,7 +45,7 @@ export function BlockMenuItems({
           <DropdownMenuItem
             variant={action === "delete" ? "destructive" : "default"}
             className="min-h-11 md:min-h-8"
-            disabled={!place || place.cannot.has(action)}
+            disabled={locked || !place || place.cannot.has(action)}
             onSelect={() => {
               onPick?.();
               runBlockAction(editor, action, pos);

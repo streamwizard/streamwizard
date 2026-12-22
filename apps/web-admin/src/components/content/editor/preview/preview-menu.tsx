@@ -38,10 +38,19 @@ interface PreviewMenuProps {
   live: boolean;
   /** Saves pending edits first, so the preview shows what's on screen. Resolves to false when that failed. */
   flush: () => Promise<boolean>;
+  /** Nothing can be saved now, so what is saved is all there is to preview. */
+  readOnly: boolean;
+  canShare: boolean;
 }
 
 /** Preview (opens the draft on the site for an hour) and Share (a link for someone else). */
-export const PreviewMenu = memo(function PreviewMenu({ contentId, live, flush }: PreviewMenuProps) {
+export const PreviewMenu = memo(function PreviewMenu({
+  contentId,
+  live,
+  flush,
+  readOnly,
+  canShare,
+}: PreviewMenuProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [links, setLinks] = useState<CmsPreviewLink[]>([]);
   const [hours, setHours] = useState<number>(24);
@@ -53,7 +62,7 @@ export const PreviewMenu = memo(function PreviewMenu({ contentId, live, flush }:
     // Opened now, filled in later: a window opened after an await counts as a popup.
     const tab = window.open("", "_blank");
     start(async () => {
-      if (!(await flush())) {
+      if (!readOnly && !(await flush())) {
         tab?.close();
         return void toast.error("Save first: the preview shows the saved draft.");
       }
@@ -126,6 +135,7 @@ export const PreviewMenu = memo(function PreviewMenu({ contentId, live, flush }:
         size="icon"
         className="size-11 md:size-9"
         onClick={openShare}
+        disabled={!canShare}
         aria-label="Share a preview link"
       >
         <Link2 />

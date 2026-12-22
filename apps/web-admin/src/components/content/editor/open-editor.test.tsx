@@ -93,6 +93,7 @@ function FakeEditor({
   initial,
   lockVersion,
   contentVersion,
+  inTrash,
   replaceDraft,
   replacing,
   beside,
@@ -100,7 +101,7 @@ function FakeEditor({
 }: ContentEditorProps) {
   const [copy] = useState(() => createLocalCopy(POST, null));
   const [draft, setDraft, newest] = useNewestState(initial);
-  const page = { lockVersion, contentVersion };
+  const page = { lockVersion, contentVersion, inTrash };
   const saving = usePostSaves({
     id: POST,
     type: "blog",
@@ -108,6 +109,7 @@ function FakeEditor({
     page,
     copy,
     readOnly: false,
+    onLocked: () => {},
     onLeftOut: () => {},
   });
   const discard = useDiscardChanges(POST, saving.move, replaceDraft);

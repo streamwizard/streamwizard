@@ -35,7 +35,7 @@ export default async function ContentEditorPage({
   if (!isGuid(id)) notFound();
   const { data: row, error } = await getCmsContentForEditor(supabaseAdmin, id);
   if (error) throw error;
-  if (!row || row.deleted_at) notFound();
+  if (!row) notFound();
 
   const [authors, categories, tags, related, { draft: initial, images }, scheduleFailure, readerComments, proposals] =
     await Promise.all([
@@ -72,6 +72,7 @@ export default async function ContentEditorPage({
       readerCommentsOpen={readerComments.error ? null : readerComments.data !== null}
       scheduleCheckMs={scheduleCheckMs(row)}
       futureBody={rowHasFutureBody(row)}
+      inTrash={row.deleted_at !== null}
       draftSavedAt={row.draft_saved_at}
       review={reviewOf(row)}
       proposals={(proposals.data ?? []).map((proposal) => ({

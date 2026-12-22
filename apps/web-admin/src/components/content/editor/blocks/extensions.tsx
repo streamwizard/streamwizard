@@ -31,6 +31,7 @@ import {
   ToolbarItem,
 } from "@repo/ui";
 import { cn } from "@/lib/utils";
+import { useLocked } from "@/components/content/editor/lockable";
 import { BlockKeys } from "@/components/content/editor/blocks/block-keys";
 import { escapeToText } from "@/components/content/editor/blocks/floating-bar";
 import { HeadingAnchor } from "@/components/content/editor/blocks/heading-anchor";
@@ -91,7 +92,10 @@ function sizeOf(attrs: Record<string, unknown>): number {
 // text was written when it was uploaded; it can still be changed from the
 // small bar that shows while the image is selected, next to the size presets,
 // the caption and remove. Dragging either side handle resizes it.
-function ImageView({ editor, node, updateAttributes, deleteNode, selected }: ReactNodeViewProps) {
+function ImageView({ editor, node, updateAttributes, deleteNode, selected: picked }: ReactNodeViewProps) {
+  const locked = useLocked();
+  // Its bar and handles only change it.
+  const selected = picked && !locked;
   const uid = useId();
   const { src, alt, decorative, caption } = node.attrs as {
     src: string | null;
@@ -305,7 +309,7 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected }: Rea
             Image
           </div>
         )}
-        {(["left", "right"] as const).map((side) => (
+        {(locked ? [] : (["left", "right"] as const)).map((side) => (
           <button
             key={side}
             type="button"
@@ -331,6 +335,7 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected }: Rea
       {showCaption && (
         <input
           contentEditable={false}
+          readOnly={locked}
           value={caption ?? ""}
           maxLength={300}
           autoFocus={captionOpen && !caption}
@@ -399,6 +404,7 @@ const CALLOUT_STYLES: Record<CalloutVariant, string> = {
 export const CALLOUT_LABELS: Record<CalloutVariant, string> = { info: "Note", tip: "Tip", warning: "Warning" };
 
 function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
+  const locked = useLocked();
   const variant = (node.attrs.variant as CalloutVariant) ?? "info";
   const Icon = CALLOUT_ICONS[variant];
   return (
@@ -407,6 +413,7 @@ function CalloutView({ node, updateAttributes }: ReactNodeViewProps) {
         <Icon className="size-4" aria-hidden />
         <select
           value={variant}
+          disabled={locked}
           onChange={(event) => updateAttributes({ variant: event.target.value })}
           aria-label="Callout type"
           className="rounded border bg-background px-1 text-xs"
@@ -455,6 +462,7 @@ export const EMBED_LABELS: Record<string, string> = {
 };
 
 function EmbedView({ editor, node, deleteNode, selected }: ReactNodeViewProps) {
+  const locked = useLocked();
   const { provider, id } = node.attrs as { provider: string; id: string };
   return (
     <NodeViewWrapper
@@ -474,6 +482,7 @@ function EmbedView({ editor, node, deleteNode, selected }: ReactNodeViewProps) {
         label="Remove video"
         variant="ghost"
         className="text-muted-foreground"
+        disabled={locked}
         onClick={() => {
           deleteNode();
           focusText(editor);

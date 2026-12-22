@@ -118,6 +118,7 @@ const open = () =>
       scheduleNotice={null}
       scheduleCheckMs={null}
       futureBody={false}
+      inTrash={false}
       draftSavedAt={null}
       review={{ state: "none", reviewedAt: null, outdated: false }}
       stats={null}

@@ -8,7 +8,7 @@ import {
   MAX_CHALLENGE_TOKEN_LENGTH,
   type ChallengeSetting,
 } from "@repo/cms";
-import { Badge, Button } from "@repo/ui";
+import { Badge } from "@repo/ui";
 import {
   categoryGroups,
   categoryWarning,
@@ -22,6 +22,7 @@ import {
   withoutRow,
   type CategoryGroup,
 } from "@/lib/cms/challenge-rows";
+import { EditButton } from "@/components/content/editor/lockable";
 import { ConfirmButton } from "@/components/content/confirm-button";
 import { DraftInput } from "./draft-field";
 import { AddRowButton, RowControls, RowWarning, focusRow } from "./row-controls";
@@ -144,7 +145,7 @@ function CategoryHeader({
           {count}
         </Badge>
         <div className="ml-auto flex items-center gap-0.5">
-          <Button
+          <EditButton
             type="button"
             size="sm"
             variant="ghost"
@@ -159,7 +160,7 @@ function CategoryHeader({
           >
             <Plus aria-hidden />
             Add setting
-          </Button>
+          </EditButton>
           <ConfirmButton
             title={`Delete the ${name} category?`}
             description={`Its ${count === 1 ? "setting goes" : `${count} settings go`} too.`}
@@ -167,7 +168,7 @@ function CategoryHeader({
             cancelLabel="Keep it"
             onConfirm={() => onChange(withoutCategory(settings, category))}
           >
-            <Button
+            <EditButton
               type="button"
               size="icon-sm"
               variant="ghost"
@@ -175,7 +176,7 @@ function CategoryHeader({
               aria-label={`Delete category ${name}`}
             >
               <Trash2 aria-hidden />
-            </Button>
+            </EditButton>
           </ConfirmButton>
         </div>
       </div>

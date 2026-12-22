@@ -28,7 +28,6 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
   Label,
-  Textarea,
 } from "@repo/ui";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { LocalTime } from "@/components/shared/local-time";
@@ -39,6 +38,8 @@ import type { ReplaceDraft } from "@/hooks/use-draft-replacement";
 import { useHeldDraft } from "@/hooks/use-held-draft";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import { useDuplicateContent } from "@/hooks/use-duplicate-content";
+import { useEditLock } from "@/hooks/use-edit-lock";
+import { useEdits } from "@/hooks/use-edits";
 import { useLeftOut } from "@/hooks/use-left-out";
 import { useNewestState } from "@/hooks/use-newest-state";
 import { usePostSaves } from "@/hooks/use-post-saves";
@@ -67,11 +68,13 @@ import { PageCrumb } from "@/lib/nav/crumbs";
 import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
 import type { TheirVersion } from "@/types/cms";
+import { EditLockBanner } from "../edit-lock-banner";
 import { FormField, fieldState } from "../form-field";
 import { Counter, TooLong } from "./counter";
 import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
 import { DraftOverview, ReadingTime } from "./draft-overview";
+import { Lockable, Textarea } from "./lockable";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
@@ -130,6 +133,8 @@ export interface ContentEditorProps {
   scheduleCheckMs: number | null;
   /** The stored body was written by a newer deploy than this one. */
   futureBody: boolean;
+  /** Deleted, but it can come back. */
+  inTrash: boolean;
   /** When the content last changed on the server. Null when nothing was saved since it was created. */
   draftSavedAt: string | null;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
@@ -169,10 +174,10 @@ const STATUS_LABELS: Record<ContentStatus, string> = {
  * newer version merges the two, or asks when both changed the same thing.
  */
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, publishedAt, futureBody, options, beside, setBeside } = props;
+  const { id, type, status, publishedSlug, publishedAt, inTrash, options, beside, setBeside } = props;
   const uid = useId();
   const router = useRouter();
-  const [draft, setDraft, newestDraft] = useNewestState<ContentDraft>(props.initial);
+  const [draft, setText, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
   const [tagOptions, setTagOptions] = useState(options.tags);
   const [pending, start] = useActionTransition();
@@ -192,19 +197,23 @@ export function ContentEditor(props: ContentEditorProps) {
   const guide = type === "guide";
   const labels = CONTENT_TYPE_LABELS[type];
   // "Recent posts" in the command palette.
-  useEffect(() => rememberPost(id), [id]);
+  useEffect(() => {
+    if (!inTrash) rememberPost(id);
+  }, [id, inTrash]);
 
   // This version can't show all of it, so nothing here may be saved over it.
   const unreadable = useMemo(() => !isReadableDraft(type, mounted), [type, mounted]);
-  const readOnly = futureBody || unreadable;
+  const { readOnly, lockWith, onLocked } = useEditLock({ inTrash, newer: props.futureBody || unreadable });
+  // For everything someone changes here. Text that comes from elsewhere goes through setText.
+  const setDraft = useEdits(setText, readOnly);
 
   const restoreLocal = useCallback(
     (recovered: ContentDraft) => {
-      setDraft(recovered);
+      setText(recovered);
       setMounted(recovered);
       setRestoreKey((key) => key + 1);
     },
-    [setDraft],
+    [setText],
   );
   const { copy, recovery } = useContentDraftRecovery(
     id,
@@ -225,10 +234,10 @@ export function ContentEditor(props: ContentEditorProps) {
     [setDraft],
   );
 
-  const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
+  const dropLeftOut = useLeftOut(setText, { ...options, tags: tagOptions });
 
   const showMerged = (merged: ContentDraft, theirs: TheirVersion) => {
-    setDraft(merged);
+    setText(merged);
     setMounted(merged);
     setImages((current) => ({ ...current, ...theirs.images }));
     setTagOptions((current) => withNewTags(current, theirs));
@@ -238,12 +247,14 @@ export function ContentEditor(props: ContentEditorProps) {
     id,
     type,
     ...useHeldDraft({ draft, newest: newestDraft, show: showMerged }, props.replacing),
-    page: { lockVersion: props.lockVersion, contentVersion: props.contentVersion },
+    page: { lockVersion: props.lockVersion, contentVersion: props.contentVersion, inTrash },
     copy,
     readOnly,
+    onLocked,
     onLeftOut: dropLeftOut,
   });
   const { conflict, flush, flushThen } = saving;
+  const lock = lockWith(conflict);
   const discard = useDiscardChanges(id, saving.move, props.replaceDraft);
   useDiscarded(id, saving.move, props.replaceDraft);
   const unpublishedChanges = [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
@@ -266,9 +277,9 @@ export function ContentEditor(props: ContentEditorProps) {
     const shortcut = editorShortcut(event);
     if (!shortcut) return;
     event.preventDefault();
-    if (props.replacing) return;
+    if (readOnly || props.replacing) return;
     if (shortcut === "save") saveVersion();
-    else if (!readOnly) setFindOpen(true);
+    else setFindOpen(true);
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => onShortcut(event);
@@ -381,13 +392,14 @@ export function ContentEditor(props: ContentEditorProps) {
                 Goes live <LocalTime iso={props.publishAt} format="weekday" />
               </span>
             )}
-            {unpublishedChanges && <UnpublishedChanges contentId={id} flush={flush} />}
+            {unpublishedChanges && <UnpublishedChanges contentId={id} flush={async () => readOnly || flush()} />}
             <ProposedChanges
               proposals={props.proposals}
               saving={saving}
               replaceDraft={props.replaceDraft}
               goesLiveAt={status === "scheduled" ? props.publishAt : null}
-              disabled={pending || conflict || readOnly}
+              disabled={pending || conflict}
+              readOnly={readOnly}
             />
             <span className="tabular-nums">
               {labels.name} · <ReadingTime />
@@ -395,13 +407,20 @@ export function ContentEditor(props: ContentEditorProps) {
             <SaveStatus status={saving.status} conflict={conflict} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <ReviewMenu contentId={id} review={props.review} draft={draft} flushThen={flushThen} start={start} />
+            <ReviewMenu
+              contentId={id}
+              review={props.review}
+              draft={draft}
+              flushThen={flushThen}
+              start={start}
+              disabled={readOnly}
+            />
             <Button variant="ghost" className="h-11 md:h-9" onClick={() => setCommentsOpen(true)}>
               <MessageSquare aria-hidden />
               Comments
               {openComments !== null && openComments > 0 && <Badge variant="secondary">{openComments}</Badge>}
             </Button>
-            <PreviewMenu contentId={id} live={status === "published"} flush={flush} />
+            <PreviewMenu contentId={id} live={status === "published"} flush={flush} readOnly={readOnly} canShare={!inTrash} />
             <Button
               variant={beside ? "secondary" : "ghost"}
               size="icon"
@@ -448,7 +467,7 @@ export function ContentEditor(props: ContentEditorProps) {
                     Revisions
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => duplicate(flushThen)} disabled={pending || duplicating}>
+                <DropdownMenuItem onSelect={() => duplicate(flushThen)} disabled={pending || duplicating || inTrash}>
                   <Copy aria-hidden />
                   Duplicate
                 </DropdownMenuItem>
@@ -459,7 +478,7 @@ export function ContentEditor(props: ContentEditorProps) {
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending}>
+                <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending || inTrash}>
                   <Trash2 aria-hidden />
                   Move to trash
                 </DropdownMenuItem>
@@ -468,7 +487,7 @@ export function ContentEditor(props: ContentEditorProps) {
             <DiscardDialog {...discard} />
             <TrashDialog
               contentId={id}
-              open={trashOpen}
+              open={trashOpen && !inTrash}
               onOpenChange={setTrashOpen}
               live={publishedSlug !== null}
               onConfirm={() => trash()}
@@ -476,7 +495,10 @@ export function ContentEditor(props: ContentEditorProps) {
           </div>
         </div>
 
-        {saving.question && (
+        {lock?.readOnly && (
+          <EditLockBanner contentId={id} reason={lock.reason} held={recovery.open || saving.held} />
+        )}
+        {lock?.reason === "conflict" && saving.question && (
           <ConflictBanner
             type={type}
             conflict={saving.question}
@@ -495,22 +517,15 @@ export function ContentEditor(props: ContentEditorProps) {
         )}
         <ScheduleBanner
           contentId={id}
-          notice={props.scheduleNotice}
+          notice={readOnly ? null : props.scheduleNotice}
           checkMs={props.scheduleCheckMs}
           onSchedule={() => publishDialogs.current?.schedule()}
           onPublish={() => publishDialogs.current?.publish()}
           disabled={pending || conflict || readOnly}
         />
 
-        {readOnly && (
-          <div role="alert" className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm">
-            This post was made with a newer version of the editor, so it&apos;s read-only here and parts of it may be
-            missing. Reload the page to edit it.
-          </div>
-        )}
-
-        <fieldset
-          disabled={readOnly}
+        <Lockable
+          locked={readOnly}
           className={cn(
             "grid min-w-0 gap-6",
             beside ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "xl:grid-cols-[minmax(0,1fr)_22rem]",
@@ -601,6 +616,8 @@ export function ContentEditor(props: ContentEditorProps) {
           {beside && (
             <aside className="hidden min-w-0 xl:sticky xl:top-[4.5rem] xl:block xl:h-[calc(100dvh-5.5rem)] xl:self-start xl:pb-4">
               <PreviewPane
+                // The trash ends every preview link, so this one needs another.
+                key={String(inTrash)}
                 contentId={id}
                 flush={flush}
                 version={saving.version}
@@ -630,10 +647,10 @@ export function ContentEditor(props: ContentEditorProps) {
             onFold={setFolded}
             hidden={beside}
           />
-        </fieldset>
+        </Lockable>
 
         <FindReplaceDialog
-          open={findOpen}
+          open={findOpen && !readOnly}
           onOpenChange={setFindOpen}
           fields={plainFields}
           onReplaceFields={replaceInFields}

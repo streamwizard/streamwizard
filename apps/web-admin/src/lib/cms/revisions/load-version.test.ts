@@ -65,8 +65,8 @@ test("a post that isn't on the site has no live version, also when it was publis
   expect(await loadVersion(POST, LIVE_VERSION)).toBeNull();
 });
 
-test("a post in the trash has nothing to compare", async () => {
-  row = { ...ROW, deleted_at: "2026-12-21T10:00:00Z" };
+test("a post in the trash can still be compared with its versions, and has none on the site", async () => {
+  row = { ...ROW, published: null, deleted_at: "2026-12-21T10:00:00Z" };
   expect(await loadVersion(POST, LIVE_VERSION)).toBeNull();
-  expect(await loadVersion(POST, REVISION)).toBeNull();
+  expect(await loadVersion(POST, REVISION)).not.toBeNull();
 });

@@ -21,10 +21,12 @@ export interface ProposedChangesProps {
   /** When a scheduled post goes live. */
   goesLiveAt: string | null;
   disabled: boolean;
+  /** The post takes no changes now, so an open one goes out of the way too. */
+  readOnly: boolean;
 }
 
 /** Says that an AI agent proposed changes to this post, and opens them one by one. */
-export function ProposedChanges({ proposals, saving, replaceDraft, goesLiveAt, disabled }: ProposedChangesProps) {
+export function ProposedChanges({ proposals, saving, replaceDraft, goesLiveAt, disabled, readOnly }: ProposedChangesProps) {
   const [open, setOpen] = useState<{ proposal: CmsProposal; shown: ShownProposal } | null>(null);
   const router = useRouter();
   const [pending, start] = useActionTransition();
@@ -53,13 +55,13 @@ export function ProposedChanges({ proposals, saving, replaceDraft, goesLiveAt, d
           size="sm"
           className="h-11 rounded-full text-xs md:h-6 md:px-2.5"
           onClick={() => show(next)}
-          disabled={pending || disabled}
+          disabled={pending || disabled || readOnly}
         >
           <Bot aria-hidden />
           {waiting.length} proposed {waiting.length === 1 ? "change" : "changes"}
         </Button>
       )}
-      {open && (
+      {open && !readOnly && (
         <ProposalDialog
           // Looking again after newer text came in is a new look.
           key={`${open.proposal.id}-${open.shown.contentVersion}`}

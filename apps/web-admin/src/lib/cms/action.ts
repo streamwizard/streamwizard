@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { ReadOnlyReason } from "@repo/cms/edit-lock";
 import { ActionError, BAD_INPUT, errorTag, toActionError, type ActionResult } from "@/lib/actions/action-error";
 import { requireAdmin } from "@/lib/auth/admin-context";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
@@ -8,6 +9,21 @@ import { classifyContentError } from "@/lib/cms/publish/content-errors";
 
 /** An error whose message is safe and useful to show in a toast. */
 export class CmsError extends ActionError {}
+
+/** A no because of what the post is now. An open editor turns read-only on it. */
+export class LockedPostError extends CmsError {
+  constructor(
+    message: string,
+    readonly reason: ReadOnlyReason,
+  ) {
+    super(message);
+  }
+}
+
+/** What a caught error says about the post, for an action's answer. */
+export function lockedBy(error: unknown): { locked?: ReadOnlyReason } {
+  return error instanceof LockedPostError ? { locked: error.reason } : {};
+}
 
 export type CmsActionResult = ActionResult;
 

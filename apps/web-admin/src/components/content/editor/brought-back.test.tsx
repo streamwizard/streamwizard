@@ -115,6 +115,7 @@ function Page({ initial, type = "blog", waiting = false, readOnly = false }: Pag
     page: PAGE,
     copy,
     readOnly,
+    onLocked: () => {},
     onLeftOut: () => {},
   });
   useEffect(() => {
@@ -154,7 +155,7 @@ function Page({ initial, type = "blog", waiting = false, readOnly = false }: Pag
     </EditorWorkspace>
   );
 }
-const PAGE = { lockVersion: 0, contentVersion: 0 };
+const PAGE = { lockVersion: 0, contentVersion: 0, inTrash: false };
 
 const NOW = { ...draftOf("New title"), body: doc("New text") };
 const OLD = { ...draftOf("Old title"), body: doc("Old text") };
@@ -312,5 +313,6 @@ test("a part this version can't show isn't put in, nor anything in a post it can
   await dom.unmount();
   leave(fieldPart(OLD, "title"), "Title");
   await open({ readOnly: true });
-  expect([toasts, draft.title]).toEqual([[refused, refused], "New title"]);
+  const locked = "This post can't be edited right now, so nothing changed.";
+  expect([toasts, draft.title]).toEqual([[refused, locked], "New title"]);
 });

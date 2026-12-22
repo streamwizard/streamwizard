@@ -53,6 +53,8 @@ export function blockPlace({ state }: Editor, pos: number | null): BlockPlace | 
 
 /** Does it, as a step of its own for undo, and says so to whoever can't see it. */
 export function runBlockAction(editor: Editor, action: BlockAction, pos: number | null): void {
+  // From a menu that was open when the post was locked.
+  if (!editor.isEditable) return;
   const place = blockPlace(editor, pos);
   if (pos === null || !place) return void toast.message(`${NO_BLOCK}.`, { id: REFUSED_TOAST });
   const { name, number, count, cannot } = place;

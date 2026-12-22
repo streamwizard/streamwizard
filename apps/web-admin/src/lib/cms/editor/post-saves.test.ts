@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { PARK_EVERY_MS, RETRY_DELAYS_MS } from "@/lib/autosave";
 import { createLocalCopy } from "@/lib/cms/editor/local-copy";
 import { readLocalDrafts } from "@/lib/cms/editor/local-draft";
-import { createPostSaves } from "@/lib/cms/editor/post-saves";
+import { createPostSaves, type PostPage } from "@/lib/cms/editor/post-saves";
 import { installLocalStorage, removeLocalStorage } from "./__fixtures__/local-storage";
 import { openPost, POST } from "./__fixtures__/open-post";
 import { BUSY, draftOf, postServer, REFUSED } from "./__fixtures__/post-server";
@@ -155,7 +155,7 @@ describe("publishing and the like", () => {
 describe("a refreshed page", () => {
   const publishAfter = async (
     change: (server: ReturnType<typeof postServer>) => void,
-    page?: { lockVersion: number; contentVersion: number },
+    page?: PostPage,
   ) => {
     const editor = openPost();
     editor.type("one");
@@ -174,8 +174,8 @@ describe("a refreshed page", () => {
     expect(await publishAfter((server) => server.someoneSaves("theirs"))).toBe("Someone else changed this post.");
   });
   test("is ignored when it is older than the editor's own last save", async () => {
-    expect(await publishAfter(() => {}, { lockVersion: 0, contentVersion: 0 })).toBeNull();
-    expect(await publishAfter(() => {}, { lockVersion: 0, contentVersion: 1 })).toBeNull();
+    expect(await publishAfter(() => {}, { lockVersion: 0, contentVersion: 0, inTrash: false })).toBeNull();
+    expect(await publishAfter(() => {}, { lockVersion: 0, contentVersion: 1, inTrash: false })).toBeNull();
   });
 });
 
@@ -336,6 +336,94 @@ describe("leaving", () => {
   });
 });
 
+describe("a post someone else moved to the trash", () => {
+  test("is tried once, and the text stays in this browser", async () => {
+    const editor = openPost();
+    editor.server.trash();
+    editor.type("one");
+    await editor.pass(1_000);
+    editor.type("one two");
+    await editor.pass(300_000);
+    expect(editor.seen).toMatchObject({ locked: ["trash"], conflict: false });
+    expect(editor.seen.sentAt).toHaveLength(1);
+    expect([editor.text(), editor.parked()]).toEqual(["one two", ["one two"]]);
+  });
+
+  test("is saved again once a page says that it is back, and no sooner", async () => {
+    const editor = openPost();
+    const before = editor.server.page();
+    editor.server.trash();
+    editor.type("one");
+    await editor.pass(1_000);
+    // From before the trash, then from while it was in it.
+    for (const page of [before, editor.server.page()]) {
+      editor.post.follow(page);
+      await editor.flush();
+    }
+    expect(editor.seen.sentAt).toHaveLength(1);
+    editor.server.untrash();
+    editor.post.follow(editor.server.page());
+    void editor.flush();
+    await editor.pass(1_000);
+    expect(editor.seen.locked).toEqual(["trash", null]);
+    expect([editor.server.title(), editor.parked()]).toEqual(["one", []]);
+  });
+
+  test("comes back to what others changed in between, like after any save of theirs", async () => {
+    const editor = openPost();
+    editor.server.trash();
+    editor.type("Mine");
+    await editor.pass(1_000);
+    editor.server.untrash();
+    editor.server.someoneSaves((draft) => ({ ...draft, summary: "Theirs" }));
+    editor.post.follow(editor.server.page());
+    void editor.flush();
+    await editor.pass(1_000);
+    expect(editor.server.draft()).toMatchObject({ title: "Mine", summary: "Theirs" });
+  });
+
+  test("during a conflict keeps the question for when it is back", async () => {
+    const editor = openPost();
+    editor.server.someoneSaves("Theirs");
+    editor.type("Mine");
+    await editor.pass(1_000);
+    editor.server.trash();
+    void editor.choose("mine");
+    await editor.pass(1_000);
+    expect([editor.seen.locked, editor.server.title(), editor.text()]).toEqual([["trash"], "Theirs", "Mine"]);
+    editor.server.untrash();
+    editor.post.follow(editor.server.page());
+    void editor.choose("mine");
+    await editor.pass(1_000);
+    expect(editor.server.title()).toBe("Mine");
+    expect(editor.server.versions()).toEqual(["conflict Theirs", "conflict Mine"]);
+  });
+});
+
+test("text made with a newer editor stays locked, whatever the page says", async () => {
+  const editor = openPost();
+  editor.network({ answer: { ...REFUSED, locked: "newer" } });
+  editor.type("one");
+  await editor.pass(1_000);
+  editor.network("arrives");
+  editor.server.someoneMovesIt();
+  editor.post.follow(editor.server.page());
+  void editor.flush();
+  await editor.pass(10_000);
+  expect(editor.seen.locked).toEqual(["newer"]);
+  expect([editor.seen.sentAt.length, editor.server.title(), editor.parked()]).toEqual([1, "", ["one"]]);
+});
+
+describe("busy servers aren't a reason to lock", () => {
+  test.each(["never arrives", "answer lost", { answer: BUSY }, { answer: REFUSED }] as const)("%j", async (fate) => {
+    const editor = openPost();
+    editor.network(fate);
+    editor.type("one");
+    await editor.pass(120_000);
+    expect(editor.seen.locked).toEqual([]);
+  });
+});
+
 describe("a restored copy", () => {
   test("keeps the version it replaces, and a version asked for right away comes after it", async () => {
     const server = postServer();
@@ -356,6 +444,7 @@ describe("a restored copy", () => {
       onConflict: () => {},
       onVersion: () => {},
       onRefused: () => {},
+      onLocked: () => {},
     });
     expect(await post.save(draftOf("from the browser"), "manual", true)).toBe(true);
     expect(server.versions()).toEqual(["restore ", "manual from the browser"]);

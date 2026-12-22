@@ -20,7 +20,7 @@ spyOn(actions, "revokePreviewLinkAction").mockImplementation(async () => ({ erro
 const { PreviewMenu } = await import("./preview-menu");
 
 const open = async (live = false) => {
-  await dom.render(<PreviewMenu contentId="post" live={live} flush={async () => true} />);
+  await dom.render(<PreviewMenu contentId="post" live={live} flush={async () => true} readOnly={false} canShare />);
   await dom.click("Share a preview link");
 };
 const canTurnOffAll = () => [...document.querySelectorAll("button")].some((one) => one.textContent === "Turn off all");

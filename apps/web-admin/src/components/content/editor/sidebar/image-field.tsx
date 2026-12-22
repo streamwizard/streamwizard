@@ -1,7 +1,7 @@
 import { ImagePlus, X } from "lucide-react";
 import { objectPosition } from "@repo/cms/focus-point";
-import { Button } from "@repo/ui";
 import type { EditorImage } from "../content-editor";
+import { EditButton } from "../lockable";
 
 export function ImageField({
   label,
@@ -33,14 +33,14 @@ export function ImageField({
         </div>
       )}
       <div className="flex gap-2">
-        <Button type="button" variant="outline" size="sm" className="h-11 md:h-8" onClick={onPick}>
+        <EditButton type="button" variant="outline" size="sm" className="h-11 md:h-8" onClick={onPick}>
           {image ? "Change" : "Choose"}
-        </Button>
+        </EditButton>
         {image && (
-          <Button type="button" variant="ghost" size="sm" className="h-11 md:h-8" onClick={onClear}>
+          <EditButton type="button" variant="ghost" size="sm" className="h-11 md:h-8" onClick={onClear}>
             <X aria-hidden />
             Remove
-          </Button>
+          </EditButton>
         )}
       </div>
       <p className="text-xs text-muted-foreground">{hint}</p>

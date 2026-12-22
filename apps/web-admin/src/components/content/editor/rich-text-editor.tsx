@@ -33,12 +33,14 @@ import { ImagesUploadDialog } from "../images-upload-dialog";
 import { BlockHandle } from "@/components/content/editor/blocks/block-handle";
 import { BlockInserter, insertBlock } from "@/components/content/editor/blocks/block-inserter";
 import { useEditorWorkspace, type EditorDialog } from "./editor-workspace";
+import { useLocked } from "./lockable";
 import { LinkDialog } from "@/components/content/editor/dialogs/link-dialog";
 import { ImportDocxDialog } from "@/components/content/editor/dialogs/import-docx-dialog";
 import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
 import { FloatingBars, focusNextBar } from "@/components/content/editor/blocks/floating-bar";
 import { LinkBar } from "@/components/content/editor/blocks/link-bar";
 import { Paste } from "@/components/content/editor/blocks/paste";
+import { ReadOnly } from "@/components/content/editor/blocks/read-only";
 import { SlashMenu, SlashMenuList, type SlashMenuState } from "@/components/content/editor/blocks/slash-menu";
 import { TableBar } from "@/components/content/editor/blocks/table-bar";
 import { EditorToolbar } from "@/components/content/editor/toolbar/editor-toolbar";
@@ -183,20 +185,23 @@ function SelectionMenu({ editor, onLink }: { editor: Editor; onLink: () => void 
  */
 export const WorkspaceToolbar = memo(function WorkspaceToolbar({ onFind }: { onFind: () => void }) {
   const workspace = useEditorWorkspace();
+  const locked = useLocked();
   const active = workspace?.active;
   if (!active) return <div className="h-[3.375rem] rounded-lg border md:h-[2.625rem]" aria-hidden />;
   return (
-    <EditorToolbar
-      key={active.id}
-      editor={active.editor}
-      blocks={active.blocks}
-      onImage={() => active.open("image")}
-      onLink={() => active.open("link")}
-      onEmbed={() => active.open("embed")}
-      onImport={() => active.open("docx")}
-      onFind={onFind}
-      className="rounded-lg border shadow-xs"
-    />
+    <fieldset disabled={locked} className="contents">
+      <EditorToolbar
+        key={active.id}
+        editor={active.editor}
+        blocks={active.blocks}
+        onImage={() => active.open("image")}
+        onLink={() => active.open("link")}
+        onEmbed={() => active.open("embed")}
+        onImport={() => active.open("docx")}
+        onFind={onFind}
+        className="rounded-lg border shadow-xs"
+      />
+    </fieldset>
   );
 });
 
@@ -214,7 +219,7 @@ interface RichTextEditorProps {
   section?: number;
   /** The kind of post whose body this is: a challenge's body also offers the challenge blocks. */
   contentType?: ContentType;
-  /** Shows what this version can read of `initial`, and takes no edits. */
+  /** Takes no edits, for as long as this is true. Shows what this version can read of `initial`. */
   readOnly?: boolean;
   className?: string;
 }
@@ -249,11 +254,14 @@ const TextEditor = memo(function TextEditor({
   const workspace = useEditorWorkspace();
   const register = workspace?.register;
   const focusWorkspace = workspace?.focus;
-  const [dialog, setDialog] = useState<EditorDialog | null>(null);
+  const [opened, setDialog] = useState<EditorDialog | null>(null);
   const [slash, setSlash] = useState<SlashMenuState | null>(null);
   // Images pasted or dropped in: they need alt text before they can upload.
-  const [incoming, setIncoming] = useState<{ files: File[]; refused: string[]; pos: number } | null>(null);
+  const [received, setIncoming] = useState<{ files: File[]; refused: string[]; pos: number } | null>(null);
   const editorRef = useRef<Editor | null>(null);
+  // Out of the way while nothing can be put in the text, and back with what was filled in after that.
+  const dialog = readOnly ? null : opened;
+  const incoming = readOnly ? null : received;
 
   // Every callback here is a stable setState, so the extensions can be built
   // once: useEditor takes them at mount and never looks again.
@@ -266,6 +274,7 @@ const TextEditor = memo(function TextEditor({
   const extensions = useMemo(
     () => [
       ...cmsExtensions(placeholder, { challenge: contentType === "challenge" }),
+      ReadOnly,
       SlashMenu.configure({ onChange: setSlash, onPick: pickBlock, blocks }),
       Paste.configure({ onImages: receiveImages, onAddImages: () => setDialog("image") }),
     ],
@@ -303,6 +312,11 @@ const TextEditor = memo(function TextEditor({
     },
   });
   useLayoutEffect(() => onEditor(editor), [editor, onEditor]);
+
+  // Before the next key press, which would be lost.
+  useLayoutEffect(() => {
+    if (editor && !editor.isDestroyed && editor.options.editable === readOnly) editor.setEditable(!readOnly);
+  }, [editor, readOnly]);
 
   useEffect(() => {
     editorRef.current = editor;
@@ -345,7 +359,7 @@ const TextEditor = memo(function TextEditor({
       )}
       {floating && <SelectionMenu editor={floating} onLink={() => setDialog("link")} />}
       {floating && <BlockInserter editor={floating} blocks={blocks} onDialog={setDialog} />}
-      {editor && slash && <SlashMenuList editor={editor} state={slash} />}
+      {editor && !readOnly && slash && <SlashMenuList editor={editor} state={slash} />}
       {editor && !readOnly && <BlockHandle editor={editor} />}
       <EditorContent editor={editor} />
       {floating && (

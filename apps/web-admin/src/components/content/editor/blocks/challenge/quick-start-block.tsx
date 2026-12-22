@@ -10,8 +10,8 @@ import {
   defaultQuickStartSteps,
   type ChallengeStep,
 } from "@repo/cms";
-import { Button } from "@repo/ui";
 import { EMPTY_STEP, draftSteps, movedRow, patchedRow, withRow, withoutRow } from "@/lib/cms/challenge-rows";
+import { EditButton } from "@/components/content/editor/lockable";
 import { ConfirmButton } from "@/components/content/confirm-button";
 import { ChallengeBlockCard, useDownloadAttrs } from "./challenge-block-card";
 import { LOADER_NAMES } from "./download-block";
@@ -134,10 +134,10 @@ export function QuickStartBlockView({ editor, node, updateAttributes, deleteNode
             cancelLabel="Keep mine"
             onConfirm={() => updateAttributes({ steps: defaultQuickStartSteps(loader) })}
           >
-            <Button type="button" size="sm" variant="ghost" className="text-muted-foreground">
+            <EditButton type="button" size="sm" variant="ghost" className="text-muted-foreground">
               <RotateCcw aria-hidden />
               Reset to default
-            </Button>
+            </EditButton>
           </ConfirmButton>
         </div>
         <p className="text-xs text-muted-foreground">

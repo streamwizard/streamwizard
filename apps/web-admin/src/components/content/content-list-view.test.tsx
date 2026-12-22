@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { ContentListFilters, ContentRow } from "@/components/content/content-list-view";
 import type { Counted } from "@/lib/cms/post-stats";
 import { installDom } from "@/lib/test-dom";
@@ -56,6 +56,15 @@ test("a search moves the sort menu to the best match, and back", async () => {
   expect(sortMenu().selectedOptions[0]?.textContent).toBe("Best match");
   await show({});
   expect(sortMenu().selectedOptions[0]?.textContent).toBe("Last edited");
+});
+
+test("a post in the trash can be opened, and restored from the list", async () => {
+  const restore = spyOn(await import("@/actions/cms/content"), "untrashContentAction").mockImplementation(async () => ({ error: null }));
+  await show({ trash: true });
+  expect(document.querySelector('a[href="/content/post"]')).not.toBeNull();
+  await dom.click("Restore");
+  expect([restore.mock.calls, router.refresh.mock.calls.length]).toEqual([[["post"]], 1]);
+  restore.mockRestore();
 });
 
 test("a result shows the guide section and the text it was found in", async () => {

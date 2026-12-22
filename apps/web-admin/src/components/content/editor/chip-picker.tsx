@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Check, Plus, X } from "lucide-react";
 import {
   Badge,
-  Button,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -15,6 +14,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@repo/ui";
+import { EditButton, useLocked } from "./lockable";
 
 export interface PickerOption {
   id: string;
@@ -44,6 +44,7 @@ export function ChipPicker({
   placeholder = "Search…",
   onCreate,
 }: ChipPickerProps) {
+  const locked = useLocked();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
@@ -76,8 +77,9 @@ export function ChipPicker({
                 {byId.get(id)?.label ?? "Removed"}
                 <button
                   type="button"
+                  disabled={locked}
                   onClick={() => toggle(id)}
-                  className="rounded-sm p-0.5 hover:bg-background/60"
+                  className="rounded-sm p-0.5 hover:bg-background/60 disabled:pointer-events-none disabled:opacity-50"
                   aria-label={`Remove ${byId.get(id)?.label ?? "item"}`}
                 >
                   <X className="size-3" />
@@ -87,12 +89,12 @@ export function ChipPicker({
           ))}
         </ul>
       )}
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open && !locked} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="sm" className="h-11 md:h-8" disabled={full}>
+          <EditButton type="button" variant="outline" size="sm" className="h-11 md:h-8" disabled={full}>
             <Plus aria-hidden />
             {full ? `Up to ${max}` : `Add ${label.toLowerCase()}`}
-          </Button>
+          </EditButton>
         </PopoverTrigger>
         <PopoverContent className="w-72 p-0" align="start">
           <Command>

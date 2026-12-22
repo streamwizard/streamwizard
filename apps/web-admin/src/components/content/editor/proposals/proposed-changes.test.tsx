@@ -47,7 +47,7 @@ const saving = {
   move: async <R,>(action: (lockVersion: number) => Promise<R>) =>
     refused === null ? action(9) : { error: refused, lockVersion: null as null },
 };
-const render = (ids: string[]) =>
+const render = (ids: string[], readOnly = false) =>
   dom.render(
     <ProposedChanges
       proposals={ids.map(proposal)}
@@ -55,6 +55,7 @@ const render = (ids: string[]) =>
       replaceDraft={(what, job) => void job().then((lockVersion) => replaced.push([what, lockVersion]))}
       goesLiveAt={null}
       disabled={false}
+      readOnly={readOnly}
     />,
   );
 const click = async (name: string) => {
@@ -122,6 +123,18 @@ test("someone else's changes came in with the last save: nothing is taken over, 
   expect(replaced).toEqual([["proposal", null]]);
   expect(toasts).toEqual([refused]);
   expect(document.body.textContent).toContain("1 proposed change");
+});
+
+test("in a post that can't be edited nothing can be taken over, also not from an open change", async () => {
+  await render(["1"]);
+  await click("1 proposed change");
+  await render(["1"], true);
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+  expect(dom.button("1 proposed change").disabled).toBe(true);
+  // One that was still loading then doesn't open either.
+  await render(["1"]);
+  await click("1 proposed change");
+  expect(document.querySelector("[role=dialog]")).not.toBeNull();
 });
 
 test("nothing opens while the last edits aren't saved, or when someone decided already", async () => {

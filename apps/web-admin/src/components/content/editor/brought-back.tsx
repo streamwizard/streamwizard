@@ -30,6 +30,8 @@ interface BroughtBackProps {
   addImages: (images: DraftImages) => void;
 }
 
+const LOCKED = "This post can't be edited right now, so nothing changed.";
+
 /** Other text as one step in the editor's own history, so Ctrl+Z takes it back and typing before it stays a step. */
 function replaceText(editor: Editor, doc: Doc): void {
   editor
@@ -86,6 +88,7 @@ export function BroughtBack({ contentId, draft, setDraft, waiting, readOnly, ...
   const takeBack = useEffectEvent((undo: Part) =>
     start(async () => {
       undoing.current = null;
+      if (readOnly) return void toast.error(LOCKED);
       const done = await props.flushThen(async () => apply(undo));
       if (!done) toast.error("Couldn't save your last changes, so nothing was undone.");
     }),
@@ -93,7 +96,8 @@ export function BroughtBack({ contentId, draft, setDraft, waiting, readOnly, ...
 
   const begin = useEffectEvent(({ part, label, versionOf, images }: PartToBringBack) =>
     start(async () => {
-      if (readOnly || !isReadableDraft(props.type, bringBack(draft, part).draft))
+      if (readOnly) return void toast.error(LOCKED);
+      if (!isReadableDraft(props.type, bringBack(draft, part).draft))
         return void toast.error("This part needs a newer version of the editor, so nothing was brought back.");
       props.addImages(images);
       const result = await props.flushThen(async () => apply(part));

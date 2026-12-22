@@ -1,8 +1,8 @@
 import { contentIndexPath, slugify } from "@repo/cms";
-import { Button, Input } from "@repo/ui";
 import type { ContentType } from "@/lib/cms/draft";
 import { slugInUse, slugNote, slugProblem, type SlugUse } from "@repo/cms/publish/slug-use";
 import { FormField, fieldState } from "../form-field";
+import { EditButton, Input } from "./lockable";
 
 /** The slug, with what is wrong with it underneath. A bad one still saves; it only holds up publishing. */
 export function SlugField({
@@ -41,9 +41,9 @@ export function SlugField({
       <div className="flex gap-2">
         <Input id={id} value={value} {...fieldState(id, !!error)} onChange={(event) => onChange(event.target.value)} />
         {fromTitle && fromTitle !== value && (
-          <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => onChange(fromTitle)}>
+          <EditButton type="button" variant="outline" className="h-11 md:h-9" onClick={() => onChange(fromTitle)}>
             Use title
-          </Button>
+          </EditButton>
         )}
       </div>
     </FormField>
