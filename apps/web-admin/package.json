@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check-types": "tsc --noEmit",
+    "check-types": "SKIP_ENV_VALIDATION=1 next typegen && tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {

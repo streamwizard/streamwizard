@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { NextRequest, NextResponse } from "next/server";
 
 let claims: Record<string, unknown> | null = null;
@@ -18,7 +18,8 @@ mock.module("@repo/supabase/next/proxy", () => ({
 // later file can't add names to a module this one mocked first.
 const realAdmin = await import("@repo/supabase/next/admin");
 mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, supabaseAdmin: {} }));
-const realRoleQueries = await import("@repo/supabase/queries/auth/roles");
+// A copy, so the real functions can be put back for the test files after this one.
+const realRoleQueries = { ...(await import("@repo/supabase/queries/auth/roles")) };
 mock.module("@repo/supabase/queries/auth/roles", () => ({
   ...realRoleQueries,
   getAdminRoleId: async () => {
@@ -35,6 +36,10 @@ const { proxy, config } = await import("./proxy");
 const { getMiddlewareMatchers } = (await import("next/dist/build/analysis/get-page-static-info")) as unknown as {
   getMiddlewareMatchers: (matcher: unknown, config: { i18n: undefined; basePath: string }) => { regexp: string }[];
 };
+
+afterAll(() => {
+  mock.module("@repo/supabase/queries/auth/roles", () => realRoleQueries);
+});
 
 async function hit(path: string, headers: Record<string, string> = {}) {
   const res = await proxy(new NextRequest(`https://admin.test${path}`, { headers }));
