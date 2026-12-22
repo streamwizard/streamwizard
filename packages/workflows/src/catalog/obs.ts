@@ -19,7 +19,7 @@ export const obsSwitchScene = defineAction({
   icon: "monitor",
   help: "Puts another scene of your Cloud OBS on stream.",
   config: z.object({ scene: obsName.min(1) }),
-  fields: [{ key: "scene", label: "Scene", input: "text", placeholder: "BRB", help: "The name it has in your Cloud OBS." }],
+  fields: [{ key: "scene", label: "Scene", input: "text", ownAccount: true, placeholder: "BRB", help: "The name it has in your Cloud OBS." }],
   requires: { product: "cloud_obs" },
   askBeforeTest: true,
   summary: (c) => `Switch to: ${c.scene}`,
@@ -34,7 +34,7 @@ export const obsSetSource = defineAction({
   help: "Shows or hides a source in your Cloud OBS, like a camera or an image.",
   config: z.object({ source: obsName.min(1), action: z.enum(VISIBILITY_ACTIONS).default("show"), scene: obsName.default("") }),
   fields: [
-    { key: "source", label: "Source", input: "text", placeholder: "Webcam", help: "The name it has in your Cloud OBS." },
+    { key: "source", label: "Source", input: "text", ownAccount: true, placeholder: "Webcam", help: "The name it has in your Cloud OBS." },
     {
       key: "action",
       label: "What should happen?",
@@ -45,7 +45,7 @@ export const obsSetSource = defineAction({
         { value: "toggle", label: "Switch: show it when hidden, hide it when shown" },
       ],
     },
-    { key: "scene", label: "In which scene?", input: "text", placeholder: "The scene that's on", help: "Leave it empty for the scene that's on at that moment." },
+    { key: "scene", label: "In which scene?", input: "text", ownAccount: true, placeholder: "The scene that's on", help: "Leave it empty for the scene that's on at that moment." },
   ],
   requires: { product: "cloud_obs" },
   askBeforeTest: true,

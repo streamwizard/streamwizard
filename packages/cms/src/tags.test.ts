@@ -28,6 +28,7 @@ describe("isCmsTag", () => {
       cmsTags.author(AUTHOR),
       cmsTags.taxonomy,
       cmsTags.sitemap,
+      cmsTags.workflows,
       cmsTags.comments(POST),
     ]) {
       expect(isCmsTag(tag)).toBe(true);

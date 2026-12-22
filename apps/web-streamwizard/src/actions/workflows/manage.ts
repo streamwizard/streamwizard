@@ -2,21 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { guidSchema } from "@repo/schemas/ids";
-import { listOverlayElements, WORKFLOW_PLAYER_ITEM_TYPE } from "@repo/supabase/queries/overlays/workflow-players";
 import { deleteWorkflow as deleteWorkflowRow, getWorkflowForEdit, setWorkflowEnabled as setEnabledRow } from "@repo/supabase/queries/workflows/manage";
 import { WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
 import { startInTimeZone } from "@repo/workflows/definition/time-zone";
-import { isTimeZone } from "@repo/workflows/schedule/schedule";
 import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
 import { loadWorkflowLimits } from "@/lib/workflows/limits";
 import { blockedReason, checkWorkflow, notifyWorkflowChanged, onLimitMessage, persistWorkflow } from "@/lib/workflows/persist";
+import { firstPlayerId, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
+import { clearLibraryCache } from "@/lib/workflows/library";
 import { setWorkflowEnabledSchema, templateSlugSchema } from "@/schemas/workflows";
-
-const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
 
 /** The on/off switch. Switching on checks the saved version again, so a stale page can't turn on a broken workflow. */
 export async function setWorkflowEnabled(workflowId: string, enabled: boolean): Promise<{ success: boolean; error: string | null }> {
@@ -56,16 +54,13 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
     const found = await deleteWorkflowRow(ctx.supabase, ctx.user.id, parsed.data);
     if (!found) throw new ActionError("That workflow doesn't exist.");
     await notifyWorkflowChanged(ctx.user.id, parsed.data);
+    // A shared workflow leaves the library with it.
+    clearLibraryCache();
     revalidatePath("/dashboard/workflows");
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.delete", "Couldn't delete that workflow. Try again in a minute.") };
   }
-}
-
-/** The browser's timezone, or UTC when it isn't one. */
-function ownTimeZone(timeZone: unknown): string {
-  return typeof timeZone === "string" && timeZone.length <= 64 && isTimeZone(timeZone) ? timeZone : "UTC";
 }
 
 /**
@@ -81,12 +76,11 @@ export async function createWorkflowFromTemplate(slug: string, timeZone: string)
   if (!template) return { data: null, error: "That template doesn't exist." };
 
   try {
-    const players = template.needsOverlayPlayer ? await listOverlayElements(ctx.supabase, ctx.user.id, WORKFLOW_PLAYER_ITEM_TYPE) : [];
-    const player = players.find((p) => p.isVisible) ?? null;
+    const overlayItemId = template.needsOverlayPlayer ? await firstPlayerId(ctx) : null;
     const saved = await persistWorkflow(ctx, {
       workflowId: null,
       name: template.name,
-      definition: { ...template.build({ overlayItemId: player?.id ?? null }), timeZone: ownTimeZone(timeZone) },
+      definition: { ...template.build({ overlayItemId }), timeZone: ownTimeZone(timeZone) },
       enabled: false,
       expectedVersion: null,
     });

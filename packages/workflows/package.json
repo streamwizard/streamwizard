@@ -58,6 +58,10 @@
       "types": "./src/schedule/*.ts",
       "default": "./src/schedule/*.ts"
     },
+    "./library/*": {
+      "types": "./src/library/*.ts",
+      "default": "./src/library/*.ts"
+    },
     "./lib/path": {
       "types": "./src/lib/path.ts",
       "default": "./src/lib/path.ts"

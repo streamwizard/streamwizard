@@ -29,3 +29,18 @@ export const newWorkflowRewardSchema = z.object({
     .default("#9e7aff"),
 });
 export type NewWorkflowReward = z.input<typeof newWorkflowRewardSchema>;
+
+/** The library shows these texts as they are, so they have to say something. */
+export const shareWorkflowSchema = z.object({
+  workflowId: guidSchema,
+  /** The version the preview showed. */
+  version: z.number().int().positive(),
+  name: z.string().trim().min(1, "Give it a name.").max(100, "Keep the name under 100 characters."),
+  description: z.string().trim().min(10, "Say in a sentence what it does.").max(500, "Keep the description under 500 characters."),
+  showMaker: z.boolean(),
+});
+export type ShareWorkflowInput = z.infer<typeof shareWorkflowSchema>;
+
+export const showMakerSchema = z.object({ workflowId: guidSchema, showMaker: z.boolean() });
+
+export const sharedSlugSchema = z.string().regex(/^[a-z0-9-]{1,80}$/);

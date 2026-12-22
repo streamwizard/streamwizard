@@ -7,12 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui
 import { formatDateTime } from "@/lib/discord/tickets/tickets";
 import type { UserAuthState } from "@/lib/users/user-auth";
 import { LIVE_PLAN_STATUSES, PLAN_STATUS_LABELS, formatBytes, isPast, planStatusVariant, userAvatarUrl, userDisplayName } from "@/lib/users/users";
+import { formatDate } from "@/lib/format";
 import { ActivityList } from "./activity-list";
 import { Row, When } from "./detail";
 import { GrantAccessButton } from "./grant-access";
 import { RemoveFactorButton } from "./moderation";
-
-const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 function Scopes({ label, missing }: { label: string; missing: string[] }) {
   return (
@@ -104,7 +103,7 @@ export function UserOverview({
                       {sub.plan.product.name} · {sub.plan.name}
                     </span>
                     <span className="block text-xs text-muted-foreground">
-                      {sub.currentPeriodEnd ? `Until ${date(sub.currentPeriodEnd)}` : "No end date"}
+                      {sub.currentPeriodEnd ? `Until ${formatDate(sub.currentPeriodEnd)}` : "No end date"}
                     </span>
                   </span>
                   <Badge variant={planStatusVariant(sub.status)} className="text-xs">

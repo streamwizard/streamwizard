@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { listWorkflows } from "@repo/supabase/queries/workflows/manage";
+import { listShareStates } from "@repo/supabase/queries/workflows/shared";
 import { tryAuthContext } from "@/lib/auth";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
+import { type ShareStatus, shareStatus } from "@/lib/workflows/share-status";
 import { NewWorkflowGallery } from "@/components/workflows/list/new-workflow-gallery";
 import { WorkflowList } from "@/components/workflows/list/workflow-list";
 
@@ -12,11 +15,13 @@ export default async function WorkflowsPage() {
   const ctx = await tryAuthContext();
   if (!ctx) redirect("/login");
 
-  const [workflows, limits, products] = await Promise.all([
+  const [workflows, limits, products, shares] = await Promise.all([
     listWorkflows(ctx.supabase, ctx.user.id),
     loadWorkflowLimits(ctx.user.id),
     loadStepProducts(ctx.user.id),
+    listShareStates(ctx.supabase, ctx.user.id),
   ]);
+  const sharing: Record<string, ShareStatus | null> = Object.fromEntries([...shares].map(([id, state]) => [id, shareStatus(state)]));
   const atLimit = workflows.length >= limits.max_workflows;
 
   return (
@@ -37,12 +42,17 @@ export default async function WorkflowsPage() {
               {workflows.length} of {limits.max_workflows}
             </span>
           </div>
-          <WorkflowList workflows={workflows} />
+          <WorkflowList workflows={workflows} sharing={sharing} />
         </section>
       )}
 
       <section className="space-y-3">
-        <h2 className="font-medium">New workflow</h2>
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 className="font-medium">New workflow</h2>
+          <Link href="/dashboard/workflows/library" className="text-sm underline">
+            See what other streamers made
+          </Link>
+        </div>
         {atLimit && (
           <p className="text-muted-foreground text-sm">
             You're using all {limits.max_workflows} of your workflows. Delete one to make room for a new one.

@@ -1,11 +1,11 @@
 import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
-import { formatSeconds } from "./catalog/flow";
 import { getStep } from "./catalog/registry";
 import { type FieldDef, isFieldShown, type TriggerDef } from "./catalog/types";
 import { type Condition, conditionFields, evaluateCondition } from "./conditions/evaluate";
 import type { WorkflowPath } from "./conditions/paths";
 import { branchesOf, findNode, isBranching, nextNodeId } from "./definition/graph";
 import { type EdgeKind, pathEdgeKind, type WorkflowDefinition, type WorkflowNode } from "./definition/schema";
+import { plainSettingText } from "./definition/setting-text";
 import { workflowTimeZone } from "./definition/time-zone";
 import type { NeutralEvent } from "./events/types";
 import { readPath } from "./lib/path";
@@ -63,9 +63,12 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
     case "user":
       return typeof raw === "string" ? personName(raw, event) : null;
     case "select":
-      return field.options?.find((o) => o.value === raw)?.label ?? String(raw);
     case "boolean":
-      return raw === true ? "Yes" : "No";
+    case "choices":
+    case "duration_seconds":
+    case "text":
+    case "number":
+      return plainSettingText(field, field.input, raw);
     case "overlay_player":
       return "Your Workflow player";
     case "discord_embed": {
@@ -79,10 +82,6 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
         throw error;
       }
     }
-    case "choices":
-      return Array.isArray(raw) ? raw.join(", ") : null;
-    case "duration_seconds":
-      return typeof raw === "number" ? formatSeconds(raw) : null;
     case "overlay_element":
       return "An element of your overlay";
     case "overlay_text":
@@ -95,9 +94,6 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
       return "A sound from your media";
     case "video":
       return "A video from your media";
-    case "text":
-    case "number":
-      return String(raw);
     default:
       return null;
   }

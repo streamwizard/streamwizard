@@ -4316,6 +4316,83 @@ export type Database = {
         ]
       }
       // Hand-added with 20261215120000_social_stats.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
+      shared_workflows: {
+        Row: {
+          content: Json | null
+          created_at: string
+          description: string | null
+          id: string
+          name: string | null
+          pending_content: Json | null
+          pending_description: string | null
+          pending_name: string | null
+          pending_version: number | null
+          published_at: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          show_maker: boolean
+          slug: string | null
+          submission_id: string | null
+          submitted_at: string | null
+          updated_at: string
+          user_id: string
+          version: number | null
+          workflow_id: string
+        }
+        Insert: {
+          content?: Json | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string | null
+          pending_content?: Json | null
+          pending_description?: string | null
+          pending_name?: string | null
+          pending_version?: number | null
+          published_at?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          show_maker?: boolean
+          slug?: string | null
+          submission_id?: string | null
+          submitted_at?: string | null
+          updated_at?: string
+          user_id: string
+          version?: number | null
+          workflow_id: string
+        }
+        Update: {
+          content?: Json | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string | null
+          pending_content?: Json | null
+          pending_description?: string | null
+          pending_name?: string | null
+          pending_version?: number | null
+          published_at?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          show_maker?: boolean
+          slug?: string | null
+          submission_id?: string | null
+          submitted_at?: string | null
+          updated_at?: string
+          user_id?: string
+          version?: number | null
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shared_workflows_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: true
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       social_channel_days: {
         Row: {
           avg_view_duration_seconds: number | null
@@ -5394,6 +5471,10 @@ export type Database = {
         }
         Returns: Json
       }
+      approve_shared_workflow: {
+        Args: { p_id: string; p_slug: string; p_submission_id: string }
+        Returns: string
+      }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {
@@ -5825,6 +5906,18 @@ export type Database = {
           version: number
           workflow_id: string
         }[]
+      }
+      submit_shared_workflow: {
+        Args: {
+          p_content: Json
+          p_description: string
+          p_name: string
+          p_show_maker: boolean
+          p_user_id: string
+          p_version: number
+          p_workflow_id: string
+        }
+        Returns: boolean
       }
       switch_off_workflows_over_limit: { Args: never; Returns: number }
       workflow_limits_for_user: {

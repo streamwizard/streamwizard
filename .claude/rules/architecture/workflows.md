@@ -10,6 +10,8 @@ paths:
   - "apps/web-streamwizard/src/lib/workflows/**"
   - "apps/web-streamwizard/src/stores/workflow-builder-store.ts"
   - "packages/workflow-intake/**"
+  - "apps/web-streamwizard/src/app/(public)/workflows/**"
+  - "apps/web-admin/src/**/workflow-library/**"
 ---
 
 # Workflows
@@ -22,10 +24,12 @@ Workflows let a streamer chain a trigger, conditions and actions ("on a raid ove
 |-------|-------|
 | `@repo/workflows` | The step catalog, definition schema and validator, neutral events, conditions, variables, queue contracts. No I/O. |
 | `apps/workflow-engine` | BullMQ workers: intake, step executor, maintenance. One handler per catalog action. |
-| `supabase/migrations/*_workflows.sql` | `workflows`, `workflow_revisions`, `workflow_triggers`, `workflow_runs`, `workflow_run_steps`, `workflow_waits`, `workflow_templates`, `workflow_resource_refs`, `workflow_plan_limits` |
+| `supabase/migrations/*_workflows.sql` | `workflows`, `workflow_revisions`, `workflow_triggers`, `workflow_runs`, `workflow_run_steps`, `workflow_waits`, `workflow_templates`, `workflow_resource_refs`, `workflow_plan_limits`, `shared_workflows` |
 | `@repo/supabase/queries/workflows/*` | Every read and write of those tables |
 | web-streamwizard `/dashboard/workflows` | The list, the template gallery and the builder (`components/workflows/`, `actions/workflows/`, `lib/workflows/persist.ts`) |
 | web-admin `/users/[id]/workflows` | Support view: a streamer's workflows and their runs with the full step log (`queries/workflows/support`). Read only |
+| web-streamwizard `/workflows`, `/dashboard/workflows/library` | The public library of workflows streamers share (`lib/workflows/library.ts`) |
+| web-admin `/workflow-library` | Approving, refusing and taking out shared workflows |
 
 ## Rules
 
@@ -66,3 +70,5 @@ Workflows let a streamer chain a trigger, conditions and actions ("on a raid ove
 - **Typed settings and names are undo entries too**, one per burst of typing in a field. So a field never changes its own value without the streamer: each undo would bring that change right back.
 - **A step's log row keeps what it gave** in `workflow_run_steps.detail` (`@repo/workflows/run-detail`: its outputs and its `outcome-notes` code), read back only through `readStepRunDetail`. The builder's step details window lists a step's values, the steps that use them (`definition/usage`) and its recent runs (`listStepRuns`). A longer explanation for a skip or failure is a new `OUTCOME_NOTES` entry plus the code where the engine reports it.
 - **Try it runs the saved version** on the trigger's sample event (`tryItEvent`), with the streamer as the viewer and the trigger's own filters skipped. A name the streamer types for a person (raider, gifter) is looked up on Twitch (app token) and the run uses that real account. It asks first, showing `previewTryIt` (`@repo/workflows/try-it-preview`: every real action the event can reach, with its text filled in the way the engine fills it), when the run could reach a step marked `askBeforeTest` in the catalog (it does something to a viewer or the channel), and always with unsaved edits (`lib/workflows/try-it-plan.ts`): the preview is made from the edits, and only "Save and try it" saves them; an unfinished step stops it before anything is saved. Replay asks for the same steps. A step a test shouldn't do at all has `skippedInTest` with the reason, and the executor skips it. Replay re-sends a stored run's event with a fresh id. Both go out as `workflow.test`.
+- **What is shared leaves the maker's own things out.** `makeShared` (`@repo/workflows/library/shared-content`) is the only way into `shared_workflows`: it keeps only settings the panel shows, and drops rewards, overlay elements, media, secrets, scene and source names (`ownAccount` in the `FieldDef`), people and timezones. A new `FieldInput` must say in `HOW_TO_SHARE` what happens to it. `copyShared` makes someone's own copy, always switched off and saved through `persistWorkflow`.
+- **Nothing gets in the library unseen.** The maker's preview, the admin's review and the public page all show the same `outlineOf` (`library/outline`), and a test checks that every shared text is in it. An approval names the submission the admin looked at (`approve_shared_workflow`), so a newer one is never approved by accident. A change waits for its own review while the library keeps the approved version. The library is cached under `cmsTags.workflows`: clear it (`clearLibraryCache`, or `revalidateCms` in web-admin) after anything that changes what it shows.
