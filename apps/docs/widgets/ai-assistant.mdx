@@ -67,6 +67,8 @@ Give me four parts, each in its own code block, labelled:
 - GSAP 3.12.5 is loaded as the global `gsap`, and `TextPlugin` too
   (call `gsap.registerPlugin(TextPlugin)` before using it).
 - Nothing else loads. Script tags from other sites are blocked.
+- Google Fonts `<link>` and `@import` URLs work. In JavaScript, write the
+  start of the URL (`https://fonts.googleapis.com/css2?`) as one string.
 - `fetch()` only reaches the StreamWizard state API, the streamer's media
   library files, `https://api.open-meteo.com` and
   `https://nominatim.openstreetmap.org`. Everything else is blocked.

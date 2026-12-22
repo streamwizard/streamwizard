@@ -29,6 +29,12 @@ Your widget's iframe ships with:
 
 No npm imports, no external scripts. The sandbox is `allow-scripts` only.
 
+Google Fonts links work as you paste them, including the older `/css?` and
+`/icon?` ones. StreamWizard serves the fonts itself, so your viewers never
+connect to Google. If your JavaScript builds the link, start it with
+`https://fonts.googleapis.com/css2?` in one string: an address put together from
+smaller pieces, or passed to `new URL()`, is blocked.
+
 ## The four tabs
 
 | Tab | What goes in it |

@@ -22,6 +22,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const crawlerLog = logCrawlerVisit(request);
   if (crawlerLog) event.waitUntil(crawlerLog);
   if (CRAWLER_FILES.has(request.nextUrl.pathname)) return NextResponse.next();
+  // The font proxy (@repo/fonts) serves public, long-cached files: no session
+  // to refresh, and a refreshed cookie on the response would stop a CDN from
+  // caching it.
+  if (request.nextUrl.pathname.startsWith("/api/fonts/")) return NextResponse.next();
 
   // Per-request nonce'd CSP. The header must be on the *request* before
   // updateSession builds its pass-through response (Next reads the nonce from
