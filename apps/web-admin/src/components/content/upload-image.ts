@@ -1,26 +1,12 @@
 import { confirmCmsUploadAction, createCmsUploadAction } from "@/actions/cms/media";
 import { validateCmsUpload, type CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
+import { ImageFileError, UNREADABLE, type ImageFile } from "@/lib/cms/media/image-file/bytes";
+import { prepareImage } from "./prepare-image";
 
-// Browser side of a CMS image upload: read the size, ask for a presigned URL,
-// PUT the file straight to R2 (XHR for real progress), confirm.
-
-/** Natural size of an image file, read by the browser that will upload it. */
-export function readImageSize(file: File): Promise<{ width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      resolve({ width: image.naturalWidth, height: image.naturalHeight });
-      URL.revokeObjectURL(url);
-    };
-    image.onerror = () => {
-      reject(new Error("Couldn't read that image. Try another file."));
-      URL.revokeObjectURL(url);
-    };
-    image.src = url;
-  });
-}
+// Browser side of a CMS image upload, for every place that has one: prepare
+// the image, ask for a presigned URL, PUT it straight to R2 (XHR for real
+// progress), confirm.
 
 function putToPresignedUrl(
   url: string,
@@ -54,21 +40,22 @@ export interface UploadOptions {
 }
 
 export async function uploadCmsImage(
-  file: File,
+  picked: File,
   options: UploadOptions,
 ): Promise<{ error: string | null; asset: CmsMediaItem | null }> {
-  let size: { width: number; height: number };
+  let image: ImageFile;
   try {
-    size = await readImageSize(file);
+    image = await prepareImage(picked);
   } catch (error) {
-    return { error: (error as Error).message, asset: null };
+    return { error: error instanceof ImageFileError ? error.message : UNREADABLE, asset: null };
   }
+  const file = new File([image.bytes], picked.name, { type: image.type });
   const request = {
     fileName: file.name,
     mimeType: file.type,
     size: file.size,
-    width: size.width,
-    height: size.height,
+    width: image.width,
+    height: image.height,
     alt: options.alt,
     decorative: options.decorative,
     purpose: options.purpose,

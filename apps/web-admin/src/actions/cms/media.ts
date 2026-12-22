@@ -28,6 +28,7 @@ import {
 import { toMediaItem, type CmsMediaItem } from "@/lib/cms/media/media-items";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { requireCmsStorage } from "@/lib/cms/media/storage";
+import { UPLOAD_MISMATCH, checkStoredUpload } from "@/lib/cms/media/stored-upload";
 import { cmsIdSchema } from "@/schemas/cms";
 
 // Content section: images for posts, guides and author avatars. Upload is
@@ -136,12 +137,15 @@ export async function confirmCmsUploadAction(rawId: string): Promise<ConfirmUplo
     const r2 = storage();
     const head = await r2.headObject(row.key);
     if (!head) throw new CmsError("The upload didn't arrive. Try again.");
-    // The presigned URL signs type and length, so this only trips on a
-    // tampered request. Throw the object away rather than keep a surprise.
-    if (head.size !== row.size_bytes || head.contentType !== row.mime_type) {
+    // The browser prepares the image, so check what actually arrived. The size
+    // comes first: it bounds what is read. Throw a bad object away rather than
+    // keep a surprise.
+    const announced = head.size === row.size_bytes && head.contentType === row.mime_type;
+    const problem = announced ? checkStoredUpload(await r2.getObject(row.key), row) : UPLOAD_MISMATCH;
+    if (problem) {
       await r2.deleteObject(row.key).catch((cleanup: unknown) => reportError(cleanup, "cms.discard-upload"));
       await deleteCmsAssetRow(supabaseAdmin, row.id);
-      throw new CmsError("The uploaded file didn't match what was announced. Try again.");
+      throw new CmsError(problem);
     }
 
     const { data: ready, error: readyError } = await markCmsAssetReady(supabaseAdmin, row.id, head.size);
