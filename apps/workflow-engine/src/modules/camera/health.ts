@@ -8,8 +8,11 @@ import type { IngestStatsPayload } from "@repo/schemas/streamwizard-events";
  * we can't see it (ws-server or the engine restarted), which changes nothing.
  */
 
+/** What we use of one `streamwizard.ingest_stats`. `feed_state` is only there for the newer ingest. */
+export type CameraSample = Pick<IngestStatsPayload, "session_id" | "stream_key_id" | "label" | "kbps"> & { feed_state?: unknown };
+
 /** Whether video comes in, or null when this sample doesn't say (a session that just opened). */
-export function hasVideo(sample: Pick<IngestStatsPayload, "kbps"> & { feed_state?: unknown }): boolean | null {
+export function hasVideo(sample: Pick<CameraSample, "kbps" | "feed_state">): boolean | null {
   if (sample.feed_state === "down") return false;
   if (sample.kbps === undefined) return typeof sample.feed_state === "string" ? true : null;
   return sample.kbps > 0;

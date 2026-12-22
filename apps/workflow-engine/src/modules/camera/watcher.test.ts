@@ -41,7 +41,7 @@ function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera
       clock += 1000;
       if (sample) {
         const { kbps, session = "s1", camera = "cam-1", extra } = sample;
-        await watcher.onStats(USER, { session_id: session, stream_key_id: camera, protocol: "srt", label: "Phone", ...(kbps === undefined ? {} : { kbps }), ...extra });
+        await watcher.onStats(USER, { session_id: session, stream_key_id: camera, label: "Phone", ...(kbps === undefined ? {} : { kbps }), ...extra });
       }
       await watcher.tick();
     }
