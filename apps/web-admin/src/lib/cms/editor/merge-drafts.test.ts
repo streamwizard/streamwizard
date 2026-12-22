@@ -198,7 +198,6 @@ describe("any two sets of changes", () => {
   /** Each test plays this many, so its time limit catches one that hangs and not a busy machine. */
   const PER_TEST = 1_000;
   const FIRST_SEEDS = Array.from({ length: ROUNDS / PER_TEST }, (_, part) => SEED + part * PER_TEST);
-  const seen = { clean: 0, clash: 0 };
 
   /** A few random changes. Every text one side writes is a word nobody else uses. */
   function edit(draft: ContentDraft, side: string, random: () => number): ContentDraft {
@@ -225,6 +224,7 @@ describe("any two sets of changes", () => {
     [...words(from, side)].filter((word) => !words(draft, side).has(word));
 
   test.each(FIRST_SEEDS)("from %i: each choice has all of that side's text, and nothing of the other's goes without being asked about", (first) => {
+    const seen = { clean: 0, clash: 0 };
     for (let round = first; round < first + PER_TEST; round++) {
       const random = randomFrom(round);
       const start = guideOf({ tagIds: [id(51), id(52)] });
@@ -259,9 +259,7 @@ describe("any two sets of changes", () => {
       // The other person's editor, merging the same two, comes to the same clashes.
       expect(mergeDrafts({ ...input, mine: theirs, theirs: mine }).clashes.length, about).toBe(result.clashes.length);
     }
+    // It has to have been about something.
+    expect(Math.min(seen.clean, seen.clash)).toBeGreaterThan(PER_TEST / 10);
   }, 30_000);
-
-  test("it was about something: some merged cleanly and some clashed", () => {
-    expect(Math.min(seen.clean, seen.clash)).toBeGreaterThan(ROUNDS / 10);
-  });
 });

@@ -41,9 +41,9 @@ function change(draft: ContentDraft, word: string, random: () => number): Conten
   return { ...draft, sections };
 }
 
-const totals = { merges: 0, choices: 0, asked: 0, left: 0 };
+const nothingYet = () => ({ merges: 0, choices: 0, asked: 0, left: 0 });
 
-async function playSession(seed: number) {
+async function playSession(seed: number, totals: ReturnType<typeof nothingYet>) {
   installLocalStorage();
   const random = randomFrom(seed);
   const upTo = (most: number) => Math.floor(random() * most);
@@ -152,10 +152,9 @@ async function playSession(seed: number) {
 
 describe("two people in one guide", () => {
   test.each(FIRST_SEEDS)("from %i: no word goes without a choice, and every other side can be found", async (first) => {
-    for (let session = 0; session < PER_TEST; session++) await playSession(first + session);
+    const totals = nothingYet();
+    for (let session = 0; session < PER_TEST; session++) await playSession(first + session, totals);
+    // It has to have been about something.
+    expect(Math.min(...Object.values(totals))).toBeGreaterThan(PER_TEST / 10);
   }, 60_000);
-
-  test("it was about something: there were merges, choices and people who left", () => {
-    expect(Math.min(...Object.values(totals))).toBeGreaterThan(SESSIONS / 10);
-  });
 });

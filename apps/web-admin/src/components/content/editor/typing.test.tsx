@@ -50,6 +50,8 @@ spyOn(content, "saveDraftAction").mockImplementation(async ({ draft, contentVers
 
 const comments = await import("@/actions/cms/comments");
 spyOn(comments, "listContentCommentsAction").mockImplementation(async () => ({ error: null, comments: [] }));
+const links = await import("@/actions/cms/links");
+spyOn(links, "linkedFromAction").mockImplementation(async () => ({ error: null, linked: { live: false, posts: [], pinned: [] } }));
 const slugs = await import("@/actions/cms/slug");
 spyOn(slugs, "checkSlugAction").mockImplementation(async () => ({ error: null, use: null }));
 
