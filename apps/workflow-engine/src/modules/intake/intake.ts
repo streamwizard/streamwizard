@@ -46,6 +46,8 @@ type IntakeDeps = {
   allowRun(userId: string, maxPerMinute: number): Promise<boolean>;
   /** Writes the run row; false when it already exists (a duplicate event). */
   startRun(run: RunRow): Promise<boolean>;
+  /** Whether a run is still running with no step in its history yet. */
+  hasNoSteps(runId: string): Promise<boolean>;
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
   /** Deterministic run id: uuidv5 of the workflow and the event's job id. */
   runId(workflowId: string, eventJobId: string): string;
@@ -162,7 +164,11 @@ export function createIntake(deps: IntakeDeps) {
       }
       const first = nextNodeId(definition, triggerNode.id, "next");
       const created = await deps.startRun(first === null ? { ...run, finished: { status: "succeeded", error: null } } : run);
-      if (!created) {
+      // The row exists already: a duplicate event, or a retry after queueing the
+      // first step failed. A run that has done nothing yet gets its first step
+      // queued (again); if that job is still there, waiting or busy, its fixed
+      // id makes BullMQ drop this one. A run that moved on is left alone.
+      if (!created && (first === null || !(await deps.hasNoSteps(run.id)))) {
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "duplicate" });
         continue;
       }

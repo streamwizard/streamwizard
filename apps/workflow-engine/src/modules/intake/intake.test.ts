@@ -20,6 +20,10 @@ const raidFlow = readDefinition({
 type Opts = {
   allow?: boolean;
   exists?: boolean;
+  /** The run in the database is still running with nothing in its history. */
+  noSteps?: boolean;
+  /** Queueing fails this many times first (a short Redis failure). */
+  failEnqueue?: number;
   own?: boolean;
   lastSendDepth?: number;
   chatConfig?: Json;
@@ -34,6 +38,7 @@ function harness(opts: Opts = {}) {
   const skipLines = new Set<string>();
   const runs: { id: string; finished?: unknown }[] = [];
   const queued: { job: StepJob; jobId: string }[] = [];
+  let enqueueFailures = opts.failEnqueue ?? 0;
   const intake = createIntake({
     isOwnMessage: async () => opts.own ?? false,
     resumeWaits: async () => 0,
@@ -67,10 +72,13 @@ function harness(opts: Opts = {}) {
     maxRunsPerMinute: async () => 30,
     allowRun: async () => opts.allow ?? true,
     startRun: async (run) => {
+      const exists = opts.exists || runs.some((r) => r.id === run.id);
       runs.push(run);
-      return !opts.exists;
+      return !exists;
     },
+    hasNoSteps: async () => opts.noSteps ?? false,
     enqueue: async (job, o) => {
+      if (enqueueFailures-- > 0) throw new Error("redis blip");
       queued.push({ job, jobId: o.jobId });
     },
     runId: (wf, evt) => `${wf}|${evt}`,
@@ -88,10 +96,17 @@ describe("intake", () => {
     expect(h.queued[0]).toMatchObject({ jobId: stepJobId(`${WF}|evt_twitch_sample`, 1), job: { nodeId: "n", seq: 1, version: 3 } });
   });
 
-  test("a duplicate event starts nothing", async () => {
-    const h = harness({ exists: true });
+  test("a duplicate event starts nothing once the run has moved on", async () => {
+    const h = harness({ exists: true, noSteps: false });
     expect((await h.intake.handle(raidJob)).skipped).toEqual([{ workflowId: WF, reason: "duplicate" }]);
     expect(h.queued).toEqual([]);
+  });
+
+  test("a retry after queueing the first step failed queues it, under the same job id", async () => {
+    const h = harness({ failEnqueue: 1, noSteps: true });
+    await expect(h.intake.handle(raidJob)).rejects.toThrow("redis blip");
+    expect((await h.intake.handle(raidJob)).started).toEqual([`${WF}|evt_twitch_sample`]);
+    expect(h.queued).toMatchObject([{ jobId: stepJobId(`${WF}|evt_twitch_sample`, 1), job: { nodeId: "n", seq: 1 } }]);
   });
 
   test("over the per-minute cap the run is recorded as skipped", async () => {

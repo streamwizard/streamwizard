@@ -49,6 +49,19 @@ export async function startWorkflowRun(
   return data.length > 0;
 }
 
+/** Whether a run is still running and has no step in its log yet (its first step isn't queued, or not done). */
+export async function hasNoWorkflowRunSteps(client: DBClient, runId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("workflow_runs")
+    .select("workflow_run_steps(seq)")
+    .eq("id", runId)
+    .eq("status", "running")
+    .limit(1, { referencedTable: "workflow_run_steps" })
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load workflow run: ${error.message}`);
+  return data !== null && data.workflow_run_steps.length === 0;
+}
+
 /** Ends a run once; a second call (a retried job) leaves the first result. */
 export async function finishWorkflowRun(
   client: DBClient,
