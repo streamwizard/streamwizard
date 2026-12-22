@@ -40,13 +40,21 @@ export function pathShares(paths: readonly { weight: number }[]): number[] {
   return paths.map((p) => (total > 0 ? Math.round((Math.max(0, p.weight) / total) * 100) : 0));
 }
 
-/** A number in [0, 1) from a string (FNV-1a), so the same seed always picks the same path. */
+/**
+ * A number in [0, 1) from a string (FNV-1a, then murmur3's final mix), so the
+ * same seed always picks the same path. The mix spreads a small difference
+ * over the whole number: two splits in one run only differ in the step at the
+ * end of their seed, and must not land on the same side.
+ */
 export function seededFraction(seed: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < seed.length; i++) {
     hash ^= seed.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  hash ^= hash >>> 16;
   return (hash >>> 0) / 0x1_0000_0000;
 }
 
