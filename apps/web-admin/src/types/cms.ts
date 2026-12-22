@@ -11,6 +11,13 @@ export interface CmsAccountOption {
   avatarUrl: string | null;
 }
 
+/** An admin who can be mentioned in a comment. */
+export interface CmsMentionOption extends CmsPerson {
+  id: string;
+  /** Why mentioning them notifies nobody. Null when it reaches them in Discord. */
+  problem: "no-discord" | "shared-name" | null;
+}
+
 /** An admin's note on a draft, as the comments sheet shows it. */
 export interface CmsCommentView {
   id: string;

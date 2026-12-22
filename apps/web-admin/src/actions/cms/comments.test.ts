@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 // Who may delete a comment is decided by cms_delete_comment (pgTAP covers it).
 // Here: what the admin is told, and which delete buttons they get.
@@ -83,6 +83,18 @@ describe("addContentCommentAction", () => {
   test("a tab from before ids can still comment", async () => {
     expect((await addContentCommentAction({ contentId: POST, body: "Hi" })).error).toBeNull();
     expect(added().p_id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test("mentioned admins go along by user id", async () => {
+    const mentionable = await import("@/lib/cms/mentionable-admins");
+    const find = spyOn(mentionable, "findMentions").mockImplementation(async () => [OTHER]);
+    try {
+      await addContentCommentAction({ contentId: POST, body: "@lee look" });
+      expect(find).toHaveBeenCalledWith("@lee look", ACTOR);
+      expect(added()).toMatchObject({ p_body: "@lee look", p_mentions: [OTHER] });
+    } finally {
+      find.mockRestore();
+    }
   });
 
   test("a heading that can't be looked up doesn't stop the comment", async () => {

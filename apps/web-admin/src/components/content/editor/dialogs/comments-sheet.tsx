@@ -11,7 +11,6 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  Textarea,
 } from "@repo/ui";
 import {
   addContentCommentAction,
@@ -27,6 +26,7 @@ import { countComments } from "@/lib/cms/review";
 import { formatLocalTime } from "@/lib/local-time";
 import { cn } from "@/lib/utils";
 import { CommentAuthor } from "./comment-author";
+import { MentionTextarea } from "./mention-textarea";
 
 // Notes admins leave each other on a draft. A comment is about a heading or
 // about the post as a whole, never about a stretch of text: anchors survive
@@ -222,7 +222,13 @@ export function CommentsSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md">
+      <SheetContent
+        className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md"
+        // Escape closes an open list of admins first, not the sheet around it.
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof HTMLElement && event.target.hasAttribute("aria-controls")) event.preventDefault();
+        }}
+      >
         <SheetHeader>
           <SheetTitle>Comments</SheetTitle>
           <SheetDescription>
@@ -231,13 +237,13 @@ export function CommentsSheet({
         </SheetHeader>
 
         <div className="space-y-3 border-b p-4">
-          <Textarea
+          <MentionTextarea
             value={draft}
             rows={3}
             maxLength={4000}
-            placeholder="What needs saying?"
+            placeholder="What needs saying? Type @ to mention an admin."
             aria-label="New comment"
-            onChange={(event) => setDraft(event.target.value)}
+            onValueChange={setDraft}
           />
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -348,13 +354,13 @@ export function CommentsSheet({
 
                 {replyTo === thread.comment.id ? (
                   <div className="ml-4 space-y-2">
-                    <Textarea
+                    <MentionTextarea
                       value={replyDraft}
                       rows={2}
                       maxLength={4000}
                       autoFocus
                       aria-label="Reply"
-                      onChange={(event) => setReplyDraft(event.target.value)}
+                      onValueChange={setReplyDraft}
                     />
                     <div className="flex gap-2">
                       <Button
