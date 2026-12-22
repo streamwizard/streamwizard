@@ -12,6 +12,7 @@ import { canonicalProblem, isPlaceholderSlug, type ContentDraft, type ContentTyp
 import { slugInUse, slugNote, type SlugUse } from "@/lib/cms/publish/slug-use";
 import { tooLong } from "@/lib/cms/publish/too-long";
 import { toneFindings } from "@/lib/cms/publish/tone";
+import { linkFindings, type LinkCheck } from "@/lib/cms/publish/link-check";
 
 // What stands between a draft and the Publish button. Errors block
 // publishing; warnings are worth fixing but don't. Pure: the editor shows the
@@ -22,6 +23,8 @@ export interface ReadinessItem {
   message: string;
   /** The guide section it is in, when it is in one. */
   section?: number;
+  /** A link the "Update link" button can point at its new address. */
+  update?: { from: string; to: string };
 }
 
 export interface ReadinessContext {
@@ -31,6 +34,8 @@ export interface ReadinessContext {
   coverAlt?: { alt: string; decorative: boolean } | null;
   /** Type of the chosen social image (undefined: none, or unknown here). */
   socialImageType?: string;
+  /** Where the links to our own posts lead (null: the lookup failed). */
+  links?: LinkCheck;
 }
 
 const MIN_EXCERPT = 50;
@@ -93,6 +98,8 @@ export function publishReadiness(
   for (const issue of checkAccessibility(draft.body, bodies)) {
     items.push({ severity: issue.severity, message: issue.message, section: issue.section ?? undefined });
   }
+
+  if (context.links !== undefined) items.push(...linkFindings(type, draft, context.links));
 
   const texts = [
     draft.title,

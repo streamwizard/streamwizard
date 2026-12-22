@@ -90,6 +90,7 @@ import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
+import { useLinkCheck } from "@/hooks/use-link-check";
 import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
@@ -339,14 +340,16 @@ export function ContentEditor(props: ContentEditorProps) {
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
   const og = draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null;
   const slugUse = useSlugUse(id, type, draft.slug);
+  const links = useLinkCheck(type, draft);
   const readiness = useMemo(
     () =>
       publishReadiness(type, draft, {
         coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined,
         slugUse,
         socialImageType: og?.mimeType,
+        links,
       }),
-    [type, draft, cover, slugUse, og],
+    [type, draft, cover, og, slugUse, links],
   );
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
