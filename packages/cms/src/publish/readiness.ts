@@ -1,18 +1,15 @@
-import {
-  CHALLENGE_BLOCKS,
-  challengeFromDoc,
-  checkAccessibility,
-  extractText,
-  fitsShareCard,
-  hasChallengeBlock,
-  isValidSlug,
-  type Doc,
-} from "@repo/cms";
-import { canonicalProblem, isPlaceholderSlug, type ContentDraft, type ContentType } from "@/lib/cms/draft";
-import { slugInUse, slugNote, type SlugUse } from "@/lib/cms/publish/slug-use";
-import { tooLong } from "@/lib/cms/publish/too-long";
-import { toneFindings } from "@/lib/cms/publish/tone";
-import { linkFindings, type LinkCheck } from "@/lib/cms/publish/link-check";
+import { checkAccessibility } from "../a11y";
+import { CHALLENGE_BLOCKS, challengeFromDoc, hasChallengeBlock } from "../challenge-blocks";
+import type { Doc } from "../doc";
+import { canonicalProblem, isPlaceholderSlug, type ContentDraft } from "../draft/content-draft";
+import { fitsShareCard } from "../share-card";
+import { isValidSlug } from "../slug";
+import type { ContentType } from "../tags";
+import { extractText } from "../text";
+import { linkFindings, type LinkCheck } from "./link-check";
+import { slugInUse, slugNote, type SlugUse } from "./slug-use";
+import { toneFindings } from "./tone";
+import { tooLong } from "./too-long";
 
 // What stands between a draft and the Publish button. Errors block
 // publishing; warnings are worth fixing but don't. Pure: the editor shows the

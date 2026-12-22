@@ -1,6 +1,8 @@
-import { contentPath, docLinks, linkAddress, type DocLink } from "@repo/cms";
-import type { ContentDraft, ContentType } from "@/lib/cms/draft";
-import type { ReadinessItem } from "@/lib/cms/publish/readiness";
+import type { ContentDraft } from "../draft/content-draft";
+import { docLinks, linkAddress, type DocLink } from "../links";
+import { contentPath } from "../paths";
+import type { ContentType } from "../tags";
+import type { ReadinessItem } from "./readiness";
 
 // What the publish checks say about links to our own posts. Pure: what lives
 // at each address comes from load-link-targets.ts.

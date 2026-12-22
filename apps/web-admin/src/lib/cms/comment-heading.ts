@@ -1,8 +1,8 @@
 import { pageOutline } from "@repo/cms";
+import { draftFromRow } from "@repo/cms/draft/draft-row";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getCmsContentForEditor } from "@repo/supabase/queries/cms/content";
-import { draftFromRow } from "./draft-row";
 
 // Server-only: the Discord message about a comment names the heading it is about.
 

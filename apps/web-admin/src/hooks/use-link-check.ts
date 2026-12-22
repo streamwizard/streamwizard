@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { checkLinksAction } from "@/actions/cms/links";
 import type { ContentDraft, ContentType } from "@/lib/cms/draft";
-import { linksToCheck, type LinkCheck } from "@/lib/cms/publish/link-check";
+import { linksToCheck, type LinkCheck } from "@repo/cms/publish/link-check";
 
 const DEBOUNCE_MS = 500;
 

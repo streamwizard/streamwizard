@@ -14,54 +14,28 @@ import {
   type SanitizeIssue,
   type TocEntry,
 } from "@repo/cms";
+import {
+  LIMITS,
+  canonicalProblem,
+  isPlaceholderSlug,
+  type ContentDraft,
+  type Difficulty,
+  type DraftSection,
+} from "@repo/cms/draft/content-draft";
 
 // The editor's draft of a post, guide or challenge, and how it turns into what the
 // database stores. Pure: the editor uses it for the live reading time and
 // table of contents, the save action uses it to build the cms_save_draft call.
 
-export type { ContentType };
-export type Difficulty = "beginner" | "intermediate" | "advanced";
+// The shape and the limits live in @repo/cms, where the publish checks need them too.
+export { LIMITS, canonicalProblem, isPlaceholderSlug };
+export type { ContentDraft, ContentType, Difficulty, DraftSection };
 
 export const DIFFICULTIES: Record<Difficulty, string> = {
   beginner: "Beginner",
   intermediate: "Intermediate",
   advanced: "Advanced",
 };
-
-export interface DraftSection {
-  /** Made in the browser for a new section, so it stays the same across saves. */
-  id: string;
-  title: string;
-  /** The anchor it already has on the page. Kept so renaming the section doesn't move its link. Null until it has a title. */
-  anchor: string | null;
-  body: Doc;
-}
-
-export interface ContentDraft {
-  title: string;
-  slug: string;
-  excerpt: string;
-  summary: string;
-  coverAssetId: string | null;
-  body: Doc;
-  seoTitle: string;
-  seoDescription: string;
-  ogAssetId: string | null;
-  canonicalUrl: string;
-  noindex: boolean;
-  primaryCategoryId: string | null;
-  isFeatured: boolean;
-  pinnedRank: number | null;
-  commentsEnabled: boolean;
-  difficulty: Difficulty | null;
-  estimatedMinutes: number | null;
-  prerequisites: string[];
-  sections: DraftSection[];
-  authorIds: string[];
-  categoryIds: string[];
-  tagIds: string[];
-  relatedIds: string[];
-}
 
 /**
  * How a save treats the version it replaces: "autosave" keeps it when it would
@@ -70,21 +44,6 @@ export interface ContentDraft {
  */
 export const DRAFT_SAVE_KINDS = ["autosave", "manual", "restore"] as const;
 export type DraftSaveKind = (typeof DRAFT_SAVE_KINDS)[number];
-
-/** What a post may have when it goes live (cms_assert_publishable has the same numbers). A draft can go over. */
-export const LIMITS = {
-  title: 200,
-  excerpt: 300,
-  summary: 400,
-  seoTitle: 120,
-  seoDescription: 300,
-  sectionTitle: 200,
-  sections: 50,
-  prerequisites: 20,
-  prerequisite: 200,
-  pinnedRank: 999,
-  estimatedMinutes: 10_000,
-} as const;
 
 /** The most a draft stores in one field, and in one list. Only there to stop runaway input. */
 const DRAFT_FIELD_MAX = 10_000;
@@ -284,11 +243,6 @@ export function placeholderSlug(): string {
   return `untitled-${crypto.randomUUID().slice(0, 8)}`;
 }
 
-/** Whether nobody gave the post a slug yet. */
-export function isPlaceholderSlug(slug: string): boolean {
-  return /^untitled-[0-9a-f]{8}$/.test(slug);
-}
-
 /**
  * The slug after a title change. It follows the title until someone sets it by
  * hand, or until the post has been on the site: people have that address, also
@@ -302,16 +256,4 @@ export function slugAfterTitle(draft: Pick<ContentDraft, "title" | "slug">, titl
 /** A whole number typed into a number input: at least 1, at most `max`, null when empty. */
 export function wholeNumber(value: string, max: number): number | null {
   return value ? Math.min(max, Math.max(1, Number.parseInt(value, 10) || 1)) : null;
-}
-
-/** The canonical URL must be https, if set at all. */
-export function canonicalProblem(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  try {
-    new URL(trimmed);
-    return /^https:\/\/\S+$/.test(trimmed) ? null : "The canonical URL has to start with https://.";
-  } catch {
-    return "The canonical URL isn't a full URL.";
-  }
 }

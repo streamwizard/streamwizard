@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { fakeCmsLinks, type CmsLinkTables } from "@/lib/cms/publish/link-tables.fixture";
+import { fakeCmsLinks, type CmsLinkTables } from "@repo/cms/publish/link-tables.fixture";
 
 // The link check runs again on the server, for publishing and for scheduling.
 // And what the site is asked to tell search engines once a post has moved.

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { isValidSlug } from "@repo/cms";
 import { checkSlugAction } from "@/actions/cms/slug";
 import type { ContentType } from "@/lib/cms/draft";
-import type { SlugUse } from "@/lib/cms/publish/slug-use";
+import type { SlugUse } from "@repo/cms/publish/slug-use";
 
 const DEBOUNCE_MS = 400;
 

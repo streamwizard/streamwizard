@@ -6,7 +6,7 @@ import { getCmsContentForEditor, listCmsContentOptions } from "@repo/supabase/qu
 import { getCmsScheduleFailure } from "@repo/supabase/queries/cms/schedule";
 import { listCmsCategories, listCmsTags } from "@repo/supabase/queries/cms/taxonomy";
 import { ContentEditor, type ContentStatus } from "@/components/content/editor/content-editor";
-import { contentType, draftFromRow, rowHasFutureBody } from "@/lib/cms/draft-row";
+import { contentType, draftFromRow, rowHasFutureBody } from "@repo/cms/draft/draft-row";
 import { linkablePosts } from "@/lib/cms/editor/linkable-posts";
 import { withPageLinks } from "@/lib/cms/editor/page-links";
 import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-notice";

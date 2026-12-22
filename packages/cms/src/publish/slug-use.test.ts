@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { slugInUse, slugNote, slugProblem, slugUse } from "@/lib/cms/publish/slug-use";
+import { slugInUse, slugNote, slugProblem, slugUse } from "./slug-use";
 
 const other = (id: string, status: string) => ({ id, title: `Post ${id}`, status });
 

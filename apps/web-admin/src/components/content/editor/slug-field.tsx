@@ -1,7 +1,7 @@
 import { contentIndexPath, slugify } from "@repo/cms";
 import { Button, Input } from "@repo/ui";
 import type { ContentType } from "@/lib/cms/draft";
-import { slugInUse, slugNote, slugProblem, type SlugUse } from "@/lib/cms/publish/slug-use";
+import { slugInUse, slugNote, slugProblem, type SlugUse } from "@repo/cms/publish/slug-use";
 import { FormField, fieldState } from "../form-field";
 
 /** The slug, with what is wrong with it underneath. A bad one still saves; it only holds up publishing. */

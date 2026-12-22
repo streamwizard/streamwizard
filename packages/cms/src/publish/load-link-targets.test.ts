@@ -1,26 +1,18 @@
-import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@repo/supabase/types/supabase";
 import { fakeCmsLinks, type CmsLinkTables } from "./link-tables.fixture";
+import { loadLinkTargets } from "./load-link-targets";
 
 let tables: CmsLinkTables;
 let queries: string[] = [];
 
-const realAdmin = await import("@repo/supabase/next/admin");
-mock.module("@repo/supabase/next/admin", () => ({
-  ...realAdmin,
-  supabaseAdmin: fakeCmsLinks(
-    () => tables,
-    (table) => void queries.push(table),
-  ),
-}));
-const realSentry = await import("@repo/sentry");
-let reports: unknown[] = [];
-mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (error: unknown) => void reports.push(error) }));
-const host = spyOn(await import("./site-host"), "siteHost").mockImplementation(() => "site.test");
-const { checkLinks, loadLinkTargets } = await import("./load-link-targets");
-
-afterAll(() => {
-  mock.restore();
-});
+const client = fakeCmsLinks(
+  () => tables,
+  (table) => void queries.push(table),
+) as unknown as SupabaseClient<Database>;
+let host: string | null = "site.test";
+const load = (hrefs: string[]) => loadLinkTargets(client, host, hrefs);
 
 const post = (id: string, slug: string, status = "draft", deleted_at: string | null = null) => ({
   id,
@@ -33,8 +25,7 @@ const post = (id: string, slug: string, status = "draft", deleted_at: string | n
 
 beforeEach(() => {
   queries = [];
-  reports = [];
-  host.mockImplementation(() => "site.test");
+  host = "site.test";
   tables = {
     cms_content: [
       post("live", "live", "published"),
@@ -58,7 +49,7 @@ beforeEach(() => {
   };
 });
 
-const state = async (href: string) => (await loadLinkTargets([href]))[href];
+const state = async (href: string) => (await load([href]))[href];
 
 describe("loadLinkTargets", () => {
   test("tells a live post, an old address, a post that is off the site and nothing apart", async () => {
@@ -93,24 +84,16 @@ describe("loadLinkTargets", () => {
 
   test("a full address counts on our own site only", async () => {
     const [ours, other] = ["https://site.test/guides/draft", "https://other.test/guides/draft"];
-    expect(Object.keys(await loadLinkTargets([ours, other, "/pricing"]))).toEqual([ours]);
-    host.mockImplementation(() => null);
-    expect(await loadLinkTargets([ours])).toEqual({});
+    expect(Object.keys(await load([ours, other, "/pricing"]))).toEqual([ours]);
+    host = null;
+    expect(await load([ours])).toEqual({});
   });
 
   test("no links, no queries; many links go in parts and all come back", async () => {
-    await loadLinkTargets(["/pricing"]);
+    await load(["/pricing"]);
     expect(queries).toEqual([]);
     const many = Array.from({ length: 120 }, (_, index) => `/guides/nothing-${index}`);
-    expect(Object.keys(await loadLinkTargets(many))).toHaveLength(120);
+    expect(Object.keys(await load(many))).toHaveLength(120);
     expect(queries.filter((table) => table === "cms_content_published")).toHaveLength(3);
-  });
-});
-
-describe("checkLinks", () => {
-  test("a failed lookup is reported and comes back as null", async () => {
-    tables.error = new Error("timeout");
-    expect(await checkLinks(["/guides/live"])).toBeNull();
-    expect(reports).toHaveLength(1);
   });
 });

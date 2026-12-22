@@ -1,11 +1,12 @@
 "use server";
 
 import { isValidSlug } from "@repo/cms";
+import { loadSlugUse } from "@repo/cms/publish/load-slug-use";
+import type { SlugUse } from "@repo/cms/publish/slug-use";
+import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { z } from "zod";
 import { parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import type { ContentType } from "@/lib/cms/draft";
-import { loadSlugUse } from "@/lib/cms/publish/load-slug-use";
-import type { SlugUse } from "@/lib/cms/publish/slug-use";
 import { cmsIdSchema, contentTypeSchema } from "@/schemas/cms";
 
 const checkSchema = z.object({
@@ -23,7 +24,7 @@ export async function checkSlugAction(rawId: string, rawType: ContentType, rawSl
   try {
     await requireCmsAdmin();
     const { id, type, slug } = parseCmsInput(checkSchema, { id: rawId, type: rawType, slug: rawSlug });
-    return { error: null, use: await loadSlugUse(id, type, slug) };
+    return { error: null, use: await loadSlugUse(supabaseAdmin, id, type, slug) };
   } catch (error) {
     return { ...toCmsActionError(error, "check slug", "Couldn't check whether that slug is free."), use: null };
   }

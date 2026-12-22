@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ReadinessItem } from "@/lib/cms/publish/readiness";
+import type { ReadinessItem } from "@repo/cms/publish/readiness";
 import { ReadinessList } from "./readiness-list";
 
 const textOf = (items: ReadinessItem[]) =>

@@ -1,6 +1,8 @@
-import { asContentType, isFutureDoc, migrateDoc, type Doc } from "@repo/cms";
 import type { getCmsContentForEditor } from "@repo/supabase/queries/cms/content";
-import type { ContentDraft, ContentType, Difficulty } from "./draft";
+import type { Doc } from "../doc";
+import { isFutureDoc, migrateDoc } from "../doc-version";
+import { asContentType, type ContentType } from "../tags";
+import type { ContentDraft, Difficulty } from "./content-draft";
 
 // Server-only: the editor's starting state from the working copy row.
 

@@ -1,5 +1,5 @@
 import { contentPath, type ContentType } from "@repo/cms";
-import type { ReadinessItem } from "@/lib/cms/publish/readiness";
+import type { ReadinessItem } from "@repo/cms/publish/readiness";
 
 // Pure helpers for the publish actions: what to tell the admin when the
 // server-side check finds something, and where a post lives on the site.

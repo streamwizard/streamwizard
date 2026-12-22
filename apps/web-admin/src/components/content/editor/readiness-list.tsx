@@ -1,5 +1,5 @@
 import { AlertTriangle, CircleAlert } from "lucide-react";
-import type { ReadinessItem } from "@/lib/cms/publish/readiness";
+import type { ReadinessItem } from "@repo/cms/publish/readiness";
 import { cn } from "@/lib/utils";
 import { UpdateLinkButton } from "./update-link-button";
 import { HeaderRowButton } from "./header-row-button";

@@ -132,7 +132,7 @@ Scene pickers populate only while the instance's OBS is running (obsws session);
 
 Unpublish, archive and trash first list the posts that link to the one that goes (`cms_linked_from`: bodies, guide sections, tables and challenge steps, on the site and in drafts, also through an old address), and the editor's Details tab shows the same list under *Linked from*. It never blocks: a lookup that fails says so and the button works. Full addresses count when their host is that of `CMS_SITE_URL`. Pages in code and the docs that link to a guide by hand are in `PINNED_GUIDES` (`@repo/cms`).
 
-The Checks look up where a post's own links to our posts lead (`load-link-targets.ts`), in the editor and again on the server when publishing or scheduling. A link to a post that doesn't exist blocks. One to a draft, a scheduled, archived or trashed post is a warning, and so is an old address, which *Update link* replaces in the text. The scheduler doesn't check links when it publishes.
+The Checks look up where a post's own links to our posts lead (`@repo/cms/publish/load-link-targets`), in the editor and again on the server when publishing or scheduling. A link to a post that doesn't exist blocks. One to a draft, a scheduled, archived or trashed post is a warning, and so is an old address, which *Update link* replaces in the text. The scheduler doesn't check links when it publishes.
 
 ## Environment (Doppler, per config)
 

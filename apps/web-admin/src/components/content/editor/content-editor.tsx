@@ -70,9 +70,9 @@ import {
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
-import { publishReadiness } from "@/lib/cms/publish/readiness";
+import { publishReadiness } from "@repo/cms/publish/readiness";
 import { rememberPost } from "@/lib/cms/recent-posts";
-import { slugNote } from "@/lib/cms/publish/slug-use";
+import { slugNote } from "@repo/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";

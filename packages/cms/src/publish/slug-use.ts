@@ -1,4 +1,4 @@
-import { MAX_SLUG_LENGTH, isValidSlug } from "@repo/cms";
+import { MAX_SLUG_LENGTH, isValidSlug } from "../slug";
 
 // Whether a post can go live at a slug, and what happens to an address that
 // was someone else's. Drafts may hold any slug, and two may hold the same
