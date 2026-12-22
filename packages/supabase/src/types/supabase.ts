@@ -5201,6 +5201,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      cms_merge_tags: {
+        Args: { p_source_id: string; p_target_id: string }
+        Returns: Json
+      }
       cms_publish: {
         Args: {
           p_actor: string
