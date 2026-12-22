@@ -1,5 +1,5 @@
 import { hashPreviewToken, isPreviewToken, previewState, toPgBytea, type PreviewState } from "@repo/cms/preview-token";
-import { asContentType, migrateDoc } from "@repo/cms";
+import { CONTENT_TYPES, asContentType, migrateDoc } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
 import { getCmsPreviewByHash } from "@repo/supabase/queries/cms/preview";
@@ -81,7 +81,7 @@ export async function loadLive(token: string): Promise<PreviewResult> {
 }
 
 function textImages(content: DraftContent): string[] {
-  const sections = asContentType(content.type) === "guide" ? content.sections : [];
+  const sections = CONTENT_TYPES[asContentType(content.type)].hasSections ? content.sections : [];
   return docAssetIds([content, ...sections].map(({ body }) => migrateDoc(body).doc));
 }
 

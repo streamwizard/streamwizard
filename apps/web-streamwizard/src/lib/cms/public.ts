@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { slimCardRow } from "./index-pages";
-import { asContentType, cmsTags, type ContentType } from "@repo/cms";
+import { cmsTags, withKnownType, type ContentType } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import { createAnonClient } from "@repo/supabase/anon";
 import {
   getCmsSlugRedirect,
@@ -25,6 +26,10 @@ import { loadPublicTaxonomy } from "./taxonomy";
 // id's tag.
 
 const HOUR = 3600;
+
+/** For reads of any type: a post this version can't show yet is left out and reported. */
+const known = <Row extends { type: unknown }>(rows: Row[]) =>
+  withKnownType(rows, (error) => reportError(error, "cms: unknown type"));
 
 export const getPublishedPost = (type: ContentType, slug: string) =>
   unstable_cache(
@@ -68,7 +73,7 @@ export const listPostsOf = (kind: "author" | "category", id: string) =>
   unstable_cache(
     async (): Promise<ListedRow[]> => {
       const rows = await listPublishedCmsContentWith(createAnonClient(), `${kind}_ids`, id);
-      return (rows as ListedRow[]).map(slimCardRow);
+      return known(rows as ListedRow[]).map(slimCardRow);
     },
     [`cms-${kind}`, id],
     { tags: [cmsTags.all, cmsTags[kind](id)], revalidate: HOUR },
@@ -81,7 +86,7 @@ export const listPostsById = (ids: string[]) => {
     async (): Promise<PublishedCardRow[]> => {
       const { data, error } = await listPublishedCmsContentByIds(createAnonClient(), unique);
       if (error) throw error;
-      return (data ?? []) as PublishedCardRow[];
+      return known((data ?? []) as PublishedCardRow[]);
     },
     ["cms-by-id", ...unique],
     { tags: [cmsTags.all, ...unique.map((id) => cmsTags.content(id))], revalidate: HOUR },
@@ -107,10 +112,10 @@ export const listSitemapEntries = unstable_cache(
   async (): Promise<SitemapEntry[]> => {
     const { data, error } = await listPublishedCmsSitemap(createAnonClient());
     if (error) throw error;
-    return (data ?? [])
+    return known(data ?? [])
       .filter(isListable)
       .map((row) => ({
-        type: asContentType(row.type),
+        type: row.type,
         slug: row.slug,
         authorIds: row.author_ids,
         categoryIds: row.category_ids,

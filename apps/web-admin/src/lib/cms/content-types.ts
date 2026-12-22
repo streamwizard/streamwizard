@@ -1,4 +1,4 @@
-import type { ContentType } from "@repo/cms";
+import { CONTENT_TYPES, type ContentType } from "@repo/cms";
 import type { CmsContentStatus } from "@repo/supabase/queries/cms/content";
 
 // How each kind of post is named in the admin.
@@ -15,12 +15,13 @@ export interface ContentTypeLabels {
   untitled: string;
 }
 
+const named = (type: ContentType) => ({ name: CONTENT_TYPES[type].label, badge: CONTENT_TYPES[type].badge });
+
 export const CONTENT_TYPE_LABELS: Record<ContentType, ContentTypeLabels> = {
-  blog: { name: "Blog post", badge: "Blog", plural: "Blog posts", create: "New blog post", untitled: "Untitled post" },
-  guide: { name: "Guide", badge: "Guide", plural: "Guides", create: "New guide", untitled: "Untitled guide" },
+  blog: { ...named("blog"), plural: "Blog posts", create: "New blog post", untitled: "Untitled post" },
+  guide: { ...named("guide"), plural: "Guides", create: "New guide", untitled: "Untitled guide" },
   challenge: {
-    name: "Challenge",
-    badge: "Challenge",
+    ...named("challenge"),
     plural: "Challenges",
     create: "New challenge",
     untitled: "Untitled challenge",

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { cmsTags, parseFootprint, tagsForChange } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { replaceCmsAsset, selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import {
@@ -34,7 +35,13 @@ async function refreshPosts(live: { footprint: unknown; refresh_id: number }[]) 
     // Avatars are read live, under the names of authors.
     revalidateCms([cmsTags.taxonomy], "immediate"),
     ...live.slice(0, REFRESH_NOW).map(({ footprint, refresh_id }) => {
-      const post = parseFootprint(footprint);
+      let post: ReturnType<typeof parseFootprint>;
+      try {
+        post = parseFootprint(footprint);
+      } catch (error) {
+        // The image is replaced. A post this version can't read stays queued as well.
+        return reportError(error, "cms.replace-image");
+      }
       return revalidateCms(tagsForChange(post, post), "immediate", { queuedId: refresh_id });
     }),
   ]);

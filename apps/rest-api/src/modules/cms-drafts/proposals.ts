@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ContentType } from "@repo/cms";
+import { CONTENT_TYPES, type ContentType } from "@repo/cms";
 import { proposedText, type ProposedText } from "@repo/cms/agent/proposed-text";
 import type { TextProblem } from "@repo/cms/agent/agent-text";
 import type { ContentDraft, DraftSection } from "@repo/cms/draft/content-draft";
@@ -28,7 +28,7 @@ export function readProposal(
   input: Proposal,
 ): { draft: ContentDraft | null; problems: TextProblem[] } {
   const { read, problems } = textReader();
-  if (type !== "guide")
+  if (!CONTENT_TYPES[type].hasSections)
     for (const where of ["sections", "prerequisites"] as const)
       if (input[where]) problems.push({ where, message: "Only a guide has these. Leave it out." });
 

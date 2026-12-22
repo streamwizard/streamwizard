@@ -2,6 +2,7 @@
 
 import { memo, useState, type RefObject } from "react";
 import { Check, ChevronRight, CircleAlert } from "lucide-react";
+import { CONTENT_TYPES } from "@repo/cms";
 import { Badge, Card, CardContent, Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui";
 import type { ContentType, DraftDetails } from "@/lib/cms/draft";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
@@ -87,7 +88,7 @@ export const EditorSidebar = memo(function EditorSidebar({
 }: EditorSidebarProps) {
   const { toc, minutes, readiness } = useOverview();
   const locked = useLocked();
-  const guide = type === "guide";
+  const { hasSections, badge } = CONTENT_TYPES[type];
   const { tab, setTab } = useSidebarTab();
   const jump = useCheckJump();
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
@@ -148,9 +149,9 @@ export const EditorSidebar = memo(function EditorSidebar({
             SEO
             {toFix.has("seo") && <FixDot />}
           </TabsTrigger>
-          {guide && (
+          {hasSections && (
             <TabsTrigger value="guide">
-              Guide
+              {badge}
               {toFix.has("guide") && <FixDot />}
             </TabsTrigger>
           )}
@@ -195,7 +196,7 @@ export const EditorSidebar = memo(function EditorSidebar({
           <SeoTab type={type} draft={draft} set={set} og={og} onPickOg={() => setPicker("og")} />
         </TabsContent>
 
-        {guide && (
+        {hasSections && (
           <TabsContent value="guide">
             <GuideTab draft={draft} set={set} minutes={minutes} />
           </TabsContent>

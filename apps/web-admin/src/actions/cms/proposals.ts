@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { CONTENT_TYPES } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { dismissCmsProposal, takeCmsProposal } from "@repo/supabase/queries/cms/proposals";
 import {
@@ -49,7 +50,7 @@ export async function showProposalAction(rawId: string): Promise<CmsActionResult
     const found = await loadProposal(parseCmsInput(cmsIdSchema(DECIDED), rawId));
     if (!found) throw new CmsError(DECIDED);
     const { row, type, draft, older, clashes, kept, replaced } = found;
-    const guide = type === "guide";
+    const guide = CONTENT_TYPES[type].hasSections;
     const diff = compareContent(draft, replaced);
     const [names, images] = await Promise.all([loadNames(diff), loadImages(diff)]);
     return {

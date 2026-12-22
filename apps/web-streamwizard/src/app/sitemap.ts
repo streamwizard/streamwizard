@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { authorPath, categoryPath, CONTENT_TYPES, contentIndexPath, contentPath } from "@repo/cms";
+import { authorPath, categoryPath, CONTENT_TYPE_IDS, contentIndexPath, contentPath } from "@repo/cms";
 import { reportError } from "@repo/sentry";
 import { authorsWithPage } from "@/lib/cms/author-page";
 import { getPublicTaxonomy, listSitemapEntries, type SitemapEntry } from "@/lib/cms/public";
@@ -27,7 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         .map((entry) => entry.lastModified)
         .sort()
         .at(-1);
-    for (const type of CONTENT_TYPES) {
+    for (const type of CONTENT_TYPE_IDS) {
       const lastModified = newest((entry) => entry.type === type);
       routes.push({
         url: absoluteUrl(contentIndexPath(type)),

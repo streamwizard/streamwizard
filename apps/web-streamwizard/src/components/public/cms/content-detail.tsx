@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
-import { asContentType, contentPath, isValidSlug, type ContentType } from "@repo/cms";
+import { CONTENT_TYPES, asContentType, contentPath, isValidSlug, type ContentType } from "@repo/cms";
 import type { ContentProps } from "@repo/posthog";
 import { JsonLd } from "@/components/public/seo/json-ld";
 import { buildArticle } from "@/lib/cms/article";
@@ -61,8 +61,9 @@ function trackingProps(row: PublishedRow, taxonomy: PublicTaxonomy): ContentProp
     ids.flatMap((id) => (from[id] ? [from[id].slug] : []));
   const difficulty = row.difficulty as ContentProps["difficulty"];
   const primary = primaryCategoryId(row);
+  const type = asContentType(row.type);
   return {
-    content_type: asContentType(row.type),
+    content_type: type,
     content_id: row.content_id,
     slug: row.slug,
     category: primary ? (taxonomy.categories[primary]?.slug ?? null) : null,
@@ -71,7 +72,7 @@ function trackingProps(row: PublishedRow, taxonomy: PublicTaxonomy): ContentProp
     authors: slugsOf(row.author_ids, taxonomy.authors),
     reading_time_minutes: row.reading_time_minutes,
     word_count: row.word_count,
-    difficulty: row.type === "guide" ? (difficulty ?? null) : null,
+    difficulty: CONTENT_TYPES[type].hasSections ? (difficulty ?? null) : null,
   };
 }
 

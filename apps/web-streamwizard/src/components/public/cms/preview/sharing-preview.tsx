@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import { SearchPreview } from "@repo/ui/components/search-preview";
-import { ChallengeCard } from "@/components/public/minecraft/challenge-card";
 import type { articleMeta, ContentCard as Card } from "@/lib/cms/published";
 import { OG_SIZE } from "@/lib/seo/og-image";
-import { ContentCard } from "../content-card";
+import { IndexCard } from "../index-card";
 
 interface SharingPreviewProps {
   card: Card;
@@ -16,7 +15,6 @@ interface SharingPreviewProps {
 
 /** A draft the way people meet it before they open it: in a list, as a pasted link and in search results. */
 export function SharingPreview({ card, meta, image, unusableUpload }: SharingPreviewProps) {
-  const IndexCard = card.type === "challenge" ? ChallengeCard : ContentCard;
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight">Shared and in lists</h1>
@@ -25,7 +23,7 @@ export function SharingPreview({ card, meta, image, unusableUpload }: SharingPre
       <div className="mt-10 grid items-start gap-x-10 gap-y-12 lg:grid-cols-2">
         <Spot title="In a list on the site">
           <div className="flex max-w-sm">
-            <IndexCard card={card} headingLevel={3} />
+            <IndexCard card={card} />
           </div>
         </Spot>
 

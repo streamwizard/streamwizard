@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, type Dispatch, type SetStateAction }
 import type { Editor } from "@tiptap/react";
 import { closeHistory } from "@tiptap/pm/history";
 import { toast } from "sonner";
-import type { Doc } from "@repo/cms";
+import { CONTENT_TYPES, type Doc } from "@repo/cms";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import type { ContentDraft, ContentType } from "@/lib/cms/draft";
 import { bringBack, type Part } from "@/lib/cms/editor/bring-back";
@@ -118,7 +118,7 @@ export function BroughtBack({ contentId, draft, setDraft, waiting, readOnly, ...
   );
 
   // Each text on the page has an editor of its own, and they arrive one by one.
-  const texts = props.type === "guide" ? draft.sections.length + 1 : 1;
+  const texts = CONTENT_TYPES[props.type].hasSections ? draft.sections.length + 1 : 1;
   const ready = !waiting && (readOnly || (editors?.length ?? 0) >= texts);
   useEffect(() => {
     const part = left.current;

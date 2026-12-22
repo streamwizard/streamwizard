@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { CONTENT_TYPES } from "@repo/cms";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Clock, ListChecks } from "lucide-react";
@@ -39,14 +40,14 @@ export function CategoryBadge({ name }: { name: string }) {
   );
 }
 
-/** Reading time for a post, time to finish for a guide. */
+/** Reading time, or time to finish for a type with sections. */
 export function TimeLabel({ card }: { card: Card }) {
-  const guide = card.type === "guide";
-  const minutes = guide ? (card.estimatedMinutes ?? card.readingMinutes) : card.readingMinutes;
+  const { hasSections } = CONTENT_TYPES[card.type];
+  const minutes = hasSections ? (card.estimatedMinutes ?? card.readingMinutes) : card.readingMinutes;
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
       <Clock aria-hidden className="size-3.5" />
-      {guide ? `~${minutes} min` : `${minutes} min read`}
+      {hasSections ? `~${minutes} min` : `${minutes} min read`}
     </span>
   );
 }
@@ -129,7 +130,6 @@ export function CardCover({ card }: { card: Card }) {
 /** One post or guide in a list. The whole card is the link; the title names it. */
 export function ContentCard({ card, headingLevel = 2 }: { card: Card; headingLevel?: 2 | 3 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
-  const guide = card.type === "guide";
   return (
     <article className={CARD_SHELL}>
       <CardCover card={card} />
@@ -149,7 +149,7 @@ export function ContentCard({ card, headingLevel = 2 }: { card: Card; headingLev
         <p className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs text-muted-foreground">
           {card.authors.length > 0 && <span>{card.authors.join(", ")}</span>}
           <time dateTime={card.publishedAt}>{SHORT_DATE.format(new Date(card.publishedAt))}</time>
-          {guide && <PrerequisiteLabel count={card.prerequisiteCount} />}
+          {CONTENT_TYPES[card.type].hasSections && <PrerequisiteLabel count={card.prerequisiteCount} />}
         </p>
       </div>
       <CardFocusRing />

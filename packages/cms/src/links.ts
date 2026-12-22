@@ -1,7 +1,7 @@
+import { CONTENT_TYPE_IDS, type ContentType } from "./content-types";
 import { type Doc, type DocNode, walk } from "./doc";
 import { inlineTextParts } from "./inline-text";
 import { CONTENT_BASE_PATHS } from "./paths";
-import { CONTENT_TYPES, type ContentType } from "./tags";
 
 // The links in a stored body, and which post an address belongs to. Pure:
 // whether a post lives there is up to whoever asks the database.
@@ -81,7 +81,7 @@ export function linkAddress(href: string): LinkAddress | null {
     return null;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-  for (const type of CONTENT_TYPES) {
+  for (const type of CONTENT_TYPE_IDS) {
     const base = `${CONTENT_BASE_PATHS[type]}/`;
     if (!path.startsWith(base)) continue;
     const slug = path.slice(base.length).replace(/\/$/, "");

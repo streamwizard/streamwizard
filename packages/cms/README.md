@@ -1,10 +1,17 @@
 # @repo/cms
 
-Shared rules for blog posts and guides, used by web-admin (editing, publishing)
+Shared rules for blog posts, guides and Minecraft challenges, used by web-admin (editing, publishing)
 and web-streamwizard (rendering). Everything in `@repo/cms` itself is pure; the
 few files that read the database take a service-role client as an argument and
 have their own entry point.
 
+- `CONTENT_TYPES` in `src/content-types.ts`: every kind of post, with its path, names,
+  schema.org type and what it has (sections, challenge blocks, reader comments).
+  See [Adding a content type](#adding-a-content-type). Client code that needs only
+  the list imports `@repo/cms/content-types`.
+- `asContentType`: a `type` from the database. Throws on one that isn't in the list.
+  `withKnownType` is for lists of posts: it leaves such a row out and hands the
+  error to the caller, for Sentry.
 - `sanitizeDoc`: the only way a Tiptap JSON body reaches the database. Keeps the
   nodes, marks and attributes the public renderer draws; drops the rest and
   reports what it dropped. Links are limited to http(s), mailto and site links.
@@ -72,3 +79,24 @@ have their own entry point.
   isn't in `@repo/cms`. A new block, mark or attribute needs a name in
   `diff/attributes.ts` and a value in `__fixtures__/every-block.ts`; a test
   fails until it has both.
+
+## Adding a content type
+
+Add it to `CONTENT_TYPES` and run the type check and the tests in every app. They
+name the places that need a decision: labels, icons, cards, the index page's
+copy, related posts, the log channel's wording, the site's routes. Ask what a
+type has (`CONTENT_TYPES[type].hasSections`), not which one it is. What differs
+in one place only goes in a `Record<ContentType, …>` there, never in an `else`.
+
+- `@repo/supabase`, `@repo/types` and `@repo/posthog` can't import this package, so
+  they repeat the names. The type check fails where the two meet.
+- The database checks the type itself. `content-types.test.ts` reads the migrations
+  and fails until one accepts the new type.
+
+Nothing fails for these, because leaving a type out is a fine answer:
+
+- The site's menus, footer and `llms.txt` (`contentLinks` in web-streamwizard).
+- Starting points for a new post: without one of its own a type only has "Blank"
+  (`lib/cms/editor/templates.ts` in web-admin).
+- Whether AI agents may make one (`newDraftSchema` in rest-api). They can't until
+  it is added there.

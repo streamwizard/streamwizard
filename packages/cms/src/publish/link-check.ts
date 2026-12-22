@@ -1,7 +1,7 @@
+import { CONTENT_TYPES, type ContentType } from "../content-types";
 import type { ContentDraft } from "../draft/content-draft";
 import { docLinks, linkAddress, type DocLink } from "../links";
 import { contentPath } from "../paths";
-import type { ContentType } from "../tags";
 import { textsOf } from "./place";
 import type { ReadinessItem } from "./readiness";
 
@@ -28,7 +28,7 @@ export type LinkCode = "links_unchecked" | "link_moved" | "link_off_site" | "lin
 type DraftLink = DocLink & { section?: number };
 
 function draftLinks(type: ContentType, draft: Pick<ContentDraft, "body" | "sections">): DraftLink[] {
-  return textsOf(draft, type === "guide").flatMap(({ doc, section }) =>
+  return textsOf(draft, CONTENT_TYPES[type].hasSections).flatMap(({ doc, section }) =>
     docLinks(doc).map((link) => ({ ...link, section })),
   );
 }

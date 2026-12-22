@@ -1,7 +1,7 @@
 import { getSchema } from "@tiptap/core";
 import type { Schema } from "@tiptap/pm/model";
 import type { ContentDraft } from "@/lib/cms/draft";
-import { sanitizeDoc, type ContentType, type Doc } from "@repo/cms";
+import { CONTENT_TYPES, sanitizeDoc, type ContentType, type Doc } from "@repo/cms";
 import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
 
 // Tiptap shows an empty document when it can't read the one it is given, and
@@ -36,7 +36,7 @@ function isReadable(doc: Doc, schema: Schema): boolean {
 /** Whether the editors can show every block in this draft. False means: don't let it be edited here. */
 export function isReadableDraft(type: ContentType, draft: Pick<ContentDraft, "body" | "sections">): boolean {
   return (
-    isReadable(draft.body, schemaFor(type === "challenge")) &&
+    isReadable(draft.body, schemaFor(CONTENT_TYPES[type].hasChallengeBlocks)) &&
     draft.sections.every((section) => isReadable(section.body, sectionSchema()))
   );
 }

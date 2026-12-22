@@ -1,4 +1,4 @@
-import type { ContentType } from "@repo/cms";
+import { CONTENT_TYPES, type ContentType } from "@repo/cms/content-types";
 import { DIFFICULTY_LABELS, type ContentCard, type Difficulty, type Term } from "./published";
 
 // Pure: the search and filters on /blog, /guides and /minecraft-challenges. The URL holds the state
@@ -79,7 +79,7 @@ export function parseContentFilters(params: RawSearchParams, type: ContentType, 
     q: normalizeQuery(first(params.q) ?? ""),
     category: category && categories.has(category) ? category : null,
     tags: [...new Set(all(params.tag).filter((slug) => tags.has(slug)))].sort(),
-    level: type === "guide" && level && (LEVELS as string[]).includes(level) ? (level as Difficulty) : null,
+    level: CONTENT_TYPES[type].hasSections && level && (LEVELS as string[]).includes(level) ? (level as Difficulty) : null,
   };
 }
 

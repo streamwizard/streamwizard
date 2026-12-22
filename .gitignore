@@ -18,6 +18,8 @@ supabase/.env
 
 # Testing
 coverage
+# Builds, logs and results of the CMS browser tests
+/apps/web-admin/e2e/.run/
 
 # Turbo
 .turbo

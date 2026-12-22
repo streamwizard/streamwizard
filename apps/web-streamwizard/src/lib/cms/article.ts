@@ -1,4 +1,5 @@
 import "server-only";
+import { CONTENT_TYPE_IDS, type ContentType } from "@repo/cms";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { getChallengeRelease, type ChallengeRelease } from "@/lib/minecraft/releases";
 import { cmsImageUrl } from "./images";
@@ -22,6 +23,9 @@ import {
 
 const RELATED_COUNT = 3;
 
+/** What goes under a post. "topic": hand-picked ones, then the closest matches of all these types. "newest": others of its own type. */
+const RELATED_BY: Record<ContentType, "topic" | "newest"> = { blog: "topic", guide: "topic", challenge: "newest" };
+
 export interface BuiltArticle {
   article: ArticleData;
   assets: Map<string, PublishedAsset>;
@@ -31,23 +35,23 @@ export interface BuiltArticle {
 
 /** Hand-picked related posts first, then the closest topic matches to fill. */
 async function relatedPosts(row: ArticleRow, taxonomy: PublicTaxonomy): Promise<ContentCard[]> {
-  const [relatedRows, blogs, guides] = await Promise.all([
+  const byTopic = CONTENT_TYPE_IDS.filter((type) => RELATED_BY[type] === "topic");
+  const [relatedRows, ...candidates] = await Promise.all([
     listPostsById(row.related_ids),
-    listPublishedPosts("blog"),
-    listPublishedPosts("guide"),
+    ...byTopic.map(listPublishedPosts),
   ]);
   const card = (published: PublishedCardRow) => toCard(published, taxonomy, cmsImageUrl);
   return [
     ...inOrder(row.related_ids, relatedRows.map(card)),
-    ...relatedByTopic(row, [...blogs, ...guides], row.related_ids)
+    ...relatedByTopic(row, candidates.flat(), row.related_ids)
       .slice(0, RELATED_COUNT)
       .map(card),
   ].slice(0, RELATED_COUNT);
 }
 
-/** The other challenges, newest first. */
-async function moreChallenges(row: ArticleRow, taxonomy: PublicTaxonomy): Promise<ContentCard[]> {
-  const rows = await listPublishedPosts("challenge");
+/** The others of its type, newest first. */
+async function newestOthers(type: ContentType, row: ArticleRow, taxonomy: PublicTaxonomy): Promise<ContentCard[]> {
+  const rows = await listPublishedPosts(type);
   return rows
     .filter((other) => other.content_id !== row.content_id)
     .slice(0, RELATED_COUNT)
@@ -56,9 +60,9 @@ async function moreChallenges(row: ArticleRow, taxonomy: PublicTaxonomy): Promis
 
 export async function buildArticle(row: ArticleRow, taxonomy: PublicTaxonomy): Promise<BuiltArticle> {
   const article = toArticle(row, taxonomy, cmsImageUrl);
-  const challenge = article.challenge;
+  const { type, challenge } = article;
   const [related, release] = await Promise.all([
-    challenge ? moreChallenges(row, taxonomy) : relatedPosts(row, taxonomy),
+    RELATED_BY[type] === "newest" ? newestOthers(type, row, taxonomy) : relatedPosts(row, taxonomy),
     challenge?.releaseSlug ? getChallengeRelease(challenge.releaseSlug) : null,
   ]);
   return { article: { ...article, related }, assets: publishedAssets(row.assets), release };

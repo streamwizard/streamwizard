@@ -1,4 +1,5 @@
-import { asContentType } from "@repo/cms";
+import { withKnownType } from "@repo/cms";
+import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import {
   listCmsOldPosts,
@@ -15,14 +16,15 @@ const oldPosts: OldPostsDeps = {
   find: async (updatedBefore) => {
     const { data, error } = await listCmsOldPosts(supabase, updatedBefore);
     if (error) throw error;
-    return data.map(({ id, live, stats }) => ({
+    const posts = data.map(({ id, live, stats }) => ({
       id,
-      type: asContentType(live.type),
+      type: live.type,
       slug: live.slug,
       title: live.title,
       updatedAt: live.content_updated_at,
       views: stats.views,
     }));
+    return withKnownType(posts, (unknown) => reportError(unknown, "cms-old-posts"));
   },
   send: async (payload) => {
     const { data, error } = await reportCmsOldPosts(supabase, payload);

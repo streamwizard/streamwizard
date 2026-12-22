@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import type { ContentType } from "@repo/cms";
+import { CONTENT_TYPES, asContentType, type ContentType } from "@repo/cms";
 import { OG_SIZE, renderOgImage } from "@/lib/seo/og-image";
 import { cmsImageUrl } from "./images";
 import { findAuthor } from "./author-page";
@@ -62,7 +62,8 @@ export async function drawShareCard(row: PublishedRow) {
     );
   }
 
-  if (row.type === "challenge") {
+  const { badge, hasSections, hasChallengeBlocks } = CONTENT_TYPES[asContentType(row.type)];
+  if (hasChallengeBlocks) {
     const challenge = toChallengeSummary(row.challenge);
     return renderOgImage({
       eyebrow: "Minecraft challenge",
@@ -75,13 +76,12 @@ export async function drawShareCard(row: PublishedRow) {
     });
   }
 
-  const guide = row.type === "guide";
   const level =
-    guide && row.difficulty && row.difficulty in DIFFICULTY_LABELS
+    hasSections && row.difficulty && row.difficulty in DIFFICULTY_LABELS
       ? DIFFICULTY_LABELS[row.difficulty as keyof typeof DIFFICULTY_LABELS]
       : null;
   return renderOgImage({
-    eyebrow: guide ? "Guide" : "Blog",
+    eyebrow: badge,
     title: splitTitle(row.title),
     subline: [level, `${row.reading_time_minutes} min read`].filter(Boolean).join(" · "),
   });

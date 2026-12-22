@@ -24,3 +24,7 @@ bun dev:admin
 ```
 
 Open [localhost:3003](http://localhost:3003).
+
+## Test it
+
+`bun test` runs the unit tests. The editor also has browser tests, which need a local Supabase: [e2e](./e2e/README.md).
