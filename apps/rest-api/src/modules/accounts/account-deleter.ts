@@ -5,7 +5,8 @@ import type { UserDeletedReason } from "@repo/types/platform-events";
 // outside systems are best-effort: a failure is reported and the deletion
 // goes on. The data and the sign-in account are not: a failure there throws.
 
-export type DeleteAccountReason = Extract<UserDeletedReason, "twitch_revoked" | "inactive">;
+// admin: a permanent ban came due (jobs/banned-accounts.ts).
+export type DeleteAccountReason = Extract<UserDeletedReason, "twitch_revoked" | "inactive" | "admin">;
 
 export interface DeleteAccountOptions {
   reason: DeleteAccountReason;
@@ -61,17 +62,17 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
   /**
    * Deletes the account and everything it owns. `userId` is the auth user id.
    * Returns not_found when there is no such account (already deleted),
-   * skipped_active_obs (inactive only) while a Cloud OBS instance is still up,
-   * and no_longer_due when options.stillDue says no.
+   * skipped_active_obs while a Cloud OBS instance is still up (not for a Twitch
+   * revoke), and no_longer_due when options.stillDue says no.
    */
   return async function deleteAccount(userId: string, options: DeleteAccountOptions): Promise<{ status: DeleteAccountStatus }> {
     const authUser = await deps.getAuthUser(userId);
     if (!authUser) return { status: "not_found" };
 
-    // A running Cloud OBS container would be orphaned. The inactive-accounts
-    // job tries again on its next run; a Twitch revoke can't wait, so it goes
-    // ahead as it always has.
-    if (options.reason === "inactive" && (await deps.countActiveObsInstances(userId)) > 0) {
+    // A running Cloud OBS container would be orphaned. The jobs (inactive and
+    // banned accounts) try again on their next run; a Twitch revoke can't
+    // wait, so it goes ahead as it always has.
+    if (options.reason !== "twitch_revoked" && (await deps.countActiveObsInstances(userId)) > 0) {
       return { status: "skipped_active_obs" };
     }
 

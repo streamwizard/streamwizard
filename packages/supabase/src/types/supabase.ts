@@ -302,6 +302,36 @@ export type Database = {
         }
         Relationships: []
       }
+      banned_accounts: {
+        Row: {
+          banned_at: string
+          discord_user_id: string | null
+          id: string
+          purge_due_at: string
+          reason: string
+          twitch_user_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          banned_at?: string
+          discord_user_id?: string | null
+          id?: string
+          purge_due_at?: string
+          reason: string
+          twitch_user_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          banned_at?: string
+          discord_user_id?: string | null
+          id?: string
+          purge_due_at?: string
+          reason?: string
+          twitch_user_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       broadcaster_live_status: {
         Row: {
           broadcaster_id: string
@@ -5271,6 +5301,7 @@ export type Database = {
       admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
       account_has_plan: { Args: { p_user_id: string }; Returns: boolean }
       account_last_activity: { Args: { p_user_id: string }; Returns: string }
+      banned_account_is_due: { Args: { p_user_id: string }; Returns: boolean }
       claim_inactivity_warning: { Args: { p_user_id: string }; Returns: boolean }
       clear_stale_inactivity_warnings: { Args: never; Returns: number }
       confirm_inactivity_warning: {
@@ -5281,6 +5312,7 @@ export type Database = {
         Args: { p_inactive_before: string; p_user_id: string }
         Returns: boolean
       }
+      list_banned_accounts_due: { Args: { p_limit: number }; Returns: { user_id: string }[] }
       list_inactive_accounts: {
         Args: { p_inactive_before: string; p_limit: number }
         Returns: {

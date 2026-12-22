@@ -152,7 +152,7 @@ How delivery works:
 - The bot runs as a single instance and releases leftover leases on startup.
 - Routing lives in `discord_guild_settings.log_channel_id` (default channel), `log_ignored_channel_ids` (no message logs there) and `discord_log_event_settings` (per-type on/off and channel). No channel means the event is marked `skipped`.
 - Message edits and deletes aren't logged in log channels, ignored channels, open tickets, or for bots and webhooks. Old text is only known for messages the bot saw since its last restart.
-- Message text in `platform_events` is removed after 30 days (`purge_platform_event_message_text`, pg_cron) and when the author deletes their account. Feedback descriptions and ticket subjects on a user's events go when they delete their account.
+- Delivered and skipped events are deleted after 30 days and failed ones after 90 (`purge_data_past_retention`, pg_cron); pending ones stay. Message text in `platform_events` is removed after 30 days (`purge_platform_event_message_text`, pg_cron) and when the author deletes their account. Feedback descriptions and ticket subjects on a user's events go when they delete their account.
 
 Setup in Discord:
 - Developer portal: turn on the **Server Members** and **Message Content** privileged intents. Direct Messages (for DM-to-open) needs no portal toggle.

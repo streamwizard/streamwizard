@@ -13,6 +13,7 @@ import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
 import { backupPoller } from "@/modules/backups/poller";
 import { assetReconciler } from "@/jobs/asset-reconciler";
+import { bannedAccounts } from "@/jobs/banned-accounts";
 import { inactiveAccounts } from "@/jobs/inactive-accounts";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
@@ -38,6 +39,7 @@ configureTracking({
 const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
+  bannedAccounts?.stop();
   inactiveAccounts?.stop();
   await socialStatsSync?.stop();
   await flushTracking();
@@ -70,6 +72,13 @@ cmsScheduler.start();
 if (assetReconciler) {
   assetReconciler.start();
   console.log("[asset-reconciler] active");
+}
+// Permanently banned accounts: deleted 90 days after the ban was recorded,
+// keeping only the ban record (GDPR F29). Null (off) unless
+// BANNED_ACCOUNT_DELETION_ENABLED is "true".
+if (bannedAccounts) {
+  bannedAccounts.start();
+  console.log("[banned-accounts] active");
 }
 // Accounts with no activity for 24 months: a warning email, then deletion
 // 30 days later. Null (off) unless INACTIVE_ACCOUNT_DELETION_ENABLED is "true"

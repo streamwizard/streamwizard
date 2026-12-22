@@ -99,11 +99,11 @@ describe("account deletion", () => {
     expect(steps).toContain("auth delete");
   });
 
-  it("skips an inactive account with a running Cloud OBS instance, but not a Twitch revoke", async () => {
+  it("skips an inactive or banned account with a running Cloud OBS instance, but not a Twitch revoke", async () => {
     const withObs = deps({ countActiveObsInstances: async () => 1 });
-    expect(await createAccountDeleter(withObs)("u1", { reason: "inactive", revokeTwitch: true })).toEqual({
-      status: "skipped_active_obs",
-    });
+    for (const reason of ["inactive", "admin"] as const) {
+      expect(await createAccountDeleter(withObs)("u1", { reason, revokeTwitch: true })).toEqual({ status: "skipped_active_obs" });
+    }
     expect(steps).toEqual([]);
     expect(await createAccountDeleter(withObs)("u1", { reason: "twitch_revoked", revokeTwitch: false })).toEqual({
       status: "deleted",

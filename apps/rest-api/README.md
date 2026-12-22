@@ -64,6 +64,12 @@ It is off unless the switch and both PostHog variables are set:
 
 PostHog needs a verified sending domain, or it refuses email to anyone outside our organization. To stop the job, remove `INACTIVE_ACCOUNT_DELETION_ENABLED` and restart rest-api. When it runs, the log says `[inactive-accounts] active`.
 
+## Banned accounts
+
+`jobs/banned-accounts.ts` (rules in `modules/accounts/banned-account-purge.ts`) deletes permanently banned accounts 90 days after the ban was recorded in `banned_accounts`. Bans from before that table existed get their 90 days from the migration that added it. Every 6 hours, first pass 5 minutes after boot, at most 25 deletions per run. Right before each deletion the database checks again that the ban still stands. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run. Only the ban record stays: Twitch id, Discord id, reason and dates.
+
+It is off unless `BANNED_ACCOUNT_DELETION_ENABLED` is `true`. Set it on the deployment itself, not in the Doppler config staging and production share. To stop the job, remove it and restart rest-api. When it runs, the log says `[banned-accounts] active`.
+
 ## Social stats sync
 
 `modules/social-stats/` pulls StreamWizard's **own** YouTube channel stats into Supabase every 6 hours (first pass 2 minutes after boot). It is off unless all three variables are set:
