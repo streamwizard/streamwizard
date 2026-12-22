@@ -28,6 +28,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
+import { addressHint } from "@/lib/cms/address-hint";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { useActionTransition } from "@/hooks/use-action-transition";
@@ -97,7 +98,7 @@ function CategoryDialog({
           <FormField
             label="Slug"
             htmlFor={`${uid}-slug`}
-            hint={`streamwizard.org/categories/${address || "…"}${initial && address !== initial.slug ? ". The old address stops working." : ""}`}
+            hint={addressHint("categories", address, initial?.slug ?? null)}
           >
             <Input
               id={`${uid}-slug`}

@@ -123,6 +123,8 @@ export function isListable(row: Pick<PublishedRow, "noindex" | "canonical_url">)
 export interface PublicAuthor {
   id: string;
   slug: string;
+  /** Slugs their page had before. A deleted author has none here. */
+  oldSlugs?: string[];
   name: string;
   roleTitle: string | null;
   avatarKey: string | null;
@@ -141,6 +143,8 @@ export interface Term {
 export interface PublicCategory extends Term {
   /** What only its own page shows. A draft's preview goes without. */
   description?: string | null;
+  /** Slugs its page had before. */
+  oldSlugs?: string[];
 }
 
 export interface PublicTaxonomy {
