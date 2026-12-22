@@ -77,6 +77,22 @@ export const deleteCmsAssetRow = withMetrics("cms_assets", "delete", async (clie
   client.from("cms_assets").delete().eq("id", id),
 );
 
+/**
+ * Uploads never confirmed within `olderThan`, claimed for cleanup: from here on
+ * markCmsAssetReady can't confirm them. A claim that isn't finished with
+ * deleteClaimedCmsUpload comes back on the next call.
+ */
+export const claimUnfinishedCmsUploads = withMetrics(
+  "cms_assets",
+  "update",
+  async (client: DBClient, olderThan: string, limit: number) =>
+    client.rpc("cms_claim_unfinished_uploads", { p_older_than: olderThan, p_limit: limit }),
+);
+
+export const deleteClaimedCmsUpload = withMetrics("cms_assets", "delete", async (client: DBClient, id: string) =>
+  client.from("cms_assets").delete().eq("id", id).eq("status", "removing"),
+);
+
 export interface CmsAssetListFilters {
   /** Matches the file name (it is part of the key) or the alt text. */
   search?: string;
