@@ -1,7 +1,7 @@
 import { LIMITS } from "@/lib/cms/draft";
 
-// A field that is too long makes the server refuse the whole draft, and with it
-// every save that follows. So find and replace asks here before it replaces.
+// Find and replace changes many fields at once, most of them out of sight. So it
+// asks here first which ones would get longer than they can be.
 
 /** A text field outside the editors that find and replace covers, by its name on screen. */
 export interface PlainField {
