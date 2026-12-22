@@ -1,0 +1,24 @@
+[package]
+name = "phone-ffi"
+version.workspace = true
+edition.workspace = true
+description = "Native API of the phone side: JNI bridge from the Android app to crates/sender (C ABI for iOS later)"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+# Phone side only: never linked into the OBS plugin (that is crates/ffi,
+# SWIRL-153). Android loads it as libphone_ffi.so; an iOS C ABI over
+# crates/sender would add "staticlib" here.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21.1", default-features = false }
+# RNNoise in pure Rust (BSD-3), mic noise reduction (SWIRL-301); no CLI, no dasp.
+nnnoiseless = { version = "0.5.2", default-features = false }
+protocol = { path = "../protocol" }
+sender = { path = "../sender" }
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }

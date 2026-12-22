@@ -57,9 +57,14 @@ export const STYLE: Record<PlatformEventType, { emoji: string; color: number }> 
   "content.unpublished": { emoji: "📤", color: DANGER_RED },
   "content.archived": { emoji: "🗄️", color: DANGER_RED },
   "content.trashed": { emoji: "🗑️", color: DANGER_RED },
+  "content.outdated": { emoji: "🕰️", color: TWITCH_PURPLE },
   "content.scheduled": { emoji: "⏰", color: TWITCH_PURPLE },
   "content.unscheduled": { emoji: "⏹️", color: TWITCH_PURPLE },
   "content.schedule_failed": { emoji: "⚠️", color: DANGER_RED },
+  "content.commented": { emoji: "💬", color: TWITCH_PURPLE },
+  "content.review_changed": { emoji: "👀", color: TWITCH_PURPLE },
+  "content.reader_comment_waiting": { emoji: "🙋", color: TWITCH_PURPLE },
+  "content.reader_comment_reported": { emoji: "🚩", color: DANGER_RED },
 
   "ticket.opened": { emoji: "🎫", color: TWITCH_PURPLE },
   "ticket.claimed": { emoji: "🙋", color: TWITCH_PURPLE },
@@ -169,6 +174,12 @@ export function discordDate(iso: string | null | undefined, fallback = "Never"):
   if (Number.isNaN(ms)) return iso;
   const unix = Math.floor(ms / 1000);
   return `<t:${unix}:D> (<t:${unix}:R>)`;
+}
+
+/** Only the day, for a list where the full form would take over. */
+export function discordDay(iso: string | null | undefined): string {
+  const ms = iso ? new Date(iso).getTime() : Number.NaN;
+  return Number.isNaN(ms) ? "a long time ago" : `<t:${Math.floor(ms / 1000)}:D>`;
 }
 
 /** Date and time in the reader's timezone, plus how far off it is. */

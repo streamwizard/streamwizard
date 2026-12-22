@@ -27,7 +27,7 @@ const FIELD_VALUE_MAX = 1024;
 // can match the ticket to a StreamWizard user instead of just a Discord handle.
 function accountFieldValue(opener: TicketOpenerProfile | null): string {
   if (!opener) return "❌ Not linked";
-  return `✅ Linked — **${opener.name}** (${opener.email})`;
+  return `✅ Linked — **${opener.name}**${opener.email ? ` (${opener.email})` : ""}`;
 }
 
 const claimedByValue = (ticket: DiscordTicket) =>

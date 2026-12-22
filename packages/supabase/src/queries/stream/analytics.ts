@@ -3,6 +3,7 @@ import { reportError } from "@repo/sentry";
 import type { Database } from "../../types/supabase";
 import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { getVodVideoIdByStreamId } from "./vods";
+import { ACTIVITY_FEED_EVENT_TYPES } from "./activity-feed-types";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -48,19 +49,6 @@ export async function getPreviousStreamForBroadcaster(
   if (error) return null;
   return data ?? null;
 }
-
-const ACTIVITY_FEED_EVENT_TYPES = [
-  "channel.follow",
-  "channel.subscribe",
-  "channel.subscription.message",
-  "channel.cheer",
-  "channel.raid",
-  "channel.channel_points_custom_reward_redemption.add",
-  "channel.update",
-  "stream.online",
-  "stream.offline",
-  "channel.ad_break.begin",
-] as const;
 
 export async function getActivityFeedEvents(client: DBClient, streamId: string, broadcasterId: string) {
   const { data, error } = await client

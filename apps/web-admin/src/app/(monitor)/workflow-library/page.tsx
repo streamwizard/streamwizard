@@ -7,7 +7,6 @@ import { SharedContentSchema } from "@repo/workflows/library/shared-content";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { ReviewCard } from "@/components/workflow-library/review-card";
-import { formatDate } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Workflow review" };
 export const dynamic = "force-dynamic";
@@ -38,7 +37,7 @@ export default async function WorkflowReviewPage() {
             item={{
               id,
               submissionId,
-              submitted: formatDate(submittedAt),
+              submittedAt,
               name,
               description,
               maker,

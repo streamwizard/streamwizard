@@ -4,7 +4,10 @@ import { Fragment, type ReactNode } from "react";
 import type { Json } from "@repo/supabase";
 import type { DiscordTicketMessage } from "@repo/supabase/queries/tickets/tickets";
 import { Badge } from "@repo/ui";
-import { formatBytes, formatDateTime, formatDateTimeShort, formatDay, formatTimeOfDay } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { formatBytes } from "@/lib/discord/tickets/tickets";
+import { formatLocalTime } from "@/lib/local-time";
 import { cn } from "@/lib/utils";
 
 /** An archived message. Deleted ones are kept and shown as such, so staff can still read what a ticket was about. */
@@ -213,8 +216,6 @@ function shapeOf(message: TranscriptMessage, embeds: StoredEmbed[], attachments:
   };
 }
 
-const dayKey = (iso: string) => new Date(iso).toDateString();
-
 interface Previous {
   shape: Shape;
   at: number;
@@ -237,6 +238,9 @@ export function TicketTranscript({ messages, names }: { messages: TranscriptMess
     }
   }
 
+  // Days start at the reader's midnight, known after hydration. Until then both renders use UTC.
+  const timeZone = useHydrated() ? undefined : "UTC";
+
   const rows: ReactNode[] = [];
   // Assigned inside the loop; the assertion stops TypeScript narrowing it to null at the top.
   let previous = null as Previous | null;
@@ -246,22 +250,20 @@ export function TicketTranscript({ messages, names }: { messages: TranscriptMess
     const attachments = (message.attachments as Json[] as unknown as StoredAttachment[]) ?? [];
     const shape = shapeOf(message, embeds, attachments);
     const at = new Date(message.created_at).getTime();
-    const day = dayKey(message.created_at);
+    const day = formatLocalTime(message.created_at, "day", { timeZone });
 
     if (previous?.day !== day) {
       rows.push(
-        <li key={`day-${day}`} className="flex items-center gap-3 py-1 text-xs text-muted-foreground first:pt-0" aria-label={formatDay(message.created_at)}>
+        <li key={`day-${day}`} className="flex items-center gap-3 py-1 text-xs text-muted-foreground first:pt-0">
           <span className="h-px flex-1 bg-border" aria-hidden />
-          {formatDay(message.created_at)}
+          <LocalTime iso={message.created_at} format="day" />
           <span className="h-px flex-1 bg-border" aria-hidden />
         </li>,
       );
     }
 
     const time = (
-      <time className="text-xs text-muted-foreground tabular-nums" dateTime={message.created_at} title={formatDateTime(message.created_at)}>
-        {formatTimeOfDay(message.created_at)}
-      </time>
+      <LocalTime iso={message.created_at} format="clock" className="text-xs text-muted-foreground tabular-nums" />
     );
 
     if (shape.kind === "system") {
@@ -290,7 +292,7 @@ export function TicketTranscript({ messages, names }: { messages: TranscriptMess
         )}
         {message.deleted_at && (
           <Badge variant="destructive" className="px-1 py-0 text-[10px]">
-            Deleted {formatDateTimeShort(message.deleted_at)}
+            Deleted <LocalTime iso={message.deleted_at} format="short" />
           </Badge>
         )}
       </span>
@@ -300,12 +302,11 @@ export function TicketTranscript({ messages, names }: { messages: TranscriptMess
       <li key={message.id} className={cn("flex gap-3", grouped ? "-mt-3" : "mt-1", message.deleted_at && "opacity-60")}>
         {grouped ? (
           // Always shown: a phone has no hover to reveal it with.
-          <time
-            dateTime={message.created_at}
+          <LocalTime
+            iso={message.created_at}
+            format="clock"
             className="w-9 shrink-0 pt-0.5 text-right text-[10px] leading-5 text-muted-foreground tabular-nums"
-          >
-            {formatTimeOfDay(message.created_at)}
-          </time>
+          />
         ) : (
           <Avatar url={shape.avatarUrl} name={shape.name} />
         )}
@@ -332,7 +333,7 @@ export function TicketTranscript({ messages, names }: { messages: TranscriptMess
               <Inline text={shape.body} names={allNames} />
               {message.edited_at && (
                 <span className="ml-1 text-[10px] whitespace-nowrap text-muted-foreground">
-                  (edited {formatDateTimeShort(message.edited_at)})
+                  (edited <LocalTime iso={message.edited_at} format="short" />)
                 </span>
               )}
             </p>

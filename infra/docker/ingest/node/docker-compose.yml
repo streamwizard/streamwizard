@@ -1,0 +1,68 @@
+# A Rust ingest node (SWIRL-150): the Rust ingest, with its built-in SRTLA
+# receiver on UDP 5000 (SWIRL-88; BELABOX srtla_rec gone since SWIRL-473).
+# Moved here from ingest-server
+# docker/stream-server (docker-compose.yml + docker-compose.rust.yml) as part
+# of retiring that repo; ingest-control and the Python ingest-media are gone
+# (SWIRL-421, SWIRL-427).
+#
+# On a node, in its install dir: this file, swl-ingest.sh and a .env from
+# .env.example (chmod 600), then `docker compose up -d --remove-orphans`
+# (again after copying in a new version of this file: it drops services the
+# file no longer has, such as the srtla-receiver before SWIRL-473). Later versions:
+# `./swl-ingest.sh update sha-<commit>`, `./swl-ingest.sh rollback`
+# (docs/live/architecture/05-ingest-overview.md §5.1 "Update and rollback").
+#
+# Host ports: 8888/udp SRT and 5000/udp SRTLA public, 9000/udp (OBS output,
+# the panel's pull URL) on TAILSCALE_IP only. The phone (7000) and plugin
+# (7001) listeners are not published, as in the old overlay.
+
+# Bounded json-file logs on a node that runs for months.
+x-logging: &logging
+  options: { max-size: 50m, max-file: "5" }
+
+services:
+  ingest:
+    image: ${SWL_INGEST_IMAGE:?set SWL_INGEST_IMAGE to a version tag (ghcr.io/streamwizard/swl-ingest:sha-<commit>)}
+    labels:
+      # Rollout guard (SWIRL-155): compose refuses to start without it.
+      swl.rollout-checklist: ${SWL_ROLLOUT_CHECKLIST:?the Rust ingest needs the rollout checklist first (docs/live/architecture/05-ingest-overview.md §5.1); then set SWL_ROLLOUT_CHECKLIST in .env}
+    # Only these variables reach the ingest, not the whole .env.
+    environment:
+      SWL_SRT_INPUT: 0.0.0.0:8888
+      # Built-in SRTLA receiver (SWIRL-88, SWIRL-473).
+      SWL_SRTLA_LISTEN: 0.0.0.0:5000
+      # Container side; the host publishes 9000 on TAILSCALE_IP only.
+      SWL_SRT_OUTPUT: 0.0.0.0:9000
+      SWL_SRT_INGRESS_LATENCY_MS: ${INGEST_SRT_INGRESS_LATENCY_MS:-${INGEST_SRT_LATENCY_MS:-4000}}
+      SWL_SRT_EGRESS_LATENCY_MS: ${INGEST_SRT_EGRESS_LATENCY_MS:-300}
+      # Session lookups, opens, stats and ends (from the node claim).
+      SWL_REST_API_URL: ${REST_API_URL:?REST_API_URL must be set in .env}
+      SWL_NODE_API_KEY: ${NODE_API_KEY:?NODE_API_KEY must be set in .env}
+      # Rust levels, lowercase (error, warn, info, debug, trace).
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "8888:8888/udp"   # public SRT ingest
+      - "5000:5000/udp"   # public SRTLA ingest
+      # The `:?` makes compose refuse to start when TAILSCALE_IP is blank: an
+      # empty host IP would mean 0.0.0.0, and Docker-published ports bypass ufw.
+      - "${TAILSCALE_IP:?TAILSCALE_IP must be set in .env (tailscale ip -4)}:9000:9000/udp"
+    networks:
+      - stream-server
+    restart: unless-stopped
+    logging: *logging
+    # `docker ps` shows a hung dispatcher (/health 503) as unhealthy.
+    healthcheck:
+      test: ["CMD", "ingest", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # The ingest ends every session at rest-api before it exits
+    # (crates/ingest/src/server/lifecycle.rs): about 18 s of bounded steps
+    # plus unbounded joins and recording flushes, hence 30 s (Docker: 10 s).
+    stop_grace_period: 30s
+
+networks:
+  stream-server:
+    name: stream-server
+    driver: bridge

@@ -1,0 +1,58 @@
+[package]
+name = "ingest"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ingest"
+path = "src/main.rs"
+
+[dependencies]
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
+protocol = { path = "../protocol" }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json"] }
+secrecy = "0.10.3"
+sender = { path = "../sender" }
+srt = { path = "../srt" }
+srtla = { path = "../srtla" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+# SO_RCVBUF of the phone socket (SWIRL-268); already in the tree via tokio.
+socket2 = "0.6.5"
+thiserror = "2.0.21"
+time = { version = "0.3.55", default-features = false, features = ["std", "parsing", "formatting"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util"] }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "ansi", "env-filter"] }
+zeroize = { version = "1.9.2", features = ["serde"] }
+# SWIRL-502: the SRT passphrase cache is keyed by SHA-256 of the stream
+# key, not the key. Already in the tree (crates/ffi, plugin-auth).
+sha2 = { version = "0.11.1", default-features = false }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8.5"
+
+[dev-dependencies]
+feed-client = { path = "../feed-client" }
+# The plugin's C API, for the dev-connection.json end-to-end test.
+ffi = { path = "../ffi" }
+wiremock = "0.6.5"
+# Property tests of the TS demuxer (tests/ts_demux_fuzz.rs), as in protocol.
+proptest = { version = "1", default-features = false, features = ["std"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
+
+[[example]]
+name = "fake-phone"
+path = "examples/fake-phone.rs"
+
+# Replays bitrate traces with other tuning (SWIRL-159); not in the server.
+[[example]]
+name = "bitrate-replay"
+path = "examples/bitrate-replay.rs"

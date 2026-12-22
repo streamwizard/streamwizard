@@ -1,0 +1,12 @@
+# Build context of infra/docker/ingest/Dockerfile (the repository root).
+# BuildKit reads this file instead of the root .dockerignore. A whitelist: only
+# what the image build COPYs goes to the builder, so no .secrets/ or .env* does.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+**/target/
+**/.env*
+**/.secrets/
+**/*.pem
+**/*.key

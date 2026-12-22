@@ -4,7 +4,17 @@
 // contains, so changing one post refreshes every place it appears without a
 // reverse lookup.
 
-export type ContentType = "blog" | "guide";
+export const CONTENT_TYPES = ["blog", "guide", "challenge"] as const;
+export type ContentType = (typeof CONTENT_TYPES)[number];
+
+export function isContentType(value: unknown): value is ContentType {
+  return typeof value === "string" && (CONTENT_TYPES as readonly string[]).includes(value);
+}
+
+/** A database `type` value as a ContentType. Anything unknown reads as a blog post. */
+export function asContentType(value: unknown): ContentType {
+  return isContentType(value) ? value : "blog";
+}
 
 export const cmsTags = {
   // Everything. For an emergency flush, never for a normal change.
@@ -21,13 +31,18 @@ export const cmsTags = {
   sitemap: "cms:sitemap",
   // The library of workflows streamers share: its list and every page in it.
   workflows: "cms:workflows",
+  // The GitHub releases list behind the Minecraft challenge download buttons.
+  challengeReleases: "cms:challenge-releases",
   comments: (contentId: string) => `cms:comments:${contentId}`,
 } as const;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CMS_TAG = new RegExp(
-  `^cms(?::(?:list:(?:blog|guide|all)|taxonomy|sitemap|workflows|(?:content|category|tag|author|comments):${UUID}))?$`,
+  `^cms(?::(?:list:(?:blog|guide|challenge|all)|taxonomy|sitemap|workflows|challenge-releases|(?:content|category|tag|author|comments):${UUID}))?$`,
 );
+
+/** The most cache tags one request to the revalidate endpoint can have, and one row in cms_revalidate_queue. */
+export const MAX_REFRESH_TAGS = 200;
 
 // The revalidate endpoint refuses anything else, so a leaked secret can't be
 // used to flush unrelated caches.
@@ -42,6 +57,9 @@ export interface PublicFootprint {
   categoryIds: readonly string[];
   tagIds: readonly string[];
   authorIds: readonly string[];
+  // For pathsForChange. A queued refresh from before a field existed doesn't have it.
+  slug?: string;
+  noindex?: boolean;
 }
 
 // The tags to refresh when a post goes from `before` to `after` on the public
@@ -67,18 +85,22 @@ interface DbFootprint {
   category_ids: string[] | null;
   tag_ids: string[] | null;
   author_ids: string[] | null;
+  slug?: string;
+  noindex?: boolean;
 }
 
 /** A footprint as the database functions return it ({ id, type, category_ids, … }), or null. */
 export function parseFootprint(value: unknown): PublicFootprint | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as DbFootprint;
-  if (typeof raw.id !== "string" || (raw.type !== "blog" && raw.type !== "guide")) return null;
+  if (typeof raw.id !== "string" || !isContentType(raw.type)) return null;
   return {
     id: raw.id,
     type: raw.type,
     categoryIds: raw.category_ids ?? [],
     tagIds: raw.tag_ids ?? [],
     authorIds: raw.author_ids ?? [],
+    ...(typeof raw.slug === "string" ? { slug: raw.slug } : {}),
+    ...(typeof raw.noindex === "boolean" ? { noindex: raw.noindex } : {}),
   };
 }

@@ -13,16 +13,30 @@ function blockText(node: DocNode): string {
   return text;
 }
 
+export interface TextBlock {
+  text: string;
+  /** Child indexes from the root. */
+  path: number[];
+  /** Its type. */
+  node: string;
+}
+
+/** Every block of text in a document, in reading order. */
+export function textBlocks(doc: Doc): TextBlock[] {
+  const blocks: TextBlock[] = [];
+  walk(doc, (node, path) => {
+    if (TEXT_BLOCKS.has(node.type)) blocks.push({ text: blockText(node), path, node: node.type });
+  });
+  return blocks;
+}
+
 // Plain text of a document, one block per line. Stored next to the body for
 // search, and the input for word counts.
 export function extractText(doc: Doc): string {
-  const blocks: string[] = [];
-  walk(doc, (node) => {
-    if (!TEXT_BLOCKS.has(node.type)) return;
-    const text = blockText(node).trim();
-    if (text) blocks.push(text);
-  });
-  return blocks.join("\n");
+  return textBlocks(doc)
+    .map(({ text }) => text.trim())
+    .filter(Boolean)
+    .join("\n");
 }
 
 const WORD = /[\p{L}\p{N}]/u;

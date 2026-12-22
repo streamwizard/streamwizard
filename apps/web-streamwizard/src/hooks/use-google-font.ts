@@ -1,11 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { fontStylesheetHref } from "@repo/fonts/stylesheet";
 import { uploadedFontFaceCss, UPLOADED_FONT_PREFIX } from "@repo/ui/overlay";
-import {
-  googleFontsBatchStylesheetHref,
-  googleFontStylesheetHref,
-} from "@/constants/google-fonts";
 
 const SINGLE_PREFIX = "overlay-google-font-";
 const BATCH_LINK_ID = "overlay-google-fonts-batch";
@@ -28,7 +25,7 @@ function declareUploadedFont(ref: string) {
   document.head.appendChild(style);
 }
 
-/** Loads one Google Font family (weights 400–700), or a font from the media library. */
+/** Loads one Google Font family (weights 400–700) through our font proxy, or a font from the media library. */
 export function useGoogleFont(family: string | undefined) {
   useEffect(() => {
     if (!family?.trim()) return;
@@ -43,7 +40,7 @@ export function useGoogleFont(family: string | undefined) {
     const link = document.createElement("link");
     link.id = id;
     link.rel = "stylesheet";
-    link.href = googleFontStylesheetHref(family);
+    link.href = fontStylesheetHref(family);
     document.head.appendChild(link);
   }, [family]);
 }
@@ -57,12 +54,12 @@ export function useGoogleFontsBatch(families: readonly string[] | undefined) {
 
   useEffect(() => {
     if (!families?.length) return;
-    // Uploaded fonts aren't Google's to serve; they get their own @font-face.
+    // Uploaded fonts aren't in the Google catalog; they get their own @font-face.
     const google = families.filter((f) => !f.startsWith(UPLOADED_FONT_PREFIX));
     for (const f of families) if (f.startsWith(UPLOADED_FONT_PREFIX)) declareUploadedFont(f);
     if (google.length === 0) return;
 
-    const href = googleFontsBatchStylesheetHref(google);
+    const href = fontStylesheetHref(google);
     let el = document.getElementById(BATCH_LINK_ID) as HTMLLinkElement | null;
     if (!el) {
       el = document.createElement("link");

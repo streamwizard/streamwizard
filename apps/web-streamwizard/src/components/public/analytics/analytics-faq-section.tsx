@@ -27,7 +27,7 @@ export const ANALYTICS_FAQ_ITEMS = [
   {
     question: "How long do you keep my stream data?",
     answer:
-      "Until you delete your account or disconnect Twitch. There is no rolling window: a stream from your first week on StreamWizard is still there a year later, viewer samples and events included. Deleting your account removes all of it, the samples, the events and the category rows, in one operation. Chat messages are never stored in the first place, so there is nothing to keep or purge there. If you want to stop recording without leaving, flip analytics off in Settings and the numbers go away. Everything lives on servers in the EU, alongside the rest of what StreamWizard stores for you.",
+      "Your viewer numbers and categories stay until you delete your account or disconnect Twitch, so the viewer graph of a stream from your first week is still there a year later. Events, such as follows, subs, bits, raids and channel point redemptions, are deleted after 180 days. Anything a viewer typed with one goes after 30 days. Deleting your account removes all of it, the samples, the events and the category rows, in one operation. Chat messages are never stored in the first place, so there is nothing to keep or purge there. If you want to stop recording without leaving, flip analytics off in Settings and the numbers go away. Everything lives on servers in the EU, alongside the rest of what StreamWizard stores for you.",
   },
   {
     question: "How is the best hour decided?",

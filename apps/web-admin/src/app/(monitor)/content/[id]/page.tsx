@@ -1,51 +1,57 @@
 import { notFound } from "next/navigation";
-import { contentPath } from "@repo/cms";
+import { asContentType } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import { getCmsContentForEditor, listCmsContentOptions } from "@repo/supabase/queries/cms/content";
+import { listOpenCmsProposals } from "@repo/supabase/queries/cms/proposals";
+import { getCmsScheduleFailure } from "@repo/supabase/queries/cms/schedule";
 import { listCmsCategories, listCmsTags } from "@repo/supabase/queries/cms/taxonomy";
-import { ContentEditor, type ContentStatus, type EditorImage } from "@/components/content/editor/content-editor";
-import { describeScheduleError } from "@/lib/cms/publish/content-errors";
-import { contentType, draftFromRow, rowHasFutureBody } from "@/lib/cms/draft-row";
+import { OpenEditor } from "@/components/content/editor/open-editor";
+import { areReaderCommentsOpen } from "@repo/supabase/queries/reader-comments/admin";
+import type { ContentStatus } from "@/components/content/editor/content-editor";
+import { contentType, draftFromRow, rowHasFutureBody } from "@repo/cms/draft/draft-row";
+import { linkablePosts } from "@/lib/cms/editor/linkable-posts";
+import { withPageLinks } from "@/lib/cms/editor/page-links";
+import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publicContentUrl } from "@/lib/cms/publish/publish";
-import { asReviewState } from "@/lib/cms/review";
-import { cmsAssetUrl } from "@/lib/cms/media/storage";
+import { postStats } from "@/lib/cms/post-stats";
+import { reviewOf } from "@/lib/cms/review";
+import { loadCmsPeople } from "@/lib/cms/people";
+import { loadDraftImages } from "@/lib/cms/media/draft-images";
 import { env } from "@/lib/env";
 import { isGuid } from "@repo/schemas/ids";
 
 export const dynamic = "force-dynamic";
 
 
-async function loadImages(ids: (string | null)[]): Promise<Record<string, EditorImage>> {
-  const images: Record<string, EditorImage> = {};
-  await Promise.all(
-    ids.map(async (id) => {
-      if (!id) return;
-      const { data } = await selectCmsAsset(supabaseAdmin, id);
-      if (data) images[id] = { url: cmsAssetUrl(data.key), alt: data.alt, decorative: data.is_decorative };
-    }),
-  );
-  return images;
-}
-
-export default async function ContentEditorPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function ContentEditorPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ comment?: string | string[] }>;
+}) {
+  const [{ id }, { comment }] = await Promise.all([params, searchParams]);
   if (!isGuid(id)) notFound();
   const { data: row, error } = await getCmsContentForEditor(supabaseAdmin, id);
   if (error) throw error;
-  if (!row || row.deleted_at) notFound();
+  if (!row) notFound();
 
-  const [authors, categories, tags, related, images] = await Promise.all([
-    listCmsAuthors(supabaseAdmin, true),
-    listCmsCategories(supabaseAdmin),
-    listCmsTags(supabaseAdmin),
-    listCmsContentOptions(supabaseAdmin),
-    loadImages([row.cover_asset_id, row.og_asset_id]),
-  ]);
+  const [authors, categories, tags, related, { draft: initial, images }, scheduleFailure, readerComments, proposals] =
+    await Promise.all([
+      listCmsAuthors(supabaseAdmin, true),
+      listCmsCategories(supabaseAdmin),
+      listCmsTags(supabaseAdmin),
+      listCmsContentOptions(supabaseAdmin),
+      loadDraftImages(withPageLinks(draftFromRow(row))),
+      row.status === "scheduled" || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
+      areReaderCommentsOpen(supabaseAdmin, row.id),
+      listOpenCmsProposals(supabaseAdmin, row.id),
+    ]);
+  const ownerOf = await loadCmsPeople((proposals.data ?? []).map((proposal) => proposal.created_by));
 
   return (
-    <ContentEditor
+    <OpenEditor
       // No key on lock_version: every autosave bumps it, and a server action
       // that revalidates (an image upload, a new tag) re-renders this page,
       // which would remount the editor mid-edit and lose what it was doing.
@@ -55,16 +61,32 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
       type={contentType(row)}
       status={row.status as ContentStatus}
       lockVersion={row.lock_version}
-      initial={draftFromRow(row)}
+      contentVersion={row.content_version}
+      initial={initial}
       publishedSlug={row.published?.slug ?? null}
+      wasPublic={row.first_published_at !== null}
       publishAt={row.publish_at}
       liveUrl={row.published ? publicContentUrl(env.CMS_SITE_URL, contentType(row), row.published.slug) : null}
-      unpublishedChanges={!!row.published && row.updated_at > row.published.snapshot_at}
-      scheduleError={row.schedule_error ? describeScheduleError(row.schedule_error) : null}
+      publishedAt={row.published?.snapshot_at ?? null}
+      scheduleNotice={scheduleNotice(row, scheduleFailure?.data ?? null)}
+      readerCommentsOpen={readerComments.error ? null : readerComments.data !== null}
+      scheduleCheckMs={scheduleCheckMs(row)}
       futureBody={rowHasFutureBody(row)}
-      updatedAt={row.updated_at}
-      reviewState={asReviewState(row.review_state)}
+      inTrash={row.deleted_at !== null}
+      draftSavedAt={row.draft_saved_at}
+      review={reviewOf(row)}
+      proposals={(proposals.data ?? []).map((proposal) => ({
+        id: proposal.id,
+        agent: proposal.agent_name,
+        owner: ownerOf(proposal.created_by),
+        note: proposal.note,
+        createdAt: proposal.created_at,
+      }))}
+      stats={postStats(row.stats)}
+      // Where the Discord message about a comment links to.
+      linkedComment={isGuid(comment) ? comment : null}
       images={images}
+      siteUrl={env.CMS_SITE_URL ?? null}
       options={{
         authors: (authors.data ?? [])
           .filter((author) => !author.deleted_at || row.credits.some((credit) => credit.author_id === author.id))
@@ -74,17 +96,10 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
         related: (related.data ?? []).map((option) => ({
           id: option.id,
           label: option.title.trim() || "Untitled",
-          hint: option.status === "published" ? (option.type === "guide" ? "guide" : "blog") : option.status,
+          hint: option.status === "published" ? asContentType(option.type) : option.status,
         })),
       }}
-      linkablePosts={(related.data ?? [])
-        .filter((option) => option.id !== row.id && option.title.trim())
-        .map((option) => ({
-          title: option.title.trim(),
-          path: contentPath(option.type === "guide" ? "guide" : "blog", option.slug),
-          type: option.type === "guide" ? "guide" : "blog",
-          live: option.status === "published",
-        }))}
+      linkablePosts={linkablePosts(row.id, related.data ?? [])}
     />
   );
 }

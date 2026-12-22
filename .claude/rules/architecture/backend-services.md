@@ -4,9 +4,10 @@ paths:
   - "apps/ws-server/**"
   - "apps/streamwizard-bot/**"
   - "apps/discord-bot/**"
-  - "apps/obs-auto-switcher/**"
   - "apps/alert-worker/**"
   - "apps/workflow-engine/**"
+  - "apps/obs-instance-manager/**"
+  - "infra/obs-cloud-container/**"
 ---
 
 # Backend services
@@ -17,7 +18,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 ### Service folder layout (all Bun apps)
 
-Every Bun service (rest-api, ws-server, streamwizard-bot, discord-bot, obs-auto-switcher, alert-worker, workflow-engine) is organized **by domain first, then by layer inside each domain**. This follows [Node.js Best Practices 1.1 and 1.2](https://github.com/goldbergyoni/nodebestpractices#1-project-architecture-practices) and [Hono's best practices](https://hono.dev/guides/best-practices):
+Every Bun service (rest-api, ws-server, streamwizard-bot, discord-bot, alert-worker, workflow-engine) is organized **by domain first, then by layer inside each domain**. This follows [Node.js Best Practices 1.1 and 1.2](https://github.com/goldbergyoni/nodebestpractices#1-project-architecture-practices) and [Hono's best practices](https://hono.dev/guides/best-practices):
 
 ```
 src/
@@ -63,7 +64,7 @@ Rules:
 - **File names are kebab-case.** Exception: discord-bot `events/` files are camelCase. A top-level `events/<name>.ts` is named after the discord.js event it listens to (`guildMemberAdd.ts`). A second listener for the same event goes in a subfolder named for its feature and is named after what it records (`events/server-log/memberBanned.ts` for `GuildBanAdd`). Commands in `commands/` stay kebab-case.
 - **Framework folders are allowed when the framework needs them:** discord-bot's `commands/`, `events/`, `handlers/` (auto-discovery) and `http/` (its Hono app, `routes/` and `middleware/`). One-off CLI scripts run from a `package.json` script go in `src/scripts/` (discord-bot `deploy-commands.ts`); ambient module augmentations go in `src/types/*.d.ts`. Domain logic those commands, events and routes call still goes in `modules/`.
 
-**Current state:** ws-server and obs-auto-switcher follow this layout (ws-server is the reference for a non-Hono server, obs-auto-switcher for a worker with no public routes). ws-server still keeps its keepalive timer in `connections/keepalive.ts`; obs-auto-switcher's `modules/ws-server/` is named after the peer instead of a domain. In rest-api, `src/app.ts` builds the app and `modules/obs-nodes` and `modules/ingest-nodes` are the Hono reference: one `routes.ts`, a `schemas.ts`, and domain functions that take plain values. rest-api still keeps app-wide `routes/` (eventsub, clip sync and backups handlers, which still take `Context`), `jobs/` and `schemas/` (env, Proxmox webhook) folders, and `src/env.ts`; `lib/platform-events.ts` and `lib/user-state.ts` each belong to one module. streamwizard-bot still has `functions/`, an app-wide `handlers/`, domain code in `lib/` and `overlay-ws-client.ts` at the `src/` root, and its `index.ts` holds the shard wiring and health server. discord-bot keeps its domains in `lib/` (`tickets/` with sub-areas, `voice/`, `announcements/`, `log-channel/`, `server-log/`, `activity/`, `setup/`, plus loose `welcome.ts`, `account.ts`, `permissions.ts` and the `built-*` message builder files) instead of `modules/`. alert-worker's loop lives in `src/worker/`. New code follows the layout above: don't add files to rest-api's `routes/`, `jobs/` or `schemas/`. Move existing files when you are already working on them, or in a dedicated restructure PR per app.
+**Current state:** ws-server follows this layout and is the reference for a non-Hono server. ws-server still keeps its keepalive timer in `connections/keepalive.ts`. In rest-api, `src/app.ts` builds the app and `modules/obs-nodes` and `modules/ingest-nodes` are the Hono reference: one `routes.ts`, a `schemas.ts`, and domain functions that take plain values. rest-api still keeps app-wide `routes/` (eventsub, clip sync and backups handlers, which still take `Context`), `jobs/` and `schemas/` (env, Proxmox webhook) folders, and `src/env.ts`; `lib/platform-events.ts` and `lib/user-state.ts` each belong to one module. streamwizard-bot still has `functions/`, an app-wide `handlers/`, domain code in `lib/` and `overlay-ws-client.ts` at the `src/` root, and its `index.ts` holds the shard wiring and health server. discord-bot keeps its domains in `lib/` (`tickets/` with sub-areas, `voice/`, `announcements/`, `log-channel/`, `server-log/`, `activity/`, `setup/`, plus loose `welcome.ts`, `account.ts`, `permissions.ts` and the `built-*` message builder files) instead of `modules/`. alert-worker's loop lives in `src/worker/`. New code follows the layout above: don't add files to rest-api's `routes/`, `jobs/` or `schemas/`. Move existing files when you are already working on them, or in a dedicated restructure PR per app.
 
 ### Startup, shutdown and health
 
@@ -75,7 +76,7 @@ Rules:
 
 ### REST API (`apps/rest-api`)
 
-Hono. `src/app.ts` builds the app (middleware order and route mounting); `src/index.ts` only starts the server and jobs. Domains in `src/modules/`: eventsub, streams, obs-nodes, ingest-nodes, discord-live, backups, social-stats (StreamWizard's own YouTube stats, pulled every 6 h; one sub-folder per platform). Some handlers still sit in the legacy `src/routes/` and pollers in `src/jobs/` (see Current state above). Shared node field schemas (`claimToken`, `parseUuid`, ...) used by both node modules are in `src/lib/node-schemas.ts`. Use the existing `src/middleware/` for auth; do not hand-roll it in a route.
+Hono. `src/app.ts` builds the app (middleware order and route mounting); `src/index.ts` only starts the server and jobs. Domains in `src/modules/`: eventsub, streams, obs-nodes, ingest-nodes, discord-live, backups, auto-switcher (`/internal/auto-switcher` for the switcher service, `/api/auto-switcher` for the signed-in user), cms (checking and publishing a scheduled post that is due, cleanup of unfinished image uploads, replaced image files and ended preview links, daily count of how posts are read, monthly message about old ones; the scheduler that calls it is still in `src/jobs/`), cms-drafts (`/api/cms-drafts` for an admin's AI agent: read posts, check a text, add a draft, propose a change; its key is checked in `middleware/agent-key-auth.ts`), social-stats (StreamWizard's own YouTube stats, pulled every 6 h; one sub-folder per platform). Some handlers still sit in the legacy `src/routes/` and pollers in `src/jobs/` (see Current state above). Shared node field schemas (`claimToken`, `parseUuid`, ...) used by both node modules are in `src/lib/node-schemas.ts`. Use the existing `src/middleware/` for auth; do not hand-roll it in a route.
 
 ### Twitch bot and EventSub
 
@@ -89,12 +90,18 @@ Roles: `subscriber` (overlay browser sources), `bot`, `consumer`, `ingest-node` 
 
 Files in `src/commands/` and `src/events/` are auto-discovered by `src/handlers/`; adding a file registers it. Run `bun run deploy-commands` after changing slash command definitions. `src/http/` exposes internal routes for trusted callers.
 
-### Auto switcher and alert worker
+### OBS instance manager (`apps/obs-instance-manager`)
 
-Independent long-running Bun services. The alert worker runs `@repo/alerting`; rule and notification state goes through `queries/alerts/`.
+Runs on each OBS node, not on Dokploy. It has no database access: it asks rest-api (`/api/obs-nodes/*`) with its node key, and accepts only node tokens. It starts the image from `infra/obs-cloud-container`, one container per instance. Both images come from `obs-node-images.yml`: `edge` from staging, `latest` from production; a node changes version only when someone pulls. The Selkies version in both Dockerfiles must match. Its tests run one file per process (`scripts/test.sh`), because `mock.module()` leaks between files.
+
+It does not follow this page yet in two places: environment reads are spread over the code, and routes sit in `src/routes/` with logic in `src/services/`.
+
+### Alert worker
+
+An independent long-running Bun service. It runs `@repo/alerting`; rule and notification state goes through `queries/alerts/`.
 
 ## Observability
 
 - Errors go to Sentry through each app's `src/sentry.ts` (built on `@repo/sentry`), preloaded with `bun --preload` so it initialises before any other module loads, or the Next `sentry.*.config.ts` and `instrumentation*.ts` files. rest-api is the exception: `@sentry/hono`'s `sentry(app, …)` middleware in `index.ts` initialises the SDK and must be the only init, so rest-api's `sentry.ts` only re-exports the SDK, and errors thrown while its modules load are not captured.
-- Product events go through `@repo/posthog`; metrics through `@repo/metrics`.
+- Product events go through `@repo/posthog`; metrics through `@repo/metrics`. A service turns its metrics on with `initMetrics(<its bucket>)`. web-admin has no bucket and never calls it; the one thing it writes is `cms_event` (`trackCmsEvent`), which names rest-api's bucket itself. That measurement counts failed saves, conflicts, failed schedules and missed cache refreshes, without the admin or the post.
 - Operational events that admins or Discord log channels should see go through the platform events queue (`queries/platform/events`).

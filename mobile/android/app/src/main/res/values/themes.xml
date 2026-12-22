@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window theme for light mode (SWIRL-291): the light background before Compose draws, and
+         dark status bar icons. Dark mode: values-night/themes.xml. API 27+ also gets a light
+         navigation bar (values-v27): API 26 cannot make its icons dark, so it keeps the default bar. -->
+    <style name="Base.Theme.Swirl" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/swirl_light_background</item>
+        <item name="android:statusBarColor">@color/swirl_light_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Swirl" parent="Base.Theme.Swirl" />
+
+    <!-- LightBackground in ui/theme/Theme.kt. -->
+    <color name="swirl_light_background">#FFEEF0F4</color>
+</resources>

@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Archive,
   CalendarClock,
   CalendarX,
   ChevronDown,
-  CircleAlert,
   ExternalLink,
   FileText,
   Rocket,
@@ -31,6 +30,7 @@ import {
   unpublishContentAction,
   unscheduleContentAction,
 } from "@/actions/cms/publish";
+import { usePublishDialogs, type PublishDialogsRef } from "@/components/content/editor/publish-dialogs";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -39,50 +39,45 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
-import type { ReadinessItem } from "@/lib/cms/publish/readiness";
-import { defaultScheduleTime, fromLocalInputValue, toLocalInputValue } from "@/lib/cms/publish/schedule-time";
+import type { MoveResult } from "@/lib/cms/editor/move";
+import type { ReadinessItem } from "@repo/cms/publish/readiness";
+import { updateNote } from "@/lib/cms/publish/publish";
+import {
+  defaultScheduleTime,
+  latestScheduleTime,
+  readScheduleTime,
+  toLocalInputValue,
+} from "@/lib/cms/publish/schedule-time";
+import { formatLocalTime } from "@/lib/local-time";
 import type { ContentStatus } from "./content-editor";
+import { useCheckJump } from "./checks/check-jumps";
+import { useOverview } from "./draft-overview";
+import { TakeDownCheck } from "./linked-from";
+import { ReadinessList } from "./readiness-list";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
-const SCHEDULE_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 interface PublishControlsProps {
+  dialogs: PublishDialogsRef;
   contentId: string;
   status: ContentStatus;
   /** "/blog/slug" as it will be once published, for the confirm dialog. */
   path: string;
+  /** Where the live page is now: not `path` while the draft has a new slug. */
+  livePath: string | null;
+  /** What publishing at `path` does to the post that used to live there. */
+  addressNote: string | null;
   /** The live page, when the post is on the site and the site URL is known. */
   liveUrl: string | null;
-  readiness: ReadinessItem[];
   /** When a scheduled post goes live. */
   publishAt: string | null;
-  /** Saves pending edits first. Resolves to false when that failed. */
-  flush: () => Promise<boolean>;
-  /** The lock version after the last save. */
-  lockVersion: () => number;
+  /**
+   * Saves pending edits, then runs the action with the lock version that save
+   * left. Null when saving failed, and then the action didn't run.
+   */
+  move: (action: (lockVersion: number) => Promise<MoveResult>) => Promise<MoveResult | null>;
   disabled: boolean;
-}
-
-function BlockingList({ errors }: { errors: ReadinessItem[] }) {
-  return (
-    <ul className="space-y-1.5 text-sm">
-      {errors.map((item, index) => (
-        <li key={index} className="flex gap-2">
-          <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-          <span>
-            {item.section !== undefined && <span className="text-muted-foreground">Section {item.section + 1}: </span>}
-            {item.message}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /**
@@ -90,20 +85,44 @@ function BlockingList({ errors }: { errors: ReadinessItem[] }) {
  * and then puts the saved draft live, so what the admin sees is what goes out.
  * A scheduled post goes live with whatever is saved at its time.
  */
-export function PublishControls(props: PublishControlsProps) {
-  const { contentId, status, path, liveUrl, readiness, publishAt, flush, lockVersion, disabled } = props;
+export const PublishControls = memo(function PublishControls(props: PublishControlsProps) {
+  const { contentId, status, path, livePath, addressNote, liveUrl, publishAt, move, disabled } = props;
+  const { readiness, setPublishing } = useOverview();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [minorEdit, setMinorEdit] = useState(false);
   const [takeDown, setTakeDown] = useState<"draft" | "archived" | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [when, setWhen] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const live = status === "published";
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
 
   const scheduled = status === "scheduled";
+  const now = new Date();
+  const reading = readScheduleTime(when, now, publishAt ? new Date(publishAt) : null);
+
+  // Before the dialog is on screen, so it never says a post is ready that no longer is.
+  const asking = open || scheduleOpen;
+  useLayoutEffect(() => setPublishing(asking), [asking, setPublishing]);
+
+  // The dialog holds on to the focus until it is gone, so the jump to a check waits for that.
+  const jump = useCheckJump();
+  const jumpTo = useRef<ReadinessItem | null>(null);
+  const closeAndJump = (item: ReadinessItem) => {
+    jumpTo.current = item;
+    setOpen(false);
+    setScheduleOpen(false);
+  };
+  const onClosed = (event: Event) => {
+    const item = jumpTo.current;
+    jumpTo.current = null;
+    if (!item) return;
+    // The focus goes with the jump, not back to where it was.
+    event.preventDefault();
+    jump(item);
+  };
 
   const done = (message: string) => {
     toast.success(message);
@@ -117,36 +136,38 @@ export function PublishControls(props: PublishControlsProps) {
     setScheduleOpen(true);
   };
 
+  usePublishDialogs(props.dialogs, { publish: () => setOpen(true), schedule: openSchedule });
+
   const schedule = () =>
     start(async () => {
-      const moment = fromLocalInputValue(when);
+      const { moment } = reading;
       if (!moment) return void toast.error("Pick a date and time.");
-      if (!(await flush())) return void toast.error("Couldn't save your last changes, so nothing was scheduled.");
-      const result = await scheduleContentAction(contentId, lockVersion(), moment.toISOString());
+      const result = await move((lockVersion) => scheduleContentAction(contentId, lockVersion, moment.toISOString()));
+      if (!result) return void toast.error("Couldn't save your last changes, so nothing was scheduled.");
       if (result.error) return void toast.error(result.error);
-      done(`Scheduled for ${SCHEDULE_FORMAT.format(moment)}.`);
+      done(`Scheduled for ${formatLocalTime(moment, "weekday")}.`);
     });
 
   const unschedule = () =>
     start(async () => {
-      if (!(await flush())) return void toast.error("Couldn't save your last changes. Try again?");
-      const result = await unscheduleContentAction(contentId, lockVersion());
+      const result = await move((lockVersion) => unscheduleContentAction(contentId, lockVersion));
+      if (!result) return void toast.error("Couldn't save your last changes. Try again?");
       if (result.error) return void toast.error(result.error);
       done("Schedule cancelled. It's a draft again.");
     });
 
   const publish = () =>
     start(async () => {
-      if (!(await flush())) return void toast.error("Couldn't save your last changes, so nothing was published.");
-      const result = await publishContentAction(contentId, lockVersion(), live && minorEdit);
+      const result = await move((lockVersion) => publishContentAction(contentId, lockVersion, live && minorEdit));
+      if (!result) return void toast.error("Couldn't save your last changes, so nothing was published.");
       if (result.error) return void toast.error(result.error);
       done(live ? "Updated on the site." : "Published. It's live.");
     });
 
   const unpublish = (to: "draft" | "archived") =>
     start(async () => {
-      if (!(await flush())) return void toast.error("Couldn't save your last changes. Try again?");
-      const result = await unpublishContentAction(contentId, lockVersion(), to);
+      const result = await move((lockVersion) => unpublishContentAction(contentId, lockVersion, to));
+      if (!result) return void toast.error("Couldn't save your last changes. Try again?");
       if (result.error) return void toast.error(result.error);
       setTakeDown(null);
       done(to === "draft" ? "Taken off the site. It's a draft again." : "Archived and taken off the site.");
@@ -154,8 +175,8 @@ export function PublishControls(props: PublishControlsProps) {
 
   const unarchive = () =>
     start(async () => {
-      if (!(await flush())) return void toast.error("Couldn't save your last changes. Try again?");
-      const result = await unarchiveContentAction(contentId, lockVersion());
+      const result = await move((lockVersion) => unarchiveContentAction(contentId, lockVersion));
+      if (!result) return void toast.error("Couldn't save your last changes. Try again?");
       if (result.error) return void toast.error(result.error);
       done("Back in drafts.");
     });
@@ -230,7 +251,7 @@ export function PublishControls(props: PublishControlsProps) {
       </div>
 
       <ResponsiveDialog open={open} onOpenChange={setOpen}>
-        <ResponsiveDialogContent>
+        <ResponsiveDialogContent onCloseAutoFocus={onClosed}>
           <ResponsiveDialogHeader>
             <ResponsiveDialogTitle>
               {errors.length > 0 ? "Not ready yet" : live ? "Update the live page?" : "Publish it?"}
@@ -239,7 +260,7 @@ export function PublishControls(props: PublishControlsProps) {
               {errors.length > 0
                 ? "Fix these first. They're also on the Checks tab."
                 : live
-                  ? `The saved draft replaces what's on ${path} now.`
+                  ? updateNote(path, livePath)
                   : scheduled
                     ? `It goes live at ${path} right away instead of at its scheduled time.`
                     : `It goes live at ${path} right away.`}
@@ -247,9 +268,10 @@ export function PublishControls(props: PublishControlsProps) {
           </ResponsiveDialogHeader>
 
           {errors.length > 0 ? (
-            <BlockingList errors={errors} />
+            <ReadinessList items={errors} onJump={closeAndJump} />
           ) : (
             <div className="space-y-4 text-sm">
+              {addressNote && <p className="text-amber-600 dark:text-amber-400">{addressNote}</p>}
               {warnings.length > 0 && (
                 <p className="text-muted-foreground">
                   {warnings.length === 1 ? "1 thing is" : `${warnings.length} things are`} still worth a look on the
@@ -289,7 +311,7 @@ export function PublishControls(props: PublishControlsProps) {
       </ResponsiveDialog>
 
       <ResponsiveDialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
-        <ResponsiveDialogContent>
+        <ResponsiveDialogContent onCloseAutoFocus={onClosed}>
           <ResponsiveDialogHeader>
             <ResponsiveDialogTitle>{errors.length > 0 ? "Not ready yet" : "Schedule it"}</ResponsiveDialogTitle>
             <ResponsiveDialogDescription>
@@ -299,19 +321,25 @@ export function PublishControls(props: PublishControlsProps) {
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
           {errors.length > 0 ? (
-            <BlockingList errors={errors} />
+            <ReadinessList items={errors} onJump={closeAndJump} />
           ) : (
             <div className="space-y-2">
+              {addressNote && <p className="text-sm text-amber-600 dark:text-amber-400">{addressNote}</p>}
               <Label htmlFor={`${contentId}-publish-at`}>Goes live</Label>
               <Input
                 id={`${contentId}-publish-at`}
                 type="datetime-local"
                 value={when}
-                min={toLocalInputValue(new Date())}
+                min={toLocalInputValue(now)}
+                max={toLocalInputValue(latestScheduleTime(now))}
+                aria-invalid={reading.error !== null}
+                aria-describedby={`${contentId}-publish-at-note`}
                 onChange={(event) => setWhen(event.target.value)}
                 className="h-11 md:h-9"
               />
-              <p className="text-xs text-muted-foreground">Your time ({TIME_ZONE}).</p>
+              <p id={`${contentId}-publish-at-note`} className="text-xs text-muted-foreground" aria-live="polite">
+                {reading.error ? <span className="text-destructive">{reading.error}</span> : `Your time (${TIME_ZONE}).`}
+              </p>
             </div>
           )}
           <ResponsiveDialogFooter>
@@ -319,7 +347,7 @@ export function PublishControls(props: PublishControlsProps) {
               {errors.length > 0 ? "Close" : "Cancel"}
             </Button>
             {errors.length === 0 && (
-              <Button onClick={schedule} disabled={pending || !when}>
+              <Button onClick={schedule} disabled={pending || !reading.moment}>
                 Schedule
               </Button>
             )}
@@ -334,22 +362,30 @@ export function PublishControls(props: PublishControlsProps) {
               {takeDown === "archived" ? "Archive it?" : "Take it off the site?"}
             </ResponsiveDialogTitle>
             <ResponsiveDialogDescription>
-              {path} stops working right away and drops out of the lists and the sitemap.
+              {livePath ?? path} stops working right away and drops out of the lists and the sitemap.
               {takeDown === "archived"
                 ? " It stays in the archive until you publish it again."
                 : " It becomes a draft you can keep editing."}
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
-          <ResponsiveDialogFooter>
-            <Button variant="ghost" onClick={() => setTakeDown(null)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={() => takeDown && unpublish(takeDown)} disabled={pending}>
-              {takeDown === "archived" ? "Archive" : "Unpublish"}
-            </Button>
-          </ResponsiveDialogFooter>
+          <TakeDownCheck contentId={contentId}>
+            {({ checking, breaks }) => (
+              <ResponsiveDialogFooter>
+                <Button variant="ghost" onClick={() => setTakeDown(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => takeDown && unpublish(takeDown)}
+                  disabled={pending || checking}
+                >
+                  {breaks ? "Take it down anyway" : takeDown === "archived" ? "Archive" : "Unpublish"}
+                </Button>
+              </ResponsiveDialogFooter>
+            )}
+          </TakeDownCheck>
         </ResponsiveDialogContent>
       </ResponsiveDialog>
     </>
   );
-}
+});

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light mode on API 27+ (SWIRL-291): a light navigation bar with dark icons. Dark mode uses
+         values-night (the night qualifier wins over the version). -->
+    <style name="Theme.Swirl" parent="Base.Theme.Swirl">
+        <item name="android:navigationBarColor">@color/swirl_light_background</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

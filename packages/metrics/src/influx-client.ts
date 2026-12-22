@@ -12,7 +12,8 @@ function envConfigured(): boolean {
 
 /**
  * Turns metrics on for this process. Each service calls it once at boot with
- * its own bucket (see buckets.ts); processes that never call it write nothing.
+ * its own bucket (see buckets.ts). A process that never calls it only writes
+ * the points that name their bucket themselves.
  */
 export function initMetrics(bucket: Bucket): void {
   defaultBucket = bucket;
@@ -41,8 +42,9 @@ function getWriteApi(bucket: Bucket): WriteApi | null {
 /** Writes to `bucket` when given, otherwise to the bucket passed to initMetrics(). */
 export function pushPoint(point: Point, bucket?: Bucket): void {
   try {
-    if (!defaultBucket) return;
-    const api = getWriteApi(bucket ?? defaultBucket);
+    const target = bucket ?? defaultBucket;
+    if (!target) return;
+    const api = getWriteApi(target);
     if (!api) return;
     api.writePoint(point);
   } catch {

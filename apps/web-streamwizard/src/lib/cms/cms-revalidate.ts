@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { isCmsTag, isContentPath } from "@repo/cms";
+import { isCmsTag, isContentPath, MAX_REFRESH_TAGS } from "@repo/cms";
 import { z } from "zod";
 import { readBearerToken } from "@repo/service-token/bearer";
 
@@ -9,7 +9,6 @@ import { readBearerToken } from "@repo/service-token/bearer";
 // tagsForChange in @repo/cms.
 
 const MAX_BODY_BYTES = 16 * 1024;
-const MAX_TAGS = 200;
 
 // "stale": the next visitor still gets the old copy while a fresh one renders
 // (publish, update). "immediate": the old copy is never served again
@@ -19,7 +18,7 @@ export type RevalidateMode = "stale" | "immediate";
 const MAX_INDEX_NOW_PATHS = 20;
 
 const bodySchema = z.object({
-  tags: z.array(z.string()).min(1).max(MAX_TAGS),
+  tags: z.array(z.string()).min(1).max(MAX_REFRESH_TAGS),
   mode: z.enum(["stale", "immediate"]).default("stale"),
   // Public pages that changed, for IndexNow: /blog, /guides or a post under them.
   indexNow: z.array(z.string()).max(MAX_INDEX_NOW_PATHS).default([]),

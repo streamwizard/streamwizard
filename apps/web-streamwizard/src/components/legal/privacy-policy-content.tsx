@@ -77,6 +77,15 @@ function NormalContent() {
           can see it when we help them.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">Comments</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          If you comment on a post, we store your text, the time and your
+          account. Once it is approved, everyone can read it with your Twitch
+          name. We also store which comments you reported, how often you
+          posted recently, whether your comments need approval first, and
+          whether you were blocked from commenting.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">IRL GPS Location</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           If you open a GPS overlay on your phone and allow location access,
@@ -119,6 +128,14 @@ function NormalContent() {
           own privacy policies apply. Turn off the location or weather field in
           the widget&apos;s settings and those requests stop. Custom widgets
           you add to an overlay can make the same requests.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">IRL Streams</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          If you send an IRL stream to our servers, we store when it started
+          and ended, the protocol, the IP address it came from, and
+          measurements of the connection such as bitrate and packet loss. We
+          use this to keep streams stable and to help you when one drops.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Discord Support Tickets</h3>
@@ -223,7 +240,8 @@ function NormalContent() {
           above, on the same basis and whatever you answered on the cookie
           banner. An objection stops that too. Anything you type in the
           optional text box stays in our own database: it never goes to
-          PostHog, and it is deleted with your account.
+          PostHog, and it is deleted after 1 year, or with your account if
+          you delete that sooner.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Emails We Send</h3>
@@ -301,6 +319,12 @@ function NormalContent() {
                 </td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">Showing the comments you post</td>
+                <td className="py-2">
+                  Performance of a contract (Art. 6(1)(b))
+                </td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">
                   Showing streamers what their workflows did (run history),
                   including the viewers who started them
@@ -328,6 +352,13 @@ function NormalContent() {
               </tr>
               <tr>
                 <td className="py-2 pr-4">Security &amp; fraud prevention</td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  Reviewing comments, handling reports, and limiting or
+                  blocking people who misuse them
+                </td>
                 <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
@@ -446,6 +477,14 @@ function NormalContent() {
             from active systems and backups within 3 months.
           </li>
           <li>
+            Inactive accounts: if you don&apos;t sign in or stream with
+            StreamWizard for 24 months, we delete your account and its data the
+            same way as when you delete it yourself. We email you 30 days
+            before; signing in once keeps your account. Accounts with an active
+            plan, and accounts without an email address we can warn, are not
+            deleted this way.
+          </li>
+          <li>
             Analytics data (PostHog): data linked to your account is deleted 12
             months after your last activity. The account facts we copy from our
             database leave PostHog at the next daily sync after you delete
@@ -457,8 +496,32 @@ function NormalContent() {
           </li>
           <li>Session replays (PostHog): deleted after 30 days.</li>
           <li>
-            Answers to questions in the dashboard: kept with your account and
-            deleted with it.
+            Answers to questions in the dashboard: the option you picked is
+            kept with your account and deleted with it. Anything you typed is
+            deleted after 1 year.
+          </li>
+          <li>Feedback you send us from the dashboard: deleted after 1 year.</li>
+          <li>
+            Comments: kept until you delete them, we remove them, or you
+            delete your account. Your reports, limits and any block are
+            deleted with your account.
+          </li>
+          <li>
+            Events on your channel, such as follows, subs, bits, raids and
+            channel point redemptions, including the name of the viewer:
+            deleted after 180 days. Text a viewer typed with one is deleted
+            after 30 days.
+          </li>
+          <li>
+            IRL streams: the IP address is deleted 30 days after the stream
+            ended and the connection measurements 30 days after they were
+            taken. The record of the stream itself is deleted after 90 days.
+          </li>
+          <li>
+            Public Twitch details we look up for your overlays, such as the
+            name and profile picture of someone in your chat, badges and
+            emotes: we use a copy for 7 days at most and delete it 1 day after
+            that.
           </li>
           <li>
             Workflow run history: kept for the number of days that comes with
@@ -479,11 +542,28 @@ function NormalContent() {
             our team stay.
           </li>
           <li>
-            Discord server moderation log: the text of edited and deleted
-            messages is removed from our database after 30 days, or right away
-            if you delete your account while your Discord account is linked.
-            The rest of the entry (who, where, when) is kept. Copies already
-            posted in our staff channels stay until a moderator removes them.
+            Event log and Discord server moderation log: what happened to your
+            account (for example signing up or linking Discord) and in our
+            Discord server is deleted from our database after 30 days. An
+            entry our bot failed to post to our staff channels is deleted
+            after 90 days, and one still waiting to be posted stays until it
+            is handled. The text of edited and deleted messages is always
+            removed after 30 days, or right away if you delete your account
+            while your Discord account is linked. Copies already posted in our
+            staff channels stay until a moderator removes them.
+          </li>
+          <li>
+            Changes our team makes to the settings of our Discord server:
+            deleted after 1 year.
+          </li>
+          <li>
+            Permanently banned accounts: deleted 90 days after the ban. We
+            keep your Twitch and Discord IDs, the reason and the dates for as
+            long as the ban stands, so the account can&apos;t sign up again.
+          </li>
+          <li>
+            Alerts and backup reports about our own servers: deleted after 90
+            days.
           </li>
           <li>Error reports (Sentry): retained for 90 days.</li>
           <li>Server logs: retained for 30 days.</li>
@@ -760,6 +840,15 @@ function GenZContent() {
           and our team can when we&apos;re helping them out.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">ur comments 💬</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          comment on a post and we store the text, the time and ur account.
+          once we approve it, everyone can read it with ur Twitch name on it.
+          we also keep which comments u reported, how often u posted lately,
+          if ur comments need approval first, and if u got blocked from
+          commenting.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">ur GPS (IRL) 📍</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           open a GPS overlay on ur phone and allow location, and ur phone
@@ -798,6 +887,14 @@ function GenZContent() {
           browser&apos;s IP too, and their privacy policies apply. turn off
           the location or weather field in the widget settings and those
           requests stop. custom widgets u add can do the same.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">IRL streams</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          sending an IRL stream to our servers? we save when it started +
+          ended, the protocol, the IP it came from, and how the connection was
+          doing (bitrate, packet loss). it&apos;s so streams stay stable and we
+          can help when one drops.
         </p>
 
         <h3 className="text-lg font-medium mb-2">support tickets 🎫</h3>
@@ -872,8 +969,8 @@ function GenZContent() {
           we keep the answer with ur account and PostHog counts which option u
           picked, same deal as the account stuff above (cookie answer or not,
           and objecting stops it). anything u type in the optional box stays
-          in our own database, never goes to PostHog, and goes when ur account
-          does.
+          in our own database, never goes to PostHog, and is gone after 1
+          year, or sooner if u delete ur account.
         </p>
 
         <h3 className="text-lg font-medium mb-2">emails we send 📬</h3>
@@ -940,6 +1037,10 @@ function GenZContent() {
                 <td className="py-2">contract performance (Art. 6(1)(b))</td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">showing the comments u post</td>
+                <td className="py-2">contract performance (Art. 6(1)(b))</td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">
                   showing streamers what their workflows did, and which viewer
                   started them
@@ -966,6 +1067,12 @@ function GenZContent() {
               </tr>
               <tr>
                 <td className="py-2 pr-4">keeping the bad guys out</td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  checking comments + reports, and blocking trolls
+                </td>
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
@@ -1080,6 +1187,12 @@ function GenZContent() {
             actually gone, not vibes.
           </li>
           <li>
+            ghosted us for 24 months (no sign-in, no stream with StreamWizard)?
+            we delete ur account + data, same as if u did it urself. we email u
+            30 days before. sign in once and it stays. got an active plan, or no
+            email we can warn u on? then this doesn&apos;t touch u.
+          </li>
+          <li>
             analytics (PostHog): anything tied to ur account gets deleted 12
             months after u last showed up. the email + display name on ur
             PostHog profile go the moment u delete ur account. ur yes/no on marketing email stays
@@ -1087,7 +1200,31 @@ function GenZContent() {
             can&apos;t trace back to u can stick around up to 7 years.
           </li>
           <li>session replays (PostHog): gone after 30 days.</li>
-          <li>answers to dashboard questions: kept with ur account, gone when it goes.</li>
+          <li>
+            answers to dashboard questions: the option u picked stays with ur
+            account and goes when it goes. anything u typed: gone after 1 year.
+          </li>
+          <li>feedback u send us from the dashboard: gone after 1 year.</li>
+          <li>
+            comments: they stay until u delete them, we take them out, or u
+            delete ur account. ur reports, limits and any block go with ur
+            account.
+          </li>
+          <li>
+            stuff that happens on ur channel (follows, subs, bits, raids,
+            channel points) + the name of who did it: gone after 180 days.
+            whatever they typed with it: 30 days.
+          </li>
+          <li>
+            IRL streams: the IP is gone 30 days after the stream ended, the
+            connection numbers 30 days after we took them. the record of the
+            stream itself: 90 days.
+          </li>
+          <li>
+            public Twitch stuff we look up for ur overlays (names + pics of
+            ppl in ur chat, badges, emotes): we use a copy for 7 days max and
+            it&apos;s gone 1 day after that.
+          </li>
           <li>
             workflow run history: stays for as many days as the streamer&apos;s
             plan gives (7 on the free one), then it&apos;s gone. also gone when
@@ -1105,11 +1242,25 @@ function GenZContent() {
             stay.
           </li>
           <li>
-            Discord mod log: message text gets wiped from our database after
-            30 days, or straight away if u delete ur account with Discord
-            linked. the who/where/when stays. posts already in the staff
-            channels stay until a mod cleans them up.
+            event log + Discord mod log: what happened to ur account (signing
+            up, linking Discord) and in our server is gone from our database
+            after 30 days. if our bot failed to post an entry to the staff
+            channels it&apos;s 90 days, and one still waiting to be posted
+            stays until that&apos;s done. message text always goes after 30
+            days, or straight away if u delete ur account with Discord linked.
+            posts already in the staff channels stay until a mod cleans them
+            up.
           </li>
+          <li>
+            changes our team makes to our Discord server settings: gone after
+            1 year.
+          </li>
+          <li>
+            got permanently banned? ur account is deleted 90 days after the
+            ban. we keep ur Twitch + Discord IDs, the reason and the dates for
+            as long as the ban stands, so u can&apos;t just sign up again.
+          </li>
+          <li>alerts + backup reports about our own servers: gone after 90 days.</li>
           <li>error reports (Sentry): 90 days.</li>
           <li>server logs: 30 days.</li>
         </ul>

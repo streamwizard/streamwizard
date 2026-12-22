@@ -55,6 +55,10 @@ export const MEASUREMENT_BUCKETS = {
   eventsub_revocation: [BUCKETS.restApi, BUCKETS.bot],
   eventsub_connection: [BUCKETS.bot],
   eventsub_shard: [BUCKETS.bot],
+  // One point per finished run of a background job, tagged with its name.
+  job_run: [BUCKETS.restApi],
+  // What went wrong in the CMS, from rest-api and web-admin (see cms-metrics.ts).
+  cms_event: [BUCKETS.restApi],
   ws_connection: [BUCKETS.wsServer],
   ws_message: [BUCKETS.wsServer],
   ws_auth_failure: [BUCKETS.wsServer],
@@ -62,11 +66,14 @@ export const MEASUREMENT_BUCKETS = {
   ws_room: [BUCKETS.wsServer],
   auto_switcher: [BUCKETS.autoSwitcher],
   workflow_job: [BUCKETS.workflowEngine],
+  // Every switcher decision per user (SWIRL-498): switched, failed, skipped, dry_run.
+  auto_switcher_decision: [BUCKETS.autoSwitcher],
   host_system: [BUCKETS.ingestNodes],
   ingest_stream: [BUCKETS.ingestNodes],
   obs_node: [BUCKETS.obsNodes],
   obs_instance: [BUCKETS.obsNodes],
   obs_instance_event: [BUCKETS.obsNodes],
+  obs_output: [BUCKETS.obsNodes],
   prometheus: [BUCKETS.supabasePlatform],
   backup_datastore: [BUCKETS.vmBackups],
   backup_vm: [BUCKETS.vmBackups],

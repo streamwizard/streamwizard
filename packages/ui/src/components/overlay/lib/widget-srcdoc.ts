@@ -1,3 +1,4 @@
+import { proxyGoogleFontUrls } from "@repo/fonts/stylesheet";
 import { mergeFieldValues, resolveWidgetTemplate, type WidgetFieldSchema } from "./widget-fields";
 
 /**
@@ -599,7 +600,7 @@ ${logForwarder}${editorMute}  <script nonce="${nonce}" src="https://cdn.tailwind
         if (styleEl) styleEl.textContent = e.data.css || '';
       }
     });
-    ${js}
+    ${proxyGoogleFontUrls(js)}
   <\/script>
 </body>
 </html>`;

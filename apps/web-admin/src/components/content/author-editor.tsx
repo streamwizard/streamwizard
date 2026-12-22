@@ -1,10 +1,18 @@
 "use client";
 
-import { useId, useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Link2Off, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { isValidSlug } from "@repo/cms";
+import {
+  authorPath,
+  isValidSlug,
+  MAX_BIO_LENGTH,
+  parseSocialLinks,
+  SOCIAL_LINKS,
+  type SocialLinks,
+} from "@repo/cms";
+import type { FocusPoint } from "@repo/cms/focus-point";
 import { Avatar, AvatarFallback, AvatarImage, Badge, Button, Card, CardContent, Input, Textarea } from "@repo/ui";
 import {
   saveAuthorAction,
@@ -14,16 +22,18 @@ import {
 import type { CmsAccountOption } from "@/types/cms";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { SaveBar } from "@/components/shared/page/save-bar";
-import { MAX_BIO_LENGTH, SOCIAL_LINKS, parseSocialLinks, type SocialLinks } from "@/lib/cms/authors";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { ImagePickerDialog } from "./image-picker-dialog";
+import { AuthorAvatarImage } from "./media/author-avatar-image";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface AuthorAvatar {
   id: string;
   url: string;
   alt: string;
+  focus: FocusPoint;
 }
 
 export interface AuthorEditorState {
@@ -55,7 +65,7 @@ function AccountLink({
   const uid = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CmsAccountOption[] | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const search = () =>
     start(async () => {
@@ -153,7 +163,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
   );
   const [draft, setDraft] = useState<Draft>(saved);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const dirty = !sameDraft(draft, saved);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
 
@@ -190,7 +200,9 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
       <PageCrumb label={initial.name} href={`/content/authors/${initial.id}`} />
       <PageHeader
         title={initial.name}
-        description={`${initial.postCount} post${initial.postCount === 1 ? "" : "s"} credited. Public page: streamwizard.org/authors/${initial.slug}`}
+        description={`${initial.postCount} post${initial.postCount === 1 ? "" : "s"} credited. ${
+          initial.deleted ? "No public page while deleted." : `Public page: streamwizard.org${authorPath(initial.slug)}`
+        }`}
       >
         {initial.deleted ? (
           <>
@@ -228,7 +240,10 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
             <FormField
               label="Slug"
               htmlFor={`${uid}-slug`}
-              hint={slugProblem ?? `streamwizard.org/authors/${draft.slug || "…"}`}
+              hint={
+                slugProblem ??
+                `streamwizard.org/authors/${draft.slug || "…"}${draft.slug === saved.slug ? "" : ". The old address stops working."}`
+              }
             >
               <Input
                 id={`${uid}-slug`}
@@ -291,7 +306,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
               <p className="text-sm font-medium">Avatar</p>
               <div className="flex items-center gap-4">
                 <Avatar className="size-20">
-                  {draft.avatar && <AvatarImage src={draft.avatar.url} alt={draft.avatar.alt} />}
+                  {draft.avatar && <AuthorAvatarImage image={draft.avatar} alt={draft.avatar.alt} />}
                   <AvatarFallback>{draft.name.slice(0, 2).toUpperCase() || "?"}</AvatarFallback>
                 </Avatar>
                 <div className="flex flex-col gap-2">
@@ -315,7 +330,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
               <div>
                 <p className="text-sm font-medium">StreamWizard account</p>
                 <p className="text-xs text-muted-foreground">
-                  Optional and private: lets their comments show an author badge later.
+                  Optional and private: only admins see who it is.
                 </p>
               </div>
               <AccountLink account={draft.account} onChange={(account) => set("account", account)} />
@@ -340,7 +355,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
         onOpenChange={setPickerOpen}
         purpose="avatar"
         defaultAlt={draft.name}
-        onPick={(asset) => set("avatar", { id: asset.id, url: asset.url, alt: asset.alt })}
+        onPick={(asset) => set("avatar", { id: asset.id, url: asset.url, alt: asset.alt, focus: asset.focus })}
       />
     </div>
   );

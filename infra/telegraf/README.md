@@ -1,4 +1,4 @@
-# Telegraf — Supabase platform metrics
+# Telegraf: Supabase platform metrics
 
 Scrapes one Supabase project's privileged-metrics endpoint and writes it into
 the `supabase-platform` bucket of that environment's InfluxDB org, next to the

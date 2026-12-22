@@ -4,7 +4,6 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { PublishedList } from "@/components/workflow-library/published-list";
 import { env } from "@/lib/env";
-import { formatDate } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Workflows in the library" };
 export const dynamic = "force-dynamic";
@@ -19,7 +18,7 @@ export default async function PublishedWorkflowsPage() {
           items={published.map(({ id, slug, name, publishedAt, maker }) => ({
             id,
             name,
-            published: formatDate(publishedAt),
+            publishedAt,
             maker,
             url: env.CMS_SITE_URL ? new URL(`/workflows/${slug}`, env.CMS_SITE_URL).toString() : null,
           }))}

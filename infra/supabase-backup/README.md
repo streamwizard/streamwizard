@@ -39,7 +39,7 @@ nano .env
 ### 2. Configure `.env`
 
 ```env
-# Supabase connection — password separate to avoid URL encoding issues with special characters
+# Supabase connection: password separate to avoid URL encoding issues with special characters
 # Find your connection string at: Supabase Dashboard → Project → Settings → Database → Connection string → URI
 # Find your password at: Supabase Dashboard → Project → Settings → Database → Database password
 SUPABASE_URL=postgresql://postgres.YOUR_PROJECT_REF@aws-0-eu-central-1.pooler.supabase.com:5432/postgres
@@ -48,7 +48,7 @@ PGPASSWORD=your_supabase_database_password
 # Discord webhook for success/failure notifications
 DISCORD_WEBHOOK=https://discord.com/api/webhooks/...
 
-# AES-256 encryption passphrase — store this in your password manager
+# AES-256 encryption passphrase: store this in your password manager
 # Without this passphrase backups cannot be decrypted
 BACKUP_PASSPHRASE=your_strong_passphrase
 ```
@@ -90,7 +90,7 @@ docker compose exec supabase-backup python -c "from backup import run_backup; ru
 
 ## File format
 
-Backups are saved as `streamwizard-YYYY-MM-DD_HH-MM.sql.gz.gpg` — gzip compressed then AES-256 encrypted.
+Backups are saved as `streamwizard-YYYY-MM-DD_HH-MM.sql.gz.gpg`, gzip compressed then AES-256 encrypted.
 
 ## Restoring a backup
 
@@ -116,7 +116,7 @@ gpg --decrypt streamwizard-2026-06-01_01-00.sql.gz.gpg | zcat | docker exec -i t
 #    Username: postgres
 #    Password: test
 
-# 4. Clean up when done — removes container and all data
+# 4. Clean up when done: removes container and all data
 docker rm -f temp-db
 ```
 

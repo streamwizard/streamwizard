@@ -1,14 +1,11 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Images, Pencil, Search, SearchX, Trash2, Upload } from "lucide-react";
-import { toast } from "sonner";
+import { Images, Pencil, Search, SearchX, Upload } from "lucide-react";
 import {
-  Badge,
   Button,
-  Checkbox,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -16,178 +13,60 @@ import {
   EmptyMedia,
   EmptyTitle,
   Input,
-  Label,
-  Textarea,
 } from "@repo/ui";
-import { deleteCmsAssetAction, updateCmsAssetAction } from "@/actions/cms/media";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
-import {
-  ResponsiveDialog,
-  ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogFooter,
-  ResponsiveDialogHeader,
-  ResponsiveDialogTitle,
-} from "@/components/shared/responsive-dialog";
 import { PageHeader } from "@/components/shared/page/page-header";
-import { MAX_ALT_LENGTH } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
-import { formatBytes } from "@/lib/users/users";
-import { ConfirmButton } from "./confirm-button";
-import { FormField } from "./form-field";
 import { ImageUploadDialog } from "./image-upload-dialog";
+import { ImageUsesDialog } from "./image-uses";
+import { AltDialog } from "./media/alt-dialog";
+import { FillAltDialog } from "./media/fill-alt-dialog";
+import { FocusDialog } from "./media/focus-dialog";
+import { MediaCard, type LibraryItem } from "./media/media-card";
+import { UploadSeveralDialog } from "./media/upload-several-dialog";
+import { ReplaceImageDialog } from "./replace-image-dialog";
 
 interface MediaLibraryProps {
-  items: CmsMediaItem[];
+  items: LibraryItem[];
   total: number;
   page: number;
   pageSize: number;
   search?: string;
+  /** Only the images that need alt text are listed. */
+  needsAlt: boolean;
+  /** How many in the whole library need it. */
+  withoutAlt: number;
   uploadsEnabled: boolean;
 }
 
-function AltDialog({ item, onClose }: { item: CmsMediaItem; onClose: (saved: boolean) => void }) {
-  const uid = useId();
-  const [alt, setAlt] = useState(item.alt);
-  const [decorative, setDecorative] = useState(item.decorative);
-  const [pending, start] = useTransition();
-
-  const save = () =>
-    start(async () => {
-      const result = await updateCmsAssetAction(item.id, { alt, decorative });
-      if (result.error) return void toast.error(result.error);
-      toast.success("Alt text saved.");
-      onClose(true);
-    });
-
-  return (
-    <ResponsiveDialog open onOpenChange={(open) => !open && onClose(false)}>
-      <ResponsiveDialogContent className="sm:max-w-lg">
-        <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>Alt text</ResponsiveDialogTitle>
-          <ResponsiveDialogDescription>
-            Live posts pick up the change the next time you update them.
-          </ResponsiveDialogDescription>
-        </ResponsiveDialogHeader>
-        {/* eslint-disable-next-line @next/next/no-img-element -- CDN thumbnail in an internal tool */}
-        <img src={item.url} alt="" className="max-h-48 w-full rounded-md border bg-muted object-contain" />
-        <FormField label="Alt text" htmlFor={`${uid}-alt`}>
-          <Textarea
-            id={`${uid}-alt`}
-            value={decorative ? "" : alt}
-            maxLength={MAX_ALT_LENGTH}
-            disabled={decorative}
-            onChange={(event) => setAlt(event.target.value)}
-          />
-        </FormField>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id={`${uid}-decorative`}
-            checked={decorative}
-            onCheckedChange={(checked) => setDecorative(checked === true)}
-          />
-          <Label htmlFor={`${uid}-decorative`}>Decorative (screen readers skip it)</Label>
-        </div>
-        <ResponsiveDialogFooter>
-          <Button variant="ghost" onClick={() => onClose(false)} disabled={pending}>
-            Cancel
-          </Button>
-          <Button onClick={save} disabled={pending || (!decorative && !alt.trim())}>
-            {pending ? "Saving…" : "Save"}
-          </Button>
-        </ResponsiveDialogFooter>
-      </ResponsiveDialogContent>
-    </ResponsiveDialog>
-  );
-}
-
-function MediaCard({ item, onEdit, onChanged }: { item: CmsMediaItem; onEdit: () => void; onChanged: () => void }) {
-  const [pending, start] = useTransition();
-
-  const remove = () =>
-    start(async () => {
-      const result = await deleteCmsAssetAction(item.id);
-      if (result.error) return void toast.error(result.error);
-      toast.success("Deleted.");
-      onChanged();
-    });
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(item.url);
-    toast.success("URL copied.");
-  };
-
-  return (
-    <li className="flex flex-col overflow-hidden rounded-lg border bg-card">
-      {/* eslint-disable-next-line @next/next/no-img-element -- CDN thumbnail in an internal tool */}
-      <img src={item.url} alt={item.alt} loading="lazy" className="aspect-video w-full bg-muted object-contain" />
-      <div className="flex flex-1 flex-col gap-1.5 p-3 text-sm">
-        <div className="flex items-start justify-between gap-2">
-          <span className="truncate font-medium" title={item.fileName}>
-            {item.fileName}
-          </span>
-          {item.unused && (
-            <Badge variant="outline" className="shrink-0 text-xs">
-              Unused
-            </Badge>
-          )}
-        </div>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {item.width && item.height ? `${item.width} × ${item.height} · ` : ""}
-          {formatBytes(item.sizeBytes)}
-        </p>
-        <p className={item.decorative ? "text-xs italic text-muted-foreground" : "line-clamp-2 text-xs"}>
-          {item.decorative ? "Decorative" : item.alt}
-        </p>
-        <div className="mt-auto flex items-center gap-1 pt-1">
-          <Button variant="ghost" size="sm" className="h-11 md:h-8" onClick={onEdit}>
-            <Pencil aria-hidden />
-            Alt text
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-11 md:size-8"
-            onClick={copy}
-            aria-label={`Copy URL of ${item.fileName}`}
-          >
-            <Copy />
-          </Button>
-          {item.unused && (
-            <ConfirmButton
-              title={`Delete ${item.fileName}?`}
-              description="Nothing uses it. It's removed from the CDN too. You can't undo this."
-              onConfirm={remove}
-            >
-              <Button
-                variant="ghost"
-                size="icon"
-                className="ml-auto size-11 md:size-8"
-                disabled={pending}
-                aria-label={`Delete ${item.fileName}`}
-              >
-                <Trash2 />
-              </Button>
-            </ConfirmButton>
-          )}
-        </div>
-      </div>
-    </li>
-  );
-}
-
 /** Every CMS image: covers, inline images, OG images and avatars. */
-export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnabled }: MediaLibraryProps) {
+export function MediaLibrary({
+  items,
+  total,
+  page,
+  pageSize,
+  search,
+  needsAlt,
+  withoutAlt,
+  uploadsEnabled,
+}: MediaLibraryProps) {
   const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [severalOpen, setSeveralOpen] = useState(false);
+  const [fillOpen, setFillOpen] = useState(false);
   const [editing, setEditing] = useState<CmsMediaItem | null>(null);
+  const [showingUses, setShowingUses] = useState<LibraryItem | null>(null);
+  const [focusing, setFocusing] = useState<CmsMediaItem | null>(null);
+  const [replacing, setReplacing] = useState<LibraryItem | null>(null);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const refresh = () => router.refresh();
 
-  const pageHref = (target: number) => {
+  const withoutSearch = needsAlt ? "/content/media?alt=missing" : "/content/media";
+  const href = (filters: { needsAlt?: boolean; page?: number }) => {
     const next = new URLSearchParams();
     if (search) next.set("q", search);
-    next.set("page", String(target));
+    if (filters.needsAlt ?? needsAlt) next.set("alt", "missing");
+    if (filters.page) next.set("page", String(filters.page));
     return `/content/media?${next}`;
   };
 
@@ -195,11 +74,20 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Media"
-        description="Images for blog posts, guides and author avatars. Unused ones can be deleted."
+        description="Images for blog posts, guides and author avatars. See where each one is used, and delete the ones that aren't."
       >
         <Button className="h-11 md:h-9" onClick={() => setUploadOpen(true)} disabled={!uploadsEnabled}>
           <Upload aria-hidden />
           Upload
+        </Button>
+        <Button
+          variant="outline"
+          className="h-11 md:h-9"
+          onClick={() => setSeveralOpen(true)}
+          disabled={!uploadsEnabled}
+        >
+          <Images aria-hidden />
+          Upload several
         </Button>
       </PageHeader>
 
@@ -218,30 +106,53 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
           aria-label="Search images"
           className="h-11 basis-full md:h-9 lg:basis-64 lg:flex-1"
         />
+        {needsAlt && <input type="hidden" name="alt" value="missing" />}
         <Button type="submit" variant="secondary" className="h-11 md:h-9">
           <Search aria-hidden />
           Search
         </Button>
         {search && (
           <Button variant="ghost" className="h-11 md:h-9" asChild>
-            <Link href="/content/media">Clear</Link>
+            <Link href={withoutSearch}>Clear</Link>
           </Button>
         )}
       </TicketFiltersForm>
+
+      {(withoutAlt > 0 || needsAlt) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant={needsAlt ? "secondary" : "outline"} className="h-11 md:h-8" size="sm" asChild>
+            <Link href={href({ needsAlt: !needsAlt })}>
+              {needsAlt ? "Show all images" : `Needs alt text (${withoutAlt})`}
+            </Link>
+          </Button>
+          {withoutAlt > 0 && (
+            <Button variant="outline" className="h-11 md:h-8" size="sm" onClick={() => setFillOpen(true)}>
+              <Pencil aria-hidden />
+              Write them one by one
+            </Button>
+          )}
+        </div>
+      )}
 
       {items.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">{search ? <SearchX /> : <Images />}</EmptyMedia>
-            <EmptyTitle>{search ? "No images match" : "No images yet"}</EmptyTitle>
+            <EmptyTitle>
+              {search ? "No images match" : needsAlt ? "Every image has alt text" : "No images yet"}
+            </EmptyTitle>
             <EmptyDescription>
-              {search ? "Try a shorter search." : "Upload a cover or a screenshot to get started."}
+              {search
+                ? "Try a shorter search."
+                : needsAlt
+                  ? "Or is marked as decorative."
+                  : "Upload a cover or a screenshot to get started."}
             </EmptyDescription>
           </EmptyHeader>
           {search && (
             <EmptyContent>
               <Button variant="outline" className="h-11 md:h-8" asChild>
-                <Link href="/content/media">Clear search</Link>
+                <Link href={withoutSearch}>Clear search</Link>
               </Button>
             </EmptyContent>
           )}
@@ -249,7 +160,15 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
       ) : (
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {items.map((item) => (
-            <MediaCard key={item.id} item={item} onEdit={() => setEditing(item)} onChanged={refresh} />
+            <MediaCard
+              key={item.id}
+              item={item}
+              onEdit={() => setEditing(item)}
+              onShowUses={() => setShowingUses(item)}
+              onFocus={() => setFocusing(item)}
+              onReplace={uploadsEnabled ? () => setReplacing(item) : undefined}
+              onChanged={refresh}
+            />
           ))}
         </ul>
       )}
@@ -263,7 +182,7 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
           {pages > 1 && (
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" className="h-11 md:h-8" asChild={page > 1} disabled={page <= 1}>
-                {page > 1 ? <Link href={pageHref(page - 1)}>Previous</Link> : <span>Previous</span>}
+                {page > 1 ? <Link href={href({ page: page - 1 })}>Previous</Link> : <span>Previous</span>}
               </Button>
               <Button
                 variant="outline"
@@ -272,14 +191,62 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
                 asChild={page < pages}
                 disabled={page >= pages}
               >
-                {page < pages ? <Link href={pageHref(page + 1)}>Next</Link> : <span>Next</span>}
+                {page < pages ? <Link href={href({ page: page + 1 })}>Next</Link> : <span>Next</span>}
               </Button>
             </div>
           )}
         </nav>
       )}
 
-      <ImageUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} purpose="content" onUploaded={refresh} />
+      <ImageUploadDialog
+        open={uploadOpen}
+        onOpenChange={setUploadOpen}
+        purpose="content"
+        onUploaded={refresh}
+        existing={{
+          label: "Show it",
+          use: (image) => router.push(`/content/media?${new URLSearchParams({ q: image.fileName })}`),
+        }}
+      />
+      {severalOpen && (
+        <UploadSeveralDialog
+          onClose={() => {
+            setSeveralOpen(false);
+            refresh();
+          }}
+          onFillAlt={() => {
+            setSeveralOpen(false);
+            setFillOpen(true);
+          }}
+        />
+      )}
+      {fillOpen && (
+        <FillAltDialog
+          onClose={() => {
+            setFillOpen(false);
+            refresh();
+          }}
+        />
+      )}
+      {showingUses && <ImageUsesDialog item={showingUses} onClose={() => setShowingUses(null)} />}
+      {focusing && (
+        <FocusDialog
+          item={focusing}
+          onClose={(saved) => {
+            setFocusing(null);
+            if (saved) refresh();
+          }}
+        />
+      )}
+      {replacing && (
+        <ReplaceImageDialog
+          item={replacing}
+          onClose={(replaced) => {
+            setReplacing(null);
+            if (replaced) refresh();
+          }}
+        />
+      )}
       {editing && (
         <AltDialog
           item={editing}

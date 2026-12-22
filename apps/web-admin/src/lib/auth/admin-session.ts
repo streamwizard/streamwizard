@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
+import { reportError } from "@repo/sentry";
+import { createReportThrottle } from "@repo/sentry/throttle";
 import { createClient } from "@repo/supabase/next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { isUserAdmin } from "@repo/supabase/queries/auth/roles";
+import { getAdminRoleId } from "@repo/supabase/queries/auth/roles";
+import { isAuthOutage } from "@repo/supabase/auth/auth-outage";
 import {
   isStrongSession,
   verifiedTotpFactors,
@@ -9,6 +12,9 @@ import {
   type JwtPayload,
   type User,
 } from "@repo/supabase/auth/session-strength";
+
+// Fails on every request for as long as an outage lasts.
+const shouldReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
 export type AdminSession = {
   userId: string;
@@ -21,7 +27,10 @@ export type AdminSession = {
   strong: boolean;
 };
 
-export type AdminSessionRedirect = "/login?error=signin_required" | "/no-access" | "/auth/verify" | "/auth/setup";
+/** Signed out, not an admin, or no way to tell because Supabase didn't answer. */
+type InventoryRedirect = "/login?error=signin_required" | "/login?error=auth_unavailable" | "/no-access";
+
+export type AdminSessionRedirect = InventoryRedirect | "/auth/verify" | "/auth/setup";
 
 export type AdminSessionResult =
   | { session: AdminSession; redirect: null }
@@ -42,6 +51,10 @@ export type AdminSessionResult =
 // warning sent every visit to the login page to Sentry Logs.
 function isMissingSession(error: { name?: string }): boolean {
   return error.name === "AuthSessionMissingError";
+}
+
+function loginRedirect(error: { name?: string; status?: number } | null): InventoryRedirect {
+  return isAuthOutage(error) ? "/login?error=auth_unavailable" : "/login?error=signin_required";
 }
 
 export async function getAdminSession(): Promise<AdminSessionResult> {
@@ -68,13 +81,13 @@ export async function requireAdminSession(): Promise<AdminSession> {
  * is not strong yet. Still refuses non-admins and signed-out users.
  */
 export async function getAdminInventory(): Promise<
-  { session: AdminSession; redirect: null } | { session: null; redirect: "/login?error=signin_required" | "/no-access" }
+  { session: AdminSession; redirect: null } | { session: null; redirect: InventoryRedirect }
 > {
   return loadAdminInventory();
 }
 
 async function loadAdminInventory(): Promise<
-  { session: AdminSession; redirect: null } | { session: null; redirect: "/login?error=signin_required" | "/no-access" }
+  { session: AdminSession; redirect: null } | { session: null; redirect: InventoryRedirect }
 > {
   const supabase = await createClient();
   const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
@@ -85,7 +98,7 @@ async function loadAdminInventory(): Promise<
     if (claimsError && !isMissingSession(claimsError)) {
       console.warn("[web-admin] getClaims failed at admin gate:", claimsError.message);
     }
-    return { session: null, redirect: "/login?error=signin_required" };
+    return { session: null, redirect: loginRedirect(claimsError) };
   }
 
   // getUser() is what carries `factors`; getClaims() is what carries aal.
@@ -94,12 +107,15 @@ async function loadAdminInventory(): Promise<
     if (userError && !isMissingSession(userError)) {
       console.warn("[web-admin] getUser failed at admin gate:", userError.message);
     }
-    return { session: null, redirect: "/login?error=signin_required" };
+    return { session: null, redirect: loginRedirect(userError) };
   }
   const user = userData.user;
 
-  if (!(await isUserAdmin(supabaseAdmin, user.id))) {
-    return { session: null, redirect: "/no-access" };
+  try {
+    if (!(await getAdminRoleId(supabaseAdmin, user.id))) return { session: null, redirect: "/no-access" };
+  } catch (error) {
+    if (shouldReport("role")) reportError(error, "admin-session.role-lookup");
+    return { session: null, redirect: "/login?error=auth_unavailable" };
   }
 
   return {

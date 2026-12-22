@@ -73,6 +73,9 @@ export function CloudObsContent({
   } = useCloudObsInstance();
 
   const [bootElapsed, setBootElapsed] = useState(0);
+  // The switcher row as last saved, kept above the tabs: Radix unmounts a tab,
+  // and the form must come back with what was saved, not the page's first load.
+  const [switcherRow, setSwitcherRow] = useState(autoSwitcherConfig);
   const [ingestKeys, setIngestKeys] = useState<IngestStreamKey[]>(initialIngestKeys);
   // Set once the user opens OBS from the stepper (step 4) — unlocks step 5
   // (alerts, optional) but doesn't end the guided flow by itself.
@@ -400,7 +403,11 @@ export function CloudObsContent({
               is on screen at a time instead of everything stacked and
               fully expanded, which is what made the live view feel noisy. */}
           <Tabs defaultValue="sources">
-            <TabsList>
+            {/* Scrolls inside itself on a phone; a focused tab scrolls into view. */}
+            <TabsList
+              className="max-w-full justify-start overflow-x-auto"
+              onFocusCapture={(e) => (e.target as HTMLElement).scrollIntoView({ block: "nearest", inline: "nearest" })}
+            >
               <TabsTrigger value="sources">
                 <Layers className="h-3.5 w-3.5" />
                 Sources
@@ -453,10 +460,13 @@ export function CloudObsContent({
 
             <TabsContent value="auto-switcher">
               <AutoSwitcherTab
-                initialConfig={autoSwitcherConfig}
+                initialConfig={switcherRow}
+                onSaved={setSwitcherRow}
                 scenes={obs.filteredScenes}
                 sceneItems={obs.sceneItems}
                 obsConnected={obs.status === "open"}
+                currentScene={obs.currentScene}
+                onSwitchScene={obs.switchScene}
               />
             </TabsContent>
           </Tabs>

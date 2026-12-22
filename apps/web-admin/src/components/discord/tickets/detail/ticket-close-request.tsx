@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
 import { changeTicketFromDashboard } from "@/actions/discord/tickets";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { toastResult } from "@/components/discord/toast-result";
 
 interface TicketCloseRequestProps {
@@ -29,8 +29,13 @@ export function TicketCloseRequest({ ticketNumber, requestedAt, expiresAt, reque
       <CardHeader>
         <CardTitle className="text-base">Close request</CardTitle>
         <CardDescription>
-          {requestedBy} asked to close this ticket on {formatDateTime(requestedAt)}.
-          {expiresAt ? ` Without an answer it lapses on ${formatDateTime(expiresAt)} and the ticket stays open.` : ""}
+          {requestedBy} asked to close this ticket on <LocalTime iso={requestedAt} />.
+          {expiresAt && (
+            <>
+              {" "}
+              Without an answer it lapses on <LocalTime iso={expiresAt} /> and the ticket stays open.
+            </>
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap gap-2">

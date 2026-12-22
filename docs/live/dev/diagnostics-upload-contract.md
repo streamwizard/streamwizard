@@ -1,0 +1,70 @@
+# Diagnostics upload contract (SWIRL-497)
+
+The phone app (StreamWizard Live) sends a diagnostics bundle to the rest-api
+only when the user taps Send on the confirm screen. One request per tap, no
+background retry.
+
+## Request
+
+`POST /api/live/diagnostics`
+
+- `Authorization: Bearer <Supabase access token>` (same as `/api/live/*`).
+- `Content-Type: multipart/form-data`.
+- Parts:
+  - `meta`: JSON (`application/json`):
+    ```json
+    {
+      "app_version": "1.4.0 (140) release",   // <= 60 chars
+      "device": "samsung SM-S928B",           // <= 80 chars
+      "android": "15 (SDK 35)",                // <= 40 chars
+      "note": "Stream died at the bridge",     // optional, <= 500 chars
+      "includes_location": false,
+      "files": [
+        { "name": "event-log.txt.gz", "kind": "event-log", "from_ms": 1766000000000, "to_ms": 1766007200000 }
+      ]
+    }
+    ```
+  - One part per file in `meta.files`, form field name = file name, body =
+    gzip of UTF-8 text. Each file part must carry a `filename=` in its
+    Content-Disposition (any value), else Bun parses it as text and the
+    server answers 400.
+- File name: `^[a-z0-9][a-z0-9._-]{0,80}\.(txt|jsonl)\.gz$`, unique, 1 to 20 files.
+- `kind`, one of: `info`, `event-log`, `app-log`, `exit-reasons`, `crash`,
+  `settings`, `phone-state`, `networks`, `location`, `frame-trace`.
+  `location` is allowed only when `includes_location` is true.
+- `from_ms` / `to_ms`: optional epoch ms of the first and last line.
+
+## Limits
+
+- Request body: 25 MiB. Decompressed: 64 MiB per file, 200 MiB in total
+  (stop reading at the cap; zip bomb guard).
+- Rate limit per user: 3 per hour, 10 per day.
+
+## Responses
+
+- `201 {"ref": "SWD-7K3M-Q9XA"}`: stored. `ref` = `SWD-` + 8 Crockford
+  base32 chars (no I, L, O, U) as two groups of 4, from a CSPRNG.
+- `400 {"error": "..."}`: bad meta, missing or extra part, bad name or kind.
+- `401`: not signed in. `403`: no StreamWizard Live access.
+- `413`: over a size limit.
+- `422 {"error": "...", "file": "<name>"}`: a file looks like it holds a
+  secret (srt/srtla URL, Bearer/Basic credential, JWT, one of the user's own
+  stream key or ingest secrets). Nothing stored.
+- `429` with `Retry-After` seconds.
+- `500`: nothing stored (or cleaned up).
+
+All responses `Cache-Control: no-store`. The server never logs file contents
+or the note.
+
+## Storage
+
+- Private Supabase storage bucket `live-diagnostics`:
+  `<user_id>/<ref>/<file name>` (still gzip).
+- Table `public.live_diagnostics`: `id`, `ref` (unique), `user_id` (FK to
+  users, on delete cascade), `created_at`, `expires_at` (created + 30 days),
+  `app_version`, `device`, `android`, `note`, `includes_location`,
+  `files` (jsonb: name, kind, size_bytes, from_ms, to_ms), `size_bytes`.
+- RLS on. Only staff (`is_strong_admin()`: admin role plus TOTP or passkey) can select. Inserts and deletes
+  by the service role only. Storage objects: staff read only.
+- Retention: an hourly rest-api job deletes expired rows and their objects.
+  Deleting an account deletes its bundles (objects too).

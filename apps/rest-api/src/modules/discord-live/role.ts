@@ -1,5 +1,6 @@
 import { DiscordApi, DiscordMemberNotFoundError, DiscordRoleNotFoundError } from "@repo/discord-api";
 import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import {
@@ -60,7 +61,7 @@ export async function grantLiveRole(stream: Stream, target?: LiveTarget | null):
       roleId,
     });
   } catch (error) {
-    reportError(error, "eventsub.stream-online.discord-live-role", { broadcasterUserId: stream.user_id, streamId: stream.id });
+    reportBroadcasterError(supabase, error, "eventsub.stream-online.discord-live-role", stream.user_id, { streamId: stream.id });
     return "skipped";
   }
 }
@@ -77,7 +78,7 @@ export async function revokeLiveRole(broadcasterId: string): Promise<"revoked" |
     await revoke(discord, existing);
     return "revoked";
   } catch (error) {
-    reportError(error, "eventsub.stream-offline.discord-live-role", { broadcasterUserId: broadcasterId });
+    reportBroadcasterError(supabase, error, "eventsub.stream-offline.discord-live-role", broadcasterId);
     return "skipped";
   }
 }

@@ -17,6 +17,7 @@ import {
   getActivitySettings,
   getIgnoredChannelIds,
   getOpenVoiceSessions,
+  getOptedOutUserIds,
   incrementDailyActivity,
   openVoiceSession,
   type DiscordActivitySettings,
@@ -30,6 +31,8 @@ const SETTINGS_TTL_MS = 60_000;
 type TrackingContext = {
   settings: DiscordActivitySettings;
   ignoredChannelIds: Set<string>;
+  // Members who ran /privacy delete: nothing of theirs is counted.
+  optedOutUserIds: Set<string>;
 };
 
 // Defaults used when a guild has no settings row yet (tracking on).
@@ -61,17 +64,23 @@ const openSessions = new Map<string, OpenSession>();
 
 async function getContext(guildId: string): Promise<TrackingContext> {
   const ctx = await settingsCache.fetch(guildId, async () => {
-    const [settings, ignored] = await Promise.all([
+    const [settings, ignored, optedOut] = await Promise.all([
       getActivitySettings(supabase, guildId),
       getIgnoredChannelIds(supabase, guildId),
+      getOptedOutUserIds(supabase, guildId),
     ]);
-    return { settings: settings ?? defaultSettings(guildId), ignoredChannelIds: new Set(ignored) };
+    return {
+      settings: settings ?? defaultSettings(guildId),
+      ignoredChannelIds: new Set(ignored),
+      optedOutUserIds: new Set(optedOut),
+    };
   });
   // The loader never returns null; this only narrows the type.
-  return ctx ?? { settings: defaultSettings(guildId), ignoredChannelIds: new Set() };
+  return ctx ?? { settings: defaultSettings(guildId), ignoredChannelIds: new Set(), optedOutUserIds: new Set() };
 }
 
-// Call after staff change a guild's tracking config so the next event re-reads it.
+// Call after staff change a guild's tracking config, or a member opts in or
+// out, so the next event re-reads it.
 export function invalidateSettingsCache(guildId: string): void {
   settingsCache.delete(guildId);
 }
@@ -127,6 +136,7 @@ export async function recordMessage(message: Message): Promise<void> {
   try {
     const ctx = await getContext(message.guildId);
     if (!ctx.settings.tracking_enabled || !ctx.settings.track_messages) return;
+    if (ctx.optedOutUserIds.has(message.author.id)) return;
     if (
       isChannelIgnored(
         ctx,
@@ -158,7 +168,10 @@ export async function recordReaction(
     if (isChannelIgnored(ctx, reaction.message.channelId, parentId, threadCategoryId(reaction.message.guild, channel))) return;
 
     const date = utcDate();
-    const writes: Promise<void>[] = [recordIncrement(guildId, user.id, date, { reactionsAdded: 1 })];
+    const writes: Promise<void>[] = [];
+    if (!ctx.optedOutUserIds.has(user.id)) {
+      writes.push(recordIncrement(guildId, user.id, date, { reactionsAdded: 1 }));
+    }
 
     // Credit the message author with a received reaction. The message may be a
     // partial (uncached) — fetch it to learn the author.
@@ -170,7 +183,7 @@ export async function recordReaction(
         author = null;
       }
     }
-    if (author && !author.bot && author.id !== user.id) {
+    if (author && !author.bot && author.id !== user.id && !ctx.optedOutUserIds.has(author.id)) {
       writes.push(recordIncrement(guildId, author.id, date, { reactionsReceived: 1 }));
     }
 
@@ -193,6 +206,7 @@ function isVoiceEligible(member: GuildMember, ctx: TrackingContext): boolean {
   const voice = member.voice;
   const channel = voice.channel;
   if (!channel) return false;
+  if (ctx.optedOutUserIds.has(member.id)) return false;
   if (isChannelIgnored(ctx, channel.id, channel.parentId)) return false;
   if (settings.voice_ignore_afk && (voice.selfMute || voice.selfDeaf || voice.serverMute || voice.serverDeaf))
     return false;
@@ -245,6 +259,13 @@ async function closeSession(guildId: string, userId: string): Promise<void> {
   } catch (error) {
     reportError(error, "discord-bot activity: close voice session", { guildId, userId });
   }
+}
+
+// Forgets a member's open voice session without crediting it or writing to the
+// DB: used before their activity is erased (they left, or ran /privacy delete),
+// so a later close can't write new rows for them.
+export function dropMemberSession(guildId: string, userId: string): void {
+  openSessions.delete(`${guildId}:${userId}`);
 }
 
 // Closes every open voice session in a guild (crediting elapsed time) — used

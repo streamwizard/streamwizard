@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { cmsTags, isCmsTag, parseFootprint, tagsForChange, type PublicFootprint } from "./tags";
+import { asContentType, cmsTags, isCmsTag, parseFootprint, tagsForChange, type PublicFootprint } from "./tags";
 
 const POST = "11111111-1111-4111-8111-111111111111";
 const CAT_A = "22222222-2222-4222-8222-222222222222";
@@ -22,6 +22,7 @@ describe("isCmsTag", () => {
       cmsTags.content(POST),
       cmsTags.list("blog"),
       cmsTags.list("guide"),
+      cmsTags.list("challenge"),
       cmsTags.listAll,
       cmsTags.category(CAT_A),
       cmsTags.tag(TAG_A),
@@ -29,6 +30,7 @@ describe("isCmsTag", () => {
       cmsTags.taxonomy,
       cmsTags.sitemap,
       cmsTags.workflows,
+      cmsTags.challengeReleases,
       cmsTags.comments(POST),
     ]) {
       expect(isCmsTag(tag)).toBe(true);
@@ -96,8 +98,34 @@ describe("parseFootprint", () => {
     });
   });
 
+  it("takes the slug along when there is one", () => {
+    expect(parseFootprint({ id: "a", type: "blog", slug: "hello" })?.slug).toBe("hello");
+    expect(parseFootprint({ id: "a", type: "blog", slug: 3 })?.slug).toBeUndefined();
+  });
+
+  it("knows whether search engines may list it, when the database says so", () => {
+    expect(parseFootprint({ id: "a", type: "blog", noindex: true })?.noindex).toBe(true);
+    expect(parseFootprint({ id: "a", type: "blog", noindex: false })?.noindex).toBe(false);
+    expect(parseFootprint({ id: "a", type: "blog" })?.noindex).toBeUndefined();
+  });
+
   it("is null for nothing or junk", () => {
     expect(parseFootprint(null)).toBeNull();
     expect(parseFootprint({ id: "a", type: "news" })).toBeNull();
+  });
+
+  it("accepts challenges", () => {
+    expect(parseFootprint({ id: "a", type: "challenge", category_ids: null, tag_ids: null, author_ids: null })?.type).toBe(
+      "challenge",
+    );
+  });
+});
+
+describe("asContentType", () => {
+  it("keeps known types and reads anything else as a blog post", () => {
+    expect(asContentType("challenge")).toBe("challenge");
+    expect(asContentType("guide")).toBe("guide");
+    expect(asContentType("news")).toBe("blog");
+    expect(asContentType(null)).toBe("blog");
   });
 });

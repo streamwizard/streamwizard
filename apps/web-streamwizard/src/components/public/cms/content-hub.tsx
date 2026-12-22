@@ -45,7 +45,7 @@ import {
 const SEARCH_DEBOUNCE_MS = 300;
 
 const CHIP =
-  "h-8 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-sm font-normal text-muted-foreground hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-foreground data-[state=on]:border-purple-400/40 data-[state=on]:bg-purple-400/[0.12] data-[state=on]:text-purple-100";
+  "h-8 rounded-full border border-foreground/[0.08] bg-foreground/[0.03] px-3 text-sm font-normal text-muted-foreground hover:border-foreground/[0.16] hover:bg-foreground/[0.06] hover:text-foreground data-[state=on]:border-foreground/60 data-[state=on]:bg-purple-400/[0.12] data-[state=on]:text-foreground dark:data-[state=on]:border-purple-400/40 dark:data-[state=on]:text-purple-100";
 
 interface ContentHubProps {
   type: ContentType;
@@ -106,7 +106,7 @@ export function ContentHub({ type, path, filters, facets, resultCount, total, no
     <div className="flex flex-col gap-8">
       <div role="search" aria-label={`Search and filter ${noun.many}`} className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <InputGroup className="h-10 border-white/[0.1] bg-white/[0.03] sm:max-w-sm">
+          <InputGroup className="h-10 border-foreground/50 bg-foreground/[0.03] sm:max-w-sm dark:border-white/[0.1]">
             <InputGroupAddon>
               <Search aria-hidden />
             </InputGroupAddon>
@@ -163,7 +163,7 @@ export function ContentHub({ type, path, filters, facets, resultCount, total, no
               {facets.categories.map((category) => (
                 <ToggleGroupItem key={category.slug} value={category.slug} className={CHIP}>
                   {category.name}
-                  <span className="text-xs tabular-nums opacity-60">{category.count}</span>
+                  <span className="text-xs tabular-nums dark:opacity-80">{category.count}</span>
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -190,7 +190,7 @@ export function ContentHub({ type, path, filters, facets, resultCount, total, no
               {facets.levels.map((level) => (
                 <ToggleGroupItem key={level.value} value={level.value} className={CHIP}>
                   {level.label}
-                  <span className="text-xs tabular-nums opacity-60">{level.count}</span>
+                  <span className="text-xs tabular-nums dark:opacity-80">{level.count}</span>
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -249,7 +249,7 @@ export function ContentHub({ type, path, filters, facets, resultCount, total, no
 function ChipRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="hidden w-20 shrink-0 text-xs font-medium uppercase tracking-widest text-muted-foreground/70 sm:block">
+      <span className="hidden w-20 shrink-0 text-xs font-medium uppercase tracking-widest text-muted-foreground dark:text-muted-foreground/75 sm:block">
         {label}
       </span>
       <div className="-mx-4 min-w-0 flex-1 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
@@ -261,14 +261,14 @@ function ChipRow({ label, children }: { label: string; children: ReactNode }) {
 
 function ActiveChip({ label, kind, onRemove }: { label: string; kind: string; onRemove: () => void }) {
   return (
-    <span className="inline-flex h-7 items-center gap-1 rounded-full border border-purple-400/30 bg-purple-400/[0.08] pl-3 pr-1 text-xs text-purple-100">
+    <span className="inline-flex h-7 items-center gap-1 rounded-full border border-purple-400/30 bg-purple-400/[0.08] pl-3 pr-1 text-xs text-foreground dark:text-purple-100">
       <span className="sr-only">{kind}: </span>
       {label}
       <button
         type="button"
         onClick={onRemove}
         aria-label={`Remove ${kind} filter ${label}`}
-        className="grid size-5 place-items-center rounded-full text-purple-200/80 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-purple-400"
+        className="grid size-5 place-items-center rounded-full text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring dark:text-purple-200/80 dark:hover:text-white dark:focus-visible:ring-purple-400"
       >
         <X aria-hidden className="size-3" />
       </button>
@@ -297,13 +297,13 @@ function TagPicker({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className="h-10 justify-between gap-2 border-white/[0.1] bg-white/[0.03] font-normal hover:bg-white/[0.06] sm:w-auto"
+          className="h-10 justify-between gap-2 border-foreground/50 bg-foreground/[0.03] font-normal hover:bg-foreground/[0.06] sm:w-auto"
         >
           <span className="inline-flex items-center gap-2">
             <Tags aria-hidden className="size-4 text-muted-foreground" />
             Tags
             {selected.length > 0 && (
-              <span className="rounded-full bg-purple-400/20 px-1.5 text-xs tabular-nums text-purple-100">
+              <span className="rounded-full bg-purple-400/20 px-1.5 text-xs tabular-nums text-foreground dark:text-purple-100">
                 {selected.length}
                 <span className="sr-only"> selected</span>
               </span>
@@ -333,10 +333,12 @@ function TagPicker({
                       aria-hidden
                       className={cn(
                         "grid size-4 place-items-center rounded-sm border",
-                        on ? "border-purple-400 bg-purple-400 text-neutral-950" : "border-white/25",
+                        on
+                          ? "border-foreground bg-foreground text-background dark:border-purple-400 dark:bg-purple-400 dark:text-neutral-950"
+                          : "border-foreground/50 dark:border-white/35",
                       )}
                     >
-                      {on && <Check className="size-3" />}
+                      {on && <Check className="size-3 text-inherit" />}
                     </span>
                     <span className="flex-1">{tag.name}</span>
                     <span className="text-xs tabular-nums text-muted-foreground">{tag.count}</span>

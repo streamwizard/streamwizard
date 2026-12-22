@@ -16,6 +16,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **All analytics go through `@repo/posthog`.** No direct `posthog-js` / `posthog-node` calls in apps, and no second analytics tool.
 - **Every event is declared in the event map** in `packages/posthog` (name and properties) before it's used, so names stay consistent and typed.
 - **Names:** `snake_case`, `<object>_<past-tense verb>` (`overlay_created`, `clip_downloaded`, `obs_instance_started`). Properties are `snake_case` too.
+- **Reading numbers back** out of PostHog happens in one place, rest-api's `modules/cms/content-stats`: a daily job, totals only, stored in our own table. Pages and actions never query PostHog.
 - **Track outcomes on the server** where possible (in the server action or service, after the work succeeded), not button clicks in the browser. Client events are for things only the browser knows (page views, UI interactions that never reach the server).
 - **Privacy (GDPR):**
   - No personal data in event properties: no emails, IPs, chat messages, Twitch usernames or stream titles. Use internal ids.

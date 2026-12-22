@@ -14,6 +14,7 @@ import {
   describeLines,
   discordDate,
   discordDateTime,
+  discordDay,
   discordMention,
   discordUser,
   duration,
@@ -177,11 +178,11 @@ function ticketFields(payload: TicketPayload, event: PlatformEvent): APIEmbedFie
   ];
 }
 
-// ── Blog and guides ─────────────────────────────────────────────────────────
+// ── Blog, guides and challenges ─────────────────────────────────────────────
 
 type ContentPayload = Partial<PlatformEventPayloads["content.unpublished"]>;
 
-const CONTENT_KIND = { blog: "blog post", guide: "guide" } as const;
+const CONTENT_KIND = { blog: "blog post", guide: "guide", challenge: "Minecraft challenge" } as const;
 
 const contentKind = (payload: ContentPayload) =>
   payload.content_type ? CONTENT_KIND[payload.content_type] : "post";
@@ -189,7 +190,10 @@ const contentKind = (payload: ContentPayload) =>
 // The title, linked to the live page when there is one. Brackets would end
 // the markdown link early, so they're dropped from a linked title.
 function contentTitle(payload: ContentPayload): string {
-  const title = payload.title?.trim() || "Untitled";
+  // Looked up and not found: the admin's search finds a post by its id.
+  if (payload.title === null && payload.content_id) return code(payload.content_id) ?? "Untitled";
+  // A draft can hold a title of any length; an embed can't.
+  const title = truncate(payload.title?.trim() || "Untitled", 200);
   const url = httpsUrl(payload.url);
   return url ? `[${escapeMarkdown(title).replace(/[[\]]/g, "")}](${url})` : bold(title, "Untitled");
 }
@@ -216,7 +220,9 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
           ? `Removed ${bold(subjectName(payload), "a user")}'s account and data. They disconnected StreamWizard on Twitch.`
           : payload.reason === "admin"
             ? `An admin removed ${bold(subjectName(payload), "a user")}'s account and data.`
-            : `Removed ${bold(subjectName(payload), "a user")}'s account and data.`,
+            : payload.reason === "inactive"
+              ? `Removed ${bold(subjectName(payload), "a user")}'s account and data after 24 months without activity.`
+              : `Removed ${bold(subjectName(payload), "a user")}'s account and data.`,
       )
       .addFields([
         ...identityFields(payload, event),
@@ -541,6 +547,25 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
       )
       .addFields(contentFields(payload)),
 
+  "content.outdated": (payload, event) => {
+    const posts = Array.isArray(payload.posts) ? payload.posts : [];
+    const more = Math.max((payload.total ?? 0) - posts.length, 0);
+    return base(event, "content.outdated").setDescription(
+      truncate(
+        [
+          `People still open these posts, and nobody has updated them for ${payload.days ?? 180} days or more. Worth a check.`,
+          "",
+          ...posts.map(
+            (post) =>
+              `• ${contentTitle({ ...post, title: truncate(post.title, 80) })}: ${formatNumber(post.views)} ${post.views === 1 ? "view" : "views"} in 30 days, last updated ${discordDay(post.updated_at)}`,
+          ),
+          ...(more > 0 ? [`And ${formatNumber(more)} more.`] : []),
+        ].join("\n"),
+        DESCRIPTION_MAX,
+      ),
+    );
+  },
+
   "content.scheduled": (payload, event) =>
     withActor(base(event, "content.scheduled"), payload)
       .setDescription(
@@ -556,9 +581,35 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
   "content.schedule_failed": (payload, event) =>
     withActor(base(event, "content.schedule_failed"), payload)
       .setDescription(
-        `The ${contentKind(payload)} ${contentTitle(payload)} didn't go live at its time. It's a draft again.`,
+        `The ${contentKind(payload)} ${contentTitle(payload)} didn't go live at ${discordDateTime(payload.publish_at, "its time")}. It's a draft again.`,
       )
       .addFields([...field("Why", plain(payload.error), false), ...contentFields(payload)]),
+
+  // The mentions and the button are in message.ts: neither is part of the embed.
+  "content.commented": (payload, event) =>
+    withActor(base(event, "content.commented"), payload)
+      .setDescription(
+        `${bold(payload.actor_twitch_username, "An admin")} ${payload.reply ? "replied to a comment" : "commented"} on the ${contentKind(payload)} ${contentTitle(payload)}.`,
+      )
+      .addFields([
+        ...field("Section", plain(payload.section), false),
+        ...field("Comment", quote(payload.excerpt, "No text"), false),
+      ]),
+
+  "content.review_changed": (payload, event) =>
+    withActor(base(event, "content.review_changed"), payload).setDescription(
+      `${bold(payload.actor_twitch_username, "An admin")}${payload.agent_name ? `'s AI agent ${bold(payload.agent_name, "")}` : ""} asked for ${payload.state === "changes" ? "changes to" : "someone to read"} the ${contentKind(payload)} ${contentTitle(payload)}.`,
+    ),
+
+  "content.reader_comment_waiting": (payload, event) =>
+    base(event, "content.reader_comment_waiting").setDescription(
+      `A reader commented on the ${contentKind(payload)} ${contentTitle(payload)}. It isn't on the site until an admin approves it.`,
+    ),
+
+  "content.reader_comment_reported": (payload, event) =>
+    base(event, "content.reader_comment_reported").setDescription(
+      `A reader reported a comment on the ${contentKind(payload)} ${contentTitle(payload)}. It stays up until an admin looks at it.`,
+    ),
 
   "log.test": (payload, event) =>
     withActor(base(event, "log.test"), payload).setDescription(

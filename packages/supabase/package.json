@@ -31,6 +31,14 @@
       "types": "./src/auth/session-strength.ts",
       "default": "./src/auth/session-strength.ts"
     },
+    "./auth/auth-outage": {
+      "types": "./src/auth/auth-outage.ts",
+      "default": "./src/auth/auth-outage.ts"
+    },
+    "./auth/safe-next-path": {
+      "types": "./src/auth/safe-next-path.ts",
+      "default": "./src/auth/safe-next-path.ts"
+    },
     "./queries/*": {
       "types": "./src/queries/*.ts",
       "default": "./src/queries/*.ts"
@@ -50,6 +58,10 @@
     "./request-client": {
       "types": "./src/request-client.ts",
       "default": "./src/request-client.ts"
+    },
+    "./overlay-slug": {
+      "types": "./src/overlay-slug.ts",
+      "default": "./src/overlay-slug.ts"
     }
   },
   "scripts": {
@@ -61,9 +73,11 @@
     "@repo/metrics": "workspace:*",
     "@repo/schemas": "workspace:*",
     "@repo/sentry": "workspace:*",
+    "@repo/ttl-cache": "workspace:*",
     "@repo/types": "workspace:*",
+    "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.105.1",
-    "@supabase/ssr": "^0.12.0"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "next": ">=15.0.0"

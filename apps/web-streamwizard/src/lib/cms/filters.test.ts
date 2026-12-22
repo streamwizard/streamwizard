@@ -35,6 +35,7 @@ function card(overrides: Partial<ContentCard>): ContentCard {
     difficulty: null,
     estimatedMinutes: null,
     prerequisiteCount: 0,
+    challenge: null,
     featured: false,
     pinnedRank: null,
     publishedAt: "2026-10-01T10:00:00.000Z",

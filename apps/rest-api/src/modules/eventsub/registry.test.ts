@@ -41,7 +41,7 @@ describe("HandlerRegistry", () => {
     await registry.processTwitchEvent("channel.update", event, condition);
     await registry.processTwitchEvent("channel.update", event, condition);
 
-    expect(reported).toEqual([{ context: "eventsub: handler", extra: { type: "channel.update", broadcasterId: "b1" } }]);
+    expect(reported).toEqual([{ context: "eventsub: handler", extra: { type: "channel.update", userId: "u1" } }]);
   });
 
   test("a different error from the same handler gets its own report", async () => {
@@ -67,7 +67,7 @@ describe("HandlerRegistry", () => {
     await registry.processTwitchEvent("stream.online", event, condition);
 
     expect(handler).not.toHaveBeenCalled();
-    expect(reported).toEqual([{ context: "eventsub: schema mismatch", extra: { type: "stream.online", broadcasterId: "b1" } }]);
+    expect(reported).toEqual([{ context: "eventsub: schema mismatch", extra: { type: "stream.online", userId: "u1" } }]);
   });
 
   test("a valid payload reaches the handler with nothing reported", async () => {

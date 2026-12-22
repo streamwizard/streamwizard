@@ -1,3 +1,4 @@
+import { focusPointOf, type FocusPoint } from "@repo/cms/focus-point";
 import type { CmsAsset } from "@repo/supabase/queries/cms/assets";
 import { cmsAssetFileName } from "@/lib/cms/media/media";
 import { cmsAssetUrl } from "@/lib/cms/media/storage";
@@ -14,28 +15,25 @@ export interface CmsMediaItem {
   height: number | null;
   alt: string;
   decorative: boolean;
+  /** What stays in view where the image is cropped. */
+  focus: FocusPoint;
   createdAt: string;
-  /** Nothing uses it: safe to delete. */
-  unused: boolean;
 }
 
-type AssetRow = Pick<
-  CmsAsset,
-  "id" | "key" | "mime_type" | "size_bytes" | "width" | "height" | "alt" | "is_decorative" | "created_at"
->;
+type AssetRow = Omit<CmsAsset, "status" | "created_by" | "updated_at" | "fingerprint">;
 
-export function toMediaItem(row: AssetRow, unused: boolean): CmsMediaItem {
+export function toMediaItem(row: AssetRow): CmsMediaItem {
   return {
     id: row.id,
     url: cmsAssetUrl(row.key),
-    fileName: cmsAssetFileName(row.key),
+    fileName: row.original_name ?? cmsAssetFileName(row.key),
     mimeType: row.mime_type,
     sizeBytes: row.size_bytes,
     width: row.width,
     height: row.height,
     alt: row.alt,
     decorative: row.is_decorative,
+    focus: focusPointOf(row),
     createdAt: row.created_at,
-    unused,
   };
 }

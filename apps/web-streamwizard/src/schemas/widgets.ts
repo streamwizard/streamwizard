@@ -31,6 +31,9 @@ const widgetSourceShape = {
 
 export const createWidgetSchema = z.object({ name: widgetName, ...widgetSourceShape }).partial().required({ name: true });
 
+/** The source snapshot stored on a library entry, read back on install. */
+export const widgetSnapshotSchema = z.object({ name: widgetName, ...widgetSourceShape });
+
 export const updateWidgetSchema = z.object({
   id: guidSchema,
   updates: z.object({ name: widgetName, ...widgetSourceShape }).partial(),

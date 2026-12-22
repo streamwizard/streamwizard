@@ -178,18 +178,21 @@ function normaliseTags(html: string, count: (n: number) => void): string {
   let out = html;
   // Underline isn't in the schema (StarterKit runs with underline: false), so
   // an <u> left standing would take its text down with it.
-  out = out.replace(/<\/?(span|font|div|u|section|article|header|footer|center)\b[^>]*>/gi, () => {
+  out = out.replace(/<\/?(span|font|u)\b[^>]*>/gi, () => {
     count(1);
     return "";
   });
+  // Mail apps and chats write every line as a <div>. The editor reads one as a
+  // line of its own; without it, the lines run into each other.
+  out = out.replace(/<(\/?)(section|article|header|footer|center)\b[^>]*>/gi, "<$1div>");
   out = out.replace(/<(\/?)b\b[^>]*>/gi, "<$1strong>");
   out = out.replace(/<(\/?)i\b[^>]*>/gi, "<$1em>");
   return out;
 }
 
-/** Word pads its documents with empty paragraphs; they'd arrive as blank lines. */
+/** Word pads its documents with empty paragraphs, and mail apps with empty lines; they'd arrive as blank lines. */
 function dropEmptyParagraphs(html: string, count: (n: number) => void): string {
-  return html.replace(/<p>(?:\s|&nbsp;|&#160;|<br\s*\/?>)*<\/p>/gi, () => {
+  return html.replace(/<(p|div)>(?:\s|&nbsp;|&#160;|<br\s*\/?>)*<\/\1>/gi, () => {
     count(1);
     return "";
   });

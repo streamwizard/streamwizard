@@ -1,0 +1,16 @@
+#!/bin/sh
+# SWIRL-214: pull the rig ingest's SRT output inside the rig network, as OBS
+# would, and write the raw MPEG-TS to stdout (srt-dump's summary goes to
+# stderr). srt-dump takes an IP address, so the service name is resolved
+# here.
+#
+#   rig-srt-pull <seconds> [host] [port]    (defaults: ingest 9100)
+#
+# The output key comes from SWL_OUTPUT_KEY in the environment only.
+set -eu
+secs="${1:?usage: rig-srt-pull <seconds> [host] [port]}"
+host="${2:-ingest}"
+port="${3:-9100}"
+ip="$(getent ahostsv4 "$host" | awk 'NR == 1 { print $1 }')"
+[ -n "$ip" ] || { echo "rig-srt-pull: cannot resolve $host" >&2; exit 1; }
+exec srt-dump "$ip:$port" "$secs" /dev/stdout

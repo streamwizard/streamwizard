@@ -21,7 +21,7 @@ SELECT is((SELECT status FROM cms_content WHERE id = 'e2000000-0000-4000-8000-00
 SELECT isnt((SELECT result->'after' FROM claimed WHERE content_id = 'e2000000-0000-4000-8000-000000000001'), NULL, 'result carries the footprint');
 SELECT is((SELECT ok FROM claimed WHERE content_id = 'e2000000-0000-4000-8000-000000000003'), false, 'broken post reported');
 SELECT is((SELECT status FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000003'), 'draft', 'broken post back to draft');
-SELECT matches((SELECT schedule_error FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000003'), '^cms_invalid: at least one author', 'and says why');
+SELECT is((SELECT schedule_error FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000003'), 'no_author', 'and says why');
 SELECT is((SELECT status FROM cms_content WHERE id = 'e2000000-0000-4000-8000-000000000002'), 'scheduled', 'future post untouched');
 SELECT is_empty('SELECT * FROM cms_claim_due_scheduled(20)', 'a second tick finds nothing');
 

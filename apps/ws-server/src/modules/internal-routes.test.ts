@@ -3,7 +3,6 @@ import { describe, expect, mock, test } from "bun:test";
 process.env.NODE_ENV = "development";
 process.env.SUPABASE_URL ??= "http://127.0.0.1:54321";
 process.env.SUPABASE_SECRET_KEY ??= "test-secret";
-process.env.TOKEN_ENCRYPTION_KEY ??= "test-key";
 
 // The /internal/* bodies are parsed after the service token check. The check
 // itself is covered in middleware/service-auth.test.ts; here every caller is

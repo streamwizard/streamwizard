@@ -4,16 +4,21 @@ paths:
   - "apps/web-streamwizard/src/lib/auth.ts"
   - "apps/web-streamwizard/src/lib/obs/node-token.ts"
   - "apps/web-streamwizard/src/lib/cms/cms-revalidate.ts"
+  - "apps/web-streamwizard/src/lib/cms/editor-channel.ts"
+  - "apps/web-admin/src/hooks/use-preview-sync.ts"
+  - "packages/schemas/src/cms-preview-messages.ts"
   - "apps/web-streamwizard/src/actions/obs/*.ts"
   - "apps/web-admin/src/lib/auth/admin-session.ts"
   - "apps/web-admin/src/lib/auth/assert-admin.ts"
   - "apps/web-admin/src/lib/auth/admin-context.ts"
   - "apps/web-admin/src/actions/nodes/*.ts"
+  - "apps/web-admin/src/lib/internal-auth-header.ts"
   - "apps/web-overlay/src/lib/widget-api.ts"
   - "apps/web-overlay/src/lib/overlay-item-auth.ts"
   - "apps/rest-api/src/middleware/**"
   - "apps/rest-api/src/routes/**"
   - "apps/rest-api/src/lib/secret-compare.ts"
+  - "apps/rest-api/src/modules/auto-switcher/**"
   - "apps/rest-api/src/modules/obs-nodes/**"
   - "apps/rest-api/src/modules/ingest-nodes/**"
   - "apps/ws-server/src/**"
@@ -39,20 +44,28 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 | web-streamwizard server action → rest-api `/api/clips/*` | the signed-in user's Supabase JWT, forwarded by the server | `supabaseMiddleware()` / `supabaseAuth()` |
 | OBS browser source / native app → ws-server (`subscriber`) | the scene's `subscriber_token` (resettable), or a dashboard JWT; in `?token=` from browser sources, in `Authorization: Bearer` from native apps (preferred, keeps it out of URLs) | `modules/connections/upgrade.ts`; a key reset closes live sockets (`modules/revoke`) |
 | OBS browser source → web-overlay `/api/*` | the scene's `subscriber_token` in `Authorization: Bearer` | `lib/widget-api.ts` + `getOverlaySceneBySubscriberToken` |
-| Our services → ws-server (`bot`, `consumer`, `/internal/*`) | 60-second Ed25519 service token, one scope per token | `@repo/service-token`; ws-server holds only public keys (`WS_SERVICE_JWKS`) and checks `SERVICE_POLICY` |
+| Our services → ws-server (`bot`, `consumer`, `/internal/*`) | 60-second Ed25519 service token, one scope per token, audience `ws-server` | `@repo/service-token` (`createServiceAuth`); ws-server holds only public keys (`WS_SERVICE_JWKS`) and checks `SERVICE_POLICY` |
 | Node install script → rest-api `/api/{obs,ingest}-nodes/claim` | one-time claim token (32 random bytes, only its SHA-256 stored, expires) | `modules/*/claim.ts`, atomic `consume*ClaimToken` |
 | Ingest / OBS node → rest-api | per-node API key from the one-time claim; only its SHA-256 hash is stored | `middleware/node-key-auth.ts` (shared), wrapped by `middleware/ingest-node-auth.ts` and `middleware/obs-node-auth.ts` |
 | Ingest node → ws-server (`ingest-node`) | 60-second service token rest-api signs before each dial, node id in the token | ws-server upgrade |
 | Admin browser → ws-server (`monitor`) | 60-second service token (scope `monitor`) that web-admin signs in `mintMonitorTokenAction` after `requireAdmin()`, minted before each dial; sent as `?token=` because browsers can't set WebSocket headers | `modules/connections/upgrade.ts`, `SERVICE_POLICY` (web-admin only) |
-| Browser or web-admin → OBS node | 60-second node token: one node, one scope, one instance | minted by a server action after ownership + plan checks; the node verifies with the public JWKS from `GET /api/obs-nodes/me` |
-| obs-auto-switcher → OBS node | per-node `obs_command` key, stored encrypted | the node's `/obs` route |
+| Browser or web-admin → OBS node | 60-second node token: one node, one scope, one instance | minted by a server action after ownership + plan checks; the node verifies with the public JWKS from `GET /api/obs-nodes/me`. One Ed25519 key per signer (web-admin, web-streamwizard, rest-api) per environment; each public key names its signer in `svc`, and `verifyNodeToken` accepts from it only what that signer may sign (`packages/node-token/src/policy.ts`) |
+| rest-api or web-streamwizard → OBS node (account deletion) | 60-second node token, scope `instances:delete`, signed with the app's own key | `destroyInstancesOnNodes` (`@repo/node-token/teardown`); the node verifies it the same way |
+| rest-api (for the auto switcher), workflow engine → OBS node | per-node `obs_command` key, stored encrypted | the node's `/obs` route |
+| Auto switcher → rest-api `/internal/auto-switcher/*` | 60-second service token, scope `auto-switcher`, audience `rest-api`, signed as `obs-auto-switcher` | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS`; rest-api runs the OBS commands with the node's `obs_command` key, so the switcher holds no node keys |
+| StreamWizard Live phone app → rest-api `/api/auto-switcher` | the user's Supabase JWT in `Authorization: Bearer` | `supabaseAuth()`; the user id comes only from the token |
 | Twitch → rest-api webhook | HMAC signature, timestamp freshness, message-id dedupe | `middleware/twitch-eventsub.ts` |
 | Proxmox VE / PBS → rest-api `/webhooks/proxmox` | `x-proxmox-webhook-token` header = `BACKUP_WEBHOOK_SECRET` | `routes/proxmox-webhook.ts`, `secretsMatch` |
-| web-admin → rest-api `/internal/*` | bearer secret | `middleware/internal-auth.ts` |
+| web-admin → rest-api `/internal/backups/*` | 60-second service token, scope `backups`, audience `rest-api` (the old `REST_API_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS` |
 | web-admin, rest-api cms-scheduler → web-streamwizard `/api/revalidate` | bearer `CMS_REVALIDATE_SECRET` | `lib/cms/cms-revalidate.ts` |
-| Our apps → discord-bot HTTP | bearer secret | `src/http/middleware/bearer-secret.ts` |
+| An admin's AI agent → rest-api `/api/cms-drafts/*` | a key that admin made in web-admin (`swcms_<id>_<secret>`): shown once, 90 days at most, only its SHA-256 stored | `middleware/agent-key-auth.ts`, for every request, with no cache. `cms_agent_key_works` in SQL is the one rule for whether it works: not turned off, not past its end, and the owner is an admin right now. The functions that write check the key again and run as the database role `cms_agent`, which can add a draft or a proposed change, and can't publish, change or delete a post. An unknown, ended or turned-off key gets the same answer |
+| web-admin → discord-bot HTTP | 60-second service token, scope `discord-guilds`, audience `discord-bot` (the old `DISCORD_BOT_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `src/http/middleware/service-auth.ts`, public keys in `DISCORD_BOT_SERVICE_JWKS` |
 
 Every web-streamwizard server action except `login()` / `logout()` starts with `tryAuthContext()`.
+
+**Pages of ours that frame each other** (the CMS editor and its draft preview) talk with `postMessage`. Read a message only through a helper that checks the window, the exact origin and the shape (`readMessage` in `@repo/schemas/cms-preview-messages`), and post to an exact origin, never `"*"`. A message can ask for a refresh or say what is on screen. It never changes content and never carries a token or text.
+
+**New calls between our services use service tokens, not a shared secret.** Add the scope to `SERVICE_SCOPES`, the service that handles it to `SCOPE_AUDIENCE` (the token's audience comes from there, so a token for one service is refused by every other), grant it to the caller in `SERVICE_POLICY`, and check it on the receiving side with `createServiceAuth({ audience, jwks })`. The receiver holds only public keys; without its JWKS the routes answer 404. Shared secrets are left only where the caller isn't one of our services (Proxmox webhooks) and for `CMS_REVALIDATE_SECRET`.
 
 ## Ingest nodes
 
@@ -71,8 +84,8 @@ Every web-streamwizard server action except `login()` / `logout()` starts with `
 
 ## Secrets and data at rest
 
-- **Twitch tokens and node keys are encrypted** with AES-256-GCM (`@repo/supabase/crypto`, `TOKEN_ENCRYPTION_KEY`). Only server processes that must decrypt hold the key; nodes and browsers never do.
-- **API keys and claim tokens are stored as hashes only.** The plaintext is shown once, at claim time.
+- **Twitch tokens, node keys, OBS/VNC passwords and ingest output keys are encrypted** with AES-256-GCM (`@repo/supabase/crypto`). The ciphertext names its key id, so the key rotates without a big-bang re-encrypt (`TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_KEY_ID`, steps in the `@repo/supabase` README). Only server processes that must decrypt hold the keys; nodes, browsers and ws-server never do. A new encrypted column is added to `queries/secrets/encrypted-columns.ts`.
+- **API keys, claim tokens and ingest stream keys are stored as hashes only** (SHA-256). The plaintext is shown once, at claim time or when the key is created or rotated. Store a secret encrypted only when we must send it on later (output keys go to the ingest node and into the OBS pull URL).
 - **Secrets live in Doppler**, per app and environment. Never in the repo, logs, Sentry events or error messages. Routes that return secrets never log their response body.
 - **Credentials travel in headers** (`Authorization: Bearer`), never in a URL, so they stay out of proxy logs, `Referer` and Sentry. Two exceptions: WebSocket upgrades from a browser (no headers possible) send `?token=` and should use a short-lived token there, and CMS preview links carry their token in the path, which `@repo/sentry` redacts.
 - **Compare secrets in constant time:** hash both sides with SHA-256, then `timingSafeEqual`, so neither the value nor its length leaks. Never `===`. rest-api's `secretsMatch` (`lib/secret-compare.ts`) is the reference; rest-api, web-streamwizard and discord-bot each keep a copy today (ws-server holds no shared secrets). Don't write another one: move the helper into a shared package when you need it elsewhere.
@@ -80,9 +93,11 @@ Every web-streamwizard server action except `login()` / `logout()` starts with `
 
 ## Rules for new code
 
+- **Check a `?next=` or return address with `safeNextPath`** (`@repo/supabase/auth/safe-next-path`) before redirecting to it, and again wherever it is read back, cookies included. web-admin uses `adminReturnPath` (`lib/auth/return-path.ts`), which also refuses the sign-in pages.
+- **"Supabase didn't answer" is not "signed out".** `isAuthOutage` (`@repo/supabase/auth/auth-outage`) tells them apart. Refuse in both cases; only the second one asks for a new sign-in.
 - **A new ws-server action** gets a new scope in `SERVICE_SCOPES` and is granted per service in `SERVICE_POLICY`. Every service signs with its own key; never share one.
 - **A browser that needs a ws-server credential gets a service token from its app's server**, minted per dial after the app's own auth check (like `monitor`). Signing keys and shared secrets never go in a `NEXT_PUBLIC_*` variable or a client bundle.
-- **A new OBS node action** gets a new node-token scope, minted in a server action only after checking the user owns the instance.
+- **A new OBS node action** gets a new node-token scope, granted per signer in `packages/node-token/src/policy.ts` (and in the node's copy), and minted in a server action only after checking the user owns the instance. An app that starts signing node tokens gets its own key, never another app's.
 - **A new endpoint for nodes, services or third parties goes in rest-api** behind the matching middleware, never in a Next app.
 - **Prefer service tokens over new shared secrets.** The remaining bearer-secret routes (rest-api `/internal/*`, discord-bot HTTP, web-streamwizard `/api/revalidate`, the Proxmox webhook) are server-to-server only; moving them to service tokens is SW-494.
 - **Rate limits and lockouts:** rest-api blocks a client IP for an hour after 10 401s within 15 minutes (`middleware/security/brute-force.ts`, on `@repo/ttl-cache`). Only a successful authenticated request clears the count. It skips webhooks, `/internal/*` and the node routes (`/api/obs-nodes`, `/api/ingest-nodes`), which rely on their credential's strength. rest-api has no per-route request rate limiter. ws-server rate-limits `subscriber` upgrades (`middleware/rate-limit.ts`). A new public endpoint gets a `MissLimiter` or a `TtlCache` counter from `@repo/ttl-cache`, and answers bad credentials with a 401 so the lockout counts them.

@@ -31,6 +31,7 @@ import {
 import { Sparkline } from "@/components/eventsub/sparkline";
 import type { IndicatorStatus } from "@/components/shared/status-indicator";
 import { ChartEmptyState } from "@/components/shared/charts/chart-empty-state";
+import { LocalTime } from "@/components/shared/local-time";
 import { formatElapsed } from "@/lib/format";
 import { byWorstFirst, padShardThroughput, TILE_VIEW_MAX_SHARDS, type ShardView } from "@/lib/eventsub/eventsub-health";
 import type { LifecycleRow } from "@/lib/eventsub/eventsub-metrics";
@@ -306,14 +307,7 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-const when = (iso: string | null | undefined) =>
-  iso ? (
-    <time dateTime={iso} suppressHydrationWarning>
-      {new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-    </time>
-  ) : (
-    "—"
-  );
+const when = (iso: string | null | undefined) => (iso ? <LocalTime iso={iso} format="seconds" /> : "—");
 
 function ShardSheet({
   shard,

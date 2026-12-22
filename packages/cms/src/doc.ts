@@ -3,6 +3,13 @@
 // sanitizeDoc, which keeps only the nodes, marks and attributes the public
 // renderer knows how to draw, so the renderer can trust what it reads.
 
+import {
+  CHALLENGE_BLOCKS,
+  cleanChallengeCommandsAttrs,
+  cleanChallengeDownloadAttrs,
+  cleanChallengeQuickStartAttrs,
+  cleanChallengeSettingsAttrs,
+} from "./challenge-blocks";
 import { stampDoc } from "./doc-version";
 import { isEmbedProvider, isValidEmbedId } from "./embed";
 import { isValidSlug } from "./slug";
@@ -177,6 +184,11 @@ const NODE_SPECS: Record<string, NodeSpec> = {
       return { provider, id };
     },
   },
+  // Minecraft challenge blocks (challenge-blocks.ts). Atoms; their data is in attrs.
+  [CHALLENGE_BLOCKS.download]: { category: "block", attrs: (attrs) => ({ ...cleanChallengeDownloadAttrs(attrs) }) },
+  [CHALLENGE_BLOCKS.quickStart]: { category: "block", attrs: (attrs) => ({ ...cleanChallengeQuickStartAttrs(attrs) }) },
+  [CHALLENGE_BLOCKS.commands]: { category: "block", attrs: (attrs) => ({ ...cleanChallengeCommandsAttrs(attrs) }) },
+  [CHALLENGE_BLOCKS.settings]: { category: "block", attrs: (attrs) => ({ ...cleanChallengeSettingsAttrs(attrs) }) },
   table: { category: "block", children: "tableRow" },
   tableRow: { category: "tableRow", children: "tableCell" },
   tableHeader: { category: "tableCell", children: "block", attrs: cellAttrs },
@@ -192,7 +204,10 @@ function cellAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-const SIMPLE_MARKS = new Set(["bold", "italic", "strike", "code"]);
+/** Every block and inline node a stored body can have. */
+export const NODE_TYPES: readonly string[] = Object.keys(NODE_SPECS);
+/** Every mark a stored body can have. All but the link are a type and nothing else. */
+export const MARK_TYPES: readonly string[] = ["bold", "italic", "strike", "code", "link"];
 
 // Absolute http(s), mailto, site-relative ("/pricing") and in-page ("#setup")
 // links. Anything else (javascript:, data:, protocol-relative "//host") is
@@ -214,6 +229,15 @@ export function sanitizeHref(raw: unknown): string | null {
   return null;
 }
 
+// What someone types in a link field, as an address: "sam@site.com" becomes an
+// email link and "www.site.com" gets its https://. Null when it can't be one.
+export function normaliseHref(typed: string): string | null {
+  const value = typed.trim();
+  if (/^([/#]|[a-z][a-z0-9+-]*:)/i.test(value)) return sanitizeHref(value);
+  if (/^[^\s@/?#]+@[^\s@/?#]+\.[^\s@/?#.]+$/.test(value)) return sanitizeHref(`mailto:${value}`);
+  return /^[^\s/?#@]+\.[^\s/?#@]{2,}([/?#]\S*)?$/.test(value) ? sanitizeHref(`https://${value}`) : null;
+}
+
 function sanitizeMarks(raw: unknown, path: string, issues: SanitizeIssue[]): DocMark[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const marks: DocMark[] = [];
@@ -221,9 +245,8 @@ function sanitizeMarks(raw: unknown, path: string, issues: SanitizeIssue[]): Doc
   for (const mark of raw) {
     if (!isRecord(mark) || typeof mark.type !== "string") continue;
     if (seen.has(mark.type)) continue;
-    if (SIMPLE_MARKS.has(mark.type)) {
-      marks.push({ type: mark.type });
-      seen.add(mark.type);
+    if (!MARK_TYPES.includes(mark.type)) {
+      issues.push({ code: "unknown_mark", path, detail: `Unknown mark "${mark.type}" removed.` });
     } else if (mark.type === "link") {
       const href = sanitizeHref(isRecord(mark.attrs) ? mark.attrs.href : undefined);
       if (href) {
@@ -237,7 +260,8 @@ function sanitizeMarks(raw: unknown, path: string, issues: SanitizeIssue[]): Doc
         });
       }
     } else {
-      issues.push({ code: "unknown_mark", path, detail: `Unknown mark "${mark.type}" removed.` });
+      marks.push({ type: mark.type });
+      seen.add(mark.type);
     }
   }
   return marks.length > 0 ? marks : undefined;

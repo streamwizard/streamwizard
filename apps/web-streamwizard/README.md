@@ -1,34 +1,44 @@
 # web-streamwizard
 
-The dashboard streamers actually log into. Clips, folders, overlays, analytics — the whole product lives here. Built on the Next.js App Router.
+The StreamWizard website and the dashboard streamers log into. Most of the product lives here. It's a [Next.js](https://nextjs.org) app.
 
-## What it does
+## What's in it
 
-- **Clips & folders** — organize your highlights by game, date, or vibe instead of whatever order Twitch dumped them in.
-- **Overlay editor** — build and arrange overlay scenes that the OBS app (`web-overlay`) renders live.
-- **Analytics** — viewer counts and stream history, in plain numbers.
-- **Twitch connection** — OAuth, EventSub subscription registration, token handling.
+- **Clips and folders:** every clip from the channel, sorted the way you like.
+- **VODs:** a timeline with the follows, subs and raids on it, to cut clips from.
+- **Overlay editor:** build a scene and get one link for OBS. [`web-overlay`](../web-overlay) shows it on stream.
+- **Analytics:** viewers and stream history.
+- **Cloud OBS:** start your own OBS in the cloud and run it from your phone.
+- **Public pages:** the homepage, pricing, blog and guides.
 
-## How it's wired
+## Where to find things
 
-- **Route groups** — `(auth)` (public login + OAuth callback), `(protected)` (the authenticated dashboard), `(public)` (marketing/public pages), and `api/` (endpoints the overlay app reads).
-- **Mutations** — every write goes through a Server Action in `src/actions/`. No ad-hoc API layer.
-- **Database** — never queried directly. All `.from()` calls live in `@repo/supabase/queries/*`.
+| Folder | What's inside |
+|---|---|
+| `src/app/(public)` | Pages everyone can see |
+| `src/app/(auth)` | Signing in |
+| `src/app/(protected)` | The dashboard |
+| `src/components/<feature>` | The components of each feature |
+| `src/actions` | Server actions: everything that saves something |
 
-See [`.claude/rules/architecture/web-apps.md`](../../.claude/rules/architecture/web-apps.md) for routing, server actions, page metadata, components and the overlay-widget breakdown.
+Database queries are not in this app. They live in [`packages/supabase`](../../packages/supabase). The rules for pages, actions and components are in [web-apps.md](../../.claude/rules/architecture/web-apps.md).
 
-## Development notes
+## Good to know
 
-**EventSub webhook subscriptions are skipped in development** (`NODE_ENV=development`). When `checkEventSubscriptions` runs on login, only conduit (WebSocket) subscriptions register. Webhook subscriptions (`stream.online`, `stream.offline`, `channel.update`) are skipped because Twitch requires HTTPS for webhook delivery — which your local HTTP setup doesn't have.
+Twitch webhooks are off on your computer, because Twitch only sends them to HTTPS addresses. So `stream.online`, `stream.offline` and `channel.update` don't arrive locally. Events over a WebSocket do.
 
-## Running locally
+## Environment
 
-From the repo root (see the root [README](../../README.md) and [CONTRIBUTING](../../CONTRIBUTING.md) for full setup):
+Every variable is in [`src/lib/env.ts`](./src/lib/env.ts). `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (optional) also has to reach the Docker build: it keeps server action ids the same, so a tab that was already open still works after a deploy. Setup is in [`docs/dokploy-deploy.md`](../../docs/dokploy-deploy.md).
+
+## Run it
+
+Copy `.env.example` here as `.env` and fill in the keys ([how](../../CONTRIBUTING.md#4-fill-in-three-keys)). Then, in this folder:
 
 ```bash
-bun dev --filter=@repo/web-streamwizard
+bunx next dev --port 3000
 ```
 
-Then open [http://localhost:3000](http://localhost:3000).
+Open [localhost:3000](http://localhost:3000). On the team, with Doppler: `bun dev --filter=@repo/web-streamwizard` in the main folder.
 
-To open the dev server from another device (a phone on your network), set `DEV_ALLOWED_ORIGINS` to a comma-separated list of the hosts you use, for example your machine's LAN address. Next blocks dev requests and HMR from any other origin; `127.0.0.1` is always allowed.
+To open it from another device, like your phone, set `DEV_ALLOWED_ORIGINS` to the addresses you use, with commas in between. Next.js blocks all others.

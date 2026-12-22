@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { createClient } from "@repo/supabase/next/server";
 import { twitchScopesFor } from "@repo/schemas/twitch-scopes";
 import { reportAndRedirect } from "@/lib/report-redirect";
-import { safeNextPath } from "@/lib/safe-next-path";
+import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 import { nextPathSchema, signupSourceSchema } from "@/schemas/auth";
 import { encodeSignupSource, SIGNUP_SOURCE_PARAM } from "@/lib/tracking/signup-attribution";
 

@@ -5,7 +5,7 @@ import { Badge, Card, CardContent } from "@repo/ui";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { ANNOUNCEMENT_STATUS_LABELS, type AnnouncementStatus } from "@/lib/discord/messages/announcements";
 import { DeleteAnnouncementButton } from "@/components/discord/announcements/announcement-delete";
-import { LocalDateTime } from "@/components/discord/announcements/local-date-time";
+import { LocalTime } from "@/components/shared/local-time";
 
 export interface AnnouncementListItem {
   id: string;
@@ -56,7 +56,7 @@ const COLUMNS: DataColumn<AnnouncementListItem>[] = [
     key: "when",
     header: "When",
     className: "whitespace-nowrap text-muted-foreground tabular-nums",
-    cell: (item) => (item.when ? <LocalDateTime iso={item.when} /> : "—"),
+    cell: (item) => (item.when ? <LocalTime iso={item.when} /> : "—"),
   },
   { key: "by", header: "By", className: "text-muted-foreground", cell: (item) => item.by },
 ];

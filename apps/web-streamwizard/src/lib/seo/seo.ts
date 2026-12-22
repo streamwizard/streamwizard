@@ -34,7 +34,7 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
   { path: "/about", lastModified: "2026-09-07" },
   { path: "/contact", lastModified: "2026-09-07" },
   { path: "/privacy-policy", lastModified: "2026-12-22" },
-  { path: "/data-deletion", lastModified: "2026-12-15" },
+  { path: "/data-deletion", lastModified: "2026-12-22" },
   { path: "/terms-of-service", lastModified: "2026-05-26" },
 ];
 
@@ -280,7 +280,7 @@ export function softwareApplicationSchema(): Record<string, unknown> {
       "Cloud OBS: a dedicated OBS for your channel in the cloud, streamed into over SRT or SRTLA",
       "SRTLA ingest that bonds several mobile connections into one stream, measured once a second",
       "Mobile deck to go live, switch scenes, and edit stream title and category from your phone",
-      "Auto switcher that watches bitrate, ping and dropped packets, swaps to a fallback scene when the connection goes bad, and returns once it is stable",
+      "Auto switcher that judges bitrate, lost packets and optionally ping, swaps to a fallback scene when the connection goes bad, and returns once it is good again",
       "Auto switcher chat notices posted as the broadcaster, carrying the bitrate, ping and packet loss behind the switch",
       "Stream overlays with alerts, chat, clips and countdowns in a single browser source",
       "Automatic Twitch clip sync with nested clip folders, stacking filters, and portrait downloads",

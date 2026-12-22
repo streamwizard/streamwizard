@@ -24,14 +24,14 @@ Part of the StreamWizard rulebook; this page has no `paths:` list, so Claude Cod
 
 ## Pull requests
 
-- **Run the checks first:** types, tests, `bun run check:dupes`, and `.github/scripts/check-migrations.sh origin/staging` when the branch adds a migration. Fix problems before opening the PR; a warning in the description is not enough, PRs get merged fast.
+- **Run the checks first:** types, tests, `bun run check:dupes`, the Rust, Android or OBS plugin commands in ARCHITECTURE.md when you touched those, and `.github/scripts/check-migrations.sh origin/staging` when the branch adds a migration. Fix problems before opening the PR; a warning in the description is not enough, PRs get merged fast.
 - **Follow `.github/pull_request_template.md`.** Say what changed, why, how it was tested, and the deploy order when more than one service or repo is involved.
 - **This repo is public.** PR titles, descriptions, commits and code comments describe what changed, never an unfixed weakness, a way to bypass a check, a server address or an internal hostname. Put that detail in Jira.
 - **Keep PRs focused:** one ticket or one concern. A restructure or rename is its own PR, not mixed into a feature.
 
 ## Jira
 
-- Tickets live in the `SW` project. Security work goes under the Security epic, others under their feature epic.
+- Tickets live in the `SW` project, and in `SWIRL` for StreamWizard Live (`crates/`, `mobile/`, `plugins/`). Security work goes under the Security epic, others under their feature epic.
 - **Put the Jira key in the branch name and PR title** so they link.
 - **Move the ticket to Done after the PR merges**, not when it opens. Leave a comment with the PR link and anything left over (manual deploy step, follow-up ticket).
 - Follow-ups found while working get their own ticket instead of growing the current PR.

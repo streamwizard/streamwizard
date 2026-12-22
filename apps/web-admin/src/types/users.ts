@@ -9,5 +9,5 @@ export interface ModerationResult {
 export interface PaletteUser {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
 }

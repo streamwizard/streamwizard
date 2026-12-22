@@ -43,12 +43,14 @@ mock.module("@repo/sentry", () => ({
 }));
 
 const { addContentCommentAction, setContentReviewStateAction } = await import("./comments");
-const { saveContentDraftAction, trashContentAction } = await import("./content");
+const { restoreRevisionAction, saveContentDraftAction, trashContentAction } = await import("./content");
 const { createAuthorAction, searchAuthorAccountsAction } = await import("./authors");
 const { listCmsMediaAction, createCmsUploadAction } = await import("./media");
 const { mergeTagsAction } = await import("./taxonomy");
 const { scheduleContentAction } = await import("./publish");
 const { createPreviewLinkAction } = await import("./preview");
+const { importChallengeReadmeAction } = await import("./challenge-readme");
+const { getCmsPersonAction } = await import("./people");
 
 beforeEach(() => {
   dbCalls = [];
@@ -67,6 +69,11 @@ describe("cms actions refuse bad input before the database", () => {
     expect(dbCalls).toEqual([]);
   });
 
+  test("a comment author that isn't an account id", async () => {
+    expect(await getCmsPersonAction("sam@example.com")).toEqual({ error: "That account doesn't exist.", person: null });
+    expect(dbCalls).toEqual([]);
+  });
+
   test("an unknown review state", async () => {
     const result = await setContentReviewStateAction(POST, "published" as never);
     expect(result).toEqual({ error: "That isn't a review state." });
@@ -82,6 +89,12 @@ describe("cms actions refuse bad input before the database", () => {
   test("an overlong author name and search", async () => {
     expect((await createAuthorAction("x".repeat(81))).error).toBe("Give the author a name, up to 80 characters.");
     expect((await searchAuthorAccountsAction("x".repeat(201))).error).toBe("Keep the search under 200 characters.");
+    expect(dbCalls).toEqual([]);
+  });
+
+  test("a restore only brings back settings it knows", async () => {
+    const result = await restoreRevisionAction(POST, 3, POST, ["noindex", "status"] as never);
+    expect(result.error).toBeTruthy();
     expect(dbCalls).toEqual([]);
   });
 
@@ -104,8 +117,32 @@ describe("cms actions refuse bad input before the database", () => {
   test("merging a tag into itself, a bad schedule time, a bad preview length", async () => {
     expect(await mergeTagsAction(POST, POST)).toEqual({ error: "Pick a different tag to merge into." });
     expect((await scheduleContentAction(POST, 1, "tomorrow")).error).toBe("Pick a date and time.");
-    expect((await createPreviewLinkAction(POST, 2)).error).toBe("Pick 1 hour, 24 hours or 7 days.");
+    expect((await createPreviewLinkAction(POST, 2, "")).error).toBe("Pick 1 hour, 24 hours or 7 days.");
     expect(dbCalls).toEqual([]);
+    expect(reports).toEqual([]);
+  });
+
+  test("a README import with a bad slug or loader never fetches", async () => {
+    const realFetch = globalThis.fetch;
+    let fetches = 0;
+    globalThis.fetch = (async () => {
+      fetches++;
+      return new Response("");
+    }) as unknown as typeof fetch;
+    try {
+      expect(await importChallengeReadmeAction({ loader: "paper", releaseSlug: "../../etc" })).toEqual({
+        data: null,
+        error: "Set the release slug first: the challenge's folder name in the repo.",
+      });
+      expect((await importChallengeReadmeAction({ loader: "forge", releaseSlug: "ok" })).error).toBe(
+        "Pick Paper plugin or Fabric mod.",
+      );
+      isAdmin = false;
+      expect((await importChallengeReadmeAction({ loader: "paper", releaseSlug: "ok" })).error).toBe("Not authorized");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(fetches).toBe(0);
     expect(reports).toEqual([]);
   });
 

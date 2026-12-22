@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { Activity, CircleDollarSign, Clock, Database, GitCompare, HeartPulse, Layers, RefreshCw, Server, ShieldOff, Zap } from "lucide-react";
 import { Badge, Card, CardContent } from "@repo/ui";
 import { cn } from "@/lib/utils";
+import { LocalTime } from "@/components/shared/local-time";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatGrid } from "@/components/shared/stat-grid";
 import { StatusIndicator } from "@/components/shared/status-indicator";
@@ -55,9 +56,9 @@ export function EventsubHealthBanner({ checks, generatedAt }: { checks: Eventsub
               </Badge>
             );
           })}
-          <time dateTime={generatedAt} className="text-xs text-muted-foreground tabular-nums" suppressHydrationWarning>
-            updated {new Date(generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-          </time>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            updated <LocalTime iso={generatedAt} format="clockSeconds" />
+          </span>
         </div>
       </CardContent>
     </Card>

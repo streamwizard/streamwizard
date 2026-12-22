@@ -1,11 +1,15 @@
 # @repo/cms
 
 Shared rules for blog posts and guides, used by web-admin (editing, publishing)
-and web-streamwizard (rendering). No I/O: everything here is pure and tested.
+and web-streamwizard (rendering). Everything in `@repo/cms` itself is pure; the
+few files that read the database take a service-role client as an argument and
+have their own entry point.
 
 - `sanitizeDoc`: the only way a Tiptap JSON body reaches the database. Keeps the
   nodes, marks and attributes the public renderer draws; drops the rest and
   reports what it dropped. Links are limited to http(s), mailto and site links.
+- `normaliseHref`: what someone types in a link field, as an address one of those
+  links can have.
 - `parseEmbedUrl`: YouTube and Twitch URLs to `{ provider, id }`. Embeds never
   store a URL or iframe markup. `embedSrc` builds the iframe URL back.
 - `extractText`, `readingStats`: plain text for search, word count, reading
@@ -14,13 +18,57 @@ and web-streamwizard (rendering). No I/O: everything here is pure and tested.
   a page, body and guide sections together, with page-unique anchors. The
   editor stores it and the renderer calls it again, so TOC links and heading
   ids always match.
+- `stampAnchors` / `stampShownAnchors`: write those anchors into the content, so
+  a link stays put whatever is added, renamed or moved around it.
 - `checkAccessibility`: alt text, heading outline, link text, table headers.
-  Errors block publishing, warnings only show in the editor.
-- `slugify`, `isValidSlug`; `contentPath`, `contentIndexPath` for public URLs
-  (`/blog/…`, `/guides/…`).
+  Errors block publishing, warnings only show in the editor. `needsAltText` is its
+  rule for one image, for the media library and the cover.
+- `slugify`, `isValidSlug`; `contentPath`, `contentIndexPath`, `authorPath`,
+  `categoryPath` for public URLs (`/blog/…`, `/guides/…`, `/authors/…`, `/categories/…`).
+- `parseSocialLinks`: an author's links as typed, checked per platform.
+  `profileLinks`: the stored ones the site may link to.
+- `docLinks`, `linkAddress`: the links in a body, and which post an address belongs
+  to. `checkAccessibility` reads the same links.
+- The publish checks: `publishReadiness` from `@repo/cms/publish/readiness` says
+  what blocks a post and what is only worth fixing, from a draft and what was
+  looked up for it. Its parts (`link-check`, `slug-use`, `too-long`, `tone`) are
+  next to it. Every problem has a `code` and a `place` (`@repo/cms/publish/place`):
+  the field, section or block to fix. `checkRow` from `@repo/cms/publish/check-row` runs the same checks
+  on a stored post and does the lookups, server only. web-admin calls it for
+  "Publish" and "Schedule", rest-api right before a scheduled post goes live. A
+  check that needs something new to look up gets it there, so every caller has it.
+- `scheduleFailureReason`: why a scheduled post didn't go live, in words for the
+  editor's banner and the Discord message.
+- `markdownToDoc` from `@repo/cms/markdown/markdown-doc`: Markdown as a document, read
+  the way the editor reads a paste (`markdownToHtml`, then `cleanPastedHtml`).
+- `readAgentText` from `@repo/cms/agent/agent-text`: text an AI agent sends, Markdown
+  or our own format, with a list of what is wrong instead of leaving it out.
+- `proposedText` from `@repo/cms/agent/proposed-text`: the parts of a post an agent can
+  propose a change to, as they are stored.
+- The draft itself: `ContentDraft` and `LIMITS` from
+  `@repo/cms/draft/content-draft`, `DRAFT_FIELDS` (each field's name, tab and
+  limit) from `@repo/cms/draft/fields`, `draftFromRow` from `@repo/cms/draft/draft-row`,
+  `deriveDraft` (what the database stores of it) from `@repo/cms/draft/derive-draft`.
+- `focusPointOf`, `objectPosition` from `@repo/cms/focus-point`: the part of an image that
+  stays in view where it is cropped, as a CSS `object-position`. Everything that
+  crops a CMS image uses it.
+- `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to
+  by hand. Add a guide there when you link to one, so web-admin can mention it
+  before someone takes the guide down; a test compares the list with the docs.
 - `transition`, `allowedActions`: the publishing state machine.
+- `scheduleFailureReason`: why a scheduled post didn't go live, in words, from the
+  code the database stored.
 - `cmsTags`, `isCmsTag`, `tagsForChange`: cache tags for the public site and
   which ones a change refreshes.
 - Preview links: `PREVIEW_DURATIONS_HOURS`, `isPreviewToken`, `previewState`,
   `redactPreviewPaths` from `@repo/cms`; creating and hashing tokens
   (node:crypto) from `@repo/cms/preview-token`, server only.
+- Keys for AI agents: `AGENT_KEY_DAYS`, `agentKeyStart` from
+  `@repo/cms/agent/key-rules`; making, reading and hashing one (node:crypto) from
+  `@repo/cms/agent/key`, server only. `@repo/sentry` masks them by their prefix.
+- Comparing two versions: `diffDocs` from `@repo/cms/diff/diff-docs` (what
+  changed, block by block), `changeNotes` and `blockName` from
+  `@repo/cms/diff/describe` (the same in words). Only web-admin needs it, so it
+  isn't in `@repo/cms`. A new block, mark or attribute needs a name in
+  `diff/attributes.ts` and a value in `__fixtures__/every-block.ts`; a test
+  fails until it has both.

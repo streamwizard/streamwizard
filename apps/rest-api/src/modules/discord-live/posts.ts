@@ -4,7 +4,7 @@ import {
   sendDiscordChannelMessage,
   type DiscordMessagePayload,
 } from "@repo/discord-api";
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import {
   getLatestLivePost,
@@ -194,7 +194,7 @@ export async function postGoLive(
     });
     return "posted";
   } catch (error) {
-    reportError(error, "eventsub.stream-online.discord-live", { broadcasterUserId: stream.user_id, streamId: stream.id });
+    reportBroadcasterError(supabase, error, "eventsub.stream-online.discord-live", stream.user_id, { streamId: stream.id });
     return "skipped";
   }
 }
@@ -235,7 +235,7 @@ export async function refreshGoLive(
     await updateLivePostDetails(supabase, latest.id, { title, game_name: gameName });
     return "refreshed";
   } catch (error) {
-    reportError(error, "eventsub.channel-update.discord-live", { broadcasterUserId: broadcasterId });
+    reportBroadcasterError(supabase, error, "eventsub.channel-update.discord-live", broadcasterId);
     return "skipped";
   }
 }
@@ -265,7 +265,7 @@ export async function endGoLive(broadcasterId: string, endedAt = new Date().toIS
     await markLivePostEnded(supabase, latest.id, endedAt);
     return "ended";
   } catch (error) {
-    reportError(error, "eventsub.stream-offline.discord-live", { broadcasterUserId: broadcasterId });
+    reportBroadcasterError(supabase, error, "eventsub.stream-offline.discord-live", broadcasterId);
     return "skipped";
   }
 }

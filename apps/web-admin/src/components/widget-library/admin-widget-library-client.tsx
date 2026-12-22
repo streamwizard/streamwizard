@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { Check, PackageCheck, X } from "lucide-react";
 import { approveLibraryEntry, rejectLibraryEntry } from "@/actions/widget-library/widget-library";
 import { buildWidgetSrcdoc, mergeFieldValues } from "@repo/ui/overlay";
-import { formatDate } from "@/lib/format";
 import type { PendingEntry } from "@/types/widget-library";
+import { LocalTime } from "@/components/shared/local-time";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -78,11 +78,11 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {entries.map((entry) => {
           const srcdoc = buildWidgetSrcdoc(
-            entry.overlay_widgets.html,
-            entry.overlay_widgets.js,
-            entry.overlay_widgets.extra_css,
-            entry.overlay_widgets.fields,
-            mergeFieldValues(entry.overlay_widgets.fields, {})
+            entry.source.html,
+            entry.source.js,
+            entry.source.extra_css,
+            entry.source.fields,
+            mergeFieldValues(entry.source.fields, {})
           );
           const busy = isPending && actionId === entry.id;
           return (
@@ -111,7 +111,7 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
                     ))}
                   </div>
                 )}
-                <p className="text-xs text-muted-foreground">Submitted {formatDate(entry.created_at)}</p>
+                <p className="text-xs text-muted-foreground">Submitted <LocalTime iso={entry.created_at} format="date" /></p>
               </CardContent>
               <CardFooter className="gap-2">
                 <Button className="h-11 flex-1 md:h-9" onClick={() => run(entry, approveLibraryEntry, `"${entry.title}" is in the library.`)} disabled={busy}>

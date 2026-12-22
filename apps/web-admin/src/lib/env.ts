@@ -1,6 +1,7 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk";
+import { serverActionsKeySchema } from "@repo/schemas/server-actions-key";
 import { snowflakeSchema } from "@repo/schemas/ids";
 
 // Derive NEXT_PUBLIC_ vars from their non-prefixed Doppler counterparts.
@@ -25,6 +26,9 @@ export const env = createEnv({
     // standalone server forces NODE_ENV=production, so this is the real
     // environment name. @repo/sentry reads it too.
     APP_ENV: z.enum(["development", "staging", "production"]).optional(),
+    // Which build this is, baked in by next.config.ts. /api/version answers
+    // with the server's, and an open tab compares it with its own.
+    APP_BUILD_ID: z.string().optional(),
   },
   server: {
     INFLUXDB_URL: z.string().url(),
@@ -35,6 +39,10 @@ export const env = createEnv({
     SUPABASE_SECRET_KEY: z.string().min(1),
     SENTRY_DSN: z.string().url().optional(),
     SENTRY_RELEASE: z.string().optional(),
+    // Next reads this itself, at build and at runtime. The same key in every
+    // build keeps server action ids the same, so a tab opened before a deploy
+    // can still save after it. Secret, one per app and environment.
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: serverActionsKeySchema.optional(),
     // Alert routing/display — the engine itself runs in apps/alert-worker; the
     // /alerts UI still reads these for notification defaults and test sends.
     // Next standalone overwrites NODE_ENV=production at startup, so non-prod
@@ -47,12 +55,15 @@ export const env = createEnv({
     DISCORD_BOT_TOKEN: z.string().min(1).optional(),
     // Discord dashboard (/discord). The pages show a "not configured" card
     // until the guild id and bot token are set. CLIENT_ID lists deployed
-    // slash commands; the INTERNAL pair reaches the bot's Hono server for
-    // cache refreshes and actions — without it saves still land in the DB and
+    // slash commands; DISCORD_BOT_INTERNAL_URL reaches the bot's Hono server
+    // for cache refreshes and actions, with service tokens signed by
+    // WS_SERVICE_SIGNING_JWK — without them saves still land in the DB and
     // the bot's cache TTLs pick them up.
     DISCORD_GUILD_ID: snowflakeSchema.optional(),
     DISCORD_CLIENT_ID: snowflakeSchema.optional(),
     DISCORD_BOT_INTERNAL_URL: z.string().url().optional(),
+    // Old bearer secret for the bot. While set it is sent instead of a token;
+    // delete it to switch to tokens, then it goes away (SW-494).
     DISCORD_BOT_INTERNAL_SECRET: z.string().min(16).optional(),
     // Banner uploads in the Discord message builder go to the shared CDN
     // bucket under discord-banners/. Without all four plus NEXT_PUBLIC_CDN_URL
@@ -81,6 +92,9 @@ export const env = createEnv({
     // Encrypts OBS WS passwords written to obs_instances; must be byte-identical
     // to web-streamwizard's key or its user-facing pages can't decrypt them.
     TOKEN_ENCRYPTION_KEY: z.string().min(1),
+    // Token key rotation (@repo/supabase/crypto): extra keys as id:hex pairs, and the id new writes use.
+    TOKEN_ENCRYPTION_KEYS: z.string().min(1).optional(),
+    TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
     // Auto-switcher config pushes and socket revokes ride ws-server's
     // /internal/* routes, signed with WS_SERVICE_SIGNING_JWK. Optional —
     // without it saves still land in the DB and the engine's 60s reconcile
@@ -88,13 +102,14 @@ export const env = createEnv({
     // tokens (actions/ws/monitor-token.ts); the browser dials NEXT_PUBLIC_WS_SERVER_URL,
     // which next.config.ts derives from this.
     WS_SERVER_URL: z.string().min(1).optional(),
-    // Ed25519 private JWK this app signs its ws-server tokens with
+    // Ed25519 private JWK this app signs its service tokens with, for
+    // ws-server, rest-api /internal/* and the discord-bot API
     // (@repo/service-token reads it). Secret. Optional: without it those calls
     // are skipped as unconfigured; a malformed one stops boot.
     WS_SERVICE_SIGNING_JWK: z.string().min(1).refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR).optional(),
-    // Bearer secret for rest-api's /internal/backups (the /backups page).
-    // Must match rest-api's REST_API_INTERNAL_SECRET; without it the page
-    // shows a "not configured" card.
+    // Old bearer secret for rest-api's /internal/backups (the /backups page).
+    // While set it is sent instead of a service token; delete it to switch to
+    // tokens, then it goes away (SW-494).
     REST_API_INTERNAL_SECRET: z.string().min(32).optional(),
     // JSON array of Proxmox hosts, same value as rest-api's (Doppler). /vms
     // reads guest IPs, agent state and disk use from these on demand; without
@@ -112,8 +127,8 @@ export const env = createEnv({
     TWITCH_WEBHOOK_SECRET: z.string().min(1).optional(),
     // Ed25519 private JWK that signs the 60-second node tokens sent to OBS
     // nodes instead of the user's Supabase session (@repo/node-token). Secret,
-    // one per environment, never per node. Optional so the app boots without
-    // it; node calls fail with a clear error until it is set.
+    // this app's own key per environment, never per node. Optional so the app
+    // boots without it; node calls fail with a clear error until it is set.
     NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
   },
   client: {
@@ -133,11 +148,13 @@ export const env = createEnv({
     INFLUXDB_ORG: process.env.INFLUXDB_ORG,
     NODE_ENV: process.env.NODE_ENV,
     APP_ENV: process.env.APP_ENV,
+    APP_BUILD_ID: process.env.APP_BUILD_ID,
     SUPABASE_URL: process.env.SUPABASE_URL,
     SUPABASE_PUBLIC_KEY: process.env.SUPABASE_PUBLIC_KEY,
     SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
     SENTRY_DSN: process.env.SENTRY_DSN,
     SENTRY_RELEASE: process.env.SENTRY_RELEASE,
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
     ALERT_ENV: process.env.ALERT_ENV,
     ALERT_DISCORD_CHANNEL_ID: process.env.ALERT_DISCORD_CHANNEL_ID,
     TICK_SECONDS: process.env.TICK_SECONDS,
@@ -157,6 +174,8 @@ export const env = createEnv({
     TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
     STREAMWIZARD_API_URL: process.env.STREAMWIZARD_API_URL,
     TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
+    TOKEN_ENCRYPTION_KEYS: process.env.TOKEN_ENCRYPTION_KEYS,
+    TOKEN_ENCRYPTION_KEY_ID: process.env.TOKEN_ENCRYPTION_KEY_ID,
     WS_SERVER_URL: process.env.WS_SERVER_URL,
     WS_SERVICE_SIGNING_JWK: process.env.WS_SERVICE_SIGNING_JWK,
     REST_API_INTERNAL_SECRET: process.env.REST_API_INTERNAL_SECRET,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { serviceJwksJson } from "@repo/service-token/jwks";
 import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk";
 import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
 
@@ -14,6 +15,9 @@ export const envSchema = z.object({
   SUPABASE_PUBLIC_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z.string().min(1),
   TOKEN_ENCRYPTION_KEY: z.string().min(1),
+  // Token key rotation (@repo/supabase/crypto): extra keys as id:hex pairs, and the id new writes use.
+  TOKEN_ENCRYPTION_KEYS: z.string().min(1).optional(),
+  TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
 
   // Twitch
   TWITCH_CLIENT_ID: z.string().min(1),
@@ -29,6 +33,11 @@ export const envSchema = z.object({
   OBS_S3_ENDPOINT: z.url(),
   OBS_S3_REGION: z.string().min(1),
   OBS_S3_SECRET_KEY: z.string().min(1),
+  // Turns on the daily sweep that deletes instance folders this environment's
+  // database has no obs_instances row for (modules/obs-nodes/storage-sweeper.ts).
+  // Off unless "true". Set it per deployment, never in a config environments
+  // share, and only where no other environment stores instances in the bucket.
+  OBS_STORAGE_SWEEP_ENABLED: z.enum(["true", "false"]).optional(),
 
   // Tailscale OAuth client, scoped to auth_keys for tag:ingest-node and
   // tag:obs-node. Used by /api/ingest-nodes/claim and /api/obs-nodes/claim (via
@@ -51,6 +60,27 @@ export const envSchema = z.object({
   // Shared secret PostHog's webhook destination sends with email unsubscribes;
   // the receiver answers 404 while it is unset.
   POSTHOG_WEBHOOK_SECRET: z.string().min(16).optional(),
+  // Turns on the job that deletes permanently banned accounts after 90 days
+  // (jobs/banned-accounts.ts). Off unless "true". Set it on the deployment
+  // itself, never in a config environments share.
+  BANNED_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
+  // Turns on the job that warns and then deletes accounts without activity for
+  // 24 months (jobs/inactive-accounts.ts). Off unless "true". Set it on the
+  // deployment itself, never in a config environments share.
+  INACTIVE_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
+  // PostHog's REST API (@repo/posthog/messaging), for the inactive account
+  // warning email. The key needs transactional_email:write. Without the
+  // project id and key the inactive-accounts job stays off, also when it is
+  // switched on: nobody is deleted without being warned first.
+  POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
+  POSTHOG_MESSAGING_API_KEY: z.string().min(1).optional(),
+  // Reads the totals per blog post and guide (modules/cms/content-stats). A
+  // personal API key with only the query:read scope; without it and the
+  // project id that job stays off.
+  POSTHOG_READ_API_KEY: z.string().min(1).optional(),
+  POSTHOG_API_HOST: z.url().default("https://eu.posthog.com"),
+  // The dashboard, for the sign-in link in the inactive account warning.
+  WEB_APP_URL: z.url().default("https://streamwizard.org"),
 
   // Shared CDN bucket, for removing a user's ticket attachments when Twitch
   // revokes StreamWizard (user.authorization.revoke). Optional: without all
@@ -123,12 +153,19 @@ export const envSchema = z.object({
   // (stored as a notification secret on each host). Unset = receiver off.
   BACKUP_WEBHOOK_SECRET: z.string().min(32).optional(),
 
-  // Bearer secret for /internal/* (server-to-server from web-admin). Unset =
-  // those routes answer 404.
+  // Public keys of the services that may call /internal/* (web-admin for
+  // /internal/backups, obs-auto-switcher for /internal/auto-switcher) as a
+  // JWKS (@repo/service-token, audience rest-api). Not secret. Without it
+  // /internal/auto-switcher answers 404; without this and
+  // REST_API_INTERNAL_SECRET so does /internal/backups.
+  REST_API_SERVICE_JWKS: serviceJwksJson("REST_API_SERVICE_JWKS").optional(),
+  // Old bearer secret for /internal/*. Still accepted next to service tokens
+  // until web-admin has moved over (SW-494), then removed.
   REST_API_INTERNAL_SECRET: z.string().min(32).optional(),
 
   // Blog and guides (jobs/cms-scheduler.ts). CMS_SITE_URL is
-  // web-streamwizard's origin; the scheduler POSTs {url}/api/revalidate with
+  // web-streamwizard's origin: the publish checks recognise full links to our
+  // own posts by it, and the scheduler POSTs {url}/api/revalidate with
   // the secret it shares with web-streamwizard and web-admin. Optional and
   // paired: without both, scheduled posts still go live on time and the
   // site catches up within the hour.
@@ -144,12 +181,21 @@ export const envSchema = z.object({
   YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
   YOUTUBE_REFRESH_TOKEN: z.string().min(1).optional(),
 
-  // Public half of the node-token key pair (@repo/node-token) as a JWKS,
-  // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify
-  // the 60-second tokens web-admin and web-streamwizard sign for them. Not a
-  // secret, and one value per environment, not per node. Several keys may be
-  // listed during a rotation. A private key here is refused at boot so it
-  // can never reach a node. Optional: without it /me sends null.
+  // rest-api's own private node-token key (@repo/node-token, one per signer;
+  // see its README). Account deletion signs instances:delete tokens with it to destroy
+  // the user's Cloud OBS instances on their nodes. Secret; it never goes to a
+  // node (GET /api/obs-nodes/me sends only NODE_TOKEN_PUBLIC_JWKS). Optional:
+  // without it the storage sweep removes what deletion leaves behind, where
+  // OBS_STORAGE_SWEEP_ENABLED turns that on.
+  NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
+
+  // Public halves of the node-token keys (@repo/node-token) as a JWKS,
+  // {"keys":[...]}, one key per signer, named in its svc. Sent to OBS nodes in
+  // GET /api/obs-nodes/me so they can verify the 60-second tokens our apps
+  // sign for them. Not a secret, and one value per environment, not per node.
+  // A signer may have two keys during a rotation. A key without svc works for
+  // now and logs a warning at boot. A private key here is refused at boot so
+  // it can never reach a node. Optional: without it /me sends null.
   NODE_TOKEN_PUBLIC_JWKS: z
     .string()
     .optional()
@@ -157,7 +203,7 @@ export const envSchema = z.object({
       if (!raw) return null;
       const jwks = parseNodeTokenJwks(raw);
       if (!jwks) {
-        ctx.addIssue({ code: "custom", message: "must be a JWKS of Ed25519 public keys, each with a kid" });
+        ctx.addIssue({ code: "custom", message: "must be a JWKS of Ed25519 public keys, each with its own kid and no unknown svc" });
         return z.NEVER;
       }
       return jwks;

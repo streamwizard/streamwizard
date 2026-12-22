@@ -1,0 +1,76 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../types/supabase";
+import { withMetrics } from "../../lib/with-metrics";
+
+type DBClient = SupabaseClient<Database>;
+type Functions = Database["public"]["Functions"];
+
+// What an admin does with reader comments. Service role only: the caller checks
+// that the person behind it is an admin. The rules are in migration
+// 20261228160000.
+
+export type ReaderCommentForReview = Functions["list_reader_comments_for_review"]["Returns"][number];
+export type BlockedReader = Functions["list_blocked_readers"]["Returns"][number];
+
+/** Rows on one page of the two lists below. They return one more when there is a next page. */
+export const REVIEW_PAGE_SIZE = 25;
+
+export const listReaderCommentsForReview = withMetrics(
+  "reader_comments",
+  "select",
+  async (client: DBClient, view: string, page: number) =>
+    client.rpc("list_reader_comments_for_review", { p_view: view, p_page: page }),
+);
+
+export const listBlockedReaders = withMetrics("reader_commenters", "select", async (client: DBClient, page: number) =>
+  client.rpc("list_blocked_readers", { p_page: page }),
+);
+
+/** How many comments wait for approval, and how many showing ones have an open report. */
+export const countReaderCommentsToReview = withMetrics("reader_comments", "select", async (client: DBClient) =>
+  client.rpc("count_reader_comments_to_review").single(),
+);
+
+export interface ReaderCommentDecision {
+  id: string;
+  action: "approve" | "hide" | "delete";
+  /** The status the admin was looking at. Another one by now: "changed", and nothing happens. */
+  expected: string;
+  actorId: string;
+}
+
+export const moderateReaderComment = withMetrics(
+  "reader_comments",
+  "update",
+  async (client: DBClient, input: ReaderCommentDecision) =>
+    client.rpc("moderate_reader_comment", {
+      p_id: input.id,
+      p_action: input.action,
+      p_expected: input.expected,
+      p_actor: input.actorId,
+    }),
+);
+
+/** Blocks someone from commenting and reporting, or lifts it. */
+export const setReaderBlocked = withMetrics(
+  "reader_commenters",
+  "update",
+  async (client: DBClient, userId: string, blocked: boolean, actorId: string) =>
+    client.rpc("set_reader_blocked", { p_user_id: userId, p_blocked: blocked, p_actor: actorId }),
+);
+
+/** Whether an admin opened the comments of this post. */
+export const areReaderCommentsOpen = withMetrics(
+  "reader_comment_posts",
+  "select",
+  async (client: DBClient, contentId: string) =>
+    client.from("reader_comment_posts").select("content_id").eq("content_id", contentId).maybeSingle(),
+);
+
+/** Opens or closes the comments under a post. Closing keeps the comments there are. */
+export const setReaderCommentsOpen = withMetrics(
+  "reader_comment_posts",
+  "upsert",
+  async (client: DBClient, contentId: string, open: boolean, actorId: string) =>
+    client.rpc("set_reader_comments_open", { p_content_id: contentId, p_open: open, p_actor: actorId }),
+);

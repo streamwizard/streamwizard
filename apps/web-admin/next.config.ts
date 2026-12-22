@@ -1,15 +1,31 @@
 import "./src/lib/env";
+import { randomUUID } from "crypto";
 import path from "path";
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 const turbopackRoot = path.resolve(__dirname, "../..");
 
+// Tells an open tab that a newer build is live (components/layout/new-version-notice).
+// Next loads this file several times in one build, also in child processes;
+// they inherit process.env, so every load bakes in the same id.
+process.env.APP_BUILD_ID ??= randomUUID();
+
 const nextConfig: NextConfig = {
   output: "standalone",
   transpilePackages: ["@t3-oss/env-nextjs", "@t3-oss/env-core", "@repo/metrics", "@repo/alerting", "@repo/backups", "@repo/proxmox"],
   turbopack: {
     root: turbopackRoot,
+  },
+  images: {
+    remotePatterns: cmsImagePatterns(),
+    // 31 days. An image's address never gets another picture.
+    minimumCacheTTL: 2_678_400,
+  },
+  experimental: {
+    // Every CMS save sends the whole post. Next's own limit is 1 MB, which a
+    // long guide can reach, and then none of its saves arrive.
+    serverActions: { bodySizeLimit: "4mb" },
   },
   env: {
     NEXT_PUBLIC_SUPABASE_URL: process.env.SUPABASE_URL ?? "",
@@ -24,6 +40,7 @@ const nextConfig: NextConfig = {
     // reads process.env.SENTRY_RELEASE as undefined and browser events carry
     // no release, so they never line up with the uploaded source maps.
     SENTRY_RELEASE: process.env.SENTRY_RELEASE ?? "",
+    APP_BUILD_ID: process.env.APP_BUILD_ID,
     NEXT_PUBLIC_WS_SERVER_URL: process.env.WS_SERVER_URL ?? "",
   },
   async redirects() {
@@ -56,6 +73,13 @@ const nextConfig: NextConfig = {
     ];
   },
 };
+
+// Thumbnails of CMS images are made here, from the copy on the CDN. Nothing
+// else is resized. Same variable as cmsAssetUrl in src/lib/cms/media/storage.ts.
+function cmsImagePatterns(): URL[] {
+  const cdnUrl = (process.env.NEXT_PUBLIC_CDN_URL ?? "").replace(/\/$/, "");
+  return URL.canParse(cdnUrl) ? [new URL(`${cdnUrl}/cms/**`)] : [];
+}
 
 export default process.env.NODE_ENV === "development"
   ? nextConfig

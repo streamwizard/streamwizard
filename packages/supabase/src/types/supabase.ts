@@ -9,6 +9,27 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      account_inactivity_warnings: {
+        Row: {
+          claimed_at: string
+          deletion_due_at: string | null
+          sent_at: string | null
+          user_id: string
+        }
+        Insert: {
+          claimed_at?: string
+          deletion_due_at?: string | null
+          sent_at?: string | null
+          user_id: string
+        }
+        Update: {
+          claimed_at?: string
+          deletion_due_at?: string | null
+          sent_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       alert_events: {
         Row: {
           created_at: string
@@ -281,6 +302,36 @@ export type Database = {
         }
         Relationships: []
       }
+      banned_accounts: {
+        Row: {
+          banned_at: string
+          discord_user_id: string | null
+          id: string
+          purge_due_at: string
+          reason: string
+          twitch_user_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          banned_at?: string
+          discord_user_id?: string | null
+          id?: string
+          purge_due_at?: string
+          reason: string
+          twitch_user_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          banned_at?: string
+          discord_user_id?: string | null
+          id?: string
+          purge_due_at?: string
+          reason?: string
+          twitch_user_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       broadcaster_live_status: {
         Row: {
           broadcaster_id: string
@@ -491,16 +542,56 @@ export type Database = {
           },
         ]
       }
+      cms_agent_keys: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          key_hash: string
+          last_used_at: string | null
+          name: string
+          public_id: string
+          revoked_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          key_hash: string
+          last_used_at?: string | null
+          name: string
+          public_id: string
+          revoked_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          key_hash?: string
+          last_used_at?: string | null
+          name?: string
+          public_id?: string
+          revoked_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       cms_assets: {
         Row: {
           alt: string
           created_at: string
           created_by: string | null
+          fingerprint: string | null
+          focus_x: number
+          focus_y: number
           height: number | null
           id: string
           is_decorative: boolean
           key: string
           mime_type: string
+          original_name: string | null
           size_bytes: number
           status: string
           updated_at: string
@@ -510,11 +601,15 @@ export type Database = {
           alt?: string
           created_at?: string
           created_by?: string | null
+          fingerprint?: string | null
+          focus_x?: number
+          focus_y?: number
           height?: number | null
           id?: string
           is_decorative?: boolean
           key: string
           mime_type: string
+          original_name?: string | null
           size_bytes: number
           status?: string
           updated_at?: string
@@ -524,11 +619,15 @@ export type Database = {
           alt?: string
           created_at?: string
           created_by?: string | null
+          fingerprint?: string | null
+          focus_x?: number
+          focus_y?: number
           height?: number | null
           id?: string
           is_decorative?: boolean
           key?: string
           mime_type?: string
+          original_name?: string | null
           size_bytes?: number
           status?: string
           updated_at?: string
@@ -619,20 +718,27 @@ export type Database = {
       cms_content: {
         Row: {
           body: Json
+          body_asset_ids: string[]
           body_text: string
           canonical_url: string | null
+          challenge: Json | null
           comments_enabled: boolean
           content_updated_at: string | null
+          content_version: number
           cover_asset_id: string | null
           created_at: string
           created_by: string | null
           deleted_at: string | null
           difficulty: string | null
+          draft_saved_at: string | null
+          draft_saved_by: string | null
           estimated_minutes: number | null
           excerpt: string | null
           first_published_at: string | null
           id: string
           is_featured: boolean
+          last_save_editor: string | null
+          last_save_number: number | null
           lock_version: number
           noindex: boolean
           og_asset_id: string | null
@@ -642,6 +748,8 @@ export type Database = {
           publish_at: string | null
           reading_time_minutes: number
           review_state: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           schedule_error: string | null
           scheduled_by: string | null
           seo_description: string | null
@@ -658,20 +766,27 @@ export type Database = {
         }
         Insert: {
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           canonical_url?: string | null
+          challenge?: Json | null
           comments_enabled?: boolean
           content_updated_at?: string | null
+          content_version?: number
           cover_asset_id?: string | null
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
           difficulty?: string | null
+          draft_saved_at?: string | null
+          draft_saved_by?: string | null
           estimated_minutes?: number | null
           excerpt?: string | null
           first_published_at?: string | null
           id?: string
           is_featured?: boolean
+          last_save_editor?: string | null
+          last_save_number?: number | null
           lock_version?: number
           noindex?: boolean
           og_asset_id?: string | null
@@ -681,6 +796,8 @@ export type Database = {
           publish_at?: string | null
           reading_time_minutes?: number
           review_state?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           schedule_error?: string | null
           scheduled_by?: string | null
           seo_description?: string | null
@@ -697,20 +814,27 @@ export type Database = {
         }
         Update: {
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           canonical_url?: string | null
+          challenge?: Json | null
           comments_enabled?: boolean
           content_updated_at?: string | null
+          content_version?: number
           cover_asset_id?: string | null
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
           difficulty?: string | null
+          draft_saved_at?: string | null
+          draft_saved_by?: string | null
           estimated_minutes?: number | null
           excerpt?: string | null
           first_published_at?: string | null
           id?: string
           is_featured?: boolean
+          last_save_editor?: string | null
+          last_save_number?: number | null
           lock_version?: number
           noindex?: boolean
           og_asset_id?: string | null
@@ -720,6 +844,8 @@ export type Database = {
           publish_at?: string | null
           reading_time_minutes?: number
           review_state?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           schedule_error?: string | null
           scheduled_by?: string | null
           seo_description?: string | null
@@ -828,6 +954,7 @@ export type Database = {
           body: Json
           body_text: string
           canonical_url: string | null
+          challenge: Json | null
           category_ids: string[]
           comments_enabled: boolean
           content_id: string
@@ -864,6 +991,7 @@ export type Database = {
           body: Json
           body_text?: string
           canonical_url?: string | null
+          challenge?: Json | null
           category_ids?: string[]
           comments_enabled: boolean
           content_id: string
@@ -900,6 +1028,7 @@ export type Database = {
           body?: Json
           body_text?: string
           canonical_url?: string | null
+          challenge?: Json | null
           category_ids?: string[]
           comments_enabled?: boolean
           content_id?: string
@@ -933,6 +1062,44 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "cms_content_published_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cms_content_stats: {
+        Row: {
+          content_id: string
+          finished: number
+          measured_at: string
+          read_seconds: number | null
+          readers: number
+          top_links: Json
+          views: number
+        }
+        Insert: {
+          content_id: string
+          finished: number
+          measured_at: string
+          read_seconds?: number | null
+          readers: number
+          top_links?: Json
+          views: number
+        }
+        Update: {
+          content_id?: string
+          finished?: number
+          measured_at?: string
+          read_seconds?: number | null
+          readers?: number
+          top_links?: Json
+          views?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_content_stats_content_id_fkey"
             columns: ["content_id"]
             isOneToOne: true
             referencedRelation: "cms_content"
@@ -974,6 +1141,7 @@ export type Database = {
         Row: {
           anchor: string
           body: Json
+          body_asset_ids: string[]
           body_text: string
           content_id: string
           created_at: string
@@ -985,6 +1153,7 @@ export type Database = {
         Insert: {
           anchor: string
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           content_id: string
           created_at?: string
@@ -996,6 +1165,7 @@ export type Database = {
         Update: {
           anchor?: string
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           content_id?: string
           created_at?: string
@@ -1014,6 +1184,21 @@ export type Database = {
           },
         ]
       }
+      cms_old_posts_reports: {
+        Row: {
+          month: string
+          sent_at: string
+        }
+        Insert: {
+          month: string
+          sent_at?: string
+        }
+        Update: {
+          month?: string
+          sent_at?: string
+        }
+        Relationships: []
+      }
       cms_preview_tokens: {
         Row: {
           content_id: string
@@ -1021,6 +1206,9 @@ export type Database = {
           created_by: string | null
           expires_at: string
           id: string
+          label: string | null
+          last_opened_at: string | null
+          purpose: string
           revoked_at: string | null
           token_hash: string
         }
@@ -1030,6 +1218,9 @@ export type Database = {
           created_by?: string | null
           expires_at: string
           id?: string
+          label?: string | null
+          last_opened_at?: string | null
+          purpose?: string
           revoked_at?: string | null
           token_hash: string
         }
@@ -1039,12 +1230,71 @@ export type Database = {
           created_by?: string | null
           expires_at?: string
           id?: string
+          label?: string | null
+          last_opened_at?: string | null
+          purpose?: string
           revoked_at?: string | null
           token_hash?: string
         }
         Relationships: [
           {
             foreignKeyName: "cms_preview_tokens_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: false
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cms_proposals: {
+        Row: {
+          agent_key_id: string | null
+          agent_name: string
+          base: Json
+          base_version: number
+          content_id: string
+          created_at: string
+          created_by: string | null
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          note: string | null
+          proposed: Json
+          status: string
+        }
+        Insert: {
+          agent_key_id?: string | null
+          agent_name: string
+          base: Json
+          base_version: number
+          content_id: string
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          proposed: Json
+          status?: string
+        }
+        Update: {
+          agent_key_id?: string | null
+          agent_name?: string
+          base?: Json
+          base_version?: number
+          content_id?: string
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          note?: string | null
+          proposed?: Json
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_proposals_content_id_fkey"
             columns: ["content_id"]
             isOneToOne: false
             referencedRelation: "cms_content"
@@ -1085,9 +1335,32 @@ export type Database = {
           },
         ]
       }
+      cms_replaced_files: {
+        Row: {
+          asset_id: string
+          key: string
+          replaced_at: string
+          upload_id: string
+        }
+        Insert: {
+          asset_id: string
+          key: string
+          replaced_at?: string
+          upload_id: string
+        }
+        Update: {
+          asset_id?: string
+          key?: string
+          replaced_at?: string
+          upload_id?: string
+        }
+        Relationships: []
+      }
       cms_revalidate_queue: {
         Row: {
+          after: Json | null
           attempts: number
+          before: Json | null
           created_at: string
           id: number
           index_now_paths: string[]
@@ -1097,17 +1370,21 @@ export type Database = {
           tags: string[]
         }
         Insert: {
+          after?: Json | null
           attempts?: number
+          before?: Json | null
           created_at?: string
           id?: never
           index_now_paths?: string[]
           last_error?: string | null
           mode?: string
           next_attempt_at?: string
-          tags: string[]
+          tags?: string[]
         }
         Update: {
+          after?: Json | null
           attempts?: number
+          before?: Json | null
           created_at?: string
           id?: never
           index_now_paths?: string[]
@@ -1118,6 +1395,44 @@ export type Database = {
         }
         Relationships: []
       }
+      cms_schedule_failures: {
+        Row: {
+          attempts: number
+          code: string
+          content_id: string
+          failed_at: string
+          problems: string[]
+          publish_at: string
+          retry_at: string | null
+        }
+        Insert: {
+          attempts?: number
+          code: string
+          content_id: string
+          failed_at?: string
+          problems?: string[]
+          publish_at: string
+          retry_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code?: string
+          content_id?: string
+          failed_at?: string
+          problems?: string[]
+          publish_at?: string
+          retry_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_schedule_failures_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_comments: {
         Row: {
           anchor: string | null
@@ -1125,6 +1440,7 @@ export type Database = {
           content_id: string
           created_at: string
           created_by: string | null
+          deleted_at: string | null
           id: string
           parent_id: string | null
           resolved_at: string | null
@@ -1137,6 +1453,7 @@ export type Database = {
           content_id: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           id?: string
           parent_id?: string | null
           resolved_at?: string | null
@@ -1149,6 +1466,7 @@ export type Database = {
           content_id?: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           id?: string
           parent_id?: string | null
           resolved_at?: string | null
@@ -1181,6 +1499,9 @@ export type Database = {
       }
       cms_revisions: {
         Row: {
+          agent_key_id: string | null
+          agent_name: string | null
+          asset_ids: string[]
           content_id: string
           created_at: string
           created_by: string | null
@@ -1189,6 +1510,9 @@ export type Database = {
           snapshot: Json
         }
         Insert: {
+          agent_key_id?: string | null
+          agent_name?: string | null
+          asset_ids?: string[]
           content_id: string
           created_at?: string
           created_by?: string | null
@@ -1197,6 +1521,9 @@ export type Database = {
           snapshot: Json
         }
         Update: {
+          agent_key_id?: string | null
+          agent_name?: string | null
+          asset_ids?: string[]
           content_id?: string
           created_at?: string
           created_by?: string | null
@@ -1388,6 +1715,24 @@ export type Database = {
           created_at?: string
           guild_id?: string
           id?: string
+        }
+        Relationships: []
+      }
+      discord_activity_opt_outs: {
+        Row: {
+          created_at: string
+          guild_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          guild_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          guild_id?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -2772,6 +3117,7 @@ export type Database = {
         }
         Relationships: []
       }
+      // Hand-edited for 20261222145000_hash_ingest_stream_keys (gen-types needs a full local stack).
       ingest_output_keys: {
         Row: {
           created_at: string
@@ -2780,7 +3126,10 @@ export type Database = {
           key_id: string
           label: string
           last_used_at: string | null
-          output_key: string
+          output_key: string | null
+          output_key_ciphertext: string | null
+          output_key_iv: string | null
+          output_key_tag: string | null
           user_id: string
         }
         Insert: {
@@ -2790,7 +3139,10 @@ export type Database = {
           key_id: string
           label?: string
           last_used_at?: string | null
-          output_key: string
+          output_key?: string | null
+          output_key_ciphertext?: string | null
+          output_key_iv?: string | null
+          output_key_tag?: string | null
           user_id: string
         }
         Update: {
@@ -2800,7 +3152,10 @@ export type Database = {
           key_id?: string
           label?: string
           last_used_at?: string | null
-          output_key?: string
+          output_key?: string | null
+          output_key_ciphertext?: string | null
+          output_key_iv?: string | null
+          output_key_tag?: string | null
           user_id?: string
         }
         Relationships: [
@@ -2923,6 +3278,7 @@ export type Database = {
           },
         ]
       }
+      // Hand-edited for 20261222145000_hash_ingest_stream_keys (gen-types needs a full local stack).
       ingest_stream_keys: {
         Row: {
           created_at: string
@@ -2930,7 +3286,9 @@ export type Database = {
           is_active: boolean
           label: string
           last_used_at: string | null
-          stream_key: string
+          stream_key: string | null
+          stream_key_hash: string
+          stream_key_prefix: string
           user_id: string
         }
         Insert: {
@@ -2939,7 +3297,9 @@ export type Database = {
           is_active?: boolean
           label?: string
           last_used_at?: string | null
-          stream_key: string
+          stream_key?: string | null
+          stream_key_hash: string
+          stream_key_prefix: string
           user_id: string
         }
         Update: {
@@ -2948,7 +3308,9 @@ export type Database = {
           is_active?: boolean
           label?: string
           last_used_at?: string | null
-          stream_key?: string
+          stream_key?: string | null
+          stream_key_hash?: string
+          stream_key_prefix?: string
           user_id?: string
         }
         Relationships: []
@@ -3223,13 +3585,17 @@ export type Database = {
           chat_template_offline: string
           chat_template_recovered: string
           created_at: string
+          custom_settings: Json | null
           enabled: boolean
+          live_scenes: Json
           log_events_enabled: boolean
           mode: string
           override_expires_at: string | null
           override_scene_name: string | null
           override_scene_uuid: string | null
+          pinned_stream_key_id: string | null
           pinned_stream_key_label: string | null
+          preset: string
           scene_degraded_name: string | null
           scene_degraded_uuid: string | null
           scene_live_name: string | null
@@ -3253,13 +3619,17 @@ export type Database = {
           chat_template_offline?: string
           chat_template_recovered?: string
           created_at?: string
+          custom_settings?: Json | null
           enabled?: boolean
+          live_scenes?: Json
           log_events_enabled?: boolean
           mode?: string
           override_expires_at?: string | null
           override_scene_name?: string | null
           override_scene_uuid?: string | null
+          pinned_stream_key_id?: string | null
           pinned_stream_key_label?: string | null
+          preset?: string
           scene_degraded_name?: string | null
           scene_degraded_uuid?: string | null
           scene_live_name?: string | null
@@ -3283,13 +3653,17 @@ export type Database = {
           chat_template_offline?: string
           chat_template_recovered?: string
           created_at?: string
+          custom_settings?: Json | null
           enabled?: boolean
+          live_scenes?: Json
           log_events_enabled?: boolean
           mode?: string
           override_expires_at?: string | null
           override_scene_name?: string | null
           override_scene_uuid?: string | null
+          pinned_stream_key_id?: string | null
           pinned_stream_key_label?: string | null
+          preset?: string
           scene_degraded_name?: string | null
           scene_degraded_uuid?: string | null
           scene_live_name?: string | null
@@ -3304,7 +3678,15 @@ export type Database = {
           warning_source_name?: string | null
           warning_source_uuid?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "obs_auto_switcher_configs_pinned_stream_key_fkey"
+            columns: ["pinned_stream_key_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "ingest_stream_keys"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
       }
       obs_beta_feedback: {
         Row: {
@@ -3960,6 +4342,7 @@ export type Database = {
           installs: number
           is_approved: boolean
           likes: number
+          source: Json | null
           tags: string[]
           title: string
           user_id: string
@@ -3972,6 +4355,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          source?: Json | null
           tags?: string[]
           title: string
           user_id: string
@@ -3984,6 +4368,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          source?: Json | null
           tags?: string[]
           title?: string
           user_id?: string
@@ -3995,6 +4380,32 @@ export type Database = {
             columns: ["widget_id"]
             isOneToOne: false
             referencedRelation: "overlay_widgets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      overlay_widget_library_installs: {
+        Row: {
+          created_at: string
+          entry_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          entry_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          entry_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "overlay_widget_library_installs_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "overlay_widget_library_entries"
             referencedColumns: ["id"]
           },
         ]
@@ -4274,6 +4685,169 @@ export type Database = {
         Relationships: []
       }
       // Hand-added with 20261216090000_setup_blocker_responses.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
+      reader_comment_posts: {
+        Row: {
+          content_id: string
+          opened_at: string
+          opened_by: string | null
+        }
+        Insert: {
+          content_id: string
+          opened_at?: string
+          opened_by?: string | null
+        }
+        Update: {
+          content_id?: string
+          opened_at?: string
+          opened_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_comment_posts_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_comment_posts_opened_by_fkey"
+            columns: ["opened_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reader_comment_reports: {
+        Row: {
+          comment_id: string
+          created_at: string
+          handled_at: string | null
+          user_id: string
+        }
+        Insert: {
+          comment_id: string
+          created_at?: string
+          handled_at?: string | null
+          user_id: string
+        }
+        Update: {
+          comment_id?: string
+          created_at?: string
+          handled_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_comment_reports_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "reader_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_comment_reports_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "reader_commenters"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      reader_commenters: {
+        Row: {
+          blocked_at: string | null
+          blocked_by: string | null
+          recent_posts: string[]
+          trusted_at: string | null
+          user_id: string
+        }
+        Insert: {
+          blocked_at?: string | null
+          blocked_by?: string | null
+          recent_posts?: string[]
+          trusted_at?: string | null
+          user_id: string
+        }
+        Update: {
+          blocked_at?: string | null
+          blocked_by?: string | null
+          recent_posts?: string[]
+          trusted_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_commenters_blocked_by_fkey"
+            columns: ["blocked_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_commenters_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reader_comments: {
+        Row: {
+          body: string
+          content_id: string
+          created_at: string
+          id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          body: string
+          content_id: string
+          created_at?: string
+          id: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          status: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          content_id?: string
+          created_at?: string
+          id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_comments_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: false
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_comments_moderated_by_fkey"
+            columns: ["moderated_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_comments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "reader_commenters"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       setup_blocker_responses: {
         Row: {
           answer: string | null
@@ -5024,7 +5598,7 @@ export type Database = {
         Row: {
           avatar_url: string | null
           created_at: string
-          email: string
+          email: string | null
           id: string
           name: string
           role: string
@@ -5033,7 +5607,7 @@ export type Database = {
         Insert: {
           avatar_url?: string | null
           created_at?: string
-          email: string
+          email?: string | null
           id: string
           name: string
           role?: string
@@ -5042,7 +5616,7 @@ export type Database = {
         Update: {
           avatar_url?: string | null
           created_at?: string
-          email?: string
+          email?: string | null
           id?: string
           name?: string
           role?: string
@@ -5475,23 +6049,127 @@ export type Database = {
         Args: { p_id: string; p_slug: string; p_submission_id: string }
         Returns: string
       }
+      cms_add_comment: {
+        Args: {
+          p_anchor?: string
+          p_author: string
+          p_body: string
+          p_content_id: string
+          p_id: string
+          p_mentions?: string[]
+          p_parent_id?: string
+          p_section?: string
+          p_section_id?: string
+        }
+        Returns: {
+          anchor: string | null
+          body: string
+          content_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          parent_id: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          section_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cms_comments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      cms_agent_create_draft: {
+        Args: { p_fields: Json; p_key_id: string; p_sections: Json; p_type: string }
+        Returns: string
+      }
+      cms_agent_propose: {
+        Args: {
+          p_base: Json
+          p_base_version: number
+          p_content_id: string
+          p_key_id: string
+          p_note: string
+          p_proposed: Json
+        }
+        Returns: string
+      }
+      cms_create_agent_key: {
+        Args: { p_days: number; p_key_hash: string; p_name: string; p_public_id: string; p_user_id: string }
+        Returns: { expires_at: string; id: string }[]
+      }
+      cms_find_agent_key: {
+        Args: { p_public_id: string }
+        Returns: { id: string; key_hash: string; name: string; user_id: string; works: boolean }[]
+      }
+      cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
+      cms_asset_usage: {
+        Args: { p_asset_ids: string[] }
+        Returns: {
+          asset_id: string
+          deleted: boolean
+          places: string[]
+          sections: string[]
+          status: string
+          title: string
+          type: string
+          used_by: string
+          versions: number
+        }[]
+      }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {
           content_id: string
+          detail: string
           error: string
           ok: boolean
           result: Json
+          retry_at: string
           scheduled_by: string
         }[]
       }
+      cms_claim_unfinished_uploads: {
+        Args: { p_limit: number; p_older_than: string }
+        Returns: {
+          id: string
+          key: string
+        }[]
+      }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
+      cms_doc_hrefs: { Args: { p_doc: Json }; Returns: string[] }
+      cms_delete_asset_from_versions: {
+        Args: { p_asset_id: string }
+        Returns: string
+      }
+      cms_href_path: {
+        Args: { p_href: string; p_site_host: string }
+        Returns: string
+      }
       cms_is_valid_slug: { Args: { p_slug: string }; Returns: boolean }
       cms_jsonb_asset_ids: { Args: { p_value: Json }; Returns: string[] }
+      cms_keep_both: {
+        Args: {
+          p_actor: string
+          p_author_ids?: string[]
+          p_category_ids?: string[]
+          p_content_id: string
+          p_expected_content_version: number
+          p_fields: Json
+          p_related_ids?: string[]
+          p_sections?: Json
+          p_tag_ids?: string[]
+        }
+        Returns: undefined
+      }
       cms_claim_revalidations: {
         Args: { p_lease_seconds: number; p_limit: number }
         Returns: {
+          after: Json
           attempts: number
+          before: Json
           created_at: string
           id: number
           index_now_paths: string[]
@@ -5507,12 +6185,146 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      cms_delete_category: {
+        Args: { p_cache_tags: string[]; p_id: string }
+        Returns: number
+      }
+      cms_delete_comment: {
+        Args: { p_actor: string; p_comment_id: string; p_content_id: string }
+        Returns: string
+      }
+      cms_delete_tag: {
+        Args: { p_cache_tags: string[]; p_id: string }
+        Returns: number
+      }
+      cms_linked_from: {
+        Args: {
+          p_base_paths: Json
+          p_content_id: string
+          p_site_host?: string
+        }
+        Returns: {
+          content_id: string
+          draft_link: boolean
+          draft_related: boolean
+          live_link: boolean
+          live_related: boolean
+          status: string
+          title: string
+          type: string
+        }[]
+      }
+      count_reader_comments_to_review: { Args: never; Returns: { reported: number; waiting: number }[] }
+      delete_own_reader_comment: { Args: { p_id: string }; Returns: boolean }
+      list_blocked_readers: {
+        Args: { p_page?: number }
+        Returns: { blocked_at: string; comments: number; name: string | null; user_id: string }[]
+      }
+      list_reader_comments_for_review: {
+        Args: { p_page?: number; p_view: string }
+        Returns: {
+          body: string
+          content_id: string
+          content_type: string
+          id: string
+          live_slug: string | null
+          name: string | null
+          open_reports: number
+          posted_at: string
+          status: string
+          title: string | null
+          user_id: string
+        }[]
+      }
+      moderate_reader_comment: {
+        Args: { p_action: string; p_actor: string; p_expected: string; p_id: string }
+        Returns: string
+      }
+      post_reader_comment: { Args: { p_body: string; p_content_id: string; p_id: string }; Returns: string }
+      read_reader_comments: { Args: { p_content_id: string; p_page?: number }; Returns: Json }
+      reader_comments_are_open: { Args: { p_content_id: string }; Returns: boolean }
+      report_reader_comment: { Args: { p_id: string }; Returns: string }
+      set_reader_blocked: { Args: { p_actor: string; p_blocked: boolean; p_user_id: string }; Returns: boolean }
+      set_reader_comments_open: { Args: { p_actor: string; p_content_id: string; p_open: boolean }; Returns: string }
+      cms_discard_changes: {
+        Args: { p_actor: string; p_content_id: string; p_expected_lock_version: number }
+        Returns: Json
+      }
+      cms_due_scheduled: {
+        Args: { p_limit: number }
+        Returns: {
+          content_id: string
+          lock_version: number
+        }[]
+      }
+      cms_duplicate: {
+        Args: { p_actor: string; p_content_id: string; p_slug: string; p_title: string }
+        Returns: string
+      }
+      cms_list_comments: {
+        Args: { p_content_id: string; p_limit?: number }
+        Returns: {
+          anchor: string | null
+          body: string
+          content_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          parent_id: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          section_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "cms_comments"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      cms_emit_content_event: {
+        Args: {
+          p_actor: string
+          p_content_id: string
+          p_event_type: string
+          p_extra: Json
+          p_mentions?: string[]
+        }
+        Returns: undefined
+      }
+      cms_finish_scheduled: {
+        Args: {
+          p_content_id: string
+          p_lock_version: number
+          p_outcome: string
+          p_problems?: string[]
+        }
+        Returns: {
+          content_id: string
+          detail: string
+          error: string
+          ok: boolean
+          result: Json
+          retry_at: string
+          scheduled_by: string
+        }[]
+      }
+      cms_is_empty_draft: {
+        Args: { p_content_id: string; p_untouched_since: string }
+        Returns: boolean
+      }
+      cms_left_out: {
+        Args: { p_found: string[]; p_key: string; p_wanted: string[] }
+        Returns: Json
+      }
       cms_lock_content: {
         Args: { p_content_id: string; p_expected_lock_version: number }
         Returns: {
           body: Json
           body_text: string
           canonical_url: string | null
+          challenge: Json | null
           comments_enabled: boolean
           content_updated_at: string | null
           cover_asset_id: string | null
@@ -5534,6 +6346,8 @@ export type Database = {
           publish_at: string | null
           reading_time_minutes: number
           review_state: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           schedule_error: string | null
           scheduled_by: string | null
           seo_description: string | null
@@ -5555,6 +6369,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      cms_merge_tags: {
+        Args: {
+          p_cache_tags?: string[]
+          p_source_id: string
+          p_target_id: string
+        }
+        Returns: Json
+      }
       cms_publish: {
         Args: {
           p_actor: string
@@ -5570,12 +6392,64 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_referenced_asset_ids: {
+        Args: never
+        Returns: {
+          asset_id: string
+        }[]
+      }
+      cms_queue_refresh: {
+        Args: { p_after: Json; p_before: Json }
+        Returns: number
+      }
+      cms_report_old_posts: { Args: { p_payload: Json }; Returns: boolean }
+      cms_queue_cache_tags: {
+        Args: { p_cache_tags: string[]; p_mode: string }
+        Returns: number
+      }
+      cms_replace_asset: {
+        Args: { p_asset_id: string; p_upload_id: string }
+        Returns: Json
+      }
+      cms_replaced_files_to_delete: {
+        Args: { p_limit: number; p_older_than: string }
+        Returns: {
+          id: string
+          key: string
+        }[]
+      }
       cms_restore_revision: {
         Args: {
           p_actor: string
           p_content_id: string
           p_expected_lock_version: number
           p_revision_id: string
+          p_settings?: string[]
+        }
+        Returns: Json
+      }
+      cms_save_author: {
+        Args: {
+          p_avatar_asset_id?: string
+          p_bio?: string
+          p_cache_tags: string[]
+          p_id?: string
+          p_name: string
+          p_role_title?: string
+          p_slug: string
+          p_social_links: Json
+          p_user_id?: string
+        }
+        Returns: Json
+      }
+      cms_save_category: {
+        Args: {
+          p_cache_tags: string[]
+          p_description?: string
+          p_id?: string
+          p_name: string
+          p_position: number
+          p_slug: string
         }
         Returns: Json
       }
@@ -5585,14 +6459,47 @@ export type Database = {
           p_author_ids?: string[]
           p_category_ids?: string[]
           p_content_id: string
+          p_editor_id?: string
+          p_expected_content_version?: number
           p_expected_lock_version: number
           p_fields: Json
           p_related_ids?: string[]
           p_revision?: string
+          p_save_number?: number
           p_sections?: Json
           p_tag_ids?: string[]
         }
         Returns: Json
+      }
+      cms_save_tag: {
+        Args: {
+          p_cache_tags: string[]
+          p_id?: string
+          p_name: string
+          p_slug: string
+        }
+        Returns: Json
+      }
+      cms_set_asset_alt: {
+        Args: {
+          p_alt: string
+          p_cache_tags: string[]
+          p_decorative: boolean
+          p_id: string
+        }
+        Returns: number
+      }
+      cms_set_asset_focus: {
+        Args: { p_cache_tags: string[]; p_id: string; p_x: number; p_y: number }
+        Returns: Json
+      }
+      cms_set_author_deleted: {
+        Args: { p_cache_tags: string[]; p_deleted: boolean; p_id: string }
+        Returns: number
+      }
+      cms_set_review_state: {
+        Args: { p_actor: string; p_content_id: string; p_state: string }
+        Returns: boolean
       }
       cms_schedule: {
         Args: {
@@ -5603,6 +6510,45 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_schedule_error_code: {
+        Args: { p_message: string; p_sqlstate: string }
+        Returns: string
+      }
+      cms_search_content: {
+        Args: {
+          p_author_id?: string
+          p_category_id?: string
+          p_limit?: number
+          p_offset?: number
+          p_query: string
+          p_review_state?: string
+          p_sort?: string
+          p_status?: string
+          p_trash?: boolean
+          p_type?: string
+        }
+        Returns: {
+          id: string
+          score: number
+          section_title: string
+          snippet: string
+          total: number
+        }[]
+      }
+      cms_snapshot_has_content: {
+        Args: { p_snapshot: Json }
+        Returns: boolean
+      }
+      cms_take_proposal: {
+        Args: {
+          p_actor: string
+          p_expected_lock_version: number
+          p_fields: Json
+          p_proposal_id: string
+          p_sections: Json
+        }
+        Returns: Json
+      }
       cms_trash: {
         Args: {
           p_actor: string
@@ -5610,6 +6556,10 @@ export type Database = {
           p_expected_lock_version: number
         }
         Returns: Json
+      }
+      cms_trash_empty_drafts: {
+        Args: { p_limit: number; p_untouched: string }
+        Returns: string[]
       }
       cms_unpublish: {
         Args: {
@@ -5737,9 +6687,41 @@ export type Database = {
         Returns: undefined
       }
       admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
+      account_has_plan: { Args: { p_user_id: string }; Returns: boolean }
+      account_last_activity: { Args: { p_user_id: string }; Returns: string }
+      banned_account_is_due: { Args: { p_user_id: string }; Returns: boolean }
+      claim_inactivity_warning: { Args: { p_user_id: string }; Returns: boolean }
+      clear_stale_inactivity_warnings: { Args: never; Returns: number }
+      confirm_inactivity_warning: {
+        Args: { p_deletion_due_at: string; p_user_id: string }
+        Returns: boolean
+      }
+      inactive_account_is_due: {
+        Args: { p_inactive_before: string; p_user_id: string }
+        Returns: boolean
+      }
+      list_banned_accounts_due: { Args: { p_limit: number }; Returns: { user_id: string }[] }
+      list_inactive_accounts: {
+        Args: { p_inactive_before: string; p_limit: number }
+        Returns: {
+          deletion_due_at: string | null
+          email: string | null
+          last_active_at: string
+          user_id: string
+          warned_at: string | null
+        }[]
+      }
+      delete_discord_member_activity: {
+        Args: { p_guild_id: string; p_opt_out?: boolean; p_user_id: string }
+        Returns: undefined
+      }
       delete_user_data: {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
         Returns: string
+      }
+      overlay_widget_source_snapshot: {
+        Args: { p_widget_id: string }
+        Returns: Json
       }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       emit_twitch_token_refresh_failed: {
@@ -5838,14 +6820,10 @@ export type Database = {
         Args: { entry_id: string }
         Returns: undefined
       }
-      insert_discord_integration: {
-        Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
-      }
       insert_integration: { Args: { p_user_id: string }; Returns: undefined }
       insert_twitch_integration: {
         Args: { p_user_id: string; provider_data: Json }
-        Returns: undefined
+        Returns: boolean
       }
       jwt_broadcaster_id: { Args: never; Returns: string }
       link_discord_integration: {
@@ -5881,6 +6859,7 @@ export type Database = {
           returned_channel_id: string
         }[]
       }
+      upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
       fail_orphaned_workflow_runs: { Args: { p_older_than?: unknown }; Returns: number }
       prune_workflow_revisions: { Args: { p_workflow_id?: string }; Returns: number }

@@ -22,10 +22,14 @@ interface Preferences {
   onboarding_completed?: boolean;
 }
 
-// Blog posts and guides. Same on every content event so any of them can be
-// broken down by post, type, category or author. Slugs, never user ids.
+/** Mirrors ContentType in @repo/cms (this package doesn't depend on it). */
+type ContentType = "blog" | "guide" | "challenge";
+
+// Blog posts, guides and Minecraft challenges. Same on every content event so
+// any of them can be broken down by post, type, category or author. Slugs,
+// never user ids.
 export interface ContentProps {
-  content_type: "blog" | "guide";
+  content_type: ContentType;
   content_id: string;
   slug: string;
   /** Primary category slug. */
@@ -170,7 +174,8 @@ export interface EventMap {
   preferences_saved: Preferences;
   data_export_requested: NoProps;
   discord_unlinked: NoProps;
-  account_deleted: { account_age_days: number | null };
+  // reason is left out when the person deleted it themselves.
+  account_deleted: { account_age_days: number | null; reason?: "twitch_revoked" | "inactive" | "admin" };
   discord_linked: { role_status: string; source: "onboarding" | "settings" };
   discord_guild_joined: { linked: boolean };
   // The account answered the marketing email question (dashboard prompt or
@@ -250,7 +255,7 @@ export interface EventMap {
     navigation: "load" | "client";
   };
 
-  // Blog posts and guides (the public detail pages).
+  // Blog posts, guides and challenges (the public detail pages).
   content_viewed: ContentProps;
   // The article body passing 25, 50, 75 and 100 percent, once each per view.
   content_read_depth_reached: ContentProps & { depth: 25 | 50 | 75 | 100 };
@@ -258,11 +263,12 @@ export interface EventMap {
   content_read_time: ContentProps & { active_seconds: number };
   // A link inside the article. `target`: the path for our own pages, the host for others.
   content_link_clicked: ContentProps & { link_type: "internal" | "external"; target: string };
-  // The /blog or /guides index after a search or filter change. Never the
-  // query itself, only its length; `filters` names the active controls.
-  content_searched: { content_type: "blog" | "guide"; query_length: number; result_count: number };
+  // The /blog, /guides or /minecraft-challenges index after a search or filter
+  // change. Never the query itself, only its length; `filters` names the
+  // active controls.
+  content_searched: { content_type: ContentType; query_length: number; result_count: number };
   content_filtered: {
-    content_type: "blog" | "guide";
+    content_type: ContentType;
     filters: ("category" | "tag" | "level")[];
     tag_count: number;
     result_count: number;

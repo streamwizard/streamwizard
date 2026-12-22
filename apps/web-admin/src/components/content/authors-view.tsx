@@ -1,14 +1,14 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, UserPen } from "lucide-react";
 import { toast } from "sonner";
+import type { FocusPoint } from "@repo/cms/focus-point";
 import {
   Avatar,
   AvatarFallback,
-  AvatarImage,
   Badge,
   Button,
   Card,
@@ -32,13 +32,15 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import { FormField } from "./form-field";
+import { AuthorAvatarImage } from "./media/author-avatar-image";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface AuthorRow {
   id: string;
   slug: string;
   name: string;
   roleTitle: string | null;
-  avatarUrl: string | null;
+  avatar: { url: string; focus: FocusPoint } | null;
   linked: boolean;
   deleted: boolean;
   postCount: number;
@@ -52,7 +54,7 @@ const COLUMNS: DataColumn<AuthorRow>[] = [
     cell: (author) => (
       <span className="flex min-w-0 items-center gap-3">
         <Avatar className="size-8">
-          {author.avatarUrl && <AvatarImage src={author.avatarUrl} alt="" />}
+          {author.avatar && <AuthorAvatarImage image={author.avatar} alt="" />}
           <AvatarFallback className="text-xs">{author.name.slice(0, 2).toUpperCase()}</AvatarFallback>
         </Avatar>
         <span className="min-w-0">
@@ -88,7 +90,7 @@ function NewAuthorDialog({ onClose }: { onClose: () => void }) {
   const uid = useId();
   const router = useRouter();
   const [name, setName] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const create = () =>
     start(async () => {

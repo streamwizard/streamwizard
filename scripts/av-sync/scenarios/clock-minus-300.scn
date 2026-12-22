@@ -1,0 +1,16 @@
+# Phone clock 300 ppm slow, 8 min: the mirror of the fast cases. Before the
+# fixes the plugin went down to -66 ms with +70 ms snaps.
+# SRT step allowance: one AAC frame + 1 ms, see clock-plus-80.scn.
+name      clock-minus-300
+about     phone clock -300 ppm, 8 min
+record_s  480
+fake_args --clock-ppm -300
+window    w1 15 110
+window    w2 125 115
+window    w3 240 115
+window    w4 355 120
+set       max_step_ms.srt 22.3
+# Picture slips: the phone's frame rate is off OBS's by the ppm, so once per
+# frame interval of drift a picture is shown one OBS tick (33.33 ms at 30 fps)
+# earlier or later. Steps of that size are not counted (scenario.py "step").
+set       picture_slip_ms 33.33

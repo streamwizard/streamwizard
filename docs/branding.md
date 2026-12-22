@@ -83,6 +83,8 @@ Everything about wording, humor, error copy, and empty states lives in `docs/ton
 
 Primary mark is a single-color silhouette at `apps/web-streamwizard/public/logo.png`.
 
+This is the version with the pointed beard tips and the thicker front brim (December 2026). An older version has a flat, notched top on the beard: replace it wherever you still find it. Every file in the list below is made from the same shape, so white and black match exactly.
+
 Render it with the `StreamWizardLogo` component at `apps/web-streamwizard/src/components/shared/streamwizard-logo.tsx`, never with a raw `<img>`. The component applies the PNG as a CSS mask over `bg-current`, so the mark inherits `currentColor`. That is the whole reason one file works on every background: change the text color, the logo follows.
 
 Defaults: 160x160, `role="img"`, `aria-label="StreamWizard"`, class `bg-current text-sidebar-foreground`.
@@ -106,6 +108,7 @@ Use `logo-black.png` only where a mask cannot be applied and the background is g
 | App icons | `apps/{web-streamwizard,web-overlay,web-admin}/src/app/favicon.ico`, `icon.png`, `apple-icon.png` | Next.js metadata icons, one set per app |
 | Deck PWA icons | `apps/web-streamwizard/public/deck-icon-{192,512}.png` | Deck home screen icon |
 | Deck maskable icons | `apps/web-streamwizard/public/deck-icon-maskable-{192,512}.png` | Android adaptive icon |
+| README images | `.github/assets/*.webp` | GitHub READMEs, see [README images](#readme-images) |
 
 Maskable icons get cropped to a circle or squircle by the OS. Keep all meaningful content inside the center 80% safe zone, and let the padding be background.
 
@@ -178,6 +181,7 @@ Light is fully supported and gets a hairline ring plus a soft shadow for elevati
 | `--muted-foreground` | `oklch(0.46 0.025 260)` |
 | `--border` | `oklch(0.88 0.014 260)` |
 | `--destructive` | `oklch(0.577 0.245 27.325)` |
+| `--added` (web-admin) | `oklch(0.596 0.145 163.225)` |
 | `--sidebar` | `#eef0f4` |
 | `--sidebar-accent` | `#e4e7ed` |
 | `--sidebar-border` | `#d5dae3` |
@@ -194,6 +198,7 @@ Dark is the default and gets designed first. If a screen only works in light, it
 | `--muted-foreground` | `oklch(0.708 0 0)` |
 | `--border` | `oklch(1 0 0 / 10%)` |
 | `--destructive` | `oklch(0.704 0.191 22.216)` |
+| `--added` (web-admin) | `oklch(0.765 0.177 163.223)` |
 
 ### Chart colors
 
@@ -221,6 +226,7 @@ Card background is `#0a0a0a`, not `--background`. Cards render outside the theme
 - The interface stays near-neutral. Overlay previews and stream footage should be the only saturated things on screen.
 - `#9e7aff` fails WCAG AA for small text on white. It is for accents, large display type, and text on dark backgrounds only.
 - Semantic meaning beats brand: destructive is `--destructive`, never a brand accent tinted red.
+- `--added` marks text that came in when two versions are compared, next to `--destructive` for text that went. Always with an underline or a strike-through and a label, never the color alone, and not as a general "success" green.
 - A pillar accent identifies a pillar. Do not reuse VOD amber for a warning state or purple for a link color outside the accent rules.
 
 ---
@@ -296,6 +302,15 @@ Layout, top to bottom:
 Routes supply copy and an accent. They never fork the layout. One layout is the point: every share looks like it came from the same place.
 
 **A page must not define its own `openGraph` block.** It replaces the root one and silently detaches the generated card, which then falls back to nothing. This has already happened once.
+
+### README images
+
+The banners and pictures in our GitHub READMEs are in `.github/assets/`. They are drawn from one page, `scripts/readme-images/index.html`, so a text or color change is an edit there plus a new export. The comment at the top of that file says how to export them.
+
+- 1280px wide, exported at 2x as WebP, under 100 KB each.
+- Always the dark theme: `#0a0a0a` with faint purple and pink glows, a `#fafafa` title and an `#a1a1aa` subline.
+- One full-width banner at the top of the main pages only (README, contributing, developer docs, StreamWizard Live). App and package READMEs are text.
+- Real screenshots with demo data. Give every image an alt text that says what's on it.
 
 ### Motion
 

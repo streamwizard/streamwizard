@@ -22,6 +22,7 @@ const COUNT_BADGE_CLASS: Record<NavBadge, string> = {
   tickets: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   widgets: "bg-muted text-muted-foreground",
   workflows: "bg-muted text-muted-foreground",
+  readerComments: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
 };
 
 const COUNT_DOT_CLASS: Record<NavBadge, string> = {
@@ -29,6 +30,7 @@ const COUNT_DOT_CLASS: Record<NavBadge, string> = {
   tickets: "bg-amber-500",
   widgets: "bg-muted-foreground",
   workflows: "bg-muted-foreground",
+  readerComments: "bg-amber-500",
 };
 
 export function MonitorSidebar({ userEmail, notSetUp = [] }: MonitorSidebarProps) {

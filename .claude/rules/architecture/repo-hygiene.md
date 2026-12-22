@@ -44,7 +44,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 - **`docs/` holds lasting documentation only:** guides, brand and tone, runbooks. Plans, task prompts, research notes, audit results and one-off HTML go to Confluence or Jira, never the repo.
 - **New files in `docs/` are git-ignored** (`/docs/` in `.gitignore`), so local notes there never get committed by accident; tracked docs stay tracked. A new lasting doc is added on purpose with `git add -f`, and only when it says nothing a public repo shouldn't (the auth walkthrough stays in Confluence, see [auth-and-security.md](auth-and-security.md)).
 - **No scratch files anywhere in the tree:** `CLEANUP.md`, `ISSUES.md`, `notes.md`, test output, screenshots that no doc uses.
-- **The repo root stays small:** config files, `.env.example`, `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `LICENSE`, and the `apps/`, `packages/`, `supabase/`, `scripts/` and `docs/` folders. New root files need a reason.
+- **The repo root stays small:** config files (`bunfig.toml` included), `.env.example`, `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `LICENSE`, the Cargo files (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `deny.toml`), and the `apps/`, `packages/`, `crates/`, `mobile/`, `plugins/`, `supabase/`, `infra/`, `tools/`, `scripts/` and `docs/` folders. New root files need a reason.
 
 ## TODOs
 
@@ -54,6 +54,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 ## File size
 
 - **Split files over about 400 lines** by responsibility (a state machine's transitions, its timers, its reporting). Long files hide duplication and are hard to review.
+- Rust and Kotlin have their own limits, checked by `scripts/dev/file-sizes.sh` ([rust.md](../native/rust.md), [kotlin.md](../native/kotlin.md)).
 - Generated files, schema lists and test fixtures are exempt.
 
 ## Generated files
@@ -64,7 +65,10 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 ## Pre-commit and CI
 
 - **A fast pre-commit hook (lefthook)** runs format and lint on staged files, and the migration check when `supabase/` changed. It must stay under a few seconds; heavy checks belong in CI.
-- **`pr-check.yml` runs every check** on each PR to `staging` or `main`: types, tests, Biome, dependency-cruiser, knip and `check:dupes`. `db-check.yml` covers the database. A PR that fails a check doesn't merge.
+- **`ci.yml` runs on every PR** to `staging` or `main`. It works out which areas the PR touches (`.github/scripts/changed-areas.sh`) and calls the matching workflow: `pr-check.yml` for code (types, tests, and Biome, dependency-cruiser, knip and `check:dupes` once they are set up), `db-check.yml` for the database, `docs-check.yml` for the docs, `rust-check.yml`, `android-check.yml` and `obs-plugin-check.yml` for StreamWizard Live. It also scans the PR's commits for secrets with gitleaks. A PR that fails a check doesn't merge.
+- **`ci-ok` is the only status check to require in GitHub.** It always reports, and counts a check that didn't need to run as fine. Never require a workflow that has a `paths:` filter: when the filter skips it, the PR waits forever. A new check gets a job in `ci.yml` and a place in the `needs` list of `ci-ok`.
+- **Caches come from `staging`.** GitHub lets a PR read the caches of its base branch, not those of other PRs, so `warm-caches.yml` runs the Rust and Android checks on `staging` when their dependencies change. A new slow check that downloads or compiles dependencies joins it.
+- **A gitleaks false positive** gets a `gitleaks:allow` comment on the line; a whole class of them goes in `.github/gitleaks.toml`. A real hit means the secret is already public: rotate it first, then clean up.
 - **Ratchet, never loosen.** Checks that start with existing violations (dupes threshold, knip, dependency-cruiser) record a baseline. A PR may lower it, never raise it.
 
 ## Regular audits

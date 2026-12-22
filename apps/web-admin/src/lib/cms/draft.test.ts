@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import type { Doc } from "@repo/cms";
-import { canonicalProblem, deriveDraft, draftSchema, emptyDoc, type ContentDraft } from "./draft";
+import { CHALLENGE_BLOCKS, EMPTY_CHALLENGE_FIELDS, type Doc } from "@repo/cms";
+import { LIMITS, canonicalProblem, changeSection, copyTitle, deriveDraft, draftSchema, emptyDoc, isPlaceholderSlug, placeholderSlug, slugAfterTitle, wholeNumber, type ContentDraft } from "./draft";
 
 const CATEGORY = "11111111-1111-4111-8111-111111111111";
 
@@ -112,6 +112,69 @@ describe("deriveDraft", () => {
       deriveDraft("blog", draft({ primaryCategoryId: CATEGORY, categoryIds: [CATEGORY] })).fields.primary_category_id,
     ).toBe(CATEGORY);
   });
+
+  it("makes the first category primary when none is picked", () => {
+    const other = "22222222-2222-4222-8222-222222222222";
+    const primary = (over: Partial<ContentDraft>) => deriveDraft("blog", draft(over)).fields.primary_category_id;
+    expect(primary({ categoryIds: [CATEGORY] })).toBe(CATEGORY);
+    expect(primary({ categoryIds: [other, CATEGORY] })).toBe(other);
+    // The picked one stays, and gives way once it is taken off the post.
+    expect(primary({ categoryIds: [other, CATEGORY], primaryCategoryId: CATEGORY })).toBe(CATEGORY);
+    expect(primary({ categoryIds: [other], primaryCategoryId: CATEGORY })).toBe(other);
+  });
+});
+
+describe("deriveDraft for challenges", () => {
+  const download = {
+    type: CHALLENGE_BLOCKS.download,
+    attrs: {
+      releaseSlug: "random-letter-blocks",
+      loader: "fabric",
+      minecraftVersion: " 26.4.1 ",
+      links: { modrinth: "https://modrinth.com/mod/x", hangar: "https://evil.example/x" },
+    },
+  };
+  const commands = {
+    type: CHALLENGE_BLOCKS.commands,
+    attrs: { commands: [{ command: "/challenge start", description: "Starts a round." }] },
+  };
+
+  it("derives the challenge fields from the body's blocks", () => {
+    expect(deriveDraft("challenge", draft({ body: doc(paragraph("Intro"), download, commands) })).fields.challenge).toEqual({
+      ...EMPTY_CHALLENGE_FIELDS,
+      release_slug: "random-letter-blocks",
+      loader: "fabric",
+      minecraft_version: "26.4.1",
+      links: { modrinth: "https://modrinth.com/mod/x" },
+      commands: commands.attrs.commands,
+    });
+  });
+
+  it("sends empty fields for a challenge without blocks (the column is required)", () => {
+    expect(deriveDraft("challenge", draft()).fields.challenge).toEqual(EMPTY_CHALLENGE_FIELDS);
+  });
+
+  it("never sends challenge fields for other types", () => {
+    expect(deriveDraft("blog", draft({ body: doc(download) })).fields).not.toHaveProperty("challenge");
+    expect(deriveDraft("guide", draft({ body: doc(download) })).fields).not.toHaveProperty("challenge");
+  });
+});
+
+describe("changeSection", () => {
+  it("keeps a new title and a new text that come in one go", () => {
+    // Find and replace changes the title first; the section's own editor
+    // reports its text right after, without having seen the new title.
+    const sections = [
+      { id: "a", title: "Old title", anchor: "old-title", body: doc(paragraph("Old text")) },
+      { id: "b", title: "Other", anchor: null, body: emptyDoc() },
+    ];
+    const renamed = changeSection(sections, "a", { title: "New title" });
+    const changed = changeSection(renamed, "a", { body: doc(paragraph("New text")) });
+    expect(changed).toEqual([
+      { id: "a", title: "New title", anchor: "old-title", body: doc(paragraph("New text")) },
+      sections[1]!,
+    ]);
+  });
 });
 
 describe("draftSchema", () => {
@@ -121,7 +184,27 @@ describe("draftSchema", () => {
 
   it("refuses ids that aren't uuids and oversized text", () => {
     expect(draftSchema.safeParse(draft({ authorIds: ["nope"] })).success).toBe(false);
-    expect(draftSchema.safeParse(draft({ title: "x".repeat(201) })).success).toBe(false);
+    expect(draftSchema.safeParse(draft({ title: "x".repeat(10_001) })).success).toBe(false);
+  });
+
+  it("accepts what still has to be fixed before publishing", () => {
+    const long = "x".repeat(500);
+    for (const unfinished of [
+      { slug: "hello-" },
+      { slug: "" },
+      { slug: long },
+      { canonicalUrl: "htt" },
+      { title: long, excerpt: long, summary: long, seoTitle: long, seoDescription: long },
+      { prerequisites: Array.from({ length: 21 }, () => long) },
+      { sections: Array.from({ length: 51 }, () => ({ id: CATEGORY, title: long, anchor: null, body: emptyDoc() })) },
+    ])
+      expect(draftSchema.safeParse(draft(unfinished)).success).toBe(true);
+  });
+
+  it("drops the challenge fields a draft parked before the blocks still carries", () => {
+    const parsed = draftSchema.safeParse({ ...draft(), challenge: { ...EMPTY_CHALLENGE_FIELDS, video: null, gallery: [] } });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).not.toHaveProperty("challenge");
   });
 });
 
@@ -133,6 +216,55 @@ describe("canonicalProblem", () => {
 
   it("refuses http and junk", () => {
     expect(canonicalProblem("http://example.com")).toContain("https://");
+    // The database compares the text itself, so this has to as well.
+    expect(canonicalProblem("HTTPS://example.com")).toContain("https://");
     expect(canonicalProblem("not a url")).toContain("isn't a full URL");
+  });
+});
+
+describe("wholeNumber", () => {
+  it("keeps a typed number inside what a post can hold", () => {
+    expect(wholeNumber("", 999)).toBeNull();
+    expect(wholeNumber("12", 999)).toBe(12);
+    expect(wholeNumber("0", 999)).toBe(1);
+    expect(wholeNumber("1000", 999)).toBe(999);
+  });
+});
+
+describe("copyTitle", () => {
+  it("says it is a copy", () => {
+    expect(copyTitle(" Release 4.2 ")).toBe("Release 4.2 (copy)");
+    expect(copyTitle("Release 4.2 (copy)")).toBe("Release 4.2 (copy) (copy)");
+  });
+
+  it("leaves a post without a title without one", () => {
+    expect(copyTitle("  ")).toBe("");
+  });
+
+  it("keeps a long title within the limit, without half an emoji or a double space", () => {
+    expect(copyTitle("x".repeat(LIMITS.title))).toBe(`${"x".repeat(193)} (copy)`);
+    expect(copyTitle("x".repeat(9000))).toHaveLength(LIMITS.title);
+    expect(copyTitle(`${"x".repeat(192)}😀😀`)).toBe(`${"x".repeat(192)} (copy)`);
+    expect(copyTitle(`${"x".repeat(192)} and more`)).toBe(`${"x".repeat(192)} (copy)`);
+  });
+});
+
+describe("placeholderSlug", () => {
+  it("is recognised as one, and gives way to the title", () => {
+    const slug = placeholderSlug();
+    expect(isPlaceholderSlug(slug)).toBe(true);
+    expect(slugAfterTitle({ title: "Release 4.2 (copy)", slug }, "Release 4.3", false)).toBe("release-4-3");
+  });
+});
+
+describe("slugAfterTitle", () => {
+  it("follows the title until it is set by hand", () => {
+    expect(slugAfterTitle({ title: "", slug: "untitled-1a2b3c4d" }, "Set up OBS", false)).toBe("set-up-obs");
+    expect(slugAfterTitle({ title: "Set up OBS", slug: "set-up-obs" }, "Set up OBS 31", false)).toBe("set-up-obs-31");
+    expect(slugAfterTitle({ title: "Set up OBS", slug: "obs-guide" }, "Set up OBS 31", false)).toBe("obs-guide");
+  });
+
+  it("stays put once the post has been on the site", () => {
+    expect(slugAfterTitle({ title: "Set up OBS", slug: "set-up-obs" }, "Set up OBS 31", true)).toBe("set-up-obs");
   });
 });

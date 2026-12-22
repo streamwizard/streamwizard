@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { env } from "@/lib/env";
 import { toActionError, toDataError, type DataResult } from "@/lib/actions/action-error";
 import { FORBIDDEN, tryAdminContext, type AdminContext } from "@/lib/auth/admin-context";
-import { generateClaimToken, nodeInstallCommand } from "@/lib/nodes/claim-token";
+import { generateClaimToken, obsNodeInstallCommand } from "@/lib/nodes/claim-token";
 import { obsNodeCapacitySchema } from "@/schemas/obs-node";
 import { type ObsNode, type ObsNodeCapacity, type ObsNodeInstanceOwner, type ObsNodeInstanceDetail, listNodes, createNode, updateNodeCapacity, deleteNode, listInstancesByNodeWithOwner, getNodeById } from "@repo/supabase/queries/obs-nodes/nodes";
 import type { ObsInstance } from "@repo/supabase/queries/obs-nodes/instances";
@@ -131,7 +131,8 @@ export async function createNodeAction(
     if (error || !data) return { data: null, error: error ?? "Couldn't create that node." };
 
     revalidatePath(NODES_PATH);
-    const installCommand = nodeInstallCommand("obs-instance-manager", env.STREAMWIZARD_API_URL, claim.rawToken);
+    const ref = env.APP_ENV === "production" ? "production" : "staging";
+    const installCommand = obsNodeInstallCommand(ref, env.STREAMWIZARD_API_URL, claim.rawToken);
     return { data: { node: data, rawToken: claim.rawToken, installCommand }, error: null };
   } catch (err) {
     return toDataError(err, "obs-nodes.create", "Couldn't create that node. Try again?");

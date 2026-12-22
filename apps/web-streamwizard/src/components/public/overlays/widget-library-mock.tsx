@@ -78,7 +78,7 @@ const STARTERS = [
   },
   {
     title: "Auto switcher monitor",
-    description: "A bitrate health bar that watches your connection along with the switcher.",
+    description: "The switcher's status in words, the scene on air and the countdown to the next switch.",
   },
 ];
 

@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Copy, Eye, Link2, Trash2 } from "lucide-react";
+import { memo, useState } from "react";
+import { Copy, Eye, Link2 } from "lucide-react";
 import { toast } from "sonner";
-import { PREVIEW_DURATIONS_HOURS } from "@repo/cms";
-import { Button, NativeSelect, NativeSelectOption } from "@repo/ui";
+import { PREVIEW_DURATIONS_HOURS, PREVIEW_LABEL_MAX } from "@repo/cms";
+import { Button, Input, NativeSelect, NativeSelectOption } from "@repo/ui";
 import {
+  createEditorPreviewLinkAction,
   createPreviewLinkAction,
   listPreviewLinksAction,
+  revokeAllPreviewLinksAction,
   revokePreviewLinkAction,
 } from "@/actions/cms/preview";
 import type { CmsPreviewLink } from "@/types/cms";
@@ -19,7 +21,10 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
+import { SharedLinks } from "@/components/content/editor/preview/shared-links";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
+import { linkToSavedDraft } from "@/lib/cms/editor/preview-link";
 
 const DURATION_LABELS: Record<(typeof PREVIEW_DURATIONS_HOURS)[number], string> = {
   1: "1 hour",
@@ -29,27 +34,40 @@ const DURATION_LABELS: Record<(typeof PREVIEW_DURATIONS_HOURS)[number], string> 
 
 interface PreviewMenuProps {
   contentId: string;
+  /** On the site right now. */
+  live: boolean;
   /** Saves pending edits first, so the preview shows what's on screen. Resolves to false when that failed. */
   flush: () => Promise<boolean>;
+  /** Nothing can be saved now, so what is saved is all there is to preview. */
+  readOnly: boolean;
+  canShare: boolean;
 }
 
 /** Preview (opens the draft on the site for an hour) and Share (a link for someone else). */
-export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
+export const PreviewMenu = memo(function PreviewMenu({
+  contentId,
+  live,
+  flush,
+  readOnly,
+  canShare,
+}: PreviewMenuProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [links, setLinks] = useState<CmsPreviewLink[]>([]);
   const [hours, setHours] = useState<number>(24);
-  const [fresh, setFresh] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [label, setLabel] = useState("");
+  const [fresh, setFresh] = useState<{ id: string; url: string } | null>(null);
+  const [pending, start] = useActionTransition();
 
   const preview = () => {
     // Opened now, filled in later: a window opened after an await counts as a popup.
     const tab = window.open("", "_blank");
     start(async () => {
-      if (!(await flush())) {
+      if (!readOnly && !(await flush())) {
         tab?.close();
         return void toast.error("Save first: the preview shows the saved draft.");
       }
-      const result = await createPreviewLinkAction(contentId, 1);
+      const result = await guardRequest(() => createEditorPreviewLinkAction(contentId));
+      if (!result) return tab?.close();
       if (result.error || !result.url) {
         tab?.close();
         return void toast.error(result.error ?? "Couldn't make a preview link.");
@@ -75,12 +93,13 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
 
   const create = () =>
     start(async () => {
-      await flush();
-      const result = await createPreviewLinkAction(contentId, hours);
+      const result = await linkToSavedDraft(flush, () => createPreviewLinkAction(contentId, hours, label));
       if (result.error || !result.url || !result.link)
         return void toast.error(result.error ?? "Couldn't make a preview link.");
-      setFresh(result.url);
-      setLinks((current) => [result.link!, ...current]);
+      const made = result.link;
+      setFresh({ id: made.id, url: result.url });
+      setLinks((current) => [made, ...current]);
+      setLabel("");
       await navigator.clipboard.writeText(result.url).then(
         () => toast.success("Link copied."),
         () => undefined,
@@ -92,7 +111,17 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
       const result = await revokePreviewLinkAction(contentId, id);
       if (result.error) return void toast.error(result.error);
       setLinks((current) => current.filter((link) => link.id !== id));
+      if (fresh?.id === id) setFresh(null);
       toast.success("Link turned off.");
+    });
+
+  const revokeAll = () =>
+    start(async () => {
+      const result = await revokeAllPreviewLinksAction(contentId);
+      if (result.error) return void toast.error(result.error);
+      setLinks([]);
+      setFresh(null);
+      toast.success("All links turned off.");
     });
 
   return (
@@ -106,6 +135,7 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
         size="icon"
         className="size-11 md:size-9"
         onClick={openShare}
+        disabled={!canShare}
         aria-label="Share a preview link"
       >
         <Link2 />
@@ -117,11 +147,28 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
             <ResponsiveDialogTitle>Share a preview</ResponsiveDialogTitle>
             <ResponsiveDialogDescription>
               Anyone with the link sees the saved draft, without an account. It shows the newest save, not a frozen
-              copy.
+              copy.{live && " It keeps showing new drafts after you publish, until it expires."}
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
 
-          <div className="flex flex-wrap items-end gap-2">
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!pending) create();
+            }}
+          >
+            <label className="grid min-w-48 flex-1 gap-1.5 text-sm">
+              <span className="font-medium">
+                What&apos;s it for? <span className="font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <Input
+                value={label}
+                onChange={(event) => setLabel(event.target.value)}
+                placeholder="Review by Sam"
+                maxLength={PREVIEW_LABEL_MAX}
+              />
+            </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">Works for</span>
               <NativeSelect
@@ -136,20 +183,20 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
                 ))}
               </NativeSelect>
             </label>
-            <Button onClick={create} disabled={pending}>
+            <Button type="submit" disabled={pending}>
               Make link
             </Button>
-          </div>
+          </form>
 
           {fresh && (
             <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-xs">
-              <code className="min-w-0 flex-1 truncate">{fresh}</code>
+              <code className="min-w-0 flex-1 truncate">{fresh.url}</code>
               <Button
                 variant="ghost"
                 size="icon"
                 className="size-9 shrink-0"
                 aria-label="Copy link"
-                onClick={() => navigator.clipboard.writeText(fresh).then(() => toast.success("Link copied."))}
+                onClick={() => navigator.clipboard.writeText(fresh.url).then(() => toast.success("Link copied."))}
               >
                 <Copy />
               </Button>
@@ -157,30 +204,7 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
           )}
           {fresh && <p className="text-xs text-muted-foreground">Copy it now: it can&apos;t be shown again.</p>}
 
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Links that still work</p>
-            {links.length === 0 ? (
-              <p className="text-sm text-muted-foreground">None.</p>
-            ) : (
-              <ul className="divide-y rounded-md border text-sm">
-                {links.map((link) => (
-                  <li key={link.id} className="flex items-center gap-2 px-3 py-2">
-                    <span className="flex-1">Until {formatDateTime(link.expiresAt)}</span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-9"
-                      onClick={() => revoke(link.id)}
-                      disabled={pending}
-                      aria-label="Turn this link off"
-                    >
-                      <Trash2 />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <SharedLinks links={links} pending={pending} onTurnOff={revoke} onTurnOffAll={revokeAll} />
 
           <ResponsiveDialogFooter>
             <Button variant="ghost" onClick={() => setShareOpen(false)}>
@@ -191,4 +215,4 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
       </ResponsiveDialog>
     </>
   );
-}
+});

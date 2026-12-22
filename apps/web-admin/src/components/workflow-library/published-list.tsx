@@ -4,13 +4,14 @@ import { Button } from "@repo/ui";
 import Link from "next/link";
 import { useState } from "react";
 import { takeDownShared } from "@/actions/workflow-library/workflow-library";
+import { LocalTime } from "@/components/shared/local-time";
 import { ReasonDialog } from "@/components/workflow-library/reason-dialog";
 import { useDecision } from "@/components/workflow-library/use-decision";
 
 export interface PublishedItem {
   id: string;
   name: string;
-  published: string;
+  publishedAt: string;
   maker: { userId: string; twitchName: string | null };
   /** Its public page; null when the site's address isn't set. */
   url: string | null;
@@ -41,7 +42,7 @@ export function PublishedList({ items }: { items: PublishedItem[] }) {
                 <Link href={`/users/${item.maker.userId}`} className="underline">
                   {item.maker.twitchName ?? "someone without Twitch"}
                 </Link>
-                , approved {item.published}
+                , approved <LocalTime iso={item.publishedAt} format="date" />
               </p>
             </div>
             <Button variant="outline" size="sm" disabled={pending} onClick={() => setRemoving(item)}>

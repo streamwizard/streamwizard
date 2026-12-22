@@ -2,11 +2,15 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { Editor } from "@tiptap/react";
+import type { BlockOption } from "@/lib/cms/editor/blocks";
+import type { LinkTarget } from "@/lib/cms/editor/links";
 
 // Everything the rich text editors on one page share: a single formatting
 // toolbar that follows whichever editor was focused last, the list of all
 // editors (find and replace works across them), and the places a link can
-// point to. Outside a workspace a RichTextEditor brings its own toolbar.
+// point to. Those change as headings are typed, so they have a context of their
+// own: only what shows a link renders again, not every editor. Outside a
+// workspace a RichTextEditor brings its own toolbar.
 
 export type EditorDialog = "image" | "link" | "embed" | "docx";
 
@@ -14,16 +18,12 @@ export interface EditorHandle {
   id: string;
   /** "Intro", "Section 2 text", … */
   label: string;
+  /** The guide section it is the text of. Undefined for the body or intro. */
+  section?: number;
   editor: Editor;
+  /** The blocks it offers (blocksFor), so the toolbar shows the right ones. */
+  blocks: readonly BlockOption[];
   open: (dialog: EditorDialog) => void;
-}
-
-/** A page a link can point to, offered by the link dialog's search. */
-export interface LinkTarget {
-  label: string;
-  href: string;
-  /** "Guide", "Blog post · draft", "On this page", … */
-  hint: string;
 }
 
 interface Workspace {
@@ -33,16 +33,26 @@ interface Workspace {
   active: EditorHandle | null;
   /** Every editor on the page, in the order they mounted. */
   editors: EditorHandle[];
-  linkTargets: LinkTarget[];
+  /** The public site, to open a link that is only a path. */
+  siteUrl: string | null;
 }
 
 const WorkspaceContext = createContext<Workspace | null>(null);
+const LinkTargetsContext = createContext<LinkTarget[]>([]);
 
 export function useEditorWorkspace(): Workspace | null {
   return useContext(WorkspaceContext);
 }
 
-export function EditorWorkspace({ linkTargets, children }: { linkTargets: LinkTarget[]; children: React.ReactNode }) {
+export function useLinkTargets(): LinkTarget[] {
+  return useContext(LinkTargetsContext);
+}
+
+export function EditorWorkspace({
+  linkTargets,
+  siteUrl,
+  children,
+}: Pick<Workspace, "siteUrl"> & { linkTargets: LinkTarget[]; children: React.ReactNode }) {
   const [handles, setHandles] = useState<EditorHandle[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -57,10 +67,14 @@ export function EditorWorkspace({ linkTargets, children }: { linkTargets: LinkTa
       focus: setActiveId,
       active: handles.find((handle) => handle.id === activeId) ?? handles[0] ?? null,
       editors: handles,
-      linkTargets,
+      siteUrl,
     }),
-    [register, handles, activeId, linkTargets],
+    [register, handles, activeId, siteUrl],
   );
 
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  return (
+    <WorkspaceContext.Provider value={value}>
+      <LinkTargetsContext.Provider value={linkTargets}>{children}</LinkTargetsContext.Provider>
+    </WorkspaceContext.Provider>
+  );
 }

@@ -20,7 +20,7 @@ Environment variables are in [env.md](env.md).
 | Route handlers that must set cookies on a response | `createRouteHandlerClient(req, res)` | `@repo/supabase/next/server` |
 | Client components | `supabase` / `createBrowserClient()` | `@repo/supabase/next/client` |
 | Next.js server code with no user session (overlay playback, admin ops) | `supabaseAdmin` (service role) | `@repo/supabase/next/admin` |
-| A fresh, non-singleton service-role client in Next server code | `createAdminClient()` | `@repo/supabase/next/admin` |
+| A fresh, non-singleton service-role client in Next server code, including public pages that show user data (the clip showcase): `anon` has no access to those tables | `createAdminClient()` | `@repo/supabase/next/admin` |
 | Server code outside a request (Next `unstable_cache` callbacks) that should see only anon RLS | `createAnonClient()` | `@repo/supabase/anon` |
 | `proxy.ts` session refresh | `updateSession` / `refreshSession` | `@repo/supabase/next/proxy` |
 | Bun/Hono routes acting as the signed-in user (cookie or bearer session, RLS applies) | `createRequestClient({ cookieHeader, authorizationHeader, setCookie })` | `@repo/supabase/request-client` |
@@ -50,7 +50,7 @@ Shared packages other than `@repo/supabase` take a `SupabaseClient<Database>` ar
 - **Locally:** apply with `supabase migration up --local`. Ask before `supabase db reset --local`.
 - **Staging and production are migrated by CI, never by hand.** Merging to `staging` runs `.github/workflows/deploy-staging-db.yml`; merging to `main` runs `deploy-prod-db.yml` (dry run first, behind the `production` environment). Both only fire when `supabase/migrations/**` changed. Never run `supabase db push` against a remote project, and don't tell the user to.
 - **Out-of-order migrations:** both workflows refuse a migration older than the remote's latest one. If that is intended (branches merged out of timestamp order), re-run the workflow manually with `include_all` on.
-- **Every PR to `staging` or `main` that touches `supabase/` runs `.github/workflows/db-check.yml`** before merge, with no secrets and no remote database:
+- **Every PR to `staging` or `main` that touches `supabase/` runs `.github/workflows/db-check.yml`** (called by `ci.yml`) before merge, with no secrets and no remote database:
   - *Migration order & conflicts* (`.github/scripts/check-migrations.sh`): new migrations must be newer than the base branch's latest, be named `<14-digit timestamp>_<snake_case>.sql` with a unique timestamp, and never edit, rename or delete an existing migration. A `CREATE FUNCTION` for a function the base branch redefined after you branched fails too: rebase and start from the latest body.
   - *Apply migrations & DB tests*: a throwaway Postgres runs every migration from scratch plus `seed.sql`, then `supabase test db` (`supabase/tests/`).
   - Run the first check yourself before opening the PR: `git fetch origin && .github/scripts/check-migrations.sh origin/staging`. Fix what it finds first; don't open the PR with a warning in the description.

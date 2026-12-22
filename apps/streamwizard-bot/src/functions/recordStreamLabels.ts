@@ -1,4 +1,4 @@
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { upsertLatestLabels } from "@repo/supabase/queries/stream/labels";
 import { isLabelEventType, latestLabelColumns } from "@repo/schemas/widgets/stream-labels";
@@ -27,6 +27,6 @@ export async function recordStreamLabels(broadcasterId: string, eventType: strin
     const { error } = await upsertLatestLabels(supabase, broadcasterId, columns);
     if (error) throw new Error(error.message);
   } catch (error) {
-    reportError(error, "stream-labels.upsert", { broadcasterId, eventType });
+    reportBroadcasterError(supabase, error, "stream-labels.upsert", broadcasterId, { eventType });
   }
 }

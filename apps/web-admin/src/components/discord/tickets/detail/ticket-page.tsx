@@ -19,7 +19,7 @@ import { useTicketRealtime, type TicketRealtimeHandlers } from "@/hooks/use-tick
 import { displayName } from "@/lib/discord/profile-names";
 import type { TicketSnapshot } from "@/lib/discord/tickets/ticket-snapshot";
 import { toTranscriptMessage } from "@/lib/discord/tickets/ticket-snapshot";
-import { PRIORITY_LABELS, TICKET_TONE_DOT, formatDateTime, formatRelativeTime, priorityClass, ticketState } from "@/lib/discord/tickets/tickets";
+import { PRIORITY_LABELS, TICKET_TONE_DOT, priorityClass, ticketState } from "@/lib/discord/tickets/tickets";
 import { cn } from "@/lib/utils";
 import { TicketActions } from "@/components/discord/tickets/ticket-actions";
 import { TicketCloseRequest } from "@/components/discord/tickets/detail/ticket-close-request";
@@ -28,6 +28,8 @@ import type { ReplyTag } from "@/components/discord/tickets/detail/ticket-reply"
 import { TicketConversation } from "@/components/discord/tickets/detail/ticket-conversation";
 import { TicketDetails, type TicketAnswer } from "@/components/discord/tickets/detail/ticket-details";
 import { initialTicketState, ticketReducer, unknownMentions } from "@/components/discord/tickets/detail/ticket-store";
+import { TicketStateHint } from "@/components/discord/tickets/ticket-state-hint";
+import { LocalTime } from "@/components/shared/local-time";
 import { TicketTimeline } from "@/components/discord/tickets/detail/ticket-timeline";
 
 /** What doesn't change while the page is open. Read once by the server page. */
@@ -184,10 +186,10 @@ export function TicketPage({ snapshot, config }: { snapshot: TicketSnapshot; con
             <span className="min-w-0 break-words">{ticket.subject}</span>
           </h1>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 text-foreground" title={standing.hint}>
+            <TicketStateHint state={standing} className="inline-flex items-center gap-1.5 text-foreground">
               <span aria-hidden className={cn("size-2 rounded-full", TICKET_TONE_DOT[standing.tone])} />
               {standing.label}
-            </span>
+            </TicketStateHint>
             {ticket.priority && (
               <>
                 <span aria-hidden>·</span>
@@ -202,10 +204,7 @@ export function TicketPage({ snapshot, config }: { snapshot: TicketSnapshot; con
             ))}
             <span aria-hidden>·</span>
             <span>
-              Opened{" "}
-              <time dateTime={ticket.created_at} title={formatDateTime(ticket.created_at)} suppressHydrationWarning>
-                {formatRelativeTime(ticket.created_at)}
-              </time>
+              Opened <LocalTime iso={ticket.created_at} format="relative" />
               {opener && <> by {opener}</>}
             </span>
           </p>

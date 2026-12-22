@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { randomBytes } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
-import { getStreamKeyOwner, setIngestKeysActiveForUser } from "./ingest";
+
+// Dummy key for the output-key tests, set before the crypto module first reads it.
+process.env.TOKEN_ENCRYPTION_KEY ??= randomBytes(32).toString("hex");
+
+const { encryptToken } = await import("../../crypto");
+const { getOutputKeysForKey, getStreamKeyOwner, hashStreamKey, setIngestKeysActiveForUser } = await import("./ingest");
 
 /**
  * An ingest key only opens a session while its owner holds a plan that may
@@ -74,6 +80,21 @@ function fakeClient(tables: Record<string, Row[]>) {
   } as unknown as SupabaseClient<Database>;
 }
 
+/** fakeClient, but every query on `table` fails the way PostgREST reports it. */
+function failingOn(table: string, tables: Record<string, Row[]>) {
+  const client = fakeClient(tables);
+  return {
+    from(name: string) {
+      const chain = client.from(name as never) as unknown as Record<string, unknown>;
+      if (name !== table) return chain;
+      const failed = { data: null, error: { message: "connection refused" } };
+      chain.maybeSingle = async () => failed;
+      chain.then = (resolve: (value: typeof failed) => unknown) => resolve(failed);
+      return chain;
+    },
+  } as unknown as SupabaseClient<Database>;
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 
@@ -92,10 +113,26 @@ function subscription(overrides: Row = {}): Row {
 let keys: Row[];
 
 beforeEach(() => {
-  keys = [{ id: "key-1", user_id: "u1", label: "Camera 1", stream_key: "sk-live", is_active: true }];
+  keys = [{ id: "key-1", user_id: "u1", label: "Camera 1", stream_key_hash: hashStreamKey("sk-live"), is_active: true }];
+});
+
+describe("hashStreamKey", () => {
+  test("is the hex SHA-256 the migration's trigger writes", () => {
+    // encode(sha256(convert_to('sk-live', 'UTF8')), 'hex')
+    expect(hashStreamKey("sk-live")).toBe("3f3086c6cd3b0ae39a9cc74603ed08e144b4dfc77499fc91e17fb054f7723455");
+  });
 });
 
 describe("getStreamKeyOwner", () => {
+  test('a failed query throws instead of answering "no such key"', async () => {
+    const tables = { ingest_stream_keys: keys, user_subscriptions: [subscription()] };
+    for (const table of ["ingest_stream_keys", "user_subscriptions"]) {
+      await expect(getStreamKeyOwner(failingOn(table, tables), "sk-live", "cloud_obs")).rejects.toMatchObject({
+        message: "connection refused",
+      });
+    }
+  });
+
   test("an active key whose owner has an active plan opens", async () => {
     const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
     expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toEqual({ user_id: "u1", key_id: "key-1", label: "Camera 1" });
@@ -187,5 +224,23 @@ describe("setIngestKeysActiveForUser", () => {
       },
     } as unknown as SupabaseClient<Database>;
     await expect(setIngestKeysActiveForUser(failing, "u1", false)).rejects.toThrow("db down");
+  });
+});
+
+describe("getOutputKeysForKey", () => {
+  test("decrypts encrypted keys and still reads rows the re-encrypt script hasn't reached", async () => {
+    const enc = encryptToken("out-encrypted");
+    const client = fakeClient({
+      ingest_output_keys: [
+        { key_id: "key-1", is_active: true, output_key: null, output_key_ciphertext: enc.ciphertext, output_key_iv: enc.iv, output_key_tag: enc.authTag },
+        { key_id: "key-1", is_active: true, output_key: "out-plain", output_key_ciphertext: null, output_key_iv: null, output_key_tag: null },
+        { key_id: "key-1", is_active: false, output_key: "out-off" },
+        { key_id: "key-2", is_active: true, output_key: "out-other" },
+      ],
+    });
+    expect(await getOutputKeysForKey(client, "key-1")).toEqual({
+      data: [{ output_key: "out-encrypted" }, { output_key: "out-plain" }],
+      error: null,
+    });
   });
 });

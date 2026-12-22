@@ -1,14 +1,20 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUp, ChevronDown } from "lucide-react";
-import { contentIndexPath, pageOutline, type Doc } from "@repo/cms";
-import { DIFFICULTY_LABELS, LONG_DATE } from "@/lib/cms/published";
+import { categoryPath, contentIndexPath, pageOutline, type ContentType, type Doc } from "@repo/cms";
+import { ChallengeArticle } from "@/components/public/minecraft/challenge-article";
+import type { ChallengeView } from "@/lib/cms/challenge";
+import { CONTENT_ITEM_LABELS, DIFFICULTY_LABELS, LONG_DATE, type ContentCard, type Term } from "@/lib/cms/published";
+import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
 import { ArticleToc } from "./article-toc";
+import { AuthorAvatar } from "./author-avatar";
 import { CMS_PROSE, CmsDocument, type ResolvedImage } from "./cms-document";
 
 // One blog post or guide, laid out for reading. The draft preview and the
-// published pages both use it, so a preview looks like the real thing.
+// published pages both use it, so a preview looks like the real thing. A
+// Minecraft challenge gets its own layout (components/public/minecraft).
 //
 // Wide screens get a reading column plus a sticky rail (guide facts, the
 // table of contents following the reader, back to top). Below lg the rail's
@@ -19,15 +25,19 @@ export interface ArticleAuthor {
   name: string;
   roleTitle: string | null;
   avatarUrl: string | null;
+  avatarPosition?: string;
+  /** Their page. Null for a deleted author, who has none. */
+  path: string | null;
 }
 
 export interface ArticleData {
-  type: "blog" | "guide";
+  type: ContentType;
   title: string;
   summary: string | null;
-  cover: (ResolvedImage & { alt: string }) | null;
+  /** `position`: CSS object-position, for where it is cropped. This article shows it whole. */
+  cover: (ResolvedImage & { alt: string; position: string }) | null;
   authors: ArticleAuthor[];
-  categories: string[];
+  categories: Term[];
   tags: string[];
   readingMinutes: number;
   publishedAt: string | null;
@@ -38,31 +48,25 @@ export interface ArticleData {
   body: Doc;
   /** `anchor` is the one the section was published with; absent on content written before anchors. */
   sections: { title: string; body: Doc; anchor?: string | null }[];
+  /** Challenges only. */
+  challenge: ChallengeView | null;
+  /** In the sidebar, and as cards under the article (content-article.tsx). */
+  related: ContentCard[];
 }
 
 function formatDate(iso: string): string {
   return LONG_DATE.format(new Date(iso));
 }
 
-function AuthorAvatar({ author }: { author: ArticleAuthor }) {
-  if (author.avatarUrl) {
-    return (
-      <Image
-        src={author.avatarUrl}
-        alt=""
-        width={40}
-        height={40}
-        className="size-10 rounded-full border-2 border-background object-cover"
-      />
-    );
-  }
+const META_LINK =
+  "rounded-sm hover:underline hover:decoration-[var(--color-three)] hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring";
+
+function AuthorName({ author }: { author: ArticleAuthor }) {
+  if (!author.path) return author.name;
   return (
-    <span
-      aria-hidden
-      className="inline-flex size-10 items-center justify-center rounded-full border-2 border-background bg-muted text-sm font-medium uppercase text-muted-foreground"
-    >
-      {author.name.trim().charAt(0) || "?"}
-    </span>
+    <Link href={author.path} className={META_LINK}>
+      {author.name}
+    </Link>
   );
 }
 
@@ -98,32 +102,42 @@ function GuideFacts({ data, rail = false }: { data: ArticleData; rail?: boolean 
   );
 }
 
-export interface RelatedLink {
-  title: string;
-  path: string;
-  type: "blog" | "guide";
-}
-
-interface CmsArticleProps {
+export interface CmsArticleProps {
   data: ArticleData;
   resolveImage: (attrs: Record<string, unknown>) => ResolvedImage | null;
   parentHost: string;
-  /** Shown in the sidebar. The page lists them again as cards under the article. */
-  related?: RelatedLink[];
+  /** The challenge's newest jar, for a challenge. */
+  release?: ChallengeRelease | null;
 }
 
-export function CmsArticle({ data, resolveImage, parentHost, related = [] }: CmsArticleProps) {
+export function CmsArticle({ data, resolveImage, parentHost, release = null }: CmsArticleProps) {
+  if (data.challenge) {
+    return (
+      <ChallengeArticle
+        data={data}
+        challenge={data.challenge}
+        release={release}
+        resolveImage={resolveImage}
+        parentHost={parentHost}
+      />
+    );
+  }
   const guide = data.type === "guide";
+  const related = data.related;
   const outline = pageOutline(data.body, data.sections);
   const toc = outline.toc.filter((entry) => entry.level <= 3);
   const showToc = guide ? toc.length > 1 : toc.length >= 3;
   const hasFacts = guide && Boolean(data.difficulty || data.estimatedMinutes || data.prerequisites.length > 0);
   const hasRail = showToc || hasFacts || related.length > 0;
-  const byline = data.authors.map((author) => author.name).join(", ");
   const updated = data.updatedAt && data.publishedAt && data.updatedAt.slice(0, 10) !== data.publishedAt.slice(0, 10);
 
   return (
-    <article className="mx-auto max-w-6xl px-4 py-12 selection:bg-[var(--color-three)]/30 sm:px-6 sm:py-16 lg:py-20">
+    <article
+      // The comments below line up with the text, which sits left of a rail
+      // and in the middle without one.
+      data-rail={hasRail || undefined}
+      className="peer mx-auto max-w-6xl px-4 py-12 selection:bg-[var(--color-three)]/30 sm:px-6 sm:py-16 lg:py-20"
+    >
       <div
         className={cn(
           hasRail &&
@@ -151,14 +165,39 @@ export function CmsArticle({ data, resolveImage, parentHost, related = [] }: Cms
               {data.authors.length > 0 && (
                 <span className="flex shrink-0 -space-x-2">
                   {data.authors.map((author) => (
-                    <AuthorAvatar key={author.name} author={author} />
+                    <AuthorAvatar
+                      key={author.name}
+                      name={author.name}
+                      avatarUrl={author.avatarUrl}
+                      position={author.avatarPosition}
+                    />
                   ))}
                 </span>
               )}
               <div className="min-w-0">
-                {byline && <p className="font-medium text-foreground">{byline}</p>}
+                {data.authors.length > 0 && (
+                  <p className="font-medium text-foreground">
+                    {data.authors.map((author, index) => (
+                      <Fragment key={author.name}>
+                        {index > 0 && ", "}
+                        <AuthorName author={author} />
+                      </Fragment>
+                    ))}
+                  </p>
+                )}
                 <p className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-                  {data.categories.length > 0 && <span>{data.categories.join(", ")}</span>}
+                  {data.categories.length > 0 && (
+                    <span>
+                      {data.categories.map((category, index) => (
+                        <Fragment key={category.slug}>
+                          {index > 0 && ", "}
+                          <Link href={categoryPath(category.slug)} className={META_LINK}>
+                            {category.name}
+                          </Link>
+                        </Fragment>
+                      ))}
+                    </span>
+                  )}
                   {data.publishedAt && <time dateTime={data.publishedAt}>{formatDate(data.publishedAt)}</time>}
                   {updated && data.updatedAt && (
                     <span>
@@ -255,9 +294,11 @@ export function CmsArticle({ data, resolveImage, parentHost, related = [] }: Cms
                 <ul className="space-y-4" aria-label="Written by">
                   {data.authors.map((author) => (
                     <li key={author.name} className="flex items-center gap-3 text-sm">
-                      <AuthorAvatar author={author} />
+                      <AuthorAvatar name={author.name} avatarUrl={author.avatarUrl} position={author.avatarPosition} />
                       <span>
-                        <span className="block font-medium text-foreground">{author.name}</span>
+                        <span className="block font-medium text-foreground">
+                          <AuthorName author={author} />
+                        </span>
                         {author.roleTitle && <span className="block text-muted-foreground">{author.roleTitle}</span>}
                       </span>
                     </li>
@@ -288,10 +329,8 @@ export function CmsArticle({ data, resolveImage, parentHost, related = [] }: Cms
                           href={link.path}
                           className="group block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                         >
-                          <span className="block text-xs text-muted-foreground">
-                            {link.type === "guide" ? "Guide" : "Blog"}
-                          </span>
-                          <span className="mt-0.5 block leading-snug text-foreground/85 transition-colors group-hover:text-foreground group-hover:underline group-hover:decoration-[var(--color-three)] group-hover:underline-offset-4">
+                          <span className="block text-xs text-muted-foreground">{CONTENT_ITEM_LABELS[link.type]}</span>
+                          <span className="mt-0.5 block leading-snug text-foreground/85 transition-colors group-hover:text-foreground group-hover:underline group-hover:decoration-muted-foreground group-hover:underline-offset-4 dark:group-hover:decoration-[var(--color-three)]">
                             {link.title}
                           </span>
                         </Link>

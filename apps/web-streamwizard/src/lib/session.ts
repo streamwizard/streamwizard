@@ -38,8 +38,16 @@ export const getSessionUser = cache(async (): Promise<User> => {
   return data.user;
 });
 
-/** The user's preferences row (RLS-scoped), read once per request. */
-export const getSessionPreferencesRow = cache(async () => getUserPreferences(await createClient()));
+/**
+ * The user's preferences row (RLS-scoped), read once per request. Null without
+ * a session: signed-out callers have no access to the table, and this read runs
+ * alongside the auth check that redirects them.
+ */
+export const getSessionPreferencesRow = cache(async () => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getSession();
+  return data.session ? getUserPreferences(supabase) : null;
+});
 
 export const getSession = cache(async (): Promise<Session> => {
   // The preferences read is RLS-scoped, so it needs no user id and can go out

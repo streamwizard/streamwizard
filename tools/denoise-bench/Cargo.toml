@@ -1,0 +1,16 @@
+# Throwaway bench (SWIRL-301): nnnoiseless vs DeepFilterNet on the host CPU.
+# Outside the main workspace on purpose: deep_filter (tract) must not enter
+# the root Cargo.lock. Results: research note noise-reduction.
+[package]
+name = "denoise-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[workspace]
+
+[dependencies]
+nnnoiseless = { version = "0.5.2", default-features = false }
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", tag = "v0.5.6", default-features = false, features = ["tract", "default-model"] }
+ndarray = "0.15"

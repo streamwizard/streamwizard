@@ -6,7 +6,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@repo/ui/compo
 import { Row, When } from "@/components/users/detail";
 import { UnlinkDiscordButton } from "@/components/users/user-actions";
 import { getDiscordContext } from "@/lib/discord/api";
-import { formatDateTimeShort } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import { loadAdminUser, userDisplayName } from "@/lib/users/users";
 
 export const dynamic = "force-dynamic";
@@ -88,14 +88,14 @@ export default async function UserDiscordPage({ params }: { params: Promise<{ id
                         href={`https://discord.com/channels/${guildId}/${post.channel_id}/${post.message_id}`}
                         target="_blank"
                         rel="noreferrer"
-                        aria-label={`Open the post from ${formatDateTimeShort(post.started_at)} in Discord`}
                         className="inline-flex min-h-10 items-center gap-1 underline underline-offset-4 md:min-h-0"
                       >
-                        <time dateTime={post.started_at}>{formatDateTimeShort(post.started_at)}</time>
+                        <span className="sr-only">Open the post in Discord, from</span>
+                        <LocalTime iso={post.started_at} format="short" />
                         <ExternalLink className="size-3" aria-hidden />
                       </a>
                     ) : (
-                      <time dateTime={post.started_at}>{formatDateTimeShort(post.started_at)}</time>
+                      <LocalTime iso={post.started_at} format="short" />
                     )}
                   </span>
                 </li>
