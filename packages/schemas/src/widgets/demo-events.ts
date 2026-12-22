@@ -10,7 +10,7 @@ import {
   autoSwitcherStatusSchema,
   type AutoSwitcherStatus,
 } from "../auto-switcher/auto-switcher";
-import { AUTO_SWITCHER_PRESET_THRESHOLDS } from "../auto-switcher/constants";
+import { AUTO_SWITCHER_PRESET_SETTINGS, AUTO_SWITCHER_PRESET_THRESHOLDS } from "../auto-switcher/constants";
 import {
   WIDGET_TEST_EVENTS,
   type WidgetTestEventDef,
@@ -70,6 +70,12 @@ const DEMO_LON = 4.9041;
 
 const ZERO_STREAK = { bad: 0, good: 0 } as const;
 
+/** The default place's numbers, so the demo counts down like a real stream. */
+const DEMO_SETTINGS = AUTO_SWITCHER_PRESET_SETTINGS.move;
+const LIVE_SCENE = { uuid: "demo-scene-live", name: "Live", kind: "live" } as const;
+const OFFLINE_SCENE = { uuid: "demo-scene-offline", name: "Connection Lost", kind: "offline" } as const;
+const NO_PROGRESS = { toward: null, elapsed_ms: 0, needed_ms: 0 };
+
 /**
  * Builds a complete, schema-valid `AutoSwitcherStatus` from a partial override,
  * so every demo variant and the `switcher.degrade` simulator describe only what
@@ -95,6 +101,14 @@ export function buildDemoSwitcherStatus(patch: Partial<AutoSwitcherStatus> = {})
     last_error: null,
     offline_since: null,
     auto_stop_deadline: null,
+    // The new switcher's fields. Old widget copies ignore them.
+    mode: "auto",
+    verdict: "good",
+    actual_scene: LIVE_SCENE,
+    wanted_scene: null,
+    progress: NO_PROGRESS,
+    pause_reason: null,
+    settings: DEMO_SETTINGS,
     ...patch,
   };
 }
@@ -175,6 +189,7 @@ export const STREAMWIZARD_DEMO_EVENTS = {
             streaks: { bitrate: { bad: 2, good: 0 }, rtt: ZERO_STREAK, loss: ZERO_STREAK },
             warning_shown: true,
             latest: sample(780, 96, 0.4),
+            progress: { toward: "fallback", elapsed_ms: 2000, needed_ms: DEMO_SETTINGS.fallback_after_s * 1000 },
           }),
       },
       degraded: {
@@ -182,14 +197,17 @@ export const STREAMWIZARD_DEMO_EVENTS = {
         build: () =>
           switcherStatus({
             state: "degraded",
-            streaks: { bitrate: { bad: 0, good: 8 }, rtt: { bad: 0, good: 8 }, loss: { bad: 0, good: 8 } },
+            verdict: "poor",
+            actual_scene: OFFLINE_SCENE,
+            streaks: { bitrate: { bad: 0, good: 2 }, rtt: { bad: 0, good: 2 }, loss: { bad: 0, good: 2 } },
             latest: sample(1120, 240, 1.8),
+            progress: { toward: "recover", elapsed_ms: 2000, needed_ms: DEMO_SETTINGS.recover_after_s * 1000 },
             last_switch: {
               at: Date.now(),
               from_scene: "Live",
               to_scene: "Connection Lost",
               reason: "auto_fallback",
-              detail: "bitrate 780 kbps < 1000 kbps",
+              detail: "auto_fallback: 780 kbps, rtt 96 ms, drop 0.4%",
               session_id: DEMO_SESSION_ID,
               label: "Camera 1",
             },
@@ -200,8 +218,11 @@ export const STREAMWIZARD_DEMO_EVENTS = {
         build: () =>
           switcherStatus({
             state: "startup",
+            verdict: "checking",
+            actual_scene: OFFLINE_SCENE,
             streaks: { bitrate: { bad: 0, good: 2 }, rtt: { bad: 0, good: 2 }, loss: { bad: 0, good: 2 } },
             latest: sample(5200, 48, 0),
+            progress: { toward: "recover", elapsed_ms: 2000, needed_ms: DEMO_SETTINGS.startup_after_s * 1000 },
           }),
       },
       offline: {
@@ -209,6 +230,8 @@ export const STREAMWIZARD_DEMO_EVENTS = {
         build: () =>
           switcherStatus({
             state: "offline",
+            verdict: "gone",
+            actual_scene: OFFLINE_SCENE,
             // Offline means the watched session stopped delivering, so there is
             // nothing being watched and no current reading -- the engine reports
             // all three of these together.
@@ -226,7 +249,32 @@ export const STREAMWIZARD_DEMO_EVENTS = {
         build: () =>
           switcherStatus({
             state: "override",
+            mode: "hold",
+            actual_scene: { uuid: "demo-scene-brb", name: "BRB", kind: "other" },
             override: { scene_uuid: "demo-scene-brb", scene_name: "BRB", expires_at: null },
+          }),
+      },
+      paused: {
+        label: "Auto switcher: paused on your own scene",
+        // OBS is on a scene the switcher does not manage: it waits.
+        build: () =>
+          switcherStatus({
+            state: "paused",
+            mode: "paused",
+            pause_reason: "unmanaged_scene",
+            actual_scene: { uuid: "demo-scene-brb", name: "BRB", kind: "other" },
+          }),
+      },
+      blind: {
+        label: "Auto switcher: no stats",
+        // No samples for 3 s: it switches nothing until they are back.
+        build: () =>
+          switcherStatus({
+            state: "blind",
+            verdict: "blind",
+            armed: false,
+            streaks: { bitrate: ZERO_STREAK, rtt: ZERO_STREAK, loss: ZERO_STREAK },
+            latest: null,
           }),
       },
       disarmed: {
@@ -234,6 +282,7 @@ export const STREAMWIZARD_DEMO_EVENTS = {
         build: () =>
           switcherStatus({
             state: "idle",
+            verdict: null,
             armed: false,
             selected_session: null,
             streaks: { bitrate: ZERO_STREAK, rtt: ZERO_STREAK, loss: ZERO_STREAK },

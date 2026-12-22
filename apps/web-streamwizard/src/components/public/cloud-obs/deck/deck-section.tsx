@@ -66,8 +66,8 @@ const TABS = [
   },
   {
     icon: SlidersHorizontal,
-    name: "Sensitivity",
-    body: "The three auto switcher presets and the full custom matrix. Scenes stay on the dashboard on purpose: this tab is for what you change while moving.",
+    name: "Switcher",
+    body: "Where you are streaming and the frozen time, for the auto switcher. Scenes stay on the dashboard on purpose: this tab is for what you change while moving.",
   },
 ];
 
@@ -80,8 +80,8 @@ export function DeckSection() {
             The whole control room. <br /> One thumb.
           </h2>
           <p className="mt-4 text-muted-foreground">
-            The deck is a phone-sized web app that controls your cloud OBS: scenes, chat, stream info and switcher
-            sensitivity. It opens in your browser and installs to your home screen like an app. Four tabs, tiles you
+            The deck is a phone-sized web app that controls your cloud OBS: scenes, chat, stream info and the auto
+            switcher. It opens in your browser and installs to your home screen like an app. Four tabs, tiles you
             can hit without looking, and zoom locked so fast tapping never fights you.
           </p>
         </div>
