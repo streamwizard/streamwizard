@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { inspect } from "node:util";
 import { DiscordRateLimitError } from "./channel";
 import { DiscordWebhookGoneError, executeDiscordWebhook } from "./webhook";
 
@@ -43,5 +44,26 @@ describe("executeDiscordWebhook", () => {
     expect(String(failed)).not.toContain(webhook.token);
     await expect(executeDiscordWebhook({ id: "../x", token: webhook.token }, { content: "x" })).rejects.toBeInstanceOf(DiscordWebhookGoneError);
     expect(DiscordRateLimitError).toBeDefined();
+  });
+
+  test("a request that can't connect or times out throws a plain error with only its code", async () => {
+    const server = Bun.serve({ port: 0, fetch: () => new Response() });
+    const closed = server.url.origin;
+    await server.stop(true);
+    globalThis.fetch = ((url: string, init: RequestInit) => realFetch(url.replace("https://discord.com", closed), init)) as unknown as typeof fetch;
+    const refused = await executeDiscordWebhook(webhook, { content: "x" }).catch((e: unknown) => e);
+    globalThis.fetch = (async (url: string) => {
+      throw Object.assign(new DOMException(`Timed out: ${url}`, "TimeoutError"), { path: url });
+    }) as unknown as typeof fetch;
+    const timedOut = await executeDiscordWebhook(webhook, { content: "x" }).catch((e: unknown) => e);
+    for (const error of [refused, timedOut]) {
+      expect((error as Error).cause).toBeUndefined();
+      const printed = `${inspect(error, { depth: 10, showHidden: true })} ${Bun.inspect(error)}`;
+      expect(printed).not.toContain(webhook.token);
+      expect(printed).not.toContain(webhook.id);
+    }
+    // Bun has named this code both ways.
+    expect(refused).toMatchObject({ code: expect.stringMatching(/^(ConnectionRefused|ECONNREFUSED)$/) });
+    expect(timedOut).toMatchObject({ message: "Discord webhook request failed: TimeoutError", code: "TimeoutError" });
   });
 });
