@@ -1,4 +1,13 @@
-import { inlineText, type Doc, type DocNode } from "@repo/cms";
+import {
+  CHALLENGE_BLOCKS,
+  cleanChallengeCommandsAttrs,
+  cleanChallengeDownloadAttrs,
+  cleanChallengeQuickStartAttrs,
+  cleanChallengeSettingsAttrs,
+  inlineText,
+  type Doc,
+  type DocNode,
+} from "@repo/cms";
 
 // What changed between a revision and the draft, as a writer reads it: each
 // field as lines of text with the structure spelled out ("## " for an H2, so
@@ -45,6 +54,28 @@ function blockLines(node: DocNode, prefix = ""): string[] {
       return [`[video: ${String(node.attrs?.provider ?? "")} ${String(node.attrs?.id ?? "")}]`.trim()];
     case "horizontalRule":
       return ["---"];
+    case CHALLENGE_BLOCKS.download: {
+      const download = cleanChallengeDownloadAttrs(node.attrs ?? {});
+      const fields = [download.releaseSlug, download.loader, download.minecraftVersion].filter(Boolean).join(" ");
+      return [`[download: ${fields}]`, ...Object.values(download.links).map((link) => `  ${link}`)];
+    }
+    case CHALLENGE_BLOCKS.quickStart:
+      return [
+        "[quick start]",
+        ...cleanChallengeQuickStartAttrs(node.attrs ?? {}).steps.map((step) => `  ${[step.title, step.body].filter(Boolean).join(": ")}`),
+      ];
+    case CHALLENGE_BLOCKS.commands:
+      return [
+        "[commands]",
+        ...cleanChallengeCommandsAttrs(node.attrs ?? {}).commands.map((item) => `  ${item.command} ${item.description}`.trimEnd()),
+      ];
+    case CHALLENGE_BLOCKS.settings:
+      return [
+        "[settings]",
+        ...cleanChallengeSettingsAttrs(node.attrs ?? {}).settings.map(
+          (item) => `  ${item.category} ${item.name} = ${item.default}`.trimEnd(),
+        ),
+      ];
     case "table":
       return (node.content ?? []).map((row) => (row.content ?? []).map((cell) => inlineText(cell).trim()).join(" | "));
     default:

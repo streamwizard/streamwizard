@@ -11,14 +11,15 @@
 import type { Doc, DocNode } from "./doc";
 
 /** Bumped whenever a stored document's shape changes. 1 is everything written before versions existed. */
-export const DOC_VERSION = 2;
+export const DOC_VERSION = 3;
 
 const FIRST_VERSION = 1;
 
 /**
  * One step up. Each entry takes a document at version N and returns it at
  * N + 1. Empty today: version 2 only marks that headings may carry an
- * `anchor`, which older documents are simply missing.
+ * `anchor`, and version 3 that a body may hold the Minecraft challenge
+ * blocks (challenge-blocks.ts). Older documents are simply missing those.
  */
 const UPGRADES: Record<number, (doc: Doc) => Doc> = {};
 

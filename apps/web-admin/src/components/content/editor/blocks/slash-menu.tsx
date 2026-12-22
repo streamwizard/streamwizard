@@ -4,6 +4,7 @@ import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
 import Suggestion from "@tiptap/suggestion";
 import { BLOCKS, matchBlocks, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
+import { unavailableIn } from "@/components/content/editor/blocks/block-inserter";
 import { cn } from "@/lib/utils";
 
 // "/" opens the same catalog the "+" button shows, without leaving the
@@ -24,13 +25,15 @@ export interface SlashMenuState {
 export interface SlashMenuOptions {
   onChange: (state: SlashMenuState | null) => void;
   onPick: (editor: Editor, id: BlockId) => void;
+  /** What this editor offers (blocksFor). */
+  blocks: readonly BlockOption[];
 }
 
 export const SlashMenu = Extension.create<SlashMenuOptions>({
   name: "cmsSlashMenu",
 
   addOptions() {
-    return { onChange: () => {}, onPick: () => {} };
+    return { onChange: () => {}, onPick: () => {}, blocks: BLOCKS };
   },
 
   addProseMirrorPlugins() {
@@ -41,7 +44,11 @@ export const SlashMenu = Extension.create<SlashMenuOptions>({
         char: "/",
         allowSpaces: false,
         startOfLine: false,
-        items: ({ query }) => matchBlocks(query, BLOCKS).slice(0, MAX_SHOWN),
+        // A block that can't be added again (the one download block) isn't offered.
+        items: ({ query, editor }) =>
+          matchBlocks(query, options.blocks)
+            .filter((block) => unavailableIn(editor, block.id) === null)
+            .slice(0, MAX_SHOWN),
         command: ({ editor, range, props }) => {
           editor.chain().focus().deleteRange(range).run();
           options.onPick(editor, props.id);

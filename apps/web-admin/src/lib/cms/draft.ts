@@ -2,21 +2,23 @@ import { z } from "zod";
 import { guidSchema } from "@repo/schemas/ids";
 import {
   EMPTY_DOC,
+  challengeFromDoc,
   extractText,
   pageOutline,
   readingStats,
   sanitizeDoc,
   slugify,
+  type ContentType,
   type Doc,
   type SanitizeIssue,
   type TocEntry,
 } from "@repo/cms";
 
-// The editor's draft of a post or guide, and how it turns into what the
+// The editor's draft of a post, guide or challenge, and how it turns into what the
 // database stores. Pure: the editor uses it for the live reading time and
 // table of contents, the save action uses it to build the cms_save_draft call.
 
-export type ContentType = "blog" | "guide";
+export type { ContentType };
 export type Difficulty = "beginner" | "intermediate" | "advanced";
 
 export const DIFFICULTIES: Record<Difficulty, string> = {
@@ -75,7 +77,11 @@ export const LIMITS = {
 const uuid = guidSchema;
 const text = (max: number) => z.string().max(max);
 
-/** What the save action accepts. Bodies are checked by sanitizeDoc, not here. */
+/**
+ * What the save action accepts. Bodies are checked by sanitizeDoc, not here.
+ * A challenge's fields aren't on the draft: they come from its body's blocks.
+ * Drafts parked before that still carry a `challenge` key, which is dropped.
+ */
 export const draftSchema = z.object({
   title: text(LIMITS.title),
   slug: z.string().max(80),
@@ -138,7 +144,7 @@ export function emptyDraft(): ContentDraft {
 }
 
 export interface DerivedDraft {
-  /** cms_content columns for cms_save_draft's p_fields. */
+  /** cms_content columns for cms_save_draft's p_fields. `challenge` only for challenges: other types keep theirs null. */
   fields: Record<string, unknown>;
   /** null for blog posts: they have no sections. */
   sections: { id: string; title: string; anchor: string; body: Doc; body_text: string }[] | null;
@@ -219,6 +225,8 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
             .filter(Boolean)
             .map((item) => ({ text: item }))
         : [],
+      // Derived from the body's challenge blocks, like the toc and word count.
+      ...(type === "challenge" ? { challenge: challengeFromDoc(body.doc) } : {}),
     },
     sections,
     toc,

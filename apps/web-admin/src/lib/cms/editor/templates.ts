@@ -1,5 +1,6 @@
-import type { Doc, DocNode } from "@repo/cms";
+import { CHALLENGE_BLOCKS, CONTENT_TYPES, type Doc, type DocNode } from "@repo/cms";
 import { emptyDoc, type ContentType } from "@/lib/cms/draft";
+import { challengeBlockNode } from "@/lib/cms/editor/challenge-nodes";
 
 // A starting shape for a new post, so nobody faces an empty page. Templates
 // are plain content: placeholder headings, prompts in callouts, empty
@@ -18,8 +19,8 @@ export interface ContentTemplate {
   id: string;
   name: string;
   description: string;
-  /** Which kind of post it starts; "both" shows up for either. */
-  type: ContentType | "both";
+  /** Which kinds of post it can start. */
+  types: readonly ContentType[];
   build: () => TemplateContent;
 }
 
@@ -46,14 +47,14 @@ export const CONTENT_TEMPLATES: readonly ContentTemplate[] = [
     id: "blank",
     name: "Blank",
     description: "Start from nothing.",
-    type: "both",
+    types: CONTENT_TYPES,
     build: () => ({ summary: "", body: emptyDoc(), sections: [], prerequisites: [] }),
   },
   {
     id: "how-to",
     name: "How-to guide",
     description: "What the reader needs first, then one section per step.",
-    type: "guide",
+    types: ["guide"],
     build: () => ({
       summary: "",
       body: doc(
@@ -76,7 +77,7 @@ export const CONTENT_TEMPLATES: readonly ContentTemplate[] = [
     id: "announcement",
     name: "Announcement",
     description: "What changed, why, and what to do about it.",
-    type: "blog",
+    types: ["blog"],
     build: () => ({
       summary: "",
       body: doc(
@@ -95,7 +96,7 @@ export const CONTENT_TEMPLATES: readonly ContentTemplate[] = [
     id: "troubleshooting",
     name: "Troubleshooting",
     description: "One heading per symptom, with the fix under it.",
-    type: "both",
+    types: ["blog", "guide"],
     build: () => ({
       summary: "",
       body: doc(
@@ -114,10 +115,33 @@ export const CONTENT_TEMPLATES: readonly ContentTemplate[] = [
       prerequisites: [],
     }),
   },
+  {
+    id: "challenge",
+    name: "Challenge",
+    description: "The download, a short intro, the rules, then how to run it.",
+    types: ["challenge"],
+    build: () => ({
+      summary: "",
+      body: doc(
+        challengeBlockNode(CHALLENGE_BLOCKS.download),
+        p("What changes in Minecraft, and how you win. One or two sentences."),
+        h(2, "Rules"),
+        bullets("The main twist.", "What happens when you die.", "How the challenge ends."),
+        h(2, "Run it on your server"),
+        challengeBlockNode(CHALLENGE_BLOCKS.quickStart),
+        h(3, "Commands"),
+        challengeBlockNode(CHALLENGE_BLOCKS.commands),
+        h(3, "Settings"),
+        challengeBlockNode(CHALLENGE_BLOCKS.settings),
+      ),
+      sections: [],
+      prerequisites: [],
+    }),
+  },
 ];
 
 export function templatesFor(type: ContentType): ContentTemplate[] {
-  return CONTENT_TEMPLATES.filter((template) => template.type === "both" || template.type === type);
+  return CONTENT_TEMPLATES.filter((template) => template.types.includes(type));
 }
 
 /** The template by id, as long as it fits the kind of post being made. */

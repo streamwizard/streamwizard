@@ -3,15 +3,15 @@
 import { useRef } from "react";
 import Image from "next/image";
 import { AnimatedBeam } from "@repo/ui";
-import { productNavItems } from "@/components/layout/public-header-nav-items";
+import { platformNavItems } from "@/components/layout/public-header-nav-items";
 import { TrackedLink } from "@/components/shared/tracked-link";
 
 /*
  * The five product pillars around the StreamWizard mark, wired up with
  * animated beams. Each node links to its product page; the copy comes from
- * productNavItems so the constellation can't oversell what the nav promises.
+ * platformNavItems so the constellation can't oversell what the nav promises.
  *
- * productNavItems is imported here rather than passed down: the entries carry
+ * platformNavItems is imported here rather than passed down: the entries carry
  * Lucide icon components, which do not survive a server-to-client prop
  * boundary.
  *
@@ -25,7 +25,7 @@ import { TrackedLink } from "@/components/shared/tracked-link";
  * it, leaving the plain node grid.
  */
 
-/** Pentagon around the center, hand-placed. Order matches productNavItems. */
+/** Pentagon around the center, hand-placed. Order matches platformNavItems. */
 const NODE_POSITIONS = [
   { left: "50%", top: "8%" }, // Cloud OBS
   { left: "86%", top: "40%" }, // Overlays
@@ -57,7 +57,7 @@ export function PillarConstellation() {
       {/* Desktop: the constellation. */}
       <div ref={containerRef} className="relative mx-auto hidden h-[420px] max-w-3xl md:block">
         <div aria-hidden className="motion-reduce:hidden">
-          {productNavItems.map((item, i) => (
+          {platformNavItems.map((item, i) => (
             <AnimatedBeam
               key={item.cta}
               containerRef={containerRef}
@@ -78,7 +78,7 @@ export function PillarConstellation() {
           <Image alt="StreamWizard" src="/logo.png" width={44} height={44} />
         </div>
 
-        {productNavItems.map((item, i) => (
+        {platformNavItems.map((item, i) => (
           <div
             key={item.cta}
             ref={nodeRefs[i]}
@@ -103,7 +103,7 @@ export function PillarConstellation() {
 
       {/* Mobile: same data as a stacked list. */}
       <div className="mx-auto max-w-md space-y-3 md:hidden">
-        {productNavItems.map((item) => (
+        {platformNavItems.map((item) => (
           <TrackedLink
             key={item.cta}
             href={item.href}

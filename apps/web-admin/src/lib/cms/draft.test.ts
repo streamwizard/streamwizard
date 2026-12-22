@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Doc } from "@repo/cms";
+import { CHALLENGE_BLOCKS, EMPTY_CHALLENGE_FIELDS, type Doc } from "@repo/cms";
 import { canonicalProblem, deriveDraft, draftSchema, emptyDoc, type ContentDraft } from "./draft";
 
 const CATEGORY = "11111111-1111-4111-8111-111111111111";
@@ -114,6 +114,42 @@ describe("deriveDraft", () => {
   });
 });
 
+describe("deriveDraft for challenges", () => {
+  const download = {
+    type: CHALLENGE_BLOCKS.download,
+    attrs: {
+      releaseSlug: "random-letter-blocks",
+      loader: "fabric",
+      minecraftVersion: " 26.4.1 ",
+      links: { modrinth: "https://modrinth.com/mod/x", hangar: "https://evil.example/x" },
+    },
+  };
+  const commands = {
+    type: CHALLENGE_BLOCKS.commands,
+    attrs: { commands: [{ command: "/challenge start", description: "Starts a round." }] },
+  };
+
+  it("derives the challenge fields from the body's blocks", () => {
+    expect(deriveDraft("challenge", draft({ body: doc(paragraph("Intro"), download, commands) })).fields.challenge).toEqual({
+      ...EMPTY_CHALLENGE_FIELDS,
+      release_slug: "random-letter-blocks",
+      loader: "fabric",
+      minecraft_version: "26.4.1",
+      links: { modrinth: "https://modrinth.com/mod/x" },
+      commands: commands.attrs.commands,
+    });
+  });
+
+  it("sends empty fields for a challenge without blocks (the column is required)", () => {
+    expect(deriveDraft("challenge", draft()).fields.challenge).toEqual(EMPTY_CHALLENGE_FIELDS);
+  });
+
+  it("never sends challenge fields for other types", () => {
+    expect(deriveDraft("blog", draft({ body: doc(download) })).fields).not.toHaveProperty("challenge");
+    expect(deriveDraft("guide", draft({ body: doc(download) })).fields).not.toHaveProperty("challenge");
+  });
+});
+
 describe("draftSchema", () => {
   it("accepts a normal draft", () => {
     expect(draftSchema.safeParse(draft()).success).toBe(true);
@@ -122,6 +158,12 @@ describe("draftSchema", () => {
   it("refuses ids that aren't uuids and oversized text", () => {
     expect(draftSchema.safeParse(draft({ authorIds: ["nope"] })).success).toBe(false);
     expect(draftSchema.safeParse(draft({ title: "x".repeat(201) })).success).toBe(false);
+  });
+
+  it("drops the challenge fields a draft parked before the blocks still carries", () => {
+    const parsed = draftSchema.safeParse({ ...draft(), challenge: { ...EMPTY_CHALLENGE_FIELDS, video: null, gallery: [] } });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).not.toHaveProperty("challenge");
   });
 });
 

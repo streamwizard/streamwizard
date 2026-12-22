@@ -45,10 +45,11 @@ export const productLinks = {
  */
 export const pricingLink = "/pricing";
 
-/** The guides and blog indexes. */
+/** The guides, blog and Minecraft challenges indexes. */
 export const contentLinks = {
   guides: "/guides",
   blog: "/blog",
+  minecraftChallenges: "/minecraft-challenges",
 } as const;
 
 /**

@@ -33,10 +33,11 @@ interface ActorIdentity {
   actor_avatar_url?: string | null;
 }
 
-/** A blog post or guide, as the CMS admin actions report it. */
+/** A blog post, guide or Minecraft challenge, as the CMS admin actions report it. */
 interface ContentEvent extends ActorIdentity {
   content_id: string;
-  content_type: "blog" | "guide";
+  /** Same values as ContentType in @repo/cms. */
+  content_type: "blog" | "guide" | "challenge";
   title: string;
   slug: string;
   /** The public page, when the post is (still) on the site. */
