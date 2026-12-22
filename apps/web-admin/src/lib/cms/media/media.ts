@@ -19,6 +19,7 @@ export const MAX_CONTENT_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 export const MAX_ALT_LENGTH = 300;
 export const MAX_DIMENSION = 12_000;
+export const WRONG_TYPE = "Use a JPG, PNG, WebP, AVIF or GIF image. SVG isn't allowed.";
 
 export function isCmsImageType(type: string): type is CmsImageType {
   return Object.hasOwn(CMS_IMAGE_TYPES, type);
@@ -37,7 +38,7 @@ export interface CmsUploadRequest {
 
 /** The first problem with an upload, as a message for the admin, or null. */
 export function validateCmsUpload(request: CmsUploadRequest): string | null {
-  if (!isCmsImageType(request.mimeType)) return "Use a JPG, PNG, WebP, AVIF or GIF image. SVG isn't allowed.";
+  if (!isCmsImageType(request.mimeType)) return WRONG_TYPE;
   const max = request.purpose === "avatar" ? MAX_AVATAR_BYTES : MAX_CONTENT_IMAGE_BYTES;
   if (!Number.isInteger(request.size) || request.size <= 0) return "That file is empty.";
   if (request.size > max) return `That image is too big. The limit is ${max / (1024 * 1024)} MB.`;

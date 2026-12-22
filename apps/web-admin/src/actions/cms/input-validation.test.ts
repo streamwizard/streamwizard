@@ -50,6 +50,7 @@ const { mergeTagsAction } = await import("./taxonomy");
 const { scheduleContentAction } = await import("./publish");
 const { createPreviewLinkAction } = await import("./preview");
 const { importChallengeReadmeAction } = await import("./challenge-readme");
+const { getCmsPersonAction } = await import("./people");
 
 beforeEach(() => {
   dbCalls = [];
@@ -65,6 +66,11 @@ describe("cms actions refuse bad input before the database", () => {
     expect(await trashContentAction("1; drop table cms_content", null)).toEqual({
       error: "That post doesn't exist anymore, or it's in the trash.",
     });
+    expect(dbCalls).toEqual([]);
+  });
+
+  test("a comment author that isn't an account id", async () => {
+    expect(await getCmsPersonAction("sam@example.com")).toEqual({ error: "That account doesn't exist.", person: null });
     expect(dbCalls).toEqual([]);
   });
 

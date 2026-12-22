@@ -36,6 +36,7 @@ src/
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
     backups/      PBS/PVE poller, cache, store, config
+    cms/          cleanup of blog and guide images whose upload was never finished
     discord-live/ go-live posts, live role, role sweeper
     eventsub/     routes.ts (webhook mount), handler registry, handlers/
     obs-nodes/
@@ -54,6 +55,12 @@ The target layout is in [backend-services.md](../../.claude/rules/architecture/b
 ## Cloud OBS storage sweep
 
 `modules/obs-nodes/storage-sweeper.ts` deletes `obs-configs/` and `obs-media/` folders that have no `obs_instances` row, once a day (first pass 5 minutes after boot). It judges them by this environment's own database, so it is off unless `OBS_STORAGE_SWEEP_ENABLED` is `true`. Set that on the deployment itself, not in the Doppler config staging and production share, and only where the bucket holds no other environment's instances. When it runs, the log says `[obs-storage-sweeper] active`.
+
+## Unfinished image uploads
+
+`modules/cms/unfinished-uploads.ts` cleans up blog and guide images whose upload was started in web-admin and never confirmed. Every hour (first pass 2 minutes after boot) it takes at most 100 uploads that started more than a day ago: `cms_claim_unfinished_uploads` marks the `cms_assets` rows `removing`, so they can't be confirmed any more, then the file goes and the row last. A file that couldn't be deleted keeps its row and is tried again the next hour. Finished images, and images that a post, revision or author points at, are never claimed. It needs the four `R2_*` variables; when it runs, the log says `[cms-unfinished-uploads] active`, and a run that removed something logs how many.
+
+It doesn't look for files under `cms/` without a row. The key doesn't say which environment a file belongs to, so one database can't tell that a file is nobody's.
 
 ## Inactive accounts
 

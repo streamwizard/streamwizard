@@ -1,4 +1,4 @@
-import { CONTENT_TYPES, asContentType } from "@repo/cms";
+import { CONTENT_TYPES, asContentType, scheduleFailureReason } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import {
@@ -9,14 +9,15 @@ import {
 } from "@repo/supabase/queries/cms/content";
 import { listCmsCategories } from "@repo/supabase/queries/cms/taxonomy";
 import { ContentListView, type ContentListFilters } from "@/components/content/content-list-view";
-import { describeScheduleError } from "@/lib/cms/publish/content-errors";
-import { asReviewState, type ReviewState } from "@/lib/cms/review";
+import { minutesLate } from "@/lib/cms/publish/schedule-notice";
+import { reviewOf, type ReviewState } from "@/lib/cms/review";
 import { isGuid } from "@repo/schemas/ids";
+import { readListPage } from "@/lib/cms/list-page";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
-const STATUSES = ["draft", "scheduled", "published", "archived"] as const;
+const STATUSES = ["draft", "scheduled", "published", "archived", "schedule_failed"] as const;
 const REVIEW_FILTERS = ["requested", "changes", "approved"] as const;
 const SORTS = ["updated", "published", "title"] as const;
 
@@ -38,11 +39,11 @@ function pick<T extends string>(value: string | undefined, allowed: readonly T[]
 
 export default async function ContentPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
+  const requestedPage = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const filters: ContentListFilters = {
     search: params.q?.trim() || undefined,
     type: pick<CmsContentType>(params.type, CONTENT_TYPES),
-    status: pick<CmsContentStatus>(params.status, STATUSES),
+    status: pick(params.status, STATUSES),
     reviewState: pick<Exclude<ReviewState, "none">>(params.review, REVIEW_FILTERS),
     authorId: params.author && isGuid(params.author) ? params.author : undefined,
     categoryId: params.category && isGuid(params.category) ? params.category : undefined,
@@ -50,8 +51,8 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
     trash: params.trash === "1",
   };
 
-  const [{ data, count, error }, authors, categories] = await Promise.all([
-    listCmsContent(supabaseAdmin, filters, page, PAGE_SIZE),
+  const [{ page, data, count, error }, authors, categories] = await Promise.all([
+    readListPage(requestedPage, PAGE_SIZE, (target) => listCmsContent(supabaseAdmin, filters, target, PAGE_SIZE)),
     listCmsAuthors(supabaseAdmin),
     listCmsCategories(supabaseAdmin),
   ]);
@@ -69,12 +70,13 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         id: row.id,
         type: asContentType(row.type),
         status: row.status as CmsContentStatus,
-        reviewState: asReviewState(row.review_state),
+        review: reviewOf(row),
         title: row.title,
         slug: row.slug,
         updatedAt: row.updated_at,
         publishAt: row.publish_at,
-        scheduleError: row.schedule_error ? describeScheduleError(row.schedule_error) : null,
+        scheduleError: row.schedule_error ? scheduleFailureReason(row.schedule_error) : null,
+        lateMinutes: minutesLate(row),
         unpublishedChanges: !!row.published && row.updated_at > row.published.snapshot_at,
         authors: [...row.credits]
           .sort((a, b) => a.position - b.position)

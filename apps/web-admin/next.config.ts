@@ -1,9 +1,15 @@
 import "./src/lib/env";
+import { randomUUID } from "crypto";
 import path from "path";
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 const turbopackRoot = path.resolve(__dirname, "../..");
+
+// Tells an open tab that a newer build is live (components/layout/new-version-notice).
+// Next loads this file several times in one build, also in child processes;
+// they inherit process.env, so every load bakes in the same id.
+process.env.APP_BUILD_ID ??= randomUUID();
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -29,6 +35,7 @@ const nextConfig: NextConfig = {
     // reads process.env.SENTRY_RELEASE as undefined and browser events carry
     // no release, so they never line up with the uploaded source maps.
     SENTRY_RELEASE: process.env.SENTRY_RELEASE ?? "",
+    APP_BUILD_ID: process.env.APP_BUILD_ID,
     NEXT_PUBLIC_WS_SERVER_URL: process.env.WS_SERVER_URL ?? "",
   },
   async redirects() {

@@ -18,6 +18,7 @@ import {
   ResponsiveDialogTrigger,
 } from "@/components/shared/responsive-dialog";
 import { ingestNodeCapacitySchema } from "@/schemas/ingest-node";
+import { LocalTime } from "@/components/shared/local-time";
 import { formatMb } from "@/lib/format";
 import { nodeStatusVariant } from "@/lib/nodes/node-ui";
 
@@ -208,8 +209,7 @@ export function IngestNodesSection({
       mobile: "hidden",
       className: "hidden text-muted-foreground @6xl:table-cell",
       headClassName: "hidden @6xl:table-cell",
-      // Formatted in the viewer's time zone, which the server render cannot know.
-      cell: (node) => <span suppressHydrationWarning>{new Date(node.created_at).toLocaleDateString("en-US")}</span>,
+      cell: (node) => <LocalTime iso={node.created_at} format="date" />,
     },
   ];
 

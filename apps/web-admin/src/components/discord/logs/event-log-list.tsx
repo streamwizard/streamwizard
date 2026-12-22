@@ -1,10 +1,11 @@
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { PlatformEvent } from "@repo/supabase/queries/platform/events";
 import { PLATFORM_EVENT_LABELS, PLATFORM_EVENT_STATUS_LABELS, isPlatformEventType, type PlatformEventStatus } from "@repo/schemas/platform-events";
 import { Badge } from "@repo/ui/components/ui/badge";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
-import { formatDateTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 
 // The rows of the event log. No hooks and no data fetching, so the log page
 // (a server component) renders it as is.
@@ -124,7 +125,7 @@ function Avatar({ url, size = "size-8" }: { url: string | null; size?: string })
   return <img src={url} alt="" className={`${size} shrink-0 rounded-full object-cover`} />;
 }
 
-function details(event: PlatformEvent, payload: Payload): string {
+function details(event: PlatformEvent, payload: Payload): ReactNode {
   switch (event.event_type) {
     case "subscription.granted":
     case "subscription.changed":
@@ -174,9 +175,9 @@ const snippet = (value: unknown) => {
 const roleNames = (value: unknown) =>
   Array.isArray(value) ? value.map((role) => str(refOf(role)?.display_name) ?? str((role as { name?: unknown })?.name)).filter(Boolean).join(", ") : "";
 
-function serverDetails(event: PlatformEvent, payload: Payload): string {
+function serverDetails(event: PlatformEvent, payload: Payload): ReactNode {
   const changes = payload.changes && typeof payload.changes === "object" ? Object.keys(payload.changes) : [];
-  const parts: (string | null | undefined)[] = [];
+  const parts: ReactNode[] = [];
   switch (event.event_type) {
     case "message.edited":
       parts.push(channelName(payload.channel), snippet(payload.after));
@@ -197,7 +198,13 @@ function serverDetails(event: PlatformEvent, payload: Payload): string {
       parts.push(`${str(payload.before) ?? "none"} → ${str(payload.after) ?? "none"}`);
       break;
     case "member.timed_out":
-      parts.push(str(payload.until) ? `until ${formatDateTime(payload.until as string)}` : null);
+      parts.push(
+        str(payload.until) ? (
+          <>
+            until <LocalTime iso={payload.until as string} />
+          </>
+        ) : null,
+      );
       break;
     case "role.created":
     case "role.updated":
@@ -225,7 +232,14 @@ function serverDetails(event: PlatformEvent, payload: Payload): string {
       break;
   }
   parts.push(str(payload.reason) ? `reason: ${payload.reason}` : null);
-  return parts.filter(Boolean).join(" · ");
+  const shown = parts.filter(Boolean);
+  if (shown.length === 0) return null;
+  return shown.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && " · "}
+      {part}
+    </Fragment>
+  ));
 }
 
 function deliveryOf(event: PlatformEvent) {
@@ -357,7 +371,7 @@ const COLUMNS: DataColumn<EventRow>[] = [
     key: "when",
     header: "When",
     className: "whitespace-nowrap text-muted-foreground tabular-nums",
-    cell: ({ event }) => formatDateTime(event.created_at),
+    cell: ({ event }) => <LocalTime iso={event.created_at} />,
   },
   {
     key: "delivery",

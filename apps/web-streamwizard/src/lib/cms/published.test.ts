@@ -128,6 +128,21 @@ describe("toCard", () => {
     expect(card.prerequisiteCount).toBe(1);
     expect(card.authors).toEqual(["Jochem"]);
   });
+
+  it("names the only category when no primary one was stored", () => {
+    const card = toCard(row({ primary_category_id: null, category_ids: [CATEGORY] }), taxonomy, imageUrl);
+    expect(card.category).toEqual({ slug: "overlays", name: "Overlays" });
+  });
+
+  it("names the category the article leads with when several have no primary one", () => {
+    const post = row({ primary_category_id: null });
+    expect(toCard(post, taxonomy, imageUrl).category?.name).toBe("OBS");
+    expect(toArticle(post, taxonomy, imageUrl).categories[0]).toBe("OBS");
+  });
+
+  it("names no category for a post without any", () => {
+    expect(toCard(row({ primary_category_id: null, category_ids: [] }), taxonomy, imageUrl).category).toBeNull();
+  });
 });
 
 describe("inOrder", () => {
@@ -155,6 +170,14 @@ describe("relatedByTopic", () => {
       post("tag-only", { tags: [TAG] }),
       post("unrelated", { primary: OTHER_CATEGORY, categories: [OTHER_CATEGORY] }),
       post("same-category", { primary: CATEGORY, categories: [CATEGORY] }),
+    ]);
+    expect(ranked.map((row) => row.content_id)).toEqual(["same-category", "tag-only"]);
+  });
+
+  it("counts the only category as the primary one when none was stored", () => {
+    const ranked = relatedByTopic({ ...self, primary_category_id: null }, [
+      post("tag-only", { tags: [TAG] }),
+      post("same-category", { categories: [CATEGORY] }),
     ]);
     expect(ranked.map((row) => row.content_id)).toEqual(["same-category", "tag-only"]);
   });

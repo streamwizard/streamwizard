@@ -28,7 +28,7 @@ export interface DraftRecoveryPrompt {
  */
 export function useContentDraftRecovery(
   contentId: string,
-  serverUpdatedAt: string,
+  serverSavedAt: string,
   restore: (draft: ContentDraft) => void,
 ): DraftRecoveryPrompt {
   // localStorage only exists in the browser, so the server render and the
@@ -39,10 +39,15 @@ export function useContentDraftRecovery(
     () => null,
   );
 
+  // As it was when the editor opened. The page is rendered again while the
+  // question is open (a scheduled post going live, for one), and a newer time
+  // then must not turn the copy that is being offered into a stale one.
+  const [openedAt] = useState(serverSavedAt);
+
   const offered: StoredContentDraft | null = useMemo(() => {
     const stored = parseLocalDraft(raw, contentId);
-    return stored && isDraftNewerThan(stored, serverUpdatedAt) ? stored : null;
-  }, [raw, contentId, serverUpdatedAt]);
+    return stored && isDraftNewerThan(stored, openedAt) ? stored : null;
+  }, [raw, contentId, openedAt]);
 
   const [decided, setDecided] = useState(false);
 

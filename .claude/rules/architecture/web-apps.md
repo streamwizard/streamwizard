@@ -36,6 +36,11 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
   - web-streamwizard: `getAuthContext()` / `tryAuthContext()` (`src/lib/auth.ts`).
   - web-admin: `requireAdmin()`, `requireAdminContext()` (gives `{ userId, adminClient }`) or `tryAdminContext()` (returns `null`) from `src/lib/auth/admin-context.ts`, all built on `assertAdmin()` (`src/lib/auth/assert-admin.ts`). CMS and Discord actions use the section wrappers `requireCmsAdmin()` / `parseCmsInput` (`lib/cms/action.ts`) and `requireDiscordAdmin()` / `parseInput` / `parseId` (`lib/discord/action.ts`).
   - web-overlay (no user session): parse the subscriber token and item id with Zod, then call `resolveOverlayItem(subscriberToken, itemId)` (`src/lib/overlay-item-auth.ts`). The owner and config come from that lookup, never from arguments.
+- **An open tab calls the next release's actions with this release's arguments.** So for one release:
+  - New input goes in as an **optional field of an object the action already takes**, and the action does something sensible without it. Make it required in the release after.
+  - **Don't add or remove a parameter** on an action that open tabs save with, not even an optional one. Next puts the parameters in the action's id, so the id changes and the old tab gets "Failed to find Server Action". Renaming or moving the action changes the id too.
+  - If the signature has to change, add a new action next to the old one and delete the old one a release later. New actions that may grow take one object.
+  - Ids only stay the same between builds when `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is set at build time (`docs/dokploy-deploy.md`).
 - **Layout:** `src/actions/<domain>/<file>.ts`, the domain named after the route section (`clips/`, `discord/`, `nodes/`). No loose files at the `actions/` root, and split a folder once it holds about 15 files. Every file in `actions/` (tests aside) is `"use server"`; helpers without it go to `src/lib/<domain>/`.
 - **Don't wrap a route handler in a server action, call our own API from a server action, or import a server action into a route handler.** Both call the same server-only helper (`src/server/`, `src/lib/`) or `@repo/supabase/queries/*` function.
 - **Backend services** (rest-api, ws-server, bots) are not Next.js apps. Calls between services stay HTTP with service tokens.
@@ -55,8 +60,9 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
 
 Separate, access-controlled ops console with its own proxy, actions and API routes. Keep admin-only privileges out of streamer-facing apps.
 
-- `src/proxy.ts` denies every page to anyone who isn't a strong-session admin, but lets `/api/*` through. **Every route handler starts with `const { session } = await getAdminSession(); if (!session) return 401`**; only `/api/health` and `/auth/callback` are open.
+- `src/proxy.ts` denies every page to anyone who isn't a strong-session admin (pages redirect with `?next=`, server actions get a plain-text 401, 403 or 503), but lets `/api/*` through. **Every route handler starts with `const { session } = await getAdminSession(); if (!session) return 401`**; only `/api/health` and `/auth/callback` are open.
 - Route handlers here are SWR polling endpoints for the dashboards (`/api/metrics/*`, `/api/backups*`, `/api/nav-counts`) and uploads (`/api/discord/banner-upload`). Mutations are server actions in `src/actions/`.
+- **Show a date or time with `<LocalTime iso={...} format="..." />`** (`components/shared/local-time.tsx`), never with `toLocaleString()` in markup: the server renders in UTC, and React keeps that text. Text that can't be a component (a toast, a title) uses `formatLocalTime` from `lib/local-time.ts`, in the browser only (`useHydrated()` when it renders on load).
 - Actions report failures through `src/lib/actions/action-error.ts`: throw an `ActionError` for a message the admin should see, and catch with `toActionError(error, tag, fallback)` (`{ success, error }`) or `toDataError(...)` (`{ data, error }`), which report anything else and return the fallback.
 
 ### Overlay playback (`apps/web-overlay`)
@@ -80,7 +86,7 @@ Every new `page.tsx` exports metadata: `export const metadata: Metadata` for sta
 - **Structured data** through `<JsonLd schema={...} />` (`@/components/public/seo/json-ld`) with the builders in `@/lib/seo/seo` (`breadcrumbSchema`, `faqPageSchema`, `softwareApplicationSchema`, ...). Don't write JSON-LD by hand.
 - **Add the path to `PUBLIC_ROUTES` in `lib/seo/seo.ts`.** That allowlist feeds the sitemap and `/llms.txt`; a page not on it is not in the sitemap. Bump its `lastModified` when the page copy changes.
 - **Pages that must stay out of search** (roadmap, goodbye, error pages): `robots: { index: false }` and leave them off `PUBLIC_ROUTES`.
-- **Dynamic pages** (blog, guides): build title, description and canonical from the record in `generateMetadata`, and call `notFound()` for an unknown slug. They are *not* in `PUBLIC_ROUTES`: `app/sitemap.ts` adds `/blog`, `/guides` and every published post from `listSitemapEntries()`. Filtered index views (`?q=`, `?tag=` ...) get `robots: { index: false, follow: true }`. To list `/blog` or `/guides` in `/llms.txt`, extend the `llms.test.ts` allowlist with the CMS index paths rather than adding them to `PUBLIC_ROUTES`.
+- **Dynamic pages** (blog, guides): build title, description and canonical from the record in `generateMetadata`, and call `notFound()` for an unknown slug. They are *not* in `PUBLIC_ROUTES`: `app/sitemap.ts` adds `/blog`, `/guides` and every published post from `listSitemapEntries()`. Filtered index views (`?q=`, `?tag=` ...) get `robots: { index: false, follow: true }`. Page 2 and up (`?page=2`) are their own canonical, and a page number that doesn't exist is a 404. These routes have no `loading.tsx`: it starts the stream, and after that a `notFound()` or a redirect goes out as a 200. Check first, then put the skeleton in a `<Suspense>` (`content-index.tsx`). To list `/blog` or `/guides` in `/llms.txt`, extend the `llms.test.ts` allowlist with the CMS index paths rather than adding them to `PUBLIC_ROUTES`.
 
 **Signed-in and auth pages** (dashboard, deck, settings, obs-viewer, auth callbacks):
 

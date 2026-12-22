@@ -67,7 +67,8 @@ function AltDialog({ item, onClose }: { item: CmsMediaItem; onClose: (saved: boo
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Alt text</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Live posts pick up the change the next time you update them.
+            Covers on live posts pick up the change the next time you update the post. An image inside a post keeps its
+            own alt text: change it in the editor.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         {/* eslint-disable-next-line @next/next/no-img-element -- CDN thumbnail in an internal tool */}

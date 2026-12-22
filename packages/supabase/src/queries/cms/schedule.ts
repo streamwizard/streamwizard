@@ -36,7 +36,26 @@ export const unscheduleCmsContent = withMetrics(
     }),
 );
 
-/** Publishes every scheduled post that is due, one row per post (ok, result or error). */
+/** The last time this post's schedule didn't work, if it ever happened. */
+export const getCmsScheduleFailure = withMetrics(
+  "cms_schedule_failures",
+  "select",
+  async (client: DBClient, contentId: string) =>
+    client.from("cms_schedule_failures").select("publish_at, retry_at").eq("content_id", contentId).maybeSingle(),
+);
+
+/** The admin has seen it: the post is a plain draft from here on. */
+export const dismissCmsScheduleFailure = withMetrics(
+  "cms_content",
+  "update",
+  async (client: DBClient, contentId: string) =>
+    client.from("cms_content").update({ schedule_error: null }).eq("id", contentId).not("schedule_error", "is", null),
+);
+
+/**
+ * Publishes every scheduled post that is due, one row per post: ok with the
+ * result, or a failure code, the database's own words and the next try if any.
+ */
 export const claimDueCmsScheduled = withMetrics("cms_content", "update", async (client: DBClient, limit: number) =>
   client.rpc("cms_claim_due_scheduled", { p_limit: limit }),
 );

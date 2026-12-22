@@ -10,16 +10,11 @@ export type CmsComment = Database["public"]["Tables"]["cms_comments"]["Row"];
 // who may read and write, the same way the rest of the CMS works.
 
 export const COMMENT_COLUMNS =
-  "id, content_id, section_id, anchor, parent_id, body, created_by, created_at, resolved_at, resolved_by";
+  "id, content_id, section_id, anchor, parent_id, body, created_by, created_at, deleted_at, resolved_at, resolved_by";
 
-/** Every comment on a post, oldest first, replies included. */
+/** The 500 newest comments on a post, newest first, plus the comments they reply to. */
 export const listCmsComments = withMetrics("cms_comments", "select", async (client: DBClient, contentId: string) =>
-  client
-    .from("cms_comments")
-    .select(COMMENT_COLUMNS)
-    .eq("content_id", contentId)
-    .order("created_at", { ascending: true })
-    .limit(500),
+  client.rpc("cms_list_comments", { p_content_id: contentId }).select(COMMENT_COLUMNS),
 );
 
 export interface NewCmsComment {
@@ -77,29 +72,22 @@ export const setCmsCommentResolved = withMetrics(
       .maybeSingle(),
 );
 
+/**
+ * Deletes a comment for `actorId`. The database decides whether they may: it
+ * has to be theirs, or its writer's account has to be gone. Returns "deleted",
+ * "emptied" (it had replies, so a placeholder stays), "not_yours" or "gone".
+ */
 export const deleteCmsComment = withMetrics(
   "cms_comments",
   "delete",
-  async (client: DBClient, contentId: string, commentId: string, authorId: string) =>
-    client
-      .from("cms_comments")
-      .delete()
-      .eq("id", commentId)
-      .eq("content_id", contentId)
-      .eq("created_by", authorId)
-      .select("id")
-      .maybeSingle(),
+  async (client: DBClient, contentId: string, commentId: string, actorId: string) =>
+    client.rpc("cms_delete_comment", { p_content_id: contentId, p_comment_id: commentId, p_actor: actorId }),
 );
 
+/** Where the draft stands, and who said so. Returns false when the post is gone. */
 export const setCmsReviewState = withMetrics(
   "cms_content",
   "update",
-  async (client: DBClient, contentId: string, state: string) =>
-    client
-      .from("cms_content")
-      .update({ review_state: state })
-      .eq("id", contentId)
-      .is("deleted_at", null)
-      .select("id, review_state")
-      .maybeSingle(),
+  async (client: DBClient, contentId: string, state: string, actorId: string) =>
+    client.rpc("cms_set_review_state", { p_content_id: contentId, p_state: state, p_actor: actorId }),
 );

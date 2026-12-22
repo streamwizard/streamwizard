@@ -1,5 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/ui/popover";
-import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 
 /** One labelled line in a user card: label left, value right. */
 export function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -22,9 +22,9 @@ export function When({ iso, empty = "Never" }: { iso: string | null; empty?: str
     <Popover>
       {/* Negative margin plus padding: a taller tap area without moving the text. */}
       <PopoverTrigger className="-my-2 cursor-pointer rounded-sm py-2 underline decoration-muted-foreground/50 decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
-        <time dateTime={iso}>{formatRelativeTime(iso)}</time>
+        <LocalTime iso={iso} format="relative" />
       </PopoverTrigger>
-      <PopoverContent className="w-auto px-3 py-2 text-sm">{formatDateTime(iso)}</PopoverContent>
+      <PopoverContent className="w-auto px-3 py-2 text-sm"><LocalTime iso={iso} /></PopoverContent>
     </Popover>
   );
 }

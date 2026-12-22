@@ -3,9 +3,10 @@ import { getPublicAssetsStorage } from "@/lib/assets-storage";
 import { env } from "@/lib/env";
 
 // Server-only. CMS images in the shared CDN bucket under cms/. The browser
-// uploads straight to R2 with a presigned PUT: the image never passes through
-// this server. That needs the bucket's CORS rules to allow web-admin's origin
-// and the R2 host in connect-src (src/lib/csp.ts).
+// uploads straight to R2 with a presigned PUT; this server reads the object
+// back once, to check it, when the upload is confirmed. That needs the bucket's
+// CORS rules to allow web-admin's origin and the R2 host in connect-src
+// (src/lib/csp.ts).
 
 const getStorage = getPublicAssetsStorage;
 

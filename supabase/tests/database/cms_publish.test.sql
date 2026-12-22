@@ -85,7 +85,8 @@ SELECT throws_like($$SELECT cms_publish('e1000000-0000-4000-8000-000000000002', 
 UPDATE cms_content SET title = '  ' WHERE id = 'e1000000-0000-4000-8000-000000000002';
 SELECT throws_like($$SELECT cms_publish('e1000000-0000-4000-8000-000000000002', NULL, 0, false)$$, 'cms_invalid: a title%', 'needs a title');
 SELECT throws_ok($$INSERT INTO cms_content (type, slug, difficulty) VALUES ('blog', 'blog-with-difficulty', 'beginner')$$, '23514', NULL, 'guide fields only on guides');
-SELECT throws_ok($$INSERT INTO cms_content (type, slug) VALUES ('blog', 'Bad Slug')$$, '23514', NULL, 'slug format enforced');
+UPDATE cms_content SET title = 'No author', slug = 'Bad Slug' WHERE id = 'e1000000-0000-4000-8000-000000000002';
+SELECT throws_like($$SELECT cms_publish('e1000000-0000-4000-8000-000000000002', NULL, 0, false)$$, 'cms_invalid: the slug needs%', 'slug format enforced');
 SELECT throws_ok($$INSERT INTO cms_content (type, slug, status) VALUES ('blog', 'no-date', 'scheduled')$$, '23514', NULL, 'scheduled needs a date');
 
 -- Guides: sections in order, all text searchable -----------------------------

@@ -6,7 +6,7 @@ import { When } from "@/components/users/detail";
 import { ResyncEventSubButton } from "@/components/users/user-actions";
 import { EventSubMessage } from "@/components/users/eventsub-message";
 import { DataList } from "@/components/shared/data-list";
-import { formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { LocalTime } from "@/components/shared/local-time";
 import type { UserSubscriptionState } from "@/lib/users/user-eventsub";
 import { loadUserEventSub, type UserEventSubState } from "@/lib/users/user-eventsub-server";
 import { loadAdminUser } from "@/lib/users/users";
@@ -60,7 +60,7 @@ export default async function UserEventSubPage({ params }: { params: Promise<{ i
               <PopoverContent className="w-64 text-sm">{STATE[key].hint}</PopoverContent>
             </Popover>
           ))}
-          <span className="text-xs text-muted-foreground">Read from Twitch {formatRelativeTime(state.fetchedAt)}</span>
+          <span className="text-xs text-muted-foreground">Read from Twitch <LocalTime iso={state.fetchedAt} format="relative" /></span>
         </div>
         <ResyncEventSubButton userId={user.id} disabled={needsFix === 0} />
       </div>

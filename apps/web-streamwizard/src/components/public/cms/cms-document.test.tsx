@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { pageOutline, type Doc } from "@repo/cms";
 import type { ChallengeSummary } from "@/lib/cms/challenge";
-import { CmsDocument } from "./cms-document";
+import { CMS_PROSE, CmsDocument } from "./cms-document";
 
 const ASSET = "0b9f7c1e-6a3d-4c55-9b0e-2f1a8d7e6c4b";
 
@@ -209,5 +209,12 @@ describe("CmsDocument challenge blocks", () => {
     const html = render(blocks, undefined, { challenge: PAPER, proseClassName: "prose" });
     expect(html.startsWith('<div class="prose"><p>Rules</p></div><div data-cms-block="challengeQuickStart"')).toBe(true);
     expect(html.endsWith('<div class="prose"><p>Have fun</p></div>')).toBe(true);
+  });
+});
+
+describe("CMS_PROSE", () => {
+  it("takes its colours from the theme, so lines and code show in light mode too", () => {
+    const fixed = CMS_PROSE.split(" ").filter((name) => /-(white|black)\b/.test(name) && !name.startsWith("dark:"));
+    expect(fixed).toEqual([]);
   });
 });

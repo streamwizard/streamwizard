@@ -1,18 +1,18 @@
 import { formatTicketNumber, type DiscordTicket } from "@repo/supabase/queries/tickets/tickets";
 import { Card, CardContent } from "@repo/ui/components/ui/card";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
+import { LocalTime } from "@/components/shared/local-time";
 import { displayName, type DiscordProfile } from "@/lib/discord/profile-names";
 import {
   PRIORITY_LABELS,
   TICKET_CLOSE_CODE_LABELS,
   TICKET_TONE_DOT,
-  formatDateTime,
-  formatRelativeTime,
   priorityClass,
   ticketState,
 } from "@/lib/discord/tickets/tickets";
 import { cn } from "@/lib/utils";
 import { TicketClaimButton } from "@/components/discord/tickets/ticket-actions";
+import { TicketStateHint } from "@/components/discord/tickets/ticket-state-hint";
 
 type Profiles = Record<string, DiscordProfile>;
 
@@ -24,24 +24,22 @@ const FROM_3XL = "hidden @[44rem]:table-cell";
 const FROM_4XL = "hidden @4xl:table-cell";
 const FROM_5XL = "hidden @5xl:table-cell";
 
-// Rendered on the server and, in places, on the client: the two clocks differ
-// by the request time, so the relative text may shift on hydration.
 function When({ iso, prefix }: { iso: string; prefix?: string }) {
   return (
-    <time dateTime={iso} title={formatDateTime(iso)} className="whitespace-nowrap tabular-nums" suppressHydrationWarning>
+    <span className="whitespace-nowrap tabular-nums">
       {prefix ? `${prefix} ` : ""}
-      {formatRelativeTime(iso)}
-    </time>
+      <LocalTime iso={iso} format="relative" />
+    </span>
   );
 }
 
 function StatusCell({ ticket }: { ticket: DiscordTicket }) {
   const state = ticketState(ticket);
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap" title={state.hint}>
+    <TicketStateHint state={state} className="inline-flex items-center gap-2 whitespace-nowrap">
       <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TICKET_TONE_DOT[state.tone])} />
       <span className={state.tone === "closed" ? "text-muted-foreground" : undefined}>{state.label}</span>
-    </span>
+    </TicketStateHint>
   );
 }
 

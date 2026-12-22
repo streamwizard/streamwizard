@@ -2,15 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { cmsTags, isValidSlug, slugify } from "@repo/cms";
+import { cmsTags, isValidSlug, parseFootprint, slugify, tagsForChange } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
-  addCmsTagToContent,
   deleteCmsCategory,
   deleteCmsTag,
   insertCmsCategory,
   insertCmsTag,
-  selectCmsTagContentIds,
+  mergeCmsTags,
   updateCmsCategory,
   updateCmsTag,
 } from "@repo/supabase/queries/cms/taxonomy";
@@ -19,6 +18,7 @@ import {
   isUniqueViolation,
   parseCmsInput,
   requireCmsAdmin,
+  throwContentError,
   toCmsActionError,
   type CmsActionResult,
 } from "@/lib/cms/action";
@@ -160,32 +160,26 @@ export async function deleteTagAction(rawId: string): Promise<CmsActionResult> {
   }
 }
 
+const mergedPostsSchema = z.array(z.object({ before: z.unknown(), after: z.unknown() }));
+
 /**
- * Folds `sourceId` into `targetId`: every post with the source tag gets the
- * target tag, then the source tag is deleted. Not one transaction, but a
- * failure halfway leaves both tags on those posts, never neither.
+ * Folds `sourceId` into `targetId`: every post with the source tag, live
+ * copies included, gets the target tag, then the source tag is deleted. One
+ * transaction, and no post counts as edited.
  */
 export async function mergeTagsAction(rawSourceId: string, rawTargetId: string): Promise<CmsActionResult> {
   try {
     await requireCmsAdmin();
     const { sourceId, targetId } = parseCmsInput(mergeSchema, { sourceId: rawSourceId, targetId: rawTargetId });
 
-    const { data: links, error } = await selectCmsTagContentIds(supabaseAdmin, sourceId);
-    if (error) throw error;
-    const contentIds = (links ?? []).map((link) => link.content_id);
-    if (contentIds.length > 0) {
-      const { error: addError } = await addCmsTagToContent(supabaseAdmin, targetId, contentIds);
-      if (addError) throw addError;
-    }
-    const { error: deleteError } = await deleteCmsTag(supabaseAdmin, sourceId);
-    if (deleteError) throw deleteError;
+    const { data, error } = await mergeCmsTags(supabaseAdmin, sourceId, targetId);
+    if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
+    const posts = mergedPostsSchema.parse(data);
 
-    await revalidateCms([
-      cmsTags.taxonomy,
-      cmsTags.tag(sourceId),
-      cmsTags.tag(targetId),
-      ...contentIds.map(cmsTags.content),
-    ]);
+    // Immediate: a page cached with the old tag would show neither once the
+    // list of tag names is refreshed.
+    const pages = posts.flatMap(({ before, after }) => tagsForChange(parseFootprint(before), parseFootprint(after)));
+    await revalidateCms([...new Set([cmsTags.taxonomy, ...pages])], "immediate");
     revalidatePath(TAGS_PATH);
     return { error: null };
   } catch (error) {

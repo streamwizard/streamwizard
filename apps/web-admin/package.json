@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.0.0",
+    "@floating-ui/dom": "^1.7.6",
     "@repo/alerting": "workspace:*",
     "@repo/backups": "workspace:*",
     "@repo/cms": "workspace:*",

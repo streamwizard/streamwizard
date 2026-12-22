@@ -9,7 +9,7 @@ import type { Widget } from "@/types/widgets";
 import { publishWidgetToLibrary, updateWidget } from "@/actions/widgets/widget-library";
 import { coerceFields } from "@/components/widgets/editor/widget-editor-fields";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
-import { safeNextPath } from "@/lib/safe-next-path";
+import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 
 /**
  * The four editable sources. They live in refs, not state: Monaco owns the text

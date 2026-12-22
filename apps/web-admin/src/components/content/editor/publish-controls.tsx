@@ -30,6 +30,7 @@ import {
   unpublishContentAction,
   unscheduleContentAction,
 } from "@/actions/cms/publish";
+import { usePublishDialogs, type PublishDialogsRef } from "@/components/content/editor/publish-dialogs";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -40,21 +41,21 @@ import {
 } from "@/components/shared/responsive-dialog";
 import type { MoveResult } from "@/lib/cms/editor/move";
 import type { ReadinessItem } from "@/lib/cms/publish/readiness";
-import { defaultScheduleTime, fromLocalInputValue, toLocalInputValue } from "@/lib/cms/publish/schedule-time";
+import {
+  defaultScheduleTime,
+  latestScheduleTime,
+  readScheduleTime,
+  toLocalInputValue,
+} from "@/lib/cms/publish/schedule-time";
+import { formatLocalTime } from "@/lib/local-time";
 import type { ContentStatus } from "./content-editor";
 import { ReadinessList } from "./readiness-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
-const SCHEDULE_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 interface PublishControlsProps {
+  dialogs: PublishDialogsRef;
   contentId: string;
   status: ContentStatus;
   /** "/blog/slug" as it will be once published, for the confirm dialog. */
@@ -91,6 +92,8 @@ export function PublishControls(props: PublishControlsProps) {
   const warnings = readiness.filter((item) => item.severity === "warning");
 
   const scheduled = status === "scheduled";
+  const now = new Date();
+  const reading = readScheduleTime(when, now, publishAt ? new Date(publishAt) : null);
 
   const done = (message: string) => {
     toast.success(message);
@@ -104,14 +107,16 @@ export function PublishControls(props: PublishControlsProps) {
     setScheduleOpen(true);
   };
 
+  usePublishDialogs(props.dialogs, { publish: () => setOpen(true), schedule: openSchedule });
+
   const schedule = () =>
     start(async () => {
-      const moment = fromLocalInputValue(when);
+      const { moment } = reading;
       if (!moment) return void toast.error("Pick a date and time.");
       const result = await move((lockVersion) => scheduleContentAction(contentId, lockVersion, moment.toISOString()));
       if (!result) return void toast.error("Couldn't save your last changes, so nothing was scheduled.");
       if (result.error) return void toast.error(result.error);
-      done(`Scheduled for ${SCHEDULE_FORMAT.format(moment)}.`);
+      done(`Scheduled for ${formatLocalTime(moment, "weekday")}.`);
     });
 
   const unschedule = () =>
@@ -294,11 +299,16 @@ export function PublishControls(props: PublishControlsProps) {
                 id={`${contentId}-publish-at`}
                 type="datetime-local"
                 value={when}
-                min={toLocalInputValue(new Date())}
+                min={toLocalInputValue(now)}
+                max={toLocalInputValue(latestScheduleTime(now))}
+                aria-invalid={reading.error !== null}
+                aria-describedby={`${contentId}-publish-at-note`}
                 onChange={(event) => setWhen(event.target.value)}
                 className="h-11 md:h-9"
               />
-              <p className="text-xs text-muted-foreground">Your time ({TIME_ZONE}).</p>
+              <p id={`${contentId}-publish-at-note`} className="text-xs text-muted-foreground" aria-live="polite">
+                {reading.error ? <span className="text-destructive">{reading.error}</span> : `Your time (${TIME_ZONE}).`}
+              </p>
             </div>
           )}
           <ResponsiveDialogFooter>
@@ -306,7 +316,7 @@ export function PublishControls(props: PublishControlsProps) {
               {errors.length > 0 ? "Close" : "Cancel"}
             </Button>
             {errors.length === 0 && (
-              <Button onClick={schedule} disabled={pending || !when}>
+              <Button onClick={schedule} disabled={pending || !reading.moment}>
                 Schedule
               </Button>
             )}

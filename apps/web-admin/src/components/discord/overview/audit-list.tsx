@@ -1,6 +1,7 @@
 import type { Json } from "@repo/supabase";
 import type { DiscordSettingsAuditWithUser } from "@repo/supabase/queries/discord/audit";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
+import { LocalTime } from "@/components/shared/local-time";
 
 const SECTION_LABELS: Record<string, string> = {
   welcome: "Welcome",
@@ -39,10 +40,6 @@ function formatValue(value: Json | undefined, names: Map<string, string>): strin
   return JSON.stringify(value);
 }
 
-function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-}
-
 /**
  * Recent dashboard changes. `names` maps channel and role ids to display
  * labels so the diff reads "#welcome" rather than a snowflake.
@@ -74,9 +71,7 @@ export function AuditList({ entries, names }: { entries: DiscordSettingsAuditWit
                           `Updated ${SECTION_LABELS[entry.section] ?? entry.section}`}
                       </span>
                     </span>
-                    <time className="text-xs text-muted-foreground tabular-nums" dateTime={entry.created_at}>
-                      {formatWhen(entry.created_at)}
-                    </time>
+                    <LocalTime iso={entry.created_at} className="text-xs text-muted-foreground tabular-nums" />
                   </div>
                   {keys.length > 0 && (
                     <ul className="space-y-0.5 text-xs text-muted-foreground">

@@ -61,6 +61,9 @@ export const EVENTSUB_HEARTBEAT_STALE_MIN = 3;
 export const EVENTSUB_SHARDS_DEGRADED_PCT = 25;
 /** Below this many shards, eventsub.disconnected already says it all. */
 export const EVENTSUB_SHARDS_DEGRADED_MIN_SHARDS = 2;
+/** The CMS scheduler finishes a run every 30s. One slow run (a site that
+ * doesn't answer) can take a few minutes, so this is ten missed ones. */
+export const CMS_SCHEDULER_SILENT_MIN = 5;
 // Stream output (stream.* rules), from the obs_output stats OBS reports.
 /** Share of frames the network output dropped within the lookback. */
 export const STREAM_DROPPED_WARN_PCT = 1;

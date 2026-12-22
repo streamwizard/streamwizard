@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { identityAvatarUrl, identityDisplayName, type UserIdentity } from "./identity";
+import { getUserIdentities, identityAvatarUrl, identityDisplayName, type UserIdentity } from "./identity";
 import { toPlatformEventIdentity } from "../platform/events";
 
 const base: UserIdentity = {
@@ -53,5 +53,40 @@ describe("identity mappers", () => {
       twitch_user_id: null,
       discord_user_id: null,
     });
+  });
+});
+
+describe("getUserIdentities", () => {
+  test("joins each user to their own links and leaves out who doesn't exist", async () => {
+    const tables: Record<string, unknown[]> = {
+      users: [
+        { id: "u1", name: "Test Streamer", email: "test@example.com", avatar_url: null },
+        { id: "u2", name: "Second", email: "second@example.com", avatar_url: null },
+      ],
+      integrations_twitch: [
+        { user_id: "u2", twitch_user_id: "7", twitch_username: "second", profile_image_url: null, broadcaster_type: null },
+      ],
+      integrations_discord: [],
+    };
+    const asked: string[][] = [];
+    const client = {
+      from: (table: string) => ({
+        select: () => ({
+          in: async (_column: string, ids: string[]) => {
+            asked.push(ids);
+            return { data: tables[table], error: null };
+          },
+        }),
+      }),
+    } as unknown as Parameters<typeof getUserIdentities>[0];
+    const people = await getUserIdentities(client, ["u1", "u2", "u1", "gone"]);
+    expect(asked).toEqual([
+      ["u1", "u2", "gone"],
+      ["u1", "u2", "gone"],
+      ["u1", "u2", "gone"],
+    ]);
+    expect([...people.keys()]).toEqual(["u1", "u2"]);
+    expect(people.get("u1")!.twitch).toBeNull();
+    expect(people.get("u2")!.twitch!.username).toBe("second");
   });
 });
