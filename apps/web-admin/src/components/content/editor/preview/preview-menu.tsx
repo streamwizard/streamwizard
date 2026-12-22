@@ -22,6 +22,7 @@ import {
 import { LocalTime } from "@/components/shared/local-time";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { guardRequest } from "@/lib/actions/guard-request";
+import { linkToSavedDraft } from "@/lib/cms/editor/preview-link";
 
 const DURATION_LABELS: Record<(typeof PREVIEW_DURATIONS_HOURS)[number], string> = {
   1: "1 hour",
@@ -78,8 +79,7 @@ export function PreviewMenu({ contentId, flush }: PreviewMenuProps) {
 
   const create = () =>
     start(async () => {
-      await flush();
-      const result = await createPreviewLinkAction(contentId, hours);
+      const result = await linkToSavedDraft(flush, () => createPreviewLinkAction(contentId, hours));
       if (result.error || !result.url || !result.link)
         return void toast.error(result.error ?? "Couldn't make a preview link.");
       setFresh(result.url);
