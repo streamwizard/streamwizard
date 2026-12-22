@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import type { InactiveAccount } from "@repo/supabase/queries/users/inactive-accounts";
-
+import type { DeleteAccountStatus } from "./account-deleter";
 import { MAX_DELETIONS_PER_RUN, addMonths, createInactivitySweep } from "./inactivity-sweep";
 
 let reported: string[] = [];
@@ -21,12 +21,25 @@ function account(overrides: Partial<InactiveAccount> & { userId: string }): Inac
   };
 }
 
-function harness(accounts: InactiveAccount[], opts: { claim?: boolean; sendFails?: boolean } = {}) {
+type HarnessOptions = {
+  claim?: boolean;
+  confirm?: boolean;
+  releaseFails?: boolean;
+  sendFails?: boolean;
+  /** What the database answers right before a deletion. */
+  stillDue?: (userId: string) => boolean;
+  delete?: (userId: string) => DeleteAccountStatus;
+};
+
+/** The deletion asks stillDue first, like the real account deleter does. */
+function harness(accounts: InactiveAccount[], opts: HarnessOptions = {}) {
   const calls = {
     listedBefore: [] as Date[],
-    claims: [] as { userId: string; deletionDueAt: Date; emailSent: boolean }[],
+    claims: [] as string[],
+    confirmed: [] as { userId: string; deletionDueAt: Date }[],
     released: [] as string[],
     sent: [] as { userId: string; email: string; deletionDueAt: Date }[],
+    checked: [] as { userId: string; inactiveBefore: Date }[],
     deleted: [] as string[],
     cleared: 0,
   };
@@ -41,24 +54,43 @@ function harness(accounts: InactiveAccount[], opts: { claim?: boolean; sendFails
       calls.listedBefore.push(before);
       return accounts;
     },
-    claimWarning: async (userId, warning) => {
-      calls.claims.push({ userId, ...warning });
+    claimWarning: async (userId) => {
+      calls.claims.push(userId);
       return opts.claim ?? true;
     },
+    confirmWarning: async (userId, deletionDueAt) => {
+      calls.confirmed.push({ userId, deletionDueAt });
+      return opts.confirm ?? true;
+    },
     releaseWarning: async (userId) => {
+      if (opts.releaseFails) throw new Error("db down");
       calls.released.push(userId);
     },
     sendWarning: async (a) => {
       if (opts.sendFails) throw new Error("PostHog down");
       calls.sent.push({ userId: a.userId, email: a.email, deletionDueAt: a.deletionDueAt });
     },
-    deleteAccount: async (userId) => {
-      calls.deleted.push(userId);
-      return { status: "deleted" };
+    isStillDue: async (userId, inactiveBefore) => {
+      calls.checked.push({ userId, inactiveBefore });
+      return opts.stillDue?.(userId) ?? true;
+    },
+    deleteAccount: async (userId, stillDue) => {
+      if (!(await stillDue())) return { status: "no_longer_due" };
+      const status = opts.delete?.(userId) ?? "deleted";
+      if (status === "deleted") calls.deleted.push(userId);
+      return { status };
     },
   });
   return { job, calls };
 }
+
+/** An account whose warning was sent long enough ago. */
+const due = (userId: string) =>
+  account({
+    userId,
+    warnedAt: new Date(NOW.getTime() - 60 * DAY).toISOString(),
+    deletionDueAt: new Date(NOW.getTime() - DAY).toISOString(),
+  });
 
 beforeEach(() => {
   reported = [];
@@ -78,14 +110,14 @@ describe("inactive accounts job", () => {
     const result = await job.sweep();
     expect(result.warned).toBe(1);
     expect(calls.sent).toHaveLength(1);
-    expect(calls.claims[0]).toEqual({ userId: "u1", deletionDueAt: new Date("2027-01-20T12:00:00.000Z"), emailSent: true });
+    expect(calls.confirmed).toEqual([{ userId: "u1", deletionDueAt: new Date("2027-01-20T12:00:00.000Z") }]);
     expect(calls.deleted).toEqual([]);
   });
 
   it("always gives the full 30 days, also to accounts long past 24 months", async () => {
     const { job, calls } = harness([account({ userId: "old", lastActiveAt: "2020-03-01T00:00:00.000Z" })]);
     await job.sweep();
-    expect(calls.claims[0]?.deletionDueAt.toISOString()).toBe(new Date(NOW.getTime() + 30 * DAY).toISOString());
+    expect(calls.confirmed[0]?.deletionDueAt.toISOString()).toBe(new Date(NOW.getTime() + 30 * DAY).toISOString());
   });
 
   it("does not mail twice when another run already claimed the warning", async () => {
@@ -95,20 +127,37 @@ describe("inactive accounts job", () => {
     expect(result.warned).toBe(0);
   });
 
-  it("takes the warning back when the email fails, so nobody is deleted unwarned", async () => {
+  it("records no warning when the email fails, and tries again on the next run", async () => {
     const { job, calls } = harness([account({ userId: "u1" })], { sendFails: true });
-    const result = await job.sweep();
+    expect(await job.sweep()).toEqual({ warned: 0, deleted: 0, skipped: 0, failed: 1 });
+    expect(calls.confirmed).toEqual([]);
     expect(calls.released).toEqual(["u1"]);
-    expect(result.failed).toBe(1);
     expect(reported).toContain("inactive-accounts: warning email");
+    await job.sweep();
+    expect(calls.claims).toEqual(["u1", "u1"]);
+    expect(calls.deleted).toEqual([]);
   });
 
-  it("records a warning without an email for an account that has none", async () => {
-    const { job, calls } = harness([account({ userId: "u1", email: null })]);
-    const result = await job.sweep();
-    expect(calls.sent).toEqual([]);
-    expect(calls.claims[0]?.emailSent).toBe(false);
-    expect(result.warned).toBe(1);
+  it("still records no warning when the claim can't be given back either", async () => {
+    const { job, calls } = harness([account({ userId: "u1" }), account({ userId: "u2" })], { sendFails: true, releaseFails: true });
+    await job.sweep();
+    expect(calls.confirmed).toEqual([]);
+    expect(calls.claims).toEqual(["u1", "u2"]);
+  });
+
+  it("reports a sent warning that could not be recorded and doesn't count it", async () => {
+    const { job, calls } = harness([account({ userId: "u1" })], { confirm: false });
+    expect(await job.sweep()).toEqual({ warned: 0, deleted: 0, skipped: 0, failed: 1 });
+    expect(calls.sent).toHaveLength(1);
+    expect(reported).toEqual(["inactive-accounts: account"]);
+  });
+
+  it("leaves an account without an email address alone", async () => {
+    const { job, calls } = harness([account({ userId: "none", email: null }), account({ userId: "blank", email: "  " })]);
+    expect(await job.sweep()).toEqual({ warned: 0, deleted: 0, skipped: 2, failed: 0 });
+    expect(calls.claims).toEqual([]);
+    expect(calls.confirmed).toEqual([]);
+    expect(calls.deleted).toEqual([]);
   });
 
   it("deletes once the due date has passed and the warning is 30 days old", async () => {
@@ -117,6 +166,7 @@ describe("inactive accounts job", () => {
       account({ userId: "due", warnedAt, deletionDueAt: new Date(NOW.getTime() - DAY).toISOString() }),
     ]);
     const result = await job.sweep();
+    expect(calls.checked).toEqual([{ userId: "due", inactiveBefore: addMonths(NOW, -24) }]);
     expect(calls.deleted).toEqual(["due"]);
     expect(result.deleted).toBe(1);
   });
@@ -132,53 +182,48 @@ describe("inactive accounts job", () => {
     expect(calls.sent).toEqual([]);
   });
 
-  it("stops at the deletion cap and reports it", async () => {
-    const warnedAt = new Date(NOW.getTime() - 60 * DAY).toISOString();
-    const deletionDueAt = new Date(NOW.getTime() - DAY).toISOString();
-    const due = Array.from({ length: MAX_DELETIONS_PER_RUN + 3 }, (_, i) => account({ userId: `u${i}`, warnedAt, deletionDueAt }));
-    const { job, calls } = harness(due);
+  it("doesn't delete someone who came back while the run was busy", async () => {
+    const { job, calls } = harness([due("back"), due("gone")], { stillDue: (userId) => userId !== "back" });
+    expect(await job.sweep()).toEqual({ warned: 0, deleted: 1, skipped: 1, failed: 0 });
+    expect(calls.deleted).toEqual(["gone"]);
+  });
+
+  it("stops at the deletion cap, reports it and still warns the rest", async () => {
+    const accounts = Array.from({ length: MAX_DELETIONS_PER_RUN + 3 }, (_, i) => due(`u${i}`));
+    const { job, calls } = harness([...accounts, account({ userId: "new" })]);
     const result = await job.sweep();
     expect(calls.deleted).toHaveLength(MAX_DELETIONS_PER_RUN);
     expect(result.deleted).toBe(MAX_DELETIONS_PER_RUN);
+    expect(calls.sent.map((s) => s.userId)).toEqual(["new"]);
     expect(reported).toContain("inactive-accounts: cap");
   });
 
-  it("keeps going after one account fails", async () => {
-    const warnedAt = new Date(NOW.getTime() - 60 * DAY).toISOString();
-    const deletionDueAt = new Date(NOW.getTime() - DAY).toISOString();
-    const deleted: string[] = [];
-    const job = createInactivitySweep({
-    report,
-      now: () => NOW,
-      clearStaleWarnings: async () => 0,
-      listInactive: async () => [account({ userId: "bad", warnedAt, deletionDueAt }), account({ userId: "good", warnedAt, deletionDueAt })],
-      claimWarning: async () => true,
-      releaseWarning: async () => {},
-      sendWarning: async () => {},
-      deleteAccount: async (userId) => {
-        if (userId === "bad") throw new Error("auth delete failed");
-        deleted.push(userId);
-        return { status: "deleted" };
+  it("counts failed deletions towards the cap", async () => {
+    let tried = 0;
+    const accounts = Array.from({ length: MAX_DELETIONS_PER_RUN + 3 }, (_, i) => due(`u${i}`));
+    const { job } = harness(accounts, {
+      delete: () => {
+        tried++;
+        throw new Error("auth delete failed");
       },
     });
-    const result = await job.sweep();
-    expect(deleted).toEqual(["good"]);
-    expect(result).toEqual({ warned: 0, deleted: 1, skipped: 0, failed: 1 });
+    expect((await job.sweep()).failed).toBe(MAX_DELETIONS_PER_RUN);
+    expect(tried).toBe(MAX_DELETIONS_PER_RUN);
+  });
+
+  it("keeps going after one account fails", async () => {
+    const { job, calls } = harness([due("bad"), due("good")], {
+      delete: (userId) => {
+        if (userId === "bad") throw new Error("auth delete failed");
+        return "deleted";
+      },
+    });
+    expect(await job.sweep()).toEqual({ warned: 0, deleted: 1, skipped: 0, failed: 1 });
+    expect(calls.deleted).toEqual(["good"]);
   });
 
   it("counts an account with a running Cloud OBS instance as skipped", async () => {
-    const job = createInactivitySweep({
-    report,
-      now: () => NOW,
-      clearStaleWarnings: async () => 0,
-      listInactive: async () => [
-        account({ userId: "obs", warnedAt: new Date(NOW.getTime() - 60 * DAY).toISOString(), deletionDueAt: new Date(NOW.getTime() - DAY).toISOString() }),
-      ],
-      claimWarning: async () => true,
-      releaseWarning: async () => {},
-      sendWarning: async () => {},
-      deleteAccount: async () => ({ status: "skipped_active_obs" }),
-    });
+    const { job } = harness([due("obs")], { delete: () => "skipped_active_obs" });
     expect(await job.sweep()).toEqual({ warned: 0, deleted: 0, skipped: 1, failed: 0 });
   });
 });

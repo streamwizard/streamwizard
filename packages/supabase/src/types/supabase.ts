@@ -11,22 +11,22 @@ export type Database = {
     Tables: {
       account_inactivity_warnings: {
         Row: {
-          deletion_due_at: string
-          email_sent: boolean
+          claimed_at: string
+          deletion_due_at: string | null
+          sent_at: string | null
           user_id: string
-          warned_at: string
         }
         Insert: {
-          deletion_due_at: string
-          email_sent: boolean
+          claimed_at?: string
+          deletion_due_at?: string | null
+          sent_at?: string | null
           user_id: string
-          warned_at?: string
         }
         Update: {
-          deletion_due_at?: string
-          email_sent?: boolean
+          claimed_at?: string
+          deletion_due_at?: string | null
+          sent_at?: string | null
           user_id?: string
-          warned_at?: string
         }
         Relationships: []
       }
@@ -5244,8 +5244,18 @@ export type Database = {
         Returns: undefined
       }
       admin_revoke_user_sessions: { Args: { p_user_id: string }; Returns: number }
+      account_has_plan: { Args: { p_user_id: string }; Returns: boolean }
       account_last_activity: { Args: { p_user_id: string }; Returns: string }
+      claim_inactivity_warning: { Args: { p_user_id: string }; Returns: boolean }
       clear_stale_inactivity_warnings: { Args: never; Returns: number }
+      confirm_inactivity_warning: {
+        Args: { p_deletion_due_at: string; p_user_id: string }
+        Returns: boolean
+      }
+      inactive_account_is_due: {
+        Args: { p_inactive_before: string; p_user_id: string }
+        Returns: boolean
+      }
       list_inactive_accounts: {
         Args: { p_inactive_before: string; p_limit: number }
         Returns: {

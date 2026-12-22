@@ -72,11 +72,13 @@ if (assetReconciler) {
   console.log("[asset-reconciler] active");
 }
 // Accounts with no activity for 24 months: a warning email, then deletion
-// 30 days later. Null (off) unless POSTHOG_PROJECT_ID and
-// POSTHOG_MESSAGING_API_KEY are set, so nobody goes without a warning.
+// 30 days later. Null (off) unless INACTIVE_ACCOUNT_DELETION_ENABLED is "true"
+// and the PostHog messaging variables are set, so nobody goes without a warning.
 if (inactiveAccounts) {
   inactiveAccounts.start();
   console.log("[inactive-accounts] active");
+} else if (env.INACTIVE_ACCOUNT_DELETION_ENABLED === "true") {
+  console.warn("[inactive-accounts] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY to send the warnings");
 }
 // StreamWizard's own social channel stats, every 6 h. Null (off) unless a
 // platform's credentials are set (YOUTUBE_* for now).

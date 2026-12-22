@@ -42,6 +42,7 @@ describe("setMarketingEmailOptOut", () => {
 
 describe("sendTransactionalEmail", () => {
   const email = {
+    templateKey: "inactivity-warning",
     to: "streamer@example.com",
     subject: "Subject",
     html: "<p>Hi</p>",
@@ -58,6 +59,7 @@ describe("sendTransactionalEmail", () => {
     expect(headers.Authorization).toBe("Bearer key");
     expect(headers["Idempotency-Key"]).toBe(email.idempotencyKey);
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      template_key: "inactivity-warning",
       to: email.to,
       subject: email.subject,
       html: email.html,

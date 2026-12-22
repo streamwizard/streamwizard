@@ -110,6 +110,21 @@ describe("account deletion", () => {
     });
   });
 
+  it("touches nothing when the account is no longer due", async () => {
+    const result = await createAccountDeleter(deps())("u1", { reason: "inactive", revokeTwitch: true, stillDue: async () => false });
+    expect(result).toEqual({ status: "no_longer_due" });
+    expect(steps).toEqual([]);
+    expect(tracked).toEqual([]);
+  });
+
+  it("deletes nothing when the last check fails", async () => {
+    const stillDue = async () => {
+      throw new Error("db down");
+    };
+    await expect(createAccountDeleter(deps())("u1", { reason: "inactive", revokeTwitch: true, stillDue })).rejects.toThrow("db down");
+    expect(steps).toEqual([]);
+  });
+
   it("returns not_found for an account that is already gone", async () => {
     const result = await createAccountDeleter(deps({ getAuthUser: async () => null }))("u1", { reason: "inactive", revokeTwitch: true });
     expect(result).toEqual({ status: "not_found" });
