@@ -74,6 +74,7 @@ export const BLOCK_REASONS = [
 export const twitchBlockUser = defineAction({
   type: "twitch.block_user",
   kind: "action",
+  skippedInTest: "Nobody is blocked or unblocked in a test run.",
   provider: "twitch",
   category: "Account",
   label: "Block or unblock a user",
@@ -105,6 +106,7 @@ export const twitchBlockUser = defineAction({
 export const twitchBio = defineAction({
   type: "twitch.bio",
   kind: "action",
+  skippedInTest: "Your bio isn't changed in a test run.",
   provider: "twitch",
   category: "Account",
   label: "Change my bio",

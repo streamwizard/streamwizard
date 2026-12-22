@@ -1,0 +1,75 @@
+import { beforeEach, expect, mock, test } from "bun:test";
+import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
+
+// What a save sends to the database: whether it touches On/Off, which version
+// it was made on and which overlay items it uses, and what the builder hears
+// when the database says no.
+
+const WORKFLOW = "4a1f0c2e-8b7d-4c3a-9e5f-1d2c3b4a5e6f";
+const PLAYER = "7d0f3c55-2a7e-4a55-8f0b-0a4b8f6c1d2e";
+type Sent = { enabled: boolean | null; expectedVersion: number | null; overlayItemIds: string[] };
+let sent: Sent[] = [];
+let refusal: Error | null = null;
+
+// Spread the real exports: bun shares module mocks across test files.
+const realAuth = await import("@/lib/auth");
+mock.module("@/lib/auth", () => ({ ...realAuth, tryAuthContext: async () => ({ user: { id: "user-1" }, supabase: {}, broadcasterId: "1" }) }));
+const realCache = await import("next/cache");
+mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
+const realWorkflows = await import("@repo/supabase/queries/workflows/workflows");
+mock.module("@repo/supabase/queries/workflows/workflows", () => ({
+  ...realWorkflows,
+  saveWorkflowVersion: async (_client: unknown, input: Sent) => {
+    if (refusal) throw refusal;
+    sent.push(input);
+    return { workflowId: WORKFLOW, version: 4, enabled: input.enabled ?? true };
+  },
+}));
+const realUser = await import("@repo/supabase/queries/users/user");
+mock.module("@repo/supabase/queries/users/user", () => ({ ...realUser, getTwitchLinkByUserId: async () => ({ twitch_scopes: null }) }));
+const realLimits = await import("@/lib/workflows/limits");
+mock.module("@/lib/workflows/limits", () => ({
+  ...realLimits,
+  loadWorkflowLimits: async () => ({ max_workflows: 3, max_steps_per_workflow: 20, allowed_step_types: null }),
+}));
+const realWs = await import("@repo/ws-client");
+mock.module("@repo/ws-client", () => ({ ...realWs, broadcastToUser: async () => ({ ok: true }) }));
+
+const { saveWorkflow } = await import("./save");
+
+const START = { from: "trigger", kind: "next" } as const;
+const chat = (message: string) => insertStep(definitionWithTrigger("twitch.raid"), START, "twitch.send_chat", { message }).definition;
+const save = (definition: unknown, enabled: boolean | null = null, expectedVersion: number | null = 3) =>
+  saveWorkflow({ workflowId: WORKFLOW, name: "Raid", definition, enabled, expectedVersion });
+
+beforeEach(() => {
+  sent = [];
+  refusal = null;
+});
+
+test("a plain save leaves On/Off alone and says which version it was made on", async () => {
+  const { data } = await save(chat("Hi"));
+  expect(sent[0]).toMatchObject({ enabled: null, expectedVersion: 3 });
+  expect(data).toMatchObject({ version: 4, enabled: true });
+});
+
+test("a workflow with an unfinished step is saved switched off, whatever was asked", async () => {
+  await save(chat(""));
+  await save(chat(""), true);
+  expect(sent.map((s) => s.enabled)).toEqual([false, false]);
+});
+
+test("the overlay items its steps use go along with the save", async () => {
+  await save(insertStep(definitionWithTrigger("twitch.raid"), START, "overlay.show_message", { overlayItemId: PLAYER, text: "Hi" }).definition);
+  expect(sent[0]?.overlayItemIds).toEqual([PLAYER]);
+});
+
+test("a workflow another tab saved comes back as changed elsewhere", async () => {
+  refusal = new realWorkflows.WorkflowChangedError();
+  expect(await save(chat("Hi"))).toMatchObject({ data: null, changedElsewhere: true });
+});
+
+test("one more than the plan allows says what to do", async () => {
+  refusal = new realWorkflows.WorkflowOnLimitError();
+  expect(await save(chat("Hi"), true)).toEqual({ data: null, error: "Your plan allows 3 workflows at a time. Switch another one off first." });
+});

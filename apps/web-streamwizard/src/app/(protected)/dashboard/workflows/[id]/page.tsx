@@ -61,6 +61,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
       name={workflow.name}
       definition={workflow.definition ? readDefinition(workflow.definition) : EMPTY_DEFINITION}
       enabled={workflow.enabled}
+      version={workflow.version}
       grantedScopes={scopes}
       limits={{ maxSteps: limits.max_steps_per_workflow, allowedStepTypes: limits.allowed_step_types }}
       options={{ elements, overlays, rewards }}

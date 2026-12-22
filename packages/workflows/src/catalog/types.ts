@@ -135,6 +135,10 @@ export type ActionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   requires?: { scopes?: readonly TwitchScope[]; product?: string };
   /** Config keys that point at an overlay element; saved to workflow_resource_refs. */
   overlayItemKeys?: readonly string[];
+  /** It does something to a viewer or the channel (a ban, a raid, an ad), not just a message or a clip: a test asks first. */
+  askBeforeTest?: true;
+  /** A test run leaves this step out; the reason the history and the preview show. */
+  skippedInTest?: string;
 };
 
 export type StepDef = TriggerDef | ConditionDef | ActionDef;

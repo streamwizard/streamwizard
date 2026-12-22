@@ -1,6 +1,7 @@
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { mapTwitchEvent, TWITCH_TRIGGER_SUBSCRIPTIONS } from "@repo/workflows/events/twitch";
 import { type EventJob, eventJobId } from "@repo/workflows/queues";
+import { sentChatKey } from "@repo/workflows/sent-chat";
 
 /**
  * Hands events to the workflow engine. Only events some switched-on workflow
@@ -17,6 +18,10 @@ export type WorkflowIntakeDeps = {
   /** Neutral event types the user has a switched-on workflow or a waiting run for (cached by the caller). */
   activeEventTypes(userId: string): Promise<readonly string[]>;
   queue(job: EventJob, jobId: string): Promise<void>;
+  /** Our bot's Twitch account. */
+  botUserId?: string;
+  /** Keeps the id of a message one of our accounts sent, for `sentChatKey`'s reader. Not waited for. */
+  rememberSentChat?(key: string, messageId: string): void;
 };
 
 export type TwitchNotificationInput = {
@@ -36,6 +41,16 @@ export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
     return true;
   }
 
+  /** What the bot or the streamer says in this channel, so the engine can see that a message it sent did arrive. */
+  function rememberOwnChat(event: NeutralEvent): void {
+    if (event.type !== "stream.chat_message" || !deps.rememberSentChat) return;
+    const { user, text, messageId, sourceBroadcasterId } = event.data;
+    if (user.id !== deps.botUserId && user.id !== event.broadcasterId) return;
+    // Shared chat: said in the other channel.
+    if (sourceBroadcasterId && sourceBroadcasterId !== event.broadcasterId) return;
+    deps.rememberSentChat(sentChatKey(event.broadcasterId, user.id, text), messageId);
+  }
+
   /** Queues a neutral event for its channel's owner. Returns whether a job was queued. */
   async function submit(event: NeutralEvent): Promise<boolean> {
     const userId = await deps.resolveUserId(event.broadcasterId);
@@ -52,7 +67,9 @@ export function createWorkflowIntake(deps: WorkflowIntakeDeps) {
     const userId = await deps.resolveUserId(n.broadcasterId);
     if (!userId) return false;
     const event = mapTwitchEvent(n);
-    return event ? queueFor(userId, event) : false;
+    if (!event) return false;
+    rememberOwnChat(event);
+    return queueFor(userId, event);
   }
 
   return { handleTwitch, submit };

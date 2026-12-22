@@ -20,7 +20,7 @@ async function failWith(error: unknown, type: string, config: Record<string, unk
 }
 
 const RECONNECT = { userMessage: "Reconnect Twitch to use this step.", retryable: false, note: "reconnect_twitch" };
-const person = { userId: "67890" };
+const person = { userId: "67890", reason: "Spam" };
 const redemption = { event: { redemptionId: "r", reward: { id: "x" } }, steps: {} };
 const weekly = { when: { days: [1], time: "19:00", timeZone: "Europe/Amsterdam" }, minutes: 60 };
 
@@ -41,7 +41,6 @@ describe("why a Twitch step failed", () => {
   });
 
   const notAllowed: [string, Record<string, unknown>, string][] = [
-    ["twitch.shoutout", person, "Twitch doesn't let you give that channel a shoutout."],
     ["twitch.send_chat", { message: "hi" }, "Twitch doesn't let the StreamWizard bot chat in your channel. Check that it isn't banned or timed out."],
     ["twitch.send_chat", { message: "hi", sendAs: "broadcaster" }, "Twitch doesn't let your account chat in your channel. Check that it isn't banned or timed out."],
     ["twitch.schedule_stream", weekly, "One-off streams on your schedule need Twitch Affiliate or Partner. A stream that repeats every week works without."],
@@ -56,6 +55,25 @@ describe("why a Twitch step failed", () => {
       expect(await failWith(httpError(403), type, config)).toMatchObject({ userMessage: message, retryable: false, note: undefined });
     });
   }
+
+  test("an everyday no from Twitch skips the step, so the run goes on", async () => {
+    const poll = { title: "Next?", choices: ["A", "B"], outcomes: ["A", "B"] };
+    const refusals: [string, Record<string, unknown>, number, string][] = [
+      ["twitch.shoutout", person, 400, "Twitch didn't give the shoutout: it only works while you're live and have viewers."],
+      ["twitch.shoutout", person, 403, "Twitch doesn't let you give that channel a shoutout."],
+      ["twitch.timeout", person, 400, "Twitch didn't time them out: they may be a mod or already banned."],
+      ["twitch.warn", person, 400, "Twitch didn't warn them: they may be a mod, or can't be warned."],
+      ["twitch.poll", poll, 400, "Twitch didn't start the poll: another one is probably still running."],
+      ["twitch.prediction", poll, 400, "Twitch didn't start the prediction: another one is probably still running."],
+    ];
+    for (const [type, config, status, skip] of refusals) expect(await failWith(httpError(status), type, config)).toEqual({ skip });
+  });
+
+  test("a 409 means two requests got in each other's way: it's tried again", async () => {
+    for (const [type, state] of [["twitch.ban", "ban"], ["twitch.ban", "unban"], ["twitch.timeout"], ["twitch.warn"]] as const) {
+      expect(await failWith(httpError(409), type, { ...person, ...(state ? { state } : {}) })).toMatchObject({ retryable: true });
+    }
+  });
 
   test("a clip from a VOD with clips off says so", async () => {
     const vod = { id: "1", user_id: ctx.broadcasterId, duration: "1h0m0s" };

@@ -22,9 +22,11 @@ import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
 import { followTestRun, NO_TEST_RUN, nextTestRun } from "@/lib/workflows/try-it-outcomes";
-import { planTryIt } from "@/lib/workflows/try-it-plan";
+import { tryItAsks, tryItProblem } from "@/lib/workflows/try-it-plan";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
-import { TryItConfirm, tryItWarningSeen } from "./try-it-confirm";
+import { TestConfirm } from "../test-confirm";
+import { LostStepsDialog } from "./lost-steps-dialog";
+import { ChangedElsewhereDialog } from "./changed-elsewhere-dialog";
 import { listFillsPhone, useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
 import { BuilderHeader } from "./builder-header";
@@ -41,6 +43,8 @@ type WorkflowBuilderProps = {
   name: string;
   definition: WorkflowDefinition;
   enabled: boolean;
+  /** The saved version `definition` is; null before the first save. */
+  version: number | null;
   /** Null: a token from before scopes were recorded, which counts as having them all. */
   grantedScopes: string[] | null;
   limits: { maxSteps: number; allowedStepTypes: string[] | null };
@@ -50,7 +54,7 @@ type WorkflowBuilderProps = {
 };
 
 /** The workflow editor: header, the locked canvas, the step picker and the settings panel. */
-export function WorkflowBuilder({ workflowId, name, definition, enabled: initialEnabled, grantedScopes, limits, options, history }: WorkflowBuilderProps) {
+export function WorkflowBuilder({ workflowId, name, definition, enabled: initialEnabled, version: initialVersion, grantedScopes, limits, options, history }: WorkflowBuilderProps) {
   const router = useRouter();
   const load = useWorkflowBuilderStore((s) => s.load);
   const current = useWorkflowBuilderStore((s) => s.definition);
@@ -70,14 +74,19 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const listOpen = useWorkflowBuilderStore(listFillsPhone);
   const setShowHistory = useWorkflowBuilderStore((s) => s.setShowHistory);
   const loadedId = useRef<string | null>(null);
+  // The version these edits were made on: a save on top of a newer one asks first.
+  const version = useRef(initialVersion);
 
   // Load once per workflow. A refresh after saving brings the same definition
   // back, and reloading it would drop the selection and the undo history.
+  // `loadNewer` empties `loadedId`, so the refresh after it does load.
   useEffect(() => {
     if (loadedId.current === workflowId) return;
     loadedId.current = workflowId;
+    version.current = initialVersion;
+    setEnabled(initialEnabled);
     load(name, definition);
-  }, [workflowId, load, name, definition]);
+  }, [workflowId, load, name, definition, initialVersion, initialEnabled]);
 
   // Closing the tab and every link in the app ask first while there are unsaved edits.
   const { requestLeave, dialogProps: unsavedDialogProps } = useUnsavedChangesGuard(dirty);
@@ -151,18 +160,34 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, select]);
 
-  /** Saves the current edits. Returns false when that failed (the toast says why) or a step is unfinished. */
-  async function save(wantEnabled: boolean): Promise<boolean> {
+  // Set while the streamer picks what to do with a workflow another tab saved: the save that was refused.
+  const [changedElsewhere, setChangedElsewhere] = useState<{ wantEnabled: boolean | null } | null>(null);
+
+  /**
+   * Saves the current edits; `wantEnabled` null leaves On/Off as it is. Returns
+   * false when that failed (the toast or the dialog says why) or a step is unfinished.
+   */
+  async function save(wantEnabled: boolean | null, overNewer = false): Promise<boolean> {
     // What was sent becomes the saved baseline, not what the store holds when the save returns.
     const sent = { name: currentName, definition: current };
-    const { data, error } = await saveWorkflow({ workflowId, ...sent, enabled: wantEnabled });
+    const { data, error, changedElsewhere: changed } = await saveWorkflow({
+      workflowId,
+      ...sent,
+      enabled: wantEnabled,
+      expectedVersion: overNewer ? null : version.current,
+    });
+    if (changed) {
+      setChangedElsewhere({ wantEnabled });
+      return false;
+    }
     if (!data) {
       toast.error(error ?? "Couldn't save your workflow. Try again in a minute.");
       return false;
     }
     markSaved(sent);
+    version.current = data.version;
     setEnabled(data.enabled);
-    if (wantEnabled && !data.enabled) {
+    if ((wantEnabled ?? enabled) && !data.enabled && data.issues.length + data.missingScopeNodes.length > 0) {
       toast.warning(data.issues[0]?.message ?? "Reconnect Twitch so every step can run, then switch it on.", {
         description: "Saved, but it stays off until that's fixed.",
       });
@@ -171,12 +196,25 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     return data.issues.length === 0;
   }
 
-  const onSave = () => startTransition(async () => void (await save(enabled)));
+  const onSave = () => startTransition(async () => void (await save(null)));
+
+  const loadNewer = () => {
+    setChangedElsewhere(null);
+    loadedId.current = null;
+    startTransition(() => router.refresh());
+  };
+
+  const saveMine = () => {
+    const refused = changedElsewhere;
+    setChangedElsewhere(null);
+    if (refused) startTransition(async () => void (await save(refused.wantEnabled, true)));
+  };
 
   const onToggle = (next: boolean) =>
     startTransition(async () => {
-      if (dirty) {
-        await save(next);
+      // Switching on needs the edits saved. Switching off never does: it works with a half-finished step too.
+      if (dirty && next) {
+        await save(true);
         return;
       }
       const { error } = await setWorkflowEnabled(workflowId, next);
@@ -184,8 +222,8 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       else setEnabled(next);
     });
 
-  // Before the first Try it of a session, and before any that saves edits, the
-  // streamer sees what it will really do and says OK.
+  // Before a Try it that saves edits or does something to a viewer or the
+  // channel, the streamer sees what it will really do and says OK.
   const [confirming, setConfirming] = useState<{ values: TryItValues; actions: PreviewAction[]; savesFirst: boolean } | null>(null);
 
   const runTest = async (values: TryItValues) => {
@@ -197,16 +235,16 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   };
 
   const onTry = (values: TryItValues) => {
-    const plan = planTryIt({ dirty, enabled, issues: validation.issues, needsReconnect: reconnect !== null, warningSeen: tryItWarningSeen() });
-    if (plan.next === "stop") {
-      toast.error(plan.message, { description: "Fix that first, then try it. Nothing was saved or run." });
+    const problem = tryItProblem({ dirty, enabled, issues: validation.issues, needsReconnect: reconnect !== null });
+    if (problem) {
+      toast.error(problem, { description: "Fix that first, then try it. Nothing was saved or run." });
       return;
     }
     startTransition(async () => {
-      if (plan.next === "run") return await runTest(values);
-      const { actions, error } = await previewTryWorkflow(workflowId, values, plan.savesFirst ? current : undefined);
+      const { actions, error } = await previewTryWorkflow(workflowId, values, dirty ? current : undefined);
       if (error) toast.error(error);
-      else setConfirming({ values, actions, savesFirst: plan.savesFirst });
+      else if (tryItAsks(dirty, actions)) setConfirming({ values, actions, savesFirst: dirty });
+      else await runTest(values);
     });
   };
 
@@ -214,7 +252,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
     setConfirming(null);
     if (!confirming) return;
     startTransition(async () => {
-      if (confirming.savesFirst && !(await save(enabled))) return;
+      if (confirming.savesFirst && !(await save(null))) return;
       await runTest(confirming.values);
     });
   };
@@ -276,10 +314,11 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         </div>
         <StepDetailsDialog workflowId={workflowId} />
         <UnsavedChangesDialog {...unsavedDialogProps} />
-        <TryItConfirm
+        <ChangedElsewhereDialog open={changedElsewhere !== null} onCancel={() => setChangedElsewhere(null)} onLoadNewer={loadNewer} onSaveMine={saveMine} />
+        <LostStepsDialog />
+        <TestConfirm
           actions={confirming?.actions ?? null}
-          savesFirst={confirming?.savesFirst ?? false}
-          live={enabled}
+          savesFirst={confirming?.savesFirst ? { live: enabled } : false}
           onCancel={() => setConfirming(null)}
           onConfirm={onConfirmTry}
         />

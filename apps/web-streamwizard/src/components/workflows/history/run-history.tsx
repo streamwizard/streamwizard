@@ -2,10 +2,12 @@
 
 import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@repo/ui";
 import { ChevronRight, RotateCcw } from "lucide-react";
-import { useTransition } from "react";
+import { asksBeforeTest, type PreviewAction } from "@repo/workflows/try-it-preview";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { replayWorkflowRun } from "@/actions/workflows/run";
+import { previewReplay, replayWorkflowRun } from "@/actions/workflows/run";
 import type { RunHistoryItem } from "@/lib/workflows/history";
+import { TestConfirm } from "../test-confirm";
 
 type RunHistoryProps = { runs: RunHistoryItem[]; retentionDays: number };
 
@@ -26,11 +28,21 @@ function RunRow({ run }: { run: RunHistoryItem }) {
   const [pending, startTransition] = useTransition();
   const status = RUN_STATUS[run.status] ?? { label: run.status, className: "bg-muted" };
 
+  const [confirming, setConfirming] = useState<PreviewAction[] | null>(null);
+
+  async function runAgain() {
+    const { error } = await replayWorkflowRun(run.id);
+    if (error) toast.error(error);
+    else toast.success("Running it again with the same event.");
+  }
+
+  /** Asks first when it does something to a viewer or the channel, like Try it. */
   function replay() {
     startTransition(async () => {
-      const { error } = await replayWorkflowRun(run.id);
+      const { actions, error } = await previewReplay(run.id);
       if (error) toast.error(error);
-      else toast.success("Running it again with the same event.");
+      else if (asksBeforeTest(actions)) setConfirming(actions);
+      else await runAgain();
     });
   }
 
@@ -63,6 +75,15 @@ function RunRow({ run }: { run: RunHistoryItem }) {
           </p>
         ))}
       </CollapsibleContent>
+      <TestConfirm
+        replay
+        actions={confirming}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          setConfirming(null);
+          startTransition(runAgain);
+        }}
+      />
     </Collapsible>
   );
 }

@@ -37,7 +37,7 @@ export function NewWorkflowGallery({ atLimit }: { atLimit: boolean }) {
             type="button"
             className="hover:bg-muted/50 flex h-full w-full items-start gap-3 rounded-xl p-4 text-left transition-colors disabled:opacity-50"
             disabled={pending || atLimit}
-            onClick={() => create(() => createWorkflowFromTemplate(template.slug))}
+            onClick={() => create(() => createWorkflowFromTemplate(template.slug, browserTimeZone()))}
           >
             <div className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
               <StepIcon name={template.icon} className="h-5 w-5" />

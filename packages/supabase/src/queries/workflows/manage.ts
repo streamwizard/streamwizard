@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { workflowWriteError } from "./workflows";
 
 type DBClient = SupabaseClient<Database>;
 
@@ -14,6 +15,8 @@ export type WorkflowListItem = {
   id: string;
   name: string;
   enabled: boolean;
+  /** It was switched off because the plan allows fewer. */
+  offByPlan: boolean;
   updatedAt: string;
   triggerType: string | null;
   triggerConfig: unknown;
@@ -22,14 +25,14 @@ export type WorkflowListItem = {
 export async function listWorkflows(client: DBClient, userId: string): Promise<WorkflowListItem[]> {
   const { data, error } = await client
     .from("workflows")
-    .select("id, name, enabled, updated_at, workflow_triggers(trigger_type, config)")
+    .select("id, name, enabled, off_reason, updated_at, workflow_triggers(trigger_type, config)")
     .eq("user_id", userId)
     .order("created_at", { ascending: true })
     .limit(200);
   if (error) throw new Error(`Couldn't load workflows: ${error.message}`);
   return data.map((row) => {
     const trigger = Array.isArray(row.workflow_triggers) ? row.workflow_triggers[0] : row.workflow_triggers;
-    return { id: row.id, name: row.name, enabled: row.enabled, updatedAt: row.updated_at, triggerType: trigger?.trigger_type ?? null, triggerConfig: trigger?.config ?? null };
+    return { id: row.id, name: row.name, enabled: row.enabled, offByPlan: row.off_reason === "plan_limit", updatedAt: row.updated_at, triggerType: trigger?.trigger_type ?? null, triggerConfig: trigger?.config ?? null };
   });
 }
 
@@ -69,7 +72,7 @@ export async function getWorkflowForEdit(client: DBClient, userId: string, workf
   return { id: data.id, name: data.name, enabled: data.enabled, version: data.current_version, definition: revision.data?.definition ?? null };
 }
 
-/** Turns a workflow on or off. Returns false when it isn't the user's. */
+/** Turns a workflow on or off. Returns false when it isn't the user's; throws WorkflowOnLimitError when the plan is full. */
 export async function setWorkflowEnabled(client: DBClient, userId: string, workflowId: string, enabled: boolean): Promise<boolean> {
   const { data, error } = await client
     .from("workflows")
@@ -77,7 +80,7 @@ export async function setWorkflowEnabled(client: DBClient, userId: string, workf
     .eq("id", workflowId)
     .eq("user_id", userId)
     .select("id");
-  if (error) throw new Error(`Couldn't update workflow: ${error.message}`);
+  if (error) throw workflowWriteError(error, "Couldn't update workflow");
   return data.length > 0;
 }
 
@@ -86,6 +89,20 @@ export async function deleteWorkflow(client: DBClient, userId: string, workflowI
   const { data, error } = await client.from("workflows").delete().eq("id", workflowId).eq("user_id", userId).select("id");
   if (error) throw new Error(`Couldn't delete workflow: ${error.message}`);
   return data.length > 0;
+}
+
+/** The user's workflows whose steps use any of these overlay items, by name: for the warning before one is deleted. */
+export async function listWorkflowsUsingOverlayItems(client: DBClient, userId: string, itemIds: string[]): Promise<{ itemId: string; workflowName: string }[]> {
+  if (itemIds.length === 0) return [];
+  const { data, error } = await client
+    .from("workflow_resource_refs")
+    .select("ref_id, workflows!inner(name, user_id)")
+    .eq("kind", "overlay_item")
+    .in("ref_id", itemIds)
+    .eq("workflows.user_id", userId)
+    .limit(500);
+  if (error) throw new Error(`Couldn't load workflows that use these items: ${error.message}`);
+  return data.map((row) => ({ itemId: row.ref_id, workflowName: row.workflows.name }));
 }
 
 export const WORKFLOW_HISTORY_COLUMNS =

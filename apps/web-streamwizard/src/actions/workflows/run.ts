@@ -46,17 +46,21 @@ async function savedDefinition(ctx: AuthContext, workflowId: string): Promise<Wo
   return readDefinition(workflow.definition);
 }
 
+function triggerOf(definition: WorkflowDefinition): { trigger: TriggerDef; config: Record<string, unknown> } {
+  const node = definition.nodes.find((n) => getStep(n.type)?.kind === "trigger");
+  const trigger = node ? getStep(node.type) : undefined;
+  if (!node || trigger?.kind !== "trigger") throw new ActionError("Pick what starts this workflow first.");
+  return { trigger, config: node.config };
+}
+
 /**
  * The event a Try it runs on: the trigger's sample with the streamer standing
  * in for the viewer, their edited values in place, and every typed name
  * swapped for that real Twitch account.
  */
 async function testRun(ctx: AuthContext, definition: WorkflowDefinition, values: TryItValues): Promise<TestRun> {
-  const triggerNode = definition.nodes.find((node) => getStep(node.type)?.kind === "trigger");
-  const trigger = triggerNode ? getStep(triggerNode.type) : undefined;
-  if (!triggerNode || trigger?.kind !== "trigger") throw new ActionError("Pick what starts this workflow first.");
-
-  const sample = tryItEvent(trigger.sample, triggerNode.config, streamerRef(ctx));
+  const { trigger, config } = triggerOf(definition);
+  const sample = tryItEvent(trigger.sample, config, streamerRef(ctx));
   const edited = applySampleValues(trigger, sample, values);
   if (!edited.ok) throw new ActionError(edited.message);
   let event = edited.event;
@@ -124,19 +128,38 @@ export async function tryWorkflow(workflowId: string, testValues: unknown = {}):
   }
 }
 
+/** A past run's workflow and event. */
+async function pastRun(ctx: AuthContext, runId: string): Promise<{ workflowId: string; event: NeutralEvent }> {
+  const id = guidSchema.safeParse(runId);
+  if (!id.success) throw new ActionError("That run doesn't exist.");
+  const run = await getRunForReplay(ctx.supabase, ctx.user.id, id.data);
+  if (!run) throw new ActionError("That run is gone. History is kept for a limited time.");
+  const stored = NeutralEventSchema.safeParse(run.event);
+  if (!stored.success) throw new ActionError("This run's event can't be replayed.");
+  return { workflowId: run.workflowId, event: stored.data };
+}
+
+/** What replaying a run will really do now, for the question before it runs. */
+export async function previewReplay(runId: string): Promise<{ actions: PreviewAction[]; error: string | null }> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { actions: [], error: SIGNED_OUT };
+  try {
+    const { workflowId, event } = await pastRun(ctx, runId);
+    const definition = await savedDefinition(ctx, workflowId);
+    return { actions: previewTryIt(definition, triggerOf(definition).trigger, event), error: null };
+  } catch (error) {
+    return { actions: [], error: toActionError(error, "workflows.replay_preview", "Couldn't check that run. Try again in a minute.") };
+  }
+}
+
 /** "Replay this event": runs the workflow's current version again on a past run's event, as a test run. */
 export async function replayWorkflowRun(runId: string): Promise<{ success: boolean; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { success: false, error: SIGNED_OUT };
-  const parsed = guidSchema.safeParse(runId);
-  if (!parsed.success) return { success: false, error: "That run doesn't exist." };
 
   try {
-    const run = await getRunForReplay(ctx.supabase, ctx.user.id, parsed.data);
-    if (!run) throw new ActionError("That run is gone. History is kept for a limited time.");
-    const stored = NeutralEventSchema.safeParse(run.event);
-    if (!stored.success) throw new ActionError("This run's event can't be replayed.");
-    const event = { ...stored.data, id: dashboardEventId("replay"), occurredAt: new Date().toISOString() };
+    const run = await pastRun(ctx, runId);
+    const event = { ...run.event, id: dashboardEventId("replay"), occurredAt: new Date().toISOString() };
     await requestTestRun(ctx.user.id, { workflowId: run.workflowId, event, source: "replay" });
     return { success: true, error: null };
   } catch (error) {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { twitchRaid } from "./catalog/twitch";
 import { definitionWithTrigger, insertStep, renameStep } from "./definition/edit";
 import type { NeutralEvent } from "./events/types";
-import { previewTryIt, typedPeople, withTwitchUser } from "./try-it-preview";
+import { asksBeforeTest, previewTryIt, typedPeople, withTwitchUser } from "./try-it-preview";
 
 const raid: NeutralEvent = { ...twitchRaid.sample, type: "stream.raid", data: { from: { id: "111", login: "streamwizardbot", name: "StreamwizardBot" }, viewers: 42 } };
 
@@ -46,6 +46,57 @@ describe("previewTryIt", () => {
       sendAs: "bot",
     }).definition;
     expect(previewTryIt(def, twitchRaid, raid)[1]?.details[0]?.value).toBe("(filled in when it runs)");
+  });
+});
+
+describe("ways that aren't known before the run", () => {
+  const START = { from: "trigger", kind: "next" } as const;
+  const say = (message: string) => ({ message, sendAs: "bot" });
+
+  test("a check on an earlier step's value shows both sides, one on the event only its own", () => {
+    const look = insertStep(definitionWithTrigger("twitch.raid"), START, "twitch.stream_now", {});
+    const check = insertStep(look.definition, { from: look.nodeId, kind: "next" }, "flow.condition", {
+      when: { all: [{ field: `steps.${look.nodeId}.viewers`, op: "gte", value: 100 }] },
+    });
+    const yes = insertStep(check.definition, { from: check.nodeId, kind: "yes" }, "twitch.send_chat", say("Busy"));
+    const def = insertStep(yes.definition, { from: check.nodeId, kind: "no" }, "twitch.run_ad", { seconds: "60" }).definition;
+    const actions = previewTryIt(def, twitchRaid, raid);
+    expect(actions.map((a) => [a.step, a.when])).toEqual([
+      ["Look up my stream", []],
+      ["Send chat message", ["Only if: Yes"]],
+      ["Run an ad", ["Only if: No"]],
+    ]);
+    // The ad may run, so the test asks.
+    expect(asksBeforeTest(actions)).toBe(true);
+  });
+
+  test("a random split and Wait for something show every way", () => {
+    const split = insertStep(definitionWithTrigger("twitch.raid"), START, "flow.random_split");
+    const [first, second] = split.definition.edges.filter((e) => e.from === split.nodeId);
+    let def = insertStep(split.definition, { from: split.nodeId, kind: first?.kind ?? "next" }, "twitch.send_chat", say("One")).definition;
+    const wait = insertStep(def, { from: split.nodeId, kind: second?.kind ?? "next" }, "flow.wait_for");
+    def = insertStep(wait.definition, { from: wait.nodeId, kind: "yes" }, "twitch.send_chat", say("In time")).definition;
+    def = insertStep(def, { from: wait.nodeId, kind: "no" }, "twitch.send_chat", say("Too late")).definition;
+    const actions = previewTryIt(def, twitchRaid, raid);
+    expect(actions.map((a) => a.details[0]?.value)).toEqual(["[test] One", "[test] In time", "[test] Too late"]);
+    expect(actions.map((a) => a.when.length)).toEqual([1, 2, 2]);
+  });
+});
+
+describe("what really happens", () => {
+  test("a step a test leaves out says so and doesn't make it ask; a timeout does", () => {
+    const { def, chatId } = workflow();
+    const actions = previewTryIt(def, twitchRaid, raid);
+    expect(actions[1]).toMatchObject({ step: "Give a shoutout", skipped: "Shoutouts are skipped in a test run." });
+    expect(asksBeforeTest(actions)).toBe(false);
+    const timeout = insertStep(def, { from: chatId, kind: "next" }, "twitch.timeout", { userId: "{{ event.from.id }}", seconds: 60 }).definition;
+    expect(asksBeforeTest(previewTryIt(timeout, twitchRaid, raid))).toBe(true);
+  });
+
+  test("an unfinished step is listed as where the run stops", () => {
+    const { def } = workflow();
+    const open = insertStep(def, { from: "trigger", kind: "next" }, "twitch.poll", {}).definition;
+    expect(previewTryIt(open, twitchRaid, raid)).toMatchObject([{ step: "Start a poll", skipped: "This step isn't finished, so the run stops here." }]);
   });
 });
 

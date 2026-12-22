@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { getStep } from "@repo/workflows/catalog/registry";
-import { type InsertPoint, insertStep, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
+import { type InsertPoint, insertStep, lostSteps, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { startInTimeZone } from "@repo/workflows/definition/time-zone";
@@ -14,6 +14,9 @@ const UNDO_LIMIT = 50;
 
 /** Typing goes on as one undo entry until it pauses this long. */
 const BURST_MS = 1000;
+
+/** An edit that also takes other steps away, waiting for the streamer's OK. */
+export type LosingSteps = { why: "remove" | "end" | "path"; count: number; onConfirm(): void };
 
 type Saved = { name: string; definition: WorkflowDefinition };
 
@@ -59,7 +62,7 @@ type WorkflowBuilderState = {
   setDropAt(at: InsertPoint | null): void;
   /** Adds a step where the list is aimed, or at the end of the main line. */
   pick(type: string): void;
-  /** Adds a step at a "+" (a drop on the canvas). */
+  /** Adds a step at a "+" (a drop on the canvas). End asks first when steps come after it. */
   insertAt(at: InsertPoint, type: string): void;
   remove(id: string): void;
   /** Moves a step to a "+" (a card dragged on the canvas), keeping it selected. */
@@ -67,7 +70,13 @@ type WorkflowBuilderState = {
   /** The step being dragged to a new place, or null. */
   movingId: string | null;
   setMoving(id: string | null): void;
+  /** Saves a step's settings. Taking away a path with steps on it asks first. */
   setConfig(id: string, config: Record<string, unknown>): void;
+  losing: LosingSteps | null;
+  /** Asks for an OK before `onConfirm` takes steps away; null closes the question. */
+  askLosing(losing: LosingSteps | null): void;
+  /** What the workflow's date, time and weekday go by. */
+  setTimeZone(timeZone: string): void;
   /** The step whose details window is open, or null. */
   detailsFor: string | null;
   openDetails(id: string | null): void;
@@ -117,15 +126,18 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     showHistory: false,
     detailsFor: null,
     movingId: null,
+    losing: null,
     runTick: 0,
     dragging: null,
     dropAt: null,
     past: [],
     typing: null,
     load: (name, definition) =>
-      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, detailsFor: null, past: [], typing: null }),
+      set({ name, definition, saved: { name, definition }, dirty: false, selectedId: null, picker: null, showHistory: false, detailsFor: null, losing: null, past: [], typing: null }),
     setName: (name) => edit("name", get().definition, { name }),
     openDetails: (detailsFor) => set({ detailsFor }),
+    askLosing: (losing) => set({ losing }),
+    setTimeZone: (timeZone) => commit({ ...get().definition, timeZone }),
     setMoving: (movingId) => set({ movingId }),
     move: (id, at) => {
       const { definition } = get();
@@ -145,7 +157,8 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const { picker, definition, insertAt } = get();
       const hasTrigger = definition.nodes.some((n) => getStep(n.type)?.kind === "trigger");
       if (picker?.mode === "trigger" || !hasTrigger) {
-        const next = setTrigger(definition, type);
+        // The first trigger makes the workflow: it starts in the streamer's own timezone.
+        const next = setTrigger(hasTrigger ? definition : { ...definition, timeZone: browserTimeZone() }, type);
         const trigger = next.nodes.find((n) => getStep(n.type)?.kind === "trigger");
         commit(trigger ? startInTimeZone(next, trigger.id, browserTimeZone()) : next, { picker: null, listAsked: false, selectedId: trigger?.id ?? null });
         return;
@@ -155,11 +168,15 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       if (at && definition.nodes.some((n) => n.id === at.from)) insertAt(at, type);
     },
     insertAt: (at, type) => {
-      const { definition: next, nodeId } = insertStep(get().definition, at, type);
+      const { definition } = get();
+      const { definition: next, nodeId } = insertStep(definition, at, type);
       const node = next.nodes.find((n) => n.id === nodeId);
       // The list stays aimed right after a plain step, so a few clicks build a line.
       const after = node && !isBranching(node) && type !== "flow.end" ? { mode: "step" as const, at: { from: nodeId, kind: "next" as const } } : null;
-      commit(startInTimeZone(next, nodeId, browserTimeZone()), { picker: after, listAsked: false, selectedId: type === "flow.end" ? null : nodeId });
+      const insert = () => commit(startInTimeZone(next, nodeId, browserTimeZone()), { picker: after, listAsked: false, selectedId: type === "flow.end" ? null : nodeId });
+      const count = lostSteps(definition, next).length;
+      if (count > 0) set({ losing: { why: "end", count, onConfirm: insert } });
+      else insert();
     },
     remove: (id) => {
       const next = removeStep(get().definition, id);
@@ -172,7 +189,12 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const { definition } = get();
       const next = updateStepConfig(definition, id, config);
       // A path added or removed changes the steps: always an entry of its own.
-      if (next.nodes.length !== definition.nodes.length) return commit(next);
+      if (next.nodes.length !== definition.nodes.length) {
+        const count = lostSteps(definition, next).length;
+        if (count > 0) set({ losing: { why: "path", count, onConfirm: () => commit(next) } });
+        else commit(next);
+        return;
+      }
       const field = changedField(definition.nodes.find((n) => n.id === id)?.config, config);
       if (field === null) apply(next);
       else edit(`${id}:config.${field}`, next);

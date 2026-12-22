@@ -3,6 +3,7 @@ import type { OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { TwitchApi } from "@repo/twitch-api";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
+import { servicesWith } from "../twitch/test-kit";
 import type { OverlayDelivery, StepContext, StepServices } from "../types";
 import { controlTimerHandler, setTextHandler, setVisibilityHandler } from "./change-element";
 import { pickClip, playClipHandler } from "./play-clip";
@@ -41,9 +42,8 @@ function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; d
     },
   } as unknown as TwitchApi;
   const s: StepServices = {
+    ...servicesWith({}),
     twitch: () => twitch,
-    rememberSentMessage: async () => {},
-    discordWebhook: async () => ({ id: "" }),
     overlay: {
       isPlayer: async () => opts.player ?? true,
       send: async (_u, command) => {

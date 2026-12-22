@@ -1,4 +1,5 @@
 import type { Cooldown } from "@repo/workflows/audience/schema";
+import { sentChatKey } from "@repo/workflows/sent-chat";
 
 /**
  * Small Redis counters and markers. BullMQ's per-group limits are a paid
@@ -17,6 +18,8 @@ export type CounterStore = {
 
 /** How long we remember a message we sent, to ignore it as a trigger. */
 const SENT_MESSAGE_TTL_SECONDS = 5 * 60;
+/** How long we remember that a step's answer got lost. Longer than its retries take. */
+const LOST_ANSWER_TTL_SECONDS = 60 * 60;
 /** How long we remember that a run was counted. Longer than an event job's retries take. */
 const COUNTED_RUN_TTL_SECONDS = 10 * 60;
 /**
@@ -73,6 +76,26 @@ export function createRateLimits(store: CounterStore, now: () => number = Date.n
 
     async isOwnMessage(messageId: string): Promise<boolean> {
       return store.exists(`wf:sent:${messageId}`);
+    },
+
+    /**
+     * A message we sent whose answer got lost: the bot saw one with this text
+     * come by (sent-chat), and it isn't one we already know as ours. Null when
+     * it isn't in chat.
+     */
+    async findSentChat(broadcasterId: string, senderId: string, text: string): Promise<string | null> {
+      const messageId = await store.get(sentChatKey(broadcasterId, senderId, text));
+      return messageId !== null && !(await store.exists(`wf:sent:${messageId}`)) ? messageId : null;
+    },
+
+    lostAnswers: {
+      async get(key: string): Promise<number | null> {
+        const sentAt = await store.get(`wf:lost:${key}`);
+        return sentAt === null ? null : Number(sentAt);
+      },
+      async save(key: string, sentAt: number): Promise<void> {
+        await store.set(`wf:lost:${key}`, String(sentAt), "EX", String(LOST_ANSWER_TTL_SECONDS));
+      },
     },
 
     /** Chain depth for a chat message from `chatterId` arriving now: one deeper than our last answer to them, if it was recent. */

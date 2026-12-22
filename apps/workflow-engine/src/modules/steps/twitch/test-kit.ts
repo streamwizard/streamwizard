@@ -27,12 +27,19 @@ export function httpError(status: number, { headers = {}, message }: { headers?:
   return Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status, headers, data: { message } } });
 }
 
+/** A call that got no answer: the connection broke (`code`) before Twitch's response came. */
+export function noAnswer(code = "ECONNRESET", url = "/helix"): Error {
+  return Object.assign(new Error("socket hang up"), { isAxiosError: true, code, config: { url } });
+}
+
 /** Services whose Twitch client is `twitch` (only the parts a test touches). */
 export function servicesWith(twitch: Record<string, unknown>): StepServices {
   const api = twitch as unknown as TwitchApi;
   return {
     twitch: () => api,
     rememberSentMessage: async () => {},
+    findSentChat: async () => null,
+    lostAnswers: { get: async () => null, save: async () => {} },
     discordWebhook: async () => ({ id: "" }),
     overlay: { isPlayer: async () => true, send: async () => "delivered", change: async () => "ok" },
   };

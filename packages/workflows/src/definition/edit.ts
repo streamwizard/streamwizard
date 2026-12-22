@@ -108,10 +108,25 @@ function removeSubtree(def: WorkflowDefinition, rootId: string): WorkflowDefinit
   };
 }
 
+/** Closes a branch that lost its last step: every way out of a branching step needs one, if only End. */
+function endOpenBranch(def: WorkflowDefinition, at: InsertPoint): WorkflowDefinition {
+  const parent = def.nodes.find((n) => n.id === at.from);
+  if (!parent || !isBranching(parent) || def.edges.some((e) => e.from === at.from && e.kind === at.kind)) return def;
+  const end = makeNode(def, END_STEP);
+  return { ...def, nodes: [...def.nodes, end], edges: [...def.edges, { from: at.from, to: end.id, kind: at.kind }] };
+}
+
+/** The steps an edit takes away besides `except` (the one it is about). End doesn't count: there is nothing in it to lose. */
+export function lostSteps(before: WorkflowDefinition, after: WorkflowDefinition, except?: string): WorkflowNode[] {
+  const kept = new Set(after.nodes.map((node) => node.id));
+  return before.nodes.filter((node) => node.id !== except && node.type !== END_STEP && !kept.has(node.id));
+}
+
 /**
- * Removes a step. An action's next step moves up into its place. A branching
- * step keeps its kept branch (Yes, Otherwise) and drops everything under the
- * others. The trigger can't be removed, only changed.
+ * Removes a step. An action's next step moves up into its place; a branch it
+ * leaves empty ends. A branching step keeps its kept branch (Yes, Otherwise)
+ * and drops everything under the others. The trigger can't be removed, only
+ * changed.
  */
 export function removeStep(def: WorkflowDefinition, id: string): WorkflowDefinition {
   const node = def.nodes.find((n) => n.id === id);
@@ -129,7 +144,8 @@ export function removeStep(def: WorkflowDefinition, id: string): WorkflowDefinit
   const edges = next.edges
     .filter((e) => e.from !== id && e.to !== id)
     .concat(incoming && followingId ? [{ from: incoming.from, to: followingId, kind: incoming.kind }] : []);
-  return { ...next, nodes: next.nodes.filter((n) => n.id !== id), edges };
+  const removed = { ...next, nodes: next.nodes.filter((n) => n.id !== id), edges };
+  return incoming ? endOpenBranch(removed, incoming) : removed;
 }
 
 /**
@@ -168,9 +184,9 @@ function keptTail(def: WorkflowDefinition, id: string): InsertPoint & { endId?: 
  * An action leaves its place (the step after it moves up, like a remove) and
  * goes in at `at` (what was there follows it, like an insert).
  *
- * A branching step moves with everything on its branches. Its old place
- * closes (an End where a branch needs one), and what was at the new "+" goes
- * on at the end of its kept branch (Yes, Otherwise), in place of an End there.
+ * A branching step moves with everything on its branches, and what was at the
+ * new "+" goes on at the end of its kept branch (Yes, Otherwise), in place of
+ * an End there. A branch left empty ends.
  *
  * Unchanged when the step can't move, `at` is its own place, or `at` is on
  * the step itself or below it.
@@ -185,21 +201,11 @@ export function moveStep(def: WorkflowDefinition, id: string, at: InsertPoint): 
   if (!def.nodes.some((n) => n.id === at.from)) return def;
 
   // Take it out.
-  const nodes = [...def.nodes];
-  let edges = def.edges.filter((e) => e !== incoming);
-  if (!branching) {
-    const following = def.edges.find((e) => e.from === id && e.kind === "next");
-    edges = edges.filter((e) => e !== following);
-    if (following) edges.push({ from: incoming.from, to: following.to, kind: incoming.kind });
-  } else {
-    const parent = def.nodes.find((n) => n.id === incoming.from);
-    // A branch must lead somewhere: the one it left now ends.
-    if (parent && isBranching(parent)) {
-      const end = makeNode({ ...def, nodes }, END_STEP);
-      nodes.push(end);
-      edges.push({ from: incoming.from, to: end.id, kind: incoming.kind });
-    }
-  }
+  const following = branching ? undefined : def.edges.find((e) => e.from === id && e.kind === "next");
+  const left = def.edges.filter((e) => e !== incoming && e !== following);
+  if (following) left.push({ from: incoming.from, to: following.to, kind: incoming.kind });
+  const { nodes, edges: closed } = endOpenBranch({ ...def, edges: left }, incoming);
+  let edges = closed;
 
   // Put it in at the "+".
   const existing = edges.find((e) => e.from === at.from && e.kind === at.kind);

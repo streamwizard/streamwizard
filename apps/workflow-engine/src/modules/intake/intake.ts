@@ -1,3 +1,4 @@
+import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { type AudienceLookups, checkAudience } from "@repo/workflows/audience/check";
 import type { Cooldown } from "@repo/workflows/audience/schema";
 import { getStep } from "@repo/workflows/catalog/registry";
@@ -97,8 +98,10 @@ export function createIntake(deps: IntakeDeps) {
     const { event } = job;
 
     // Our own chat message must not start a workflow (that's how loops begin).
-    // Anyone else's, the broadcaster's included, may.
-    if (event.type === "stream.chat_message" && (await deps.isOwnMessage(event.data.messageId))) {
+    // The bot's are known by who sent them: its message can get here before
+    // the step that sent it has stored the id. The broadcaster also types, so
+    // only the messages a step sent as them count as ours.
+    if (event.type === "stream.chat_message" && (event.data.user.id === STREAMWIZARD_BOT_USER_ID || (await deps.isOwnMessage(event.data.messageId)))) {
       return { ...result, ignored: "own_message" };
     }
 

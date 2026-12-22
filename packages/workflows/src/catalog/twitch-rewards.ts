@@ -19,6 +19,7 @@ const rewardField = {
 export const twitchRewardState = defineAction({
   type: "twitch.reward_state",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Rewards",
   label: "Turn a reward on or off",
@@ -50,6 +51,7 @@ export const twitchRewardState = defineAction({
 export const twitchRewardUpdate = defineAction({
   type: "twitch.reward_update",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Rewards",
   label: "Change a reward",
@@ -77,6 +79,7 @@ export const twitchRewardUpdate = defineAction({
 export const twitchRedemptionStatus = defineAction({
   type: "twitch.redemption_status",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Rewards",
   label: "Complete or refund the redemption",
@@ -105,6 +108,7 @@ export const REWARD_LIMITS = { title: 45, prompt: 200, maxCost: 1_000_000_000, m
 export const twitchRewardCreate = defineAction({
   type: "twitch.reward_create",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Rewards",
   label: "Create a reward",
@@ -149,6 +153,7 @@ export const twitchRewardCreate = defineAction({
 export const twitchRewardDelete = defineAction({
   type: "twitch.reward_delete",
   kind: "action",
+  skippedInTest: "Rewards aren't deleted in a test run.",
   provider: "twitch",
   category: "Rewards",
   label: "Delete a reward",

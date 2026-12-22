@@ -1,15 +1,29 @@
 import { reportError } from "@repo/sentry";
+import { STREAMWIZARD_BOT_USER_ID, type TwitchApi } from "@repo/twitch-api";
 import { twitchSendChat } from "@repo/workflows/catalog/twitch";
 import { defineHandler, StepError } from "../types";
 import { isNotAllowed, twitchFailure } from "./errors";
+import { sendOnce } from "./once";
 import { stepText } from "./text";
+
+type SentMessage = Awaited<ReturnType<TwitchApi["chat"]["sendMessage"]>>["data"][number];
 
 export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, scope, ctx, services }) => {
   const message = stepText(config.message, scope, ctx.test);
   if (message === "" || message === "[test] ") return { skip: "The message was empty." };
-  let sent: Awaited<ReturnType<ReturnType<typeof services.twitch>["chat"]["sendMessage"]>>;
+  const senderId = config.sendAs === "bot" ? STREAMWIZARD_BOT_USER_ID : ctx.broadcasterId;
+  let result: SentMessage | undefined;
   try {
-    sent = await services.twitch(ctx.broadcasterId).chat.sendMessage({ message, sender: config.sendAs });
+    result = await sendOnce(
+      { ctx, services },
+      {
+        find: async (): Promise<SentMessage | null> => {
+          const messageId = await services.findSentChat(ctx.broadcasterId, senderId, message);
+          return messageId === null ? null : { message_id: messageId, is_sent: true, drop_reason: null };
+        },
+        send: async () => (await services.twitch(ctx.broadcasterId).chat.sendMessage({ message, sender: config.sendAs })).data[0],
+      },
+    );
   } catch (error) {
     if (isNotAllowed(error)) {
       const who = config.sendAs === "bot" ? "the StreamWizard bot" : "your account";
@@ -17,7 +31,6 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
     }
     return twitchFailure(error, "Chat message");
   }
-  const result = sent.data[0];
   if (!result?.is_sent) {
     throw new StepError(`Twitch didn't send the message${result?.drop_reason ? `: ${result.drop_reason.message}` : "."}`, false);
   }

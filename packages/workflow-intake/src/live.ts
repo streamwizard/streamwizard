@@ -4,6 +4,7 @@ import { listActiveWorkflowEventTypes } from "@repo/supabase/queries/workflows/t
 import { TtlCache } from "@repo/ttl-cache";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { EVENT_JOB_OPTIONS, QUEUES } from "@repo/workflows/queues";
+import { SENT_CHAT_TTL_SECONDS } from "@repo/workflows/sent-chat";
 import { Queue } from "bullmq";
 import { createWorkflowIntake, type TwitchNotificationInput } from "./intake";
 
@@ -21,6 +22,8 @@ export type LiveWorkflowIntakeOptions = {
   /** Service-role client, to read which event types have workflows or waiting runs. */
   client: Parameters<typeof listActiveWorkflowEventTypes>[0];
   resolveUserId(broadcasterId: string): Promise<string | null>;
+  /** Our bot's Twitch account, for a service that gets chat: its messages are remembered, so a lost answer can be checked. */
+  botUserId?: string;
   /** Tag for Sentry and logs: "bot", "rest-api". */
   source: string;
 };
@@ -40,15 +43,25 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
     queue: async (job, jobId) => {
       await queue.add("event", job, { jobId });
     },
+    botUserId: options.botUserId,
+    rememberSentChat: (key, messageId) => {
+      void queue
+        .getBackend()
+        .client.then((redis) => redis.set(key, messageId, { EX: SENT_CHAT_TTL_SECONDS }))
+        .catch((error: unknown) => report("sent_chat", error));
+    },
   });
+
+  function report(kind: string, error: unknown, broadcasterId?: string): void {
+    if (!allowReport(`${kind} ${errorFingerprint(error)}`)) return;
+    reportError(error, "workflows.intake", { source: options.source, type: kind, ...(broadcasterId ? { broadcasterId } : {}) });
+  }
 
   async function guarded(kind: string, broadcasterId: string, work: () => Promise<boolean>): Promise<void> {
     try {
       await work();
     } catch (error) {
-      if (allowReport(`${kind} ${errorFingerprint(error)}`)) {
-        reportError(error, "workflows.intake", { source: options.source, type: kind, broadcasterId });
-      }
+      report(kind, error, broadcasterId);
     }
   }
 

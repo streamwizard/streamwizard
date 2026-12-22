@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { EventJob } from "@repo/workflows/queues";
+import { sentChatKey } from "@repo/workflows/sent-chat";
 import { createWorkflowIntake } from "./intake";
 
 const raid = {
@@ -11,18 +12,38 @@ const raid = {
   to_broadcaster_user_name: "Streamer",
   viewers: 7,
 };
+/** "Hi there" in the streamer's chat. */
+const chat = (chatterId: string, messageId: string) => ({
+  broadcaster_user_id: "100",
+  broadcaster_user_login: "streamer",
+  broadcaster_user_name: "Streamer",
+  chatter_user_id: chatterId,
+  chatter_user_login: "someone",
+  chatter_user_name: "Someone",
+  message_id: messageId,
+  message: { text: "Hi there", fragments: [{ type: "text", text: "Hi there", cheermote: null, emote: null, mention: null }] },
+  color: "",
+  badges: [],
+  message_type: "text",
+  cheer: null,
+  reply: null,
+  channel_points_custom_reward_id: null,
+});
 const USER = "33333333-3333-4333-8333-333333333333";
 
 function harness(types: string[], userId: string | null = USER) {
   const queued: { job: EventJob; jobId: string }[] = [];
+  const remembered: [string, string][] = [];
   const intake = createWorkflowIntake({
     resolveUserId: async () => userId,
     activeEventTypes: async () => types,
     queue: async (job, jobId) => void queued.push({ job, jobId }),
+    botUserId: "999",
+    rememberSentChat: (key, messageId) => void remembered.push([key, messageId]),
   });
   const send = (subscriptionType: string, event: unknown = raid) =>
     intake.handleTwitch({ subscriptionType, messageId: "m-1", timestamp: "2026-12-17T20:00:00Z", broadcasterId: "100", event });
-  return { send, queued, intake };
+  return { send, queued, remembered, intake };
 }
 
 describe("workflow intake", () => {
@@ -36,6 +57,20 @@ describe("workflow intake", () => {
     expect(await harness(["stream.follow"]).send("channel.raid")).toBe(false);
     expect(await harness(["stream.raid"], null).send("channel.raid")).toBe(false);
     expect(await harness(["stream.raid"]).send("channel.update", {})).toBe(false);
+  });
+
+  test("chat from the bot or the streamer is remembered, also when no workflow listens to chat", async () => {
+    const h = harness(["stream.raid"]);
+    await h.send("channel.chat.message", chat("999", "bot-1"));
+    await h.send("channel.chat.message", chat("100", "own-1"));
+    await h.send("channel.chat.message", chat("555", "viewer-1"));
+    // Said in the other channel of a shared chat.
+    await h.send("channel.chat.message", { ...chat("999", "bot-2"), source_broadcaster_user_id: "200" });
+    expect(h.remembered).toEqual([
+      [sentChatKey("100", "999", "Hi there"), "bot-1"],
+      [sentChatKey("100", "100", "Hi there"), "own-1"],
+    ]);
+    expect(h.queued).toEqual([]);
   });
 
   test("a malformed payload throws instead of starting a run with half the data", async () => {

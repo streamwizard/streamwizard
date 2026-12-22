@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { listSteps } from "../catalog/registry";
-import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "./edit";
+import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, lostSteps, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "./edit";
 import { NodeIdSchema } from "./schema";
 import { listVariables } from "./variables";
 import { validateDefinition } from "./validate";
@@ -84,6 +84,30 @@ describe("removeStep", () => {
     expect(d.edges).toContainEqual({ from: chatId, to: waitId, kind: "next" });
     expect(d.nodes.some((n) => n.type === "flow.end")).toBe(false);
     expect(validateDefinition(d, LIMITS).ok).toBe(true);
+  });
+
+  test("the last step of a branch leaves an End there, moved or removed", () => {
+    const { def, chatId } = chain();
+    const cond = insertStep(def, { from: chatId, kind: "next" }, "flow.condition", {
+      when: { all: [{ field: "event.viewers", op: "gte", value: 10 }] },
+    });
+    const yes = cond.definition.edges.find((e) => e.from === cond.nodeId && e.kind === "yes")?.to ?? "";
+    for (const next of [removeStep(cond.definition, yes), moveStep(cond.definition, yes, { from: "trigger", kind: "next" })]) {
+      const end = next.edges.find((e) => e.from === cond.nodeId && e.kind === "yes")?.to;
+      expect(next.nodes.find((n) => n.id === end)?.type).toBe("flow.end");
+      expect(validateDefinition(next, LIMITS).issues).toEqual([]);
+    }
+  });
+
+  test("lostSteps: what goes along with a removed condition or an added End, without the step itself or an End", () => {
+    const { def, chatId, waitId } = chain();
+    const cond = insertStep(def, { from: chatId, kind: "next" }, "flow.condition");
+    const onNo = insertStep(cond.definition, { from: cond.nodeId, kind: "no" }, "twitch.send_chat", chat);
+    const removed = removeStep(onNo.definition, cond.nodeId);
+    expect(lostSteps(onNo.definition, removed, cond.nodeId).map((n) => n.id)).toEqual([onNo.nodeId]);
+    expect(lostSteps(def, removeStep(def, chatId), chatId)).toEqual([]);
+    const ended = insertStep(def, { from: "trigger", kind: "next" }, "flow.end").definition;
+    expect(lostSteps(def, ended).map((n) => n.id)).toEqual([chatId, waitId]);
   });
 
   test("the trigger stays", () => {

@@ -58,7 +58,6 @@ export const deleteMessageHandler = defineHandler(twitchDeleteMessage, async ({ 
 });
 
 export const clearChatHandler = defineHandler(twitchClearChat, async ({ ctx, services }) => {
-  if (ctx.test) return { skip: "Chat isn't cleared in a test run." };
   try {
     await services.twitch(ctx.broadcasterId).moderation.clearChat();
   } catch (error) {
@@ -75,6 +74,7 @@ export const warnHandler = defineHandler(twitchWarn, async ({ config, scope, ctx
   try {
     await services.twitch(ctx.broadcasterId).moderation.warnUser({ userId, reason: reason || "Please follow the chat rules." });
   } catch (error) {
+    if (helixStatus(error) === 400) return { skip: "Twitch didn't warn them: they may be a mod, or can't be warned." };
     return twitchFailure(error, "Warning");
   }
   return { ok: true, message: "Warned them" };

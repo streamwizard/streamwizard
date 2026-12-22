@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "16 December 2026";
+const LAST_UPDATED = "22 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -49,7 +49,21 @@ function NormalContent() {
         <h3 className="text-lg font-medium mb-2">App Content</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           We store the content you create inside StreamWizard: clip folders,
-          overlay configurations, widget settings, and related metadata.
+          overlay configurations, widget settings, workflows, and related
+          metadata.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">Workflow Run History</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          When something in a streamer&apos;s channel starts one of their
+          workflows, we store that run so the streamer can see what happened:
+          the event that started it, and the result of each step. If a viewer
+          caused the event, this includes their Twitch username and user ID,
+          and what they wrote with it, such as a chat message, or the text with
+          a cheer, a subscription or a channel point reward. If a step looks up
+          a viewer, it includes what it found, such as how long they have
+          followed. The streamer sees this in their own dashboard, and our team
+          can see it when we help them.
         </p>
 
         <h3 className="text-lg font-medium mb-2">IRL GPS Location</h3>
@@ -277,6 +291,13 @@ function NormalContent() {
               </tr>
               <tr>
                 <td className="py-2 pr-4">
+                  Showing streamers what their workflows did (run history),
+                  including the viewers who started them
+                </td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
                   Storing your GPS track while you are live, to fix and improve
                   the GPS widgets
                 </td>
@@ -427,6 +448,12 @@ function NormalContent() {
           <li>
             Answers to questions in the dashboard: kept with your account and
             deleted with it.
+          </li>
+          <li>
+            Workflow run history: kept for the number of days that comes with
+            the streamer&apos;s plan (7 days on the free plan), then deleted.
+            It also goes when the streamer deletes the workflow or their
+            account.
           </li>
           <li>
             IRL GPS readings: deleted 30 days after they are saved, or right
@@ -696,8 +723,20 @@ function GenZContent() {
 
         <h3 className="text-lg font-medium mb-2">the stuff u make</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          clip folders, overlays, widget configs — all that. it&apos;s yours. we just
-          hold it for you.
+          clip folders, overlays, widget configs, workflows — all that. it&apos;s yours.
+          we just hold it for you.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">what workflows did ⚙️</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          when something in a streamer&apos;s channel kicks off one of their
+          workflows, we save that run so they can see what happened: what
+          started it + what every step did. if a viewer started it, that means
+          their Twitch name and ID, and what they typed with it (a chat
+          message, or the text with a cheer, sub or channel point reward). if
+          a step looks a viewer up, what it found is in there too, like how
+          long they&apos;ve followed. the streamer sees it in their dashboard,
+          and our team can when we&apos;re helping them out.
         </p>
 
         <h3 className="text-lg font-medium mb-2">ur GPS (IRL) 📍</h3>
@@ -881,6 +920,13 @@ function GenZContent() {
               </tr>
               <tr>
                 <td className="py-2 pr-4">
+                  showing streamers what their workflows did, and which viewer
+                  started them
+                </td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
                   saving ur GPS track while live, to fix the GPS widgets
                 </td>
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
@@ -1021,6 +1067,11 @@ function GenZContent() {
           </li>
           <li>session replays (PostHog): gone after 30 days.</li>
           <li>answers to dashboard questions: kept with ur account, gone when it goes.</li>
+          <li>
+            workflow run history: stays for as many days as the streamer&apos;s
+            plan gives (7 on the free one), then it&apos;s gone. also gone when
+            they delete the workflow or their account.
+          </li>
           <li>
             GPS readings: gone 30 days after we save them, or straight away if
             u delete ur account.

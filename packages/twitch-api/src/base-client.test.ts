@@ -30,6 +30,9 @@ mock.module("./token-refresh-log", () => ({ logTokenRefreshFailure: async () => 
 const { TwitchApiBaseClient } = await import("./base-client");
 
 class Probe extends TwitchApiBaseClient {
+  app() {
+    return this.appApi().get("/users");
+  }
   user() {
     return this.clientApi().get("/videos", { params: { user_id: "123" } });
   }
@@ -100,4 +103,12 @@ describe("user token refresh failure", () => {
     expect(await rejection({ status: 503, message: "Service unavailable" })).toBe("https://id.twitch.tv/oauth2/token 503");
     expect(await rejection(null)).toBe("https://id.twitch.tv/oauth2/token ECONNREFUSED");
   });
+});
+
+test("every Twitch call has a time limit, so one that hangs can't hold its caller", async () => {
+  const limits: unknown[] = [];
+  axios.defaults.adapter = async (config) => (limits.push(config.timeout), { status: 200, statusText: "", headers: {}, config, data: {} });
+  await new Probe("broadcaster-3").user();
+  await new Probe("broadcaster-3").app();
+  expect(limits).toEqual([15_000, 15_000]);
 });

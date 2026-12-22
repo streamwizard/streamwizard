@@ -28,7 +28,7 @@ mock.module("@repo/supabase/queries/workflows/workflows", () => ({
   ...realWorkflows,
   saveWorkflowVersion: async () => {
     saves++;
-    return { workflowId: WORKFLOW };
+    return { workflowId: WORKFLOW, version: 2, enabled: false };
   },
 }));
 const realUser = await import("@repo/supabase/queries/users/user");

@@ -8,7 +8,6 @@ import { stepText } from "./text";
 const TITLE_MAX = 140;
 
 export const scheduleStreamHandler = defineHandler(twitchScheduleStream, async ({ config, scope, ctx, services }) => {
-  if (ctx.test) return { skip: "Your schedule isn't changed in a test run." };
   const twitch = services.twitch(ctx.broadcasterId);
   const title = config.title ? stepText(config.title, scope, false, TITLE_MAX) : "";
   const categoryName = config.category ? stepText(config.category, scope, false, 200) : "";
@@ -45,7 +44,6 @@ export const scheduleStreamHandler = defineHandler(twitchScheduleStream, async (
 });
 
 export const cancelScheduledHandler = defineHandler(twitchCancelScheduled, async ({ config, scope, ctx, services }) => {
-  if (ctx.test) return { skip: "Your schedule isn't changed in a test run." };
   const schedule = services.twitch(ctx.broadcasterId).schedule;
   const titleHas = config.titleHas ? stepText(config.titleHas, scope, false, 200).toLowerCase() : "";
   // A value that turned out empty would match every title, and cancel the wrong stream.
@@ -64,7 +62,6 @@ export const cancelScheduledHandler = defineHandler(twitchCancelScheduled, async
 });
 
 export const vacationHandler = defineHandler(twitchVacation, async ({ config, ctx, services }) => {
-  if (ctx.test) return { skip: "Vacation mode isn't changed in a test run." };
   const start = new Date(Date.now() + config.startInDays * 86_400_000);
   const vacation = config.state === "on" ? { start: start.toISOString(), end: new Date(start.getTime() + config.days * 86_400_000).toISOString() } : null;
   try {

@@ -74,6 +74,7 @@ import {
   updateOverlayScene,
 } from "@/actions/overlays/scenes";
 import { createOverlayFromTemplate } from "@/actions/overlays/templates";
+import { WorkflowUsesNote } from "@/components/overlays/list/workflow-uses-note";
 import { exportOverlayScene, importOverlayScene } from "@/actions/overlays/transfer";
 import {
   DEFAULT_OVERLAY_SORT,
@@ -770,6 +771,7 @@ export function OverlayScenesList({
               stops working, so anywhere you have this URL in OBS goes blank.
               There is no undo for this one.
             </AlertDialogDescription>
+            {deleteScene && <WorkflowUsesNote sceneId={deleteScene.id} />}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isDeleting}>Never mind</AlertDialogCancel>

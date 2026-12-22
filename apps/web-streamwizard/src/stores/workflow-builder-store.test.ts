@@ -222,3 +222,57 @@ test("a new schedule starts in the streamer's own timezone; one saved in UTC sta
     zone.mockRestore();
   }
 });
+
+describe("an edit that takes other steps away asks first", () => {
+  /** Raid, chat message, wait. */
+  const line = () => {
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    store().insertAt({ from: "trigger", kind: "next" }, "twitch.send_chat");
+    const chat = store().selectedId ?? "";
+    store().insertAt({ from: chat, kind: "next" }, "flow.wait");
+    return chat;
+  };
+
+  test("End in the middle of a line waits for an OK; at the end of one it doesn't", () => {
+    line();
+    const before = store().definition;
+    store().insertAt({ from: "trigger", kind: "next" }, "flow.end");
+    expect(store().losing).toMatchObject({ why: "end", count: 2 });
+    expect(store().definition).toBe(before);
+    store().losing?.onConfirm();
+    expect(store().definition.nodes).toHaveLength(2);
+
+    const chat = line();
+    const wait = store().definition.nodes.find((n) => n.type === "flow.wait")?.id ?? chat;
+    store().insertAt({ from: wait, kind: "next" }, "flow.end");
+    expect(store().losing).toBeNull();
+    expect(store().definition.nodes).toHaveLength(4);
+  });
+
+  test("taking away a path with a step on it asks; an empty one just goes", () => {
+    store().load("Raid", definitionWithTrigger("twitch.raid"));
+    store().insertAt({ from: "trigger", kind: "next" }, "flow.random_split");
+    const split = store().definition.nodes.find((n) => n.type === "flow.random_split");
+    const paths = split?.config.paths as { id: string }[];
+    const three = [...paths, { id: "extra", name: "Third", weight: 1 }];
+    store().setConfig(split?.id ?? "", { paths: three });
+    store().setConfig(split?.id ?? "", { paths });
+    expect(store().losing).toBeNull();
+
+    store().setConfig(split?.id ?? "", { paths: three });
+    store().insertAt({ from: split?.id ?? "", kind: "path:extra" }, "flow.wait");
+    store().setConfig(split?.id ?? "", { paths });
+    expect(store().losing).toMatchObject({ why: "path", count: 1 });
+    expect(store().definition.nodes.some((n) => n.type === "flow.wait")).toBe(true);
+  });
+});
+
+test("a workflow started from nothing gets the streamer's timezone, and a picked one can be undone", () => {
+  store().load("New", { schemaVersion: 1, nodes: [], edges: [] });
+  store().pick("twitch.raid");
+  expect(store().definition.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  store().setTimeZone("Asia/Tokyo");
+  expect(store()).toMatchObject({ dirty: true, definition: { timeZone: "Asia/Tokyo" } });
+  store().undo();
+  expect(store().definition.timeZone).not.toBe("Asia/Tokyo");
+});

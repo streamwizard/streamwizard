@@ -11,7 +11,6 @@ export function autoModSettings(config: Record<string, unknown>): { overall_leve
 }
 
 export const autoModLevelHandler = defineHandler(twitchAutoModLevel, async ({ config, ctx, services }) => {
-  if (ctx.test) return { skip: "AutoMod isn't changed in a test run." };
   try {
     await services.twitch(ctx.broadcasterId).moderation.setAutoModSettings(autoModSettings(config));
   } catch (error) {

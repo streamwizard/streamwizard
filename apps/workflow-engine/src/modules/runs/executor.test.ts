@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { twitchGiftSub, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { evaluateCondition } from "@repo/workflows/conditions/evaluate";
 import { readDefinition } from "@repo/workflows/definition/migrate";
@@ -115,12 +115,10 @@ function harness(
       notified.push(message.kind);
     },
     services: {
+      ...servicesWith({}),
       twitch: () => {
         throw new Error("no twitch in tests");
       },
-      rememberSentMessage: async () => {},
-      discordWebhook: async () => ({ id: "" }),
-      overlay: { isPlayer: async () => true, send: async () => "delivered", change: async () => "ok" },
     },
     now: () => Date.parse("2026-12-17T20:00:00Z"),
   });
@@ -135,6 +133,33 @@ describe("executor", () => {
     const ok = harness({ actType: "twitch.shoutout", scopes: ["moderator:manage:shoutouts"] });
     await ok.executor.run(job("act", 2), false);
     expect(ok.logs[0]?.outcome).toBe("ok");
+  });
+
+  test("a step a test leaves out is skipped in a test run only", async () => {
+    let ran = 0;
+    const result = async () => (ran++, { ok: true as const });
+    const h = harness({ actType: "twitch.shoutout", result });
+    expect(await h.executor.run({ ...job("act", 2), test: true }, false)).toMatchObject({ kind: "next", nodeId: "wait" });
+    expect(h.logs[0]).toMatchObject({ outcome: "skipped", message: "Shoutouts are skipped in a test run." });
+    expect(ran).toBe(0);
+    await harness({ actType: "twitch.shoutout", result }).executor.run(job("act", 2), false);
+    expect(ran).toBe(1);
+  });
+
+  test("time checks and texts go by the workflow's own timezone", async () => {
+    // Thursday evening in UTC, Friday morning in Tokyo.
+    setSystemTime(new Date("2026-12-17T20:00:00Z"));
+    try {
+      let text = "";
+      const onFriday = { when: { field: "global.weekday", op: "eq", value: "Friday" } };
+      const tokyo = readDefinition({ ...definition, timeZone: "Asia/Tokyo", nodes: definition.nodes.map((n) => (n.id === "c" ? { ...n, config: onFriday } : n.id === "act" ? { ...n, type: "flow.noop" } : n)) });
+      const h = harness({ definition: tokyo, result: async ({ scope }) => ((text = resolveTemplate("{{ global.weekday }} {{ global.time }}", scope)), { ok: true }) });
+      expect(await h.executor.run(job("c"), false)).toMatchObject({ kind: "next", nodeId: "act" });
+      await h.executor.run(job("act", 2), false);
+      expect(text).toBe("Friday 05:00");
+    } finally {
+      setSystemTime();
+    }
   });
 
   test("a random chatter leaves out who started the run, a gifter included", async () => {

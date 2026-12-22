@@ -98,7 +98,6 @@ export const rewardCreateHandler = defineHandler(twitchRewardCreate, async ({ co
 
 export const rewardDeleteHandler = defineHandler(twitchRewardDelete, async ({ config, scope, ctx, services }) => {
   const title = stepText(config.title, scope, false, 200).trim();
-  if (ctx.test) return { skip: "Rewards aren't deleted in a test run." };
   const channels = services.twitch(ctx.broadcasterId).channels;
   try {
     const reward = (await channels.getCustomRewards({ onlyOurs: true })).find((r) => r.title.toLowerCase() === title.toLowerCase());

@@ -3,10 +3,11 @@ import type { Json } from "@repo/supabase/types/supabase";
 import { reportError } from "@repo/sentry";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { countWorkflows } from "@repo/supabase/queries/workflows/manage";
-import { saveWorkflowVersion } from "@repo/supabase/queries/workflows/workflows";
+import { saveWorkflowVersion, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { broadcastToUser } from "@repo/ws-client";
 import type { TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
 import { missingScopesForStep, nodesMissingScopes, scopeSetFor } from "@repo/workflows/catalog/scopes";
+import { usedOverlayItems } from "@repo/workflows/definition/overlay-items";
 import { DEFINITION_SCHEMA_VERSION } from "@repo/workflows/definition/schema";
 import { type ValidationIssue, validateDefinition } from "@repo/workflows/definition/validate";
 import { WORKFLOW_MESSAGE_TYPES, type WorkflowTestMessage } from "@repo/workflows/messages";
@@ -34,7 +35,7 @@ export type WorkflowCheck = {
   maxSteps: number;
 };
 
-export type SavedWorkflow = WorkflowCheck & { workflowId: string; enabled: boolean };
+export type SavedWorkflow = WorkflowCheck & { workflowId: string; enabled: boolean; version: number };
 
 /**
  * Where a workflow's pictures must live: the user's own folder on the media
@@ -81,11 +82,20 @@ export function blockedReason(check: WorkflowCheck): string | null {
 
 /**
  * Saves a new version. An unfinished workflow can be saved, so work isn't
- * lost, but it stays off until it passes every check.
+ * lost, but it goes off, and stays off until it passes every check. Throws
+ * WorkflowChangedError when `expectedVersion` isn't the saved version anymore.
  */
 export async function persistWorkflow(
   ctx: AuthContext,
-  input: { workflowId: string | null; name: string; definition: unknown; enabled: boolean },
+  input: {
+    workflowId: string | null;
+    name: string;
+    definition: unknown;
+    /** Null leaves On/Off as it is. */
+    enabled: boolean | null;
+    /** The version the edits were made on; null saves over whatever is there. */
+    expectedVersion: number | null;
+  },
 ): Promise<SavedWorkflow> {
   const { result, check, limits } = await checkWorkflow(ctx, input.definition);
   if (input.workflowId === null) {
@@ -98,11 +108,11 @@ export async function persistWorkflow(
     throw new ActionError(check.issues[0]?.message ?? "Pick what starts this workflow first.");
   }
 
-  const enabled = input.enabled && blockedReason(check) === null;
-  const { workflowId } = await saveWorkflowVersion(ctx.supabase, {
+  const { workflowId, version, enabled } = await saveWorkflowVersion(ctx.supabase, {
     workflowId: input.workflowId,
     name: input.name,
-    enabled,
+    enabled: blockedReason(check) === null ? input.enabled : false,
+    expectedVersion: input.expectedVersion,
     definition: result.definition as unknown as Json,
     schemaVersion: DEFINITION_SCHEMA_VERSION,
     trigger: {
@@ -112,9 +122,17 @@ export async function persistWorkflow(
       config: result.trigger.config as Json,
     },
     listensTo: waitTopics(result.definition),
+    overlayItemIds: usedOverlayItems(result.definition),
+  }).catch((error) => {
+    throw error instanceof WorkflowOnLimitError ? new ActionError(onLimitMessage(limits.max_workflows)) : error;
   });
   await notifyWorkflowChanged(ctx.user.id, workflowId);
-  return { ...check, workflowId, enabled };
+  return { ...check, workflowId, enabled, version };
+}
+
+/** Switching on one more than the plan allows, after a downgrade. */
+export function onLimitMessage(max: number): string {
+  return `Your plan allows ${max} ${max === 1 ? "workflow" : "workflows"} at a time. Switch another one off first.`;
 }
 
 /**

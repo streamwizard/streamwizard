@@ -49,9 +49,11 @@ export function isNotAllowed(error: unknown): boolean {
 /**
  * Turns a Helix failure into a step outcome. 429 waits: until the reset
  * Twitch names when the general limit is used up, else a minute; no Twitch link, a 401 or a 403 for
- * a missing permission means the streamer must reconnect Twitch; other 4xx
- * won't get better on retry; 5xx and network errors are retried. A handler
- * that knows what its 403 means says so itself (`isNotAllowed`). The text is
+ * a missing permission means the streamer must reconnect Twitch; a 409 is two
+ * requests that got in each other's way, and Twitch asks to try again; other
+ * 4xx won't get better on retry; 5xx and network errors are retried. A handler
+ * that knows what its 403 means says so itself (`isNotAllowed`), and one whose
+ * 400 is an everyday no (a mod, a poll already running) skips. The text is
  * what the history shows once the last try failed.
  */
 export function twitchFailure(error: unknown, what: string, now: () => number = Date.now): StepResult {
@@ -70,7 +72,7 @@ export function twitchFailure(error: unknown, what: string, now: () => number = 
   if (status === 401 || status === 403) {
     throw new StepError(RECONNECT, false, { cause: new Error(describeError(error)), note: "reconnect_twitch" });
   }
-  if (status !== undefined && status >= 400 && status < 500) {
+  if (status !== undefined && status >= 400 && status < 500 && status !== 409) {
     throw new StepError(`Twitch refused the ${what.toLowerCase()}.`, false, { cause: new Error(describeError(error)) });
   }
   throw new StepError(`${what} failed.`, true, { cause: new Error(describeError(error)) });

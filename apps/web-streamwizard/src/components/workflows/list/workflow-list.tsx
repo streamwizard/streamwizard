@@ -56,6 +56,11 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
       <Link href={`/dashboard/workflows/${workflow.id}`} className="min-w-0 flex-1">
         <p className="truncate font-medium">{workflow.name}</p>
         <p className="text-muted-foreground truncate text-sm">{workflow.triggerType ? stepSummary(workflow.triggerType, workflow.triggerConfig) : "Pick what starts it"}</p>
+        {workflow.offByPlan && !enabled && (
+          <p className="text-sm text-amber-600" data-record="true">
+            Switched off: your plan allows fewer workflows now. Switch another one off to use this one.
+          </p>
+        )}
       </Link>
       <Switch checked={enabled} disabled={pending} onCheckedChange={toggle} aria-label={enabled ? "Switch off" : "Switch on"} />
       <Button variant="ghost" size="icon" disabled={pending} onClick={() => setConfirming(true)} aria-label="Delete workflow">

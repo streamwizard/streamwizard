@@ -20,6 +20,7 @@ const choiceList = (limits: { choice: number; minChoices: number; maxChoices: nu
 export const twitchPoll = defineAction({
   type: "twitch.poll",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Polls and predictions",
   label: "Start a poll",
@@ -44,6 +45,7 @@ export const twitchPoll = defineAction({
 export const twitchPrediction = defineAction({
   type: "twitch.prediction",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Polls and predictions",
   label: "Start a prediction",
@@ -68,6 +70,7 @@ export const twitchPrediction = defineAction({
 export const twitchTimeout = defineAction({
   type: "twitch.timeout",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Moderation",
   label: "Time out a viewer",
@@ -164,6 +167,7 @@ const channelInfoConfig = z.object({
 export const twitchChannelInfo = defineAction({
   type: "twitch.channel_info",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Stream",
   label: "Change stream info",
@@ -205,6 +209,7 @@ export const twitchChannelInfo = defineAction({
 export const twitchEndPoll = defineAction({
   type: "twitch.end_poll",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Polls and predictions",
   label: "End the poll",
@@ -230,6 +235,7 @@ export const twitchEndPoll = defineAction({
 export const twitchEndPrediction = defineAction({
   type: "twitch.end_prediction",
   kind: "action",
+  askBeforeTest: true,
   provider: "twitch",
   category: "Polls and predictions",
   label: "Lock, pick a winner or cancel a prediction",

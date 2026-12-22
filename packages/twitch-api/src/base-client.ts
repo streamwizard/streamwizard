@@ -22,6 +22,9 @@ type RefreshTwitchTokenResponse = {
   token_type: string;
 };
 
+/** Twitch answers within a second or two. Without a limit a call that hangs keeps its caller waiting for good. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; __rateLimitRetried?: boolean };
 type Headers = Record<string, unknown>;
 
@@ -45,6 +48,7 @@ export abstract class TwitchApiBaseClient {
   protected clientApi(): AxiosInstance {
     const api = axios.create({
       baseURL: "https://api.twitch.tv/helix",
+      timeout: REQUEST_TIMEOUT_MS,
     });
     this.clientInterceptor(api);
     return api;
@@ -146,6 +150,7 @@ export abstract class TwitchApiBaseClient {
   protected appApi(): AxiosInstance {
     const api = axios.create({
       baseURL: "https://api.twitch.tv/helix",
+      timeout: REQUEST_TIMEOUT_MS,
     });
     this.appInterceptor(api);
     return api;
@@ -298,6 +303,7 @@ export abstract class TwitchApiBaseClient {
           grant_type: "refresh_token",
           refresh_token: refreshToken,
         },
+        timeout: REQUEST_TIMEOUT_MS,
       });
       // update the token in the database
       await updateChannelAccessToken(response.data, broadcaster_id);
@@ -326,6 +332,7 @@ export abstract class TwitchApiBaseClient {
           client_secret: process.env.TWITCH_CLIENT_SECRET,
           grant_type: "client_credentials",
         },
+        timeout: REQUEST_TIMEOUT_MS,
       });
 
       await updateTwitchAppToken(response.data.access_token, response.data.expires_in);

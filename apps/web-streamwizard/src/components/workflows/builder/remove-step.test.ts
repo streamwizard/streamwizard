@@ -69,3 +69,18 @@ test("a second removal takes over from the first, and selecting a step changes n
   expect(has(chat)).toBe(true);
   expect(has(wait)).toBe(false);
 });
+
+test("removing a condition with steps on No asks first, and nothing goes until that's confirmed", () => {
+  open();
+  store().insertAt({ from: "trigger", kind: "next" }, "flow.condition");
+  const condition = store().selectedId ?? "";
+  store().insertAt({ from: condition, kind: "no" }, "flow.wait");
+  removeStepWithUndo(condition);
+  expect(store().losing).toMatchObject({ why: "remove", count: 1 });
+  expect(has(condition)).toBe(true);
+  expect(shown).toEqual([]);
+  store().losing?.onConfirm();
+  expect(has(condition)).toBe(false);
+  shown[0]?.undo();
+  expect(has(condition)).toBe(true);
+});

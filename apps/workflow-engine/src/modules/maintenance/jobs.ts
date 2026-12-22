@@ -6,9 +6,11 @@ import { QUEUES } from "@repo/workflows/queues";
 /**
  * Daily housekeeping on the maintenance queue (BullMQ job schedulers, so one
  * replica runs each tick however many are up):
- * - retention: delete run history past each owner's plan retention, in batches;
+ * - retention: delete run history past each owner's plan retention, in batches,
+ *   and the versions past the last 10 a run kept in use;
  * - orphans: runs still "running" long after any step could be pending lost
  *   their Redis job; mark them failed so the history says so;
+ * - plan limits (hourly): switch off workflows over their owner's plan limit;
  * - schedule (every minute): start the "On a schedule" workflows due now.
  */
 
@@ -18,7 +20,9 @@ const RETENTION_MAX_BATCHES = 50;
 
 type MaintenanceDeps = {
   purgeExpiredRuns(limit: number): Promise<number>;
+  pruneRevisions(): Promise<number>;
   failOrphanedRuns(): Promise<number>;
+  switchOffOverLimit(): Promise<number>;
   /** Queues the schedules due in the minute `now` falls in (schedules/tick). */
   scheduleTick(now: Date): Promise<number>;
 };
@@ -37,6 +41,7 @@ export async function runRetention(deps: Pick<MaintenanceDeps, "purgeExpiredRuns
 export async function scheduleMaintenance(queue: Queue): Promise<void> {
   await queue.upsertJobScheduler("workflow-retention", { pattern: "17 3 * * *" }, { name: "retention" });
   await queue.upsertJobScheduler("workflow-orphans", { pattern: "47 3 * * *" }, { name: "orphans" });
+  await queue.upsertJobScheduler("workflow-plan-limits", { pattern: "23 * * * *" }, { name: "plan-limits" });
   await queue.upsertJobScheduler("workflow-schedule-tick", { pattern: "* * * * *" }, { name: "schedule" });
 }
 
@@ -57,7 +62,11 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
       try {
         if (job.name === "retention") {
           const deleted = await runRetention(deps);
-          console.log(`[maintenance] retention deleted ${deleted} run(s)`);
+          const versions = await deps.pruneRevisions();
+          console.log(`[maintenance] retention deleted ${deleted} run(s) and ${versions} old version(s)`);
+        } else if (job.name === "plan-limits") {
+          const off = await deps.switchOffOverLimit();
+          if (off > 0) console.log(`[maintenance] switched off ${off} workflow(s) over their plan limit`);
         } else if (job.name === "schedule") {
           // The minute the job was planned for, so a tick that starts a few seconds late still counts as that minute.
           await deps.scheduleTick(plannedTime(job));
