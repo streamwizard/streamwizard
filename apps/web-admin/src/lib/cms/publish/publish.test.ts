@@ -1,23 +1,22 @@
 import { describe, expect, it } from "bun:test";
 import { blockingMessage, publicContentUrl, updateNote } from "@/lib/cms/publish/publish";
 
+const warning = { code: "summary_missing", severity: "warning", message: "Add a summary.", place: null } as const;
+const error = (message: string) => ({ code: "title_missing", severity: "error", message, place: null }) as const;
+
 describe("blockingMessage", () => {
   it("is null when only warnings are left", () => {
-    expect(blockingMessage([{ severity: "warning", message: "Add a summary." }])).toBeNull();
+    expect(blockingMessage([warning])).toBeNull();
   });
 
   it("names the first error and counts the rest", () => {
     expect(
-      blockingMessage([
-        { severity: "warning", message: "Add a summary." },
-        { severity: "error", message: "Pick a cover image." },
-        { severity: "error", message: "Add at least one author." },
-      ]),
+      blockingMessage([warning, error("Pick a cover image."), error("Add at least one author.")]),
     ).toBe("Pick a cover image. Plus 1 more on the Checks tab.");
   });
 
   it("says which guide section an error is in", () => {
-    expect(blockingMessage([{ severity: "error", message: "Needs a title.", section: 2 }])).toBe(
+    expect(blockingMessage([{ ...error("Needs a title."), place: { kind: "section", section: 2 } }])).toBe(
       "Section 3: Needs a title.",
     );
   });

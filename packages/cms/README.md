@@ -32,7 +32,8 @@ have their own entry point.
 - The publish checks: `publishReadiness` from `@repo/cms/publish/readiness` says
   what blocks a post and what is only worth fixing, from a draft and what was
   looked up for it. Its parts (`link-check`, `slug-use`, `too-long`, `tone`) are
-  next to it. `checkRow` from `@repo/cms/publish/check-row` runs the same checks
+  next to it. Every problem has a `code` and a `place` (`@repo/cms/publish/place`):
+  the field, section or block to fix. `checkRow` from `@repo/cms/publish/check-row` runs the same checks
   on a stored post and does the lookups, server only. web-admin calls it for
   "Publish" and "Schedule", rest-api right before a scheduled post goes live. A
   check that needs something new to look up gets it there, so every caller has it.
@@ -45,7 +46,8 @@ have their own entry point.
 - `proposedText` from `@repo/cms/agent/proposed-text`: the parts of a post an agent can
   propose a change to, as they are stored.
 - The draft itself: `ContentDraft` and `LIMITS` from
-  `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`,
+  `@repo/cms/draft/content-draft`, `DRAFT_FIELDS` (each field's name, tab and
+  limit) from `@repo/cms/draft/fields`, `draftFromRow` from `@repo/cms/draft/draft-row`,
   `deriveDraft` (what the database stores of it) from `@repo/cms/draft/derive-draft`.
 - `focusPointOf`, `objectPosition` from `@repo/cms/focus-point`: the part of an image that
   stays in view where it is cropped, as a CSS `object-position`. Everything that

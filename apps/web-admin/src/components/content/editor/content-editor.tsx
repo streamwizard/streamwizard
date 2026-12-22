@@ -59,6 +59,7 @@ import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@repo/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
+import { plainFields, replaceInPlainFields } from "@/lib/cms/editor/replace-limits";
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
 import type { CmsProposal } from "@/types/cms";
@@ -323,33 +324,11 @@ export function ContentEditor(props: ContentEditorProps) {
     return option;
   }, []);
 
-  const plainFields = useSameValue([
-    { label: "Title", value: draft.title },
-    { label: "Summary", value: draft.summary },
-    { label: "Excerpt", value: draft.excerpt },
-    { label: "SEO title", value: draft.seoTitle },
-    { label: "Meta description", value: draft.seoDescription },
-    ...(guide
-      ? [
-          ...draft.sections.map((section, index) => ({ label: `Section ${index + 1} title`, value: section.title })),
-          ...draft.prerequisites.map((item, index) => ({ label: `Prerequisite ${index + 1}`, value: item })),
-        ]
-      : []),
-  ]);
   const replaceInFields = useCallback(
-    (replace: (text: string) => string) =>
-      setDraft((current) => ({
-        ...current,
-        title: replace(current.title),
-        summary: replace(current.summary),
-        excerpt: replace(current.excerpt),
-        seoTitle: replace(current.seoTitle),
-        seoDescription: replace(current.seoDescription),
-        sections: current.sections.map((section) => ({ ...section, title: replace(section.title) })),
-        prerequisites: current.prerequisites.map(replace),
-      })),
+    (replace: (text: string) => string) => setDraft((current) => replaceInPlainFields(current, replace)),
     [setDraft],
   );
+  const findIn = useSameValue(plainFields(draft, guide));
   const openFind = useCallback(() => setFindOpen(true), []);
 
   return (
@@ -651,7 +630,7 @@ export function ContentEditor(props: ContentEditorProps) {
         <FindReplaceDialog
           open={findOpen && !readOnly}
           onOpenChange={setFindOpen}
-          fields={plainFields}
+          fields={findIn}
           onReplaceFields={replaceInFields}
         />
       </div>

@@ -24,8 +24,24 @@ export const FILLER_WORDS = [
 
 const FILLER = new RegExp(`(?<![\\p{L}-])(${FILLER_WORDS.join("|")})(?![\\p{L}-])`, "giu");
 
+const PATTERNS = {
+  tone_em_dash: EM_DASH,
+  tone_exclamation: EXCLAMATION,
+  tone_emoji: STACKED_EMOJI,
+  tone_filler: FILLER,
+};
+export type ToneCode = keyof typeof PATTERNS;
+
 export interface ToneFinding {
+  code: ToneCode;
   message: string;
+}
+
+export const isToneCode = (code: string): code is ToneCode => code in PATTERNS;
+
+/** Where a text first has what a finding is about, or -1. The editor puts the cursor there. */
+export function toneIndex(code: string, text: string): number {
+  return isToneCode(code) ? text.search(PATTERNS[code]) : -1;
 }
 
 function count(pattern: RegExp, texts: string[]): number {
@@ -39,17 +55,21 @@ export function toneFindings(texts: string[]): ToneFinding[] {
   const dashes = count(EM_DASH, texts);
   if (dashes > 0) {
     findings.push({
+      code: "tone_em_dash",
       message: `${dashes} em ${dashes === 1 ? "dash" : "dashes"}. They read as machine-written: use a period, comma, colon or brackets instead.`,
     });
   }
 
   const exclamations = count(EXCLAMATION, texts);
   if (exclamations > 1) {
-    findings.push({ message: `${exclamations} exclamation marks. Keep it to one per page, if any.` });
+    findings.push({
+      code: "tone_exclamation",
+      message: `${exclamations} exclamation marks. Keep it to one per page, if any.`,
+    });
   }
 
   if (texts.some((text) => STACKED_EMOJI.test(text))) {
-    findings.push({ message: "Stacked emoji. One is plenty." });
+    findings.push({ code: "tone_emoji", message: "Stacked emoji. One is plenty." });
   }
 
   const filler = new Set<string>();
@@ -57,6 +77,7 @@ export function toneFindings(texts: string[]): ToneFinding[] {
   if (filler.size > 0) {
     const words = [...filler].map((word) => `“${word}”`).join(", ");
     findings.push({
+      code: "tone_filler",
       message: `${words} ${filler.size === 1 ? "reads" : "read"} like marketing filler. Say what it does instead.`,
     });
   }

@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { Editor } from "@tiptap/core";
 import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
 import { installDom } from "@/lib/test-dom";
-import { deleteTable, editTable, hasHeaderRow, setHeaderRow, tableAround, tableAtPath } from "./table-edits";
+import { deleteTable, editTable, hasHeaderRow, setHeaderRow, tableAround } from "./table-edits";
 
 const dom = await installDom();
 afterAll(() => dom.restore());
@@ -119,12 +119,4 @@ test("the header row turns on and off, also in a table of one row", () => {
   expect(hasHeaderRow(tableAround(editor.state.selection.$from)!.node)).toBe(true);
   flip(false);
   expect(show(editor)).toBe("a b");
-});
-
-test("finds a table by the path the checks give, and nothing else there", () => {
-  const { doc } = open("a b", "a").state;
-  expect(tableAtPath(doc, [1])?.pos).toBe(8);
-  expect(doc.nodeAt(8)?.type.name).toBe("table");
-  expect(tableAtPath(doc, [0])).toBeNull();
-  expect(tableAtPath(doc, [9])).toBeNull();
 });

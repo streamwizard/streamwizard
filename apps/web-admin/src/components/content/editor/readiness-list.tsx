@@ -1,5 +1,5 @@
 import { AlertTriangle, CircleAlert } from "lucide-react";
-import type { ReadinessItem } from "@repo/cms/publish/readiness";
+import { itemSection, type ReadinessItem } from "@repo/cms/publish/readiness";
 import { cn } from "@/lib/utils";
 import { UpdateLinkButton } from "./update-link-button";
 import { HeaderRowButton } from "./header-row-button";
@@ -9,6 +9,7 @@ export function ReadinessList({ items }: { items: ReadinessItem[] }) {
   return (
     <ul className="space-y-1.5 text-sm">
       {items.map((item, index) => {
+        const section = itemSection(item);
         const warning = item.severity === "warning";
         const Icon = warning ? AlertTriangle : CircleAlert;
         return (
@@ -18,12 +19,12 @@ export function ReadinessList({ items }: { items: ReadinessItem[] }) {
               aria-hidden
             />
             <span>
-              {item.section !== undefined && (
-                <span className="text-muted-foreground">Section {item.section + 1}: </span>
-              )}
+              {section !== undefined && <span className="text-muted-foreground">Section {section + 1}: </span>}
               {item.message}
               {item.update && <UpdateLinkButton {...item.update} />}
-              {item.headerlessTable && <HeaderRowButton section={item.section} path={item.headerlessTable} />}
+              {item.code === "table_without_header" && item.place?.kind === "block" && (
+                <HeaderRowButton place={item.place} />
+              )}
             </span>
           </li>
         );

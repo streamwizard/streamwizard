@@ -2,6 +2,7 @@ import type { ContentDraft } from "../draft/content-draft";
 import { docLinks, linkAddress, type DocLink } from "../links";
 import { contentPath } from "../paths";
 import type { ContentType } from "../tags";
+import { textsOf } from "./place";
 import type { ReadinessItem } from "./readiness";
 
 // What the publish checks say about links to our own posts. Pure: what lives
@@ -22,14 +23,14 @@ export type LinkTarget = { path: string } & (
 /** Per link address as written in the draft. Null: the lookup failed. */
 export type LinkCheck = Record<string, LinkTarget> | null;
 
+export type LinkCode = "links_unchecked" | "link_moved" | "link_off_site" | "link_missing";
+
 type DraftLink = DocLink & { section?: number };
 
 function draftLinks(type: ContentType, draft: Pick<ContentDraft, "body" | "sections">): DraftLink[] {
-  const sections = type === "guide" ? draft.sections : [];
-  return [
-    ...docLinks(draft.body),
-    ...sections.flatMap(({ body }, section) => docLinks(body).map((link) => ({ ...link, section }))),
-  ];
+  return textsOf(draft, type === "guide").flatMap(({ doc, section }) =>
+    docLinks(doc).map((link) => ({ ...link, section })),
+  );
 }
 
 /** The addresses to look up: every link that could go to a post, once. */
@@ -48,7 +49,7 @@ const OFF_SITE: Record<OffSiteReason, string> = {
 
 const MAX_LABEL = 60;
 
-function describe(link: DraftLink, target: LinkTarget): Omit<ReadinessItem, "section"> | null {
+function describe(link: DraftLink, target: LinkTarget): Omit<ReadinessItem, "place"> | null {
   const text = link.text.trim();
   const label = text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL).trimEnd()}…` : text;
   const subject = label ? `The link "${label}"` : "A link";
@@ -57,6 +58,7 @@ function describe(link: DraftLink, target: LinkTarget): Omit<ReadinessItem, "sec
       return null;
     case "moved":
       return {
+        code: "link_moved",
         severity: "warning",
         message: `${subject} uses an old address of "${target.title}". It still works, but update it.`,
         // A link inside a challenge block is part of its text, so that one is changed there.
@@ -64,11 +66,13 @@ function describe(link: DraftLink, target: LinkTarget): Omit<ReadinessItem, "sec
       };
     case "off":
       return {
+        code: "link_off_site",
         severity: "warning",
         message: `${subject} goes to "${target.title}", which ${OFF_SITE[target.reason]}. Readers get a missing page.`,
       };
     case "missing":
       return {
+        code: "link_missing",
         severity: "error",
         message: `${subject} goes to a post that doesn't exist: ${target.path}. Change the link or remove it.`,
       };
@@ -78,7 +82,14 @@ function describe(link: DraftLink, target: LinkTarget): Omit<ReadinessItem, "sec
 export function linkFindings(type: ContentType, draft: ContentDraft, check: LinkCheck): ReadinessItem[] {
   if (!check) {
     return linksToCheck(type, draft).length > 0
-      ? [{ severity: "warning", message: "Couldn't check the links to other posts. You can still publish." }]
+      ? [
+          {
+            code: "links_unchecked",
+            severity: "warning",
+            message: "Couldn't check the links to other posts. You can still publish.",
+            place: null,
+          },
+        ]
       : [];
   }
   // A post may link to itself before it is live: publishing is what makes that link work.
@@ -90,6 +101,7 @@ export function linkFindings(type: ContentType, draft: ContentDraft, check: Link
     if (!target || target.path === own || seen.has(key)) return [];
     seen.add(key);
     const finding = describe(link, target);
-    return finding ? [{ ...finding, section: link.section }] : [];
+    const { section, path, node } = link;
+    return finding ? [{ ...finding, place: { kind: "block", section, path, node } }] : [];
   });
 }

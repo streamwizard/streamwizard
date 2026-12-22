@@ -36,11 +36,15 @@ export interface DocLink {
   text: string;
   /** Typed into a challenge block's field as [text](href), so it isn't a link mark. */
   inField: boolean;
+  /** Where its text starts, as child indexes from the root. For one in a field: the block. */
+  path: number[];
+  /** The type of the node at `path`. */
+  node: string;
 }
 
-function fieldLinks(value: unknown): DocLink[] {
+function fieldLinks(value: unknown): Pick<DocLink, "href" | "text">[] {
   if (typeof value === "string") {
-    return inlineTextParts(value).flatMap(({ href, text }) => (href ? [{ href, text, inField: true }] : []));
+    return inlineTextParts(value).flatMap(({ href, text }) => (href ? [{ href, text }] : []));
   }
   if (typeof value !== "object" || value === null) return [];
   return Object.values(value).flatMap(fieldLinks);
@@ -49,9 +53,11 @@ function fieldLinks(value: unknown): DocLink[] {
 /** Every link in a body, in reading order. */
 export function docLinks(doc: Doc): DocLink[] {
   const links: DocLink[] = [];
-  walk(doc, (node) => {
-    for (const { href, text } of linkRuns(node)) links.push({ href, text, inField: false });
-    if (node.type.startsWith("challenge")) links.push(...fieldLinks(node.attrs));
+  walk(doc, (node, path) => {
+    for (const { href, text, start } of linkRuns(node))
+      links.push({ href, text, inField: false, path: [...path, start], node: "text" });
+    if (node.type.startsWith("challenge"))
+      links.push(...fieldLinks(node.attrs).map((link) => ({ ...link, inField: true, path, node: node.type })));
   });
   return links;
 }

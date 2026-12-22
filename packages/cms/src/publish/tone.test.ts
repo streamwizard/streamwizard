@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { toneFindings } from "./tone";
+import { toneFindings, toneIndex } from "./tone";
 
 const messages = (texts: string[]) => toneFindings(texts).map((finding) => finding.message);
 
@@ -30,5 +30,12 @@ describe("toneFindings", () => {
       "“seamless”, “elevate” read like marketing filler. Say what it does instead.",
     ]);
     expect(messages(["Elevated latency and leveraged buyouts."])).toEqual([]);
+  });
+
+  it("finds the place of a finding in a text, however often it is asked", () => {
+    for (let time = 0; time < 2; time++) expect(toneIndex("tone_em_dash", "One — two — three")).toBe(4);
+    expect(toneIndex("tone_filler", "Not so seamless")).toBe(7);
+    expect(toneIndex("tone_emoji", "One 📁")).toBe(-1);
+    expect(toneIndex("title_missing", "One — two")).toBe(-1);
   });
 });

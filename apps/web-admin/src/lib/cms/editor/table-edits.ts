@@ -24,22 +24,6 @@ export function tableAround($pos: ResolvedPos): TablePlace | null {
   return null;
 }
 
-/** The table at a list of child indexes, which is how the publish checks name a place. */
-export function tableAtPath(doc: PMNode, path: readonly number[]): TablePlace | null {
-  let node = doc;
-  // Where the content of `node` starts.
-  let start = 0;
-  let pos = 0;
-  for (const index of path) {
-    if (index >= node.childCount) return null;
-    pos = start;
-    for (let before = 0; before < index; before++) pos += node.child(before).nodeSize;
-    node = node.child(index);
-    start = pos + 1;
-  }
-  return node.type.name === "table" ? { node, pos } : null;
-}
-
 const isHeader = (row: PMNode) => row.children.every((cell) => cell.type.name === "tableHeader");
 
 export function hasHeaderRow(table: PMNode): boolean {

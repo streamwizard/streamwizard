@@ -13,7 +13,7 @@ describe("restoreOptions", () => {
   it("lists only the settings that were different", () => {
     expect(restoreOptions(now, now)).toEqual([]);
     expect(restoreOptions({ ...now, slug: "obs-setup", noindex: true }, now)).toEqual([
-      { key: "slug", label: "Address (obs-setup)" },
+      { key: "slug", label: "Slug (obs-setup)" },
       { key: "noindex", label: "Hide from search engines" },
     ]);
   });

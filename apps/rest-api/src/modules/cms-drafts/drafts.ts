@@ -3,7 +3,7 @@ import type { TextProblem } from "@repo/cms/agent/agent-text";
 import type { ContentDraft } from "@repo/cms/draft/content-draft";
 import { contentType, draftFromRow, rowHasFutureBody, type EditorRow } from "@repo/cms/draft/draft-row";
 import type { LinkCheck } from "@repo/cms/publish/link-check";
-import { publishReadiness } from "@repo/cms/publish/readiness";
+import { itemSection, publishReadiness } from "@repo/cms/publish/readiness";
 import type { SlugUse } from "@repo/cms/publish/slug-use";
 import type { CmsContentListRow } from "@repo/supabase/queries/cms/content";
 import { imagesIn, readNewDraft, storedFields } from "@/modules/cms-drafts/new-draft";
@@ -112,7 +112,7 @@ export async function checkDraft(store: DraftStore, input: NewDraft): Promise<Ch
   if (!draft) return { problems, checks: [] };
   const [slugUse, links] = await Promise.all([store.slugUse(input.type, draft.slug), store.links(input.type, draft)]);
   const checks = publishReadiness(input.type, draft, { slugUse, links });
-  return { problems, checks: checks.map(({ severity, message, section }) => ({ severity, message, section })) };
+  return { problems, checks: checks.map((item) => ({ severity: item.severity, message: item.message, section: itemSection(item) })) };
 }
 
 /** A new draft that waits for a read. Nothing is stored while there are problems. */

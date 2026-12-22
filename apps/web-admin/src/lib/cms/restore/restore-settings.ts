@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DRAFT_FIELDS } from "@repo/cms/draft/fields";
 import { isPlaceholderSlug } from "@/lib/cms/draft";
 import { leftOutSchema, type LeftOut } from "@/lib/cms/editor/left-out";
 
@@ -34,7 +35,7 @@ const thenSchema = z.object({
 
 /** What bringing one back does, in words. */
 const LABELS: { [K in RestoreSetting]: (value: Settings[K]) => string } = {
-  slug: (slug) => `Address (${slug})`,
+  slug: (slug) => `${DRAFT_FIELDS.slug.label} (${slug})`,
   canonical_url: (url) => (url ? `Canonical URL (${url})` : "No canonical URL"),
   noindex: (on) => (on ? "Hide from search engines" : "Show in search engines"),
   is_featured: (on) => (on ? "Featured" : "Not featured"),

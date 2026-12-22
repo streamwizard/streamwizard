@@ -1,10 +1,10 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { CHALLENGE_BLOCKS } from "../challenge-blocks";
 import type { Doc, DocNode } from "../doc";
 import type { ContentDraft } from "../draft/content-draft";
 import type { ContentType } from "../tags";
 import { FIXTURE_ID as ID, emptyDoc, readyDraft as ready } from "./post.fixture";
-import { blockingProblems, canPublish, publishReadiness } from "./readiness";
+import { blockingProblems, canPublish, itemSection, publishReadiness, type CheckCode, type ReadinessItem } from "./readiness";
 
 const errors = (
   draft: ContentDraft,
@@ -41,6 +41,8 @@ describe("publishReadiness", () => {
     for (const type of ["image/webp", "image/gif", "image/avif"]) {
       expect(messages(type)).toEqual([
         {
+          code: "social_image_type",
+          place: { kind: "field", field: "ogAssetId" },
           severity: "warning",
           message: "Link previews can't show this social image, so they use the generated card. Pick a PNG or JPG.",
         },
@@ -56,19 +58,28 @@ describe("publishReadiness", () => {
     expect(errors(ready(), "guide", { alt: "", decorative: true })).toEqual([]);
   });
 
-  it("says which table has no header row, so the list can offer to fix it", () => {
+  it("says which table has no header row, so the editor can go there and offer to fix it", () => {
     const cell: DocNode = { type: "tableCell", content: [{ type: "paragraph" }] };
     const table: DocNode = { type: "table", content: [{ type: "tableRow", content: [cell] }] };
     const body: Doc = { ...emptyDoc(), content: [{ type: "paragraph" }, table] };
     const items = publishReadiness("guide", ready({ sections: [{ id: ID, title: "Install", anchor: null, body }] }));
-    expect(items.filter((item) => item.headerlessTable)).toMatchObject([
-      { severity: "warning", section: 0, headerlessTable: [1] },
+    expect(items).toMatchObject([
+      {
+        code: "table_without_header",
+        severity: "warning",
+        place: { kind: "block", section: 0, path: [1], node: "table" },
+      },
     ]);
   });
 
   it("names untitled guide sections", () => {
     const items = publishReadiness("guide", ready({ sections: [{ id: ID, title: "", anchor: null, body: emptyDoc() }] }));
-    expect(items).toContainEqual({ severity: "error", message: "Section 1 needs a title.", section: 0 });
+    expect(items).toContainEqual({
+      code: "section_title_missing",
+      severity: "error",
+      message: "Section 1 needs a title.",
+      place: { kind: "section", section: 0 },
+    });
   });
 
   it("blocks on a slug that is taken, not on one another draft also has", () => {
@@ -100,9 +111,12 @@ describe("publishReadiness", () => {
     ]);
     const section = { id: ID, title: long, anchor: null, body: emptyDoc() };
     const guide = ready({ sections: [section], prerequisites: ["OBS", long] });
-    expect(publishReadiness("guide", guide).filter((item) => item.severity === "error")).toEqual([
-      { severity: "error", message: "Shorten the section title: 401 of 200 characters.", section: 0 },
-      { severity: "error", message: "Shorten prerequisite 2: 401 of 200 characters.", section: undefined },
+    expect(publishReadiness("guide", guide).filter((item) => item.severity === "error")).toMatchObject([
+      { message: "Shorten the section title: 401 of 200 characters.", place: { kind: "section", section: 0 } },
+      {
+        message: "Shorten prerequisite 2: 401 of 200 characters.",
+        place: { kind: "field", field: "prerequisites", index: 1 },
+      },
     ]);
     expect(errors(guide, "blog")).toEqual([]);
     expect(errors(ready({ sections: Array(51).fill({ ...section, title: "Step" }) }))).toEqual([
@@ -165,18 +179,22 @@ describe("publishReadiness for challenges", () => {
   });
 
   it("only warns without commands or settings blocks", () => {
-    expect(items(body(download(), settings))).toEqual([
+    expect(items(body(download(), settings))).toMatchObject([
       { severity: "warning", message: "Add a Commands block, then import it from the README." },
     ]);
-    expect(items(body(download()))).toEqual([
+    expect(items(body(download()))).toMatchObject([
       { severity: "warning", message: "Add the Commands and Settings blocks, then import them from the README." },
     ]);
   });
 
   it("only warns when a block is still empty", () => {
     const empty = { type: CHALLENGE_BLOCKS.settings, attrs: { settings: [] } };
-    expect(items(body(download(), commands, empty))).toEqual([
-      { severity: "warning", message: "No commands or settings yet. Import them from the README." },
+    expect(items(body(download(), commands, empty))).toMatchObject([
+      {
+        severity: "warning",
+        message: "No commands or settings yet. Import them from the README.",
+        place: { kind: "block", path: [2], node: CHALLENGE_BLOCKS.settings },
+      },
     ]);
   });
 
@@ -185,14 +203,77 @@ describe("publishReadiness for challenges", () => {
   });
 });
 
+describe("places", () => {
+  const text = (value: string): DocNode => ({ type: "paragraph", content: [{ type: "text", text: value }] });
+  const section = (...content: DocNode[]) => ({ id: ID, title: "Install", anchor: null, body: { type: "doc" as const, content } });
+  const placeOf = (code: CheckCode, items: ReadinessItem[]) => items.find((item) => item.code === code)?.place;
+
+  it("every check has one, but for a lookup that failed", () => {
+    const link = { type: "text", text: "this", marks: [{ type: "link", attrs: { href: "/blog/a" } }] };
+    const wrong = ready({
+      ...{ title: "", slug: "No", excerpt: "", summary: "", coverAssetId: null, canonicalUrl: "x", difficulty: null },
+      ...{ authorIds: [], categoryIds: [], prerequisites: Array(21).fill("x".repeat(201)) },
+      body: { type: "doc", content: [{ type: "image" }, { type: "heading", attrs: { level: 4 } }, text("Seamless — 🎮🔥!!")] },
+      sections: [{ ...section({ type: "paragraph", content: [link] }), title: "" }],
+    });
+    const items = [
+      ...publishReadiness("guide", wrong, { links: null }),
+      ...publishReadiness("guide", wrong, { links: { "/blog/a": { state: "missing", path: "/blog/a" } } }),
+      ...publishReadiness("challenge", wrong),
+    ];
+    expect(items.length).toBeGreaterThan(40);
+    expect([...new Set(items.filter((item) => item.place === null).map((item) => item.code))]).toEqual(["links_unchecked"]);
+  });
+
+  it("points at a missing or half-filled download block", () => {
+    const place = (content: DocNode[]) =>
+      placeOf("download_missing", publishReadiness("challenge", ready({ body: { type: "doc", content } })));
+    expect(place([text("Hi")])).toEqual({ kind: "field", field: "body" });
+    const callout = { type: "callout", content: [{ type: CHALLENGE_BLOCKS.download }] };
+    expect(place([text("Hi"), callout])).toEqual({ kind: "block", path: [1, 0], node: CHALLENGE_BLOCKS.download });
+  });
+
+  it("points at the first text with a tone problem, in a field or in the text", () => {
+    const dash = (draft: Partial<ContentDraft>) => placeOf("tone_em_dash", publishReadiness("guide", ready(draft)));
+    const list = { type: "bulletList", content: [{ type: "listItem", content: [text("Plain"), text("One — two")] }] };
+    expect(dash({ sections: [section(text("Hi")), section(text("Hi"), list, text("—"))] })).toEqual({
+      kind: "block",
+      section: 1,
+      path: [1, 0, 1],
+      node: "paragraph",
+    });
+    expect(dash({ excerpt: "Long enough for the check of the excerpt — with a dash.", sections: [section(text("—"))] })).toEqual({
+      kind: "field",
+      field: "excerpt",
+    });
+    expect(dash({ sections: [{ ...section(), title: "One — two" }] })).toEqual({ kind: "section", section: 0 });
+  });
+});
+
+test("a section is only named for what is in that section, not for a count over the page", () => {
+  const place = { kind: "block" as const, section: 2, path: [0], node: "paragraph" };
+  const item = { severity: "warning" as const, message: "", place };
+  expect(itemSection({ ...item, code: "heading_empty" })).toBe(2);
+  expect(itemSection({ ...item, code: "tone_em_dash" })).toBeUndefined();
+  expect(itemSection({ ...item, code: "title_missing", place: { kind: "field", field: "title" } })).toBeUndefined();
+});
+
 describe("blockingProblems", () => {
+  const problem = (item: Partial<ReadinessItem>): ReadinessItem => ({
+    code: "too_long",
+    severity: "error",
+    message: "",
+    place: null,
+    ...item,
+  });
+
   it("names the section once, and leaves the warnings out", () => {
     expect(
       blockingProblems([
-        { severity: "error", message: "Pick a cover image." },
-        { severity: "error", message: "Section 2 needs a title.", section: 1 },
-        { severity: "error", message: "An image needs alt text.", section: 11 },
-        { severity: "warning", message: "Add a summary." },
+        problem({ message: "Pick a cover image." }),
+        problem({ message: "Section 2 needs a title.", place: { kind: "section", section: 1 } }),
+        problem({ message: "An image needs alt text.", place: { kind: "block", section: 11, path: [0], node: "image" } }),
+        problem({ severity: "warning", message: "Add a summary." }),
       ]),
     ).toEqual(["Pick a cover image.", "Section 2 needs a title.", "Section 12: An image needs alt text."]);
   });

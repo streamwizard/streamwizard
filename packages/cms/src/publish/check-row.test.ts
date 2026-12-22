@@ -45,7 +45,12 @@ test("a failed lookup of the links is passed on and comes back as a warning", as
   const { failed, items } = await check({ body: linkDoc(["alerts", "/blog/other"]) }, { error: new Error("timeout") });
   expect(failed).toHaveLength(1);
   expect(items).toEqual([
-    { severity: "warning", message: "Couldn't check the links to other posts. You can still publish." },
+    {
+      code: "links_unchecked",
+      severity: "warning",
+      message: "Couldn't check the links to other posts. You can still publish.",
+      place: null,
+    },
   ]);
 });
 

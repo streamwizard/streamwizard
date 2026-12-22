@@ -84,7 +84,7 @@ describe("in a table", () => {
 });
 
 test("the header check makes the first row of that table the header", async () => {
-  await open([paragraph(text("before")), table("tableCell")], <HeaderRowButton path={[1]} />);
+  await open([paragraph(text("before")), table("tableCell")], <HeaderRowButton place={{ kind: "block", path: [1], node: "table" }} />);
   await dom.click("Make the first row the header");
   const rows = editor().getJSON().content[1]!.content!;
   expect(rows.map((row) => (row as DocNode).content![0]!.type)).toEqual(["tableHeader", "tableCell"]);
