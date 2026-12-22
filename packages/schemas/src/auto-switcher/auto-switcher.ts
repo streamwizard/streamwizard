@@ -4,6 +4,7 @@ import {
   AUTO_SWITCHER_SENSITIVITY_PRESETS,
   type AutoSwitcherSensitivityPreset,
 } from "./constants";
+import { autoSwitcherSettingsSchema } from "./settings";
 
 // ─── Thresholds ──────────────────────────────────────────────────────────────
 // One "poll" = one ingest stats sample = 1 second (the SRT sampler reports at
@@ -97,7 +98,18 @@ export function resolveAutoSwitcherThresholds(config: {
 // Pushed by the engine into the user's ws-server room on every state change
 // plus a 5s heartbeat while armed; rendered by the Auto Switcher status card.
 
-export const autoSwitcherStateSchema = z.enum(["idle", "startup", "live", "degraded", "offline", "override"]);
+// Only the new switcher sends paused, blind and privacy (SWIRL-486).
+export const autoSwitcherStateSchema = z.enum([
+  "idle",
+  "startup",
+  "live",
+  "degraded",
+  "offline",
+  "override",
+  "paused",
+  "blind",
+  "privacy",
+]);
 export type AutoSwitcherState = z.infer<typeof autoSwitcherStateSchema>;
 
 export const autoSwitcherSwitchReasonSchema = z.enum([
@@ -142,7 +154,49 @@ const autoSwitcherLatestSampleSchema = z.object({
 
 export type AutoSwitcherLatestSample = z.infer<typeof autoSwitcherLatestSampleSchema>;
 
+// ─── New switcher status fields (SWIRL-486) ─────────────────────────────────
+// All optional: apps/obs-auto-switcher never sends them, and old clients
+// ignore them. Shared contract with the new switcher; keep these names.
+
+const signalSchema = z.object({ value: z.number().nullable(), limit: z.number().nullable(), bad: z.boolean() });
+
+export const autoSwitcherStatusModeSchema = z.enum(["auto", "paused", "hold", "privacy", "unconfigured", "obs_unavailable"]);
+export const autoSwitcherVerdictSchema = z.enum(["good", "poor", "gone", "checking", "blind"]);
+
+const autoSwitcherStatusV2Fields = {
+  mode: autoSwitcherStatusModeSchema.optional(),
+  verdict: autoSwitcherVerdictSchema.nullable().optional(),
+  actual_scene: z
+    .object({ uuid: z.string(), name: z.string().nullable(), kind: z.enum(["live", "low", "offline", "other"]) })
+    .nullable()
+    .optional(),
+  wanted_scene: z.object({ uuid: z.string(), name: z.string().nullable() }).nullable().optional(),
+  progress: z
+    .object({
+      toward: z.enum(["fallback", "offline", "recover"]).nullable(),
+      elapsed_ms: z.number(),
+      needed_ms: z.number(),
+    })
+    .optional(),
+  signals: z
+    .object({
+      bitrate: signalSchema,
+      fps: signalSchema,
+      drop: signalSchema,
+      rtt: signalSchema,
+      buffer_ms: z.number().nullable(),
+      latency_ms: z.number().nullable(),
+      feed_state: z.string().nullable(),
+      links: z.number().nullable(),
+      links_alive: z.number().nullable(),
+    })
+    .optional(),
+  pause_reason: z.string().nullable().optional(),
+  settings: autoSwitcherSettingsSchema.optional(),
+};
+
 export const autoSwitcherStatusSchema = z.object({
+  ...autoSwitcherStatusV2Fields,
   state: autoSwitcherStateSchema,
   armed: z.boolean(),
   override: z

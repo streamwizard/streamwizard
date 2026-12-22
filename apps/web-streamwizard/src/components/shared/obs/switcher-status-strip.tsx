@@ -15,6 +15,9 @@ const STATE_COPY: Record<AutoSwitcherState, { label: string; dot: string }> = {
   degraded: { label: "Low bitrate", dot: "bg-yellow-500" },
   offline: { label: "Signal lost", dot: "bg-red-500" },
   override: { label: "Holding a scene", dot: "bg-primary" },
+  paused: { label: "Paused, you changed scene", dot: "bg-muted-foreground" },
+  blind: { label: "No stats from the ingest", dot: "bg-yellow-500" },
+  privacy: { label: "Privacy scene on", dot: "bg-primary" },
 };
 
 function agoLabel(at: number, now: number): string {

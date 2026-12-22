@@ -13,8 +13,10 @@ There is no `.` entry. Import the file you need by subpath (`"./*": "./src/*.ts"
 - `@repo/schemas/platform-events`: the platform event tables (`PLATFORM_EVENTS`, groups, statuses), `PlatformEventType` and its helpers (`isPlatformEventType`, `platformEventMeta`, ...). Payload types are in `@repo/types/platform-events`.
 - `@repo/schemas/twitch-scopes`: the Twitch OAuth scope sets per feature and `twitchScopesFor` / `missingTwitchScopes`.
 - `@repo/schemas/auto-switcher/auto-switcher`: auto switcher thresholds, config row and status schemas.
-- `@repo/schemas/auto-switcher/constants`: the sensitivity presets, their wording and the default chat notices, with no Zod at runtime (safe for marketing pages).
-- `@repo/schemas/auto-switcher/form`: the switcher settings form schema and its defaults.
+- `@repo/schemas/auto-switcher/settings`: the new switcher's settings (place or own values), `resolveSettings` and `convertLegacyConfig` from the old columns.
+- `@repo/schemas/auto-switcher/constants`: the places and sensitivity presets, their wording and the default chat notices, with no Zod at runtime (safe for marketing pages).
+- `@repo/schemas/auto-switcher/form`: the switcher settings form schema and its defaults, and the place-only form.
+- `@repo/schemas/redact`: `redact` takes secrets and IP addresses out of free text before it is stored.
 - `@repo/schemas/widgets/<file>`: widget data and fixtures: `test-events` (the editor's Test buttons), `demo-events`, `simulator-steps`, `credits`, `stream-labels`, and the Monaco declarations `editor-declarations` (generated) and `editor-lib-declarations`.
 
 ## Usage

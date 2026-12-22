@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { autoSwitcherConfigSchema, type AutoSwitcherThresholds } from "./auto-switcher";
-import { AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS, type AutoSwitcherSensitivityPreset } from "./constants";
+import {
+  AUTO_SWITCHER_CHAT_TEMPLATE_DEFAULTS,
+  AUTO_SWITCHER_DEFAULT_PRESET,
+  AUTO_SWITCHER_PRESETS,
+  type AutoSwitcherPreset,
+  type AutoSwitcherSensitivityPreset,
+} from "./constants";
+import { autoSwitcherPresetSchema, autoSwitcherSettingsSchema, readCustomSettings } from "./settings";
 
 // The switcher settings form, shared by the streamer dashboard, the phone deck
 // and web-admin's per-user editor so the three surfaces can't drift on
@@ -91,4 +98,36 @@ export function defaultsFrom(row: AutoSwitcherConfigRowLike | null): AutoSwitche
     auto_stop_enabled: row?.auto_stop_enabled ?? false,
     auto_stop_minutes: row?.auto_stop_minutes ?? 10,
   };
+}
+
+// ─── The new switcher's place (SWIRL-486) ───────────────────────────────────
+// The form above still edits the old columns; a save fills preset,
+// custom_settings and live_scenes through convertLegacyConfig(). The phone
+// app's routes edit the new columns themselves.
+
+/** What a place or frozen-time change writes: only the place and the custom values. */
+export const autoSwitcherPresetFormSchema = z
+  .object({
+    preset: autoSwitcherPresetSchema,
+    // Kept when the user goes back to a place, so it is not tied to preset.
+    custom_settings: autoSwitcherSettingsSchema.nullable(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.preset === "custom" && !val.custom_settings) {
+      ctx.addIssue({ code: "custom", path: ["custom_settings"], message: "Pick a place, or set your own values." });
+    }
+  });
+
+export type AutoSwitcherPresetFormValues = z.infer<typeof autoSwitcherPresetFormSchema>;
+
+/** The row's place and custom values, with the column defaults for no row. */
+export function presetDefaultsFrom(
+  row: { preset?: string | null; custom_settings?: unknown } | null,
+): AutoSwitcherPresetFormValues {
+  const custom = readCustomSettings(row?.custom_settings);
+  const stored = (AUTO_SWITCHER_PRESETS as readonly string[]).includes(row?.preset ?? "")
+    ? (row!.preset as AutoSwitcherPreset)
+    : AUTO_SWITCHER_DEFAULT_PRESET;
+  // Custom without readable values runs as `move` (resolveSettings); load it so.
+  return { preset: stored === "custom" && !custom ? AUTO_SWITCHER_DEFAULT_PRESET : stored, custom_settings: custom };
 }
