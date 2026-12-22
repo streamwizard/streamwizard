@@ -34,7 +34,7 @@ export function triggerMatches(trigger: StoredTrigger, event: NeutralEvent): boo
 
   // A schedule event is aimed at the one workflow whose schedule came due.
   if (event.type === "schedule.time" && event.data.workflowId !== trigger.workflow_id) return false;
-  if (config.command !== undefined) {
+  if (config.command) {
     if (event.type !== "stream.chat_message") return false;
     const first = event.data.text.trim().split(/\s+/, 1)[0] ?? "";
     if (first.toLowerCase() !== config.command.toLowerCase()) return false;

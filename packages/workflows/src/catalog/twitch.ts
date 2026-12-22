@@ -189,10 +189,10 @@ export const twitchChatMessage = defineTrigger({
   icon: "message-square",
   help: "Runs on a chat command like !hype, or on any chat message.",
   config: z.object({
-    /** "!hype": the message's first word must match (any case). Empty = every message. */
+    /** "!hype": the message's first word must match (any case). Empty or not set = every message. */
     command: z
       .string()
-      .regex(/^![A-Za-z0-9_]{1,30}$/)
+      .regex(/^(![A-Za-z0-9_]{1,30})?$/, "A command is ! and a word, like !hype.")
       .optional(),
     who: AudienceSchema.default(AudienceSchema.parse({})),
     cooldown: CooldownSchema.default(CooldownSchema.parse({})),
@@ -224,7 +224,7 @@ export const twitchChatMessage = defineTrigger({
     },
   },
   summary: (c) => (c.command ? `When someone types ${c.command}` : "When someone chats"),
-  whenText: (c) => c.command,
+  whenText: (c) => c.command || undefined,
 });
 
 /** Chat text field: a template, capped at Twitch's 500 characters. */
