@@ -100,43 +100,54 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
   const publicUrl = (type: ContentType, slug: string) =>
     deps.siteUrl ? new URL(contentPath(type, slug), deps.siteUrl).toString() : null;
 
+  async function handleDue(row: DueResult, result: CmsTickResult): Promise<void> {
+    // The post is live by now: not knowing its title must not cost it the refresh.
+    const summary = await deps.summary(row.content_id).catch((error) => {
+      reportError(error, "cms-scheduler: post summary", { contentId: row.content_id });
+      return null;
+    });
+    const base = summary
+      ? { content_id: row.content_id, content_type: summary.type, title: summary.title, slug: summary.slug }
+      : { content_id: row.content_id, content_type: "blog" as const, title: "", slug: "" };
+
+    if (!row.ok) {
+      result.failed += 1;
+      await deps.log({
+        type: "content.schedule_failed",
+        actorUserId: row.scheduled_by,
+        payload: { ...base, ...(await deps.actor(row.scheduled_by)), error: row.error ?? "unknown error" },
+      });
+      return;
+    }
+
+    result.published += 1;
+    const published = (row.result ?? {}) as { before?: unknown; after?: unknown; first_publish?: boolean };
+    const request: RevalidateRequest = {
+      tags: tagsForChange(parseFootprint(published.before), parseFootprint(published.after)),
+      mode: "immediate",
+      indexNow: summary ? [contentPath(summary.type, summary.slug), contentIndexPath(summary.type)] : [],
+    };
+    if (request.tags.length > 0 && !(await deps.revalidate(request))) await deps.queue(request);
+    await deps.log({
+      type: "content.published",
+      actorUserId: row.scheduled_by,
+      payload: {
+        ...base,
+        ...(await deps.actor(row.scheduled_by)),
+        url: summary ? publicUrl(summary.type, summary.slug) : null,
+        first_publish: published.first_publish !== false,
+        scheduled: true,
+      },
+    });
+  }
+
   async function publishDue(result: CmsTickResult): Promise<void> {
     for (const row of await deps.claimDue(DUE_BATCH)) {
-      const summary = await deps.summary(row.content_id);
-      const actor = await deps.actor(row.scheduled_by);
-      const base = summary
-        ? { content_id: row.content_id, content_type: summary.type, title: summary.title, slug: summary.slug }
-        : { content_id: row.content_id, content_type: "blog" as const, title: "", slug: "" };
-
-      if (!row.ok) {
-        result.failed += 1;
-        await deps.log({
-          type: "content.schedule_failed",
-          actorUserId: row.scheduled_by,
-          payload: { ...base, ...actor, error: row.error ?? "unknown error" },
-        });
-        continue;
-      }
-
-      result.published += 1;
-      const published = (row.result ?? {}) as { before?: unknown; after?: unknown; first_publish?: boolean };
-      const request: RevalidateRequest = {
-        tags: tagsForChange(parseFootprint(published.before), parseFootprint(published.after)),
-        mode: "immediate",
-        indexNow: summary ? [contentPath(summary.type, summary.slug), contentIndexPath(summary.type)] : [],
-      };
-      if (request.tags.length > 0 && !(await deps.revalidate(request))) await deps.queue(request);
-      await deps.log({
-        type: "content.published",
-        actorUserId: row.scheduled_by,
-        payload: {
-          ...base,
-          ...actor,
-          url: summary ? publicUrl(summary.type, summary.slug) : null,
-          first_publish: published.first_publish !== false,
-          scheduled: true,
-        },
-      });
+      // The database has moved the whole batch already, so no post comes back
+      // on the next tick. One that fails here must not stop the ones after it.
+      await handleDue(row, result).catch((error) =>
+        reportError(error, "cms-scheduler: handle due post", { contentId: row.content_id }),
+      );
     }
   }
 
@@ -229,7 +240,8 @@ export const cmsScheduler = createCmsScheduler({
     return (data ?? []) as DueResult[];
   },
   summary: async (contentId) => {
-    const { data } = await getCmsContentSummary(supabase, contentId);
+    const { data, error } = await getCmsContentSummary(supabase, contentId);
+    if (error) throw error;
     return data ? { type: asContentType(data.type), title: data.title, slug: data.slug } : null;
   },
   revalidate: postRevalidate,

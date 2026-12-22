@@ -136,6 +136,38 @@ describe("cms scheduler", () => {
     expect(calls.logged[0]!.type).toBe("content.published");
   });
 
+  it("refreshes the posts after one that failed halfway", async () => {
+    const second = "33333333-3333-4333-8333-333333333333";
+    const { scheduler, calls } = harness({
+      due: [
+        published,
+        { ...published, content_id: second, result: { before: null, after: { id: second, type: "blog" } } },
+      ],
+      log: async (event) => {
+        if ("content_id" in event.payload && event.payload.content_id === POST) throw new Error("log table busy");
+      },
+    });
+    expect((await scheduler.tick()).published).toBe(2);
+    expect(calls.revalidated.map((request) => request.tags.find((tag) => tag.startsWith("cms:content:")))).toEqual([
+      `cms:content:${POST}`,
+      `cms:content:${second}`,
+    ]);
+    expect(reported).toContain("cms-scheduler: handle due post");
+  });
+
+  it("refreshes a post whose title can't be read", async () => {
+    const { scheduler, calls } = harness({
+      due: [published],
+      summary: async () => {
+        throw new Error("read failed");
+      },
+    });
+    await scheduler.tick();
+    expect(calls.revalidated[0]).toMatchObject({ mode: "immediate", indexNow: [] });
+    expect(calls.revalidated[0]!.tags).toContain(`cms:content:${POST}`);
+    expect(reported).toContain("cms-scheduler: post summary");
+  });
+
   it("logs a post the database couldn't publish, without refreshing anything", async () => {
     const { scheduler, calls } = harness({
       due: [{ ...published, ok: false, result: null, error: "cms_invalid: at least one author is required" }],
