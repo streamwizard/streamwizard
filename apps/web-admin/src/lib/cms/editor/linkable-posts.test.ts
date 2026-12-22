@@ -3,7 +3,7 @@ import { linkablePosts } from "./linkable-posts";
 
 const post = (id: string, slug: string, liveAt: string | null = null) => ({
   id,
-  type: "guide",
+  type: "guide" as const,
   title: ` Post ${id} `,
   slug,
   published: liveAt ? { slug: liveAt } : null,

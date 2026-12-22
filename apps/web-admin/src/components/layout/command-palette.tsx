@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Box, FileText, Newspaper, Search, Ticket, Trash2, User } from "lucide-react";
+import { FileText, Search, Ticket, Trash2, User } from "lucide-react";
+import { CONTENT_TYPE_IDS } from "@repo/cms";
 import { Button, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Kbd } from "@repo/ui";
 import { recentPostsForPalette, searchPostsForPalette } from "@/actions/cms/search";
 import { searchUsersForPalette } from "@/actions/users/search";
 import { SearchMatch } from "@/components/shared/search-match";
 import { usePaletteSearch } from "@/hooks/use-palette-search";
+import { CONTENT_TYPE_ICONS } from "@/lib/cms/content-type-icons";
 import { CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import { readRecentPosts } from "@/lib/cms/recent-posts";
 import type { PalettePost } from "@/types/cms";
@@ -24,9 +26,11 @@ const PAGES = navGroups.flatMap((group) =>
 
 // Publishing isn't here on purpose: its checks have to be on screen.
 const POST_ACTIONS = [
-  { href: "/content?new=blog", label: CONTENT_TYPE_LABELS.blog.create, icon: Newspaper },
-  { href: "/content?new=guide", label: CONTENT_TYPE_LABELS.guide.create, icon: BookOpen },
-  { href: "/content?new=challenge", label: CONTENT_TYPE_LABELS.challenge.create, icon: Box },
+  ...CONTENT_TYPE_IDS.map((type) => ({
+    href: `/content?new=${type}`,
+    label: CONTENT_TYPE_LABELS[type].create,
+    icon: CONTENT_TYPE_ICONS[type],
+  })),
   { href: "/content?trash=1", label: "Trash", icon: Trash2 },
 ];
 

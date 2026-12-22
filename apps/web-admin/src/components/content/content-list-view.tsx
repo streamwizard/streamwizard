@@ -3,9 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Box, Copy, FilePlus2, Newspaper, RotateCcw, Search, SearchX } from "lucide-react";
+import { Copy, FilePlus2, RotateCcw, Search, SearchX } from "lucide-react";
 import { toast } from "sonner";
-import { CONTENT_TYPES, contentPath } from "@repo/cms";
+import { CONTENT_TYPE_IDS, contentPath } from "@repo/cms";
 import {
   Badge,
   Button,
@@ -30,6 +30,7 @@ import { FilterPanel } from "@/components/shared/filter-panel";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { LocalTime } from "@/components/shared/local-time";
 import { SearchMatch, type SearchMatchText } from "@/components/shared/search-match";
+import { CONTENT_TYPE_ICONS } from "@/lib/cms/content-type-icons";
 import { CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { ContentType } from "@/lib/cms/draft";
 import { defaultListSort, listSortOptions, type ListSort } from "@/lib/cms/list-sort";
@@ -137,11 +138,9 @@ export interface ContentRow {
 const SELECT = "h-11 text-base md:h-9 md:text-sm";
 
 /** The create buttons, least common first: the blog post is the main one. */
-const CREATE_BUTTONS = [
-  { type: "challenge", icon: Box, variant: "outline" },
-  { type: "guide", icon: BookOpen, variant: "outline" },
-  { type: "blog", icon: Newspaper, variant: "default" },
-] as const satisfies readonly { type: ContentType; icon: unknown; variant: "outline" | "default" }[];
+const CREATE_BUTTONS = [...CONTENT_TYPE_IDS]
+  .reverse()
+  .map((type) => ({ type, icon: CONTENT_TYPE_ICONS[type], variant: type === "blog" ? "default" : "outline" }) as const);
 
 function Restore({ row }: { row: ContentRow }) {
   const [pending, restore] = useRestorePost(row.id);
@@ -404,7 +403,7 @@ export function ContentListView({
             className={`${SELECT} w-full sm:w-36`}
           >
             <NativeSelectOption value="">All types</NativeSelectOption>
-            {CONTENT_TYPES.map((type) => (
+            {CONTENT_TYPE_IDS.map((type) => (
               <NativeSelectOption key={type} value={type}>
                 {CONTENT_TYPE_LABELS[type].plural}
               </NativeSelectOption>

@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { RevisionCompare } from "@/components/content/revision-compare";
+import { CONTENT_TYPES } from "@repo/cms";
 import { contentType, rowHasFutureBody } from "@repo/cms/draft/draft-row";
 import { editLock } from "@repo/cms/edit-lock";
 import { loadCmsPeople } from "@/lib/cms/people";
@@ -50,7 +51,7 @@ export default async function RevisionComparePage({ params }: { params: Promise<
       }}
       version={parts}
       diff={diff}
-      guide={contentType(row) === "guide"}
+      guide={CONTENT_TYPES[contentType(row)].hasSections}
       draftPerson={writer === undefined ? undefined : personOf(writer)}
       names={names}
       images={images}

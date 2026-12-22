@@ -1,7 +1,7 @@
 import { challengeFromDoc } from "../challenge-blocks";
+import { CONTENT_TYPES, type ContentType } from "../content-types";
 import { EMPTY_DOC, sanitizeDoc, type Doc, type SanitizeIssue } from "../doc";
 import { slugify } from "../slug";
-import type { ContentType } from "../tags";
 import { extractText, readingStats } from "../text";
 import { pageOutline, stampAnchors, type TocEntry } from "../toc";
 import type { ContentDraft } from "./content-draft";
@@ -44,9 +44,9 @@ export function emptyDraft(): ContentDraft {
 }
 
 export interface DerivedDraft {
-  /** cms_content columns for cms_save_draft's p_fields. `challenge` only for challenges: other types keep theirs null. */
+  /** cms_content columns for cms_save_draft's p_fields. `challenge` only for a type with challenge blocks: the others keep theirs null. */
   fields: Record<string, unknown>;
-  /** null for blog posts: they have no sections. */
+  /** null for a type without sections. */
   sections: { id: string; title: string; anchor: string; body: Doc; body_text: string }[] | null;
   toc: TocEntry[];
   words: number;
@@ -66,6 +66,7 @@ const blankToNull = (value: string) => {
  * followed by its own headings; anchors are unique across the whole page.
  */
 export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraft {
+  const { hasSections, hasChallengeBlocks } = CONTENT_TYPES[type];
   const removed: DerivedDraft["removed"] = [];
   const body = sanitizeDoc(draft.body);
   if (body.issues.length) removed.push({ where: "body", issues: body.issues });
@@ -73,7 +74,7 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
   const docs: Doc[] = [body.doc];
   let sections: DerivedDraft["sections"] = null;
   let cleanSections: { id: string; title: string; anchor: string | null; body: Doc }[] = [];
-  if (type === "guide") {
+  if (hasSections) {
     cleanSections = draft.sections.map((section, index) => {
       const clean = sanitizeDoc(section.body);
       if (clean.issues.length) removed.push({ where: index, issues: clean.issues });
@@ -84,12 +85,11 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
   // Stored with everything's anchor written down, so nothing added later can take one.
   const stamped = stampAnchors(body.doc, cleanSections);
   const { toc } = pageOutline(stamped.body, stamped.sections);
-  if (type === "guide") {
+  if (hasSections) {
     sections = stamped.sections.map((section) => ({ ...section, body_text: extractText(section.body) }));
   }
 
   const stats = readingStats(docs);
-  const guide = type === "guide";
 
   return {
     fields: {
@@ -114,16 +114,16 @@ export function deriveDraft(type: ContentType, draft: ContentDraft): DerivedDraf
       is_featured: draft.isFeatured,
       pinned_rank: draft.pinnedRank,
       comments_enabled: draft.commentsEnabled,
-      difficulty: guide ? draft.difficulty : null,
-      estimated_minutes: guide ? draft.estimatedMinutes : null,
-      prerequisites: guide
+      difficulty: hasSections ? draft.difficulty : null,
+      estimated_minutes: hasSections ? draft.estimatedMinutes : null,
+      prerequisites: hasSections
         ? draft.prerequisites
             .map((item) => item.trim())
             .filter(Boolean)
             .map((item) => ({ text: item }))
         : [],
       // Derived from the body's challenge blocks, like the toc and word count.
-      ...(type === "challenge" ? { challenge: challengeFromDoc(body.doc) } : {}),
+      ...(hasChallengeBlocks ? { challenge: challengeFromDoc(body.doc) } : {}),
     },
     sections,
     toc,

@@ -10,6 +10,7 @@ import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
 export type CmsContent = Database["public"]["Tables"]["cms_content"]["Row"];
+/** Same values as ContentType in @repo/cms, which this package can't import. */
 export type CmsContentType = "blog" | "guide" | "challenge";
 export type CmsContentStatus = "draft" | "scheduled" | "published" | "archived";
 

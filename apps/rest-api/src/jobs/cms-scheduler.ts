@@ -104,7 +104,7 @@ export interface CmsTickResult {
   dropped: number;
 }
 
-/** What a queue row asks for: its own tags, and those of the post it holds from before and after a change. */
+/** What a queue row asks for: its own tags, and those of the post it holds from before and after a change. Throws on a type it doesn't know. */
 export function queuedRequest(row: CmsRevalidation): RevalidateRequest {
   const before = parseFootprint(row.before);
   const after = parseFootprint(row.after);
@@ -221,11 +221,20 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
     if (!broken) deps.reportRun();
   }
 
+  function readRequest(row: CmsRevalidation): RevalidateRequest | null {
+    try {
+      return queuedRequest(row);
+    } catch (error) {
+      reportError(error, "cms-scheduler: queued refresh", { id: row.id });
+      return null;
+    }
+  }
+
   async function retryRefreshes(result: CmsTickResult): Promise<void> {
     for (const row of await deps.claimRetries(RETRY_BATCH, RETRY_LEASE_SECONDS)) {
-      const request = queuedRequest(row);
-      // No tags: a post this version can't read. The next version may.
-      if (request.tags.length > 0 && (await deps.revalidate(request))) {
+      const request = readRequest(row);
+      // Null: a post this version can't read. The next version may.
+      if (request && request.tags.length > 0 && (await deps.revalidate(request))) {
         result.retried += 1;
         await deps.deleteRetry(row.id);
         continue;

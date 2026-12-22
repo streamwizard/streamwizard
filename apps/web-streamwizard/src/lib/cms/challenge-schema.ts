@@ -1,3 +1,4 @@
+import { CONTENT_TYPES } from "@repo/cms";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { LOADER_LABELS, type ChallengeView } from "./challenge";
 import { articleMeta, shareImage, type PublishedRow } from "./published";
@@ -23,7 +24,7 @@ export function challengeSchema(
   const minecraft = challenge.minecraftVersion ? `Minecraft ${challenge.minecraftVersion}` : "Minecraft";
   return {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
+    "@type": CONTENT_TYPES.challenge.schemaOrg,
     "@id": `${url}#software`,
     name: row.title,
     description: row.summary?.trim() || meta.description,

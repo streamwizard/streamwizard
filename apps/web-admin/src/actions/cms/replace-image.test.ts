@@ -112,6 +112,12 @@ describe("replaceCmsImageAction", () => {
     ]);
   });
 
+  test("leaves a post of a type it doesn't know to the queue, and still swaps the image", async () => {
+    live = [{ footprint: { id: POST, type: "podcast" }, refresh_id: 7 }];
+    expect((await replace()).error).toBeNull();
+    expect(refreshed.map((one) => one.queuedId)).toEqual([undefined]);
+  });
+
   test("leaves an image in very many posts to the queue after the first ones", async () => {
     const footprint = { id: POST, type: "blog", category_ids: [], tag_ids: [], author_ids: [] };
     live = Array.from({ length: 50 }, (_, index) => ({ footprint, refresh_id: index }));

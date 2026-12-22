@@ -1,27 +1,17 @@
+import { asContentType, CONTENT_TYPE_IDS, type ContentType } from "./content-types";
+
 // Cache tags for the public site. Every cached CMS read carries the tags of
 // everything it shows, and every change refreshes the tags tagsForChange
 // returns. A cached "related posts" or list entry is tagged with each post it
 // contains, so changing one post refreshes every place it appears without a
 // reverse lookup.
 
-export const CONTENT_TYPES = ["blog", "guide", "challenge"] as const;
-export type ContentType = (typeof CONTENT_TYPES)[number];
-
-export function isContentType(value: unknown): value is ContentType {
-  return typeof value === "string" && (CONTENT_TYPES as readonly string[]).includes(value);
-}
-
-/** A database `type` value as a ContentType. Anything unknown reads as a blog post. */
-export function asContentType(value: unknown): ContentType {
-  return isContentType(value) ? value : "blog";
-}
-
 export const cmsTags = {
   // Everything. For an emergency flush, never for a normal change.
   all: "cms",
   content: (id: string) => `cms:content:${id}`,
   list: (type: ContentType) => `cms:list:${type}`,
-  // Feeds and pages that mix both types.
+  // Feeds and pages that mix the types.
   listAll: "cms:list:all",
   category: (id: string) => `cms:category:${id}`,
   tag: (id: string) => `cms:tag:${id}`,
@@ -38,7 +28,7 @@ export const cmsTags = {
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CMS_TAG = new RegExp(
-  `^cms(?::(?:list:(?:blog|guide|challenge|all)|taxonomy|sitemap|workflows|challenge-releases|(?:content|category|tag|author|comments):${UUID}))?$`,
+  `^cms(?::(?:list:(?:${CONTENT_TYPE_IDS.join("|")}|all)|taxonomy|sitemap|workflows|challenge-releases|(?:content|category|tag|author|comments):${UUID}))?$`,
 );
 
 /** The most cache tags one request to the revalidate endpoint can have, and one row in cms_revalidate_queue. */
@@ -89,14 +79,18 @@ interface DbFootprint {
   noindex?: boolean;
 }
 
-/** A footprint as the database functions return it ({ id, type, category_ids, … }), or null. */
+/**
+ * A footprint as the database functions return it ({ id, type, category_ids, … }),
+ * or null when there is none. Throws on a type that isn't in the list: without
+ * its tags the change would never reach the site, and nobody would know.
+ */
 export function parseFootprint(value: unknown): PublicFootprint | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as DbFootprint;
-  if (typeof raw.id !== "string" || !isContentType(raw.type)) return null;
+  if (typeof raw.id !== "string") return null;
   return {
     id: raw.id,
-    type: raw.type,
+    type: asContentType(raw.type),
     categoryIds: raw.category_ids ?? [],
     tagIds: raw.tag_ids ?? [],
     authorIds: raw.author_ids ?? [],

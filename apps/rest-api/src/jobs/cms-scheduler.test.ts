@@ -297,12 +297,14 @@ describe("cms scheduler", () => {
     expect(calls.deleted).toEqual([7, 8]);
   });
 
-  it("keeps a row for a kind of post it doesn't know yet", async () => {
-    const { scheduler, calls } = harness({ retries: [retry({ tags: [], after: { id: POST, type: "podcast" } })] });
+  it("keeps a row for a kind of post it doesn't know yet, reports it and goes on with the next", async () => {
+    const unknown = retry({ after: { id: POST, type: "podcast" } });
+    const { scheduler, calls } = harness({ retries: [unknown, retry({ id: 8 })] });
     await scheduler.tick();
-    expect(calls.revalidated).toEqual([]);
-    expect(calls.deleted).toEqual([]);
-    expect(calls.retriedAt).toHaveLength(1);
+    expect(reported).toContain("cms-scheduler: queued refresh");
+    expect(calls.revalidated).toHaveLength(1);
+    expect(calls.deleted).toEqual([8]);
+    expect(calls.retriedAt.map(([id]) => id)).toEqual([7]);
   });
 
   it("backs off a retry that failed again", async () => {

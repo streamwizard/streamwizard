@@ -1,3 +1,4 @@
+import { CONTENT_TYPES } from "@repo/cms";
 import { Card, CardContent, Label, NativeSelectOption } from "@repo/ui";
 import { useId } from "react";
 import { LIMITS, wholeNumber, type ContentType } from "@/lib/cms/draft";
@@ -183,7 +184,7 @@ export function DetailsTab({
               onChange={(event) => set("pinnedRank", wholeNumber(event.target.value, LIMITS.pinnedRank))}
             />
           </FormField>
-          {type !== "challenge" && (
+          {CONTENT_TYPES[type].hasReaderComments && (
             <ReaderCommentsSwitch contentId={id} open={commentsOpen} onChange={onCommentsOpen} />
           )}
         </div>

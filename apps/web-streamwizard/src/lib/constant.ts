@@ -1,3 +1,5 @@
+import { CONTENT_TYPES } from "@repo/cms/content-types";
+
 export const discordInviteLink = "https://discord.streamwizard.org";
 export const discordDocsLink = "https://docs.streamwizard.org/discord";
 export const githubLink = "https://github.com/streamwizard/streamwizard";
@@ -47,9 +49,9 @@ export const pricingLink = "/pricing";
 
 /** The guides, blog and Minecraft challenges indexes. */
 export const contentLinks = {
-  guides: "/guides",
-  blog: "/blog",
-  minecraftChallenges: "/minecraft-challenges",
+  guides: CONTENT_TYPES.guide.basePath,
+  blog: CONTENT_TYPES.blog.basePath,
+  minecraftChallenges: CONTENT_TYPES.challenge.basePath,
 } as const;
 
 /** The public library of workflows streamers share. */

@@ -3,7 +3,9 @@ paths:
   - "**/*.test.ts"
   - "**/*.test.tsx"
   - "supabase/tests/**"
+  - "apps/web-admin/e2e/**"
   - ".github/workflows/pr-check.yml"
+  - ".github/workflows/cms-e2e.yml"
 ---
 
 # Testing
@@ -30,6 +32,14 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **Test the public function**, not private helpers. If something is hard to test, pass its dependencies in (`createX({ lookup, now })`) instead of reaching into module state.
 - **Keep tests independent:** use unique keys (ids, IPs) per test, and reset module-level state in `beforeEach`. Prefer passing state in (`createX({ ... })`). When a module must hold state (key caches, lockout counters), it exports one `reset<Thing>()` that tests call, and production code never does.
 - **Database rules** (RLS policies, security-definer functions, triggers) are tested with pgTAP in `supabase/tests/database/<area>.test.sql` (see [database-migrations.md](database-migrations.md)), added in the same PR as the migration. Run them with `bun run test:db` against the local DB (never staging or prod). `db-check.yml` runs them on a fresh database for every PR that touches `supabase/`.
+
+## Browser tests (CMS)
+
+- **`apps/web-admin/e2e/`** has Playwright tests that write, save and publish in a real browser, against built apps and a local Supabase stack. How to run and write them is in its [README](../../../apps/web-admin/e2e/README.md). They are for timing between the editor, the server and the database; everything else stays a `bun test`.
+- **Named `*.e2e.ts`**, so `bun test` doesn't pick them up. `cms-e2e.yml` runs the ones tagged `@pr` on PRs that touch the CMS, and all of them every night.
+- **A test fails on any error screen or unhandled error**, also when its own checks pass. What it breaks on purpose goes in `watch.expect(...)`.
+- **Force the timing:** hold or fail a request, move the clock, stop a server. No fixed waits, no skipped tests, at most one retry and only in CI.
+- **The app has no way around sign-in for tests.** The setup makes a session with the local stack's service key and a real authenticator code, and refuses a Supabase that isn't local.
 
 ## Before you call it done
 

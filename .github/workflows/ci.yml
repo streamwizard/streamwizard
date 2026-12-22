@@ -30,6 +30,7 @@ jobs:
       code: ${{ steps.areas.outputs.code }}
       packages: ${{ steps.areas.outputs.packages }}
       db: ${{ steps.areas.outputs.db }}
+      cms: ${{ steps.areas.outputs.cms }}
       docs: ${{ steps.areas.outputs.docs }}
       rust: ${{ steps.areas.outputs.rust }}
       android: ${{ steps.areas.outputs.android }}
@@ -67,6 +68,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.db == 'true'
     uses: ./.github/workflows/db-check.yml
+
+  cms:
+    name: CMS
+    needs: changes
+    if: needs.changes.outputs.cms == 'true'
+    uses: ./.github/workflows/cms-e2e.yml
 
   docs:
     name: Docs
@@ -126,7 +133,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, code, packages, db, docs, rust, android, obs-plugin, obs-container, secrets]
+    needs: [changes, code, packages, db, cms, docs, rust, android, obs-plugin, obs-container, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled

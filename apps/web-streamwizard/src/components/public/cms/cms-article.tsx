@@ -2,10 +2,10 @@ import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUp, ChevronDown } from "lucide-react";
-import { categoryPath, contentIndexPath, pageOutline, type ContentType, type Doc } from "@repo/cms";
+import { CONTENT_TYPES, categoryPath, contentIndexPath, pageOutline, type ContentType, type Doc } from "@repo/cms";
 import { ChallengeArticle } from "@/components/public/minecraft/challenge-article";
 import type { ChallengeView } from "@/lib/cms/challenge";
-import { CONTENT_ITEM_LABELS, DIFFICULTY_LABELS, LONG_DATE, type ContentCard, type Term } from "@/lib/cms/published";
+import { DIFFICULTY_LABELS, LONG_DATE, type ContentCard, type Term } from "@/lib/cms/published";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
 import { ArticleToc } from "./article-toc";
@@ -122,12 +122,12 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
       />
     );
   }
-  const guide = data.type === "guide";
+  const { hasSections, noun } = CONTENT_TYPES[data.type];
   const related = data.related;
   const outline = pageOutline(data.body, data.sections);
   const toc = outline.toc.filter((entry) => entry.level <= 3);
-  const showToc = guide ? toc.length > 1 : toc.length >= 3;
-  const hasFacts = guide && Boolean(data.difficulty || data.estimatedMinutes || data.prerequisites.length > 0);
+  const showToc = hasSections ? toc.length > 1 : toc.length >= 3;
+  const hasFacts = hasSections && Boolean(data.difficulty || data.estimatedMinutes || data.prerequisites.length > 0);
   const hasRail = showToc || hasFacts || related.length > 0;
   const updated = data.updatedAt && data.publishedAt && data.updatedAt.slice(0, 10) !== data.publishedAt.slice(0, 10);
 
@@ -151,7 +151,7 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
               className="inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
             >
               <ArrowLeft className="size-4" aria-hidden />
-              {guide ? "All guides" : "All posts"}
+              {`All ${noun.many}`}
             </Link>
             <h1 className="mt-8 text-balance text-4xl font-semibold tracking-tight sm:text-5xl sm:leading-[1.08]">
               {data.title || "Untitled"}
@@ -204,7 +204,7 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
                       Updated <time dateTime={data.updatedAt}>{formatDate(data.updatedAt)}</time>
                     </span>
                   )}
-                  {!guide && <span>{data.readingMinutes} min read</span>}
+                  {!hasSections && <span>{data.readingMinutes} min read</span>}
                 </p>
               </div>
             </div>
@@ -329,7 +329,7 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
                           href={link.path}
                           className="group block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                         >
-                          <span className="block text-xs text-muted-foreground">{CONTENT_ITEM_LABELS[link.type]}</span>
+                          <span className="block text-xs text-muted-foreground">{CONTENT_TYPES[link.type].badge}</span>
                           <span className="mt-0.5 block leading-snug text-foreground/85 transition-colors group-hover:text-foreground group-hover:underline group-hover:decoration-muted-foreground group-hover:underline-offset-4 dark:group-hover:decoration-[var(--color-three)]">
                             {link.title}
                           </span>

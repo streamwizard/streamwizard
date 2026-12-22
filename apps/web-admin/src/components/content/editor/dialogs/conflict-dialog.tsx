@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { CONTENT_TYPES } from "@repo/cms";
 import { Button } from "@repo/ui";
 import { ContentChanges } from "@/components/content/revisions/content-changes";
 import { Added, Removed } from "@/components/content/revisions/diff-text";
@@ -55,7 +56,7 @@ export function ConflictDialog({ type, conflict, draft, names, images, busy, onC
         </ResponsiveDialogHeader>
         <div className="max-h-[60dvh] space-y-4 overflow-y-auto">
           {diff.changed ? (
-            <ContentChanges diff={diff} guide={type === "guide"} names={allNames} images={urls} />
+            <ContentChanges diff={diff} guide={CONTENT_TYPES[type].hasSections} names={allNames} images={urls} />
           ) : (
             <p className="text-sm">The two versions say the same now.</p>
           )}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   CHALLENGE_LINK_HOSTS,
+  CONTENT_TYPE_IDS,
   CONTENT_TYPES,
   isChallengeLink,
   isValidMinecraftVersion,
@@ -20,7 +21,12 @@ export function cmsIdSchema(message: string) {
 /** The optimistic lock a post carries (cms_content.lock_version, an int4). */
 export const lockVersionSchema = z.number().int().min(0).max(2_147_483_647);
 
-export const contentTypeSchema = z.enum(CONTENT_TYPES, "Pick blog post, guide or challenge.");
+const TYPE_NAMES = CONTENT_TYPE_IDS.map((type) => CONTENT_TYPES[type].label.toLowerCase());
+
+export const contentTypeSchema = z.enum(
+  CONTENT_TYPE_IDS,
+  `Pick ${new Intl.ListFormat("en-GB", { type: "disjunction" }).format(TYPE_NAMES)}.`,
+);
 
 // The fields of a challenge's download block. The block checks each one with
 // these as it is typed and only keeps values that pass, so a save never fails

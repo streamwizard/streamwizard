@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { EMPTY_CHALLENGE_FIELDS, asContentType, parseFootprint, pathsForChange, tagsForChange } from "@repo/cms";
+import { CONTENT_TYPES, EMPTY_CHALLENGE_FIELDS, asContentType, parseFootprint, pathsForChange, tagsForChange } from "@repo/cms";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
@@ -88,8 +88,8 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
     const actor = await requireCmsAdmin();
     const { type, templateId } = parseCmsInput(createSchema, { type: rawType, templateId: rawTemplateId });
     const slug = placeholderSlug();
-    // The database requires a challenge to carry its fields from the start.
-    const challenge = type === "challenge" ? (EMPTY_CHALLENGE_FIELDS as unknown as Json) : null;
+    // The database requires a post with challenge blocks to carry its fields from the start.
+    const challenge = CONTENT_TYPES[type].hasChallengeBlocks ? (EMPTY_CHALLENGE_FIELDS as unknown as Json) : null;
     const { data, error } = await insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor, challenge });
     if (error) throw error;
 
@@ -118,7 +118,7 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
         actorId: actor,
         expected: { lockVersion: 0 },
         fields: derived ? (derived.fields as Record<string, Json>) : {},
-        sections: derived && type === "guide" ? (derived.sections as unknown as Json) : null,
+        sections: (derived?.sections ?? null) as unknown as Json,
         authorIds: author ? [author.id] : null,
         categoryIds: null,
         tagIds: null,
@@ -231,6 +231,8 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
     const actor = await requireCmsAdmin();
     const { id, lockVersion } = parseCmsInput(trashSchema, { id: rawId, lockVersion: rawLockVersion });
     const { data: summary } = await getCmsContentSummary(supabaseAdmin, id);
+    // Throws on a type this version doesn't know, before the post moves.
+    const type = summary && asContentType(summary.type);
     const { data, error } = await trashCmsContent(supabaseAdmin, id, actor, lockVersion);
     if (error) {
       const failure = classifyContentError(error);
@@ -244,7 +246,7 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
       indexNow: pathsForChange(before, null),
       queuedId: trashed?.refresh_id,
     });
-    if (summary) {
+    if (summary && type) {
       await logPlatformEvent(
         supabaseAdmin,
         {
@@ -252,7 +254,7 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
           actorUserId: actor,
           payload: {
             content_id: id,
-            content_type: asContentType(summary.type),
+            content_type: type,
             title: summary.title,
             slug: summary.slug,
             was_public: before !== null,

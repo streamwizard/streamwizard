@@ -16,7 +16,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { contentPath } from "@repo/cms";
+import { CONTENT_TYPES, contentPath } from "@repo/cms";
 import type { FocusPoint } from "@repo/cms/focus-point";
 import {
   Badge,
@@ -191,7 +191,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const [openComments, setOpenComments] = useState<number | null>(null);
   const writing = useRef<HTMLDivElement>(null);
   const publishDialogs = useRef<PublishDialogs>(null);
-  const guide = type === "guide";
+  const { hasSections } = CONTENT_TYPES[type];
   const labels = CONTENT_TYPE_LABELS[type];
   // "Recent posts" in the command palette.
   useEffect(() => {
@@ -325,7 +325,7 @@ export function ContentEditor(props: ContentEditorProps) {
     [setDraft],
   );
   const openFind = useCallback(() => setFindOpen(true), []);
-  const findIn = useSameValue(plainFields(draft, guide));
+  const findIn = useSameValue(plainFields(draft, hasSections));
   const unfold = useCallback((id: string) => setFolded((current) => current.filter((other) => other !== id)), []);
   const showSidebar = useCallback(() => setBeside(false), [setBeside]);
   // The checks say where in the text a problem is, so they get the text that is on screen.
@@ -523,19 +523,19 @@ export function ContentEditor(props: ContentEditorProps) {
             <WorkspaceToolbar onFind={openFind} />
 
             <div className="space-y-1.5">
-              <Label>{guide ? "Intro" : "Body"}</Label>
+              <Label>{hasSections ? "Intro" : "Body"}</Label>
               <RichTextEditor
                 key={restoreKey}
                 initial={mounted.body}
                 onChange={setBody}
-                placeholder={guide ? "What will the reader have built by the end?" : "Start writing…"}
-                label={guide ? "Intro" : "Body"}
+                placeholder={hasSections ? "What will the reader have built by the end?" : "Start writing…"}
+                label={hasSections ? "Intro" : "Body"}
                 contentType={type}
                 readOnly={readOnly}
               />
             </div>
 
-            {guide && (
+            {hasSections && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-base font-semibold">Sections</h2>

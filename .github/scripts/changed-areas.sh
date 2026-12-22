@@ -20,6 +20,14 @@ area packages "$ci|(^|/)package\.json$|^(bun\.lock|bunfig\.toml)$|^\.github/work
 area db "$ci|^supabase/|^\.github/scripts/check-migrations\.sh$|^\.github/workflows/db-check\.yml$"
 area docs "$ci|^apps/docs/|^\.github/workflows/docs-check\.yml$"
 
+# What the browser tests of the CMS go through: the editor, what it stores, the
+# pages it publishes and the scheduler. The rest is left to the nightly run.
+cms="$ci|^\.github/workflows/cms-e2e\.yml$|^packages/(cms|supabase/src/(next|queries/cms))/|^supabase/(config\.toml$|migrations/.*cms)"
+cms+="|^apps/web-admin/(e2e/|src/(proxy\.ts$|hooks/use-|app/auth/|(actions|lib)/auth/|lib/actions/|(.*/)?(cms|content)(/|\.ts$)))"
+cms+="|^apps/web-streamwizard/src/(.*/)?(cms|blog|guides|minecraft-challenges|revalidate|\(public\)/preview)/"
+cms+="|^apps/rest-api/src/(jobs|modules)/cms"
+area cms "$cms"
+
 # Files every Cargo build reads.
 cargo='^(Cargo\.(toml|lock)|rust-toolchain\.toml)$'
 area rust "$ci|$cargo|^crates/|^(rustfmt|deny)\.toml$|^\.config/nextest\.toml$|^scripts/dev/file-sizes\.sh$|^\.github/workflows/rust-check\.yml$"

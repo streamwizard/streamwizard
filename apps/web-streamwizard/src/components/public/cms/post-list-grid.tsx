@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
-import { ChallengeCard } from "@/components/public/minecraft/challenge-card";
 import { postListHref, type PostList } from "@/lib/cms/post-list";
 import { cn } from "@/lib/utils";
-import { ContentCard } from "./content-card";
 import { ContentPagination } from "./content-pagination";
+import { IndexCard } from "./index-card";
 
-/** The posts on an author's or category's page, any type. Challenges keep their own card. */
+/** The posts on an author's or category's page, any type. */
 export function PostListGrid({
   list,
   path,
@@ -36,14 +35,11 @@ export function PostListGrid({
   return (
     <div className="flex flex-col gap-12">
       <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {list.cards.map((card) => {
-          const Card = card.type === "challenge" ? ChallengeCard : ContentCard;
-          return (
-            <li key={card.id} className="flex">
-              <Card card={card} headingLevel={3} />
-            </li>
-          );
-        })}
+        {list.cards.map((card) => (
+          <li key={card.id} className="flex">
+            <IndexCard card={card} />
+          </li>
+        ))}
       </ul>
       <ContentPagination
         label={label}

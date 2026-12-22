@@ -1,14 +1,13 @@
+import { CONTENT_TYPE_IDS, CONTENT_TYPES, type ContentType } from "./content-types";
 import { isValidSlug } from "./slug";
-import type { ContentType, PublicFootprint } from "./tags";
+import type { PublicFootprint } from "./tags";
 
-// Public URLs of posts and guides. The site's routes, web-admin's "View on
+// Public URLs of posts. The site's routes, web-admin's "View on
 // site" links and the log channel all build them here, so they can't drift.
 
-export const CONTENT_BASE_PATHS: Record<ContentType, string> = {
-  blog: "/blog",
-  guide: "/guides",
-  challenge: "/minecraft-challenges",
-};
+export const CONTENT_BASE_PATHS = Object.fromEntries(
+  CONTENT_TYPE_IDS.map((type) => [type, CONTENT_TYPES[type].basePath]),
+) as Record<ContentType, string>;
 
 export function contentIndexPath(type: ContentType): string {
   return CONTENT_BASE_PATHS[type];
@@ -28,11 +27,11 @@ export function categoryPath(slug: string): string {
   return `/categories/${encodeURIComponent(slug)}`;
 }
 
-/** "/blog", "/guides", "/minecraft-challenges" or a post under one of them. What the revalidate endpoint lets callers ping IndexNow for. */
+/** The index of a type ("/blog") or a post under it. What the revalidate endpoint lets callers ping IndexNow for. */
 export function isContentPath(path: string): boolean {
-  const match = /^\/(blog|guides|minecraft-challenges)(?:\/([^/]+))?$/.exec(path);
-  if (!match) return false;
-  return match[2] === undefined || isValidSlug(match[2]);
+  return Object.values(CONTENT_BASE_PATHS).some(
+    (base) => path === base || (path.startsWith(`${base}/`) && isValidSlug(path.slice(base.length + 1))),
+  );
 }
 
 /**

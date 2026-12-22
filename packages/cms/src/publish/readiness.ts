@@ -1,9 +1,9 @@
 import { checkAccessibility, needsAltText, type A11yIssueCode } from "../a11y";
 import { CHALLENGE_BLOCKS, challengeFromDoc, hasChallengeBlock, type ChallengeBlockType } from "../challenge-blocks";
+import { CONTENT_TYPES, type ContentType } from "../content-types";
 import { walk, type Doc } from "../doc";
 import { canonicalProblem, isPlaceholderSlug, type ContentDraft } from "../draft/content-draft";
 import { fitsShareCard } from "../share-card";
-import type { ContentType } from "../tags";
 import { textBlocks } from "../text";
 import { linkFindings, type LinkCheck, type LinkCode } from "./link-check";
 import { textsOf, type CheckPlace } from "./place";
@@ -86,13 +86,12 @@ function blockPlace(body: Doc, type: ChallengeBlockType): CheckPlace {
 
 /** Every text a reader sees, each with its place. */
 function placedTexts(type: ContentType, draft: ContentDraft): { text: string; place: CheckPlace }[] {
-  const guide = type === "guide";
   return [
     ...(["title", "summary", "excerpt", "seoTitle", "seoDescription"] as const).map((field) => ({
       text: draft[field],
       place: at(field),
     })),
-    ...textsOf(draft, guide).flatMap(({ doc, section }) => [
+    ...textsOf(draft, CONTENT_TYPES[type].hasSections).flatMap(({ doc, section }) => [
       ...(section === undefined ? [] : [{ text: draft.sections[section]!.title, place: { kind: "section", section } as const }]),
       ...textBlocks(doc).map(({ text, path, node }) => ({ text, place: { kind: "block", section, path, node } as const })),
     ]),
@@ -104,6 +103,7 @@ export function publishReadiness(
   draft: ContentDraft,
   context: ReadinessContext = {},
 ): ReadinessItem[] {
+  const { hasSections, hasChallengeBlocks, label } = CONTENT_TYPES[type];
   const items: ReadinessItem[] = [];
   const error = (code: CheckCode, message: string, place: CheckPlace) =>
     items.push({ code, severity: "error", message, place });
@@ -145,9 +145,9 @@ export function publishReadiness(
   if (draft.categoryIds.length === 0)
     warning("category_missing", "Pick a category so readers can find related posts.", at("categoryIds"));
 
-  if (type === "guide") {
+  if (hasSections) {
     if (draft.sections.length === 0)
-      warning("sections_missing", "Guides read best in sections. Add at least one.", at("sections"));
+      warning("sections_missing", `${label}s read best in sections. Add at least one.`, at("sections"));
     draft.sections.forEach(({ title }, section) => {
       if (!title.trim())
         error("section_title_missing", `Section ${section + 1} needs a title.`, { kind: "section", section });
@@ -156,7 +156,7 @@ export function publishReadiness(
       warning("difficulty_missing", "Set a difficulty so readers know what they're in for.", at("difficulty"));
   }
 
-  if (type === "challenge") {
+  if (hasChallengeBlocks) {
     // The download block holds what the download box needs; it keeps only valid values.
     const challenge = challengeFromDoc(draft.body);
     if (!challenge.release_slug || !challenge.minecraft_version)
@@ -186,7 +186,7 @@ export function publishReadiness(
       );
   }
 
-  const bodies: Doc[] = type === "guide" ? draft.sections.map((section) => section.body) : [];
+  const bodies: Doc[] = hasSections ? draft.sections.map((section) => section.body) : [];
   for (const { code, severity, message, section, path, node } of checkAccessibility(draft.body, bodies))
     items.push({ code, severity, message, place: { kind: "block", section: section ?? undefined, path, node } });
 
