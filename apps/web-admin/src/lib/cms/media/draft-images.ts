@@ -6,6 +6,9 @@ import { cmsAssetUrl } from "./storage";
 
 // Server-only.
 
+/** The images of a post by id. One that isn't here was deleted. */
+export type DraftImages = Awaited<ReturnType<typeof loadDraftImages>>["images"];
+
 /** Ids per request: they travel in the address, which has a limit. */
 const IDS_PER_READ = 100;
 

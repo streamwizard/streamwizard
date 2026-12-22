@@ -12,7 +12,9 @@ export interface LocalCopy {
   leave: (draft: ContentDraft, lockVersion: number, unsaved: boolean) => void;
   /** The editor goes on with this copy. It stays stored until its text has been saved. */
   restore: (copy: LocalDraft) => void;
-  /** A restored copy whose text the server doesn't have yet: its first save has to keep the version it replaces. */
+  /** Older text goes into the editor next: the save that stores it has to keep the version it replaces. */
+  replaceNext: () => void;
+  /** Older text the server doesn't have yet, from a copy or a version: its first save keeps the version it replaces. */
   isRestored: () => boolean;
 }
 
@@ -46,6 +48,9 @@ export function createLocalCopy(contentId: string, openedAt: string | null): Loc
       key = copy.key;
       // Until it is saved it is still based on what it was based on.
       baseSavedAt = copy.stored.baseSavedAt ?? null;
+      restored = true;
+    },
+    replaceNext: () => {
       restored = true;
     },
     isRestored: () => restored,

@@ -35,7 +35,7 @@ const discard = async () => {
 beforeEach(() => {
   went = [];
   runOut = null;
-  takeHandoff("post");
+  takeHandoff("post", "discarded");
 });
 afterEach(dom.unmount);
 afterAll(async () => {

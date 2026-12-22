@@ -112,6 +112,7 @@ import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { ScheduleBanner } from "./schedule-banner";
 import { SearchPreview } from "@repo/ui/components/search-preview";
 import { SectionList } from "./section-list";
+import { BroughtBack } from "./brought-back";
 import { UnpublishedChanges } from "./unpublished-changes";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { guardRequest } from "@/lib/actions/guard-request";
@@ -440,6 +441,17 @@ export function ContentEditor(props: ContentEditorProps) {
   return (
     <EditorWorkspace linkTargets={linkTargets} siteUrl={props.siteUrl}>
       {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
+      <BroughtBack
+        contentId={id}
+        type={type}
+        draft={draft}
+        setDraft={setDraft}
+        copy={copy}
+        flushThen={flushThen}
+        waiting={recovery.open}
+        readOnly={readOnly}
+        addImages={(more) => setImages((current) => ({ ...current, ...more }))}
+      />
       <div className="flex flex-col gap-6">
         {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
         <RestoreDraftDialog {...recovery} open={recovery.open && !readOnly} />

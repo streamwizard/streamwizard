@@ -12,7 +12,7 @@ import type { RevisionImages, RevisionNames } from "@/lib/cms/revisions/names";
 import type { CmsPerson } from "@/types/cms";
 import { DiscardButton } from "./discard-button";
 import { PersonName } from "./person-name";
-import { ContentChanges } from "./revisions/content-changes";
+import { ContentChanges, type VersionParts } from "./revisions/content-changes";
 import { RestoreButton } from "./restore-button";
 import type { RevisionRow } from "./revision-list";
 
@@ -34,7 +34,9 @@ export function RevisionCompare({
   title,
   lockVersion,
   live,
+  goesLiveAt,
   revision,
+  version,
   diff,
   guide,
   draftPerson,
@@ -46,7 +48,10 @@ export function RevisionCompare({
   lockVersion: number;
   /** The version is the one that is on the site. */
   live: boolean;
+  /** When a scheduled post goes live. */
+  goesLiveAt: string | null;
   revision: RevisionRow;
+  version: Pick<VersionParts, "draft" | "images">;
   diff: ContentDiff;
   guide: boolean;
   /** Who wrote what is in the draft now. Undefined when that isn't stored. */
@@ -91,8 +96,20 @@ export function RevisionCompare({
         )}
       </div>
 
+      {goesLiveAt && diff.changed && (
+        <p className="text-sm text-muted-foreground">
+          This post is scheduled, so what you bring back goes live on <LocalTime iso={goesLiveAt} />.
+        </p>
+      )}
+
       {diff.changed ? (
-        <ContentChanges diff={diff} guide={guide} names={names} images={images} />
+        <ContentChanges
+          version={{ ...version, contentId, versionOf: live ? null : revision.createdAt }}
+          diff={diff}
+          guide={guide}
+          names={names}
+          images={images}
+        />
       ) : (
         <Empty className="border">
           <EmptyHeader>

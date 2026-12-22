@@ -153,7 +153,7 @@ beforeEach(() => {
   runOut = null;
   discardAction.mockClear();
   window.localStorage.clear();
-  takeHandoff(POST);
+  takeHandoff(POST, "discarded");
 });
 afterEach(dom.unmount);
 afterAll(async () => {

@@ -27,7 +27,7 @@ export function useDiscarded(contentId: string, move: MovePost, replace: Replace
     });
 
   const tell = useEffectEvent(() => {
-    const left = takeHandoff(contentId);
+    const left = takeHandoff(contentId, "discarded");
     if (!left) return;
     const { keptRevisionId } = left;
     if (keptRevisionId === null) toast.success("Your draft already matched the site.");
