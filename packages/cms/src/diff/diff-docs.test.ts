@@ -178,10 +178,11 @@ describe("challenge blocks", () => {
 describe("long documents", () => {
   it("compares 1,000 edited blocks without trying every way to line them up", () => {
     const words1000 = (edit: string) => Array.from({ length: 1_000 }, (_, index) => p(`Step ${index} of the guide about scene ${index % 90}${edit}`));
-    const started = performance.now();
+    const started = process.cpuUsage();
     const { changes } = diffDocs(doc(...words1000("")), doc(...words1000(" and sound")));
     expect(changes.filter((change) => change.kind === "changed")).toHaveLength(1_000);
+    // The work itself, not the clock: on a busy machine most of the time is waiting.
     // About 0.3 s on a laptop. The limit only has to catch it getting out of hand.
-    expect(performance.now() - started).toBeLessThan(5_000);
-  });
+    expect(process.cpuUsage(started).user / 1_000).toBeLessThan(5_000);
+  }, 60_000);
 });
