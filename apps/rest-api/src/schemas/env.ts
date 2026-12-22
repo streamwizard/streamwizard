@@ -56,6 +56,23 @@ export const envSchema = z.object({
   // Shared secret PostHog's webhook destination sends with email unsubscribes;
   // the receiver answers 404 while it is unset.
   POSTHOG_WEBHOOK_SECRET: z.string().min(16).optional(),
+  // Turns on the job that deletes permanently banned accounts after 90 days
+  // (jobs/banned-accounts.ts). Off unless "true". Set it on the deployment
+  // itself, never in a config environments share.
+  BANNED_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
+  // Turns on the job that warns and then deletes accounts without activity for
+  // 24 months (jobs/inactive-accounts.ts). Off unless "true". Set it on the
+  // deployment itself, never in a config environments share.
+  INACTIVE_ACCOUNT_DELETION_ENABLED: z.enum(["true", "false"]).optional(),
+  // PostHog's REST API (@repo/posthog/messaging), for the inactive account
+  // warning email. The key needs transactional_email:write. Without the
+  // project id and key the inactive-accounts job stays off, also when it is
+  // switched on: nobody is deleted without being warned first.
+  POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
+  POSTHOG_MESSAGING_API_KEY: z.string().min(1).optional(),
+  POSTHOG_API_HOST: z.url().default("https://eu.posthog.com"),
+  // The dashboard, for the sign-in link in the inactive account warning.
+  WEB_APP_URL: z.url().default("https://streamwizard.org"),
 
   // Shared CDN bucket, for removing a user's ticket attachments when Twitch
   // revokes StreamWizard (user.authorization.revoke). Optional: without all

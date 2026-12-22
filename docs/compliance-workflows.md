@@ -33,6 +33,46 @@ Steps 1 to 4 are best-effort and reported to Sentry when they fail. Leftovers ar
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
+### 1.1 Automatic deletion of inactive accounts
+
+rest-api deletes accounts with no activity for 24 months (storage limitation, GDPR Art. 5(1)(e)). Activity is the latest of sign-up, sign-in, a dashboard session refresh and a stream start (`account_last_activity()` in SQL). The job (`apps/rest-api/src/jobs/inactive-accounts.ts`, rules in `modules/accounts/inactivity-sweep.ts`) runs every 6 hours:
+
+1. 30 days before the due date it sends a warning email through PostHog's transactional email API. The warning in `account_inactivity_warnings` counts only once PostHog accepted the email (`sent_at`), and the 30 days start there. A failed send is tried again on the next run.
+2. Activity after the warning clears it (`clear_stale_inactivity_warnings()`), and so does getting a plan.
+3. Once the due date and the 30-day notice have both passed, `inactive_account_is_due()` checks the warning, the notice and the activity once more, and then it runs the same clean-up as a Twitch revoke (`apps/rest-api/src/modules/accounts/delete-account.ts`), plus the Twitch token revoke and EventSub clean-up. The `user.deleted` event carries reason `inactive`.
+
+Never warned and never deleted: accounts with a paid or admin-granted plan (`account_has_plan()`), and accounts without an email address.
+
+At most 25 deletions per run; a hit cap is reported to Sentry. The job is off unless `INACTIVE_ACCOUNT_DELETION_ENABLED` is `true` on the rest-api deployment and `POSTHOG_PROJECT_ID` and `POSTHOG_MESSAGING_API_KEY` (scope `transactional_email:write`) are set.
+
+### 1.2 Automatic deletion of banned accounts
+
+rest-api deletes a permanently banned account 90 days after the ban was recorded (`banned_accounts.purge_due_at`); bans from before that table existed get their 90 days from the migration that added it. The job (`apps/rest-api/src/jobs/banned-accounts.ts`) runs every 6 hours with the same clean-up as in 1.1, and asks `banned_account_is_due()` right before each deletion whether the ban still stands. The `user.deleted` event carries reason `admin`. What stays is the ban record: Twitch id, Discord id, reason and dates, so those ids can't sign up again. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run.
+
+At most 25 deletions per run. The job is off unless `BANNED_ACCOUNT_DELETION_ENABLED` is `true` on the rest-api deployment.
+
+### 1.3 Automatic deletion of old rows
+
+The database deletes logs, ingest history and feedback after a fixed period (`purge_data_past_retention()`, pg_cron, every 15 minutes, at most 5000 rows per table per run). The privacy policy (section 5) names the same periods; change both together.
+
+| Data | Period | Counts from |
+|------|--------|-------------|
+| `ingest_sessions.remote_ip` (cleared, the row stays) | 30 days | end of the session, or its start without one |
+| `ingest_session_stats` | 30 days | when it was recorded |
+| `system_events` | 30 days | when it was created |
+| `platform_events`, delivered or skipped | 30 days | when it was created |
+| `platform_events`, failed | 90 days | when it was created |
+| `platform_events`, pending | never deleted | |
+| `ingest_sessions` | 90 days | end of the session, or its start without one |
+| `alert_events` | 90 days | when it was created |
+| `backup_events` | 90 days | when it was received |
+| `discord_settings_audit` | 1 year | when it was created |
+| `feedback` | 1 year | when it was sent |
+| `obs_beta_feedback` | 1 year | when it was sent, or a draft's last change |
+| `setup_blocker_responses.details` (cleared, the row stays) | 1 year | when it was answered |
+
+Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
+
 ---
 
 ## 2. Manual erasure

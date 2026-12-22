@@ -16,7 +16,8 @@ import { admitInvitedMember } from "../lib/voice/lifecycle";
 export default {
   name: Events.GuildMemberAdd,
   async execute(member) {
-    console.log(`[guildMemberAdd] Member "${member.user.tag}" joined guild "${member.guild.name}"`);
+    // No member name or tag: logs are not the place for who joined.
+    console.log(`[guildMemberAdd] Member ${member.id} joined guild "${member.guild.name}"`);
 
     // A /voice-invite link: let them into its channel. Never waits on, or breaks, the welcome below.
     void admitInvitedMember(member).catch((error) => reportError(error, "discord-bot voice: admit invited member"));

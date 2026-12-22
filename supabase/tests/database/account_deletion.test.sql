@@ -1,7 +1,7 @@
 -- delete_user_data removes one account's rows, keeps clips other users filed
 -- (SW-107, 20261025120000) and leaves every other account alone.
 -- The linked Discord member's community activity goes too (F21,
--- 20261216210000), and rename blocks they placed lose their name.
+-- 20261222144000), and rename blocks they placed lose their name.
 -- admin_revoke_user_sessions signs one user out everywhere (20261004121000).
 -- Both are service role only.
 -- Run: supabase test db --local

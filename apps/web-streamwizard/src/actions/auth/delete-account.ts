@@ -44,7 +44,7 @@ export async function deleteAccount() {
   } catch (err) {
     // Non-fatal: proceed with data deletion. Left behind, the subscriptions
     // keep counting against the EventSub quota, so report it.
-    reportError(err, "actions/delete-account: eventsub cleanup", { broadcasterId });
+    reportError(err, "actions/delete-account: eventsub cleanup", { userId: user.id });
   }
 
   // Deleting the account doesn't remove the user from the Discord server

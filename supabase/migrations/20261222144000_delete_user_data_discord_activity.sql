@@ -6,7 +6,7 @@
 -- with it, and rename blocks the member placed on others lose their name.
 --
 -- Function body otherwise unchanged from
--- 20261025120000_keep_shared_clips_on_user_delete.sql.
+-- 20261222142000_inactive_account_deletion.sql.
 
 CREATE OR REPLACE FUNCTION public.delete_user_data(
   p_twitch_user_id text,
@@ -38,7 +38,7 @@ BEGIN
   PERFORM public.emit_platform_event(
     'user.deleted', v_user_id, p_actor_user_id,
     public.platform_event_identity(v_user_id) || jsonb_build_object(
-      'reason', CASE WHEN p_reason IN ('requested', 'twitch_revoked', 'admin') THEN p_reason ELSE 'requested' END
+      'reason', CASE WHEN p_reason IN ('requested', 'twitch_revoked', 'admin', 'inactive') THEN p_reason ELSE 'requested' END
     ) || CASE
       WHEN p_actor_user_id IS NULL THEN '{}'::jsonb
       ELSE jsonb_build_object(

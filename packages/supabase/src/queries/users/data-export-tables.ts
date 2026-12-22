@@ -27,6 +27,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "preferences", table: "user_preferences", column: "user_id", owner: "user" },
   { key: "marketing_consent", table: "marketing_consents", column: "user_id", owner: "user" },
   { key: "analytics_opt_out", table: "analytics_opt_outs", column: "user_id", owner: "user" },
+  { key: "inactivity_warning", table: "account_inactivity_warnings", column: "user_id", owner: "user" },
   { key: "roles", table: "user_roles", column: "user_id", owner: "user", columns: "role, created_at" },
   {
     key: "subscriptions",
@@ -129,6 +130,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "discord_live_roles", table: "discord_live_roles", column: "user_id", owner: "user" },
 
   // Discord community activity of the linked Discord account (keyed by Discord id)
+  { key: "discord_activity_opt_outs", table: "discord_activity_opt_outs", column: "user_id", owner: "discord" },
   { key: "discord_daily_activity", table: "discord_daily_activity", column: "user_id", owner: "discord" },
   { key: "discord_voice_sessions", table: "discord_voice_sessions", column: "user_id", owner: "discord" },
   { key: "discord_server_membership", table: "discord_guild_members", column: "user_id", owner: "discord" },
@@ -140,6 +142,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
 
 /** Tables with a user_id or broadcaster_id column that the export leaves out, and why. */
 export const EXPORT_EXCLUSIONS: Record<string, string> = {
+  banned_accounts: "A banned account can't sign in to use the download; handled by hand on request.",
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",
 };
 

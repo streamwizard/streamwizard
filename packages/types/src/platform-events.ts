@@ -4,8 +4,8 @@
  * see the header there for how to add an event type.
  */
 
-/** `admin`: removed from web-admin's /users page. */
-export type UserDeletedReason = "requested" | "twitch_revoked" | "admin";
+/** `admin`: removed from web-admin's /users page. `inactive`: no activity for 24 months (rest-api's inactive-accounts job). */
+export type UserDeletedReason = "requested" | "twitch_revoked" | "admin" | "inactive";
 /**
  * `stream_not_found`: Twitch never listed the stream, even after retrying.
  * `ended_before_tracked`: stream.offline arrived while we were still waiting.

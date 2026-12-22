@@ -102,7 +102,6 @@ function handleRevocation(c: Context, notification: EventSubRevocationPayload) {
     subscriptionId: subscription.id,
     subscriptionType: subscription.type,
     status: subscription.status,
-    condition: subscription.condition,
   });
 
   // Delete the revoked subscription so it stops counting against quota.

@@ -36,6 +36,11 @@ export async function getLatestObsOverlaySceneLink(client: DBClient, userId: str
     .maybeSingle();
 }
 
+/** Just the user's overlay slugs, for spotting old-format URLs. */
+export async function getOverlaySceneSlugs(client: DBClient, userId: string) {
+  return client.from("overlay_scenes").select("slug").eq("user_id", userId).limit(500);
+}
+
 export async function countOverlayScenes(client: DBClient, userId: string) {
   const { count, error } = await client
     .from("overlay_scenes")
