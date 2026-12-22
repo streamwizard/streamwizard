@@ -55,7 +55,9 @@ describe("every field of a draft", () => {
   it.each(keys)("reads %s from a version and shows a change to it", (key) => {
     expect(full[key]).not.toEqual(emptyDraft()[key]);
     const diff = compare({}, { [key]: full[key] });
-    expect(diff.changed).toBe(true);
+    // Still stored, but reader comments are turned on elsewhere: a difference means nothing.
+    expect(diff.changed).toBe(key !== "commentsEnabled");
+    if (key === "commentsEnabled") return;
     if (key === "body") expect(diff.body).not.toBeNull();
     else if (key === "sections") expect(diff.sections).toHaveLength(1);
     else expect(diff.fields.map((field) => field.key)).toEqual([key]);

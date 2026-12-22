@@ -45,6 +45,12 @@ function adminLink(event: PlatformEvent, adminUrl: string | undefined): { label:
     const parsed = reviewSchema.safeParse(event.payload);
     return parsed.success ? { label: "Open the post", url: `${base}/content/${parsed.data.content_id}` } : null;
   }
+  if (event.event_type === "content.reader_comment_waiting") {
+    return { label: "Open waiting comments", url: `${base}/content/reader-comments` };
+  }
+  if (event.event_type === "content.reader_comment_reported") {
+    return { label: "Open reported comments", url: `${base}/content/reader-comments?view=reported` };
+  }
   return null;
 }
 

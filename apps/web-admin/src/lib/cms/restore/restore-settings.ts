@@ -11,7 +11,6 @@ export const RESTORE_SETTINGS = [
   "noindex",
   "is_featured",
   "pinned_rank",
-  "comments_enabled",
 ] as const;
 export type RestoreSetting = (typeof RESTORE_SETTINGS)[number];
 
@@ -21,7 +20,6 @@ const settingsSchema = z.object({
   noindex: z.boolean(),
   is_featured: z.boolean(),
   pinned_rank: z.number().nullable(),
-  comments_enabled: z.boolean(),
 });
 type Settings = z.output<typeof settingsSchema>;
 
@@ -32,7 +30,6 @@ const thenSchema = z.object({
   noindex: z.boolean().nullable(),
   is_featured: z.boolean().nullable(),
   pinned_rank: z.number().nullable(),
-  comments_enabled: z.boolean().nullable(),
 });
 
 /** What bringing one back does, in words. */
@@ -42,7 +39,6 @@ const LABELS: { [K in RestoreSetting]: (value: Settings[K]) => string } = {
   noindex: (on) => (on ? "Hide from search engines" : "Show in search engines"),
   is_featured: (on) => (on ? "Featured" : "Not featured"),
   pinned_rank: (rank) => (rank === null ? "Not pinned" : `Pin position ${rank}`),
-  comments_enabled: (on) => (on ? "Comments on" : "Comments off"),
 };
 
 export interface RestoreOption {
@@ -65,7 +61,6 @@ export function restoreOptions(rawThen: unknown, rawNow: unknown): RestoreOption
     ...option("noindex", then.noindex),
     ...option("is_featured", then.is_featured),
     ...option("pinned_rank", then.pinned_rank),
-    ...option("comments_enabled", then.comments_enabled),
   ];
 }
 

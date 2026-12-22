@@ -601,6 +601,16 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
       `${bold(payload.actor_twitch_username, "An admin")} asked for ${payload.state === "changes" ? "changes to" : "someone to read"} the ${contentKind(payload)} ${contentTitle(payload)}.`,
     ),
 
+  "content.reader_comment_waiting": (payload, event) =>
+    base(event, "content.reader_comment_waiting").setDescription(
+      `A reader commented on the ${contentKind(payload)} ${contentTitle(payload)}. It isn't on the site until an admin approves it.`,
+    ),
+
+  "content.reader_comment_reported": (payload, event) =>
+    base(event, "content.reader_comment_reported").setDescription(
+      `A reader reported a comment on the ${contentKind(payload)} ${contentTitle(payload)}. It stays up until an admin looks at it.`,
+    ),
+
   "log.test": (payload, event) =>
     withActor(base(event, "log.test"), payload).setDescription(
       `${bold(payload.actor_twitch_username, "Someone")} sent a test from the dashboard. If you can read this, the log channel works.`,

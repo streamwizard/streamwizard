@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { countFiringAlertStates } from "@repo/supabase/queries/alerts/alerts";
+import { countReaderCommentsToReview } from "@repo/supabase/queries/reader-comments/admin";
 import { getOpenTicketCounts } from "@repo/supabase/queries/tickets/tickets";
 import { getDiscordContext } from "@/lib/discord/api";
 import { homeEnv } from "@/lib/home-env";
@@ -20,17 +21,29 @@ export async function countPendingWidgets(): Promise<number> {
   return count ?? 0;
 }
 
+export async function countReaderComments(): Promise<number> {
+  const { data, error } = await countReaderCommentsToReview(supabaseAdmin);
+  if (error) throw error;
+  return data.waiting + data.reported;
+}
+
 /** Each counter fails on its own: a broken query shows 0, never takes the nav down. */
 export async function getNavCounts(): Promise<NavCounts> {
-  const [alerts, tickets, widgets] = await Promise.allSettled([
+  const [alerts, tickets, widgets, readerComments] = await Promise.allSettled([
     countFiringAlertStates(supabaseAdmin, homeEnv()),
     countTicketsAwaitingStaff(),
     countPendingWidgets(),
+    countReaderComments(),
   ]);
   const value = (result: PromiseSettledResult<number>, name: string) => {
     if (result.status === "fulfilled") return result.value;
     console.warn(`[web-admin] nav count "${name}" failed:`, result.reason instanceof Error ? result.reason.message : result.reason);
     return 0;
   };
-  return { alerts: value(alerts, "alerts"), tickets: value(tickets, "tickets"), widgets: value(widgets, "widgets") };
+  return {
+    alerts: value(alerts, "alerts"),
+    tickets: value(tickets, "tickets"),
+    widgets: value(widgets, "widgets"),
+    readerComments: value(readerComments, "reader-comments"),
+  };
 }
