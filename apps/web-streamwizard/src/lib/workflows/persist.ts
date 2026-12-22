@@ -13,7 +13,7 @@ import { WORKFLOW_MESSAGE_TYPES, type WorkflowTestMessage } from "@repo/workflow
 import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { loadWorkflowLimits } from "@/lib/workflows/limits";
+import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { eventProvider } from "@repo/workflows/events/types";
 import { waitTopics } from "@repo/workflows/waits/waits";
 
@@ -46,13 +46,15 @@ function mediaPrefix(userId: string): string {
 
 /** Checks a definition against the user's plan and their Twitch permissions. */
 export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown) {
-  const [limits, link] = await Promise.all([
+  const [limits, products, link] = await Promise.all([
     loadWorkflowLimits(ctx.user.id),
+    loadStepProducts(ctx.user.id),
     getTwitchLinkByUserId(ctx.supabase, ctx.user.id),
   ]);
   const result = validateDefinition(rawDefinition, {
     maxSteps: limits.max_steps_per_workflow,
     allowedStepTypes: limits.allowed_step_types,
+    products,
     mediaPrefix: mediaPrefix(ctx.user.id),
   });
   const granted = link?.twitch_scopes ?? null;

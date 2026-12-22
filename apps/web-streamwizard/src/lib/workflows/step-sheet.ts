@@ -1,5 +1,5 @@
-import { fitsTrigger, getStep, triggerNeeded } from "@repo/workflows/catalog/registry";
-import type { StepDef, StepProvider } from "@repo/workflows/catalog/types";
+import { fitsTrigger, getStep, missingProduct, triggerNeeded } from "@repo/workflows/catalog/registry";
+import { STEP_PRODUCTS, type StepDef, type StepProvider } from "@repo/workflows/catalog/types";
 import type { InsertPoint } from "@repo/workflows/definition/edit";
 import { branchesOf } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
@@ -15,6 +15,7 @@ const GROUP_LABELS: Partial<Record<StepProvider, string>> = {
   discord: "Discord",
   // Overlay steps act on StreamWizard's own overlays; the list names the product, the category the part of it.
   overlay: "StreamWizard",
+  obs: "Cloud OBS",
   flow: "Flow",
 };
 
@@ -84,8 +85,14 @@ export function slotLabel(def: WorkflowDefinition, at: InsertPoint): string {
 }
 
 /** What the list says under a step that can't be used here: the plan doesn't have it, or another trigger is needed. */
-export function stepNote(step: StepDef, def: WorkflowDefinition, allowedStepTypes: readonly string[] | null): { text: string; inPlan: boolean } | null {
+export function stepNote(
+  step: StepDef,
+  def: WorkflowDefinition,
+  { allowedStepTypes, products }: { allowedStepTypes: readonly string[] | null; products: readonly string[] },
+): { text: string; inPlan: boolean } | null {
   if (allowedStepTypes && !allowedStepTypes.includes(step.type)) return { text: "Not part of your plan", inPlan: false };
+  const product = missingProduct(step, products);
+  if (product) return { text: `Comes with ${STEP_PRODUCTS[product]}`, inPlan: false };
   const trigger = def.nodes.map((node) => getStep(node.type)).find((s) => s?.kind === "trigger");
   return trigger && !fitsTrigger(step, trigger) ? { text: triggerNeeded(step), inPlan: true } : null;
 }

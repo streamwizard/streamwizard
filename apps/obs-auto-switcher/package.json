@@ -12,6 +12,7 @@
   "dependencies": {
     "@repo/logger": "workspace:*",
     "@repo/metrics": "workspace:*",
+    "@repo/obs-command": "workspace:*",
     "@repo/schemas": "workspace:*",
     "@repo/sentry": "workspace:*",
     "@repo/service-token": "workspace:*",

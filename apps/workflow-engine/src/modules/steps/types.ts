@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { OverlayLiveOp, OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { ActionDef } from "@repo/workflows/catalog/types";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
@@ -48,6 +49,8 @@ export type StepServices = {
   lostAnswers: { get(key: string): Promise<number | null>; save(key: string, sentAt: number): Promise<void> };
   /** Posts through a Discord webhook (@repo/discord-api); throws its rate-limit and gone errors. */
   discordWebhook(webhook: { id: string; token: string }, message: { content: string; username?: string }): Promise<{ id: string }>;
+  /** Runs requests on the streamer's own running Cloud OBS (@repo/obs-command); throws ObsNotRunningError when it isn't running. */
+  obs(userId: string, commands: ObsCommand[]): Promise<ObsCommandResult[]>;
   overlay: {
     /** A visible Workflow player in one of the user's overlays. */
     isPlayer(userId: string, itemId: string): Promise<boolean>;

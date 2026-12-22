@@ -87,7 +87,7 @@ export function StepsPanel() {
   const [opened, setOpened] = useState<readonly string[]>([]);
   useEffect(() => setOpened(readOpenProviders()), []);
 
-  const { allowedStepTypes } = useBuilderOptions();
+  const { plan } = useBuilderOptions();
   const select = useWorkflowBuilderStore((s) => s.select);
   const trigger = definition.nodes.find((node) => getStep(node.type)?.kind === "trigger");
   const hasTrigger = trigger !== undefined;
@@ -172,7 +172,7 @@ export function StepsPanel() {
                           </h4>
                         )}
                         {categorySteps.map((step) => {
-                          const note = stepNote(step, definition, allowedStepTypes);
+                          const note = stepNote(step, definition, plan);
                           const usable = note?.inPlan !== false;
                           return (
                             <StepRow

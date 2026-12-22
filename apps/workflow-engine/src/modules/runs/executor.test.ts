@@ -62,6 +62,9 @@ function harness(
     scopes?: string[];
     freshScopes?: string[];
     actType?: string;
+    actConfig?: Record<string, unknown>;
+    /** The paid products the owner has. */
+    products?: string[];
     definition?: WorkflowDefinition;
     stepResults?: StepResults;
     /** Whether a timeout job has its wait's claim. */
@@ -82,7 +85,7 @@ function harness(
   const queued: { job: StepJob; jobId: string; delayMs: number }[] = [];
   const handler: BoundHandler = { type: "test.act", run: opts.result ?? (async () => ({ ok: true, outputs: { id: "x" } })) };
   // "test.act" isn't a catalog step; stand in for one by reusing flow.noop's catalog entry.
-  const def = { ...definition, nodes: definition.nodes.map((n) => (n.type === "test.act" ? { ...n, type: opts.actType ?? "flow.noop", config: opts.actType ? { userId: "1" } : {} } : n)) };
+  const def = { ...definition, nodes: definition.nodes.map((n) => (n.type === "test.act" ? { ...n, type: opts.actType ?? "flow.noop", config: opts.actConfig ?? (opts.actType ? { userId: "1" } : {}) } : n)) };
   const executor = createExecutor({
     workflow: async () => ({ id: IDS.workflow, user_id: IDS.user, enabled: opts.enabled ?? true, current_version: 1 }),
     definition: async () => ({ ok: true, definition: opts.definition ?? def }),
@@ -111,6 +114,7 @@ function harness(
     enqueue: async (j, o) => {
       queued.push({ job: j, ...o });
     },
+    hasProduct: async (_userId, product) => opts.products?.includes(product) ?? false,
     grantedScopes: async (_userId, fresh) => (fresh ? opts.freshScopes : undefined) ?? opts.scopes ?? null,
     notify: (_userId, message) => {
       notified.push(message.kind);
@@ -127,6 +131,15 @@ function harness(
 }
 
 describe("executor", () => {
+  test("a step of a product the plan doesn't have is skipped and the run goes on", async () => {
+    const without = harness({ actType: "obs.switch_scene", actConfig: { scene: "BRB" } });
+    expect(await without.executor.run(job("act", 2), false)).toEqual({ kind: "next", nodeId: "wait", delayMs: 0 });
+    expect(without.logs[0]).toMatchObject({ outcome: "skipped", message: "This step comes with Cloud OBS, which isn't in your plan right now." });
+    const withIt = harness({ actType: "obs.switch_scene", actConfig: { scene: "BRB" }, products: ["cloud_obs"] });
+    await withIt.executor.run(job("act", 2), false);
+    expect(withIt.logs[0]?.outcome).toBe("ok");
+  });
+
   test("a step whose Twitch scope is missing is skipped and the run goes on", async () => {
     const h = harness({ actType: "twitch.shoutout", scopes: ["user:write:chat"] });
     expect(await h.executor.run(job("act", 2), false)).toEqual({ kind: "next", nodeId: "wait", delayMs: 0 });

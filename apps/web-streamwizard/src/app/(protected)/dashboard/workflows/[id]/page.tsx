@@ -12,7 +12,7 @@ import { WorkflowBuilder } from "@/components/workflows/builder/workflow-builder
 import { RunHistory } from "@/components/workflows/history/run-history";
 import { tryAuthContext } from "@/lib/auth";
 import { toRunHistory } from "@/lib/workflows/history";
-import { loadWorkflowLimits } from "@/lib/workflows/limits";
+import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 
 export const metadata: Metadata = { title: "Edit workflow" };
 
@@ -43,9 +43,10 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   const id = guidSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
-  const [workflow, limits, link, elements, overlays, runs] = await Promise.all([
+  const [workflow, limits, products, link, elements, overlays, runs] = await Promise.all([
     getWorkflowForEdit(ctx.supabase, ctx.user.id, id.data),
     loadWorkflowLimits(ctx.user.id),
+    loadStepProducts(ctx.user.id),
     getTwitchLinkByUserId(ctx.supabase, ctx.user.id),
     listOverlayElements(ctx.supabase, ctx.user.id),
     listObsOverlayNames(ctx.supabase, ctx.user.id),
@@ -55,6 +56,8 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   const scopes = link?.twitch_scopes ?? null;
   const rewards = await loadRewards(ctx.broadcasterId, scopes);
 
+  const plan = { allowedStepTypes: limits.allowed_step_types, products };
+
   return (
     <WorkflowBuilder
       workflowId={workflow.id}
@@ -63,8 +66,8 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
       enabled={workflow.enabled}
       version={workflow.version}
       grantedScopes={scopes}
-      limits={{ maxSteps: limits.max_steps_per_workflow, allowedStepTypes: limits.allowed_step_types }}
-      options={{ elements, overlays, rewards, allowedStepTypes: limits.allowed_step_types }}
+      limits={{ maxSteps: limits.max_steps_per_workflow, ...plan }}
+      options={{ elements, overlays, rewards, plan }}
       history={<RunHistory runs={toRunHistory(runs)} retentionDays={limits.history_retention_days} />}
     />
   );

@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import { sendObsCommands } from "@repo/obs-command";
 import { serviceAuthHeader } from "@repo/service-token";
 import { supabase } from "@repo/supabase";
 import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
 import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
+import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
 import { pruneWorkflowRevisions, switchOffWorkflowsOverLimit } from "@repo/supabase/queries/workflows/workflows";
@@ -60,6 +62,11 @@ export function createApp() {
     if (fresh) scopes.delete(userId);
     return scopes.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_scopes ?? null);
   };
+
+  // A plan that just started should work at once, so only a "yes" is kept.
+  const products = new TtlCache<true>({ ttlMs: 60_000, negativeTtlMs: 0, maxEntries: 5000 });
+  const hasProduct = async (userId: string, product: string) =>
+    (await products.fetch(`${userId}:${product}`, async () => ((await usersWithActiveSubscription(supabase, [userId], product)).has(userId) ? true : null))) === true;
 
   const enqueue = async (job: Parameters<typeof queues.steps.add>[1], opts: { jobId: string; delayMs: number }) => {
     await queues.steps.add("step", job, { jobId: opts.jobId, delay: opts.delayMs });
@@ -133,6 +140,7 @@ export function createApp() {
     finishRun: (runId, status, error) => finishWorkflowRun(supabase, runId, status, error),
     enqueue,
     grantedScopes,
+    hasProduct,
     notify,
     services: {
       twitch,
@@ -140,6 +148,7 @@ export function createApp() {
       findSentChat: (broadcasterId, senderId, text) => rate.findSentChat(broadcasterId, senderId, text),
       lostAnswers: rate.lostAnswers,
       discordWebhook: executeDiscordWebhook,
+      obs: sendObsCommands,
       overlay: {
         isPlayer: (userId, itemId) => isUsableWorkflowPlayer(supabase, userId, itemId),
         send: sendToOverlay,

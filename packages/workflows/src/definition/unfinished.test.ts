@@ -115,4 +115,11 @@ describe("unfinished checks", () => {
   test("a half-filled check still reads as a condition, so the card and the preview can show the step", () => {
     expect(getStep("flow.condition")?.config.safeParse({ when: { all: [{ field: NAME, op: "eq", value: "" }] } }).success).toBe(true);
   });
+
+  test("a step of a product the owner doesn't have is refused, unless that isn't checked", () => {
+    const def = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "obs.switch_scene", { scene: "BRB" }).definition;
+    const codes = (products?: string[]) => validateDefinition(def, { maxSteps: 20, products }).issues.map((issue) => issue.message);
+    expect(codes([])).toEqual(['"Switch scene": This step comes with Cloud OBS.']);
+    expect([...codes(["cloud_obs"]), ...codes()]).toEqual([]);
+  });
 });

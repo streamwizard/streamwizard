@@ -10,6 +10,10 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  */
 
 export type StepProvider = "twitch" | "overlay" | "obs" | "discord" | "live" | "flow";
+/** The paid products a step can need, with the name the streamer knows them by. */
+export const STEP_PRODUCTS = { cloud_obs: "Cloud OBS" } as const;
+export type StepProduct = keyof typeof STEP_PRODUCTS;
+
 export type StepKind = "trigger" | "condition" | "action";
 
 /** How the settings panel renders one config key. */
@@ -147,7 +151,8 @@ export type ConditionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
 export type ActionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   kind: "action";
   outputs?: readonly OutputDef[];
-  requires?: { scopes?: readonly TwitchScope[]; product?: string };
+  /** `product`: a paid product the streamer needs besides their workflow plan. */
+  requires?: { scopes?: readonly TwitchScope[]; product?: StepProduct };
   /** Config keys that point at an overlay element; saved to workflow_resource_refs. */
   overlayItemKeys?: readonly string[];
   /** It does something to a viewer or the channel (a ban, a raid, an ad), not just a message or a clip: a test asks first. */

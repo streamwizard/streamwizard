@@ -9,7 +9,7 @@ const chat = { message: "hi", sendAs: "bot" };
 describe("groupSteps and filterSteps", () => {
   test("one group per provider, in catalog order", () => {
     const groups = groupSteps(actions).map((group) => group.label);
-    expect(groups).toEqual(["Twitch", "Discord", "StreamWizard", "Flow"]);
+    expect(groups).toEqual(["Twitch", "Discord", "StreamWizard", "Cloud OBS", "Flow"]);
   });
 
   test("within a provider, steps sit under their category in a fixed order", () => {
@@ -39,8 +39,11 @@ test("slotLabel says where a + is", () => {
 });
 
 test("a step says when the plan or the trigger doesn't fit it", () => {
-  const note = (type: string, trigger: string, allowed: string[] | null = null) => stepNote(getStep(type)!, definitionWithTrigger(trigger), allowed);
+  const note = (type: string, trigger: string, allowedStepTypes: string[] | null = null, products: string[] = []) =>
+    stepNote(getStep(type)!, definitionWithTrigger(trigger), { allowedStepTypes, products });
   expect(note("twitch.delete_message", "twitch.chat_message")).toBeNull();
   expect(note("twitch.delete_message", "twitch.raid")).toEqual({ text: 'Only works when "Chat command or message" starts the workflow.', inPlan: true });
   expect(note("twitch.send_chat", "twitch.raid", ["twitch.raid"])).toEqual({ text: "Not part of your plan", inPlan: false });
+  expect(note("obs.switch_scene", "twitch.raid")).toEqual({ text: "Comes with Cloud OBS", inPlan: false });
+  expect(note("obs.switch_scene", "twitch.raid", null, ["cloud_obs"])).toBeNull();
 });

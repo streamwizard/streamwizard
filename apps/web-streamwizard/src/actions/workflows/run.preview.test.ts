@@ -34,7 +34,7 @@ mock.module("@repo/supabase/queries/workflows/workflows", () => ({
 const realUser = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({ ...realUser, getTwitchLinkByUserId: async () => ({ twitch_scopes: null }) }));
 const realLimits = await import("@/lib/workflows/limits");
-mock.module("@/lib/workflows/limits", () => ({ ...realLimits, loadWorkflowLimits: async () => ({ max_steps_per_workflow: 20, allowed_step_types: null }) }));
+mock.module("@/lib/workflows/limits", () => ({ ...realLimits, loadStepProducts: async () => [], loadWorkflowLimits: async () => ({ max_steps_per_workflow: 20, allowed_step_types: null }) }));
 
 const { previewTryWorkflow } = await import("./run");
 

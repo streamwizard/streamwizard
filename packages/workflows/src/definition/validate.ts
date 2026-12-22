@@ -1,5 +1,5 @@
-import { fitsTrigger, getStep, triggerNeeded } from "../catalog/registry";
-import type { StepDef, TriggerDef } from "../catalog/types";
+import { fitsTrigger, getStep, missingProduct, triggerNeeded } from "../catalog/registry";
+import { STEP_PRODUCTS, type StepDef, type TriggerDef } from "../catalog/types";
 import { conditionFields, conditionLeaves, type Condition, isFinishedCheck } from "../conditions/evaluate";
 import { templatePaths } from "../variables/resolve";
 import { branchesOf, isBranching, isCountedStep } from "./graph";
@@ -37,6 +37,11 @@ export type ValidationLimits = {
   maxSteps: number;
   /** Null or undefined: every step type is allowed. */
   allowedStepTypes?: readonly string[] | null;
+  /**
+   * The paid products the owner has ("cloud_obs"). Unset: not checked (the engine's
+   * check of a whole version; it skips just the step instead).
+   */
+  products?: readonly string[];
   /**
    * Where every picture, sound and video must live: the owner's own media folder on the CDN
    * ("https://cdn…/assets/<userId>/"). Unset: they aren't checked (the
@@ -168,6 +173,10 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     steps.set(node.id, step);
     if (allowed && !allowed.has(node.type)) {
       issues.push({ code: "step_not_allowed", message: `"${step.label}" isn't part of your plan.`, nodeId: node.id });
+    }
+    const product = limits.products && missingProduct(step, limits.products);
+    if (product) {
+      issues.push({ code: "step_not_allowed", message: `"${step.label}": This step comes with ${STEP_PRODUCTS[product]}.`, nodeId: node.id });
     }
     const config = step.config.safeParse(node.config);
     if (!config.success) {

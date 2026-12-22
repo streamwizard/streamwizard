@@ -1,6 +1,7 @@
 import type { NeutralEventType } from "../events/types";
 import { DISCORD_STEPS } from "./discord";
 import { FLOW_STEPS } from "./flow";
+import { OBS_STEPS } from "./obs";
 import { OVERLAY_STEPS } from "./overlay";
 import { SCHEDULE_STEPS } from "./schedule";
 import { TWITCH_STEPS } from "./twitch";
@@ -15,9 +16,9 @@ import { TWITCH_AUTOMOD_STEPS } from "./twitch-automod";
 import { TWITCH_BAN_STEPS } from "./twitch-bans";
 import { TWITCH_LOOKUP_STEPS } from "./twitch-lookups";
 import { TWITCH_SCHEDULE_STEPS } from "./twitch-schedule";
-import type { StepDef, StepKind, StepProvider, TriggerDef } from "./types";
+import type { StepDef, StepKind, StepProduct, StepProvider, TriggerDef } from "./types";
 
-const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_STREAM_STEPS, ...TWITCH_CHANNEL_STEPS, ...TWITCH_LIVE_STEPS, ...TWITCH_VIEWER_STEPS, ...TWITCH_MODERATION_STEPS, ...TWITCH_BAN_STEPS, ...TWITCH_AUTOMOD_STEPS, ...TWITCH_REWARD_STEPS, ...TWITCH_ACCOUNT_STEPS, ...TWITCH_SCHEDULE_STEPS, ...TWITCH_LOOKUP_STEPS, ...DISCORD_STEPS, ...OVERLAY_STEPS, ...FLOW_STEPS, ...SCHEDULE_STEPS];
+const ALL_STEPS: readonly StepDef[] = [...TWITCH_STEPS, ...TWITCH_STREAM_STEPS, ...TWITCH_CHANNEL_STEPS, ...TWITCH_LIVE_STEPS, ...TWITCH_VIEWER_STEPS, ...TWITCH_MODERATION_STEPS, ...TWITCH_BAN_STEPS, ...TWITCH_AUTOMOD_STEPS, ...TWITCH_REWARD_STEPS, ...TWITCH_ACCOUNT_STEPS, ...TWITCH_SCHEDULE_STEPS, ...TWITCH_LOOKUP_STEPS, ...DISCORD_STEPS, ...OVERLAY_STEPS, ...OBS_STEPS, ...FLOW_STEPS, ...SCHEDULE_STEPS];
 const BY_TYPE = new Map(ALL_STEPS.map((step) => [step.type, step]));
 
 export function getStep(type: string): StepDef | undefined {
@@ -47,4 +48,10 @@ export function fitsTrigger(step: StepDef, trigger: StepDef): boolean {
 export function triggerNeeded(step: StepDef): string {
   const names = (step.onlyWith ?? []).flatMap(triggersForEvent).map((trigger) => `"${trigger.label}"`);
   return `Only works when ${names.join(" or ")} starts the workflow.`;
+}
+
+/** The paid product this step needs that isn't in `products`, or null. */
+export function missingProduct(step: StepDef, products: readonly string[]): StepProduct | null {
+  const product = step.kind === "action" ? step.requires?.product : undefined;
+  return product && !products.includes(product) ? product : null;
 }

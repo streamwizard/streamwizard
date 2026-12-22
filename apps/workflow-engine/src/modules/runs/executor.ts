@@ -1,5 +1,5 @@
-import { getStep } from "@repo/workflows/catalog/registry";
-import type { StepDef } from "@repo/workflows/catalog/types";
+import { getStep, missingProduct } from "@repo/workflows/catalog/registry";
+import { STEP_PRODUCTS, type StepDef } from "@repo/workflows/catalog/types";
 import { missingScopesForStep } from "@repo/workflows/catalog/scopes";
 import { evaluateCondition, type Condition } from "@repo/workflows/conditions/evaluate";
 import { choosePath, type WorkflowPath } from "@repo/workflows/conditions/paths";
@@ -60,6 +60,8 @@ type ExecutorDeps = {
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
   /** The scopes on the owner's Twitch token (null: recorded before scopes were tracked). */
   grantedScopes(userId: string, fresh?: boolean): Promise<readonly string[] | null>;
+  /** Whether the owner's plan has a paid product a step needs ("cloud_obs"). */
+  hasProduct(userId: string, product: string): Promise<boolean>;
   /** Live progress for the builder ("Try it") and history. Best effort: must not throw. */
   notify(userId: string, message: WorkflowRunMessage): void;
   services: StepServices;
@@ -235,6 +237,13 @@ export function createExecutor(deps: ExecutorDeps) {
     if (!handler) {
       await log("failed", `"${step.label}" can't run right now.`);
       return finish(job, "failed", `"${step.label}" can't run right now.`);
+    }
+
+    // The plan is checked on save too, but it can end after that.
+    const product = missingProduct(step, []);
+    if (product && !(await deps.hasProduct(job.userId, product))) {
+      await log("skipped", `This step comes with ${STEP_PRODUCTS[product]}, which isn't in your plan right now.`);
+      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
     }
 
     // Scopes are checked on save too, but a token can lose one after that.

@@ -47,7 +47,7 @@ type WorkflowBuilderProps = {
   version: number | null;
   /** Null: a token from before scopes were recorded, which counts as having them all. */
   grantedScopes: string[] | null;
-  limits: { maxSteps: number; allowedStepTypes: string[] | null };
+  limits: { maxSteps: number; allowedStepTypes: string[] | null; products: string[] };
   options: BuilderOptions;
   /** The run history, rendered on the server and shown in the side panel. */
   history: ReactNode;
