@@ -4,14 +4,12 @@ import { createAnonClient } from "@repo/supabase/anon";
 import {
   getCmsSlugRedirect,
   getPublishedCmsContent,
-  listPublicCmsAuthors,
-  listPublicCmsCategories,
-  listPublicCmsTags,
   listPublishedCmsContent,
   listPublishedCmsContentByIds,
   listPublishedCmsSitemap,
 } from "@repo/supabase/queries/cms/published";
-import { authorSameAs, type PublicTaxonomy, type PublishedCardRow, type PublishedRow } from "./published";
+import type { PublishedCardRow, PublishedRow } from "./published";
+import { loadPublicTaxonomy } from "./taxonomy";
 
 // Server-only. Every read the public blog, guides and challenges make, cached per
 // container (option A in docs/cms-plan.md): the pages stay dynamic for the
@@ -76,37 +74,10 @@ export const listPostsById = (ids: string[]) => {
 };
 
 /** Authors, categories and tags by id. Small, read by every CMS page. */
-export const getPublicTaxonomy = unstable_cache(
-  async (): Promise<PublicTaxonomy> => {
-    const client = createAnonClient();
-    const [authors, categories, tags] = await Promise.all([
-      listPublicCmsAuthors(client),
-      listPublicCmsCategories(client),
-      listPublicCmsTags(client),
-    ]);
-    if (authors.error) throw authors.error;
-    if (categories.error) throw categories.error;
-    if (tags.error) throw tags.error;
-    const taxonomy: PublicTaxonomy = { authors: {}, categories: {}, tags: {} };
-    for (const author of authors.data ?? []) {
-      const avatar = Array.isArray(author.avatar) ? author.avatar[0] : author.avatar;
-      taxonomy.authors[author.id] = {
-        id: author.id,
-        slug: author.slug,
-        name: author.name,
-        roleTitle: author.role_title,
-        avatarKey: avatar?.key ?? null,
-        sameAs: authorSameAs(author.social_links),
-      };
-    }
-    for (const category of categories.data ?? [])
-      taxonomy.categories[category.id] = { slug: category.slug, name: category.name };
-    for (const tag of tags.data ?? []) taxonomy.tags[tag.id] = { slug: tag.slug, name: tag.name };
-    return taxonomy;
-  },
-  ["cms-taxonomy"],
-  { tags: [cmsTags.all, cmsTags.taxonomy], revalidate: HOUR },
-);
+export const getPublicTaxonomy = unstable_cache(loadPublicTaxonomy, ["cms-taxonomy"], {
+  tags: [cmsTags.all, cmsTags.taxonomy],
+  revalidate: HOUR,
+});
 
 export interface SitemapEntry {
   type: ContentType;

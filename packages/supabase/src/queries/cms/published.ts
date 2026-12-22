@@ -5,8 +5,8 @@ import { withMetrics } from "../../lib/with-metrics";
 /**
  * The public site's reads: published posts and guides (cms_content_published,
  * the copy cms_publish writes), their old slugs, and the authors, categories
- * and tags they point at. Everything here works with the anon client, so the
- * site can call it inside unstable_cache (no cookies there).
+ * and tags they point at. Everything here but listDeletedCmsBylines works with
+ * the anon client, so the site can call it inside unstable_cache (no cookies there).
  */
 
 type DBClient = SupabaseClient<Database>;
@@ -93,6 +93,18 @@ export const listPublicCmsAuthors = withMetrics("cms_authors", "select", async (
     .select("id, slug, name, role_title, bio, social_links, avatar:cms_assets(key, width, height)")
     .is("deleted_at", null)
     .order("name"),
+);
+
+/**
+ * Deleted authors, only what a byline shows: posts keep the credit, the rest
+ * of the profile went with the author. RLS hides them from anon, so this one
+ * takes the service-role client. Never list these as authors.
+ */
+export const listDeletedCmsBylines = withMetrics("cms_authors", "select", async (client: DBClient) =>
+  client
+    .from("cms_authors")
+    .select("id, slug, name, role_title, avatar:cms_assets(key)")
+    .not("deleted_at", "is", null),
 );
 
 export const listPublicCmsCategories = withMetrics("cms_categories", "select", async (client: DBClient) =>
