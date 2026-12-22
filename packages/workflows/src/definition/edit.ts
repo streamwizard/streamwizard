@@ -1,4 +1,5 @@
 import { getStep } from "../catalog/registry";
+import { cutText } from "../lib/text";
 import { branchesOf, END_STEP, isBranching, keptBranch } from "./graph";
 import { DEFINITION_SCHEMA_VERSION, type EdgeKind, STEP_LABEL_MAX, type WorkflowDefinition, type WorkflowNode } from "./schema";
 
@@ -240,7 +241,7 @@ export function updateStepConfig(def: WorkflowDefinition, id: string, config: Re
  * kept while typing ("Greet " on the way to "Greet raider"); the schema trims on save.
  */
 export function renameStep(def: WorkflowDefinition, id: string, label: string): WorkflowDefinition {
-  const name = label.trim() ? label.slice(0, STEP_LABEL_MAX) : "";
+  const name = label.trim() ? cutText(label, STEP_LABEL_MAX) : "";
   return {
     ...def,
     nodes: def.nodes.map((n) => {

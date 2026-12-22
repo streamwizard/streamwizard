@@ -9,7 +9,8 @@ import { eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
 import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
-import type { WorkflowRunMessage } from "@repo/workflows/messages";
+import { cutText } from "@repo/workflows/lib/text";
+import { RUN_TEXT_MAX, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { MAX_RUN_JOBS, stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
 import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows";
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
@@ -90,10 +91,16 @@ function delayUntil(at: Date, now: number): number {
   return Math.max(0, at.getTime() - now);
 }
 
+/** A line as the history can store it: names and typed text in it can make it too long, and a refused line would stop the run. */
+function historyText(text: string | null): string | null {
+  return text === null ? text : cutText(text, RUN_TEXT_MAX);
+}
+
 export function createExecutor(deps: ExecutorDeps) {
   const now = deps.now ?? Date.now;
 
-  async function closeRun(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<void> {
+  async function closeRun(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, fullError: string | null): Promise<void> {
+    const error = historyText(fullError);
     await deps.finishRun(job.runId, status, error);
     deps.notify(job.userId, { kind: "finished", runId: job.runId, workflowId: job.workflowId, test: job.test, status, error });
   }
@@ -135,7 +142,8 @@ export function createExecutor(deps: ExecutorDeps) {
       return finish(job, "failed", "This run took more steps than your plan allows.");
     }
 
-    const log = async (outcome: WorkflowStepOutcome, message: string | null, note?: OutcomeNote, outputs?: StepOutputValues) => {
+    const log = async (outcome: WorkflowStepOutcome, fullMessage: string | null, note?: OutcomeNote, outputs?: StepOutputValues) => {
+      const message = historyText(fullMessage);
       const detail = stepRunDetail(outputs, note);
       await deps.logStep({ runId: job.runId, seq: job.seq, nodeId: node.id, stepType: node.type, outcome, message, detail });
       deps.notify(job.userId, {

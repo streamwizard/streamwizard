@@ -307,6 +307,19 @@ describe("executor", () => {
     expect(h.logs).toEqual([{ seq: 2, nodeId: "act", outcome: "ok", message: "Do nothing", detail: { outputs: { id: "x" } } }]);
   });
 
+  test("a line too long for the history is cut, not refused, and the run goes on", async () => {
+    const long = `Blocked "${"x".repeat(495)}"`;
+    const h = harness({ result: async () => ({ ok: true, message: long }) });
+    await h.executor.run(job("act", 2), false);
+    expect(h.logs[0]?.message).toBe(long.slice(0, 500));
+    expect(h.queued[0]?.job.nodeId).toBe("wait");
+    // The same for the reason a run failed, without half an emoji at the end.
+    const failing = harness({ result: async () => { throw new StepError(`${"x".repeat(499)}\u{1F389}`, false); } });
+    await failing.executor.run(job("act", 2), false);
+    expect(failing.logs[0]?.message).toBe("x".repeat(499));
+    expect(failing.finished).toEqual([{ status: "failed", error: "x".repeat(499) }]);
+  });
+
   test("a random split takes a path by weight, and the same one when the job runs again", async () => {
     const split = readDefinition({
       schemaVersion: 1,

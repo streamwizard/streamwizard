@@ -19,6 +19,9 @@ export const WORKFLOW_MESSAGE_TYPES = {
   run: "workflow.run",
 } as const;
 
+/** Longest history line and run error: the columns (`workflow_run_steps.message`, `workflow_runs.error`) take no more. */
+export const RUN_TEXT_MAX = 500;
+
 const uuid = z.guid();
 
 export const WorkflowTestMessageSchema = z.object({
@@ -44,7 +47,7 @@ export const WorkflowRunMessageSchema = z.discriminatedUnion("kind", [
     seq: z.number().int().min(1),
     nodeId: z.string().max(40),
     outcome,
-    message: z.string().max(500).nullable(),
+    message: z.string().max(RUN_TEXT_MAX).nullable(),
     /** A longer explanation the builder can open (`outcome-notes`). */
     note: OutcomeNoteSchema.optional(),
   }),
@@ -54,7 +57,7 @@ export const WorkflowRunMessageSchema = z.discriminatedUnion("kind", [
     workflowId: uuid,
     test: z.boolean(),
     status,
-    error: z.string().max(500).nullable(),
+    error: z.string().max(RUN_TEXT_MAX).nullable(),
   }),
 ]);
 export type WorkflowRunMessage = z.infer<typeof WorkflowRunMessageSchema>;
