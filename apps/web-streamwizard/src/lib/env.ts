@@ -60,6 +60,11 @@ export const env = createEnv({
     // The NEXT_PUBLIC_ pair is used when these are unset.
     POSTHOG_KEY: z.string().min(1).optional(),
     POSTHOG_HOST: z.url().optional(),
+    // PostHog's REST API for the email opt-out list (@repo/posthog/messaging).
+    // Without the project id and key, the list is not updated from here.
+    POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
+    POSTHOG_MESSAGING_API_KEY: z.string().min(1).optional(),
+    POSTHOG_API_HOST: z.url().default("https://eu.posthog.com"),
     // Cloudflare R2 for user-uploaded overlay assets (media library). Optional
     // so environments without the feature configured still boot; the asset
     // actions throw a clear error when missing.
@@ -136,6 +141,9 @@ export const env = createEnv({
     WS_SERVICE_SIGNING_JWK: process.env.WS_SERVICE_SIGNING_JWK,
     POSTHOG_KEY: process.env.POSTHOG_KEY,
     POSTHOG_HOST: process.env.POSTHOG_HOST,
+    POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,
+    POSTHOG_MESSAGING_API_KEY: process.env.POSTHOG_MESSAGING_API_KEY,
+    POSTHOG_API_HOST: process.env.POSTHOG_API_HOST,
     CMS_ADMIN_URL: process.env.CMS_ADMIN_URL,
     DEV_ALLOWED_ORIGINS: process.env.DEV_ALLOWED_ORIGINS,
     // Derived in next.config.ts env: block from their non-prefixed Doppler counterparts

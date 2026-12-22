@@ -1,5 +1,5 @@
 import { trackServer } from "@repo/posthog/server";
-import { reportError } from "@repo/sentry";
+import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { upsertBroadcasterLiveStatus } from "@repo/supabase/queries/stream/live-status";
 import { getCurrentStreamDetails, getVodVideoIdByStreamId, setVodVideoId } from "@repo/supabase/queries/stream/vods";
@@ -44,7 +44,7 @@ export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: 
       metadata: null,
     });
   } catch (error) {
-    reportError(error, "eventsub.stream-offline.log-event", { broadcasterUserId: event.broadcaster_user_id });
+    reportBroadcasterError(supabase, error, "eventsub.stream-offline.log-event", event.broadcaster_user_id);
   }
 
   // update the database with the stream offline event
@@ -67,11 +67,11 @@ export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: 
         if (videoId) {
           await setVodVideoId(supabase, streamId, videoId);
         } else {
-          console.warn(`[stream.offline] Stream ${streamId} (${event.broadcaster_user_id}) ended without an archive video (VODs off?)`);
+          console.warn(`[stream.offline] Stream ${streamId} ended without an archive video (VODs off?)`);
         }
       }
     } catch (error) {
-      reportError(error, "eventsub.stream-offline.video-id", { broadcasterUserId: event.broadcaster_user_id, streamId });
+      reportBroadcasterError(supabase, error, "eventsub.stream-offline.video-id", event.broadcaster_user_id, { streamId });
     }
   }
 
@@ -89,10 +89,17 @@ export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: 
   // Use the reusable syncTwitch function
   const synced = await syncTwitch(event.broadcaster_user_id, TwitchAPI);
   // No browser is behind this one, so PostHog files it under "Automation";
-  // charts on it must not use the bot filter.
-  trackServer(user.user_id, "clips_synced", {
-    trigger: "stream_end",
-    skipped: !synced || "skipped" in synced,
-    ...(synced && "clipsCount" in synced ? { new_clip_count: synced.clipsCount } : {}),
-  });
+  // charts on it must not use the bot filter. An account milestone, so it
+  // builds the person profile; the email is set by the web app's sign-in.
+  const skipped = !synced || "skipped" in synced;
+  trackServer(
+    user.user_id,
+    "clips_synced",
+    {
+      trigger: "stream_end",
+      skipped,
+      ...(synced && "clipsCount" in synced ? { new_clip_count: synced.clipsCount } : {}),
+    },
+    { person: skipped ? {} : { reached: "clips_synced" } },
+  );
 };

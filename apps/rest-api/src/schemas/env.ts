@@ -48,6 +48,9 @@ export const envSchema = z.object({
   POSTHOG_HOST: z.string().url().optional(),
   // Comma-separated account ids that objected; nothing is sent for them.
   POSTHOG_OPT_OUT_USER_IDS: z.string().optional(),
+  // Shared secret PostHog's webhook destination sends with email unsubscribes;
+  // the receiver answers 404 while it is unset.
+  POSTHOG_WEBHOOK_SECRET: z.string().min(16).optional(),
 
   // Shared CDN bucket, for removing a user's ticket attachments when Twitch
   // revokes StreamWizard (user.authorization.revoke). Optional: without all
@@ -126,6 +129,15 @@ export const envSchema = z.object({
   // site catches up within the hour.
   CMS_SITE_URL: z.string().url().optional(),
   CMS_REVALIDATE_SECRET: z.string().min(32).optional(),
+
+  // StreamWizard's own YouTube channel stats (modules/social-stats). An
+  // OAuth client from the company Google Cloud project, plus a refresh token
+  // the channel owner created once with the scopes youtube.readonly and
+  // yt-analytics.readonly. Optional and paired: without all three the
+  // social stats sync stays off. All three are secrets.
+  YOUTUBE_CLIENT_ID: z.string().min(1).optional(),
+  YOUTUBE_CLIENT_SECRET: z.string().min(1).optional(),
+  YOUTUBE_REFRESH_TOKEN: z.string().min(1).optional(),
 
   // Public half of the node-token key pair (@repo/node-token) as a JWKS,
   // {"keys":[...]}. Sent to OBS nodes in GET /api/obs-nodes/me so they can verify

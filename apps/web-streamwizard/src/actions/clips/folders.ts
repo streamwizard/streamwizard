@@ -74,7 +74,10 @@ export async function createClipFolder(folderName: string, parentFolderId?: stri
 
   try {
     const data = await _createClipFolder(ctx.supabase, parsed.data.name, ctx.user.id, parsed.data.parentFolderId);
-    await track("clip_folder_created", { is_subfolder: !!parsed.data.parentFolderId }, ctx.user);
+    await track("clip_folder_created", { is_subfolder: !!parsed.data.parentFolderId }, ctx.user, {
+      profile: "update",
+      reached: "clip_folder_created",
+    });
     revalidatePath("/dashboard", "layout");
     return { success: true, message: "Folder created successfully", data };
   } catch (error) {

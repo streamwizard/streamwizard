@@ -11,7 +11,7 @@ const content = {
   normal: {
     title: "🍪 We use cookies",
     sub: "Unlike your Twitch chat, we ask before we watch.",
-    body: "We use PostHog to track page views and clicks. No ads, no selling your data, just us figuring out why nobody clicks that button.\n\nDecline and you still count as a +1 in the page stats. No cookies, no profile.\n\nSigned in? We still log what your account does, like making an overlay. No IP, and not for sale either.",
+    body: "We use PostHog to track page views and clicks. No ads, no selling your data, just us figuring out why nobody clicks that button.\n\nSay yes and we also record how the page looks while you click around, with your text and typing hidden.\n\nDecline and you still count as a +1 in the page stats. No cookies, no profile.\n\nSigned in? We still log what your account does, like making an overlay. No IP, and not for sale either.",
     accept: "PogChamp, let's go ✅",
     decline: "Nah, I'm lurking",
     more: "What we track",
@@ -22,7 +22,7 @@ const content = {
   genz: {
     title: "🍪 this website got cookies fr",
     sub: "powered by posthog bc we need to know when the ui is fighting for its life ☕️",
-    body: "we track clicks + navigation + anonymous usage stuff so we can keep improving things instead of shipping pure chaos 💀\n\ndecline = no cookies, no profile. u still count as an anonymous +1 in the page stats tho, like a lurker in the view count.\n\nlogged in? we still note what ur account does (making an overlay etc). no IP tho.\n\nalso we do NOT sell ur data. that's loser behavior ngl.",
+    body: "we track clicks + navigation + anonymous usage stuff so we can keep improving things instead of shipping pure chaos 💀\n\nsay yes and we also record what the page looked like while u clicked around. ur text + typing stay hidden.\n\ndecline = no cookies, no profile. u still count as an anonymous +1 in the page stats tho, like a lurker in the view count.\n\nlogged in? we still note what ur account does (making an overlay etc). no IP tho.\n\nalso we do NOT sell ur data. that's loser behavior ngl.",
     accept: "it's giving consent ✅ slayyyyyyyyy",
     decline: "nah fam i'm ghosting 👻",
     more: "what we track",
@@ -33,6 +33,11 @@ const content = {
 } as const;
 
 type Tab = keyof typeof content;
+
+// Accept and Decline share one style on purpose: neither answer is the
+// highlighted default, so saying no is as easy as saying yes.
+const choiceButton =
+  "flex-1 rounded-lg border border-border bg-secondary px-3 py-3 text-xs font-medium text-secondary-foreground transition-colors hover:bg-secondary/80 cursor-pointer sm:py-2";
 
 export function CookieBanner() {
   const [mounted, setMounted] = useState(false);
@@ -111,13 +116,13 @@ export function CookieBanner() {
           <div className="mt-3 flex gap-2 sm:mt-4">
             <button
               onClick={accept}
-              className="flex-1 rounded-lg bg-primary px-3 py-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 cursor-pointer sm:py-2"
+              className={choiceButton}
             >
               {c.accept}
             </button>
             <button
               onClick={decline}
-              className="flex-1 rounded-lg border border-border px-3 py-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer sm:py-2"
+              className={choiceButton}
             >
               {c.decline}
             </button>

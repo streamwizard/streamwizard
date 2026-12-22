@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "26 October 2026";
+const LAST_UPDATED = "16 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -110,7 +110,12 @@ function NormalContent() {
           ticket. If you send the bot a direct message, it only answers with a
           button to open a ticket; the text of that message is not read or
           stored. Our team uses this history to follow up on your issue and to
-          see how support is doing.
+          see how support is doing. If your Discord account is linked to
+          StreamWizard, our servers also note in PostHog that you opened,
+          closed or rated a ticket: the ticket number, category, product, how
+          it closed and your rating, never the subject, the messages or your
+          comment. Those notes are tied to your account ID like the account
+          events described under analytics below.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Discord Server Moderation Log</h3>
@@ -143,20 +148,77 @@ function NormalContent() {
           your account ID under legitimate interest, whether or not you
           accepted analytics. Those server-side events carry your
           browser&apos;s user-agent string (so PostHog can tell them apart from
-          automated traffic) but never your IP address or location, and never
-          create an analytics profile on their own; one only exists if you
-          accepted analytics. You can object to them at any time (see Your
-          Rights below). If your browser sends the Global Privacy Control signal,
+          automated traffic) but never your IP address or location. A few of
+          them are milestones for your account: signing up or signing in,
+          creating an overlay, one of your overlays loading in OBS for the
+          first time, syncing clips, creating a clip folder, and linking
+          Discord. Those keep a profile for your account in PostHog, whatever
+          you answered on the cookie banner. It holds your account ID, your
+          email address, your Twitch display name (so an email can greet you
+          by name), when you first finished each of those setup steps (so a
+          setup email only mentions what you haven't done yet) and your
+          answer on marketing email (see Emails We Send below), and nothing
+          else about you, so we
+          can see where new streamers get stuck in setup and reach the
+          accounts it concerns. It is never linked to the cookieless browsing
+          of a visitor who declined analytics: your browsing only joins it if
+          you accept analytics. When you delete your account, your email and
+          display name are removed from it right away. When you create an account, that sign-up event
+          also notes how you found us: the domain of the site that linked you
+          here (for example google.com, never the full address), any campaign
+          tags in the link (utm_source and the like), the first page you
+          opened, and which sign-in button you pressed. Your browser keeps
+          this in memory only, not in a cookie or storage, and sends it when
+          you press a Twitch sign-in button. You can object to them at any
+          time (see Your Rights below). On the same basis, we copy a few facts about your
+          account from our database into PostHog, so we can read them next to
+          those events: when the account was made, your plan, whether you
+          finished onboarding, whether you are a Twitch affiliate or partner,
+          and the size and settings of what you made (overlays, clips, Cloud
+          OBS, media files). Never your email, name, Twitch login, file names
+          or anything you typed. An objection covers this copy too. If your browser sends the Global Privacy Control signal,
           we treat that as declining analytics and do not show the cookie
           banner. If you accept analytics, PostHog also records session
           replays: how the page looked and where you clicked, so we can see
-          where people get stuck. Every piece of text and everything you type
-          is masked in your browser before anything is sent, and images and
-          video are left out. If you decline, or have not answered yet,
-          nothing is recorded. When an automated crawler (a search engine or an AI
+          where people get stuck. Everything you type, and all text about you
+          or your content (such as your Twitch name, clip and overlay titles,
+          and chat), is masked in your browser before anything is sent. Only
+          text we wrote ourselves, such as step titles and button labels,
+          stays readable. Images and video are left out. If you decline, or
+          have not answered yet, nothing is recorded. When an automated crawler (a search engine or an AI
           assistant) reads one of our public pages, we record which page and
           the crawler&apos;s user-agent string, never an IP address. PostHog
           stores data on EU infrastructure.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          Now and then the dashboard asks you a short question, for example
+          what kept you from getting an overlay on stream. Answering is up to
+          you. If you answer, we store your answer with your account, and
+          PostHog counts which option you picked like the account events
+          above, on the same basis and whatever you answered on the cookie
+          banner. An objection stops that too. Anything you type in the
+          optional text box stays in our own database: it never goes to
+          PostHog, and it is deleted with your account.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">Emails We Send</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          We send two kinds of email, both through PostHog (EU region) to the
+          email address on your Twitch account. Service emails are about your
+          own account, for example a reminder when you started setting up an
+          overlay but it never went live. We send these under legitimate
+          interest, never with offers in them, and each has an unsubscribe
+          link. Marketing emails (new features, tips and offers) only go out
+          if you said yes, on the question in your dashboard or in Settings.
+          We save your answer with the time, where you gave it and the wording
+          you saw, so we can show what you agreed to. You can withdraw at any
+          time in Settings or with the unsubscribe link in any email; that
+          stops marketing email right away. An unsubscribe in an email is
+          saved as your answer in Settings too. Service emails and marketing
+          emails have separate unsubscribe lists, so leaving one keeps the
+          other as it is. We don&apos;t track whether you open our emails or
+          click their links. We don&apos;t send marketing
+          messages by Discord DM.
         </p>
 
         <h3 className="text-lg font-medium mb-2">
@@ -237,6 +299,14 @@ function NormalContent() {
                 <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">Service emails about your account</td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">Marketing emails</td>
+                <td className="py-2">Consent (Art. 6(1)(a))</td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">
                   Support ticket history (Discord)
                 </td>
@@ -276,7 +346,7 @@ function NormalContent() {
           </li>
           <li>
             <span className="font-medium text-foreground">PostHog Inc.</span> —
-            product analytics. We use PostHog&apos;s EU region
+            product analytics and sending our emails. We use PostHog&apos;s EU region
             (eu.i.posthog.com). PostHog may process data outside the EEA
             including in the US; this is covered by a signed Data Processing
             Agreement, Standard Contractual Clauses (EU Commission Decision
@@ -345,10 +415,19 @@ function NormalContent() {
           </li>
           <li>
             Analytics data (PostHog): data linked to your account is deleted 12
-            months after your last activity. Anonymous, aggregated statistics
-            that cannot be tied to you may be kept for up to 7 years.
+            months after your last activity. The account facts we copy from our
+            database leave PostHog at the next daily sync after you delete
+            your account. Your email address and display name on your PostHog
+            profile are removed as soon as you delete your account. Your answer on
+            marketing email is kept while your account exists and deleted with
+            it. Anonymous, aggregated statistics that cannot be tied
+            to you may be kept for up to 7 years.
           </li>
           <li>Session replays (PostHog): deleted after 30 days.</li>
+          <li>
+            Answers to questions in the dashboard: kept with your account and
+            deleted with it.
+          </li>
           <li>
             IRL GPS readings: deleted 30 days after they are saved, or right
             away if you delete your account.
@@ -387,6 +466,14 @@ function NormalContent() {
           >
             {CONTACT_EMAIL}
           </a>
+          . Step-by-step instructions and the full list of what gets deleted
+          are on our{" "}
+          <Link
+            href="/data-deletion"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            data deletion page
+          </Link>
           .
         </p>
       </section>
@@ -691,14 +778,58 @@ function GenZContent() {
           stuff, syncing clips, starting Cloud OBS, an overlay of urs loading
           in OBS) so we know what actually gets used. that happens whether u
           said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
-          or location, and it doesn&apos;t build a profile on its own. no yes to
-          cookies = no profile, period. don&apos;t want it? u can object, see ur
+          or location. for a few big moments (signing up, syncing clips, ur
+          first overlay going live in OBS, making an overlay or a clip
+          folder, linking Discord) we keep a PostHog profile with ur account
+          ID + email + Twitch display name (so emails can say hey to u by
+          name) + when u first did each setup step (so we only nag about
+          what's left) (+ ur yes/no on marketing email),
+          cookies or not. it&apos;s never
+          glued to ur cookieless browsing if u said no to cookies. delete ur
+          account and the email + name are gone from it. when u
+          make an account we also note how u found us: the site that sent u
+          (just the domain, like google.com), campaign tags in the link
+          (utm_source etc), the first page u opened and which login button u
+          hit. ur browser only keeps that in memory, no cookie. no yes to
+          cookies = ur browsing never gets linked to u, period. we also copy a few account facts from
+          our database into PostHog: when u signed up, ur plan, if u finished
+          onboarding, affiliate/partner or not, and how much stuff u made
+          (overlays, clips, Cloud OBS, files). never ur email, name, Twitch
+          login or anything u typed. delete ur account and it&apos;s gone from
+          there at the next daily sync. don&apos;t want it? u can object, see ur
           rights below. said yes to cookies? PostHog also records session
           replays: what the page looked like + where u clicked, so we can see
-          where people get stuck. all text and everything u type is masked
-          before it leaves ur browser, images + video left out. said no (or
-          didn&apos;t answer yet)? nothing gets recorded. bots too: when a crawler (Google, ChatGPT and friends)
+          where people get stuck. everything u type and all text about u or ur
+          stuff (Twitch name, clip + overlay titles, chat) is masked before it
+          leaves ur browser. only our own words (step titles, button labels)
+          stay readable. images + video left out. said no (or didn&apos;t
+          answer yet)? nothing gets recorded. bots too: when a crawler (Google, ChatGPT and friends)
           reads a public page we note which page + which bot. no IP.
+        </p>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          sometimes the dashboard asks u a quick question, like what kept u
+          from getting an overlay on stream. answering is optional. if u do,
+          we keep the answer with ur account and PostHog counts which option u
+          picked, same deal as the account stuff above (cookie answer or not,
+          and objecting stops it). anything u type in the optional box stays
+          in our own database, never goes to PostHog, and goes when ur account
+          does.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">emails we send 📬</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          two kinds, both sent through PostHog (EU) to the email on ur Twitch
+          account. service emails are about ur own account, like a nudge when
+          u started an overlay but it never went live. no offers in those, and
+          they have an unsubscribe link. marketing emails (new stuff, tips,
+          the odd deal) only if u said yes, in ur dashboard or in Settings. we
+          save ur answer with when, where and the exact wording u saw. changed
+          ur mind? flip it off in Settings or hit unsubscribe in any email and
+          it stops right away (an unsubscribe shows up in ur Settings too).
+          service and marketing emails each have their own unsubscribe, so
+          leaving one doesn&apos;t touch the other. we don&apos;t track opens
+          or clicks. and no
+          marketing in ur Discord DMs, ever.
         </p>
 
         <h3 className="text-lg font-medium mb-2">when things go wrong 💀</h3>
@@ -771,6 +902,14 @@ function GenZContent() {
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">emails about ur own account</td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">marketing emails (only if u said yes)</td>
+                <td className="py-2">consent (Art. 6(1)(a))</td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">remembering ur support tickets</td>
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
@@ -806,7 +945,7 @@ function GenZContent() {
           </li>
           <li>
             <span className="font-medium text-foreground">PostHog Inc.</span> —
-            analytics. EU region (eu.i.posthog.com). they can
+            analytics + sending our emails. EU region (eu.i.posthog.com). they can
             process data in the US but it&apos;s covered by a signed DPA, Standard
             Contractual Clauses, and the EU-US Data Privacy Framework. we did
             the paperwork fr.{" "}
@@ -875,10 +1014,13 @@ function GenZContent() {
           </li>
           <li>
             analytics (PostHog): anything tied to ur account gets deleted 12
-            months after u last showed up. anonymous aggregate stats that
+            months after u last showed up. the email + display name on ur
+            PostHog profile go the moment u delete ur account. ur yes/no on marketing email stays
+            while ur account does and goes with it. anonymous aggregate stats that
             can&apos;t trace back to u can stick around up to 7 years.
           </li>
           <li>session replays (PostHog): gone after 30 days.</li>
+          <li>answers to dashboard questions: kept with ur account, gone when it goes.</li>
           <li>
             GPS readings: gone 30 days after we save them, or straight away if
             u delete ur account.
@@ -915,7 +1057,15 @@ function GenZContent() {
           >
             {CONTACT_EMAIL}
           </a>
-          . we&apos;ll sort it. no cap.
+          . we&apos;ll sort it. no cap. the full how-to + what gets deleted
+          lives on the{" "}
+          <Link
+            href="/data-deletion"
+            className="text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors"
+          >
+            data deletion page
+          </Link>
+          .
         </p>
       </section>
 

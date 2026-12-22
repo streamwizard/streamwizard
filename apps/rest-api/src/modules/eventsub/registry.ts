@@ -13,6 +13,8 @@ import { registerTwitchHandlers } from "@/modules/eventsub/register";
  */
 export interface RestApiHandlerContext {
   twitchApi: TwitchApi;
+  /** The StreamWizard user the event is for. Errors are reported under this, never the Twitch id. */
+  userId: string;
 }
 
 /**
@@ -28,8 +30,7 @@ type EventHandler<TData = unknown> = (
  */
 type InternalHandler = (
   data: unknown,
-  context: RestApiHandlerContext,
-  broadcasterId: string
+  context: RestApiHandlerContext
 ) => Promise<void>;
 
 // Handlers run once per notification, so a broken one fails on every event.
@@ -56,12 +57,13 @@ export class HandlerRegistry {
     handler: EventHandler<TData>,
     schema?: z.ZodType<TData>
   ): void {
-    this.twitchHandlers.set(eventType, async (data, context, broadcasterId) => {
+    this.twitchHandlers.set(eventType, async (data, context) => {
+      const { userId } = context;
       let parsedData = data as TData;
       if (schema) {
         const result = schema.safeParse(data);
         if (!result.success) {
-          if (allowSchemaReport(eventType)) reportError(result.error, "eventsub: schema mismatch", { type: eventType, broadcasterId });
+          if (allowSchemaReport(eventType)) reportError(result.error, "eventsub: schema mismatch", { type: eventType, userId });
           return;
         }
         parsedData = result.data;
@@ -70,7 +72,7 @@ export class HandlerRegistry {
         await handler(parsedData, context);
       } catch (error) {
         if (allowHandlerReport(`${eventType} ${errorFingerprint(error)}`)) {
-          reportError(error, "eventsub: handler", { type: eventType, broadcasterId });
+          reportError(error, "eventsub: handler", { type: eventType, userId });
         }
       }
     });
@@ -96,7 +98,7 @@ export class HandlerRegistry {
     // PGRST116 is .single() finding no row: a channel we don't know.
     if (broadcasterError && broadcasterError.code !== "PGRST116") {
       if (allowHandlerReport(`lookup ${broadcasterError.code}`)) {
-        reportError(broadcasterError, "eventsub: broadcaster lookup", { type: eventType, broadcasterId });
+        reportError(broadcasterError, "eventsub: broadcaster lookup", { type: eventType });
       }
       return;
     }
@@ -112,9 +114,9 @@ export class HandlerRegistry {
     }
 
     const twitchApi = new TwitchApi(broadcasterId);
-    const context: RestApiHandlerContext = { twitchApi };
+    const context: RestApiHandlerContext = { twitchApi, userId: broadcaster.user_id };
 
-    await handler(data, context, broadcasterId);
+    await handler(data, context);
   }
 }
 

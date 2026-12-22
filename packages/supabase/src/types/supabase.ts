@@ -183,6 +183,29 @@ export type Database = {
         }
         Relationships: []
       }
+      analytics_opt_outs: {
+        Row: {
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_opt_outs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       backup_events: {
         Row: {
           dedupe_key: string
@@ -3154,6 +3177,42 @@ export type Database = {
           },
         ]
       }
+      // Hand-added with migration 20261216120000 (written without a local DB); the next gen-types run replaces it.
+      marketing_consents: {
+        Row: {
+          answered_at: string
+          created_at: string
+          email_opt_in: boolean
+          source: string
+          user_id: string
+          wording_version: string
+        }
+        Insert: {
+          answered_at?: string
+          created_at?: string
+          email_opt_in: boolean
+          source: string
+          user_id: string
+          wording_version: string
+        }
+        Update: {
+          answered_at?: string
+          created_at?: string
+          email_opt_in?: boolean
+          source?: string
+          user_id?: string
+          wording_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketing_consents_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       obs_auto_switcher_configs: {
         Row: {
           advanced_thresholds: Json | null
@@ -3619,6 +3678,33 @@ export type Database = {
             foreignKeyName: "overlay_items_scene_id_fkey"
             columns: ["scene_id"]
             isOneToOne: false
+            referencedRelation: "overlay_scenes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // Hand-added with migration 20261215130000_overlay_scene_obs_loads (no local DB to run gen-types against); matches what gen-types emits.
+      overlay_scene_obs_loads: {
+        Row: {
+          first_loaded_at: string
+          last_loaded_at: string
+          scene_id: string
+        }
+        Insert: {
+          first_loaded_at?: string
+          last_loaded_at?: string
+          scene_id: string
+        }
+        Update: {
+          first_loaded_at?: string
+          last_loaded_at?: string
+          scene_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "overlay_scene_obs_loads_scene_id_fkey"
+            columns: ["scene_id"]
+            isOneToOne: true
             referencedRelation: "overlay_scenes"
             referencedColumns: ["id"]
           },
@@ -4143,6 +4229,231 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           vmid?: number
+        }
+        Relationships: []
+      }
+      // Hand-added with 20261216090000_setup_blocker_responses.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
+      setup_blocker_responses: {
+        Row: {
+          answer: string | null
+          answered_at: string | null
+          created_at: string
+          details: string | null
+          dismiss_count: number
+          last_dismissed_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          answer?: string | null
+          answered_at?: string | null
+          created_at?: string
+          details?: string | null
+          dismiss_count?: number
+          last_dismissed_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          answer?: string | null
+          answered_at?: string | null
+          created_at?: string
+          details?: string | null
+          dismiss_count?: number
+          last_dismissed_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "setup_blocker_responses_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // Hand-added with 20261215120000_social_stats.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
+      social_channel_days: {
+        Row: {
+          avg_view_duration_seconds: number | null
+          channel_id: string
+          comments: number | null
+          day: string
+          followers_gained: number | null
+          followers_lost: number | null
+          likes: number | null
+          platform: string
+          shares: number | null
+          synced_at: string
+          views: number | null
+          watch_minutes: number | null
+        }
+        Insert: {
+          avg_view_duration_seconds?: number | null
+          channel_id: string
+          comments?: number | null
+          day: string
+          followers_gained?: number | null
+          followers_lost?: number | null
+          likes?: number | null
+          platform: string
+          shares?: number | null
+          synced_at?: string
+          views?: number | null
+          watch_minutes?: number | null
+        }
+        Update: {
+          avg_view_duration_seconds?: number | null
+          channel_id?: string
+          comments?: number | null
+          day?: string
+          followers_gained?: number | null
+          followers_lost?: number | null
+          likes?: number | null
+          platform?: string
+          shares?: number | null
+          synced_at?: string
+          views?: number | null
+          watch_minutes?: number | null
+        }
+        Relationships: []
+      }
+      social_channel_snapshots: {
+        Row: {
+          channel_id: string
+          channel_name: string
+          day: string
+          followers: number | null
+          platform: string
+          post_count: number | null
+          synced_at: string
+          total_views: number | null
+        }
+        Insert: {
+          channel_id: string
+          channel_name: string
+          day: string
+          followers?: number | null
+          platform: string
+          post_count?: number | null
+          synced_at?: string
+          total_views?: number | null
+        }
+        Update: {
+          channel_id?: string
+          channel_name?: string
+          day?: string
+          followers?: number | null
+          platform?: string
+          post_count?: number | null
+          synced_at?: string
+          total_views?: number | null
+        }
+        Relationships: []
+      }
+      social_post_snapshots: {
+        Row: {
+          comments: number | null
+          day: string
+          likes: number | null
+          platform: string
+          post_id: string
+          shares: number | null
+          synced_at: string
+          views: number | null
+        }
+        Insert: {
+          comments?: number | null
+          day: string
+          likes?: number | null
+          platform: string
+          post_id: string
+          shares?: number | null
+          synced_at?: string
+          views?: number | null
+        }
+        Update: {
+          comments?: number | null
+          day?: string
+          likes?: number | null
+          platform?: string
+          post_id?: string
+          shares?: number | null
+          synced_at?: string
+          views?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_post_snapshots_post_fkey"
+            columns: ["platform", "post_id"]
+            isOneToOne: false
+            referencedRelation: "social_posts"
+            referencedColumns: ["platform", "post_id"]
+          },
+        ]
+      }
+      social_posts: {
+        Row: {
+          channel_id: string
+          duration_seconds: number | null
+          platform: string
+          post_id: string
+          published_at: string | null
+          synced_at: string
+          title: string
+          url: string
+        }
+        Insert: {
+          channel_id: string
+          duration_seconds?: number | null
+          platform: string
+          post_id: string
+          published_at?: string | null
+          synced_at?: string
+          title?: string
+          url: string
+        }
+        Update: {
+          channel_id?: string
+          duration_seconds?: number | null
+          platform?: string
+          post_id?: string
+          published_at?: string | null
+          synced_at?: string
+          title?: string
+          url?: string
+        }
+        Relationships: []
+      }
+      social_traffic_days: {
+        Row: {
+          channel_id: string
+          day: string
+          platform: string
+          source: string
+          synced_at: string
+          views: number
+          watch_minutes: number | null
+        }
+        Insert: {
+          channel_id: string
+          day: string
+          platform: string
+          source: string
+          synced_at?: string
+          views?: number
+          watch_minutes?: number | null
+        }
+        Update: {
+          channel_id?: string
+          day?: string
+          platform?: string
+          source?: string
+          synced_at?: string
+          views?: number
+          watch_minutes?: number | null
         }
         Relationships: []
       }

@@ -1,0 +1,162 @@
+import { LegalNotice } from "@/components/legal/legal-notice";
+import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
+import Link from "next/link";
+
+const LAST_UPDATED = "15 December 2026";
+const LINK_CLASS =
+  "text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors";
+const LIST_CLASS =
+  "space-y-2 text-muted-foreground leading-relaxed list-disc list-inside";
+
+function ContactEmail() {
+  return (
+    <a href={`mailto:${LEGAL_CONTACT_EMAIL}`} className={LINK_CLASS}>
+      {LEGAL_CONTACT_EMAIL}
+    </a>
+  );
+}
+
+export function DataDeletionContent() {
+  return (
+    <>
+      <h1 className="text-4xl font-bold mb-2">Delete your data</h1>
+      <p className="text-sm text-muted-foreground mb-12">
+        Last updated: {LAST_UPDATED}
+      </p>
+
+      <p className="text-muted-foreground leading-relaxed">
+        You can delete your StreamWizard account and the data that belongs to
+        it at any time, in two ways: yourself from{" "}
+        <span className="text-foreground font-medium">
+          Settings → Account
+        </span>{" "}
+        in the app, or by emailing <ContactEmail />. Both remove the same data.
+      </p>
+
+      <section>
+        <h2 className="text-2xl font-semibold mt-10 mb-4">
+          1. Delete it yourself (fastest)
+        </h2>
+        <ol className="space-y-2 text-muted-foreground leading-relaxed list-decimal list-inside">
+          <li>
+            Sign in to StreamWizard with your Twitch account.
+          </li>
+          <li>
+            Open{" "}
+            <Link
+              href="/dashboard/settings/account"
+              rel="nofollow"
+              className={LINK_CLASS}
+            >
+              Settings → Account
+            </Link>
+            .
+          </li>
+          <li>
+            Click <span className="text-foreground font-medium">Delete my account</span>{" "}
+            and confirm.
+          </li>
+        </ol>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          The deletion runs right away. You are signed out and land on a page
+          that confirms your account is gone.
+        </p>
+      </section>
+
+      <section>
+        <h2 className="text-2xl font-semibold mt-10 mb-4">
+          2. Ask us to delete it
+        </h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Can&apos;t sign in any more? Email <ContactEmail /> from the email
+          address on your account, or tell us your Twitch channel name so we
+          can check it is yours. We delete the same data as the button above
+          and confirm by email within 30 days.
+        </p>
+      </section>
+
+      <section>
+        <h2 className="text-2xl font-semibold mt-10 mb-4">
+          3. What gets deleted
+        </h2>
+        <ul className={LIST_CLASS}>
+          <li>
+            Your account: Twitch user ID, display name, email address, profile
+            picture URL and the encrypted Twitch tokens. We revoke the Twitch
+            token first, so it stops working straight away.
+          </li>
+          <li>
+            Everything you made in StreamWizard: clip folders, overlays and
+            widget settings, chat commands, stream history and VODs.
+          </li>
+          <li>Files you uploaded to your media library.</li>
+          <li>IRL GPS readings.</li>
+          <li>
+            Our Twitch EventSub subscriptions for your channel.
+          </li>
+          <li>
+            If your Discord account is linked: the Verified Member role in our
+            Discord server, the images and feedback comment from your support
+            tickets, and the text of your edited or deleted messages in our
+            moderation log. Your messages in support tickets are anonymised.
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="text-2xl font-semibold mt-10 mb-4">
+          4. What stays, and for how long
+        </h2>
+        <ul className={LIST_CLASS}>
+          <li>
+            Backups: your data leaves our backups within 3 months, as old
+            backups rotate out.
+          </li>
+          <li>
+            Analytics (PostHog): data linked to your account is deleted 12
+            months after your last activity. The account facts we copy from
+            our database leave PostHog at the next daily sync. Anonymous,
+            aggregated statistics that can&apos;t be tied to you may be kept
+            for up to 7 years.
+          </li>
+          <li>Error reports (Sentry): deleted after 90 days.</li>
+          <li>Server logs: deleted after 30 days.</li>
+          <li>
+            Clips of your channel that another streamer saved in their own
+            folders stay in those folders, no longer linked to your account.
+          </li>
+          <li>Replies from our team in support tickets stay.</li>
+        </ul>
+        <p className="text-muted-foreground leading-relaxed mt-4">
+          Want any of this gone sooner? Email <ContactEmail /> and we&apos;ll
+          remove it by hand.
+        </p>
+      </section>
+
+      <section>
+        <h2 className="text-2xl font-semibold mt-10 mb-4">
+          5. Remove StreamWizard from Twitch
+        </h2>
+        <p className="text-muted-foreground leading-relaxed">
+          Deleting your account revokes our access token, but Twitch still
+          lists StreamWizard as a connected app. To remove it, open{" "}
+          <span className="text-foreground font-medium">
+            Twitch Settings → Connections
+          </span>{" "}
+          and disconnect StreamWizard.
+        </p>
+      </section>
+
+      <LegalNotice variant="normal" />
+
+      <div className="mt-16 pt-8 border-t border-border">
+        <Link
+          href="/privacy-policy"
+          className="text-sm text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4"
+        >
+          Read our Privacy Policy →
+        </Link>
+      </div>
+    </>
+  );
+}

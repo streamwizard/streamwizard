@@ -5,6 +5,7 @@ import { metricsMiddleware } from "@repo/metrics";
 import { cors } from "hono/cors";
 import { Sentry } from "@/sentry";
 import { env } from "@/env";
+import { supabase } from "@repo/supabase";
 import { createApiErrorHandler } from "@/middleware/error-handler";
 import { securityMiddleware } from "@/middleware/security";
 import { supabaseMiddleware } from "@/middleware/auth";
@@ -15,6 +16,8 @@ import { ingestNodeRoutes } from "@/modules/ingest-nodes/routes";
 import { obsNodeRoutes } from "@/modules/obs-nodes/routes";
 import { clipSyncRoutes } from "@/modules/streams/routes";
 import { internalBackups, proxmoxWebhook } from "@/routes/backups";
+import { createEmailPreferenceRoutes } from "@/modules/email-preferences/routes";
+import { recordEmailUnsubscribe } from "@/modules/email-preferences/unsubscribe";
 
 /**
  * Builds the Hono app: the middleware chain and every module's routes, in the
@@ -85,6 +88,16 @@ export function createApp(): Hono {
   // Proxmox VE / PBS notification webhooks (backup monitoring). Token header
   // auth inside the route; 404 unless configured (prod only).
   app.route("/webhooks/proxmox", proxmoxWebhook);
+
+  // PostHog Workflows unsubscribe links, mirrored into marketing_consents.
+  // Token header auth inside the route; 404 unless the secret is set.
+  app.route(
+    "/webhooks/posthog",
+    createEmailPreferenceRoutes({
+      secret: env.POSTHOG_WEBHOOK_SECRET,
+      recordUnsubscribe: (input) => recordEmailUnsubscribe(supabase, input),
+    }),
+  );
 
   // Backup status for web-admin's server side (bearer secret). Before the
   // "/api/*" CORS + Supabase middleware: no browser and no user session here.

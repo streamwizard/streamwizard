@@ -14,7 +14,7 @@ import {
 } from "@repo/ui";
 import type { useObsWebSocket } from "@repo/obs-web";
 import { listOverlaysForObsSource } from "@/actions/overlays/scenes";
-import { env } from "@/lib/env";
+import { overlayUrl } from "@/lib/overlays/overlay-url";
 import type { BrowserSourceTarget } from "@/types/obs";
 import { AddBrowserSourceDialog } from "./add-browser-source-dialog";
 
@@ -46,7 +46,7 @@ export function ViewerAddBrowserSource({ obs, canInteract }: ViewerAddBrowserSou
     setTarget({
       kind: "overlay",
       name: overlay.name,
-      url: `${env.NEXT_PUBLIC_OVERLAY_URL}/${overlay.slug}`,
+      url: overlayUrl(overlay.slug),
       width: overlay.width,
       height: overlay.height,
       active: overlay.is_active,

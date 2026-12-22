@@ -29,7 +29,7 @@ import type { ClipDisplayFieldItemConfig } from "@repo/ui/components/overlay/typ
 import { overlayItemFromDbRow } from "@repo/ui/components/overlay/types/item";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { tryAuthContext } from "@/lib/auth";
-import { generateSlug, isLegacySlug } from "@/lib/overlays/overlay-slug";
+import { generateSlug, isLegacySlug } from "@repo/supabase/overlay-slug";
 import { revokeWsSockets } from "@/lib/overlays/ws-revoke";
 import { sanitizeGroups } from "@/components/overlays/editor/layers/item-groups";
 import { OVERLAYS_ERROR_SCOPE } from "@/lib/overlays/overlay-items";
@@ -114,6 +114,7 @@ export async function createOverlayScene(formData: {
     "overlay_created",
     { overlay_id: data.id, template: "blank", render_mode: renderMode },
     ctx.user,
+    { profile: "update", reached: "overlay_created" },
   );
   revalidatePath("/dashboard/overlays");
   return { data, error: null };

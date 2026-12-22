@@ -1,5 +1,6 @@
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
+import { userIdForBroadcaster } from "@repo/supabase/queries/users/broadcaster-error";
 import { listTwitchIntegrationsWithToken, setTwitchScopesByBroadcasterId } from "@repo/supabase/queries/twitch/scopes";
 import { TwitchApi } from "@repo/twitch-api";
 
@@ -102,9 +103,12 @@ export const twitchTokenValidator = createTwitchTokenValidator({
   },
   // A refresh that Twitch rejects is already written to the token refresh log
   // by @repo/twitch-api; a line here is enough to trace the sweep itself.
+  // Logged under the user id: warn lines go to Sentry Logs, which never get the Twitch id.
   onError: (broadcasterId, error) =>
-    console.warn("[twitch-token-validator] token failed validation", {
-      broadcasterId,
-      error: (error as Error).message,
-    }),
+    void userIdForBroadcaster(supabase, broadcasterId).then((userId) =>
+      console.warn("[twitch-token-validator] token failed validation", {
+        userId,
+        error: (error as Error).message,
+      }),
+    ),
 });

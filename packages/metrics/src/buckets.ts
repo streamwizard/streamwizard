@@ -13,7 +13,7 @@ export const BUCKETS = {
   vmBackups: "vm-backups",
   // Written by Proxmox VE itself (Datacenter → Metric Server), not by our code.
   proxmox: "proxmox",
-  // Written by the Telegraf on the Dokploy server (telegraf repo, host/): the
+  // Written by the Telegraf on the Dokploy server (infra/telegraf/host): the
   // host itself, every container on it and Traefik's request counters.
   webserver: "webserver",
 } as const;

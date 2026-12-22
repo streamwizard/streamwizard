@@ -11,6 +11,7 @@ import { SwitcherDemoProvider } from "@/components/public/cloud-obs/switcher/swi
 import { IrlOverlaysSection } from "@/components/public/cloud-obs/irl-overlays-section";
 import { CloudObsFaqSection, CLOUD_OBS_FAQ_ITEMS } from "@/components/public/cloud-obs/cloud-obs-faq-section";
 import { BetaNote } from "@/components/public/cloud-obs/beta-note";
+import { IrlGuidesSection } from "@/components/public/cloud-obs/irl-guides-section";
 import { FinalCta } from "@/components/public/home/final-cta";
 import { FeatureTrustStrip } from "@/components/public/common/feature-trust-strip";
 
@@ -65,6 +66,7 @@ export default function CloudObsPage() {
       <IrlOverlaysSection />
       <CloudObsFaqSection />
       <BetaNote />
+      <IrlGuidesSection />
       <FeatureTrustStrip path="/cloud-obs" />
       <FinalCta />
     </div>

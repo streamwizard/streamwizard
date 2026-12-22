@@ -26,6 +26,11 @@ export async function GET(request: Request) {
     NextResponse.redirect(`${origin}/auth/auth-code-error?provider=discord&reason=${reason}`);
 
   if (!code) {
+    // Cancelling on Discord's consent screen during onboarding goes back to
+    // the wizard's Discord step, where linking is optional, not to an error page.
+    if (oauthError === "access_denied" && next.includes("onboarding=")) {
+      return NextResponse.redirect(`${origin}${next}`);
+    }
     return errorRedirect(oauthError === "access_denied" ? "access_denied" : "missing_code");
   }
 
@@ -96,6 +101,7 @@ export async function GET(request: Request) {
       source: next.includes("onboarding") ? "onboarding" : "settings",
     },
     data.session.user,
+    { profile: "update" },
   );
 
   const redirectUrl = new URL(`${origin}${next}`);

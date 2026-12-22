@@ -34,6 +34,7 @@ const navigation = {
   legal: [
     { name: "Terms of Service", href: "/terms-of-service" },
     { name: "Privacy Policy", href: "/privacy-policy" },
+    { name: "Delete Your Data", href: "/data-deletion" },
   ],
 };
 

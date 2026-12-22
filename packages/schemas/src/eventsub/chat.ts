@@ -74,6 +74,16 @@ export type ChannelChatClearUserMessagesEvent = z.infer<
 
 // ─── channel.chat.message ───────────────────────────────────────────────────
 
+/** A 7TV/BTTV/FFZ emote, as StreamWizard resolves it. */
+export const ThirdPartyEmoteSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  provider: z.enum(["7tv", "bttv", "ffz"]),
+  url_1x: z.string(),
+  url_2x: z.string(),
+  url_4x: z.string(),
+});
+
 export const ChannelChatMessageEventSchema = z.object({
   broadcaster_user_id: z.string(),
   broadcaster_user_login: z.string(),
@@ -89,6 +99,10 @@ export const ChannelChatMessageEventSchema = z.object({
   color: z.string(),
   badges: z.array(BadgeSchema),
   ...EnrichedUserProfileSchema.shape,
+  // Added by StreamWizard before dispatch: the 7TV/BTTV/FFZ emotes whose name
+  // is a whole word in a `text` fragment, keyed by name. Cache-only like the
+  // badge URLs, so absent on a cold cache and when no word matches.
+  third_party_emotes: z.record(z.string(), ThirdPartyEmoteSchema).optional(),
   message_type: z.enum([
     "text",
     "channel_points_highlighted",
