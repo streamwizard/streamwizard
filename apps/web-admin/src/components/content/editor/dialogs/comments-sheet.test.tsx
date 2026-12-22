@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, jest, mock, spyOn, test } from "bun:test";
 import { act } from "react";
 import { installDom } from "@/lib/test-dom";
 import type { CmsCommentView } from "@/types/cms";
@@ -14,7 +14,13 @@ let removed: string[] = [];
 
 const actions = await import("@/actions/cms/comments");
 spyOn(actions, "listContentCommentsAction").mockImplementation(() => load());
-spyOn(actions, "addContentCommentAction").mockImplementation(async () => ({ error: null, comment: null }));
+type Sent = Parameters<typeof actions.addContentCommentAction>[0];
+let sent: Sent[] = [];
+let add: () => Promise<{ error: string | null }>;
+spyOn(actions, "addContentCommentAction").mockImplementation(async (input) => {
+  sent.push(input);
+  return { ...(await add()), comment: null };
+});
 spyOn(actions, "deleteContentCommentAction").mockImplementation(async (_post, id) => {
   removed.push(id);
   return { error: null };
@@ -35,7 +41,10 @@ const comment = (id: string, over: Partial<CmsCommentView> = {}): CmsCommentView
   ...over,
 });
 
-const show = () => dom.render(<CommentsSheet contentId="post" open onOpenChange={() => {}} headings={[]} />);
+const show = (linkedId?: string) =>
+  dom.render(
+    <CommentsSheet contentId="post" open onOpenChange={() => {}} headings={[]} linkedId={linkedId} />,
+  );
 const box = (label: string) => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`);
 const type = (label: string, text: string) =>
   act(async () => {
@@ -47,6 +56,8 @@ const type = (label: string, text: string) =>
 
 beforeEach(() => {
   removed = [];
+  sent = [];
+  add = async () => ({ error: null });
   load = async () => ({ error: null, comments: [comment("a")] });
 });
 afterEach(dom.unmount);
@@ -109,4 +120,88 @@ test("deleting asks first, and is only offered where it can work", async () => {
   expect(page()).toContain("The replies stay");
   await click("Delete");
   expect(removed).toEqual(["a"]);
+});
+
+test("a comment that didn't get through stays, and goes again under the same id", async () => {
+  add = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  await show();
+  await type("New comment", "Check the audio part");
+  await click("Comment");
+  expect(box("New comment")!.value).toBe("Check the audio part");
+  expect(page()).toContain("Trying again won't post it twice.");
+
+  // An answer that says no is the same.
+  add = async () => ({ error: "Couldn't add the comment." });
+  await click("Try again");
+  add = async () => ({ error: null });
+  await click("Try again");
+  expect(sent.map((one) => one.body)).toEqual(Array(3).fill("Check the audio part"));
+  expect(sent[0]!.id).toBeTruthy();
+  expect(new Set(sent.map((one) => one.id)).size).toBe(1);
+  expect(box("New comment")!.value).toBe("");
+  expect(page()).not.toContain("Trying again");
+
+  // The same words later are another comment.
+  await type("New comment", "Check the audio part");
+  await click("Comment");
+  expect(sent[3]!.id).not.toBe(sent[0]!.id);
+});
+
+test("a changed text is another comment, also after a failure", async () => {
+  add = async () => ({ error: "Couldn't add the comment." });
+  await show();
+  await type("New comment", "First");
+  await click("Comment");
+  await type("New comment", "Second");
+  expect(page()).not.toContain("Trying again");
+  await click("Comment");
+  expect(sent[1]!.id).not.toBe(sent[0]!.id);
+});
+
+test("a reply that failed offers to try again on its own", async () => {
+  add = async () => ({ error: "Couldn't add the comment." });
+  await show();
+  await click("Reply");
+  await type("Reply", "Agreed");
+  await click("Reply");
+  expect(dom.button("Comment")).toBeTruthy();
+  await click("Try again");
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]!);
+});
+
+test("a link scrolls to its comment and marks it for a moment", async () => {
+  const scrolled: string[] = [];
+  const scroll = spyOn(window.HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+    scrolled.push(this.id);
+  });
+  jest.useFakeTimers();
+  try {
+    load = async () => ({ error: null, comments: [comment("reply", { parentId: "a" }), comment("a")] });
+    await show("reply");
+    const marked = () => [...document.querySelectorAll(".ring-2")].map((one) => one.id);
+    expect(scrolled).toEqual(["comment-reply"]);
+    expect(marked()).toEqual(["comment-reply"]);
+    await act(async () => void jest.advanceTimersByTime(5000));
+    expect(marked()).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+    scroll.mockRestore();
+  }
+});
+
+test("a link to a comment that isn't there anymore says so", async () => {
+  await show("missing");
+  expect(page()).toContain("That comment is gone.");
+  await dom.unmount();
+
+  load = async () => ({ error: null, comments: [comment("reply", { parentId: "a" }), comment("a", { deleted: true })] });
+  await show("a");
+  expect(page()).toContain("That comment is gone.");
+  await dom.unmount();
+
+  await show();
+  expect(page()).not.toContain("That comment is gone.");
 });

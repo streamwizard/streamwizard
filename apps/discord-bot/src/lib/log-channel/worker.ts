@@ -12,7 +12,8 @@ import {
   type PlatformEvent,
   type PlatformEventOutcome,
 } from "@repo/supabase/queries/platform/events";
-import { formatPlatformEvent } from "./formatters";
+import { env } from "../env";
+import { sendLogMessage } from "./message";
 
 // Delivers platform events (SW-334) to the StreamWizard log channel.
 //
@@ -104,12 +105,7 @@ export async function deliverPlatformEvent(client: Client, event: PlatformEvent)
     return { status: "failed", error: `Log channel ${route.channelId} not found, or the bot can't post there` };
   }
 
-  const message = await (channel as SendableChannels).send({
-    embeds: [formatPlatformEvent(event)],
-    nonce: String(event.id),
-    enforceNonce: true,
-    allowedMentions: { parse: [] },
-  });
+  const message = await sendLogMessage(channel as SendableChannels, event, env.WEB_ADMIN_URL);
   return { status: "delivered", discordMessageId: message.id };
 }
 

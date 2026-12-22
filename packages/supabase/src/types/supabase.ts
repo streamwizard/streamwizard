@@ -5190,6 +5190,38 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cms_add_comment: {
+        Args: {
+          p_anchor?: string
+          p_author: string
+          p_body: string
+          p_content_id: string
+          p_id: string
+          p_mentions?: string[]
+          p_parent_id?: string
+          p_section?: string
+          p_section_id?: string
+        }
+        Returns: {
+          anchor: string | null
+          body: string
+          content_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          parent_id: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          section_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cms_comments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       cms_assert_publishable: { Args: { p_content_id: string }; Returns: undefined }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
@@ -5281,6 +5313,16 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      cms_emit_content_event: {
+        Args: {
+          p_actor: string
+          p_content_id: string
+          p_event_type: string
+          p_extra: Json
+          p_mentions?: string[]
+        }
+        Returns: undefined
       }
       cms_left_out: {
         Args: { p_found: string[]; p_key: string; p_wanted: string[] }

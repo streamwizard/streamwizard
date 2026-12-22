@@ -60,6 +60,8 @@ export const STYLE: Record<PlatformEventType, { emoji: string; color: number }> 
   "content.scheduled": { emoji: "⏰", color: TWITCH_PURPLE },
   "content.unscheduled": { emoji: "⏹️", color: TWITCH_PURPLE },
   "content.schedule_failed": { emoji: "⚠️", color: DANGER_RED },
+  "content.commented": { emoji: "💬", color: TWITCH_PURPLE },
+  "content.review_changed": { emoji: "👀", color: TWITCH_PURPLE },
 
   "ticket.opened": { emoji: "🎫", color: TWITCH_PURPLE },
   "ticket.claimed": { emoji: "🙋", color: TWITCH_PURPLE },

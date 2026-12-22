@@ -563,6 +563,22 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
       )
       .addFields([...field("Why", plain(payload.error), false), ...contentFields(payload)]),
 
+  // The mentions and the button are in message.ts: neither is part of the embed.
+  "content.commented": (payload, event) =>
+    withActor(base(event, "content.commented"), payload)
+      .setDescription(
+        `${bold(payload.actor_twitch_username, "An admin")} ${payload.reply ? "replied to a comment" : "commented"} on the ${contentKind(payload)} ${contentTitle(payload)}.`,
+      )
+      .addFields([
+        ...field("Section", plain(payload.section), false),
+        ...field("Comment", quote(payload.excerpt, "No text"), false),
+      ]),
+
+  "content.review_changed": (payload, event) =>
+    withActor(base(event, "content.review_changed"), payload).setDescription(
+      `${bold(payload.actor_twitch_username, "An admin")} asked for ${payload.state === "changes" ? "changes to" : "someone to read"} the ${contentKind(payload)} ${contentTitle(payload)}.`,
+    ),
+
   "log.test": (payload, event) =>
     withActor(base(event, "log.test"), payload).setDescription(
       `${bold(payload.actor_twitch_username, "Someone")} sent a test from the dashboard. If you can read this, the log channel works.`,

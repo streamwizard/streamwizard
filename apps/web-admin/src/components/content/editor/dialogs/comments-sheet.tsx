@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Check, Loader2, MessageSquare, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -46,6 +46,23 @@ function threadsOf(comments: CmsCommentView[]): Thread[] {
   }));
 }
 
+/** How long the comment a link points to stands out. */
+const MARK_MS = 3000;
+
+const elementId = (commentId: string) => `comment-${commentId}`;
+
+/** What makes two attempts the same comment. */
+const attemptKey = (body: string, parentId: string | null, anchor: string | null) =>
+  JSON.stringify([body.trim(), parentId, anchor]);
+
+function NotSent() {
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      That may not have been sent. Trying again won&apos;t post it twice.
+    </p>
+  );
+}
+
 function Author({ id }: { id: string | null }) {
   if (id) return <CommentAuthor id={id} />;
   return <span className="text-xs text-muted-foreground">A deleted account</span>;
@@ -87,6 +104,7 @@ export function CommentsSheet({
   onOpenChange,
   headings,
   onCountChange,
+  linkedId = null,
 }: {
   contentId: string;
   open: boolean;
@@ -94,6 +112,8 @@ export function CommentsSheet({
   /** Headings on the page, to say what a comment is about and to file a new one. */
   headings: { anchor: string; text: string }[];
   onCountChange?: (open: number) => void;
+  /** The comment the page's address points to. Shown once, after the first load. */
+  linkedId?: string | null;
 }) {
   const [comments, setComments] = useState<CmsCommentView[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,13 +124,28 @@ export function CommentsSheet({
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [pending, start] = useActionTransition();
+  // Per comment that is being sent: its id, which stays the same until it's in.
+  const attempts = useRef(new Map<string, string>());
+  // The ones that failed, by the same key.
+  const [failed, setFailed] = useState<string[]>([]);
+  const [link, setLink] = useState<"waiting" | "marked" | "gone" | null>(linkedId ? "waiting" : null);
 
   // Same two lines as the effect below, but reachable from an event handler:
   // an effect event can only be called from an effect.
   const apply = useEffectEvent((loaded: CmsCommentView[]) => {
     setComments(loaded);
     onCountChange?.(countComments(loaded).open);
+    if (link === "waiting") {
+      setLink(loaded.some((comment) => comment.id === linkedId && !comment.deleted) ? "marked" : "gone");
+    }
   });
+
+  useEffect(() => {
+    if (link !== "marked" || !linkedId) return;
+    document.getElementById(elementId(linkedId))?.scrollIntoView({ block: "center" });
+    const timer = setTimeout(() => setLink(null), MARK_MS);
+    return () => clearTimeout(timer);
+  }, [link, linkedId]);
 
   const load = async () => {
     const result = await listContentCommentsAction(contentId);
@@ -139,8 +174,16 @@ export function CommentsSheet({
 
   const add = (body: string, parentId: string | null, anchor: string | null) =>
     start(async () => {
-      const result = await addContentCommentAction({ contentId, body, parentId, anchor });
-      if (result.error) return void toast.error(result.error);
+      const key = attemptKey(body, parentId, anchor);
+      const id = attempts.current.get(key) ?? crypto.randomUUID();
+      attempts.current.set(key, id);
+      const result = await guardRequest(() => addContentCommentAction({ id, contentId, body, parentId, anchor }));
+      if (!result || result.error) {
+        if (result?.error) toast.error(result.error);
+        return setFailed((current) => [...current, key]);
+      }
+      attempts.current.delete(key);
+      setFailed((current) => current.filter((one) => one !== key));
       // Only the box this came from, and only what was sent: the other one, or
       // whatever was typed in the meantime, isn't posted yet.
       if (parentId) {
@@ -168,6 +211,10 @@ export function CommentsSheet({
 
   const headingText = (anchor: string | null) =>
     anchor ? (headings.find((heading) => heading.anchor === anchor)?.text ?? "a heading that's gone") : null;
+
+  const draftFailed = failed.includes(attemptKey(draft, null, about || null));
+  const replyFailed = failed.includes(attemptKey(replyDraft, replyTo, null));
+  const mark = (commentId: string) => link === "marked" && commentId === linkedId && "ring-2 ring-ring";
 
   const threads = threadsOf(comments ?? []);
   const openThreads = threads.filter((thread) => !thread.comment.resolvedAt);
@@ -212,12 +259,18 @@ export function CommentsSheet({
               onClick={() => add(draft, null, about || null)}
             >
               {pending ? <Loader2 className="animate-spin" aria-hidden /> : <MessageSquare aria-hidden />}
-              Comment
+              {draftFailed ? "Try again" : "Comment"}
             </Button>
           </div>
+          {draftFailed && <NotSent />}
         </div>
 
         <div className="flex-1 space-y-4 p-4">
+          {link === "gone" && (
+            <p role="status" className="text-sm text-muted-foreground">
+              That comment is gone.
+            </p>
+          )}
           {comments === null ? (
             loading ? (
               <p className="text-sm text-muted-foreground">Loading…</p>
@@ -236,7 +289,12 @@ export function CommentsSheet({
             [...openThreads, ...doneThreads].map((thread) => (
               <article
                 key={thread.comment.id}
-                className={cn("space-y-2 rounded-lg border p-3", thread.comment.resolvedAt && "opacity-60")}
+                id={elementId(thread.comment.id)}
+                className={cn(
+                  "space-y-2 rounded-lg border p-3",
+                  thread.comment.resolvedAt && "opacity-60",
+                  mark(thread.comment.id),
+                )}
               >
                 <header className="flex flex-wrap items-center gap-2">
                   {thread.comment.anchor && <Badge variant="outline">{headingText(thread.comment.anchor)}</Badge>}
@@ -270,7 +328,11 @@ export function CommentsSheet({
                 )}
 
                 {thread.replies.map((reply) => (
-                  <div key={reply.id} className="ml-4 border-l pl-3">
+                  <div
+                    key={reply.id}
+                    id={elementId(reply.id)}
+                    className={cn("ml-4 border-l pl-3", mark(reply.id))}
+                  >
                     <div className="flex items-center gap-2">
                       <Author id={reply.authorId} />
                       <time className="text-xs text-muted-foreground" dateTime={reply.createdAt}>
@@ -300,12 +362,13 @@ export function CommentsSheet({
                         disabled={pending || !replyDraft.trim()}
                         onClick={() => add(replyDraft, thread.comment.id, null)}
                       >
-                        Reply
+                        {replyFailed ? "Try again" : "Reply"}
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => setReplyTo(null)}>
                         Cancel
                       </Button>
                     </div>
+                    {replyFailed && <NotSent />}
                   </div>
                 ) : (
                   !thread.comment.resolvedAt && (

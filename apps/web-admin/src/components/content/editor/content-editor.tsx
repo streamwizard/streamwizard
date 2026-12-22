@@ -139,6 +139,8 @@ export interface ContentEditorProps {
   draftSavedAt: string | null;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
   review: Review;
+  /** The comment to open the page on, from a link. */
+  linkedComment: string | null;
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
   /** Cover and OG images the draft already points at. */
   images: Record<string, EditorImage>;
@@ -234,7 +236,7 @@ export function ContentEditor(props: ContentEditorProps) {
   // only way to put different text in them is to mount them again.
   const [restoreKey, setRestoreKey] = useState(0);
   const [mounted, setMounted] = useState<ContentDraft>(props.initial);
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(props.linkedComment !== null);
   const [openComments, setOpenComments] = useState<number | null>(null);
   const lock = useRef(props.lockVersion);
   useMovedPostLock(props, (follow) => {
@@ -468,6 +470,7 @@ export function ContentEditor(props: ContentEditorProps) {
           onOpenChange={setCommentsOpen}
           headings={derived.toc.map((entry) => ({ anchor: entry.anchor, text: entry.text || "Untitled heading" }))}
           onCountChange={setOpenComments}
+          linkedId={props.linkedComment}
         />
         <PageCrumb label={draft.title.trim() || "Untitled"} href={`/content/${id}`} />
         <h1 className="sr-only">{draft.title.trim() || labels.untitled}</h1>

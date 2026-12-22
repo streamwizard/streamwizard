@@ -237,6 +237,23 @@ export interface PlatformEventPayloads {
   "content.unscheduled": ContentEvent;
   /** The post went back to a draft; `error` says why, in words for a person. */
   "content.schedule_failed": ContentEvent & { publish_at?: string | null; error: string };
+  /** Emitted by cms_add_comment, once per comment. */
+  "content.commented": ContentEvent & {
+    comment_id: string;
+    /** A reply in a thread, not a new one. */
+    reply: boolean;
+    /** The heading it is about, when it is about one. */
+    section?: string | null;
+    /** First 200 characters. */
+    excerpt: string;
+    /**
+     * Discord ids of the admins it mentions, looked up by the database. The
+     * only accounts a log message ever notifies.
+     */
+    mention_discord_ids: string[];
+  };
+  /** Emitted by cms_set_review_state. Only the states that ask something of someone. */
+  "content.review_changed": ContentEvent & { state: "requested" | "changes" };
 
   "member.joined": MemberEvent & { account_created_at?: string | null; member_count?: number | null };
   "member.left": MemberEvent & { joined_at?: string | null; roles?: DiscordRoleRef[]; member_count?: number | null };
