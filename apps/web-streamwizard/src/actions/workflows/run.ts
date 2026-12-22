@@ -14,7 +14,7 @@ import { applySampleValues, type TryItValues, TryItValuesSchema } from "@repo/wo
 import { type PreviewAction, previewTryIt, typedPeople, withTwitchUser } from "@repo/workflows/try-it-preview";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { type AuthContext, tryAuthContext } from "@/lib/auth";
-import { requestTestRun } from "@/lib/workflows/persist";
+import { checkWorkflow, requestTestRun } from "@/lib/workflows/persist";
 
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
 
@@ -37,17 +37,21 @@ async function twitchAccount(name: string): Promise<{ id: string; login: string;
   return { id: user.id, login: user.login, name: user.display_name };
 }
 
-type TestRun = { definition: WorkflowDefinition; trigger: TriggerDef; event: NeutralEvent };
+type TestRun = { trigger: TriggerDef; event: NeutralEvent };
+
+/** The version a test runs: the last one saved. */
+async function savedDefinition(ctx: AuthContext, workflowId: string): Promise<WorkflowDefinition> {
+  const workflow = await getWorkflowForEdit(ctx.supabase, ctx.user.id, workflowId);
+  if (!workflow?.definition) throw new ActionError("Save this workflow before trying it.");
+  return readDefinition(workflow.definition);
+}
 
 /**
  * The event a Try it runs on: the trigger's sample with the streamer standing
  * in for the viewer, their edited values in place, and every typed name
  * swapped for that real Twitch account.
  */
-async function testRun(ctx: AuthContext, workflowId: string, values: TryItValues): Promise<TestRun> {
-  const workflow = await getWorkflowForEdit(ctx.supabase, ctx.user.id, workflowId);
-  if (!workflow?.definition) throw new ActionError("Save this workflow before trying it.");
-  const definition = readDefinition(workflow.definition);
+async function testRun(ctx: AuthContext, definition: WorkflowDefinition, values: TryItValues): Promise<TestRun> {
   const triggerNode = definition.nodes.find((node) => getStep(node.type)?.kind === "trigger");
   const trigger = triggerNode ? getStep(triggerNode.type) : undefined;
   if (!triggerNode || trigger?.kind !== "trigger") throw new ActionError("Pick what starts this workflow first.");
@@ -59,7 +63,7 @@ async function testRun(ctx: AuthContext, workflowId: string, values: TryItValues
   for (const person of typedPeople(trigger, values)) {
     event = withTwitchUser(event, person.prefix, await twitchAccount(person.name));
   }
-  return { definition, trigger, event };
+  return { trigger, event };
 }
 
 function parseTryArgs(workflowId: string, testValues: unknown): { id: string; values: TryItValues } | { error: string } {
@@ -70,17 +74,30 @@ function parseTryArgs(workflowId: string, testValues: unknown): { id: string; va
   return { id: parsed.data, values: values.data };
 }
 
-/** What a Try it with these values will really do, for the warning before the first test of a session. */
+/** The builder's unsaved edits, passing the same checks as a save. */
+async function checkedDraft(ctx: AuthContext, rawDraft: unknown): Promise<WorkflowDefinition> {
+  const { result } = await checkWorkflow(ctx, rawDraft);
+  if (!result.ok || !result.definition) throw new ActionError(result.issues[0]?.message ?? "Finish the steps marked in red first.");
+  return result.definition;
+}
+
+/**
+ * What a Try it with these values will really do, for the warning before it
+ * runs. With unsaved edits the builder sends them as `rawDraft`: the warning is
+ * about what will run once they're saved, and nothing is saved here.
+ */
 export async function previewTryWorkflow(
   workflowId: string,
   testValues: unknown = {},
+  rawDraft?: unknown,
 ): Promise<{ actions: PreviewAction[]; error: string | null }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { actions: [], error: SIGNED_OUT };
   const args = parseTryArgs(workflowId, testValues);
   if ("error" in args) return { actions: [], error: args.error };
   try {
-    const { definition, trigger, event } = await testRun(ctx, args.id, args.values);
+    const definition = rawDraft === undefined ? await savedDefinition(ctx, args.id) : await checkedDraft(ctx, rawDraft);
+    const { trigger, event } = await testRun(ctx, definition, args.values);
     return { actions: previewTryIt(definition, trigger, event), error: null };
   } catch (error) {
     return { actions: [], error: toActionError(error, "workflows.try_preview", "Couldn't check this test. Try again in a minute.") };
@@ -99,7 +116,7 @@ export async function tryWorkflow(workflowId: string, testValues: unknown = {}):
   if ("error" in args) return { success: false, error: args.error };
 
   try {
-    const { event } = await testRun(ctx, args.id, args.values);
+    const { event } = await testRun(ctx, await savedDefinition(ctx, args.id), args.values);
     await requestTestRun(ctx.user.id, { workflowId: args.id, event, source: "try_it" });
     return { success: true, error: null };
   } catch (error) {
