@@ -81,10 +81,10 @@ describe("cloud OBS", () => {
 
 describe("overlays", () => {
   test("a save names a uuid scene and stays within bounds", () => {
-    expect(saveOverlayItemsSchema.safeParse({ sceneId: ID, items: [{ temp_id: "temp-1" }], groups: [] }).success).toBe(true);
-    expect(saveOverlayItemsSchema.safeParse({ sceneId: "x", items: [], groups: [] }).success).toBe(false);
+    expect(saveOverlayItemsSchema.safeParse({ sceneId: ID, items: [{ temp_id: "temp-1" }], groups: [], knownIds: [] }).success).toBe(true);
+    expect(saveOverlayItemsSchema.safeParse({ sceneId: "x", items: [], groups: [], knownIds: [] }).success).toBe(false);
     const tooMany = Array.from({ length: 501 }, (_, i) => ({ temp_id: `temp-${i}` }));
-    expect(saveOverlayItemsSchema.safeParse({ sceneId: ID, items: tooMany, groups: [] }).success).toBe(false);
+    expect(saveOverlayItemsSchema.safeParse({ sceneId: ID, items: tooMany, groups: [], knownIds: [] }).success).toBe(false);
   });
 
   test("an import is capped at the server action body limit", () => {

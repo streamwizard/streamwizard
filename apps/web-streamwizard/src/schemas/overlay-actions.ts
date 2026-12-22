@@ -34,6 +34,8 @@ export const saveOverlayItemsSchema = z.object({
   sceneId: guidSchema,
   items: z.array(z.looseObject({ temp_id: z.string().max(100) })).max(MAX_SAVED_ITEMS),
   groups: z.array(overlayItemGroupSchema.omit({ scene_id: true })).max(MAX_SAVED_GROUPS),
+  /** The item and group ids the tab last got from us; only these may be removed. */
+  knownIds: z.array(z.string().max(100)).max(MAX_SAVED_ITEMS + MAX_SAVED_GROUPS),
 });
 
 /** Server actions take at most 1MB, and an export is plain JSON text. */

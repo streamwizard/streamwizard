@@ -37,6 +37,15 @@ export function overlayItemRowChanged(stored: object | undefined, next: object):
 }
 
 /**
+ * What a save removes: the stored rows this tab knew about and no longer has.
+ * A row it never saw was added elsewhere after the tab was opened, so it stays.
+ */
+export function idsToRemove(storedIds: string[], keptIds: ReadonlySet<string>, knownIds: string[]): string[] {
+  const known = new Set(knownIds);
+  return storedIds.filter((id) => known.has(id) && !keptIds.has(id));
+}
+
+/**
  * The scene's rows after a save, put together from what was read before it
  * and what the writes returned, in the order a fresh read gives them
  * (z_index ascending).

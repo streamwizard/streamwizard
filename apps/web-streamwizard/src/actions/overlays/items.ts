@@ -26,7 +26,7 @@ import {
 import { sanitizeGroups } from "@/components/overlays/editor/layers/item-groups";
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
-import { mergeSavedItemRows, overlayItemRowChanged } from "@/lib/overlays/save-batch";
+import { idsToRemove, mergeSavedItemRows, overlayItemRowChanged } from "@/lib/overlays/save-batch";
 import { diffOverlaySave, type StoredOverlayItem, type WidgetRef } from "@/lib/overlays/save-diff";
 import { getOverlayScene } from "./scenes";
 import {
@@ -73,7 +73,9 @@ interface OverlayItemInput {
 }
 
 /**
- * Persists the editor's whole item list in one go: deletes what's gone, writes
+ * Persists the editor's whole item list in one go: deletes what was removed in
+ * this tab (`knownIds` is what it last got from us, so something added
+ * elsewhere since then stays), writes
  * the items that changed in one upsert, inserts what's new (roots before
  * clip-field children, so the children can be re-pointed at their new parent
  * ids). The saved scene is put together from the rows the writes return, so a
@@ -86,7 +88,8 @@ interface OverlayItemInput {
 export async function saveAllOverlayItems(
   rawSceneId: string,
   itemsInput: Array<OverlayItemInput & { temp_id: string }>,
-  groupsInput: OverlayItemGroup[] = [],
+  groupsInput: OverlayItemGroup[],
+  knownIdsInput: string[],
 ): Promise<{
   success: boolean;
   error: string | null;
@@ -98,7 +101,7 @@ export async function saveAllOverlayItems(
   if (!ctx) return { success: false, error: "Unauthorized", data: null, idMap: {} };
   const { supabase } = ctx;
 
-  const input = saveOverlayItemsSchema.safeParse({ sceneId: rawSceneId, items: itemsInput, groups: groupsInput });
+  const input = saveOverlayItemsSchema.safeParse({ sceneId: rawSceneId, items: itemsInput, groups: groupsInput, knownIds: knownIdsInput });
   if (!input.success) {
     return { success: false, error: SAVE_FAILED, data: null, idMap: {} };
   }
@@ -148,7 +151,7 @@ export async function saveAllOverlayItems(
   const newItems = items.filter((i) => !isLive(i));
   const keepIds = new Set(existingItems.map((i) => i.id!));
 
-  const idsToDelete = dbItems.map((row) => row.id).filter((id) => !keepIds.has(id));
+  const idsToDelete = idsToRemove(dbItems.map((row) => row.id), keepIds, input.data.knownIds);
 
   type ItemInsert = Database["public"]["Tables"]["overlay_items"]["Insert"];
 
@@ -244,11 +247,11 @@ export async function saveAllOverlayItems(
   // Last, so no item still points at a group being removed. The group list
   // was read before the save; the upsert above only wrote groups being kept,
   // so the stale ones are the same either way.
+  const keepGroupIds = new Set(groups.map((g) => g.id));
+  const staleGroupIds = idsToRemove((dbGroups ?? []).map((g) => g.id), keepGroupIds, input.data.knownIds);
   if (groupsFetchErr) {
     reportError(groupsFetchErr, OVERLAYS_ERROR_SCOPE);
   } else {
-    const keepGroupIds = new Set(groups.map((g) => g.id));
-    const staleGroupIds = (dbGroups ?? []).map((g) => g.id).filter((id) => !keepGroupIds.has(id));
     if (staleGroupIds.length > 0) {
       const { error: groupDelErr } = await deleteOverlayItemGroupsByIds(supabase, sceneId, staleGroupIds);
       // A leftover empty group is harmless (the editor prunes it on load), so
@@ -326,7 +329,9 @@ export async function saveAllOverlayItems(
     data: {
       ...ownedScene,
       items: savedRows.map((row) => overlayItemFromDbRow(row)),
-      groups: groups.map(({ id, parent_group_id, label }) => ({ id, scene_id: sceneId, parent_group_id, label })),
+      groups: [...groups, ...(dbGroups ?? []).filter((g) => !keepGroupIds.has(g.id) && !staleGroupIds.includes(g.id))].map(
+        ({ id, parent_group_id, label }) => ({ id, scene_id: sceneId, parent_group_id, label }),
+      ),
     },
     idMap: Object.fromEntries(idMap),
   };
