@@ -74,6 +74,10 @@ export const envSchema = z.object({
   // switched on: nobody is deleted without being warned first.
   POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
   POSTHOG_MESSAGING_API_KEY: z.string().min(1).optional(),
+  // Reads the totals per blog post and guide (modules/cms/content-stats). A
+  // personal API key with only the query:read scope; without it and the
+  // project id that job stays off.
+  POSTHOG_READ_API_KEY: z.string().min(1).optional(),
   POSTHOG_API_HOST: z.url().default("https://eu.posthog.com"),
   // The dashboard, for the sign-in link in the inactive account warning.
   WEB_APP_URL: z.url().default("https://streamwizard.org"),

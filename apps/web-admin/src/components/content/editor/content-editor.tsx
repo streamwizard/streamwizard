@@ -78,6 +78,7 @@ import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@/lib/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
+import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
@@ -95,6 +96,7 @@ import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-repl
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PageLinks } from "./page-links";
+import { PerformanceTab } from "./performance-tab";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { useLinkCheck } from "@/hooks/use-link-check";
@@ -146,6 +148,8 @@ export interface ContentEditorProps {
   draftSavedAt: string | null;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
   review: Review;
+  /** How it is read. Null when it was never counted. */
+  stats: PostStats | null;
   /** The comment to open the page on, from a link. */
   linkedComment: string | null;
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
@@ -744,7 +748,8 @@ export function ContentEditor(props: ContentEditorProps) {
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </button>
             <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="w-full">
+              {/* With Performance the tabs no longer fit on one line. */}
+              <TabsList className={cn("w-full", props.wasPublic && "h-auto! flex-wrap [&>button]:h-8")}>
                 <TabsTrigger value="outline">Outline</TabsTrigger>
                 <TabsTrigger value="details">Details</TabsTrigger>
                 <TabsTrigger value="seo">SEO</TabsTrigger>
@@ -757,6 +762,7 @@ export function ContentEditor(props: ContentEditorProps) {
                     </Badge>
                   )}
                 </TabsTrigger>
+                {props.wasPublic && <TabsTrigger value="performance">Performance</TabsTrigger>}
               </TabsList>
 
               <TabsContent value="outline">
@@ -1121,6 +1127,16 @@ export function ContentEditor(props: ContentEditorProps) {
                   </CardContent>
                 </Card>
               </TabsContent>
+
+              {props.wasPublic && (
+                <TabsContent value="performance">
+                  <Card>
+                    <CardContent className="space-y-4 text-sm">
+                      <PerformanceTab stats={props.stats} />
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              )}
             </Tabs>
           </aside>
         </fieldset>

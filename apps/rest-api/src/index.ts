@@ -19,6 +19,7 @@ import { inactiveAccounts } from "@/jobs/inactive-accounts";
 import { obsStorageSweeper } from "@/modules/obs-nodes/storage-sweeper";
 import { cmsScheduler } from "@/jobs/cms-scheduler";
 import { emptyCmsDrafts } from "@/modules/cms/empty-drafts";
+import { contentStats } from "@/modules/cms/content-stats/live";
 import { endedPreviewLinks } from "@/modules/cms/ended-preview-links";
 import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
@@ -51,6 +52,7 @@ const shutdown = async () => {
   await unfinishedCmsUploads?.stop();
   endedPreviewLinks.stop();
   emptyCmsDrafts.stop();
+  contentStats?.stop();
   await flushTracking();
   await flushSentry();
   process.exit(0);
@@ -97,6 +99,14 @@ if (unfinishedCmsUploads) {
 endedPreviewLinks.start();
 // Blog and guide drafts nobody put anything in, to the trash after a day. Always on.
 emptyCmsDrafts.start();
+// How posts are read, counted in PostHog once a day for web-admin. Null (off)
+// unless the project id and the key to read with are set.
+if (contentStats) {
+  contentStats.start();
+  console.log("[cms-content-stats] active");
+} else {
+  console.log("[cms-content-stats] off: set POSTHOG_PROJECT_ID and POSTHOG_READ_API_KEY to count how posts are read");
+}
 // Cloud OBS storage folders whose instance row is gone (an account deletion
 // while the node was down). Daily. Null (off) unless OBS_STORAGE_SWEEP_ENABLED.
 if (obsStorageSweeper) {

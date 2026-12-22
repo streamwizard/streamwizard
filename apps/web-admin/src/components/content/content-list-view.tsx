@@ -34,6 +34,7 @@ import { CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from "@/lib/cms/content-ty
 import type { ContentType } from "@/lib/cms/draft";
 import { defaultListSort, listSortOptions, type ListSort } from "@/lib/cms/list-sort";
 import { listViews } from "@/lib/cms/list-views";
+import type { Counted } from "@/lib/cms/post-stats";
 import {
   REVIEW_FILTER_STATES,
   REVIEW_LABELS,
@@ -54,6 +55,7 @@ import type { PickerOption } from "./editor/chip-picker";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { guardRequest } from "@/lib/actions/guard-request";
+import { cn } from "@/lib/utils";
 
 /** What a new post starts from. Blank is a template like any other. */
 function TemplatePicker({
@@ -128,6 +130,8 @@ export interface ContentRow {
   lateMinutes: number | null;
   unpublishedChanges: boolean;
   authors: string[];
+  /** The last 30 days: views, and the share of readers who got to 75% of the text. Null when it was never counted. */
+  reading: { views: number; finished: string | null } | null;
 }
 
 const SELECT = "h-11 text-base md:h-9 md:text-sm";
@@ -191,6 +195,7 @@ export function ContentListView({
   authors,
   categories,
   myAuthorId,
+  viewsCounted,
   startNew,
 }: {
   rows: ContentRow[];
@@ -202,6 +207,8 @@ export function ContentListView({
   categories: PickerOption[];
   /** The author profile of the admin who is looking, for the "My drafts" view. */
   myAuthorId: string | null;
+  /** When the views in the list were counted. Null when none were. */
+  viewsCounted: Counted | null;
   /** Opens with the template picker for this type, for "New guide" in the command palette. */
   startNew?: ContentType;
 }) {
@@ -311,6 +318,22 @@ export function ContentListView({
       header: "Authors",
       className: "max-w-48 truncate text-muted-foreground",
       cell: (row) => (row.authors.length ? row.authors.join(", ") : "–"),
+    },
+    {
+      key: "views",
+      header: "Views, 30 days",
+      // A narrow table has no room for it without scrolling sideways.
+      headClassName: "hidden text-right @4xl:table-cell",
+      className: "hidden text-right text-muted-foreground tabular-nums @4xl:table-cell",
+      cell: ({ reading }) =>
+        reading ? (
+          <>
+            <span className="text-foreground">{reading.views.toLocaleString("en-US")}</span>
+            {reading.finished && <span className="block text-xs">{reading.finished} got to 75%</span>}
+          </>
+        ) : (
+          "–"
+        ),
     },
     {
       key: "updated",
@@ -513,6 +536,13 @@ export function ContentListView({
             />
           </CardContent>
         </Card>
+      )}
+
+      {viewsCounted && (
+        <p className={cn("text-xs", viewsCounted.late ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+          {viewsCounted.late && "The daily count of views hasn't worked lately. "}
+          Views counted <LocalTime iso={viewsCounted.at} format="short" />.
+        </p>
       )}
 
       {rows.length > 0 && pages > 1 && (

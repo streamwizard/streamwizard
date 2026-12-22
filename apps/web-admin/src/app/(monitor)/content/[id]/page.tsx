@@ -12,6 +12,7 @@ import { linkablePosts } from "@/lib/cms/editor/linkable-posts";
 import { withPageLinks } from "@/lib/cms/editor/page-links";
 import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publicContentUrl } from "@/lib/cms/publish/publish";
+import { postStats } from "@/lib/cms/post-stats";
 import { reviewOf } from "@/lib/cms/review";
 import { cmsAssetUrl } from "@/lib/cms/media/storage";
 import { env } from "@/lib/env";
@@ -83,6 +84,7 @@ export default async function ContentEditorPage({
       futureBody={rowHasFutureBody(row)}
       draftSavedAt={row.draft_saved_at}
       review={reviewOf(row)}
+      stats={postStats(row.stats)}
       // Where the Discord message about a comment links to.
       linkedComment={isGuid(comment) ? comment : null}
       images={images}

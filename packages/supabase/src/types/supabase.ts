@@ -1015,6 +1015,44 @@ export type Database = {
           },
         ]
       }
+      cms_content_stats: {
+        Row: {
+          content_id: string
+          finished: number
+          measured_at: string
+          read_seconds: number | null
+          readers: number
+          top_links: Json
+          views: number
+        }
+        Insert: {
+          content_id: string
+          finished: number
+          measured_at: string
+          read_seconds?: number | null
+          readers: number
+          top_links?: Json
+          views: number
+        }
+        Update: {
+          content_id?: string
+          finished?: number
+          measured_at?: string
+          read_seconds?: number | null
+          readers?: number
+          top_links?: Json
+          views?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_content_stats_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_content_tags: {
         Row: {
           content_id: string
