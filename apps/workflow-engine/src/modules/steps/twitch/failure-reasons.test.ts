@@ -20,7 +20,7 @@ async function failWith(error: unknown, type: string, config: Record<string, unk
 }
 
 const RECONNECT = { userMessage: "Reconnect Twitch to use this step.", retryable: false, note: "reconnect_twitch" };
-const person = { userId: "67890" };
+const person = { userId: "67890", reason: "Spam" };
 const redemption = { event: { redemptionId: "r", reward: { id: "x" } }, steps: {} };
 const weekly = { when: { days: [1], time: "19:00", timeZone: "Europe/Amsterdam" }, minutes: 60 };
 

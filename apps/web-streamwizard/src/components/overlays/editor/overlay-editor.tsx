@@ -56,6 +56,8 @@ import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog";
 import { useOverlayDraft } from "@/hooks/overlays/use-overlay-draft";
 import { RestoreDraftDialog } from "./restore-draft-dialog";
+import { UsedByWorkflowsDialog } from "./used-by-workflows-dialog";
+import { useWorkflowUses } from "@/hooks/overlays/use-workflow-uses";
 import { centerPan, computeFitZoom } from "@/components/overlays/editor/canvas/canvas-zoom";
 import { ResolutionDialog } from "./resolution-dialog";
 import { CanvasViewPopover } from "@/components/overlays/editor/canvas/canvas-view-popover";
@@ -142,6 +144,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
   const { requestLeave, dialogProps: unsavedDialogProps } =
     useUnsavedChangesGuard(isDirty);
   const draftPrompt = useOverlayDraft(initialScene);
+  useWorkflowUses(initialScene.id);
   const [widgetSheetOpen, setWidgetSheetOpen] = useState(false);
   const [widgetLibraryOpen, setWidgetLibraryOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
@@ -844,6 +847,8 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
       <UnsavedChangesDialog {...unsavedDialogProps} />
 
       <RestoreDraftDialog {...draftPrompt} />
+
+      <UsedByWorkflowsDialog />
 
       <ResolutionDialog
         open={resolutionOpen}

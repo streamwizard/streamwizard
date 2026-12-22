@@ -3,6 +3,7 @@ import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import { type EventJob, type StepJob, stepJobId } from "@repo/workflows/queues";
+import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { Json } from "@repo/supabase";
 import { createRateLimits, type RateLimits } from "@/modules/limits/rate";
 import { memoryStore } from "@/modules/limits/test-kit";
@@ -147,7 +148,7 @@ describe("intake", () => {
   });
 
   test("loop guard: the bot's own message is ignored before its id is known", async () => {
-    const { sample } = twitchChatMessage;
+    const sample = twitchChatMessage.sample as NeutralEventOf<"stream.chat_message">;
     const fromBot = { ...sample, data: { ...sample.data, user: { ...sample.data.user, id: STREAMWIZARD_BOT_USER_ID } } };
     const h = harness({ own: false });
     expect((await h.intake.handle({ ...raidJob, event: fromBot })).ignored).toBe("own_message");
