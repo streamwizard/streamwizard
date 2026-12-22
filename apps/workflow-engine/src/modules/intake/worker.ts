@@ -16,12 +16,13 @@ export function createIntakeWorker(intake: Intake, connection: ConnectionOptions
         trackWorkflowJob(QUEUES.events, "ignored", performance.now() - started);
         return;
       }
+      const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
       try {
-        const result = await intake.handle(parsed.data);
+        const result = await intake.handle(parsed.data, lastAttempt);
         trackWorkflowJob(QUEUES.events, result.ignored ? "ignored" : "completed", performance.now() - started);
         return { started: result.started.length, skipped: result.skipped.length };
       } catch (error) {
-        trackWorkflowJob(QUEUES.events, "retried", performance.now() - started);
+        trackWorkflowJob(QUEUES.events, lastAttempt ? "failed" : "retried", performance.now() - started);
         throw error;
       }
     },

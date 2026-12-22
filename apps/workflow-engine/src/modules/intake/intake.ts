@@ -58,6 +58,7 @@ export type IntakeResult = {
   ignored?: "own_message";
 };
 
+const AUDIENCE_MESSAGE = "Skipped: we couldn't check whether this person may use it.";
 const LOOP_MESSAGE = "Skipped: this looked like a loop between chat bots.";
 
 export function createIntake(deps: IntakeDeps) {
@@ -82,7 +83,12 @@ export function createIntake(deps: IntakeDeps) {
     return deps.passCooldown(trigger.workflow_id, event.data.user.id, rules.cooldown);
   }
 
-  async function handle(job: EventJob): Promise<IntakeResult> {
+  /**
+   * Throws when "who can use this" couldn't be checked, so the event is tried
+   * again. The other workflows still start; on a retry their run already
+   * exists. On the last attempt the history says why nothing ran.
+   */
+  async function handle(job: EventJob, lastAttempt = false): Promise<IntakeResult> {
     const result: IntakeResult = { started: [], skipped: [] };
     const { event } = job;
 
@@ -108,16 +114,9 @@ export function createIntake(deps: IntakeDeps) {
     const maxPerMinute = await deps.maxRunsPerMinute(job.userId);
     const eventId = eventJobId(event);
 
+    let checkFailure: { error: unknown } | null = null;
+
     for (const trigger of triggers) {
-      if (!(await chatAllowed(job, trigger))) {
-        // A viewer who may not use a command, or a command on cooldown, is
-        // normal chat traffic: no history line for it.
-        result.skipped.push({ workflowId: trigger.workflow_id, reason: "not_allowed" });
-        continue;
-      }
-      const checked = await deps.definition(trigger.workflow_id, trigger.version, job.userId);
-      const definition = checked?.ok ? checked.definition : null;
-      const triggerNode = definition?.nodes.find((n) => getStep(n.type)?.kind === "trigger");
       const run: RunRow = {
         id: deps.runId(trigger.workflow_id, eventId),
         workflowId: trigger.workflow_id,
@@ -127,6 +126,25 @@ export function createIntake(deps: IntakeDeps) {
         isTest: job.test,
         chainDepth: depth,
       };
+      let allowed: boolean;
+      try {
+        allowed = await chatAllowed(job, trigger);
+      } catch (error) {
+        checkFailure ??= { error };
+        if (lastAttempt && (await deps.claimSkipLine(trigger.workflow_id, "audience_unknown"))) {
+          await deps.startRun({ ...run, finished: { status: "skipped", error: AUDIENCE_MESSAGE } });
+        }
+        continue;
+      }
+      if (!allowed) {
+        // A viewer who may not use a command, or a command on cooldown, is
+        // normal chat traffic: no history line for it.
+        result.skipped.push({ workflowId: trigger.workflow_id, reason: "not_allowed" });
+        continue;
+      }
+      const checked = await deps.definition(trigger.workflow_id, trigger.version, job.userId);
+      const definition = checked?.ok ? checked.definition : null;
+      const triggerNode = definition?.nodes.find((n) => getStep(n.type)?.kind === "trigger");
 
       if (!checked || (checked.ok && !triggerNode)) {
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_missing" });
@@ -186,6 +204,7 @@ export function createIntake(deps: IntakeDeps) {
       }
       result.started.push(run.id);
     }
+    if (checkFailure) throw checkFailure.error;
     return result;
   }
 

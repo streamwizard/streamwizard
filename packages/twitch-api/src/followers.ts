@@ -36,28 +36,15 @@ export class TwitchFollowersClient extends TwitchApiBaseClient {
     }
   }
 
-  /** When a user followed the channel, or null. Broadcaster's token, like isFollower. */
+  /** When a user followed the channel, or null when they don't. Throws when Twitch doesn't answer. Broadcaster's token, like isFollower. */
   async getFollowInfo(userId: string): Promise<{ followed_at: string } | null> {
-    try {
-      const response = await this.clientApi().get(`/channels/followers`, {
-        params: {
-          broadcaster_id: this.broadcaster_id,
-          user_id: userId,
-        },
-      });
-      const data = response.data?.data ?? [];
-      if (Array.isArray(data) && data.length > 0) {
-        const entry = data[0];
-        // entry.followed_at is expected per Helix API
-        if (entry && typeof entry.followed_at === "string") {
-          return { followed_at: entry.followed_at };
-        }
-      }
-      return null;
-    } catch (error) {
-      console.warn(`[twitch-api] follow info lookup failed: ${describeError(error)}`);
-      return null;
-    }
+    const response = await this.clientApi().get<{ data: { followed_at: string }[] }>(`/channels/followers`, {
+      params: {
+        broadcaster_id: this.broadcaster_id,
+        user_id: userId,
+      },
+    });
+    return response.data.data[0] ?? null;
   }
 
   /** The newest follower and when they followed, or null with none (Twitch lists newest first). Broadcaster's token. */

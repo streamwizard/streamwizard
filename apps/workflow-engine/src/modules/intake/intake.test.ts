@@ -26,6 +26,8 @@ type Opts = {
   cooldownOpen?: boolean;
   testOwner?: string;
   testChatConfig?: Json;
+  /** Two workflows on the event: WF, whose follow check fails, then this one for everyone. */
+  followCheckFails?: string;
   /** Set: the revision fails the engine's check with this problem. */
   invalid?: string;
 };
@@ -45,7 +47,12 @@ function harness(opts: Opts = {}) {
     },
     chainDepthFor: async (_b, _chatter, depth) => (opts.lastSendDepth === undefined ? depth : Math.max(depth, opts.lastSendDepth + 1)),
     triggers: async (_u, type) =>
-      type === "stream.raid" || type === "stream.chat_message"
+      opts.followCheckFails
+        ? [
+            { workflow_id: WF, trigger_type: "twitch.chat_message", config: { who: { roles: ["follower"] } }, version: 3 },
+            { workflow_id: opts.followCheckFails, trigger_type: "twitch.chat_message", config: {}, version: 3 },
+          ]
+        : type === "stream.raid" || type === "stream.chat_message"
         ? [
             {
               workflow_id: WF,
@@ -61,7 +68,13 @@ function harness(opts: Opts = {}) {
           ? { workflow_id: WF, trigger_type: "twitch.chat_message", config: opts.testChatConfig, version: 5 }
           : { workflow_id: WF, trigger_type: "twitch.raid", config: {}, version: 5 }
         : null,
-    audienceLookups: () => ({ followedAt: async () => null, subTier: async () => null }),
+    audienceLookups: () => ({
+      followedAt: async () => {
+        if (opts.followCheckFails) throw new Error("503");
+        return null;
+      },
+      subTier: async () => null,
+    }),
     passCooldown: async () => opts.cooldownOpen ?? true,
     definition: async () => (opts.invalid ? { ok: false, problem: opts.invalid } : { ok: true, definition: raidFlow }),
     maxRunsPerMinute: async () => 30,
@@ -137,6 +150,20 @@ describe("intake", () => {
     const cooling = harness({ cooldownOpen: false });
     expect((await cooling.intake.handle(chatJob)).started).toEqual([]);
     expect(cooling.runs).toEqual([]);
+  });
+
+  test("a follow check that fails is tried again, and doesn't hold up the other workflow", async () => {
+    const other = "55555555-5555-4555-8555-555555555555";
+    const chatJob = { ...raidJob, event: twitchChatMessage.sample };
+    const h = harness({ followCheckFails: other });
+    await expect(h.intake.handle(chatJob, false)).rejects.toThrow("503");
+    expect(h.queued.map((q) => q.job.workflowId)).toEqual([other]);
+    expect(h.runs).toHaveLength(1);
+
+    // The last attempt: one history line instead of silence.
+    const last = harness({ followCheckFails: other, exists: true });
+    await expect(last.intake.handle(chatJob, true)).rejects.toThrow("503");
+    expect(last.runs[0]).toMatchObject({ workflowId: WF, finished: { status: "skipped", error: "Skipped: we couldn't check whether this person may use it." } });
   });
 
   test("a test run starts only the named workflow, on or off, and only for its owner", async () => {
