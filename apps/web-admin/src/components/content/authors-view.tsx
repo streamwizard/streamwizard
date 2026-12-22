@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, UserPen } from "lucide-react";
@@ -32,6 +32,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import { FormField } from "./form-field";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface AuthorRow {
   id: string;
@@ -88,7 +89,7 @@ function NewAuthorDialog({ onClose }: { onClose: () => void }) {
   const uid = useId();
   const router = useRouter();
   const [name, setName] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const create = () =>
     start(async () => {

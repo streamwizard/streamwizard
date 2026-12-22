@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { Button } from "@repo/ui";
 import { createPreviewLinkAction } from "@/actions/cms/preview";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 // The saved draft as the site shows it, next to the editor. It reloads after
 // every save (the preview page keeps its scroll position), and asks for a
@@ -33,8 +34,9 @@ export function PreviewPane({
     let cancelled = false;
     void (async () => {
       await flush();
-      const result = await createPreviewLinkAction(contentId, 1);
+      const result = await guardRequest(() => createPreviewLinkAction(contentId, 1));
       if (cancelled) return;
+      if (!result) return setError("Couldn't load the preview.");
       if (result.error || !result.url) return setError(result.error ?? "Couldn't make a preview link.");
       linkAt.current = Date.now();
       setError(null);

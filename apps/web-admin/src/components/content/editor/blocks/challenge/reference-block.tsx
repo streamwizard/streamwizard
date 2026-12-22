@@ -14,6 +14,7 @@ import { ChallengeBlockCard, useDownloadAttrs } from "./challenge-block-card";
 import { CommandsEditor } from "./commands-editor";
 import { PasteReadmeDialog } from "./paste-readme-dialog";
 import { SettingsEditor } from "./settings-editor";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 // The commands block and the settings block. Type the list in place, or fill
 // it from the challenge's README: from GitHub (with the download block's
@@ -64,10 +65,11 @@ function ReferenceBlockView({
     if (!source) return;
     setImporting(true);
     try {
-      const { data, error } = await importChallengeReadmeAction({
-        loader: source.loader,
-        releaseSlug: source.releaseSlug,
-      });
+      const result = await guardRequest(() =>
+        importChallengeReadmeAction({ loader: source.loader, releaseSlug: source.releaseSlug }),
+      );
+      if (!result) return;
+      const { data, error } = result;
       if (error || !data) return void toast.error(error ?? "Couldn't import the README. Try again?");
       found(data);
     } finally {
