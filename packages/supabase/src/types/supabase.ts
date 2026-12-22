@@ -673,6 +673,7 @@ export type Database = {
       cms_content: {
         Row: {
           body: Json
+          body_asset_ids: string[]
           body_text: string
           canonical_url: string | null
           challenge: Json | null
@@ -717,6 +718,7 @@ export type Database = {
         }
         Insert: {
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           canonical_url?: string | null
           challenge?: Json | null
@@ -761,6 +763,7 @@ export type Database = {
         }
         Update: {
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           canonical_url?: string | null
           challenge?: Json | null
@@ -1046,6 +1049,7 @@ export type Database = {
         Row: {
           anchor: string
           body: Json
+          body_asset_ids: string[]
           body_text: string
           content_id: string
           created_at: string
@@ -1057,6 +1061,7 @@ export type Database = {
         Insert: {
           anchor: string
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           content_id: string
           created_at?: string
@@ -1068,6 +1073,7 @@ export type Database = {
         Update: {
           anchor?: string
           body?: Json
+          body_asset_ids?: string[]
           body_text?: string
           content_id?: string
           created_at?: string
@@ -1291,6 +1297,7 @@ export type Database = {
       }
       cms_revisions: {
         Row: {
+          asset_ids: string[]
           content_id: string
           created_at: string
           created_by: string | null
@@ -1299,6 +1306,7 @@ export type Database = {
           snapshot: Json
         }
         Insert: {
+          asset_ids?: string[]
           content_id: string
           created_at?: string
           created_by?: string | null
@@ -1307,6 +1315,7 @@ export type Database = {
           snapshot: Json
         }
         Update: {
+          asset_ids?: string[]
           content_id?: string
           created_at?: string
           created_by?: string | null
