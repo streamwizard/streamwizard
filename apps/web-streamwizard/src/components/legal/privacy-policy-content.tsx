@@ -52,6 +52,15 @@ function NormalContent() {
           overlay configurations, widget settings, and related metadata.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">Comments</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          If you comment on a post, we store your text, the time and your
+          account. Once it is approved, everyone can read it with your Twitch
+          name. We also store which comments you reported, how often you
+          posted recently, whether your comments need approval first, and
+          whether you were blocked from commenting.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">IRL GPS Location</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           If you open a GPS overlay on your phone and allow location access,
@@ -285,6 +294,12 @@ function NormalContent() {
                 </td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">Showing the comments you post</td>
+                <td className="py-2">
+                  Performance of a contract (Art. 6(1)(b))
+                </td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">
                   Storing your GPS track while you are live, to fix and improve
                   the GPS widgets
@@ -305,6 +320,13 @@ function NormalContent() {
               </tr>
               <tr>
                 <td className="py-2 pr-4">Security &amp; fraud prevention</td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  Reviewing comments, handling reports, and limiting or
+                  blocking people who misuse them
+                </td>
                 <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
@@ -447,6 +469,11 @@ function NormalContent() {
             deleted after 1 year.
           </li>
           <li>Feedback you send us from the dashboard: deleted after 1 year.</li>
+          <li>
+            Comments: kept until you delete them, we remove them, or you
+            delete your account. Your reports, limits and any block are
+            deleted with your account.
+          </li>
           <li>
             Events on your channel, such as follows, subs, bits, raids and
             channel point redemptions, including the name of the viewer:
@@ -753,6 +780,15 @@ function GenZContent() {
           hold it for you.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">ur comments 💬</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          comment on a post and we store the text, the time and ur account.
+          once we approve it, everyone can read it with ur Twitch name on it.
+          we also keep which comments u reported, how often u posted lately,
+          if ur comments need approval first, and if u got blocked from
+          commenting.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">ur GPS (IRL) 📍</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           open a GPS overlay on ur phone and allow location, and ur phone
@@ -941,6 +977,10 @@ function GenZContent() {
                 <td className="py-2">contract performance (Art. 6(1)(b))</td>
               </tr>
               <tr>
+                <td className="py-2 pr-4">showing the comments u post</td>
+                <td className="py-2">contract performance (Art. 6(1)(b))</td>
+              </tr>
+              <tr>
                 <td className="py-2 pr-4">
                   saving ur GPS track while live, to fix the GPS widgets
                 </td>
@@ -960,6 +1000,12 @@ function GenZContent() {
               </tr>
               <tr>
                 <td className="py-2 pr-4">keeping the bad guys out</td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  checking comments + reports, and blocking trolls
+                </td>
                 <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
@@ -1092,6 +1138,11 @@ function GenZContent() {
             account and goes when it goes. anything u typed: gone after 1 year.
           </li>
           <li>feedback u send us from the dashboard: gone after 1 year.</li>
+          <li>
+            comments: they stay until u delete them, we take them out, or u
+            delete ur account. ur reports, limits and any block go with ur
+            account.
+          </li>
           <li>
             stuff that happens on ur channel (follows, subs, bits, raids,
             channel points) + the name of who did it: gone after 180 days.

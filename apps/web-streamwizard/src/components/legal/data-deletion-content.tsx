@@ -2,7 +2,7 @@ import { LegalNotice } from "@/components/legal/legal-notice";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "16 December 2026";
+const LAST_UPDATED = "22 December 2026";
 const LINK_CLASS =
   "text-foreground underline underline-offset-4 hover:text-muted-foreground transition-colors";
 const LIST_CLASS =
@@ -90,6 +90,9 @@ export function DataDeletionContent() {
             widget settings, chat commands, stream history and VODs.
           </li>
           <li>Files you uploaded to your media library.</li>
+          <li>
+            Your comments on our posts, and the comments you reported.
+          </li>
           <li>
             Cloud OBS: your OBS instances, with their scene collections,
             settings, media files and the stream key saved in OBS, both on the
