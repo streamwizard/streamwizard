@@ -223,6 +223,31 @@ export const saveCmsDraft = withMetrics("cms_content", "update", async (client: 
   }),
 );
 
+/** One side of a conflict: a whole draft that isn't the one the post has. */
+export type KeepCmsDraftInput = Omit<SaveCmsDraftInput, "expected" | "revision"> & {
+  /** The version of the draft it was compared with. Null: whatever is there now. */
+  contentVersion: number | null;
+};
+
+/** Puts the draft as it is and this other one in the history, as versions of kind "conflict". Changes nothing else. */
+export const keepBothCmsDrafts = withMetrics(
+  "cms_revisions",
+  "insert",
+  async (client: DBClient, input: KeepCmsDraftInput) =>
+    client.rpc("cms_keep_both", {
+      p_content_id: input.contentId,
+      p_actor: input.actorId,
+      // Null skips the check. The generated type says number: the argument has no default.
+      p_expected_content_version: input.contentVersion as number,
+      p_fields: input.fields,
+      p_sections: input.sections ?? undefined,
+      p_author_ids: input.authorIds ?? undefined,
+      p_category_ids: input.categoryIds ?? undefined,
+      p_tag_ids: input.tagIds ?? undefined,
+      p_related_ids: input.relatedIds ?? undefined,
+    }),
+);
+
 /**
  * Restores a version into the draft: the content, and of its settings only the
  * columns named in `settings`. Returns { lock_version, updated_at, left_out, slug_taken_by }.

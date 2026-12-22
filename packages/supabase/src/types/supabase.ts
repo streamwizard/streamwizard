@@ -5520,6 +5520,20 @@ export type Database = {
       }
       cms_is_valid_slug: { Args: { p_slug: string }; Returns: boolean }
       cms_jsonb_asset_ids: { Args: { p_value: Json }; Returns: string[] }
+      cms_keep_both: {
+        Args: {
+          p_actor: string
+          p_author_ids?: string[]
+          p_category_ids?: string[]
+          p_content_id: string
+          p_expected_content_version: number
+          p_fields: Json
+          p_related_ids?: string[]
+          p_sections?: Json
+          p_tag_ids?: string[]
+        }
+        Returns: undefined
+      }
       cms_claim_revalidations: {
         Args: { p_lease_seconds: number; p_limit: number }
         Returns: {
