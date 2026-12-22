@@ -4,7 +4,7 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui/components/ui/empty";
 import { PageHeader } from "@/components/shared/page/page-header";
 import type { ContentDiff } from "@/lib/cms/revisions/compare-content";
-import { REVISION_KIND_LABELS } from "@/lib/cms/revisions/revision-kinds";
+import { REVISION_KIND_LABELS, REVISION_PERSON_LABELS } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { LocalTime } from "@/components/shared/local-time";
 import { cn } from "@/lib/utils";
@@ -17,10 +17,11 @@ import { ContentChanges } from "./revisions/content-changes";
 // One revision next to the current draft: what was there then (struck through)
 // and what's there now (underlined), settings included.
 
-function Side({ label, person, className }: { label: string; person: CmsPerson | null; className?: string }) {
+function Side({ label, verb, person, className }: { label: string; verb: string; person: CmsPerson | null; className?: string }) {
   return (
     <p className="flex flex-wrap items-center gap-2">
       <span className={cn("rounded-sm px-1", className)}>{label}</span>
+      <span className="text-muted-foreground">{verb}</span>
       <PersonName person={person} />
     </p>
   );
@@ -73,9 +74,9 @@ export function RevisionCompare({
       </PageHeader>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <Side label="That version" person={revision.person} className="bg-destructive/15 line-through decoration-destructive" />
+        <Side label="That version" verb={REVISION_PERSON_LABELS[revision.kind]} person={revision.person} className="bg-destructive/15 line-through decoration-destructive" />
         {draftPerson !== undefined && (
-          <Side label="Draft now" person={draftPerson} className="bg-added/20 underline decoration-added decoration-2 underline-offset-2" />
+          <Side label="Draft now" verb="last edited by" person={draftPerson} className="bg-added/20 underline decoration-added decoration-2 underline-offset-2" />
         )}
       </div>
 

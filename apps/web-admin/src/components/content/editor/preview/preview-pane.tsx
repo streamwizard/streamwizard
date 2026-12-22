@@ -12,6 +12,8 @@ import { guardRequest } from "@/lib/actions/guard-request";
 // one-hour preview link before the old one runs out.
 
 const CHECK_LINK_EVERY_MS = 60 * 1000;
+const LINK_HOURS = 1;
+const LINK_WORKS_MS = LINK_HOURS * 60 * 60 * 1000;
 
 export function PreviewPane({
   contentId,
@@ -38,13 +40,17 @@ export function PreviewPane({
     // The old page stays on screen until there's a link that still works.
     const reloaded = frameAfterSave(latest.current, reloadKey, Date.now());
     if (reloaded) return show(reloaded);
+    // A link that still works stays on screen; the check below tries again in a minute.
+    const fail = (message: string) => {
+      if (!latest.current || Date.now() - latest.current.at >= LINK_WORKS_MS) setError(message);
+    };
     let cancelled = false;
     void (async () => {
       await flush();
-      const result = await guardRequest(() => createPreviewLinkAction(contentId, 1));
+      const result = await guardRequest(() => createPreviewLinkAction(contentId, LINK_HOURS));
       if (cancelled) return;
-      if (!result) return setError("Couldn't load the preview.");
-      if (result.error || !result.url) return setError(result.error ?? "Couldn't make a preview link.");
+      if (!result) return fail("Couldn't load the preview.");
+      if (result.error || !result.url) return fail(result.error ?? "Couldn't make a preview link.");
       setError(null);
       show({ url: result.url, at: Date.now(), save: reloadKey });
     })();
@@ -53,21 +59,20 @@ export function PreviewPane({
     };
   }, [contentId, flush, reloadKey, renewals]);
 
-  // Without a save the link runs out too, and "New tab" uses the same one.
+  // Without a save the link runs out too, and "New tab" uses the same one. Asks
+  // again every minute until there is a new frame.
   useEffect(() => {
     if (!frame) return;
     const renewWhenOld = () => {
       if (document.hidden || frameAfterSave(frame, frame.save, Date.now())) return;
-      stop();
       setRenewals((count) => count + 1);
     };
     const timer = setInterval(renewWhenOld, CHECK_LINK_EVERY_MS);
-    const stop = () => {
+    document.addEventListener("visibilitychange", renewWhenOld);
+    return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", renewWhenOld);
     };
-    document.addEventListener("visibilitychange", renewWhenOld);
-    return stop;
   }, [frame]);
 
   return (

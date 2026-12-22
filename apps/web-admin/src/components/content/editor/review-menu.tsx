@@ -27,14 +27,14 @@ interface ReviewMenuProps {
   review: Review;
   /** What's on screen, to notice edits made after a review. */
   draft: ContentDraft;
-  /** Saves pending edits first, so a review covers what's on screen. */
-  flush: () => Promise<boolean>;
+  /** Saves pending edits first, so a review covers what's on screen. Null when that failed. */
+  flushThen: <R>(job: () => Promise<R>) => Promise<R | null>;
   /** The editor's transition. */
   start: (job: () => Promise<void>) => void;
 }
 
 /** Where this draft stands with the other admins, and the menu to change it. */
-export function ReviewMenu({ contentId, review, draft, flush, start }: ReviewMenuProps) {
+export function ReviewMenu({ contentId, review, draft, flushThen, start }: ReviewMenuProps) {
   const [server, setServer] = useState(review);
   const [standing, setStanding] = useState<Pick<Review, "state" | "outdated">>(review);
   // The draft `standing` was about.
@@ -55,9 +55,10 @@ export function ReviewMenu({ contentId, review, draft, flush, start }: ReviewMen
 
   const choose = (state: ReviewState) =>
     start(async () => {
-      // A save that lands after the review would make it look outdated.
-      await flush();
-      const result = await setContentReviewStateAction(contentId, state);
+      // A save that lands after the review would make it look outdated. One that
+      // fails, for a conflict say, means the server has other text than this screen.
+      const result = await flushThen(() => setContentReviewStateAction(contentId, state));
+      if (!result) return void toast.error("Couldn't save your last changes, so the review didn't change.");
       if (result.error) return void toast.error(result.error);
       setStanding({ state, outdated: false });
       setReadDraft(draft);

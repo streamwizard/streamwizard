@@ -105,6 +105,7 @@ import { SectionList } from "./section-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useMovedPostLock } from "@/hooks/use-moved-post-lock";
 import { guardRequest } from "@/lib/actions/guard-request";
+import { SIGN_IN_PROBLEMS, signInProblemOf } from "@/lib/auth/sign-in-problem";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
 
@@ -135,7 +136,8 @@ export interface ContentEditorProps {
   /** The stored body was written by a newer deploy than this one. */
   futureBody: boolean;
   /** When the working copy was last saved on the server, to judge a local copy against. */
-  updatedAt: string;
+  /** When the content itself was last saved. Publishing or scheduling doesn't move it. */
+  savedAt: string;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
   review: Review;
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
@@ -251,7 +253,7 @@ export function ContentEditor(props: ContentEditorProps) {
     setMounted(recovered);
     setRestoreKey((key) => key + 1);
   }, []);
-  const recovery = useContentDraftRecovery(id, props.updatedAt, restoreLocal);
+  const recovery = useContentDraftRecovery(id, props.savedAt, restoreLocal);
 
   const set = <K extends keyof ContentDraft>(key: K, value: ContentDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -285,7 +287,14 @@ export function ContentEditor(props: ContentEditorProps) {
     flushThen,
     saveNow,
     hasUnsaved,
-  } = useAutosave(draft, (value) => save(value));
+  } = useAutosave(draft, (value) =>
+    save(value).catch((error: unknown) => {
+      // The status line only says it couldn't save. Being signed out is something the writer can fix.
+      const problem = signInProblemOf(error);
+      if (problem) toast.error(SIGN_IN_PROBLEMS[problem].message, { id: "autosave-sign-in" });
+      return false;
+    }),
+  );
 
   // A tab closed inside the debounce, or while a save is failing, still leaves
   // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
@@ -299,13 +308,19 @@ export function ContentEditor(props: ContentEditorProps) {
     return () => window.removeEventListener("pagehide", onLeave);
   }, []);
 
-  // Back online: send what's waiting instead of sitting on "Couldn't save"
-  // until the next keystroke.
+  // Back online, or back from signing in on another tab: send what's waiting
+  // instead of sitting on "Couldn't save" until the next keystroke.
   useEffect(() => {
-    const retry = () => void flush();
+    const retry = () => {
+      if (hasUnsaved()) void flush();
+    };
     window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [flush]);
+    window.addEventListener("focus", retry);
+    return () => {
+      window.removeEventListener("online", retry);
+      window.removeEventListener("focus", retry);
+    };
+  }, [flush, hasUnsaved]);
 
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
@@ -474,7 +489,7 @@ export function ContentEditor(props: ContentEditorProps) {
             <SaveStatus status={saveStatus} conflict={conflict} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <ReviewMenu contentId={id} review={props.review} draft={draft} flush={flush} start={start} />
+            <ReviewMenu contentId={id} review={props.review} draft={draft} flushThen={flushThen} start={start} />
             <Button variant="ghost" className="h-11 md:h-9" onClick={() => setCommentsOpen(true)}>
               <MessageSquare aria-hidden />
               Comments

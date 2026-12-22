@@ -52,6 +52,16 @@ describe("uploadCmsImage", () => {
     expect(await sent[0]!.body.bytes()).toEqual(picture);
   });
 
+  it("sends nothing when it is stopped while the image is prepared", async () => {
+    announced = [];
+    sent = [];
+    const stop = new AbortController();
+    const uploading = uploadCmsImage(new File([gif(gifFrame)], "a.gif", { type: "image/gif" }), { ...options, signal: stop.signal });
+    stop.abort();
+    expect((await uploading).asset).toBeNull();
+    expect([announced, sent]).toEqual([[], []]);
+  });
+
   it("sends nothing when the image can't be prepared", async () => {
     announced = [];
     sent = [];

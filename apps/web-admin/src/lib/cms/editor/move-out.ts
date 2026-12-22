@@ -20,6 +20,9 @@ function draggedRange(source: DragView): { from: number; to: number } {
 export function moveOut(source: DragView, target: Pick<EditorView, "state">) {
   if (source.isDestroyed) return;
   const { from, to } = draggedRange(source);
+  // The drag ends here. The dragged element is about to be removed, and then its
+  // dragend never comes: the next drop from outside would count as this drag.
+  source.dragging = null;
   const { doc, tr } = source.state;
   const caret = Selection.findFrom(doc.resolve(to), 1, true) ?? Selection.findFrom(doc.resolve(from), -1, true);
   source.dispatch(tr.setSelection(caret ?? NodeSelection.create(doc, from)));

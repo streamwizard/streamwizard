@@ -25,10 +25,14 @@ function putToPresignedUrl(
       xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`R2 answered ${xhr.status}`));
     xhr.onerror = () => reject(new Error("network"));
     xhr.onabort = () => reject(new Error("stopped"));
+    // An aborted signal doesn't fire again.
+    if (signal?.aborted) return reject(new Error("stopped"));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(file);
   });
 }
+
+const STOPPED = "The upload didn't go through. Check your connection and try again.";
 
 export interface UploadOptions {
   alt: string;
@@ -63,12 +67,13 @@ export async function uploadCmsImage(
   const problem = validateCmsUpload(request);
   if (problem) return { error: problem, asset: null };
 
+  if (options.signal?.aborted) return { error: STOPPED, asset: null };
   const created = await createCmsUploadAction(request);
   if (created.error || !created.upload) return { error: created.error ?? "Couldn't start the upload.", asset: null };
   try {
     await putToPresignedUrl(created.upload.url, file, options.onProgress ?? (() => {}), options.signal);
   } catch {
-    return { error: "The upload didn't go through. Check your connection and try again.", asset: null };
+    return { error: STOPPED, asset: null };
   }
   return confirmCmsUploadAction(created.upload.id);
 }

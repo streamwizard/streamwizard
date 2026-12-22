@@ -72,7 +72,7 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
       scheduleNotice={scheduleNotice(row, scheduleFailure?.data ?? null)}
       scheduleCheckMs={scheduleCheckMs(row)}
       futureBody={rowHasFutureBody(row)}
-      updatedAt={row.updated_at}
+      savedAt={row.draft_saved_at ?? row.updated_at}
       review={reviewOf(row)}
       images={images}
       options={{

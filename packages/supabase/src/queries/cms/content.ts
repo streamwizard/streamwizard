@@ -39,6 +39,7 @@ export interface CmsContentListRow {
   title: string;
   slug: string;
   updated_at: string;
+  draft_saved_at: string | null;
   publish_at: string | null;
   first_published_at: string | null;
   deleted_at: string | null;
@@ -48,7 +49,7 @@ export interface CmsContentListRow {
 }
 
 const LIST_COLUMNS =
-  "id, type, status, review_state, reviewed_at, title, slug, updated_at, publish_at, first_published_at, deleted_at, schedule_error, published:cms_content_published(snapshot_at), credits:cms_content_authors(position, author:cms_authors(id, name))";
+  "id, type, status, review_state, reviewed_at, title, slug, updated_at, draft_saved_at, publish_at, first_published_at, deleted_at, schedule_error, published:cms_content_published(snapshot_at), credits:cms_content_authors(position, author:cms_authors(id, name))";
 
 export const listCmsContent = withMetrics(
   "cms_content",

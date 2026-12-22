@@ -157,10 +157,15 @@ export function toSteps(aCount: number, bCount: number, pairs: Pair[]): Step[] {
 
 /** Lines up two lists whose items have their own id. */
 export function diffIds(before: string[], after: string[]): Step[] {
-  const at = new Map(before.map((id, index) => [id, index]));
+  // A list a person typed can hold the same item twice: each one is used once, in order.
+  const at = new Map<string, number[]>();
+  before.forEach((id, index) => {
+    const places = at.get(id);
+    if (places) places.push(index);
+    else at.set(id, [index]);
+  });
   const pairs = after.flatMap((id, b): Pair[] => {
-    const a = at.get(id);
-    at.delete(id);
+    const a = at.get(id)?.shift();
     return a === undefined ? [] : [[a, b]];
   });
   return toSteps(before.length, after.length, pairs);

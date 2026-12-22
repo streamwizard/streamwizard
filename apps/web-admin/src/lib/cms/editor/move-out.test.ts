@@ -48,6 +48,7 @@ describe("moveOut", () => {
     await settled();
     tiptapDeletes(source);
     expect(shown(source)).toBe("A / two / B");
+    expect(source.dragging).toBeNull();
   });
 
   test("takes selected text out", async () => {

@@ -18,15 +18,15 @@ const NONE: Review = { state: "none", reviewedAt: null, outdated: false };
 const APPROVED: Review = { state: "approved", reviewedAt: "2026-12-22T10:00:00+00:00", outdated: false };
 const first: ContentDraft = { ...emptyDraft(), title: "First" };
 
-const show = (review: Review, draft: ContentDraft) =>
+const show = (review: Review, draft: ContentDraft, saves = true) =>
   dom.render(
     <ReviewMenu
       contentId="post"
       review={review}
       draft={draft}
-      flush={async () => {
+      flushThen={async (job) => {
         calls.push("save");
-        return true;
+        return saves ? job() : null;
       }}
       start={(job) => void job()}
     />,
@@ -70,6 +70,13 @@ test("what's on screen is saved before the review is stored", async () => {
   await show(NONE, first);
   await choose("Looks good");
   expect(calls).toEqual(["save", "approved"]);
+});
+
+test("no review is stored when the text on screen couldn't be saved", async () => {
+  await show(NONE, first, false);
+  await choose("Looks good");
+  expect(calls).toEqual(["save"]);
+  expect(label()).toBe("Not in review");
 });
 
 test("a fresh page wins, like after publishing", async () => {

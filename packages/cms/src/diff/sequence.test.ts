@@ -17,6 +17,12 @@ describe("diffIds", () => {
     expect(moves("", "ab")).toEqual(["+a", "+b"]);
   });
 
+  it("keeps an item that is in the list twice", () => {
+    expect(moves("aba", "aba")).toEqual(["a", "b", "a"]);
+    expect(moves("aa", "a")).toEqual(["a", "-a"]);
+    expect(moves("a", "aa")).toEqual(["a", "+a"]);
+  });
+
   it("moves the fewest items and counts places past the ones that stayed", () => {
     expect(moves("abcde", "eabcd")).toEqual(["e(-4)", "a", "b", "c", "d"]);
     expect(moves("abcde", "bcdae")).toEqual(["b", "c", "d", "a(3)", "e"]);
