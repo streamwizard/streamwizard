@@ -100,7 +100,8 @@ export function BlockInserter({
             label="Add a block"
             shortcut="/"
             variant="ghost"
-            className="size-7 rounded-full border bg-background text-muted-foreground shadow-xs md:size-7"
+            // Small, so it doesn't sit on the placeholder. A finger still gets 44 px.
+            className="relative size-7 rounded-full border bg-background text-muted-foreground shadow-xs after:absolute after:-inset-2 md:size-7 md:after:hidden"
           >
             <Plus />
           </IconButton>

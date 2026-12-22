@@ -36,7 +36,7 @@ export function ChallengeInsertMenu({
           <Button
             type="button"
             variant="ghost"
-            className="h-9 gap-1 px-2 text-sm md:h-8"
+            className="h-11 gap-1 px-2 text-sm md:h-8"
             onMouseDown={(event) => event.preventDefault()}
           >
             <Box className="size-4" aria-hidden />

@@ -161,130 +161,133 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected }: Rea
       as="figure"
       ref={figure}
       className={cn(
-        "my-6 flex flex-col",
+        "relative my-6 flex flex-col",
         align === "left" ? "items-start" : align === "right" ? "items-end" : "items-center",
       )}
       data-drag-handle
     >
-      <div className="group/image relative" style={{ width: `${size}%` }}>
-        {selected && (
-          <Toolbar
-            contentEditable={false}
-            label="Image"
-            aria-keyshortcuts="Alt+F10"
-            data-floating-bar
-            onKeyDown={escapeToText(editor)}
-            className="absolute top-2 left-1/2 z-[1] flex -translate-x-1/2 items-center gap-0.5 rounded-lg border bg-popover p-1 shadow-md"
-          >
-            {SIZE_PRESETS.map((preset) => (
-              <ToolbarItem key={preset.label}>
-                <Button
-                  type="button"
-                  variant={stored === preset.size ? "secondary" : "ghost"}
-                  size="sm"
-                  className="h-8 px-2 text-xs"
-                  aria-label={preset.name}
-                  aria-pressed={stored === preset.size}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => commit(preset.size)}
-                >
-                  {preset.label}
-                </Button>
-              </ToolbarItem>
-            ))}
-            <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
-            {ALIGNMENTS.map((option) => (
-              <ToolbarItem key={option.value}>
-                <IconButton
-                  type="button"
-                  label={
-                    stored >= MAX_IMAGE_SIZE ? `${option.name} (make it smaller to see the difference)` : option.name
-                  }
-                  variant={align === option.value ? "secondary" : "ghost"}
-                  className="size-8"
-                  aria-pressed={align === option.value}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => updateAttributes({ align: option.value === "center" ? null : option.value })}
-                >
-                  <option.icon />
-                </IconButton>
-              </ToolbarItem>
-            ))}
-            <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
-            <Popover>
-              <ToolbarItem>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className="relative h-8 px-2 text-xs">
-                    Alt text
-                    {missingAlt && (
-                      <span
-                        className="absolute right-1 top-1 size-1.5 rounded-full bg-destructive"
-                        aria-label="missing"
-                      />
-                    )}
-                  </Button>
-                </PopoverTrigger>
-              </ToolbarItem>
-              <PopoverContent className="w-80 space-y-3" align="center">
-                <div className="space-y-1.5">
-                  <Label htmlFor={`${uid}-alt`} className="text-xs">
-                    Alt text
-                  </Label>
-                  <Textarea
-                    id={`${uid}-alt`}
-                    value={decorative ? "" : alt}
-                    disabled={decorative}
-                    maxLength={300}
-                    rows={3}
-                    placeholder="What does the image show?"
-                    onChange={(event) => updateAttributes({ alt: event.target.value })}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id={`${uid}-decorative`}
-                    checked={decorative}
-                    onCheckedChange={(checked) => updateAttributes({ decorative: checked === true })}
-                  />
-                  <Label htmlFor={`${uid}-decorative`} className="text-xs font-normal">
-                    Decorative, screen readers skip it
-                  </Label>
-                </div>
-              </PopoverContent>
-            </Popover>
-            <ToolbarItem>
+      {selected && (
+        <Toolbar
+          contentEditable={false}
+          label="Image"
+          aria-keyshortcuts="Alt+F10"
+          data-floating-bar
+          onKeyDown={escapeToText(editor)}
+          // On the side the image is on, and never wider than the text: it can be wider than the image.
+          className={cn(
+            "absolute top-2 z-[1] flex w-max max-w-[calc(100%-1rem)] items-center gap-0.5 rounded-lg border bg-popover p-1 shadow-md",
+            "overflow-x-auto overscroll-x-contain [scrollbar-width:none] *:shrink-0",
+            align === "left" ? "left-2" : align === "right" ? "right-2" : "inset-x-0 mx-auto",
+          )}
+        >
+          {SIZE_PRESETS.map((preset) => (
+            <ToolbarItem key={preset.label}>
               <Button
                 type="button"
-                variant={showCaption ? "secondary" : "ghost"}
+                variant={stored === preset.size ? "secondary" : "ghost"}
                 size="sm"
-                className="h-8 px-2 text-xs"
-                aria-pressed={showCaption}
+                className="h-11 min-w-11 px-2 text-xs md:h-8 md:min-w-0"
+                aria-label={preset.name}
+                aria-pressed={stored === preset.size}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  if (showCaption) {
-                    setCaptionOpen(false);
-                    updateAttributes({ caption: null });
-                  } else setCaptionOpen(true);
-                }}
+                onClick={() => commit(preset.size)}
               >
-                Caption
+                {preset.label}
               </Button>
             </ToolbarItem>
-            <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
-            <ToolbarItem>
+          ))}
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+          {ALIGNMENTS.map((option) => (
+            <ToolbarItem key={option.value}>
               <IconButton
                 type="button"
-                label="Remove image"
-                variant="ghost"
-                className="size-8"
+                label={
+                  stored >= MAX_IMAGE_SIZE ? `${option.name} (make it smaller to see the difference)` : option.name
+                }
+                variant={align === option.value ? "secondary" : "ghost"}
+                aria-pressed={align === option.value}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={remove}
+                onClick={() => updateAttributes({ align: option.value === "center" ? null : option.value })}
               >
-                <Trash2 />
+                <option.icon />
               </IconButton>
             </ToolbarItem>
-          </Toolbar>
-        )}
+          ))}
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+          <Popover>
+            <ToolbarItem>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="ghost" size="sm" className="relative h-11 px-2 text-xs md:h-8">
+                  Alt text
+                  {missingAlt && (
+                    <span
+                      className="absolute right-1 top-1 size-1.5 rounded-full bg-destructive"
+                      aria-label="missing"
+                    />
+                  )}
+                </Button>
+              </PopoverTrigger>
+            </ToolbarItem>
+            <PopoverContent className="w-80 space-y-3" align="center">
+              <div className="space-y-1.5">
+                <Label htmlFor={`${uid}-alt`} className="text-xs">
+                  Alt text
+                </Label>
+                <Textarea
+                  id={`${uid}-alt`}
+                  value={decorative ? "" : alt}
+                  disabled={decorative}
+                  maxLength={300}
+                  rows={3}
+                  placeholder="What does the image show?"
+                  onChange={(event) => updateAttributes({ alt: event.target.value })}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={`${uid}-decorative`}
+                  checked={decorative}
+                  onCheckedChange={(checked) => updateAttributes({ decorative: checked === true })}
+                />
+                <Label htmlFor={`${uid}-decorative`} className="text-xs font-normal">
+                  Decorative, screen readers skip it
+                </Label>
+              </div>
+            </PopoverContent>
+          </Popover>
+          <ToolbarItem>
+            <Button
+              type="button"
+              variant={showCaption ? "secondary" : "ghost"}
+              size="sm"
+              className="h-11 min-w-11 px-2 text-xs md:h-8 md:min-w-0"
+              aria-pressed={showCaption}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (showCaption) {
+                  setCaptionOpen(false);
+                  updateAttributes({ caption: null });
+                } else setCaptionOpen(true);
+              }}
+            >
+              Caption
+            </Button>
+          </ToolbarItem>
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+          <ToolbarItem>
+            <IconButton
+              type="button"
+              label="Remove image"
+              variant="ghost"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={remove}
+            >
+              <Trash2 />
+            </IconButton>
+          </ToolbarItem>
+        </Toolbar>
+      )}
+      <div className="group/image relative" style={{ width: `${size}%` }}>
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element -- CDN image inside the editor
           <img

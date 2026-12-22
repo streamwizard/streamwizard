@@ -184,7 +184,7 @@ function SelectionMenu({ editor, onLink }: { editor: Editor; onLink: () => void 
 export const WorkspaceToolbar = memo(function WorkspaceToolbar({ onFind }: { onFind: () => void }) {
   const workspace = useEditorWorkspace();
   const active = workspace?.active;
-  if (!active) return <div className="h-11 rounded-lg border" aria-hidden />;
+  if (!active) return <div className="h-[3.375rem] rounded-lg border md:h-[2.625rem]" aria-hidden />;
   return (
     <EditorToolbar
       key={active.id}

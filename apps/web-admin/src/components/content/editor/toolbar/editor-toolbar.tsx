@@ -32,6 +32,7 @@ import {
   Toolbar,
   ToolbarItem,
 } from "@repo/ui";
+import { useWideScreen } from "@/hooks/use-wide-screen";
 import { removeCallout } from "@/lib/cms/editor/block-edits";
 import type { BlockOption } from "@/lib/cms/editor/blocks";
 import { canLink } from "@/lib/cms/editor/link-edits";
@@ -63,7 +64,7 @@ function TextStyleMenu({
           <Button
             type="button"
             variant="ghost"
-            className="h-9 justify-between gap-1 px-2 text-sm md:h-8 md:w-40"
+            className="h-11 justify-between gap-1 px-2 text-sm md:h-8 md:w-40"
             aria-label={`Text style: ${textStyleLabel(active)}`}
           >
             <span className="truncate">{textStyleLabel(active)}</span>
@@ -80,17 +81,22 @@ function TextStyleMenu({
               menu.onPick();
               onPick(style);
             }}
-            className={style.id === "h2" ? "text-base font-semibold" : style.id === "h3" ? "font-semibold" : undefined}
+            className={cn(
+              "min-h-11 md:min-h-8",
+              style.id === "h2" ? "text-base font-semibold" : style.id === "h3" && "font-semibold",
+            )}
           >
             {style.label}{" "}
             {/* Tiptap's own keys: 0 for normal text, the level for a heading. */}
-            <DropdownMenuShortcut>{`Ctrl Alt ${style.level ?? 0}`}</DropdownMenuShortcut>
+            <DropdownMenuShortcut className="max-md:hidden">{`Ctrl Alt ${style.level ?? 0}`}</DropdownMenuShortcut>
           </DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
+
+const DIVIDER = <span className="mx-1 h-5 w-px bg-border" aria-hidden />;
 
 export function EditorToolbar({
   editor,
@@ -112,6 +118,8 @@ export function EditorToolbar({
   onFind?: () => void;
   className?: string;
 }) {
+  // First in the row there, or undoing a slip means scrolling past everything else.
+  const onPhone = useWideScreen() === false;
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -138,6 +146,25 @@ export function EditorToolbar({
 
   const chain = () => editor.chain().focus();
 
+  const history = (
+    <>
+      <ToolButton
+        label="Undo"
+        shortcut="Ctrl Z"
+        icon={Undo}
+        disabled={!state.canUndo}
+        onClick={() => chain().undo().run()}
+      />
+      <ToolButton
+        label="Redo"
+        shortcut="Ctrl Shift Z"
+        icon={Redo}
+        disabled={!state.canRedo}
+        onClick={() => chain().redo().run()}
+      />
+    </>
+  );
+
   return (
     <Toolbar
       label="Formatting"
@@ -147,10 +174,18 @@ export function EditorToolbar({
       // Nothing in it works on a post that can only be read, so it is no Tab stop either.
       {...(!editor.isEditable && { tabIndex: -1 })}
       className={cn(
-        "sticky top-14 z-[5] flex flex-wrap items-center gap-0.5 rounded-t-lg border-b bg-background/95 p-1 backdrop-blur",
+        "sticky top-14 z-[5] flex items-center gap-0.5 rounded-t-lg border-b bg-background/95 p-1 backdrop-blur",
+        // One row that scrolls sideways on a phone: wrapped it takes three or four, on a screen that is half keyboard.
+        "overflow-x-auto overscroll-x-contain [scrollbar-width:none] *:shrink-0 md:flex-wrap md:overflow-visible",
         className,
       )}
     >
+      {onPhone && (
+        <>
+          {history}
+          {DIVIDER}
+        </>
+      )}
       <TextStyleMenu
         editor={editor}
         active={activeTextStyle(state)}
@@ -159,7 +194,7 @@ export function EditorToolbar({
         }
       />
       <BlockActionsMenu editor={editor} />
-      <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+      {DIVIDER}
       <ToolButton label="Bold" shortcut="Ctrl B" icon={Bold} active={state.bold} onClick={() => chain().toggleBold().run()} />
       <ToolButton label="Italic" shortcut="Ctrl I" icon={Italic} active={state.italic} onClick={() => chain().toggleItalic().run()} />
       <ToolButton
@@ -184,7 +219,7 @@ export function EditorToolbar({
         disabled={!state.canLink}
         onClick={onLink}
       />
-      <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+      {DIVIDER}
       <ToolButton
         label="Bulleted list"
         shortcut="Ctrl Shift 8"
@@ -235,7 +270,7 @@ export function EditorToolbar({
                 .updateAttributes("codeBlock", { language: event.target.value || null })
                 .run()
             }
-            className="h-8 rounded-md border bg-background px-2 text-xs"
+            className="h-11 rounded-md border bg-background px-2 text-xs md:h-8"
           >
             {CODE_LANGUAGES.map((language) => (
               <option key={language} value={language}>
@@ -245,7 +280,7 @@ export function EditorToolbar({
           </select>
         </ToolbarItem>
       )}
-      <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+      {DIVIDER}
       <ToolButton label="Image" icon={ImagePlus} onClick={onImage} />
       <ToolButton label="Embed video" icon={Film} onClick={onEmbed} />
       <ToolButton
@@ -263,20 +298,7 @@ export function EditorToolbar({
       <ToolButton label="Import a Word file" icon={FileUp} onClick={onImport} />
       <span className="ml-auto" />
       {onFind && <ToolButton label="Find and replace" shortcut="Ctrl H" icon={Search} onClick={onFind} />}
-      <ToolButton
-        label="Undo"
-        shortcut="Ctrl Z"
-        icon={Undo}
-        disabled={!state.canUndo}
-        onClick={() => chain().undo().run()}
-      />
-      <ToolButton
-        label="Redo"
-        shortcut="Ctrl Shift Z"
-        icon={Redo}
-        disabled={!state.canRedo}
-        onClick={() => chain().redo().run()}
-      />
+      {!onPhone && history}
     </Toolbar>
   );
 }

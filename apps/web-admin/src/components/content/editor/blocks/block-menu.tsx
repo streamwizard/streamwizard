@@ -51,7 +51,7 @@ export function BlockMenuItems({
           >
             <Icon aria-hidden />
             {label}{" "}
-            <DropdownMenuShortcut>{BLOCK_SHORTCUTS[action]}</DropdownMenuShortcut>
+            <DropdownMenuShortcut className="max-md:hidden">{BLOCK_SHORTCUTS[action]}</DropdownMenuShortcut>
           </DropdownMenuItem>
         </Fragment>
       ))}

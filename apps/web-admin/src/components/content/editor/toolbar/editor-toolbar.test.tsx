@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import { installDom } from "@/lib/test-dom";
 import { paragraph, table, testEditor, text } from "../test-editor";
@@ -8,6 +8,12 @@ const { WorkspaceToolbar } = await import("../rich-text-editor");
 const { SidebarProvider, useSidebar } = await import("@repo/ui/components/ui/sidebar");
 const { editor, open, caretIn, press, focused } = await testEditor(dom);
 
+/** For every media query the answer is no: a phone, without reduced motion. */
+const NO_MATCH = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+const realMedia = window.matchMedia.bind(window);
+const media = spyOn(window, "matchMedia");
+
+beforeEach(() => void media.mockImplementation(realMedia));
 afterEach(() => dom.unmount());
 afterAll(() => dom.restore());
 
@@ -57,6 +63,19 @@ test("Alt+F10 goes on from the bar beside a table to the toolbar", async () => {
   expect(focused()).toBe("Text style: Normal text");
 });
 
+test("Undo and Redo are the last ones, and the first ones on a phone", async () => {
+  const names = () => controls().map((one) => one.getAttribute("aria-label"));
+  await open([paragraph(text("words"))], toolbar);
+  expect(names().slice(-3)).toEqual(["Find and replace", "Undo", "Redo"]);
+  const all = names().sort();
+  await dom.unmount();
+
+  media.mockImplementation(NO_MATCH);
+  await open([paragraph(text("words"))], toolbar);
+  expect(names().slice(0, 3)).toEqual(["Undo", "Redo", "Text style: Normal text"]);
+  expect(names().sort()).toEqual(all);
+});
+
 test("every control has a name, and says its key", async () => {
   await open([paragraph(text("words"))], toolbar);
   for (const one of controls()) expect(one.getAttribute("aria-label") || one.textContent).toBeTruthy();
@@ -68,7 +87,7 @@ test("bold in the text doesn't fold the sidebar of the page", async () => {
   function Side() {
     return <output>{useSidebar().state}</output>;
   }
-  Object.assign(window, { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
+  media.mockImplementation(NO_MATCH);
   await open(
     [paragraph(text("words"))],
     <SidebarProvider>

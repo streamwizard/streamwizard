@@ -14,7 +14,7 @@ export function BlockActionsMenu({ editor }: { editor: Editor }) {
     <DropdownMenu onOpenChange={menu.onOpenChange}>
       <ToolbarItem>
         <DropdownMenuTrigger asChild>
-          <IconButton type="button" label="Block actions" variant="ghost" className="size-9 md:size-8">
+          <IconButton type="button" label="Block actions" variant="ghost">
             <SquareMenu />
           </IconButton>
         </DropdownMenuTrigger>

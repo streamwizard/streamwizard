@@ -27,7 +27,6 @@ export function ToolButton({
         label={label}
         shortcut={shortcut}
         variant={active ? "secondary" : "ghost"}
-        className="size-9 md:size-8"
         aria-pressed={active}
         onMouseDown={(event) => event.preventDefault()}
         onClick={onClick}
