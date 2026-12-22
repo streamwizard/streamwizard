@@ -18,11 +18,14 @@ import {
 import { restoreRevisionAction } from "@/actions/cms/content";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { PageHeader } from "@/components/shared/page/page-header";
+import type { CmsPerson } from "@/types/cms";
 import { REVISION_KIND_LABELS, type RevisionKind } from "@/lib/cms/revisions/revision-kinds";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
 import { ConfirmButton } from "./confirm-button";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { PersonName } from "./person-name";
+import { RevisionPager } from "./revisions/revision-pager";
 
 export interface RevisionRow {
   id: string;
@@ -30,6 +33,8 @@ export interface RevisionRow {
   createdAt: string;
   title: string;
   words: number;
+  /** Who the version is credited to. Null when it doesn't say. */
+  person: CmsPerson | null;
 }
 
 export function RestoreButton({
@@ -72,11 +77,15 @@ export function RevisionList({
   title,
   lockVersion,
   revisions,
+  page,
+  hasOlder,
 }: {
   contentId: string;
   title: string;
   lockVersion: number;
   revisions: RevisionRow[];
+  page: number;
+  hasOlder: boolean;
 }) {
   const columns: DataColumn<RevisionRow>[] = [
     {
@@ -100,6 +109,11 @@ export function RevisionList({
       ),
     },
     {
+      key: "person",
+      header: "By",
+      cell: (revision) => <PersonName person={revision.person} />,
+    },
+    {
       key: "title",
       header: "Title then",
       className: "max-w-80 truncate",
@@ -121,7 +135,7 @@ export function RevisionList({
         title="Revisions"
         description={`${title}. Autosaves keep one copy per 10 minutes; saved versions and publishes are all kept.`}
       />
-      {revisions.length === 0 ? (
+      {revisions.length === 0 && page === 1 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -153,6 +167,7 @@ export function RevisionList({
           </CardContent>
         </Card>
       )}
+      <RevisionPager contentId={contentId} page={page} hasOlder={hasOlder} />
     </div>
   );
 }
