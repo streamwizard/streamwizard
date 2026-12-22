@@ -676,6 +676,7 @@ export function ContentEditor(props: ContentEditorProps) {
                   key={restoreKey}
                   sections={draft.sections}
                   onChange={(update) => setDraft((current) => ({ ...current, sections: update(current.sections) }))}
+                  anchors={derived.toc.map((entry) => entry.anchor)}
                   words={(derived.sections ?? []).map((section) => countWords(section.body_text))}
                   folded={folded}
                   onFold={setFolded}

@@ -1,15 +1,16 @@
 "use client";
 
-import { useId } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
+import { useId, useRef } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, Plus } from "lucide-react";
 import { Button, Input } from "@repo/ui";
 import { SortableList, type SortableMove } from "@repo/ui/components/sortable-list";
 import { cn } from "@/lib/utils";
-import { changeSection, emptyDoc, LIMITS, type DraftSection } from "@/lib/cms/draft";
-import { ConfirmButton } from "../confirm-button";
+import { useSectionActions } from "@/hooks/use-section-actions";
+import { changeSection, LIMITS, type DraftSection } from "@/lib/cms/draft";
 import { fieldState } from "../form-field";
 import { TooLong } from "./counter";
 import { RichTextEditor } from "./rich-text-editor";
+import { SectionMenu } from "./sections/section-menu";
 
 interface SectionListProps {
   sections: DraftSection[];
@@ -18,6 +19,8 @@ interface SectionListProps {
    * (find and replace), and each change has to build on the last.
    */
   onChange: (update: (sections: DraftSection[]) => DraftSection[]) => void;
+  /** Every link on the page: a copied section's headings get others. */
+  anchors: readonly string[];
   /** Word count of each section's text, in order. */
   words: number[];
   /** Ids of the folded sections. */
@@ -35,7 +38,7 @@ function SectionCard({
   readOnly,
   onFold,
   onChange,
-  onRemove,
+  menu,
 }: {
   section: DraftSection;
   index: number;
@@ -47,7 +50,7 @@ function SectionCard({
   onFold: () => void;
   /** Only what changed: title and text can change in one go, before this card renders again. */
   onChange: (change: Partial<Pick<DraftSection, "title" | "body">>) => void;
-  onRemove: () => void;
+  menu: React.ReactNode;
 }) {
   const uid = useId();
   return (
@@ -101,22 +104,7 @@ function SectionCard({
         >
           <ArrowDown />
         </Button>
-        <ConfirmButton
-          title={`Remove section ${index + 1}?`}
-          description="Its text goes with it. You can get it back from Revisions."
-          confirmLabel="Remove"
-          onConfirm={onRemove}
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 md:size-8"
-            aria-label={`Remove section ${index + 1}`}
-          >
-            <Trash2 />
-          </Button>
-        </ConfirmButton>
+        {menu}
       </div>
       <TooLong id={`${uid}-title`} value={section.title} max={LIMITS.sectionTitle} />
       {/* Folded text stays mounted: its editor keeps its undo history and the outline still finds its headings. */}
@@ -134,9 +122,12 @@ function SectionCard({
 }
 
 /** A guide's chapters, in order. Each one is an H2 on the page with its own text. */
-export function SectionList({ sections, onChange, words, folded, onFold, readOnly }: SectionListProps) {
+export function SectionList({ sections, onChange, anchors, words, folded, onFold, readOnly }: SectionListProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const { add, duplicate, remove } = useSectionActions(root, sections, onChange, anchors);
+  const full = sections.length >= LIMITS.sections;
   return (
-    <div className="space-y-3">
+    <div ref={root} className="space-y-3">
       {/* Drag to reorder, or the arrows on each section: the same move either way. */}
       <SortableList
         id="guide-sections"
@@ -160,7 +151,17 @@ export function SectionList({ sections, onChange, words, folded, onFold, readOnl
                 onFold(folded.includes(section.id) ? folded.filter((id) => id !== section.id) : [...folded, section.id])
               }
               onChange={(change) => onChange((current) => changeSection(current, section.id, change))}
-              onRemove={() => onChange((current) => current.filter((other) => other.id !== section.id))}
+              menu={
+                <SectionMenu
+                  section={section}
+                  number={index + 1}
+                  words={words[index] ?? 0}
+                  full={full}
+                  onAdd={(where) => add(where === "above" ? index : index + 1)}
+                  onDuplicate={() => duplicate(index)}
+                  onDelete={() => remove(index)}
+                />
+              }
             />
           );
         }}
@@ -169,11 +170,9 @@ export function SectionList({ sections, onChange, words, folded, onFold, readOnl
         type="button"
         variant="outline"
         className="h-11 md:h-9"
-        disabled={sections.length >= LIMITS.sections}
-        onClick={() => {
-          const added = { id: crypto.randomUUID(), title: "", anchor: null, body: emptyDoc() };
-          onChange((current) => [...current, added]);
-        }}
+        disabled={full}
+        data-add-section
+        onClick={() => add(sections.length)}
       >
         <Plus aria-hidden />
         Add section
