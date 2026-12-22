@@ -1,0 +1,128 @@
+import { describe, expect, test } from "bun:test";
+import { redact } from "./redact";
+
+const UUID = "4f1b6a52-6a43-4b8e-9d0e-000000000001";
+const STREAM_KEY = "a".repeat(20) + "0123456789abcdef".repeat(3); // 68 hex-ish
+const SESSION_SECRET = "Zm9vYmFy_ZXhhbXBsZS1zZWNyZXQtdmFsdWUtMTIzNDU2"; // base64url, 46, made up. gitleaks:allow
+const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_nature";
+
+describe("redact", () => {
+  const cases: [string, string][] = [
+    [`srt://ingest.example:7000?streamid=${STREAM_KEY}&passphrase=hunter22hunter22`, "hunter22"],
+    ["srtla://1.2.3.4:5000", "1.2.3.4"],
+    ["rtmps://live.twitch.tv/app/live_123456789_AbCdEf", "live_123456789"],
+    ["Authorization: Bearer abc.def-ghi", "abc.def"],
+    ["Authorization: Token tok_abcdef123", "tok_abcdef"],
+    ["x-api-key: k-123456", "k-123456"],
+    ["headers: {x-api-key=k-123456}", "k-123456"],
+    [`token ${JWT}`, "eyJ"],
+    ["passphrase=hunter22hunter22 next", "hunter22"],
+    ["passphrase: hunter22", "hunter22"],
+    ["passphrase hunter22", "hunter22"],
+    ['"password":"pw-value"', "pw-value"],
+    ['{\\"password\\":\\"pw-value\\"}', "pw-value"],
+    ['{\\"stream_key\\":\\"abc-key\\"}', "abc-key"],
+    ['"stream_key": "live_1_short"', "live_1_short"],
+    ["key=abc123", "abc123"],
+    ["api_key=abc123", "abc123"],
+    ["streamid=#!::r=keyvalue,s=secretvalue,m=publish", "secretvalue"],
+    ["streamid: #!::r=keyvalue,s=secretvalue", "secretvalue"],
+    ["PASS oauth:abcdefghijklmnopqrstuvwxyz0123", "abcdefghij"],
+    [`secret ${SESSION_SECRET} end`, SESSION_SECRET],
+    [`stream key ${STREAM_KEY}`, STREAM_KEY],
+    ["run of 30 abcdefghijABCDEFGHIJ0123456789", "abcdefghijABCDEFGHIJ"],
+  ];
+  for (const [line, bad] of cases) {
+    test(`redacts: ${line.slice(0, 40)}`, () => {
+      const out = redact(line);
+      expect(out).toContain("<redacted>");
+      expect(out).not.toContain(bad);
+    });
+  }
+
+  test("the JWT search redacts the same spans as one plain regex would", () => {
+    const plain = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g;
+    // Only characters no other rule touches, so the two differ by JWTs alone.
+    const alphabet = ["eyJ", "e", "y", "J", "a", "-", "_", ".", " ", "..", "x", "!"];
+    let seed = 42;
+    const rand = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed % n;
+    };
+    for (let i = 0; i < 20_000; i++) {
+      let s = "";
+      for (let j = rand(14); j >= 0; j--) s += alphabet[rand(alphabet.length)];
+      expect(redact(s)).toBe(s.replace(plain, "<redacted>"));
+    }
+  });
+
+  test("IPv4 and IPv6 addresses are masked; times and Rust paths are not", () => {
+    expect(redact("from 192.168.1.20:7000")).toBe("from <ip>:7000");
+    expect(redact("peer [2a02:a46:1234:5678::1]:7000")).toBe("peer [<ip>]:7000");
+    expect(redact("peer fe80::1 and ::1")).toBe("peer <ip> and <ip>");
+    expect(redact("2001:db8:0:0:0:0:2:1 up")).toBe("<ip> up");
+    expect(redact("12:34:56.789 INFO streamwizard_ingest::srt_in::conn: ok")).toBe("12:34:56.789 INFO streamwizard_ingest::srt_in::conn: ok");
+  });
+
+  test("UUIDs, key ids and ordinary words stay", () => {
+    const line = `user=${UUID} session ${UUID} stream_key_id=${UUID} feed degraded kbps=4200`;
+    expect(redact(line)).toBe(line);
+  });
+
+  test("runs without both a letter and a digit stay (OBS separators, long names)", () => {
+    for (const line of ["16:59:01.916: ---------------------------------", "ingest_session_stats_retention_job_name", "0000000000000000000000000000000000"]) {
+      expect(redact(line)).toBe(line);
+    }
+  });
+});
+
+describe("linear time on hostile lines", () => {
+  const N = 64 * 1024;
+  const fill = (unit: string) => unit.repeat(Math.ceil(N / unit.length)).slice(0, N);
+  const hostile = [
+    "a",
+    "key",
+    "keyx",
+    "_",
+    "a-",
+    "eyJa-",
+    "eyJa.",
+    "eyJa.b.c.",
+    "eyJ",
+    "token",
+    "token ",
+    "passphrase\t",
+    '"stream_key\\":',
+    "secret:",
+    "streamid=",
+    "authorization:",
+    "authorization: \t ",
+    "srt://",
+    "Bearer ",
+    "Bearer\t\t",
+    "oauth:",
+    "1.",
+    "1:",
+    "a:",
+    "::",
+    "ab::",
+    "1.2.3.",
+    'x\\"',
+  ];
+  redact("warm up eyJa.b.c token x key=y 1.2.3.4 ::1");
+  for (const unit of hostile) {
+    test(`64 KiB of ${JSON.stringify(unit)} stays linear`, () => {
+      const line = fill(unit);
+      const t0 = performance.now();
+      redact(line);
+      expect(performance.now() - t0).toBeLessThan(500);
+    });
+  }
+
+  test("a 40k-letter word followed by key=", () => {
+    const line = `${"a".repeat(40_000)}key=x ${"b".repeat(40_000)}`;
+    const t0 = performance.now();
+    redact(line);
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+});

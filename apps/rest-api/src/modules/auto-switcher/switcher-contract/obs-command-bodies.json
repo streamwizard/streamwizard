@@ -1,0 +1,71 @@
+{
+  "read": {
+    "commands": [
+      {
+        "request": "GetCurrentProgramScene"
+      }
+    ]
+  },
+  "set_guarded": {
+    "commands": [
+      {
+        "only_if_scene_in": [
+          "10000000-0000-4000-8000-000000000004"
+        ],
+        "params": {
+          "sceneUuid": "10000000-0000-4000-8000-000000000001"
+        },
+        "request": "SetCurrentProgramScene"
+      }
+    ]
+  },
+  "set_unguarded_not_canonical": {
+    "commands": [
+      {
+        "params": {
+          "sceneUuid": "10000000-0000-4000-8000-000000000001"
+        },
+        "request": "SetCurrentProgramScene"
+      }
+    ]
+  },
+  "set_unguarded_upper_case": {
+    "commands": [
+      {
+        "params": {
+          "sceneUuid": "10000000-0000-4000-8000-000000000001"
+        },
+        "request": "SetCurrentProgramScene"
+      }
+    ]
+  },
+  "stop": {
+    "commands": [
+      {
+        "request": "StopStream"
+      }
+    ]
+  },
+  "warning_items": {
+    "commands": [
+      {
+        "params": {
+          "sceneUuid": "10000000-0000-4000-8000-000000000001"
+        },
+        "request": "GetSceneItemList"
+      }
+    ]
+  },
+  "warning_show": {
+    "commands": [
+      {
+        "params": {
+          "sceneItemEnabled": true,
+          "sceneItemId": 7,
+          "sceneUuid": "10000000-0000-4000-8000-000000000001"
+        },
+        "request": "SetSceneItemEnabled"
+      }
+    ]
+  }
+}

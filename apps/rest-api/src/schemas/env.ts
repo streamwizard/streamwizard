@@ -144,9 +144,11 @@ export const envSchema = z.object({
   // (stored as a notification secret on each host). Unset = receiver off.
   BACKUP_WEBHOOK_SECRET: z.string().min(32).optional(),
 
-  // Public keys of the services that may call /internal/* (web-admin) as a
-  // JWKS (@repo/service-token, audience rest-api). Not secret. With neither
-  // this nor REST_API_INTERNAL_SECRET those routes answer 404.
+  // Public keys of the services that may call /internal/* (web-admin for
+  // /internal/backups, obs-auto-switcher for /internal/auto-switcher) as a
+  // JWKS (@repo/service-token, audience rest-api). Not secret. Without it
+  // /internal/auto-switcher answers 404; without this and
+  // REST_API_INTERNAL_SECRET so does /internal/backups.
   REST_API_SERVICE_JWKS: serviceJwksJson("REST_API_SERVICE_JWKS").optional(),
   // Old bearer secret for /internal/*. Still accepted next to service tokens
   // until web-admin has moved over (SW-494), then removed.

@@ -1,9 +1,73 @@
-// Plain auto switcher data with no zod at runtime: the sensitivity presets,
-// their wording and the default chat notices. Kept apart from ./auto-switcher
-// and ./form so the marketing pages can show the real numbers and strings
-// without shipping zod. Import it as "@repo/schemas/auto-switcher/constants".
+// Plain auto switcher data with no zod at runtime: the places and the
+// sensitivity presets, their wording and the default chat notices. Kept apart
+// from ./auto-switcher and ./form so the marketing pages can show the real
+// numbers and strings without shipping zod. Import it as "@repo/schemas/auto-switcher/constants".
 
 import type { AutoSwitcherThresholds } from "./auto-switcher";
+import type { AutoSwitcherSettings } from "./settings";
+
+// ─── New switcher (SWIRL-483) ───────────────────────────────────────────────
+// A preset describes a place. This file is the only source of the numbers:
+// rest-api resolves preset or custom into final settings, so the switcher
+// holds no copy.
+// 0 = off for low_bitrate_kbps, min_fps, max_drop_pct and rtt_limit_ms.
+
+export const AUTO_SWITCHER_PLACE_PRESETS = ["fixed", "city", "move", "remote"] as const;
+export type AutoSwitcherPlacePreset = (typeof AUTO_SWITCHER_PLACE_PRESETS)[number];
+/** What `obs_auto_switcher_configs.preset` may hold. */
+export const AUTO_SWITCHER_PRESETS = [...AUTO_SWITCHER_PLACE_PRESETS, "custom"] as const;
+export type AutoSwitcherPreset = (typeof AUTO_SWITCHER_PRESETS)[number];
+export const AUTO_SWITCHER_DEFAULT_PRESET: AutoSwitcherPlacePreset = "move";
+
+function settings(
+  low_bitrate_kbps: number,
+  min_fps: number,
+  max_drop_pct: number,
+  fallback_after_s: number,
+  offline_grace_s: number,
+  recover_after_s: number,
+  startup_after_s: number,
+  min_scene_time_s: number,
+  flap_backoff_max: number,
+): AutoSwitcherSettings {
+  return {
+    low_bitrate_kbps,
+    min_fps,
+    max_drop_pct,
+    rtt_limit_ms: 0,
+    fallback_after_s,
+    offline_grace_s,
+    recover_after_s,
+    startup_after_s,
+    min_scene_time_s,
+    flap_backoff_max,
+  };
+}
+
+export const AUTO_SWITCHER_PRESET_SETTINGS: Record<AutoSwitcherPlacePreset, AutoSwitcherSettings> = {
+  fixed: settings(550, 20, 1, 3, 1, 5, 3, 5, 2),
+  city: settings(500, 15, 2, 3, 1, 4, 3, 5, 2),
+  move: settings(450, 12, 3, 4, 3, 6, 4, 8, 4),
+  remote: settings(350, 10, 6, 6, 6, 10, 6, 15, 8),
+};
+
+/** How the settings pages name each place. */
+export const AUTO_SWITCHER_PLACE_COPY: Record<AutoSwitcherPlacePreset, { title: string; blurb: string }> = {
+  fixed: { title: "Fixed spot", blurb: "Home, café, venue" },
+  city: { title: "City", blurb: "Walking in town" },
+  move: { title: "On the move", blurb: "Car, train, bike" },
+  remote: { title: "Remote", blurb: "Far from towns" },
+};
+
+/** Old sensitivity preset → the place preset it becomes. */
+export const AUTO_SWITCHER_LEGACY_PRESET_MAP: Record<AutoSwitcherSensitivityPreset, AutoSwitcherPlacePreset> = {
+  fast: "city",
+  balanced: "move",
+  relaxed: "remote",
+};
+
+// ─── Old sensitivity presets ────────────────────────────────────────────────
+// Used by apps/obs-auto-switcher, the settings form and the conversion above.
 
 export const AUTO_SWITCHER_SENSITIVITY_PRESETS = ["relaxed", "balanced", "fast"] as const;
 export type AutoSwitcherSensitivityPreset = (typeof AUTO_SWITCHER_SENSITIVITY_PRESETS)[number];

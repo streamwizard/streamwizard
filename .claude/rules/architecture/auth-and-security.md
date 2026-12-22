@@ -15,6 +15,7 @@ paths:
   - "apps/rest-api/src/middleware/**"
   - "apps/rest-api/src/routes/**"
   - "apps/rest-api/src/lib/secret-compare.ts"
+  - "apps/rest-api/src/modules/auto-switcher/**"
   - "apps/rest-api/src/modules/obs-nodes/**"
   - "apps/rest-api/src/modules/ingest-nodes/**"
   - "apps/ws-server/src/**"
@@ -47,9 +48,11 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 | Admin browser → ws-server (`monitor`) | 60-second service token (scope `monitor`) that web-admin signs in `mintMonitorTokenAction` after `requireAdmin()`, minted before each dial; sent as `?token=` because browsers can't set WebSocket headers | `modules/connections/upgrade.ts`, `SERVICE_POLICY` (web-admin only) |
 | Browser or web-admin → OBS node | 60-second node token: one node, one scope, one instance | minted by a server action after ownership + plan checks; the node verifies with the public JWKS from `GET /api/obs-nodes/me` |
 | obs-auto-switcher → OBS node | per-node `obs_command` key, stored encrypted | the node's `/obs` route |
+| Auto switcher → rest-api `/internal/auto-switcher/*` | 60-second service token, scope `auto-switcher`, audience `rest-api`, signed as `obs-auto-switcher` | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS`; rest-api runs the OBS commands with the node's `obs_command` key, so the switcher holds no node keys |
+| StreamWizard Live phone app → rest-api `/api/auto-switcher` | the user's Supabase JWT in `Authorization: Bearer` | `supabaseAuth()`; the user id comes only from the token |
 | Twitch → rest-api webhook | HMAC signature, timestamp freshness, message-id dedupe | `middleware/twitch-eventsub.ts` |
 | Proxmox VE / PBS → rest-api `/webhooks/proxmox` | `x-proxmox-webhook-token` header = `BACKUP_WEBHOOK_SECRET` | `routes/proxmox-webhook.ts`, `secretsMatch` |
-| web-admin → rest-api `/internal/*` | 60-second service token, scope `backups`, audience `rest-api` (the old `REST_API_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS` |
+| web-admin → rest-api `/internal/backups/*` | 60-second service token, scope `backups`, audience `rest-api` (the old `REST_API_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `middleware/internal-auth.ts`, public keys in `REST_API_SERVICE_JWKS` |
 | web-admin, rest-api cms-scheduler → web-streamwizard `/api/revalidate` | bearer `CMS_REVALIDATE_SECRET` | `lib/cms/cms-revalidate.ts` |
 | web-admin → discord-bot HTTP | 60-second service token, scope `discord-guilds`, audience `discord-bot` (the old `DISCORD_BOT_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `src/http/middleware/service-auth.ts`, public keys in `DISCORD_BOT_SERVICE_JWKS` |
 

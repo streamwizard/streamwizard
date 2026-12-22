@@ -200,7 +200,28 @@ describe("audiences", () => {
     await expect(verifiers["rest-api"](await signServiceToken("discord-guilds"), "backups")).rejects.toThrow();
   });
 
-  test("only web-admin may call rest-api /internal/* and the discord-bot API", async () => {
+  test("the auto switcher's token is for rest-api, and only its own service may send it", async () => {
+    const switcher = await makePair("obs-auto-switcher");
+    const jwks = { keys: [switcher.publicJwk, restApi.publicJwk, admin.publicJwk] };
+    const restVerify = createServiceTokenVerifier(jwks, "rest-api");
+    const wsVerify = createServiceTokenVerifier(jwks, "ws-server");
+
+    useKey(switcher);
+    const token = await signServiceToken("auto-switcher");
+    expect(decodeJwt(token).aud).toBe("rest-api");
+    expect(await restVerify(token, "auto-switcher")).toEqual({ service: "obs-auto-switcher", claims: {} });
+    // The same key's ws-server tokens and its rest-api tokens can't be swapped.
+    await expect(wsVerify(token, "consumer")).rejects.toThrow();
+    await expect(restVerify(await signServiceToken("consumer"), "auto-switcher")).rejects.toThrow();
+    await expect(restVerify(await signServiceToken("auto-switcher"), "backups")).rejects.toThrow();
+
+    for (const pair of [restApi, admin]) {
+      useKey(pair);
+      await expect(restVerify(await signServiceToken("auto-switcher"), "auto-switcher")).rejects.toThrow("may not auto-switcher");
+    }
+  });
+
+  test("only web-admin may read backups on rest-api and call the discord-bot API", async () => {
     useKey(restApi);
     const restVerify = createServiceTokenVerifier({ keys: [restApi.publicJwk] }, "rest-api");
     await expect(restVerify(await signServiceToken("backups"), "backups")).rejects.toThrow("rest-api may not backups");

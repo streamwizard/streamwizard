@@ -4,11 +4,13 @@ import { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import {
   selectAutoSwitcherConfig,
+  selectStreamKeyIdByLabel,
   updateSceneOverride,
   upsertAutoSwitcherConfig,
   type AutoSwitcherConfigRow,
 } from "@repo/supabase/queries/irl/auto-switcher";
 import { autoSwitcherFormSchema, type AutoSwitcherFormValues } from "@repo/schemas/auto-switcher/form";
+import { convertLegacyConfig } from "@repo/schemas/auto-switcher/settings";
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { broadcastToUser } from "@repo/ws-client";
@@ -64,7 +66,19 @@ export async function upsertAutoSwitcherConfigForUser(
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings" };
 
   try {
-    const { data, error } = await upsertAutoSwitcherConfig(supabaseAdmin, id.data, parsed.data);
+    // The form edits the old columns; the new switcher's columns (SWIRL-486)
+    // follow through the same conversion as the backfill.
+    const label = parsed.data.pinned_stream_key_label;
+    const pin = label ? await selectStreamKeyIdByLabel(supabaseAdmin, id.data, label) : { data: null, error: null };
+    if (pin.error) {
+      reportError(pin.error, "auto-switcher.pin-lookup", { userId: id.data });
+      return { ok: false, error: "Could not save settings" };
+    }
+    const { data, error } = await upsertAutoSwitcherConfig(supabaseAdmin, id.data, {
+      ...parsed.data,
+      ...convertLegacyConfig(parsed.data),
+      pinned_stream_key_id: pin.data,
+    });
     if (error) {
       reportError(error, "auto-switcher.upsert", { userId: id.data });
       return { ok: false, error: "Could not save settings" };

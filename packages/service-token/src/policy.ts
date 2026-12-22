@@ -27,6 +27,8 @@ export const SERVICE_SCOPES = [
   "monitor",
   /** rest-api /internal/backups: read backup state and force a poll */
   "backups",
+  /** rest-api /internal/auto-switcher/*: configs, OBS commands, transitions */
+  "auto-switcher",
   /** discord-bot /internal/guilds/*: drop caches and run dashboard actions */
   "discord-guilds",
 ] as const;
@@ -43,6 +45,7 @@ export const SCOPE_AUDIENCE = {
   "ingest-sessions": "ws-server",
   monitor: "ws-server",
   backups: "rest-api",
+  "auto-switcher": "rest-api",
   "discord-guilds": "discord-bot",
 } as const satisfies Record<ServiceScope, ServiceAudience>;
 
@@ -52,7 +55,9 @@ export const SERVICE_POLICY = {
   "web-streamwizard": ["broadcast", "revoke"],
   "web-admin": ["broadcast", "revoke", "monitor", "backups", "discord-guilds"],
   "web-overlay": ["broadcast"],
-  "obs-auto-switcher": ["consumer", "bot"],
+  // Both auto switchers sign with this name: apps/obs-auto-switcher and its
+  // successor, the only one that calls rest-api.
+  "obs-auto-switcher": ["consumer", "bot", "auto-switcher"],
   "streamwizard-bot": ["bot"],
 } as const satisfies Record<string, readonly ServiceScope[]>;
 export type ServiceName = keyof typeof SERVICE_POLICY;
