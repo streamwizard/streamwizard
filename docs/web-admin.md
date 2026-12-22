@@ -128,6 +128,10 @@ Config is **per user** (`obs_auto_switcher_configs`, one row per user), not per 
 
 Scene pickers populate only while the instance's OBS is running (obsws session); the form saves fine without it — scenes are stored by uuid, names are display-only.
 
+## Links between posts
+
+Unpublish, archive and trash first list the posts that link to the one that goes (`cms_linked_from`: bodies, guide sections, tables and challenge steps, on the site and in drafts, also through an old address), and the editor's Details tab shows the same list under *Linked from*. It never blocks: a lookup that fails says so and the button works. Full addresses count when their host is that of `CMS_SITE_URL`. Pages in code and the docs that link to a guide by hand are in `PINNED_GUIDES` (`@repo/cms`).
+
 ## Environment (Doppler, per config)
 
 | Var | Required | Purpose |

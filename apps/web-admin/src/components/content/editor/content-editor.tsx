@@ -24,14 +24,6 @@ import {
 import { toast } from "sonner";
 import { contentPath, countWords } from "@repo/cms";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Badge,
   Button,
   Card,
@@ -100,6 +92,8 @@ import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
+import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
+import { LinkedFromList } from "./linked-from";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
@@ -553,22 +547,13 @@ export function ContentEditor(props: ContentEditorProps) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <AlertDialog open={trashOpen} onOpenChange={setTrashOpen}>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Move to the trash?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {publishedSlug
-                      ? "It comes off the site right away. You can restore it from the trash."
-                      : "You can restore it from the trash."}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Keep it</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => trash()}>Move to trash</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <TrashDialog
+              contentId={id}
+              open={trashOpen}
+              onOpenChange={setTrashOpen}
+              live={publishedSlug !== null}
+              onConfirm={() => trash()}
+            />
           </div>
         </div>
 
@@ -854,6 +839,10 @@ export function ContentEditor(props: ContentEditorProps) {
                       <p className="text-xs text-muted-foreground">
                         Shown first under the post; the rest come from the same category and tags.
                       </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-sm font-medium">Linked from</p>
+                      <LinkedFromList contentId={id} />
                     </div>
                     <div className="space-y-3 border-t pt-4">
                       <div className="flex items-center justify-between gap-3">

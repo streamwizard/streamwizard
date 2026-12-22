@@ -1,3 +1,4 @@
+import { contentPath, PINNED_GUIDES } from "@repo/cms";
 import { SectionView } from "@/components/public/analytics/section-view";
 import { TrackedLink } from "@/components/shared/tracked-link";
 
@@ -6,13 +7,10 @@ import { TrackedLink } from "@/components/shared/tracked-link";
  * the guides were crawled but never ranked; a link from a product page tells
  * Google they belong to this topic, and a visitor still weighing SRT against
  * SRTLA gets the long answer. A renamed guide keeps working: old slugs
- * redirect (components/public/cms/content-detail.tsx).
+ * redirect (components/public/cms/content-detail.tsx). The list is shared with
+ * web-admin, which mentions this page before someone takes one of them down.
  */
-const GUIDES = [
-  { slug: "srt-vs-srtla-vs-rtmp", title: "SRT vs SRTLA vs RTMP for IRL streaming on Twitch" },
-  { slug: "keep-irl-stream-live-when-signal-drops", title: "Keep your IRL stream live when your phone loses signal" },
-  { slug: "irl-streaming-mobile-data-usage", title: "How much data does IRL streaming use per hour?" },
-] as const;
+const GUIDES = PINNED_GUIDES.filter((guide) => guide.linkedFrom.includes("cloud-obs"));
 
 export function IrlGuidesSection() {
   return (
@@ -24,7 +22,7 @@ export function IrlGuidesSection() {
             {GUIDES.map(({ slug, title }) => (
               <li key={slug}>
                 <TrackedLink
-                  href={`/guides/${slug}`}
+                  href={contentPath("guide", slug)}
                   cta={`guide_${slug}`}
                   section="irl_guides"
                   className="text-sm text-purple-300 transition-colors hover:text-purple-200"

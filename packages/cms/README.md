@@ -18,6 +18,9 @@ and web-streamwizard (rendering). No I/O: everything here is pure and tested.
   Errors block publishing, warnings only show in the editor.
 - `slugify`, `isValidSlug`; `contentPath`, `contentIndexPath` for public URLs
   (`/blog/…`, `/guides/…`).
+- `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to
+  by hand. Add a guide there when you link to one, so web-admin can mention it
+  before someone takes the guide down; a test compares the list with the docs.
 - `transition`, `allowedActions`: the publishing state machine.
 - `scheduleFailureReason`: why a scheduled post didn't go live, in words, from the
   code the database stored.

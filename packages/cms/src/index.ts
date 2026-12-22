@@ -8,6 +8,7 @@ export * from "./embed";
 export * from "./inline-text";
 export * from "./paste-html";
 export * from "./paths";
+export * from "./pinned-guides";
 export * from "./preview";
 export * from "./schedule-failure";
 export * from "./share-card";

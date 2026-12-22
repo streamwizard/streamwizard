@@ -50,6 +50,7 @@ import {
 } from "@/lib/cms/publish/schedule-time";
 import { formatLocalTime } from "@/lib/local-time";
 import type { ContentStatus } from "./content-editor";
+import { TakeDownCheck } from "./linked-from";
 import { ReadinessList } from "./readiness-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
@@ -344,14 +345,22 @@ export function PublishControls(props: PublishControlsProps) {
                 : " It becomes a draft you can keep editing."}
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
-          <ResponsiveDialogFooter>
-            <Button variant="ghost" onClick={() => setTakeDown(null)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={() => takeDown && unpublish(takeDown)} disabled={pending}>
-              {takeDown === "archived" ? "Archive" : "Unpublish"}
-            </Button>
-          </ResponsiveDialogFooter>
+          <TakeDownCheck contentId={contentId}>
+            {({ checking, breaks }) => (
+              <ResponsiveDialogFooter>
+                <Button variant="ghost" onClick={() => setTakeDown(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => takeDown && unpublish(takeDown)}
+                  disabled={pending || checking}
+                >
+                  {breaks ? "Take it down anyway" : takeDown === "archived" ? "Archive" : "Unpublish"}
+                </Button>
+              </ResponsiveDialogFooter>
+            )}
+          </TakeDownCheck>
         </ResponsiveDialogContent>
       </ResponsiveDialog>
     </>
