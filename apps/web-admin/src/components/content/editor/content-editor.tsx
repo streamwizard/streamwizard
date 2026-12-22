@@ -492,7 +492,7 @@ export function ContentEditor(props: ContentEditorProps) {
               Comments
               {openComments !== null && openComments > 0 && <Badge variant="secondary">{openComments}</Badge>}
             </Button>
-            <PreviewMenu contentId={id} flush={flush} />
+            <PreviewMenu contentId={id} live={status === "published"} flush={flush} />
             <Button
               variant={beside ? "secondary" : "ghost"}
               size="icon"

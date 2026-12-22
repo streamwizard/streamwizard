@@ -8,6 +8,7 @@ import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { buildArticle } from "./article";
 import { toPublishedRow, withDraftTaxonomy } from "./draft-row";
 import { docAssetIds, type AssetRecord } from "./images";
+import type { OpenedLink } from "./preview-opened";
 import { getPublicTaxonomy } from "./public";
 
 // Server-only. What /preview/[token] shows: the saved draft behind a valid
@@ -18,6 +19,7 @@ export type PreviewResult =
   | { state: Exclude<PreviewState, "active"> }
   | {
       state: "active";
+      link: OpenedLink;
       contentId: string;
       /** On the site right now, in this version or an older one. */
       live: boolean;
@@ -36,7 +38,13 @@ export async function loadPreview(token: string): Promise<PreviewResult> {
   if (!data || !content || content.deleted_at) return { state: "missing" };
   const state = previewState(data);
   if (state !== "active") return { state };
-  return { ...(await loadDraft(content)), state, contentId: content.id, live: content.status === "published" };
+  return {
+    ...(await loadDraft(content)),
+    state,
+    link: { id: data.id, purpose: data.purpose, lastOpenedAt: data.last_opened_at },
+    contentId: content.id,
+    live: content.status === "published",
+  };
 }
 
 async function loadDraft(content: DraftContent) {

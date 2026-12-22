@@ -172,7 +172,14 @@ beforeAll(() => {
     ),
     spyOn(previewQueries, "getCmsPreviewByHash").mockImplementation(
       (async () => ({
-        data: { expires_at: "2999-01-01T00:00:00Z", revoked_at: null, content: draft },
+        data: {
+          id: id("9", 1),
+          purpose: "share",
+          last_opened_at: null,
+          expires_at: "2999-01-01T00:00:00Z",
+          revoked_at: null,
+          content: draft,
+        },
         error: null,
       })) as never,
     ),
