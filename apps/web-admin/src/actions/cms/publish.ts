@@ -30,6 +30,7 @@ import {
   type CmsActionResult,
 } from "@/lib/cms/action";
 import { contentType, draftFromRow } from "@/lib/cms/draft-row";
+import { loadSlugUse } from "@/lib/cms/publish/load-slug-use";
 import { blockingMessage, publicContentUrl } from "@/lib/cms/publish/publish";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
@@ -74,7 +75,10 @@ type EditorRow = Awaited<ReturnType<typeof loadForMove>>;
 
 /** The editor's publish checks, again on the server: an old tab or a crafted request can't skip them. */
 async function assertPublishable(row: EditorRow): Promise<void> {
-  const cover = row.cover_asset_id ? (await selectCmsAsset(supabaseAdmin, row.cover_asset_id)).data : null;
+  const [cover, slugUse] = await Promise.all([
+    row.cover_asset_id ? selectCmsAsset(supabaseAdmin, row.cover_asset_id).then((asset) => asset.data) : null,
+    loadSlugUse(row.id, contentType(row), row.slug),
+  ]);
   const blocked = blockingMessage(
     publishReadiness(contentType(row), draftFromRow(row), {
       coverAlt: row.cover_asset_id
@@ -82,6 +86,7 @@ async function assertPublishable(row: EditorRow): Promise<void> {
           ? { alt: cover.alt ?? "", decorative: cover.is_decorative }
           : null
         : undefined,
+      slugUse,
     }),
   );
   if (blocked) throw new CmsError(blocked);

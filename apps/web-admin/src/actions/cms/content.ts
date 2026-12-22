@@ -26,7 +26,7 @@ import {
   type CmsActionResult,
 } from "@/lib/cms/action";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
-import { canonicalProblem, deriveDraft, draftSchema, emptyDraft, type ContentDraft, type ContentType } from "@/lib/cms/draft";
+import { deriveDraft, draftSchema, emptyDraft, type ContentDraft, type ContentType } from "@/lib/cms/draft";
 import { findTemplate } from "@/lib/cms/editor/templates";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { actorIdentity } from "@/lib/platform-events";
@@ -151,8 +151,6 @@ export async function saveContentDraftAction(
       { id: rawId, type: rawType, lockVersion: rawLockVersion, draft: rawDraft, kind: rawKind },
       "Something in the draft doesn't fit. Check the fields.",
     );
-    const canonical = canonicalProblem(draft.canonicalUrl);
-    if (canonical) throw new CmsError(canonical);
 
     // What a newer deploy stored holds parts this one can't read, and saving
     // here would drop them. A newer save after this check raises the lock
@@ -259,12 +257,7 @@ export async function untrashContentAction(rawId: string): Promise<CmsActionResu
     await requireCmsAdmin();
     const id = parseCmsInput(idSchema, rawId);
     const { error } = await untrashCmsContent(supabaseAdmin, id);
-    if (error) {
-      const failure = classifyContentError(error);
-      if (failure.kind === "message")
-        throw new CmsError(`${failure.message} Another post took its slug while it was in the trash.`);
-      throw error;
-    }
+    if (error) throw error;
     revalidatePath(CONTENT_PATH, "layout");
     return { error: null };
   } catch (error) {

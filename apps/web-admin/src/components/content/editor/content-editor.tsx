@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { contentIndexPath, contentPath, countWords } from "@repo/cms";
+import { contentPath, countWords } from "@repo/cms";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -59,11 +59,14 @@ import { saveContentDraftAction, trashContentAction } from "@/actions/cms/conten
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
+import { useSlugUse } from "@/hooks/use-slug-use";
 import {
   DIFFICULTIES,
   LIMITS,
+  canonicalProblem,
   deriveDraft,
   slugForTitle,
+  wholeNumber,
   type ContentDraft,
   type ContentType,
   type Difficulty,
@@ -77,10 +80,11 @@ import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from "@/lib/cms/review";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { cn } from "@/lib/utils";
-import { FormField } from "../form-field";
-import { Counter } from "./counter";
+import { FormField, fieldState } from "../form-field";
+import { Counter, TooLong } from "./counter";
 import { ImagePickerDialog } from "../image-picker-dialog";
 import { ChipPicker, type PickerOption } from "./chip-picker";
+import { SlugField } from "./slug-field";
 import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
 import { EditorOutline } from "./editor-outline";
 import { EditorWorkspace, type LinkTarget } from "./editor-workspace";
@@ -303,10 +307,14 @@ export function ContentEditor(props: ContentEditorProps) {
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
   const og = draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null;
+  const slugUse = useSlugUse(id, type, draft.slug);
   const readiness = useMemo(
     () =>
-      publishReadiness(type, draft, { coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined }),
-    [type, draft, cover],
+      publishReadiness(type, draft, {
+        coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined,
+        slugUse,
+      }),
+    [type, draft, cover, slugUse],
   );
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
@@ -606,7 +614,7 @@ export function ContentEditor(props: ContentEditorProps) {
           <div ref={writing} className="min-w-0 space-y-6">
             <Textarea
               value={draft.title}
-              maxLength={LIMITS.title}
+              {...fieldState(`${uid}-title`, draft.title.length > LIMITS.title)}
               rows={1}
               // A title is one line on the site: Enter moves on to the summary.
               onChange={(event) => setTitle(event.target.value.replace(/\s*\n\s*/g, " "))}
@@ -620,6 +628,7 @@ export function ContentEditor(props: ContentEditorProps) {
               aria-label="Title"
               className="min-h-0 resize-none rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-2xl leading-tight font-semibold tracking-tight shadow-none focus-visible:border-ring focus-visible:ring-0 md:text-3xl dark:bg-transparent"
             />
+            <TooLong id={`${uid}-title`} value={draft.title} max={LIMITS.title} />
             <FormField
               label="Summary"
               htmlFor={`${uid}-summary`}
@@ -634,7 +643,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 ref={summaryField}
                 id={`${uid}-summary`}
                 value={draft.summary}
-                maxLength={LIMITS.summary}
+                {...fieldState(`${uid}-summary`, draft.summary.length > LIMITS.summary)}
                 rows={2}
                 onChange={(event) => set("summary", event.target.value)}
               />
@@ -747,18 +756,14 @@ export function ContentEditor(props: ContentEditorProps) {
               <TabsContent value="details">
                 <Card>
                   <CardContent className="space-y-5">
-                    <FormField
-                      label="Slug"
-                      htmlFor={`${uid}-slug`}
-                      hint={`streamwizard.org${contentIndexPath(type)}/${draft.slug || "…"}${publishedSlug && publishedSlug !== draft.slug ? ". The old URL will redirect." : ""}`}
-                    >
-                      <Input
-                        id={`${uid}-slug`}
-                        value={draft.slug}
-                        maxLength={80}
-                        onChange={(event) => set("slug", event.target.value)}
-                      />
-                    </FormField>
+                    <SlugField
+                      id={`${uid}-slug`}
+                      type={type}
+                      value={draft.slug}
+                      publishedSlug={publishedSlug}
+                      use={slugUse}
+                      onChange={(slug) => set("slug", slug)}
+                    />
                     <FormField
                       label="Excerpt"
                       htmlFor={`${uid}-excerpt`}
@@ -772,7 +777,7 @@ export function ContentEditor(props: ContentEditorProps) {
                       <Textarea
                         id={`${uid}-excerpt`}
                         value={draft.excerpt}
-                        maxLength={LIMITS.excerpt}
+                        {...fieldState(`${uid}-excerpt`, draft.excerpt.length > LIMITS.excerpt)}
                         rows={3}
                         onChange={(event) => set("excerpt", event.target.value)}
                       />
@@ -871,12 +876,7 @@ export function ContentEditor(props: ContentEditorProps) {
                           max={999}
                           value={draft.pinnedRank ?? ""}
                           className="w-28"
-                          onChange={(event) =>
-                            set(
-                              "pinnedRank",
-                              event.target.value ? Math.max(1, Number.parseInt(event.target.value, 10) || 1) : null,
-                            )
-                          }
+                          onChange={(event) => set("pinnedRank", wholeNumber(event.target.value, LIMITS.pinnedRank))}
                         />
                       </FormField>
                       <div className="flex items-center justify-between gap-3">
@@ -913,7 +913,7 @@ export function ContentEditor(props: ContentEditorProps) {
                       <Input
                         id={`${uid}-seo-title`}
                         value={draft.seoTitle}
-                        maxLength={LIMITS.seoTitle}
+                        {...fieldState(`${uid}-seo-title`, draft.seoTitle.length > LIMITS.seoTitle)}
                         placeholder={draft.title}
                         onChange={(event) => set("seoTitle", event.target.value)}
                       />
@@ -931,7 +931,7 @@ export function ContentEditor(props: ContentEditorProps) {
                       <Textarea
                         id={`${uid}-seo-description`}
                         value={draft.seoDescription}
-                        maxLength={LIMITS.seoDescription}
+                        {...fieldState(`${uid}-seo-description`, draft.seoDescription.length > LIMITS.seoDescription)}
                         rows={3}
                         placeholder={draft.excerpt}
                         onChange={(event) => set("seoDescription", event.target.value)}
@@ -948,11 +948,13 @@ export function ContentEditor(props: ContentEditorProps) {
                       label="Canonical URL"
                       htmlFor={`${uid}-canonical`}
                       hint="Only when this post first appeared somewhere else. Empty: this page."
+                      error={canonicalProblem(draft.canonicalUrl)}
                     >
                       <Input
                         id={`${uid}-canonical`}
                         type="url"
                         value={draft.canonicalUrl}
+                        {...fieldState(`${uid}-canonical`, canonicalProblem(draft.canonicalUrl) !== null)}
                         placeholder="https://"
                         onChange={(event) => set("canonicalUrl", event.target.value)}
                       />
@@ -1004,12 +1006,7 @@ export function ContentEditor(props: ContentEditorProps) {
                           min={1}
                           value={draft.estimatedMinutes ?? ""}
                           className="w-28"
-                          onChange={(event) =>
-                            set(
-                              "estimatedMinutes",
-                              event.target.value ? Math.max(1, Number.parseInt(event.target.value, 10) || 1) : null,
-                            )
-                          }
+                          onChange={(event) => set("estimatedMinutes", wholeNumber(event.target.value, LIMITS.estimatedMinutes))}
                         />
                       </FormField>
                       <div className="space-y-2">
@@ -1019,7 +1016,7 @@ export function ContentEditor(props: ContentEditorProps) {
                             <li key={index} className="flex gap-2">
                               <Input
                                 value={item}
-                                maxLength={LIMITS.prerequisite}
+                                {...fieldState(`${uid}-prerequisite-${index}`, item.length > LIMITS.prerequisite)}
                                 aria-label={`Prerequisite ${index + 1}`}
                                 onChange={(event) =>
                                   set(
@@ -1046,6 +1043,14 @@ export function ContentEditor(props: ContentEditorProps) {
                             </li>
                           ))}
                         </ul>
+                        {draft.prerequisites.map((item, index) => (
+                          <TooLong
+                            key={index}
+                            id={`${uid}-prerequisite-${index}`}
+                            value={item}
+                            max={LIMITS.prerequisite}
+                          />
+                        ))}
                         <Button
                           type="button"
                           variant="outline"

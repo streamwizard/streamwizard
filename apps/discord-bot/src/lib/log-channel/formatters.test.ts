@@ -111,6 +111,13 @@ describe("log channel formatters", () => {
     expect(embed.color).toBe(DANGER_RED);
   });
 
+  test("content trashed: a very long title still fits in the embed", () => {
+    const embed = formatPlatformEvent(
+      event("content.trashed", { content_type: "blog", title: "x".repeat(9000), slug: "long", was_public: false }),
+    ).toJSON();
+    expect(embed.description?.length).toBeLessThan(300);
+  });
+
   test("content published: a challenge reads as a Minecraft challenge", () => {
     const embed = formatPlatformEvent(
       event("content.published", {
