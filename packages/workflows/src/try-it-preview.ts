@@ -166,7 +166,7 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
     }
     if (step.kind === "action" && step.provider !== "flow") {
       const details = step.fields.flatMap((field) => {
-        const value = isFieldShown(field, config) ? fieldText(field, config[field.key], scope, event) : null;
+        const value = isFieldShown(field, config, step) ? fieldText(field, config[field.key], scope, event) : null;
         return value === null ? [] : [{ label: field.label, value }];
       });
       const skipped = step.skippedInTest;

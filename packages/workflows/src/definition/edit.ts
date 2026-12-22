@@ -220,10 +220,30 @@ export function moveStep(def: WorkflowDefinition, id: string, at: InsertPoint): 
   return { ...def, nodes: nodes.filter((n) => n.id !== tail.endId), edges: placed };
 }
 
-/** Swaps what starts the workflow. Its settings start over; the steps below stay. */
+/**
+ * Where "Move up" and "Move down" put a step: before the step above it, after
+ * the step below it. Null when there is no such place: right under the
+ * trigger, or with nothing but End below. A branching step only moves up; what
+ * is under it is on its branches.
+ */
+export function stepNeighbours(def: WorkflowDefinition, id: string): { up: InsertPoint | null; down: InsertPoint | null } {
+  const node = def.nodes.find((n) => n.id === id);
+  if (!node || !canMoveStep(def, id)) return { up: null, down: null };
+  const above = def.edges.find((e) => e.to === id)?.from;
+  const aboveThat = def.edges.find((e) => e.to === above);
+  const belowId = isBranching(node) ? undefined : def.edges.find((e) => e.from === id)?.to;
+  const below = def.nodes.find((n) => n.id === belowId && n.type !== END_STEP);
+  return {
+    up: aboveThat ? { from: aboveThat.from, kind: aboveThat.kind } : null,
+    down: below ? { from: below.id, kind: isBranching(below) ? (keptBranch(branchesOf(below)) ?? "next") : "next" } : null,
+  };
+}
+
+/** Swaps what starts the workflow. Its settings start over (picking the same one keeps them); the steps below stay. */
 export function setTrigger(def: WorkflowDefinition, type: string): WorkflowDefinition {
   const config = startingConfig(type);
   const current = def.nodes.find((n) => getStep(n.type)?.kind === "trigger");
+  if (current?.type === type) return def;
   if (!current) return { ...def, nodes: [{ id: "trigger", type, config }, ...def.nodes] };
   return { ...def, nodes: def.nodes.map((n) => (n.id === current.id ? { ...n, type, config } : n)) };
 }

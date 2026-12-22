@@ -5,7 +5,7 @@ import { Badge, Button, Checkbox, Input, Label, Switch } from "@repo/ui";
 import { X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { lookupTwitchViewer } from "@/actions/twitch/search";
-import { readAudience, wholeUpTo } from "./audience-value";
+import { readAudience, toggleRole, wholeUpTo } from "./audience-value";
 import { OptionPicker } from "./option-picker";
 
 const SUB_TIERS = [
@@ -21,13 +21,6 @@ type AudienceFieldProps = {
 };
 
 type ListedUser = Audience["allowUsers"][number];
-
-function toggleRole(roles: AudienceRole[], role: AudienceRole, on: boolean): AudienceRole[] {
-  if (role === "everyone") return on ? ["everyone"] : ["follower"];
-  const rest = roles.filter((r) => r !== "everyone" && r !== role);
-  const next = on ? [...rest, role] : rest;
-  return next.length > 0 ? next : ["everyone"];
-}
 
 function UserList({
   label,
@@ -69,7 +62,7 @@ function UserList({
           {users.map((user) => (
             <Badge key={user.id} variant="secondary" className="gap-1">
               {user.login}
-              <button type="button" onClick={() => onChange(users.filter((u) => u.id !== user.id))} aria-label="Remove">
+              <button type="button" onClick={() => onChange(users.filter((u) => u.id !== user.id))} aria-label={`Remove ${user.login}`}>
                 <X className="h-3 w-3" />
               </button>
             </Badge>
@@ -80,6 +73,7 @@ function UserList({
         <Input
           value={login}
           placeholder="Twitch name"
+          aria-label={`${label}: Twitch name`}
           onChange={(e) => setLogin(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && login.trim()) {
@@ -115,6 +109,7 @@ export function AudienceField({ id, value, onChange }: AudienceFieldProps) {
           </div>
         ))}
       </div>
+      {audience.roles.length === 0 && <p className="text-xs text-red-600">Nobody is ticked yet. Tick who can use this.</p>}
 
       {has("subscriber") && (
         <div className="grid grid-cols-2 gap-2">

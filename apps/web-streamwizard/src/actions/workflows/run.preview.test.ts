@@ -59,7 +59,7 @@ test("without edits it previews the saved version", async () => {
 });
 
 test("unfinished or unreadable edits are refused with what is wrong", async () => {
-  expect(await previewTryWorkflow(WORKFLOW, {}, chat(""))).toMatchObject({ actions: [], error: expect.stringContaining("is missing a setting") });
+  expect(await previewTryWorkflow(WORKFLOW, {}, chat(""))).toMatchObject({ actions: [], error: expect.stringContaining("Fill in \"Message\"") });
   expect(await previewTryWorkflow(WORKFLOW, {}, { nodes: "nope" })).toMatchObject({ actions: [], error: expect.stringContaining("couldn't be read") });
   expect(await previewTryWorkflow(WORKFLOW, {}, null)).toMatchObject({ actions: [] });
   expect(savedReads).toBe(0);

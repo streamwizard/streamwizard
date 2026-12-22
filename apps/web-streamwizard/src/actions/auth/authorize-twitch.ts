@@ -11,21 +11,21 @@ import { twitchAuthorizationUrl } from "@/lib/twitch/twitch-authorize";
 import { authorizeTwitchFeatureSchema } from "@/schemas/auth";
 
 /**
- * Re-run the Twitch authorization so the stored token gains a feature's
- * scopes. Twitch issues a token with exactly the scopes of this request, so
+ * Re-run the Twitch authorization so the stored token gains the scopes of one
+ * or more features. Twitch issues a token with exactly the scopes of this request, so
  * it asks for base, every product set the account is entitled to and every
- * free set it already granted, plus the one that triggered it. Scopes the
+ * free set it already granted, plus the ones that triggered it. Scopes the
  * user granted before are approved without a consent screen, so for a
  * returning user this is a redirect bounce.
  *
  * The callback route overwrites the stored tokens and records the new scopes.
  */
-export async function authorizeTwitchFeature(feature: TwitchScopeFeature | "base", next?: string | null) {
+export async function authorizeTwitchFeature(features: (TwitchScopeFeature | "base")[], next?: string | null) {
   const ctx = await tryAuthContext();
   if (!ctx) redirect("/login");
   const { supabase } = ctx;
 
-  const parsed = authorizeTwitchFeatureSchema.safeParse({ feature, next });
+  const parsed = authorizeTwitchFeatureSchema.safeParse({ features, next });
   if (!parsed.success) redirect("/dashboard");
 
   const safeNext = safeNextPath(parsed.data.next) ?? "/dashboard";
@@ -35,7 +35,7 @@ export async function authorizeTwitchFeature(feature: TwitchScopeFeature | "base
 
   let url: string | null;
   try {
-    url = await twitchAuthorizationUrl(supabase, { requested: parsed.data.feature, next: safeNext, origin: origin ?? "" });
+    url = await twitchAuthorizationUrl(supabase, { requested: parsed.data.features, next: safeNext, origin: origin ?? "" });
   } catch (error) {
     reportAndRedirect(error, "/error?code=auth");
   }

@@ -7,7 +7,7 @@ import { startInTimeZone } from "@repo/workflows/definition/time-zone";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 import { changedField } from "@/lib/workflows/changed-field";
 
-/** What the step list adds to: a "+" on the canvas, or the trigger. Null: the end of the main line. */
+/** What the step list adds to: a "+" on the canvas, or the trigger. */
 type PickerTarget = { mode: "step"; at: InsertPoint } | { mode: "trigger" };
 
 const UNDO_LIMIT = 50;
@@ -25,8 +25,8 @@ export function differsFromSaved(saved: Saved, name: string, definition: Workflo
   return saved.name !== name || JSON.stringify(saved.definition) !== JSON.stringify(definition);
 }
 
-/** Whether the step list fills a phone's screen: only from pressing a "+" until a step is picked or the list is closed. */
-export function listFillsPhone({ picker, listAsked }: Pick<WorkflowBuilderState, "picker" | "listAsked">): boolean {
+/** Whether the step list opens over the canvas on a phone or tablet: only from pressing a "+" until a step is picked or the list is closed. */
+export function listOverCanvas({ picker, listAsked }: Pick<WorkflowBuilderState, "picker" | "listAsked">): boolean {
   return listAsked && picker !== null;
 }
 
@@ -60,7 +60,7 @@ type WorkflowBuilderState = {
   setShowHistory(show: boolean): void;
   setDragging(type: string | null): void;
   setDropAt(at: InsertPoint | null): void;
-  /** Adds a step where the list is aimed, or at the end of the main line. */
+  /** Adds a step where the list is aimed. */
   pick(type: string): void;
   /** Adds a step at a "+" (a drop on the canvas). End asks first when steps come after it. */
   insertAt(at: InsertPoint, type: string): void;

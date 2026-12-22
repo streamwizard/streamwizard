@@ -44,13 +44,13 @@ export const twitchChatMode = defineAction({
   fields: [
     { key: "mode", label: "Mode", input: "select", options: CHAT_MODES },
     { key: "state", label: "On or off", input: "select", options: ON_OFF },
-    { key: "slowSeconds", label: "Slow mode: seconds between messages", input: "number", advanced: true, min: 3, max: 120 },
-    { key: "followMinutes", label: "Followers-only: followed for at least (minutes)", input: "number", advanced: true, min: 0, max: 129_600 },
+    { key: "slowSeconds", label: "Seconds between messages", input: "number", min: 3, max: 120, showWhen: { key: "mode", in: ["slow"] } },
+    { key: "followMinutes", label: "Followed for at least (minutes)", input: "number", min: 0, max: 129_600, showWhen: { key: "mode", in: ["followers"] } },
     {
       key: "delaySeconds",
-      label: "Chat delay: hold non-mod messages for",
+      label: "Hold non-mod messages for",
       input: "select",
-      advanced: true,
+      showWhen: { key: "mode", in: ["delay"] },
       options: [
         { value: "2", label: "2 seconds" },
         { value: "4", label: "4 seconds" },
@@ -88,6 +88,7 @@ export const twitchDeleteMessage = defineAction({
   label: "Delete the chat message",
   icon: "message-square-x",
   help: "Delete the chat message that started this workflow. Only works with a chat trigger, and never on your own or a mod's message.",
+  onlyWith: ["stream.chat_message"],
   config: z.object({}),
   fields: [],
   requires: { scopes: ["moderator:manage:chat_messages"] },

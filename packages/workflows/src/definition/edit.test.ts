@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { listSteps } from "../catalog/registry";
-import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, lostSteps, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "./edit";
+import { canMoveStep, definitionWithTrigger, insertPoints, insertStep, lostSteps, moveStep, removeStep, renameStep, setTrigger, stepNeighbours, type InsertPoint, updateStepConfig } from "./edit";
 import { NodeIdSchema } from "./schema";
 import { listVariables } from "./variables";
 import { validateDefinition } from "./validate";
@@ -302,4 +302,37 @@ describe("moveStep", () => {
     expect(moved.edges).toContainEqual({ from: "trigger", to: inner.nodeId, kind: "next" });
     expect(validateDefinition(moved, LIMITS).ok).toBe(true);
   });
+});
+
+describe("move up and down", () => {
+  const line = () => {
+    let def = definitionWithTrigger("twitch.raid");
+    const ids: string[] = [];
+    for (const type of ["flow.wait", "twitch.shoutout", "flow.condition"]) {
+      const added = insertStep(def, { from: ids.at(-1) ?? "trigger", kind: "next" }, type);
+      def = added.definition;
+      ids.push(added.nodeId);
+    }
+    return { def, ids: ids as [string, string, string] };
+  };
+
+  test("swaps with the step above or below, and stops at the ends", () => {
+    const { def, ids } = line();
+    const [first, second, last] = ids;
+    expect(stepNeighbours(def, first)).toEqual({ up: null, down: { from: second, kind: "next" } });
+    const swapped = moveStep(def, first, stepNeighbours(def, first).down as InsertPoint);
+    expect(swapped.edges).toContainEqual({ from: "trigger", to: second, kind: "next" });
+    expect(swapped.edges).toContainEqual({ from: second, to: first, kind: "next" });
+    expect(moveStep(def, second, stepNeighbours(def, second).up as InsertPoint).edges).toContainEqual({ from: "trigger", to: second, kind: "next" });
+    // Past a check a step goes on its Yes branch; the check itself only moves up.
+    expect(stepNeighbours(def, second).down).toEqual({ from: last, kind: "yes" });
+    expect(stepNeighbours(def, last)).toEqual({ up: { from: first, kind: "next" }, down: null });
+    expect(stepNeighbours(def, "trigger")).toEqual({ up: null, down: null });
+  });
+});
+
+test("picking the same trigger again keeps its settings", () => {
+  const def = definitionWithTrigger("twitch.chat_message", { command: "!hi" });
+  expect(setTrigger(def, "twitch.chat_message")).toBe(def);
+  expect(setTrigger(def, "twitch.raid").nodes[0]?.config).toEqual({});
 });

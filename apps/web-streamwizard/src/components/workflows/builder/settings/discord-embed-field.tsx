@@ -20,7 +20,7 @@ const MAX_FIELDS = 25;
 function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs" data-record="true">
+      <Label id={`${id}-label`} htmlFor={id} className="text-xs" data-record="true">
         {label}
       </Label>
       {children}
@@ -87,9 +87,9 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
           // Fields have no id of their own; their place in the list is who they are, as in Discord.
           // biome-ignore lint/suspicious/noArrayIndexKey: see above.
           <div key={index} className="bg-muted/30 space-y-2 rounded-md border p-2">
-            <TemplateField id={`${id}-field-${index}-name`} value={field.name} placeholder="Name" onChange={(name) => setField(index, { name })} />
+            <TemplateField id={`${id}-field-${index}-name`} value={field.name} placeholder="Name" label={`Field ${index + 1}: name`} onChange={(name) => setField(index, { name })} />
             <TextIssue message={fieldTextIssue("name", field.name)} />
-            <TemplateField id={`${id}-field-${index}-value`} value={field.value} placeholder="Value" onChange={(next) => setField(index, { value: next })} />
+            <TemplateField id={`${id}-field-${index}-value`} value={field.value} placeholder="Value" label={`Field ${index + 1}: value`} onChange={(next) => setField(index, { value: next })} />
             <TextIssue message={fieldTextIssue("value", field.value)} />
             <div className="flex items-center gap-2">
               <Switch id={`${id}-field-${index}-inline`} checked={field.inline} onCheckedChange={(inline) => setField(index, { inline })} />

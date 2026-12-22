@@ -119,7 +119,7 @@ export const flowWaitFor = defineAction({
         { value: "same", label: "The same person as the trigger" },
       ],
     },
-    { key: "command", label: "Command", input: "text", placeholder: "!yes", help: "For chat: only a message starting with this. Leave empty for any message." },
+    { key: "command", label: "Command", input: "text", placeholder: "!yes", help: "Only a message starting with this. Leave empty for any message.", showWhen: { key: "event", in: ["stream.chat_message"] } },
     { key: "seconds", label: "Give up after", input: "duration_seconds", min: 5, max: MAX_WAIT_SECONDS },
   ],
   initialConfig: { event: "stream.follow", who: "same", command: "", seconds: 300 },

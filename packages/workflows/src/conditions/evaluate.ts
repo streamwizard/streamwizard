@@ -115,9 +115,17 @@ function equals(actual: unknown, expected: unknown): boolean {
   return asText(actual) === asText(expected);
 }
 
+/** A time of day ("20:00") as minutes since midnight, or null for anything else. */
+function asMinutes(value: unknown): number | null {
+  const [, hours, minutes] = (typeof value === "string" && /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value.trim())) || [];
+  return hours === undefined ? null : Number(hours) * 60 + Number(minutes);
+}
+
+/** More or less, for two numbers or two times of day. */
 function compare(actual: unknown, expected: unknown, test: (a: number, b: number) => boolean): boolean {
-  const a = asNumber(actual);
-  const b = asNumber(expected);
+  const a = asNumber(actual) ?? asMinutes(actual);
+  const b = asNumber(expected) ?? asMinutes(expected);
+  if ((asNumber(actual) === null) !== (asNumber(expected) === null)) return false;
   return a !== null && b !== null && test(a, b);
 }
 

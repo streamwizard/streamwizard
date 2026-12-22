@@ -1,4 +1,4 @@
-import { getStep } from "@repo/workflows/catalog/registry";
+import { fitsTrigger, getStep, triggerNeeded } from "@repo/workflows/catalog/registry";
 import type { StepDef, StepProvider } from "@repo/workflows/catalog/types";
 import type { InsertPoint } from "@repo/workflows/definition/edit";
 import { branchesOf } from "@repo/workflows/definition/graph";
@@ -77,8 +77,15 @@ export function filterSteps(steps: readonly StepDef[], query: string): StepDef[]
 export function slotLabel(def: WorkflowDefinition, at: InsertPoint): string {
   const node = def.nodes.find((n) => n.id === at.from);
   const step = node ? getStep(node.type) : undefined;
-  const name = step?.kind === "trigger" ? "the start" : (step?.label ?? "this step");
+  const name = step?.kind === "trigger" ? "the start" : (node?.label ?? step?.label ?? "this step");
   if (!node || at.kind === "next") return `after ${name}`;
   const branch = branchesOf(node).find((b) => b.kind === at.kind);
   return `on ${branch?.label ?? "a branch"} of ${name}`;
+}
+
+/** What the list says under a step that can't be used here: the plan doesn't have it, or another trigger is needed. */
+export function stepNote(step: StepDef, def: WorkflowDefinition, allowedStepTypes: readonly string[] | null): { text: string; inPlan: boolean } | null {
+  if (allowedStepTypes && !allowedStepTypes.includes(step.type)) return { text: "Not part of your plan", inPlan: false };
+  const trigger = def.nodes.map((node) => getStep(node.type)).find((s) => s?.kind === "trigger");
+  return trigger && !fitsTrigger(step, trigger) ? { text: triggerNeeded(step), inPlan: true } : null;
 }

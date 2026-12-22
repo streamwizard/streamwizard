@@ -38,11 +38,19 @@ export const twitchAutoModLevel = defineAction({
   label: "Change the AutoMod level",
   icon: "bot",
   help: "Set AutoMod's overall level, from off to most strict, or a level per category. Either replaces what you set on Twitch.",
-  config: z.object({
-    mode: z.enum(["overall", "categories"]).default("overall"),
-    level: levelEnum.default("2"),
-    ...Object.fromEntries(AUTOMOD_CATEGORIES.map((c) => [`cat_${c.key}`, levelEnum.default("0")])),
-  }),
+  config: z
+    .object({
+      mode: z.enum(["overall", "categories"]).default("overall"),
+      level: levelEnum.default("2"),
+      ...Object.fromEntries(AUTOMOD_CATEGORIES.map((c) => [`cat_${c.key}`, levelEnum.optional()])),
+    })
+    // The step replaces every category on Twitch, so none may be switched off by being left out.
+    .superRefine((c, ctx) => {
+      if (c.mode !== "categories") return;
+      for (const { key, label } of AUTOMOD_CATEGORIES) {
+        if ((c as Record<string, unknown>)[`cat_${key}`] === undefined) ctx.addIssue({ code: "custom", path: [`cat_${key}`], message: `Pick a level for ${label}.` });
+      }
+    }),
   fields: [
     {
       key: "mode",
@@ -53,8 +61,8 @@ export const twitchAutoModLevel = defineAction({
         { value: "categories", label: "A level per category" },
       ],
     },
-    { key: "level", label: "Overall level", input: "select", options: AUTOMOD_LEVELS },
-    ...AUTOMOD_CATEGORIES.map((c) => ({ key: `cat_${c.key}`, label: `${c.label} (per category)`, input: "select" as const, options: AUTOMOD_LEVELS, advanced: true })),
+    { key: "level", label: "Overall level", input: "select", options: AUTOMOD_LEVELS, showWhen: { key: "mode", in: ["overall"] } },
+    ...AUTOMOD_CATEGORIES.map((c) => ({ key: `cat_${c.key}`, label: c.label, input: "select" as const, options: AUTOMOD_LEVELS, showWhen: { key: "mode", in: ["categories"] } })),
   ],
   initialConfig: { mode: "overall", level: "2" },
   requires: { scopes: ["moderator:manage:automod_settings"] },
@@ -107,6 +115,7 @@ export const twitchAutoModMessage = defineAction({
   label: "Allow or deny the held message",
   icon: "message-square-check",
   help: "Let the held message into chat, or throw it out. Only works with the AutoMod trigger, before a mod decides.",
+  onlyWith: ["stream.automod_hold"],
   config: z.object({ action: z.enum(["allow", "deny"]).default("deny") }),
   fields: [
     {

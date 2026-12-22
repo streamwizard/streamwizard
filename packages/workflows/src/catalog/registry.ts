@@ -37,3 +37,14 @@ export function listSteps(filter: { provider?: StepProvider; kind?: StepKind; in
 export function triggersForEvent(event: NeutralEventType): TriggerDef[] {
   return ALL_STEPS.filter((step): step is TriggerDef => step.kind === "trigger" && step.event === event);
 }
+
+/** Whether a step can work with what starts the workflow ("Delete the chat message" needs a chat message). */
+export function fitsTrigger(step: StepDef, trigger: StepDef): boolean {
+  return !step.onlyWith || (trigger.kind === "trigger" && step.onlyWith.includes(trigger.event));
+}
+
+/** What a step that doesn't fit its trigger needs: `Only works when "Someone redeems a reward" starts the workflow.` */
+export function triggerNeeded(step: StepDef): string {
+  const names = (step.onlyWith ?? []).flatMap(triggersForEvent).map((trigger) => `"${trigger.label}"`);
+  return `Only works when ${names.join(" or ")} starts the workflow.`;
+}

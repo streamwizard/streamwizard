@@ -1,10 +1,12 @@
 "use client";
 
 import { getStep } from "@repo/workflows/catalog/registry";
-import { type FieldDef, isFieldShown, type StepDef } from "@repo/workflows/catalog/types";
+import { type FieldDef, fieldDefault, isFieldShown } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label } from "@repo/ui";
+import { stepNeighbours } from "@repo/workflows/definition/edit";
 import { STEP_LABEL_MAX } from "@repo/workflows/definition/schema";
-import { ArrowLeft, ChevronDown, Info, Trash2 } from "lucide-react";
+import { fieldNote } from "@/lib/workflows/field-note";
+import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Info, Trash2 } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../../step-icon";
 import { useBuilderStatus } from "../builder-status";
@@ -19,15 +21,6 @@ function withValue(config: Record<string, unknown>, key: string, value: unknown)
   return next;
 }
 
-type FieldSchema = { safeParse(value: unknown): { success: boolean; data?: unknown } };
-
-/** What the step's schema fills in for a field left unset ("90 days"), or undefined when it has no default. */
-function fieldDefault(step: StepDef | undefined, key: string): unknown {
-  const shape = (step?.config as { shape?: Record<string, FieldSchema> } | undefined)?.shape;
-  const parsed = shape?.[key]?.safeParse(undefined);
-  return parsed?.success ? parsed.data : undefined;
-}
-
 /** The side panel for the selected step: its settings, what's wrong with it, and remove. */
 export function SettingsPanel() {
   const selectedId = useWorkflowBuilderStore((s) => s.selectedId);
@@ -37,6 +30,8 @@ export function SettingsPanel() {
   const rename = useWorkflowBuilderStore((s) => s.rename);
   const openDetails = useWorkflowBuilderStore((s) => s.openDetails);
   const openPicker = useWorkflowBuilderStore((s) => s.openPicker);
+  const definition = useWorkflowBuilderStore((s) => s.definition);
+  const move = useWorkflowBuilderStore((s) => s.move);
   const { issuesByNode } = useBuilderStatus();
 
   if (!selectedId || !node) return null;
@@ -44,38 +39,49 @@ export function SettingsPanel() {
   const config = node.config ?? {};
   const issues = issuesByNode.get(node.id) ?? [];
   const isTrigger = step?.kind === "trigger";
+  const { up, down } = stepNeighbours(definition, node.id);
 
   const renderField = (field: FieldDef) => {
     const id = `${node.id}-${field.key}`;
     // An unset choice shows what the step will use, the way the saved step gets it.
-    const value = config[field.key] ?? (field.input === "select" ? fieldDefault(step, field.key) : undefined);
+    const fallback = fieldDefault(step, field.key);
+    const value = config[field.key] ?? (field.input === "select" ? fallback : undefined);
+    const note = fieldNote(definition, node.type, field.key, value);
+    // An empty number box shows what it counts as.
+    const drawn = typeof fallback === "number" && !field.placeholder ? { ...field, placeholder: String(fallback) } : field;
     return (
       <div key={field.key} className="space-y-1.5">
-        <Label htmlFor={id} data-record="true">
+        <Label id={`${id}-label`} htmlFor={id} data-record="true">
           {field.label}
         </Label>
-        <FieldInput id={id} field={field} value={value} onChange={(next) => setConfig(node.id, withValue(config, field.key, next))} />
+        <FieldInput id={id} field={drawn} value={value} onChange={(next) => setConfig(node.id, withValue(config, field.key, next))} />
         {field.help && (
           <p className="text-muted-foreground text-xs" data-record="true">
             {field.help}
+          </p>
+        )}
+        {note && (
+          <p className="text-xs text-amber-600" data-record="true">
+            {note}
           </p>
         )}
       </div>
     );
   };
 
-  const fields = (step?.fields ?? []).filter((field) => isFieldShown(field, config));
+  const fields = (step?.fields ?? []).filter((field) => isFieldShown(field, config, step) || issues.some((issue) => issue.field === field.key));
   const basic = fields.filter((f) => !f.advanced);
   const advanced = fields.filter((f) => f.advanced);
+  const advancedIssue = advanced.some((f) => issues.some((issue) => issue.field === f.key));
 
   return (
     // One panel per step: text typed for one step and a Twitch answer still on its way never reach the next.
     <aside key={node.id} className="bg-card flex h-full w-full flex-col border-l md:w-[360px]">
       <Button type="button" variant="ghost" size="sm" className="text-muted-foreground m-2 mb-0 self-start" onClick={() => select(null)}>
         <ArrowLeft className="h-4 w-4" />
-        {/* On a phone this leads to the canvas, not to the list. */}
-        <span className="md:hidden">Back</span>
-        <span className="hidden md:inline">All steps</span>
+        {/* On a phone or tablet this leads to the canvas, not to the list. */}
+        <span className="lg:hidden">Back</span>
+        <span className="hidden lg:inline">All steps</span>
       </Button>
       <div className="flex items-start gap-3 border-b p-4">
         <div className="bg-muted flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
@@ -100,7 +106,7 @@ export function SettingsPanel() {
         {issues.length > 0 && (
           <ul className="space-y-1 rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-sm text-red-600">
             {issues.map((issue) => (
-              <li key={issue}>{issue}</li>
+              <li key={issue.message}>{issue.message}</li>
             ))}
           </ul>
         )}
@@ -125,7 +131,7 @@ export function SettingsPanel() {
           <p className="text-muted-foreground text-sm">This step has nothing to set.</p>
         )}
         {advanced.length > 0 && (
-          <Collapsible>
+          <Collapsible defaultOpen={advancedIssue}>
             <CollapsibleTrigger className="text-muted-foreground flex items-center gap-1 text-sm">
               <ChevronDown className="h-4 w-4" /> More options
             </CollapsibleTrigger>
@@ -134,7 +140,17 @@ export function SettingsPanel() {
         )}
       </div>
 
-      <div className="border-t p-4">
+      <div className="space-y-2 border-t p-4">
+        {(up || down) && (
+          <div className="grid grid-cols-2 gap-2">
+            <Button type="button" variant="outline" disabled={!up} onClick={() => up && move(node.id, up)}>
+              <ArrowUp className="h-4 w-4" /> Move up
+            </Button>
+            <Button type="button" variant="outline" disabled={!down} onClick={() => down && move(node.id, down)}>
+              <ArrowDown className="h-4 w-4" /> Move down
+            </Button>
+          </div>
+        )}
         {isTrigger ? (
           <Button type="button" variant="outline" className="w-full" onClick={() => openPicker({ mode: "trigger" })}>
             Change what starts it

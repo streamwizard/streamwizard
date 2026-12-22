@@ -204,14 +204,16 @@ export function twitchAuthorizationFeatures({
   entitled: readonly TwitchScopeFeature[];
   /** The stored token's scopes. */
   granted: readonly string[] | null | undefined;
-  /** The set that triggered this authorization; "base" when none did. */
-  requested: TwitchScopeFeature | "base";
+  /** The sets that triggered this authorization; "base" or none when no feature did. */
+  requested: readonly (TwitchScopeFeature | "base")[];
 }): TwitchScopeFeature[] {
   const out = new Set<TwitchScopeFeature>(entitled);
   for (const feature of TWITCH_SCOPE_FEATURES) {
     if (TWITCH_SCOPE_FEATURE_PRODUCTS[feature] === null && hasTwitchFeature(granted, feature)) out.add(feature);
   }
-  if (requested !== "base" && TWITCH_SCOPE_FEATURE_PRODUCTS[requested] === null) out.add(requested);
+  for (const feature of requested) {
+    if (feature !== "base" && TWITCH_SCOPE_FEATURE_PRODUCTS[feature] === null) out.add(feature);
+  }
   return [...out];
 }
 

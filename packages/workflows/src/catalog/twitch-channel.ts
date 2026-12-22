@@ -259,7 +259,7 @@ export const twitchEndPrediction = defineAction({
         { value: "cancel", label: "Cancel it and refund" },
       ],
     },
-    { key: "winner", label: "Winner", input: "template", placeholder: "Yes, or 1", help: "For picking the winner: the outcome's name or its number." },
+    { key: "winner", label: "Winner", input: "template", placeholder: "Yes, or 1", help: "The outcome's name or its number.", showWhen: { key: "action", in: ["resolve"] } },
   ],
   initialConfig: { action: "lock" },
   requires: { scopes: ["channel:manage:predictions"] },

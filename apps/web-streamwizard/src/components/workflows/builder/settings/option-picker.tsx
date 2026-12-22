@@ -88,13 +88,15 @@ type OptionPickerProps = {
   onChange(value: string): void;
   /** Shown when the value matches no option. */
   placeholder?: string;
+  /** Its name for a screen reader, when no label belongs to it. */
+  label?: string;
   className?: string;
   /** An item under the options that does something instead of picking ("New reward"). */
   action?: { label: string; onSelect(): void };
 };
 
 /** A dropdown in the same look as the "@" list: a button like an input that opens a searchable list. */
-export function OptionPicker({ id, value, options, onChange, placeholder = "Pick one", className, action }: OptionPickerProps) {
+export function OptionPicker({ id, value, options, onChange, placeholder = "Pick one", label, className, action }: OptionPickerProps) {
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.value === value);
   const searchable = options.length >= SEARCH_FROM;
@@ -108,6 +110,7 @@ export function OptionPicker({ id, value, options, onChange, placeholder = "Pick
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={label && `${label}: ${current?.label ?? placeholder}`}
           className={cn("w-full min-w-0 justify-between font-normal", className)}
         >
           <span className={cn("truncate", !current && "text-muted-foreground")}>{current?.label ?? placeholder}</span>

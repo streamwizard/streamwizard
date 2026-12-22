@@ -68,25 +68,25 @@ describe("twitchAuthorizationFeatures", () => {
   const base = [...TWITCH_SCOPE_SETS.base];
 
   it("never adds a free set nobody asked for", () => {
-    expect(twitchAuthorizationFeatures({ entitled: ["cloud_obs"], granted: base, requested: "cloud_obs" })).toEqual([
+    expect(twitchAuthorizationFeatures({ entitled: ["cloud_obs"], granted: base, requested: ["cloud_obs"] })).toEqual([
       "cloud_obs",
     ]);
-    expect(twitchAuthorizationFeatures({ entitled: [], granted: null, requested: "base" })).toEqual([]);
+    expect(twitchAuthorizationFeatures({ entitled: [], granted: null, requested: ["base"] })).toEqual([]);
   });
 
   it("adds the free set being asked for", () => {
-    expect(twitchAuthorizationFeatures({ entitled: [], granted: base, requested: "alert_vips" })).toEqual(["alert_vips"]);
+    expect(twitchAuthorizationFeatures({ entitled: [], granted: base, requested: ["alert_vips"] })).toEqual(["alert_vips"]);
   });
 
   it("keeps free sets the token already carries, so a new grant does not take them back", () => {
     const granted = twitchScopesFor(["alert_bans"]);
     expect(
-      twitchAuthorizationFeatures({ entitled: ["cloud_obs"], granted, requested: "alert_mods" }).sort()
+      twitchAuthorizationFeatures({ entitled: ["cloud_obs"], granted, requested: ["alert_mods"] }).sort()
     ).toEqual(["alert_bans", "alert_mods", "cloud_obs"]);
   });
 
   it("does not add a product set through the request alone", () => {
-    expect(twitchAuthorizationFeatures({ entitled: [], granted: base, requested: "cloud_obs" })).toEqual([]);
+    expect(twitchAuthorizationFeatures({ entitled: [], granted: base, requested: ["cloud_obs"] })).toEqual([]);
   });
 });
 

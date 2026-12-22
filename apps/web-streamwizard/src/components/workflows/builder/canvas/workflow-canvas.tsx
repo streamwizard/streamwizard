@@ -120,6 +120,9 @@ function Canvas() {
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
+        // The cards and the "+" are buttons of their own; without these every line and card is a tab stop too.
+        nodesFocusable={false}
+        edgesFocusable={false}
         onPaneClick={() => select(null)}
         // A double-click on a card opens its details; it shouldn't zoom the canvas too.
         zoomOnDoubleClick={false}

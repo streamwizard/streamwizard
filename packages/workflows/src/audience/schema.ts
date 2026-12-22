@@ -41,7 +41,7 @@ export const ListedUserSchema = z.object({
 });
 
 export const AudienceSchema = z.object({
-  roles: z.array(z.enum(AUDIENCE_ROLES)).min(1).max(AUDIENCE_ROLES.length).default(["everyone"]),
+  roles: z.array(z.enum(AUDIENCE_ROLES)).min(1, "Tick who can use this. Everyone is fine too.").max(AUDIENCE_ROLES.length).default(["everyone"]),
   /** Subscribers only from this tier up ("1" = any tier). */
   minSubTier: z.enum(["1", "2", "3"]).default("1"),
   /** Subscribers only after this many months. 0 = any. */

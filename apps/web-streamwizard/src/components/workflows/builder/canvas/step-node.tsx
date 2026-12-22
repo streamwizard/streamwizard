@@ -26,7 +26,7 @@ const OUTCOME_RING: Record<string, string> = {
   waiting: "ring-2 ring-blue-500",
 };
 
-/** One step as a card: icon, name, a one-line summary, and a red dot when something needs fixing. Click selects it; double-click opens its details; drag moves it to another +. */
+/** One step as a card: icon, name, a one-line summary, and what needs fixing, with a red dot. Click selects it; double-click opens its details; drag moves it to another +. */
 export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>>) {
   const node = useWorkflowBuilderStore((s) => s.definition.nodes.find((n) => n.id === data.nodeId));
   const selected = useWorkflowBuilderStore((s) => s.selectedId === data.nodeId);
@@ -43,8 +43,10 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
 
   const step = getStep(node.type);
   const isTrigger = step?.kind === "trigger";
-  const hasIssue = (issuesByNode.get(node.id)?.length ?? 0) > 0;
+  const issue = issuesByNode.get(node.id)?.[0]?.message;
   const outcome = outcomes.get(node.id);
+  // The note beside the card goes away after a while; why it failed stays on the card.
+  const failure = outcome?.outcome === "failed" ? (outcome.message ?? "This step didn't work.") : undefined;
   const whenText = isTrigger ? triggerWhenText(node.type, node.config) : undefined;
 
   return (
@@ -91,18 +93,22 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
           <p className="truncate text-sm font-medium">
             {node.label ?? <ValueText text={stepSummary(node.type, node.config)} labels={labels} />}
           </p>
-          {missingScopeNodes.has(node.id) && (
-            <p className="flex items-center gap-1 text-xs text-amber-600" data-record="true">
-              <KeyRound className="h-3 w-3" /> Reconnect Twitch to use this
+          {failure || issue ? (
+            <p className="truncate text-xs text-red-600" title={failure ?? issue}>
+              {failure ?? issue}
             </p>
+          ) : (
+            missingScopeNodes.has(node.id) && (
+              <p className="flex items-center gap-1 text-xs text-amber-600" data-record="true">
+                <KeyRound className="h-3 w-3" /> Reconnect Twitch to use this
+              </p>
+            )
           )}
         </div>
         {outcome && (
           <StepOutcomeMark entry={outcome} waitSeconds={isWaitingStep(node.type) ? Number(node.config.seconds) || undefined : undefined} />
         )}
-        {hasIssue && (
-          <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-500" aria-label="Needs a fix" />
-        )}
+        {issue && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-500" role="img" aria-label="Needs a fix" />}
         <Handle type="source" position={Position.Bottom} className="!opacity-0" isConnectable={false} />
       </button>
       {outcome && (

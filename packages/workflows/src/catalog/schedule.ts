@@ -22,7 +22,7 @@ export const flowSchedule = defineTrigger({
   initialConfig: { schedule: { days: [1, 2, 3, 4, 5], time: "20:00", timeZone: "UTC" } },
   outputs: [
     { key: "weekday", label: "Day of the week", type: "string" },
-    { key: "time", label: "Scheduled time", type: "string" },
+    { key: "time", label: "Scheduled time", type: "string", format: "time" },
     { key: "date", label: "Date", type: "string" },
     { key: "workflowId", label: "Workflow id", type: "string", hidden: true },
   ],

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { listSteps } from "@repo/workflows/catalog/registry";
+import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
-import { filterSteps, groupSteps, slotLabel } from "./step-sheet";
+import { filterSteps, groupSteps, slotLabel, stepNote } from "./step-sheet";
 
 const actions = listSteps().filter((step) => step.kind !== "trigger");
 const chat = { message: "hi", sendAs: "bot" };
@@ -36,4 +36,11 @@ test("slotLabel says where a + is", () => {
   expect(slotLabel(one.definition, { from: one.nodeId, kind: "next" })).toBe("after Send chat message");
   const cond = insertStep(one.definition, { from: one.nodeId, kind: "next" }, "flow.condition");
   expect(slotLabel(cond.definition, { from: cond.nodeId, kind: "no" })).toBe("on No of Only if");
+});
+
+test("a step says when the plan or the trigger doesn't fit it", () => {
+  const note = (type: string, trigger: string, allowed: string[] | null = null) => stepNote(getStep(type)!, definitionWithTrigger(trigger), allowed);
+  expect(note("twitch.delete_message", "twitch.chat_message")).toBeNull();
+  expect(note("twitch.delete_message", "twitch.raid")).toEqual({ text: 'Only works when "Chat command or message" starts the workflow.', inPlan: true });
+  expect(note("twitch.send_chat", "twitch.raid", ["twitch.raid"])).toEqual({ text: "Not part of your plan", inPlan: false });
 });

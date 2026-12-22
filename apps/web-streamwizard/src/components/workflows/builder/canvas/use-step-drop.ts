@@ -3,6 +3,7 @@
 import { cn } from "@repo/ui";
 import type { InsertPoint } from "@repo/workflows/definition/edit";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { slotLabel } from "@/lib/workflows/step-sheet";
 import { sameSlot } from "./drop-slots";
 
 /** The drag data a step from the sheet carries: its catalog type. */
@@ -10,6 +11,11 @@ export const STEP_DRAG_TYPE = "application/x-streamwizard-step";
 
 /** The drag data a card on the canvas carries when it's moved: its node id. */
 export const MOVE_DRAG_TYPE = "application/x-streamwizard-move";
+
+/** What a "+" is called: "Add a step after Send chat message". Many are on screen at once. */
+export function useSlotName(at: InsertPoint): string {
+  return `Add a step ${useWorkflowBuilderStore((s) => slotLabel(s.definition, at))}`;
+}
 
 /**
  * How a "+" looks: normal; bigger while a step is dragged; filled when the

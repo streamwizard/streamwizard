@@ -81,3 +81,9 @@ test("a built-in value in a condition is checked, not always false", () => {
   expect(evaluateCondition({ field: "global.random_number", op: "lte", value: 50 }, scope)).toBe(true);
   expect(evaluateCondition({ field: "global.weekday", op: "eq", value: "Friday" }, scope)).toBe(true);
 });
+
+test("times of day compare as times, and never with a number", () => {
+  const at = (time: string, op: "gt" | "gte" | "lt" | "lte", value: string | number) => evaluateCondition({ field: "global.time", op, value }, { global: { time } });
+  expect([at("20:30", "gte", "20:00"), at("9:05", "lt", "10:00"), at("20:00", "gt", "20:00"), at("20:00", "lte", "20:00")]).toEqual([true, true, false, true]);
+  expect([at("20:30", "gt", 5), at("20:30", "gt", "soon"), at("25:00", "gt", "20:00")]).toEqual([false, false, false]);
+});
