@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
 import { useWorkflowBuilderStore } from "./workflow-builder-store";
 
@@ -85,4 +85,20 @@ test("an edit made while a save is on its way stays unsaved", () => {
   expect(store().dirty).toBe(true);
   store().setName("Raid");
   expect(store().dirty).toBe(false);
+});
+
+test("a new schedule starts in the streamer's own timezone; one saved in UTC stays in UTC", () => {
+  const options = Intl.DateTimeFormat().resolvedOptions();
+  const zone = spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...options, timeZone: "Europe/Amsterdam" });
+  try {
+    const saved = { schedule: { days: [1], time: "20:00", timeZone: "UTC" } };
+    store().load("Weekly", definitionWithTrigger("flow.schedule", saved));
+    store().select("trigger");
+    store().insertAt({ from: "trigger", kind: "next" }, "twitch.schedule_stream");
+    const added = store().definition.nodes.find((n) => n.id === store().selectedId);
+    expect(added?.config).toMatchObject({ when: { days: [1], time: "20:00", timeZone: "Europe/Amsterdam" } });
+    expect(store().definition.nodes.find((n) => n.id === "trigger")?.config).toEqual(saved);
+  } finally {
+    zone.mockRestore();
+  }
 });

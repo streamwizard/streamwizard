@@ -3,6 +3,8 @@ import { getStep } from "@repo/workflows/catalog/registry";
 import { type InsertPoint, insertStep, moveStep, removeStep, renameStep, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import { startInTimeZone } from "@repo/workflows/definition/time-zone";
+import { browserTimeZone } from "@/lib/workflows/time-zone";
 
 /** What the step list adds to: a "+" on the canvas, or the trigger. Null: the end of the main line. */
 type PickerTarget = { mode: "step"; at: InsertPoint } | { mode: "trigger" };
@@ -121,7 +123,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       if (picker?.mode === "trigger" || !hasTrigger) {
         const next = setTrigger(definition, type);
         const trigger = next.nodes.find((n) => getStep(n.type)?.kind === "trigger");
-        commit(next, { picker: null, selectedId: trigger?.id ?? null });
+        commit(trigger ? startInTimeZone(next, trigger.id, browserTimeZone()) : next, { picker: null, selectedId: trigger?.id ?? null });
         return;
       }
       // A click adds only at the "+" the streamer picked, and only while that step is still there.
@@ -133,7 +135,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const node = next.nodes.find((n) => n.id === nodeId);
       // The list stays aimed right after a plain step, so a few clicks build a line.
       const after = node && !isBranching(node) && type !== "flow.end" ? { mode: "step" as const, at: { from: nodeId, kind: "next" as const } } : null;
-      commit(next, { picker: after, selectedId: type === "flow.end" ? null : nodeId });
+      commit(startInTimeZone(next, nodeId, browserTimeZone()), { picker: after, selectedId: type === "flow.end" ? null : nodeId });
     },
     remove: (id) => {
       const next = removeStep(get().definition, id);
