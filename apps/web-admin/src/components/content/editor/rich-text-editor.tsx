@@ -53,7 +53,9 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import { blocksFor, type BlockId, type BlockOption } from "@/lib/cms/editor/blocks";
+import { removeCallout } from "@/lib/cms/editor/block-edits";
 import { isOwnClipboard } from "@/lib/cms/editor/own-clipboard";
+import { sameContent } from "@/lib/cms/editor/same-content";
 import { activeTextStyle, TEXT_STYLES, textStyleLabel, type TextStyle, type TextStyleId } from "@/lib/cms/editor/text-styles";
 import { cn } from "@/lib/utils";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
@@ -374,7 +376,13 @@ function Toolbar({
         label="Callout"
         icon={Megaphone}
         active={state.callout}
-        onClick={() => chain().toggleWrap("callout", { variant: "info" }).run()}
+        onClick={() =>
+          state.callout
+            ? chain()
+                .command(({ tr }) => removeCallout(tr))
+                .run()
+            : chain().toggleWrap("callout", { variant: "info" }).run()
+        }
       />
       <ToolButton
         label="Code block"
@@ -618,7 +626,10 @@ export function RichTextEditor({
     // levels, callout variants, link targets) in null-prototype objects, which
     // React can't send to a server action. They'd arrive as "$T" placeholders
     // and the save would drop or reset every one of them.
-    onUpdate: ({ editor: e }) => onChange(structuredClone(e.getJSON()) as Doc),
+    onUpdate: ({ editor: e, transaction }) => {
+      if (sameContent(transaction.before, e.state.doc)) return;
+      onChange(structuredClone(e.getJSON()) as Doc);
+    },
   });
 
   useEffect(() => {
