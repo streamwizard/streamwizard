@@ -62,6 +62,14 @@ export interface ContentDraft {
   relatedIds: string[];
 }
 
+/**
+ * How a save treats the version it replaces: "autosave" keeps it when it would
+ * be a loss (the rules are in cms_save_draft), "restore" always keeps it,
+ * "manual" ("Save version") also stores the new text as a version.
+ */
+export const DRAFT_SAVE_KINDS = ["autosave", "manual", "restore"] as const;
+export type DraftSaveKind = (typeof DRAFT_SAVE_KINDS)[number];
+
 /** What a post may have when it goes live (cms_assert_publishable has the same numbers). A draft can go over. */
 export const LIMITS = {
   title: 200,

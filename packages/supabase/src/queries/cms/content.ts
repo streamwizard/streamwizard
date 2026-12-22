@@ -172,7 +172,7 @@ export interface SaveCmsDraftInput {
   categoryIds: string[] | null;
   tagIds: string[] | null;
   relatedIds: string[] | null;
-  revision: "autosave" | "manual" | "none";
+  revision: "autosave" | "manual" | "restore" | "none";
 }
 
 /** One transaction behind the lock check: fields, sections and credits. Returns { lock_version, updated_at, left_out }. */

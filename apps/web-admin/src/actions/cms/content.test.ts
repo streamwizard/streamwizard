@@ -16,6 +16,7 @@ let stored: { data: (Stamp & { sections: Stamp[] }) | null; error: unknown };
 let rpcs: string[] = [];
 let fields: Record<string, unknown> = {};
 let leftOut: unknown;
+let revision: unknown;
 
 /** draft_saved_at, readable at the lock version the save left (5). Null: someone moved the post on since. */
 let savedAt: { draft_saved_at: string | null } | null = null;
@@ -32,9 +33,10 @@ const fakeClient = {
       }),
     }),
   }),
-  rpc: async (name: string, args: { p_fields: Record<string, unknown> }) => {
+  rpc: async (name: string, args: { p_fields: Record<string, unknown>; p_revision: unknown }) => {
     rpcs.push(name);
     fields = args.p_fields;
+    revision = args.p_revision;
     return { data: { lock_version: 5, updated_at: "2026-12-22T10:00:00Z", left_out: leftOut }, error: null };
   },
 };
@@ -76,6 +78,14 @@ describe("saveContentDraftAction", () => {
     expect(await save()).toMatchObject({ error: null, savedAt: "2026-12-22T08:00:00Z" });
     savedAt = null;
     expect(await save()).toMatchObject({ error: null, savedAt: "2026-12-22T10:00:00Z" });
+  });
+
+  test("passes on what to do with the version it replaces", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    for (const kind of ["autosave", "manual", "restore"] as const) {
+      expect(await saveContentDraftAction(POST, "blog", 4, emptyDraft(), kind)).toMatchObject({ error: null });
+      expect(revision).toBe(kind);
+    }
   });
 
   test("refuses when the body or any section was stored by a newer version", async () => {

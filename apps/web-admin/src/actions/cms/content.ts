@@ -29,7 +29,15 @@ import {
   type CmsActionResult,
 } from "@/lib/cms/action";
 import { classifyContentError } from "@/lib/cms/publish/content-errors";
-import { deriveDraft, draftSchema, emptyDraft, type ContentDraft, type ContentType } from "@/lib/cms/draft";
+import {
+  DRAFT_SAVE_KINDS,
+  deriveDraft,
+  draftSchema,
+  emptyDraft,
+  type ContentDraft,
+  type ContentType,
+  type DraftSaveKind,
+} from "@/lib/cms/draft";
 import { leftOutSchema, type LeftOut } from "@/lib/cms/editor/left-out";
 import { findTemplate } from "@/lib/cms/editor/templates";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
@@ -64,7 +72,7 @@ const saveDraftSchema = z.object({
   type: contentTypeSchema,
   lockVersion: lockVersionSchema,
   draft: draftSchema,
-  kind: z.enum(["autosave", "manual"]),
+  kind: z.enum(DRAFT_SAVE_KINDS),
 });
 const revisionSchema = z.object({ id: idSchema, revisionId: cmsIdSchema(REVISION_GONE) });
 const restoreSchema = revisionSchema.extend({
@@ -146,17 +154,13 @@ interface SaveDraftResult extends CmsActionResult {
 
 const savedSchema = z.object({ lock_version: z.number(), updated_at: z.string(), left_out: leftOutSchema.optional() });
 
-/**
- * Saves the whole draft in one transaction. `kind`: autosave (the text it
- * replaces becomes a revision when it would be a loss, see cms_save_draft) or
- * manual ("Save version", always a revision).
- */
+/** Saves the whole draft in one transaction. */
 export async function saveContentDraftAction(
   rawId: string,
   rawType: ContentType,
   rawLockVersion: number,
   rawDraft: ContentDraft,
-  rawKind: "autosave" | "manual",
+  rawKind: DraftSaveKind,
 ): Promise<SaveDraftResult> {
   const failed = (result: CmsActionResult, conflict = false): SaveDraftResult => ({
     ...result,

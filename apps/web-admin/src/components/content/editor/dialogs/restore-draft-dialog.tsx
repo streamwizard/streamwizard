@@ -31,15 +31,19 @@ function relativeTime(iso: string | null): string {
   return days === 1 ? "a day ago" : `${days} days ago`;
 }
 
-export function RestoreDraftDialog({ open, savedAt, onRestore, onDiscard }: DraftRecoveryPrompt) {
+export function RestoreDraftDialog({ open, savedAt, behind, copies, onRestore, onDiscard }: DraftRecoveryPrompt) {
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && onDiscard()}>
+    // Only the buttons answer it: Escape would throw away the only copy.
+    <AlertDialog open={open}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Pick up where you left off?</AlertDialogTitle>
           <AlertDialogDescription>
-            This browser kept changes from {relativeTime(savedAt)} that never reached the server. Bring them back, or
-            carry on from the saved version.
+            This browser kept changes from {relativeTime(savedAt)} that never reached the server.{" "}
+            {copies > 1 && `There are ${copies} copies from different tabs, and this is the newest. `}
+            {behind
+              ? "The post was saved again after that, by someone else or in another tab. If you restore your changes, they replace that newer version. You can get it back under Revisions."
+              : "Bring them back, or carry on from the saved version."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

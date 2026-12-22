@@ -1,77 +1,105 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import {
-  clearLocalDraft,
-  isDraftNewerThan,
-  parseLocalDraft,
-  type StoredContentDraft,
-} from "@/lib/cms/editor/local-draft";
-import { closeOpeningDraft, forgetOpeningDraft, openingDraftSnapshot } from "@/lib/cms/editor/opening-draft";
-import type { ContentDraft } from "@/lib/cms/draft";
+import type { ContentDraft, ContentType } from "@/lib/cms/draft";
+import { createLocalCopy, type LocalCopy } from "@/lib/cms/editor/local-copy";
+import { clearLocalDraft, isDraftBehind, type LocalDraft } from "@/lib/cms/editor/local-draft";
+import { closeOpeningDraft, forgetOpeningDraft, openingDraftsSnapshot } from "@/lib/cms/editor/opening-draft";
+import { isSameDraft } from "@/lib/cms/editor/same-draft";
 
 /** The snapshot is fixed while the editor is open; nothing to subscribe to. */
 const subscribeToNothing = () => () => {};
+const NO_DRAFTS: readonly LocalDraft[] = [];
 
 export interface DraftRecoveryPrompt {
   open: boolean;
   savedAt: string | null;
+  /** The post was saved again after this copy was made, so restoring replaces that version. */
+  behind: boolean;
+  /** How many copies are left to decide on, this one included. */
+  copies: number;
   onRestore: () => void;
   onDiscard: () => void;
 }
 
+/** The post as the server had it when the editor opened. */
+interface OpenedPost {
+  type: ContentType;
+  draft: ContentDraft;
+  savedAt: string | null;
+  lockVersion: number;
+}
+
 /**
- * Offers back a local copy that never reached the server.
+ * The copy this editor keeps in the browser, and the question that offers back
+ * one that never reached the server.
  *
- * The offer is deliberate rather than automatic: restoring silently would
- * resurrect stale work over a save made from another tab or machine.
+ * The offer is deliberate rather than automatic: restoring silently would put
+ * older work over a save made from another tab or machine. Any copy that says
+ * something else than the server is offered, whatever its date: only the
+ * person who wrote it can tell which one to keep.
  */
 export function useContentDraftRecovery(
   contentId: string,
-  serverSavedAt: string | null,
+  post: OpenedPost,
   restore: (draft: ContentDraft) => void,
-): DraftRecoveryPrompt {
+): { copy: LocalCopy; recovery: DraftRecoveryPrompt } {
+  // A copy is judged against what the editor opened with, not against a later render of the page.
+  const [opened] = useState(post);
+  const [copy] = useState(() => createLocalCopy(contentId, post.savedAt));
+
   // localStorage only exists in the browser, so the server render and the
   // first client render agree on "nothing to restore".
-  const raw = useSyncExternalStore(
+  const found = useSyncExternalStore(
     subscribeToNothing,
-    useCallback(() => openingDraftSnapshot(contentId), [contentId]),
-    () => null,
+    useCallback(() => openingDraftsSnapshot(contentId), [contentId]),
+    () => NO_DRAFTS,
+  );
+  const saved = useMemo(
+    () => found.filter(({ stored }) => isSameDraft(opened.type, stored.draft, opened.draft)),
+    [found, opened],
   );
 
-  // As it was when the editor opened. The page is rendered again while the
-  // question is open (a scheduled post going live, for one), and a newer time
-  // then must not turn the copy that is being offered into a stale one.
-  const [openedAt] = useState(serverSavedAt);
-
-  const offered: StoredContentDraft | null = useMemo(() => {
-    const stored = parseLocalDraft(raw, contentId);
-    return stored && isDraftNewerThan(stored, openedAt) ? stored : null;
-  }, [raw, contentId, openedAt]);
-
-  const [decided, setDecided] = useState(false);
+  const [discarded, setDiscarded] = useState<string[]>([]);
+  const [restored, setRestored] = useState(false);
+  const offers = found.filter((draft) => !saved.includes(draft) && !discarded.includes(draft.key));
+  const offered = offers[0] ?? null;
 
   // The next visit reads what this one left behind, not what it found.
   useEffect(() => () => closeOpeningDraft(contentId), [contentId]);
 
-  // A copy older than the server's is stale work; drop it rather than leave
-  // it to be offered on some later visit.
+  // The server already has these, so there is nothing to bring back.
   useEffect(() => {
-    if (offered !== null || raw === null) return;
-    clearLocalDraft(contentId);
-    forgetOpeningDraft(contentId);
-  }, [offered, raw, contentId]);
+    for (const { key } of saved) {
+      clearLocalDraft(key);
+      forgetOpeningDraft(contentId, key);
+    }
+  }, [saved, contentId]);
 
-  const onRestore = useCallback(() => {
-    if (offered) restore(offered.draft);
-    setDecided(true);
-  }, [offered, restore]);
+  const onRestore = () => {
+    if (!offered) return;
+    copy.restore(offered);
+    restore(offered.stored.draft);
+    // Any other copy stays in the browser, and is offered on the next visit.
+    setRestored(true);
+  };
 
-  const onDiscard = useCallback(() => {
-    clearLocalDraft(contentId);
-    forgetOpeningDraft(contentId);
-    setDecided(true);
-  }, [contentId]);
+  const onDiscard = () => {
+    if (!offered) return;
+    clearLocalDraft(offered.key);
+    forgetOpeningDraft(contentId, offered.key);
+    setDiscarded((keys) => [...keys, offered.key]);
+  };
 
-  return { open: !decided && offered !== null, savedAt: offered?.savedAt ?? null, onRestore, onDiscard };
+  return {
+    copy,
+    recovery: {
+      open: !restored && offered !== null,
+      savedAt: offered?.stored.savedAt ?? null,
+      behind: offered !== null && isDraftBehind(offered.stored, opened),
+      copies: offers.length,
+      onRestore,
+      onDiscard,
+    },
+  };
 }
