@@ -1,7 +1,9 @@
 import { Hono } from "hono";
+import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import { serviceAuthHeader } from "@repo/service-token";
 import { supabase } from "@repo/supabase";
+import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
 import { isUsableWorkflowPlayer } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
@@ -71,7 +73,7 @@ export function createApp() {
   const checkedDefinition = createCheckedDefinitions({
     revision: (id, version) => cache.definition(id, version),
     limits: (userId) => limits.forUser(userId),
-    picturePrefix: (userId) => (env.ASSET_CDN_URL ? `${env.ASSET_CDN_URL.replace(/\/$/, "")}/assets/${userId}/` : undefined),
+    mediaPrefix: (userId) => (env.ASSET_CDN_URL ? `${env.ASSET_CDN_URL.replace(/\/$/, "")}/assets/${userId}/` : undefined),
   });
 
   const intake = createIntake({
@@ -96,6 +98,14 @@ export function createApp() {
     const result = await broadcastToUser(userId, WORKFLOW_OVERLAY_EVENT, command, ws);
     if (!result.ok) return "unavailable";
     return result.delivered === false ? "not_open" : "delivered";
+  }
+
+  // The database holds the change; the message only tells overlays that are
+  // open now. One that isn't reads it when it opens.
+  async function changeElement(userId: string, itemId: string, change: OverlayLiveOp): Promise<OverlayLiveOpResult["outcome"]> {
+    const result = await applyOverlayItemLiveOp(supabase, userId, itemId, change);
+    if (result.outcome === "ok") void broadcastToUser(userId, OVERLAY_LIVE_STATE_EVENT, result.state, ws);
+    return result.outcome;
   }
 
   // Every run's progress goes to the streamer's room: the builder lights its
@@ -128,6 +138,7 @@ export function createApp() {
       overlay: {
         isPlayer: (userId, itemId) => isUsableWorkflowPlayer(supabase, userId, itemId),
         send: sendToOverlay,
+        change: changeElement,
       },
     },
   });

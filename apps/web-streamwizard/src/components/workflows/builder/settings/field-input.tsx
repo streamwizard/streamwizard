@@ -4,19 +4,18 @@ import type { FieldDef } from "@repo/workflows/catalog/types";
 import type { Condition } from "@repo/workflows/conditions/evaluate";
 import { Input, Switch } from "@repo/ui";
 import { listVariables, variablesBefore } from "@repo/workflows/definition/variables";
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getTwitchChannel, type TwitchChannelMatch } from "@/actions/workflows/twitch-lookup";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
-import { useBuilderOptions } from "../builder-options";
 import { AudienceField } from "./audience-field";
 import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
 import { DiscordEmbedField } from "./discord-embed-field";
-import { ImageLinkField } from "./image-link-field";
+import { MediaLinkField } from "./media-link-field";
 import { DurationField } from "./duration-field";
 import { OptionPicker } from "./option-picker";
+import { OverlayElementField } from "./overlay-element-field";
 import { PathsField } from "./paths-field";
 import { RewardPicker } from "./reward-picker";
 import { RandomPathsField } from "./random-paths-field";
@@ -41,30 +40,6 @@ function asNumber(raw: string): number | undefined {
   if (raw.trim() === "") return undefined;
   const n = Number(raw);
   return Number.isFinite(n) ? n : undefined;
-}
-
-function PlayerSelect({ id, value, onChange }: { id: string; value: unknown; onChange(value: string): void }) {
-  const { players } = useBuilderOptions();
-  if (players.length === 0) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        Add a Workflow player to one of your{" "}
-        <Link href="/dashboard/overlays" className="text-primary underline">
-          overlays
-        </Link>{" "}
-        first. Steps play their clips and messages in it.
-      </p>
-    );
-  }
-  return (
-    <OptionPicker
-      id={id}
-      value={asText(value)}
-      placeholder="Pick a player"
-      options={players.map((player) => ({ value: player.id, label: player.label, detail: player.sceneName }))}
-      onChange={onChange}
-    />
-  );
 }
 
 /** The picker's value for "someone else on Twitch", and how a fixed account's id shows in it. */
@@ -205,7 +180,9 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
     case "choices":
       return <ChoicesField id={id} value={value} min={field.min ?? 2} max={field.max ?? 5} onChange={onChange} />;
     case "image":
-      return <ImageLinkField id={id} value={asText(value)} onChange={onChange} />;
+    case "sound":
+    case "video":
+      return <MediaLinkField id={id} kind={field.input} value={asText(value)} onChange={onChange} />;
     case "discord_embed":
       return <DiscordEmbedField id={id} value={value} onChange={onChange} />;
     case "schedule":
@@ -221,7 +198,10 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
     case "cooldown":
       return <CooldownField id={id} value={value} onChange={onChange} />;
     case "overlay_player":
-      return <PlayerSelect id={id} value={value} onChange={onChange} />;
+    case "overlay_element":
+    case "overlay_text":
+    case "overlay_timer":
+      return <OverlayElementField id={id} input={field.input} value={asText(value)} onChange={onChange} />;
     case "reward":
       return <RewardPicker id={id} value={value} oursOnly={field.streamwizardRewards === true} onChange={onChange} />;
   }

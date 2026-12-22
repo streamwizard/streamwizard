@@ -8,7 +8,9 @@ import {
   commandFromFrame,
   createDefaultWorkflowPlayerWidgetConfig,
   enqueueCommand,
+  isSoundCommand,
   normalizeWorkflowPlayerWidgetConfig,
+  type PlayerQueue,
 } from "./workflow-player-config";
 
 const ITEM = "11111111-1111-4111-8111-111111111111";
@@ -26,6 +28,12 @@ describe("normalizeWorkflowPlayerWidgetConfig", () => {
     expect(cfg.color).toBe("#ffffff");
     expect(cfg.captionPosition).toBe("top");
     expect(cfg.muteClips).toBe(true);
+    // A player from before the animations gets the defaults.
+    expect(cfg.animationIn).toBe("fade_in");
+    expect(normalizeWorkflowPlayerWidgetConfig({ animationIn: "explode", animationOut: "none" })).toMatchObject({
+      animationIn: "fade_in",
+      animationOut: "none",
+    });
   });
 });
 
@@ -36,6 +44,24 @@ describe("commandFromFrame", () => {
     expect(commandFromFrame({ type: "workflow.overlay", payload: { ...message(1), imageUrl: "http://x.test/a.png" } }, ITEM)).toBeNull();
     expect(commandFromFrame({ type: "channel.follow", payload: message(1) }, ITEM)).toBeNull();
     expect(commandFromFrame(null, ITEM)).toBeNull();
+  });
+});
+
+describe("sounds and videos", () => {
+  const base = { itemId: ITEM, runId: RUN, seq: 1, test: false, maxDurationMs: 60_000, volume: 0.5 };
+
+  test("take a file over https and a volume from 0 to 1", () => {
+    const sound = { ...base, command: "play_sound", soundUrl: "https://cdn.example.test/a.mp3" };
+    const read = (payload: unknown) => commandFromFrame({ type: "workflow.overlay", payload }, ITEM);
+    expect(read(sound)).toMatchObject({ command: "play_sound", volume: 0.5 });
+    expect(read({ ...base, command: "play_video", videoUrl: "https://cdn.example.test/a.mp4", caption: "Hi" })).toMatchObject({ caption: "Hi" });
+    expect(read({ ...sound, soundUrl: "http://cdn.example.test/a.mp3" })).toBeNull();
+    expect(read({ ...sound, volume: 80 })).toBeNull();
+  });
+
+  test("only a sound goes in the line for sounds", () => {
+    expect(isSoundCommand({ ...base, command: "play_sound", soundUrl: "https://cdn.example.test/a.mp3" })).toBe(true);
+    expect(isSoundCommand(message(1))).toBe(false);
   });
 });
 
@@ -54,7 +80,7 @@ describe("player queue", () => {
   });
 
   test("keeps at most the queue limit waiting", () => {
-    let q = EMPTY_PLAYER_QUEUE;
+    let q: PlayerQueue = EMPTY_PLAYER_QUEUE;
     for (let i = 1; i <= WORKFLOW_PLAYER_LIMITS.queue + 5; i++) q = enqueueCommand(q, message(i));
     expect(q.waiting).toHaveLength(WORKFLOW_PLAYER_LIMITS.queue);
     expect(q.waiting[0]?.seq).toBe(2);

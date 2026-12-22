@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Music, Play, Square } from "lucide-react";
+import { ImagePlus, Music } from "lucide-react";
 import { Button, Label } from "@repo/ui";
 import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
+import { SoundPreviewButton } from "@/components/shared/media/sound-preview-button";
 import type { AssetKind } from "@/lib/media/asset-mime";
 
 export interface MediaCardFieldProps {
@@ -176,42 +177,5 @@ function VisualPreview({
         <img src={url} alt="" className="size-full object-contain" />
       )}
     </button>
-  );
-}
-
-/** Plays the chosen sound once, so a file name is never the only clue. */
-function SoundPreviewButton({ url, volume }: { url: string; volume: number }) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState(false);
-
-  const stop = () => {
-    audioRef.current?.pause();
-    audioRef.current = null;
-    setPlaying(false);
-  };
-
-  // A different file, or the field going away, ends whatever was playing.
-  useEffect(() => stop, [url]);
-
-  const toggle = () => {
-    if (playing) return stop();
-    const audio = new Audio(url);
-    audio.volume = Math.min(1, Math.max(0, volume));
-    audio.onended = stop;
-    audioRef.current = audio;
-    setPlaying(true);
-    audio.play().catch(stop);
-  };
-
-  return (
-    <Button
-      size="icon"
-      variant="outline"
-      className="size-10 shrink-0"
-      aria-label={playing ? "Stop the preview" : "Play the sound"}
-      onClick={toggle}
-    >
-      {playing ? <Square className="size-4" /> : <Play className="size-4" />}
-    </Button>
   );
 }

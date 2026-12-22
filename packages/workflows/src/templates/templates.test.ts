@@ -11,10 +11,17 @@ describe("workflow templates", () => {
   });
 
   test("every template is valid once it has a player", () => {
-    for (const template of WORKFLOW_TEMPLATES) {
+    for (const template of WORKFLOW_TEMPLATES.filter((t) => !t.needsMedia)) {
       const result = validateDefinition(template.build({ overlayItemId: PLAYER }), { maxSteps: 20 });
       expect({ slug: template.slug, issues: result.issues }).toEqual({ slug: template.slug, issues: [] });
     }
+  });
+
+  test("a template with a file to pick says so on that step", () => {
+    const template = getTemplate("channel-point-sound");
+    const result = validateDefinition(template!.build({ overlayItemId: PLAYER }), { maxSteps: 20 });
+    expect(result.issues.map((i) => i.nodeId)).toEqual(["sound"]);
+    expect(result.issues[0]?.message).toContain("Pick a sound.");
   });
 
   test("without a player, only the overlay steps need a setting", () => {

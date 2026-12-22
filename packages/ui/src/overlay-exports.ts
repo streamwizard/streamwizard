@@ -724,3 +724,5 @@ export {
   type EditorGoalValue,
 } from "./components/overlay/hooks/use-editor-preview-values";
 export { editableLabelParts } from "./components/overlay/widgets/label/label-editor-values";
+export { LiveStatesProvider } from "./components/overlay/live/live-timers";
+export { useLiveOverlay, type LiveOverlayLoad } from "./components/overlay/live/use-live-overlay";

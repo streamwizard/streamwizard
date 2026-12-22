@@ -63,6 +63,8 @@ Separate, access-controlled ops console with its own proxy, actions and API rout
 
 `src/app/[overlayId]/page.tsx` renders the OBS browser source. Scenes (`overlay_scenes`) and items (`overlay_items`) load server-side through `src/lib/overlay-loader.ts` (`server-only`, `supabaseAdmin` plus query modules), not through a server action. Clip video plays straight from Twitch's CDN; the server only fetches the URL.
 
+`LiveOverlayCanvas` lays what workflows changed (`overlay_item_live_states`) over the design while the overlay is open (`useLiveOverlay` in `packages/ui/src/components/overlay/live/`). Hidden elements are never sent to the page, which is public; when one is shown, the page asks `/api/overlay/live` with its subscriber token. That is a route, not a server action, because an overlay stays open in OBS across deploys.
+
 ### Page metadata (every new page)
 
 Every new `page.tsx` exports metadata: `export const metadata: Metadata` for static pages, `generateMetadata()` for dynamic ones (`params` is a Promise in Next 16; await it). Copy follows `docs/tone_of_voice.md`.
@@ -144,7 +146,7 @@ Adding a widget:
 
 1. `packages/ui/src/components/overlay/widgets/<name>/`: `*WidgetRenderer.tsx` and `*-widget-definition.ts`. Add the config schema to `src/overlay-schemas.ts` and export from `src/overlay-exports.ts`.
 2. `apps/web-streamwizard`: settings panel plus an entry in `src/components/overlays/registry/overlay-widget-registry.tsx`.
-3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS`. The list is defined twice today, in `src/app/[overlayId]/page.tsx` and in `src/components/overlay/gps-overlay-canvas.tsx` (GPS overlays); add the widget to both until they share one list. Static widgets need nothing here.
+3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS` (`src/components/overlay/live-overlay-canvas.tsx`). Static widgets need nothing here.
 4. Twitch-backed data goes in `@repo/twitch-assets`; per-user widget state in `@repo/user-state`.
 
 The editor scales the whole scene. Renderers use `zoom` only for hit-testing and handles, never for their own scale transform.

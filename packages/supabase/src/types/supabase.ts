@@ -3578,6 +3578,47 @@ export type Database = {
           },
         ]
       }
+      overlay_item_live_states: {
+        Row: {
+          item_id: string
+          revision: number
+          text: string | null
+          timer_ms: number | null
+          timer_running_since: string | null
+          updated_at: string
+          user_id: string
+          visible: boolean | null
+        }
+        Insert: {
+          item_id: string
+          revision?: number
+          text?: string | null
+          timer_ms?: number | null
+          timer_running_since?: string | null
+          updated_at?: string
+          user_id: string
+          visible?: boolean | null
+        }
+        Update: {
+          item_id?: string
+          revision?: number
+          text?: string | null
+          timer_ms?: number | null
+          timer_running_since?: string | null
+          updated_at?: string
+          user_id?: string
+          visible?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "overlay_item_live_states_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: true
+            referencedRelation: "overlay_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       overlay_items: {
         Row: {
           anchor_x: string
@@ -5340,6 +5381,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_overlay_item_live_op: {
+        Args: {
+          p_item_id: string
+          p_ms?: number
+          p_op: string
+          p_text?: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       cms_claim_due_scheduled: {
         Args: { p_limit?: number }
         Returns: {
@@ -5497,6 +5548,17 @@ export type Database = {
           p_actor: string
           p_content_id: string
           p_expected_lock_version: number
+        }
+        Returns: Json
+      }
+      list_overlay_live_states: {
+        Args: { p_scene_id: string }
+        Returns: Json[]
+      }
+      overlay_item_live_state_json: {
+        Args: {
+          p_scene_id: string
+          p_state: Database["public"]["Tables"]["overlay_item_live_states"]["Row"]
         }
         Returns: Json
       }

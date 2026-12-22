@@ -36,6 +36,19 @@ export async function getLatestObsOverlaySceneLink(client: DBClient, userId: str
     .maybeSingle();
 }
 
+/** The user's OBS overlays (not the GPS ones) by name, most recently changed first, for a picker. */
+export async function listObsOverlayNames(client: DBClient, userId: string): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await client
+    .from("overlay_scenes")
+    .select("id, name")
+    .eq("user_id", userId)
+    .eq("render_mode", "obs")
+    .order("updated_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(`Couldn't load overlay names: ${error.message}`);
+  return data;
+}
+
 export async function countOverlayScenes(client: DBClient, userId: string) {
   const { count, error } = await client
     .from("overlay_scenes")

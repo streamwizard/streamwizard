@@ -2,6 +2,7 @@
 
 import { FontWeightSelect } from "@/components/overlays/inspector-fields/font-weight-select";
 import { GoogleFontSelect } from "@/components/overlays/inspector-fields/google-font-select";
+import { SwitchField } from "@/components/overlays/inspector-fields/switch-field";
 import { TextAlignSelect } from "@/components/overlays/inspector-fields/text-align-select";
 import { ColorPicker } from "@repo/ui";
 import { Input } from "@repo/ui";
@@ -109,8 +110,8 @@ export function TimerWidgetSettings({
                 className="h-9 text-sm"
               />
               <p className="text-[11px] text-muted-foreground leading-snug">
-                Between 1 minute and 7 days; timer restarts when the overlay
-                reloads.
+                Between 1 minute and 7 days.
+                {cfg.startedBy === "workflow" ? null : " The timer restarts when the overlay reloads."}
               </p>
             </div>
           ) : (
@@ -132,6 +133,16 @@ export function TimerWidgetSettings({
                 absolute for all viewers.
               </p>
             </div>
+          )}
+
+          {cfg.countdownMode === "absolute" ? null : (
+            <SwitchField
+              id="timer-started-by-workflow"
+              label="Started by a workflow"
+              hint={'It waits until a workflow starts it with "Control a timer". Workflows can also pause it and add time, and it keeps counting when the overlay reloads.'}
+              checked={cfg.startedBy === "workflow"}
+              onCheckedChange={(on) => patchConfig({ startedBy: on ? "workflow" : "overlay" })}
+            />
           )}
 
           {cfg.countdownMode === "stopwatch" ? null : (

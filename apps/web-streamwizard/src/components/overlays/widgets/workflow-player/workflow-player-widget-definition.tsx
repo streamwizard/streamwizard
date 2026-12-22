@@ -1,5 +1,4 @@
-"use client";
-
+// No "use client": the workflow builder's server action makes a player with this too.
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 import { WORKFLOW_PLAYER_WIDGET_DEFAULT_SIZE, createDefaultWorkflowPlayerWidgetConfig } from "@repo/ui/overlay";
 import type { CreateRootItemContext } from "@/components/overlays/registry/overlay-widget-registry.types";

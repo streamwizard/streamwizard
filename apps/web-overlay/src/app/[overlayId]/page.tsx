@@ -1,15 +1,9 @@
 import { loadOverlaySceneByOverlayId } from "@/lib/overlay-loader";
-import { OverlaySceneCanvas, overlayItemFromDbRow } from "@repo/ui/overlay";
-import { ClipsWidgetContainer } from "@/components/overlay/widgets/clips-widget-container";
-import { CustomWidgetContainer } from "@/components/overlay/widgets/custom-widget-container";
+import { overlayItemFromDbRow } from "@repo/ui/overlay";
 import { GpsOverlayCanvas } from "@/components/overlay/gps-overlay-canvas";
+import { LiveOverlayCanvas } from "@/components/overlay/live-overlay-canvas";
 import { OverlayTelemetry } from "@/components/overlay/overlay-telemetry";
 import { notFound } from "next/navigation";
-
-const OVERLAY_WIDGETS = [
-  { id: "clips_widget", Component: ClipsWidgetContainer },
-  { id: "custom_widget", Component: CustomWidgetContainer },
-];
 
 export default async function OverlayByIdPage({
   params,
@@ -66,11 +60,12 @@ export default async function OverlayByIdPage({
       widgetCount={result.items.length}
     />
   );
+  const items = result.items.map(overlayItemFromDbRow);
   if (renderMode === "gps") {
     return (
       <div style={{ minHeight: "100vh", background: "transparent" }}>
         {telemetry}
-        <GpsOverlayCanvas scene={result.scene} items={result.items} />
+        <GpsOverlayCanvas scene={result.scene} items={items} liveStates={result.liveStates} />
       </div>
     );
   }
@@ -86,11 +81,7 @@ export default async function OverlayByIdPage({
       }}
     >
       {telemetry}
-      <OverlaySceneCanvas
-        scene={result.scene}
-        items={result.items.map(overlayItemFromDbRow)}
-        widgets={OVERLAY_WIDGETS}
-      />
+      <LiveOverlayCanvas scene={result.scene} items={items} liveStates={result.liveStates} />
     </div>
   );
 }

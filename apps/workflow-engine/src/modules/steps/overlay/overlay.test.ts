@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import type { OverlayLiveOpResult } from "@repo/schemas/overlay-live";
 import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import type { TwitchApi } from "@repo/twitch-api";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
 import type { OverlayDelivery, StepContext, StepServices } from "../types";
+import { controlTimerHandler, setTextHandler, setVisibilityHandler } from "./change-element";
 import { pickClip, playClipHandler } from "./play-clip";
+import { playSoundHandler, playVideoHandler } from "./play-media";
 import { showMessageHandler } from "./show-message";
 
 const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
@@ -25,7 +28,8 @@ function clip(id: string, duration: number) {
   return { id, title: `Clip ${id}`, broadcaster_name: "Raider", duration };
 }
 
-function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; delivery?: OverlayDelivery } = {}) {
+function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; delivery?: OverlayDelivery; changed?: OverlayLiveOpResult["outcome"] } = {}) {
+  const changes: unknown[] = [];
   const sent: WorkflowOverlayCommand[] = [];
   const calls: unknown[] = [];
   const twitch = {
@@ -46,9 +50,13 @@ function services(opts: { clips?: ReturnType<typeof clip>[]; player?: boolean; d
         sent.push(command);
         return opts.delivery ?? "delivered";
       },
+      change: async (userId, itemId, change) => {
+        changes.push([userId, itemId, change]);
+        return opts.changed ?? "ok";
+      },
     },
   };
-  return { s, sent, calls, twitch };
+  return { s, sent, calls, twitch, changes };
 }
 
 describe("overlay steps", () => {
@@ -91,6 +99,18 @@ describe("overlay steps", () => {
     });
   });
 
+  test("a sound and a video go out with their volume, a video with its caption and limit", async () => {
+    const { s, sent } = services();
+    const sound = { overlayItemId: PLAYER, soundUrl: "https://cdn.example.test/horn.mp3", volume: 40 };
+    expect(await playSoundHandler.run({ config: sound, scope, ctx, services: s })).toEqual({ ok: true, message: "Played the sound in your overlay" });
+    const video = { overlayItemId: PLAYER, videoUrl: "https://cdn.example.test/hype.mp4", caption: "Hi {{ event.from.name }}", volume: 100, maxSeconds: 20 };
+    await playVideoHandler.run({ config: video, scope, ctx, services: s });
+    expect(sent).toMatchObject([
+      { command: "play_sound", itemId: PLAYER, soundUrl: sound.soundUrl, volume: 0.4, maxDurationMs: 60_000 },
+      { command: "play_video", videoUrl: video.videoUrl, caption: "Hi SampleViewer", volume: 1, maxDurationMs: 20_000 },
+    ]);
+  });
+
   test("a removed player or a closed overlay skips the step", async () => {
     const config = { overlayItemId: PLAYER, text: "Hello", imageUrl: "", seconds: 5 };
     expect(await showMessageHandler.run({ config, scope, ctx, services: services({ player: false }).s })).toEqual({
@@ -102,5 +122,37 @@ describe("overlay steps", () => {
     const ok = services();
     expect(await showMessageHandler.run({ config, scope, ctx, services: ok.s })).toEqual({ ok: true, message: "Showed it in your overlay" });
     expect(ok.sent[0]).toMatchObject({ command: "show_message", text: "Hello", imageUrl: null, maxDurationMs: 5000 });
+  });
+});
+
+describe("steps that change an element", () => {
+  const change = async (handler: typeof setTextHandler, config: Record<string, unknown>, changed?: OverlayLiveOpResult["outcome"]) => {
+    const { s, changes } = services({ changed });
+    const result = await handler.run({ config: { elementId: PLAYER, ...config }, scope, ctx, services: s });
+    expect(changes).toMatchObject([[ctx.userId, PLAYER, {}]]);
+    return [(changes[0] as unknown[])[2], result];
+  };
+
+  test("show, hide and switch", async () => {
+    expect(await change(setVisibilityHandler, { action: "toggle" })).toEqual([{ op: "toggle" }, { ok: true, message: "Switched the element" }]);
+  });
+
+  test("a text is filled in; an empty setting puts the designed one back", async () => {
+    expect(await change(setTextHandler, { text: "Last raid: {{ event.from.name }}" })).toEqual([
+      { op: "set_text", text: "Last raid: SampleViewer" },
+      { ok: true, message: "Changed the text to: Last raid: SampleViewer" },
+    ]);
+    expect(await change(setTextHandler, { text: "" })).toEqual([{ op: "set_text", text: null }, { ok: true, message: "Put the text back" }]);
+  });
+
+  test("a timer gets time added or taken off in ms", async () => {
+    expect(await change(controlTimerHandler, { action: "add", seconds: 90 })).toEqual([{ op: "timer_add", ms: 90_000 }, { ok: true, message: expect.stringContaining("Added") }]);
+    expect((await change(controlTimerHandler, { action: "remove", seconds: 30 }))[0]).toEqual({ op: "timer_add", ms: -30_000 });
+    expect((await change(controlTimerHandler, { action: "start", seconds: 60 }))[0]).toEqual({ op: "timer_start" });
+  });
+
+  test("an element that is gone or a timer that counts by itself skips the step", async () => {
+    expect((await change(setVisibilityHandler, { action: "show" }, "gone"))[1]).toEqual({ skip: "That element isn't in your overlays any more. Pick another one." });
+    expect((await change(controlTimerHandler, { action: "start", seconds: 60 }, "not_started_by_workflow"))[1]).toMatchObject({ skip: expect.stringContaining("counts by itself") });
   });
 });

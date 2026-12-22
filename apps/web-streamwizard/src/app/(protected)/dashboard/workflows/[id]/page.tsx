@@ -1,5 +1,6 @@
 import { guidSchema } from "@repo/schemas/ids";
-import { listWorkflowPlayers } from "@repo/supabase/queries/overlays/workflow-players";
+import { listObsOverlayNames } from "@repo/supabase/queries/overlays/overlays";
+import { listOverlayElements } from "@repo/supabase/queries/overlays/workflow-players";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { getWorkflowForEdit, listWorkflowRuns } from "@repo/supabase/queries/workflows/manage";
 import { describeError } from "@repo/sentry/safe-error";
@@ -42,11 +43,12 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
   const id = guidSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
-  const [workflow, limits, link, players, runs] = await Promise.all([
+  const [workflow, limits, link, elements, overlays, runs] = await Promise.all([
     getWorkflowForEdit(ctx.supabase, ctx.user.id, id.data),
     loadWorkflowLimits(ctx.user.id),
     getTwitchLinkByUserId(ctx.supabase, ctx.user.id),
-    listWorkflowPlayers(ctx.supabase, ctx.user.id),
+    listOverlayElements(ctx.supabase, ctx.user.id),
+    listObsOverlayNames(ctx.supabase, ctx.user.id),
     listWorkflowRuns(ctx.supabase, ctx.user.id, id.data, 50),
   ]);
   if (!workflow) notFound();
@@ -61,10 +63,7 @@ export default async function EditWorkflowPage({ params }: { params: Promise<{ i
       enabled={workflow.enabled}
       grantedScopes={scopes}
       limits={{ maxSteps: limits.max_steps_per_workflow, allowedStepTypes: limits.allowed_step_types }}
-      options={{
-        players: players.map((p) => ({ id: p.id, label: p.label, sceneName: p.sceneName })),
-        rewards,
-      }}
+      options={{ elements, overlays, rewards }}
       history={<RunHistory runs={toRunHistory(runs)} retentionDays={limits.history_retention_days} />}
     />
   );

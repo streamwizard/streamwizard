@@ -12,7 +12,8 @@ streamwizard-bot (EventSub) ──► workflow-events queue
 web app (Try it, replay, saves) ──► ws-server /internal/broadcast ──► control feed (consumer socket) ──► workflow-events queue / cache
 workflow-events worker (intake) ──► finds triggers, applies audience, cooldown, loop and rate limits, writes the run row, queues step 1
 workflow-steps worker (executor) ──► runs one step, logs it, queues the next (or a delayed wait)
-overlay steps ──► ws-server /internal/broadcast ──► the Workflow player in the streamer's overlay (`workflow.overlay`)
+overlay steps ──► ws-server /internal/broadcast ──► the Workflow player in the streamer's overlay (`workflow.overlay`),
+                                                    or another element (`workflow.overlay_state`, stored in `overlay_item_live_states` first)
 workflow-maintenance worker ──► daily retention purge and orphaned-run cleanup
 ```
 

@@ -1,16 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo } from "react";
-import { OverlaySceneCanvas, overlayItemFromDbRow } from "@repo/ui/overlay";
+import { useEffect, useRef, useState } from "react";
+import type { OverlayItemLiveState } from "@repo/schemas/overlay-live";
+import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 import { IrlGeoProvider } from "@repo/ui/components/overlay/hooks/use-irl-geo-context";
-import { ClipsWidgetContainer } from "@/components/overlay/widgets/clips-widget-container";
-import { CustomWidgetContainer } from "@/components/overlay/widgets/custom-widget-container";
-
-const OVERLAY_WIDGETS = [
-  { id: "clips_widget", Component: ClipsWidgetContainer },
-  { id: "custom_widget", Component: CustomWidgetContainer },
-];
-import type { OverlayItemRow, OverlaySceneRow } from "@/types/overlays";
+import { LiveOverlayCanvas } from "@/components/overlay/live-overlay-canvas";
+import type { OverlaySceneRow } from "@/types/overlays";
 
 interface GeoPayload {
   latitude: number;
@@ -22,12 +17,10 @@ interface GeoPayload {
   timestamp: number;
 }
 
-export function GpsOverlayCanvas({ scene, items }: { scene: OverlaySceneRow; items: OverlayItemRow[] }) {
+export function GpsOverlayCanvas({ scene, items, liveStates }: { scene: OverlaySceneRow; items: OverlayItem[]; liveStates: OverlayItemLiveState[] }) {
   const watchIdRef = useRef<number | null>(null);
 
   const [geo, setGeo] = useState<GeoPayload | null>(null);
-
-  const overlayItems = useMemo(() => items.map(overlayItemFromDbRow), [items]);
 
   useEffect(() => {
     watchIdRef.current = navigator.geolocation.watchPosition(
@@ -55,7 +48,7 @@ export function GpsOverlayCanvas({ scene, items }: { scene: OverlaySceneRow; ite
 
   return (
     <IrlGeoProvider geo={geo}>
-      <OverlaySceneCanvas scene={scene} items={overlayItems} widgets={OVERLAY_WIDGETS} />
+      <LiveOverlayCanvas scene={scene} items={items} liveStates={liveStates} />
     </IrlGeoProvider>
   );
 }

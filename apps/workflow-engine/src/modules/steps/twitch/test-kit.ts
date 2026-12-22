@@ -34,6 +34,6 @@ export function servicesWith(twitch: Record<string, unknown>): StepServices {
     twitch: () => api,
     rememberSentMessage: async () => {},
     discordWebhook: async () => ({ id: "" }),
-    overlay: { isPlayer: async () => true, send: async () => "delivered" },
+    overlay: { isPlayer: async () => true, send: async () => "delivered", change: async () => "ok" },
   };
 }

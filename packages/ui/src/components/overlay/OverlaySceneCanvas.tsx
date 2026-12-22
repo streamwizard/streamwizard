@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentType } from "react";
+import type { ComponentType, CSSProperties } from "react";
 import { useMemo, type ReactNode } from "react";
 import type { OverlayItem, OverlayScene } from "./types/item";
 import { resolveAnchoredPosition } from "./lib/item-anchor";
@@ -171,10 +171,12 @@ function collectFonts(
 function OverlayLayerWrapper({
   item,
   scene,
+  style,
   children,
 }: {
   item: OverlayItem;
   scene: OverlayScene;
+  style?: CSSProperties;
   children: ReactNode;
 }) {
   const opacity =
@@ -200,6 +202,7 @@ function OverlayLayerWrapper({
         transformOrigin: "center center",
         pointerEvents: "none",
         boxSizing: "border-box",
+        ...style,
       }}
     >
       <WidgetScaleFrame item={item}>{children}</WidgetScaleFrame>
@@ -216,11 +219,14 @@ export function OverlaySceneCanvas({
   scene,
   items,
   widgets = [],
+  layerStyle,
 }: {
   scene: OverlayScene;
   items: OverlayItem[];
   /** App-specific widget registrations appended on top of the core registry. */
   widgets?: OverlayWidgetRegistration[];
+  /** Extra style for an item's layer: how a live overlay fades one in or out. */
+  layerStyle?(item: OverlayItem): CSSProperties | undefined;
 }) {
   const registry = useMemo(() => {
     const map = new Map(CORE_WIDGETS.map((w) => [w.id, w]));
@@ -246,7 +252,7 @@ export function OverlaySceneCanvas({
         if (!reg) return null;
         const Widget = reg.Component;
         return (
-          <OverlayLayerWrapper key={item.id} item={item} scene={scene}>
+          <OverlayLayerWrapper key={item.id} item={item} scene={scene} style={layerStyle?.(item)}>
             <Widget item={item} scene={scene} />
           </OverlayLayerWrapper>
         );

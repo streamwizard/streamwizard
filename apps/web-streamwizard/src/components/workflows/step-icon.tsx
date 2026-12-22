@@ -69,6 +69,7 @@ import {
   UserPlus,
   UserSearch,
   UserX,
+  Volume2,
   Workflow,
 } from "lucide-react";
 
@@ -143,6 +144,7 @@ const ICONS: Record<string, LucideIcon> = {
   "user-plus": UserPlus,
   "user-search": UserSearch,
   "user-x": UserX,
+  "volume-2": Volume2,
 };
 
 export function StepIcon({ name, className }: { name: string; className?: string }) {
