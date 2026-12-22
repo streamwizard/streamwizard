@@ -13,6 +13,7 @@ import {
   insertCmsContent,
   restoreCmsRevision,
   saveCmsDraft,
+  selectCmsDraftSavedAt,
   selectCmsAuthorForUser,
   trashCmsContent,
   untrashCmsContent,
@@ -121,6 +122,7 @@ interface SaveDraftResult extends CmsActionResult {
   /** Someone else saved since this editor loaded it. Nothing was written. */
   conflict: boolean;
   lockVersion: number | null;
+  /** When the content last changed. Older than this save when it changed nothing. */
   savedAt: string | null;
   /** Blocks or links the cleaner had to drop. */
   removed: number;
@@ -184,11 +186,13 @@ export async function saveContentDraftAction(
       throwContentError(error, { conflict: CHANGED, notFound: GONE });
     }
     const result = savedSchema.parse(data);
+    // The save landed either way: without this time, its own is close enough.
+    const { data: saved } = await selectCmsDraftSavedAt(supabaseAdmin, id, result.lock_version);
     return {
       error: null,
       conflict: false,
       lockVersion: result.lock_version,
-      savedAt: result.updated_at,
+      savedAt: saved?.draft_saved_at ?? result.updated_at,
       removed: derived.removed.reduce((count, entry) => count + entry.issues.length, 0),
       leftOut: result.left_out ?? null,
     };

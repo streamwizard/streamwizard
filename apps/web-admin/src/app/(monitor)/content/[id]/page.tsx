@@ -69,11 +69,11 @@ export default async function ContentEditorPage({ params }: { params: Promise<{ 
       wasPublic={row.first_published_at !== null}
       publishAt={row.publish_at}
       liveUrl={row.published ? publicContentUrl(env.CMS_SITE_URL, contentType(row), row.published.slug) : null}
-      unpublishedChanges={!!row.published && row.updated_at > row.published.snapshot_at}
+      publishedAt={row.published?.snapshot_at ?? null}
       scheduleNotice={scheduleNotice(row, scheduleFailure?.data ?? null)}
       scheduleCheckMs={scheduleCheckMs(row)}
       futureBody={rowHasFutureBody(row)}
-      savedAt={row.draft_saved_at ?? row.updated_at}
+      draftSavedAt={row.draft_saved_at}
       review={reviewOf(row)}
       images={images}
       options={{

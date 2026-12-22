@@ -109,11 +109,11 @@ export function clearLocalDraft(contentId: string) {
  * is stale work: restoring it would undo whatever was saved from somewhere
  * else, which is worse than losing a few unsent keystrokes.
  */
-export function isDraftNewerThan(stored: StoredContentDraft, serverUpdatedAt: string): boolean {
+export function isDraftNewerThan(stored: StoredContentDraft, serverSavedAt: string | null): boolean {
   const draftAt = Date.parse(stored.savedAt);
   if (!Number.isFinite(draftAt)) return false;
 
-  const serverAt = Date.parse(serverUpdatedAt);
+  const serverAt = Date.parse(serverSavedAt ?? "");
   if (!Number.isFinite(serverAt)) return true;
 
   return draftAt > serverAt;

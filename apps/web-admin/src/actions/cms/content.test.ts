@@ -17,9 +17,21 @@ let rpcs: string[] = [];
 let fields: Record<string, unknown> = {};
 let leftOut: unknown;
 
-/** Just the two calls a save makes: reading the format stamps, then cms_save_draft. */
+/** draft_saved_at, readable at the lock version the save left (5). Null: someone moved the post on since. */
+let savedAt: { draft_saved_at: string | null } | null = null;
+
+/** Just the calls a save makes: reading the format stamps, cms_save_draft, then when the content changed. */
 const fakeClient = {
-  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => stored }) }) }),
+  from: () => ({
+    select: () => ({
+      eq: () => ({
+        maybeSingle: async () => stored,
+        eq: (column: string, value: unknown) => ({
+          maybeSingle: async () => ({ data: column === "lock_version" && value === 5 ? savedAt : null, error: null }),
+        }),
+      }),
+    }),
+  }),
   rpc: async (name: string, args: { p_fields: Record<string, unknown> }) => {
     rpcs.push(name);
     fields = args.p_fields;
@@ -56,6 +68,14 @@ describe("saveContentDraftAction", () => {
       expect(await save()).toMatchObject({ error: null, conflict: false, lockVersion: 5 });
       expect(rpcs).toEqual(["cms_save_draft"]);
     }
+  });
+
+  test("returns when the content last changed, not when it was saved", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    savedAt = { draft_saved_at: "2026-12-22T08:00:00Z" };
+    expect(await save()).toMatchObject({ error: null, savedAt: "2026-12-22T08:00:00Z" });
+    savedAt = null;
+    expect(await save()).toMatchObject({ error: null, savedAt: "2026-12-22T10:00:00Z" });
   });
 
   test("refuses when the body or any section was stored by a newer version", async () => {

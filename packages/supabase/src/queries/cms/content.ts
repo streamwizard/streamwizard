@@ -39,6 +39,7 @@ export interface CmsContentListRow {
   title: string;
   slug: string;
   updated_at: string;
+  /** When the content itself last changed. Null when nothing was saved since it was created. */
   draft_saved_at: string | null;
   publish_at: string | null;
   first_published_at: string | null;
@@ -142,6 +143,17 @@ export const getCmsBodyStamps = withMetrics("cms_content", "select", async (clie
     .select("attrs:body->attrs, sections:cms_guide_sections(attrs:body->attrs)")
     .eq("id", id)
     .maybeSingle(),
+);
+
+/**
+ * When the content last changed, as long as the post is still at the version a
+ * save just left. No row when it moved on: the time could be someone else's.
+ */
+export const selectCmsDraftSavedAt = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, id: string, lockVersion: number) =>
+    client.from("cms_content").select("draft_saved_at").eq("id", id).eq("lock_version", lockVersion).maybeSingle(),
 );
 
 export interface SaveCmsDraftInput {
