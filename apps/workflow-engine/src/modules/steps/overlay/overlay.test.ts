@@ -16,6 +16,7 @@ const ctx: StepContext = {
   test: false,
   chainDepth: 0,
   chatterId: null,
+  starterId: null,
 };
 const scope = { event: twitchRaid.sample.data, steps: {} };
 

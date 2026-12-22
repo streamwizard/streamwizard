@@ -15,6 +15,7 @@ export const ctx: StepContext = {
   test: false,
   chainDepth: 0,
   chatterId: null,
+  starterId: null,
 };
 
 /** A raid by user 67890 ("SampleViewer"). */

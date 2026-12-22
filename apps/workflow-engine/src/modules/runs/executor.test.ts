@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { twitchRaid } from "@repo/workflows/catalog/twitch";
+import { twitchGiftSub, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { StepResults } from "./step-results";
 import type { StepJob } from "@repo/workflows/queues";
-import type { BoundHandler, StepResult } from "@/modules/steps/types";
+import type { BoundHandler } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
+import { randomChatterHandler } from "@/modules/steps/twitch/lookups";
+import { servicesWith } from "@/modules/steps/twitch/test-kit";
 import { createExecutor } from "./executor";
 
 const IDS = {
@@ -49,7 +52,7 @@ function job(nodeId: string, seq = 1, viewers = 42, stepsTaken = seq - 1): StepJ
 
 function harness(
   opts: {
-    result?: () => Promise<StepResult>;
+    result?: BoundHandler["run"];
     enabled?: boolean;
     maxSteps?: number;
     scopes?: string[];
@@ -121,6 +124,22 @@ describe("executor", () => {
     const ok = harness({ actType: "twitch.shoutout", scopes: ["moderator:manage:shoutouts"] });
     await ok.executor.run(job("act", 2), false);
     expect(ok.logs[0]?.outcome).toBe("ok");
+  });
+
+  test("a random chatter leaves out who started the run, a gifter included", async () => {
+    const event = twitchGiftSub.sample as NeutralEventOf<"stream.gift_sub">;
+    const gifter = event.data.gifter;
+    if (!gifter) throw new Error("the sample has a gifter");
+    const services = servicesWith({ chat: { getChatters: async () => ({ chatters: [{ user_id: gifter.id, user_login: gifter.login, user_name: gifter.name }], total: 1 }) } });
+    const pick = (input: Parameters<BoundHandler["run"]>[0]) => randomChatterHandler.run({ ...input, config: { skipStarter: true }, services });
+    const h = harness({ result: pick });
+    await h.executor.run({ ...job("act", 2), event }, false);
+    expect(h.logs[0]).toMatchObject({ outcome: "skipped", message: "There was nobody else in chat to pick." });
+
+    // An anonymous gift: nobody to leave out.
+    const anonymous = harness({ result: pick });
+    await anonymous.executor.run({ ...job("act", 2), event: { ...event, data: { ...event.data, gifter: null } } }, false);
+    expect(anonymous.logs[0]?.outcome).toBe("ok");
   });
 
   test("progress is pushed for every logged step and the end of the run", async () => {
