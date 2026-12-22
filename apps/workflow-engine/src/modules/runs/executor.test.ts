@@ -4,7 +4,7 @@ import { readDefinition } from "@repo/workflows/definition/migrate";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import type { StepResults } from "./step-results";
 import type { StepJob } from "@repo/workflows/queues";
-import type { BoundHandler, StepResult } from "@/modules/steps/types";
+import type { BoundHandler } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
 import { createExecutor } from "./executor";
 
@@ -40,6 +40,7 @@ function job(nodeId: string, seq = 1, viewers = 42, stepsTaken = seq - 1): StepJ
     nodeId,
     seq,
     stepsTaken,
+    tries: 0,
     chainDepth: 0,
     test: false,
     event: { ...twitchRaid.sample, data: { ...twitchRaid.sample.data, viewers } } as StepJob["event"],
@@ -49,7 +50,7 @@ function job(nodeId: string, seq = 1, viewers = 42, stepsTaken = seq - 1): StepJ
 
 function harness(
   opts: {
-    result?: () => Promise<StepResult>;
+    result?: BoundHandler["run"];
     enabled?: boolean;
     maxSteps?: number;
     scopes?: string[];
@@ -204,6 +205,20 @@ describe("executor", () => {
     expect(await h.executor.run(job("act", 2), false)).toEqual({ kind: "next", nodeId: "act", delayMs: 120_000 });
     expect(h.logs[0]?.outcome).toBe("rescheduled");
     expect(h.queued[0]).toMatchObject({ jobId: `step_${IDS.run}_3`, job: { nodeId: "act", seq: 3 } });
+  });
+
+  test("a step that is put off knows how often; the next step starts at 0", async () => {
+    const seen: number[] = [];
+    const h = harness({
+      result: async ({ ctx }) => {
+        seen.push(ctx.tries);
+        return ctx.tries < 2 ? { retryAt: new Date("2026-12-17T20:02:00Z"), reason: "cooldown" } : { ok: true };
+      },
+    });
+    await h.executor.run(job("act", 2), false);
+    for (let i = 0; i < 2; i++) await h.executor.run(h.queued.at(-1)!.job, false);
+    expect(seen).toEqual([0, 1, 2]);
+    expect(h.queued.at(-1)?.job).toMatchObject({ nodeId: "wait", seq: 5, tries: 0 });
   });
 
   test("a retryable failure is rethrown until the last attempt, then fails the run and is reported", async () => {

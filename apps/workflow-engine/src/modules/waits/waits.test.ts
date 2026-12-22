@@ -15,6 +15,7 @@ const waiting: StepJob = {
   nodeId: "wf",
   seq: 3,
   stepsTaken: 2,
+  tries: 0,
   chainDepth: 0,
   test: false,
   event: twitchFollow.sample,
