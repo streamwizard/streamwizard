@@ -1,5 +1,5 @@
 // For tests: a stand-in for the service-role client that filters rows the way
-// the link queries do (.eq, .is and .in), so the lookup runs against real answers.
+// the queries of the publish checks do (.eq, .is and .in), so they run against real answers.
 
 type Row = Record<string, unknown>;
 
@@ -7,19 +7,22 @@ export interface CmsLinkTables {
   cms_content: Row[];
   cms_content_published: Row[];
   cms_slug_redirects: Row[];
+  cms_assets?: Row[];
   /** The lookups of a list of slugs fail with this. Reads of one post still work. */
   error?: Error;
+  /** Every query on this table fails. */
+  broken?: TableName;
 }
 
-type TableName = Exclude<keyof CmsLinkTables, "error">;
+type TableName = "cms_content" | "cms_content_published" | "cms_slug_redirects" | "cms_assets";
 
 export function fakeCmsLinks(tables: () => CmsLinkTables, onQuery: (table: TableName) => void = () => {}) {
   return {
     from: (table: TableName) => {
       onQuery(table);
-      const { cms_content: posts, [table]: all, error: failure } = tables();
+      const { cms_content: posts, [table]: all = [], error: failure, broken } = tables();
       let rows = all;
-      let error: Error | null = null;
+      let error = broken === table ? new Error(`${table} is down`) : null;
       const answer = () => ({
         data: error
           ? null
@@ -43,7 +46,7 @@ export function fakeCmsLinks(tables: () => CmsLinkTables, onQuery: (table: Table
         is: equals,
         in: (column: string, values: unknown[]) => {
           rows = rows.filter((row) => values.includes(row[column]));
-          error = failure ?? null;
+          error ??= failure ?? null;
           return query;
         },
         maybeSingle: async () => ({ data: answer().data?.[0] ?? null, error }),

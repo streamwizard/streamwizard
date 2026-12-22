@@ -20,20 +20,24 @@ describe("scheduleNotice", () => {
 
   it("knows when another try is coming", () => {
     // Postgres and JavaScript write the same moment differently.
-    const failure = { publish_at: "2026-11-03T09:00:00.000Z", retry_at: "2026-11-03T09:07:00Z" };
+    const failure = { publish_at: "2026-11-03T09:00:00.000Z", retry_at: "2026-11-03T09:07:00Z", problems: [] };
     expect(scheduleNotice(scheduled, failure, after(5))).toMatchObject({ retrying: true });
   });
 
   it("ignores a failure from before the post got a new time", () => {
-    const failure = { publish_at: "2026-11-02T09:00:00Z", retry_at: "2026-11-02T09:07:00Z" };
+    const failure = { publish_at: "2026-11-02T09:00:00Z", retry_at: "2026-11-02T09:07:00Z", problems: [] };
     expect(scheduleNotice(scheduled, failure, after(5))).toMatchObject({ retrying: false });
   });
 
   it("gives the missed time and the reason of a failed schedule", () => {
-    expect(scheduleNotice(failed, { publish_at: AT, retry_at: null })).toEqual({
+    expect(scheduleNotice(failed, { publish_at: AT, retry_at: null, problems: [] })).toEqual({
       kind: "failed",
       missedAt: AT,
       reason: "It doesn't have an author. Add one first.",
+    });
+    const stopped = { ...failed, schedule_error: "not_ready" };
+    expect(scheduleNotice(stopped, { publish_at: AT, retry_at: null, problems: ["Pick a cover image."] })).toMatchObject({
+      reason: "It doesn't pass the checks anymore. Pick a cover image.",
     });
     expect(scheduleNotice(failed, null)).toMatchObject({ kind: "failed", missedAt: null });
   });

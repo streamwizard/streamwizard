@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { toneFindings } from "@/lib/cms/publish/tone";
+import { toneFindings } from "./tone";
 
 const messages = (texts: string[]) => toneFindings(texts).map((finding) => finding.message);
 

@@ -2,11 +2,11 @@
 
 import { z } from "zod";
 import { asContentType, CONTENT_BASE_PATHS, pinnedPlaces, type ContentStatus } from "@repo/cms";
+import type { LinkCheck } from "@repo/cms/publish/link-check";
+import { loadLinkTargets } from "@repo/cms/publish/load-link-targets";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getCmsAddresses, listCmsLinkedFrom } from "@repo/supabase/queries/cms/links";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
-import type { LinkCheck } from "@/lib/cms/publish/link-check";
-import { loadLinkTargets } from "@/lib/cms/publish/load-link-targets";
 import { linkingPosts, type LinkedFrom } from "@/lib/cms/publish/linked-from";
 import { siteHost } from "@/lib/cms/publish/site-host";
 import { cmsIdSchema } from "@/schemas/cms";
@@ -64,7 +64,7 @@ interface LinkCheckResult extends CmsActionResult {
 export async function checkLinksAction(rawHrefs: string[]): Promise<LinkCheckResult> {
   try {
     await requireCmsAdmin();
-    return { error: null, targets: await loadLinkTargets(parseCmsInput(hrefsSchema, rawHrefs)) };
+    return { error: null, targets: await loadLinkTargets(supabaseAdmin, siteHost(), parseCmsInput(hrefsSchema, rawHrefs)) };
   } catch (error) {
     return { ...toCmsActionError(error, "check links", "Couldn't check the links to other posts."), targets: null };
   }

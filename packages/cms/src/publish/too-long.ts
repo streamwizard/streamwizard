@@ -1,4 +1,5 @@
-import { LIMITS, type ContentDraft, type ContentType } from "@/lib/cms/draft";
+import { LIMITS, type ContentDraft } from "../draft/content-draft";
+import type { ContentType } from "../tags";
 
 interface TooLongItem {
   message: string;

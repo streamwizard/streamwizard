@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { fakeCmsLinks, type CmsLinkTables } from "@/lib/cms/publish/link-tables.fixture";
+import { fakeCmsLinks, type CmsLinkTables } from "@repo/cms/publish/link-tables.fixture";
 
 // The link check runs again on the server, for publishing and for scheduling.
 // And what the site is asked to tell search engines once a post has moved.
@@ -21,6 +21,7 @@ const link = (href: string) => ({
     { type: "paragraph", content: [{ type: "text", text: "alerts", marks: [{ type: "link", attrs: { href } }] }] },
   ],
 });
+const cover = { id: IMAGE, alt: "OBS", is_decorative: false };
 const row = {
   id: POST,
   type: "blog",
@@ -45,17 +46,7 @@ const row = {
 // Only the link check asks for a list of slugs, so the error fails that check and nothing else.
 const links = fakeCmsLinks(() => ({ ...tables, error: failLinks ? new Error("timeout") : undefined }));
 const fakeClient = {
-  from: (table: string) => {
-    if (table === "cms_assets") {
-      const query = {
-        select: () => query,
-        eq: () => query,
-        maybeSingle: async () => ({ data: { id: IMAGE, alt: "OBS", is_decorative: false }, error: null }),
-      };
-      return query;
-    }
-    return links.from(table as keyof Omit<CmsLinkTables, "error">);
-  },
+  from: links.from,
   rpc: async (name: string) => {
     rpcs.push(name);
     return answer ? { data: answer, error: null } : { data: null, error: new Error(MOVED_ON) };
@@ -98,7 +89,7 @@ beforeEach(() => {
   answer = null;
   sent = [];
   delete env.CMS_SITE_URL;
-  tables = { cms_content: [row], cms_content_published: [], cms_slug_redirects: [] };
+  tables = { cms_content: [row], cms_content_published: [], cms_slug_redirects: [], cms_assets: [cover] };
 });
 
 describe.each(moves)("%s", (_name, rpc, move) => {
@@ -117,6 +108,15 @@ describe.each(moves)("%s", (_name, rpc, move) => {
     failLinks = true;
     await move();
     expect(rpcs).toEqual([rpc]);
+  });
+
+  test("doesn't blame the cover when it can't be looked up", async () => {
+    tables.cms_content.push({ ...row, id: "x", slug: "other" });
+    tables.broken = "cms_assets";
+    const { error } = await move();
+    expect(error).toContain("ry again?");
+    expect(error).not.toContain("alt text");
+    expect(rpcs).toEqual([]);
   });
 });
 

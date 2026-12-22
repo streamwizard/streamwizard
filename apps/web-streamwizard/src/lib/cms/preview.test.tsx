@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { renderToReadableStream } from "react-dom/server";
 import { ContentArticle } from "@/components/public/cms/content-article";
 import { env } from "@/lib/env";
@@ -9,7 +9,7 @@ import type { Json } from "@repo/supabase/types/supabase";
 import { buildArticle, type BuiltArticle } from "./article";
 import type { DraftAsset, DraftRow } from "./draft-row";
 import { imageResolver } from "./images";
-import { loadPreview, loadSharing } from "./preview";
+import { loadLive, loadPreview, loadSharing } from "./preview";
 import * as site from "./public";
 import {
   articleMeta,
@@ -132,6 +132,7 @@ function draftRow(type: Type): DraftRow {
     first_published_at: LIVE_SINCE,
     content_updated_at: UPDATED,
     deleted_at: null,
+    lock_version: 7,
     sections: type === "guide" ? [...SECTIONS].reverse() : [],
     credits: [
       { position: 1, author_id: ALEX, author: author(ALEX) },
@@ -158,6 +159,7 @@ const other = (type: Type, content_id: string, title: string): PublishedCardRow 
 
 const spies: { mockRestore(): void }[] = [];
 let draft: DraftRow;
+let purpose = "share";
 const cdn = env.NEXT_PUBLIC_CDN_URL;
 
 beforeAll(() => {
@@ -189,7 +191,7 @@ beforeAll(() => {
       (async () => ({
         data: {
           id: id("9", 1),
-          purpose: "share",
+          purpose,
           last_opened_at: null,
           expires_at: "2999-01-01T00:00:00Z",
           revoked_at: null,
@@ -268,20 +270,70 @@ describe("the sharing page of a draft", () => {
   });
 });
 
+it("says which version of the draft both pages show", async () => {
+  draft = draftRow("blog");
+  expect(await loadPreview(TOKEN)).toMatchObject({ state: "active", lockVersion: 7 });
+  expect(await loadSharing(TOKEN)).toMatchObject({ state: "active", lockVersion: 7 });
+});
+
+describe("the live version next to a draft", () => {
+  const open = async (type: Type, over: Partial<DraftRow> = {}) => {
+    // The draft moved on: another title, and another address.
+    draft = { ...draftRow(type), title: "Draft title", slug: "draft-address", ...over };
+    return loadLive(TOKEN);
+  };
+  let slugs: string[] = [];
+  beforeEach(() => {
+    purpose = "editor";
+    slugs = [];
+    spies.push(
+      spyOn(site, "getPublicTaxonomy").mockImplementation(async () => TAXONOMY),
+      spyOn(site, "getPublishedPost").mockImplementation(async (type, slug) => {
+        slugs.push(slug);
+        return slug === "this-one" ? { ...publishedRow(type as Type), slug } : null;
+      }),
+    );
+  });
+  afterEach(() => {
+    purpose = "share";
+  });
+
+  it.each(["blog", "challenge"] as const)("of a %s is what readers get", async (type) => {
+    const live = await open(type);
+    if (live.state !== "active") throw new Error(live.state);
+    expect(await html(live)).toBe(await html(await buildArticle(publishedRow(type), TAXONOMY)));
+    expect(live.article.title).not.toBe("Draft title");
+    expect(slugs).toEqual(["this-one"]);
+  });
+
+  it("is only there for the editor", async () => {
+    purpose = "share";
+    expect(await open("blog")).toEqual({ state: "missing" });
+  });
+
+  it.each(["draft", "scheduled", "archived"])("isn't there for a post that is %s", async (status) => {
+    expect(await open("blog", { status } as never)).toEqual({ state: "missing" });
+  });
+
+  it("isn't there when the site doesn't have the post", async () => {
+    expect(await open("guide")).toEqual({ state: "missing" });
+  });
+});
+
 describe("a link that doesn't work", () => {
   const answer = (row: object | null) =>
     spyOn(previewQueries, "getCmsPreviewByHash").mockImplementation((async () => ({ data: row, error: null })) as never);
   const link = { id: id("9", 1), purpose: "share", last_opened_at: null, expires_at: "2999-01-01T00:00:00Z", revoked_at: null };
 
   it.each([
-    ["missing", null],
-    ["missing", { ...link, content: { ...draftRow("blog"), deleted_at: UPDATED } }],
-    ["expired", { ...link, expires_at: "2020-01-01T00:00:00Z", content: draftRow("blog") }],
-    ["revoked", { ...link, revoked_at: UPDATED, content: draftRow("blog") }],
-  ])("is %s on both pages", async (state, row) => {
+    ["missing", null, {}],
+    ["missing", { ...link, content: { ...draftRow("blog"), deleted_at: UPDATED } }, {}],
+    ["expired", { ...link, expires_at: "2020-01-01T00:00:00Z", content: draftRow("blog") }, { purpose: "share" }],
+    ["revoked", { ...link, revoked_at: UPDATED, content: draftRow("blog") }, { purpose: "share" }],
+  ])("is %s on both pages", async (state, row, whose) => {
     answer(row);
-    expect(await loadPreview(TOKEN)).toEqual({ state } as never);
-    expect(await loadSharing(TOKEN)).toEqual({ state } as never);
+    expect(await loadPreview(TOKEN)).toEqual({ state, ...whose } as never);
+    expect(await loadSharing(TOKEN)).toEqual({ state, ...whose } as never);
     expect(await loadSharing("not-a-token")).toEqual({ state: "missing" });
   });
 });

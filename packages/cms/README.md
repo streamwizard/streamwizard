@@ -1,7 +1,9 @@
 # @repo/cms
 
 Shared rules for blog posts and guides, used by web-admin (editing, publishing)
-and web-streamwizard (rendering). No I/O: everything here is pure and tested.
+and web-streamwizard (rendering). Everything in `@repo/cms` itself is pure; the
+few files that read the database take a service-role client as an argument and
+have their own entry point.
 
 - `sanitizeDoc`: the only way a Tiptap JSON body reaches the database. Keeps the
   nodes, marks and attributes the public renderer draws; drops the rest and
@@ -24,6 +26,17 @@ and web-streamwizard (rendering). No I/O: everything here is pure and tested.
   (`/blog/…`, `/guides/…`).
 - `docLinks`, `linkAddress`: the links in a body, and which post an address belongs
   to. `checkAccessibility` reads the same links.
+- The publish checks: `publishReadiness` from `@repo/cms/publish/readiness` says
+  what blocks a post and what is only worth fixing, from a draft and what was
+  looked up for it. Its parts (`link-check`, `slug-use`, `too-long`, `tone`) are
+  next to it. `checkRow` from `@repo/cms/publish/check-row` runs the same checks
+  on a stored post and does the lookups, server only. web-admin calls it for
+  "Publish" and "Schedule", rest-api right before a scheduled post goes live. A
+  check that needs something new to look up gets it there, so every caller has it.
+- `scheduleFailureReason`: why a scheduled post didn't go live, in words for the
+  editor's banner and the Discord message.
+- The draft itself: `ContentDraft` and `LIMITS` from
+  `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`.
 - `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to
   by hand. Add a guide there when you link to one, so web-admin can mention it
   before someone takes the guide down; a test compares the list with the docs.

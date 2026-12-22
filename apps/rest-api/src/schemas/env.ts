@@ -159,7 +159,8 @@ export const envSchema = z.object({
   REST_API_INTERNAL_SECRET: z.string().min(32).optional(),
 
   // Blog and guides (jobs/cms-scheduler.ts). CMS_SITE_URL is
-  // web-streamwizard's origin; the scheduler POSTs {url}/api/revalidate with
+  // web-streamwizard's origin: the publish checks recognise full links to our
+  // own posts by it, and the scheduler POSTs {url}/api/revalidate with
   // the secret it shares with web-streamwizard and web-admin. Optional and
   // paired: without both, scheduled posts still go live on time and the
   // site catches up within the hour.

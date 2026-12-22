@@ -142,7 +142,7 @@ export const getCmsPreviewByHash = withMetrics(
          id, type, status, slug, title, excerpt, summary, body, word_count, reading_time_minutes, difficulty,
          estimated_minutes, prerequisites, challenge, cover_asset_id, og_asset_id, seo_title, seo_description,
          canonical_url, noindex, primary_category_id, is_featured, pinned_rank, publish_at, first_published_at,
-         content_updated_at, deleted_at,
+         content_updated_at, deleted_at, lock_version,
          sections:cms_guide_sections(id, position, title, anchor, body),
          credits:cms_content_authors(position, author_id,
            author:cms_authors(id, slug, name, role_title, deleted_at, avatar:cms_assets(key))),

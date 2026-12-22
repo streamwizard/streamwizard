@@ -7,6 +7,9 @@ export function previewNotice(live: boolean): string {
     : "Draft preview. This isn't published, and only people with this link can see it.";
 }
 
+/** The line above the live version, shown next to the draft. */
+export const LIVE_NOTICE = "This is what's on the site now. Changes in the draft aren't in it.";
+
 /** Whether the editor's pane (or any other frame) asked for this page. Without the header: no. */
 export function isFramed(headers: Pick<Headers, "get">): boolean {
   return headers.get("sec-fetch-dest") === "iframe";

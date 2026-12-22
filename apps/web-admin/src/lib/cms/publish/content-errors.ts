@@ -1,7 +1,7 @@
 // Turns what the CMS database functions raise into something an admin can
 // act on. Pure.
 
-import { SLUG_FORMAT, slugInUse } from "@/lib/cms/publish/slug-use";
+import { SLUG_FORMAT, slugInUse } from "@repo/cms/publish/slug-use";
 
 export type ContentFailure =
   | { kind: "conflict" }

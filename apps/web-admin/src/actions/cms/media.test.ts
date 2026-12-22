@@ -34,11 +34,17 @@ let row: Row;
 let stored: { bytes: Uint8Array<ArrayBuffer>; contentType: string };
 let done: string[] = [];
 let inserted: Record<string, unknown> | null = null;
+let rpcs: unknown[] = [];
+let altAnswer: { data: number | null; error: unknown } = { data: null, error: null };
 /** Whether storing an image with its cache lifetime works. */
 let cacheWorks = true;
 
 /** Just the calls a confirm and an upload make on cms_assets. */
 const fakeClient = {
+  rpc: async (name: string, args: unknown) => {
+    rpcs.push({ name, args });
+    return altAnswer;
+  },
   from: () => ({
     insert: async (values: Record<string, unknown>) => {
       inserted = values;
@@ -86,7 +92,9 @@ mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const cmsStorage = await import("@/lib/cms/media/storage");
 const assets = await import("@repo/supabase/queries/cms/assets");
 const sentry = await import("@repo/sentry");
-const { confirmCmsUploadAction, createCmsUploadAction, findCmsImageAction, listCmsMediaAction } = await import("./media");
+const { confirmCmsUploadAction, createCmsUploadAction, findCmsImageAction, listCmsMediaAction, updateCmsAssetAction } =
+  await import("./media");
+const revalidate = await import("@/lib/cms/publish/revalidate");
 
 const KEPT = "kept public, max-age=31536000, immutable";
 const DISCARDED = ["removing", `deleted ${KEY}`, "row deleted"];
@@ -179,6 +187,32 @@ describe("confirmCmsUploadAction", () => {
     upload(png(), { size_bytes: 1 });
     expect((await confirmCmsUploadAction(ID)).error).toContain("didn't match");
     expect(done).toEqual(DISCARDED);
+  });
+});
+
+describe("updateCmsAssetAction", () => {
+  const refresh = spyOn(revalidate, "revalidateCms").mockResolvedValue(true);
+  const save = () => updateCmsAssetAction(ID, { alt: " OBS ", decorative: false });
+  beforeEach(() => {
+    rpcs = [];
+    refresh.mockClear();
+  });
+
+  test("refreshes what the database queued with the new alt text", async () => {
+    altAnswer = { data: 7, error: null };
+    expect(await save()).toEqual({ error: null });
+    expect(rpcs).toEqual([
+      { name: "cms_set_asset_alt", args: { p_id: ID, p_alt: "OBS", p_decorative: false, p_cache_tags: ["cms:taxonomy"] } },
+    ]);
+    expect(refresh.mock.calls).toEqual([[["cms:taxonomy"], "stale", { queuedIds: [7] }]]);
+  });
+
+  test("refreshes nothing when the alt text is the same, or the image is gone", async () => {
+    altAnswer = { data: null, error: null };
+    expect(await save()).toEqual({ error: null });
+    altAnswer = { data: null, error: { code: "P0001", message: "cms_not_found" } };
+    expect(await save()).toEqual({ error: "That image doesn't exist anymore." });
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 

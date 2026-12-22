@@ -107,16 +107,12 @@ export const replaceCmsAsset = withMetrics(
     client.rpc("cms_replace_asset", { p_asset_id: id, p_upload_id: uploadId }),
 );
 
+/** Queues a refresh of `cacheTags` with it, and returns that row's id. Null when nothing changed. */
 export const updateCmsAssetAlt = withMetrics(
   "cms_assets",
   "update",
-  async (client: DBClient, id: string, alt: string, isDecorative: boolean) =>
-    client
-      .from("cms_assets")
-      .update({ alt, is_decorative: isDecorative })
-      .eq("id", id)
-      .select(ASSET_COLUMNS)
-      .maybeSingle(),
+  async (client: DBClient, id: string, alt: string, isDecorative: boolean, cacheTags: string[]) =>
+    client.rpc("cms_set_asset_alt", { p_id: id, p_alt: alt, p_decorative: isDecorative, p_cache_tags: cacheTags }),
 );
 
 export const deleteCmsAssetRow = withMetrics("cms_assets", "delete", async (client: DBClient, id: string) =>

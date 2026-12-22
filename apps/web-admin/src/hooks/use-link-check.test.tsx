@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:
 import { act } from "react";
 import type { Doc } from "@repo/cms";
 import { emptyDraft } from "@/lib/cms/draft";
-import type { LinkCheck } from "@/lib/cms/publish/link-check";
+import type { LinkCheck } from "@repo/cms/publish/link-check";
 import { installDom } from "@/lib/test-dom";
 
 const dom = await installDom();

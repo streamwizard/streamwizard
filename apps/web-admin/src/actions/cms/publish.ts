@@ -9,8 +9,10 @@ import {
   transition,
   type ContentStatus,
 } from "@repo/cms";
+import { contentType, type EditorRow } from "@repo/cms/draft/draft-row";
+import { checkRow } from "@repo/cms/publish/check-row";
+import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { selectCmsAsset } from "@repo/supabase/queries/cms/assets";
 import {
   getCmsContentForEditor,
   publishCmsContent,
@@ -27,13 +29,9 @@ import {
   toCmsActionError,
   type CmsActionResult,
 } from "@/lib/cms/action";
-import { contentType, draftFromRow } from "@/lib/cms/draft-row";
-import { linksToCheck } from "@/lib/cms/publish/link-check";
-import { checkLinks } from "@/lib/cms/publish/load-link-targets";
-import { loadSlugUse } from "@/lib/cms/publish/load-slug-use";
 import { blockingMessage, publicContentUrl } from "@/lib/cms/publish/publish";
-import { publishReadiness } from "@/lib/cms/publish/readiness";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
+import { siteHost } from "@/lib/cms/publish/site-host";
 import { env } from "@/lib/env";
 import { actorIdentity } from "@/lib/platform-events";
 import { cmsIdSchema, lockVersionSchema } from "@/schemas/cms";
@@ -71,27 +69,14 @@ function throwDbError(error: unknown): never {
   throwContentError(error, { conflict: MOVED, notFound: GONE });
 }
 
-type EditorRow = Awaited<ReturnType<typeof loadForMove>>;
-
 /** The editor's publish checks, again on the server: an old tab or a crafted request can't skip them. */
 async function assertPublishable(row: EditorRow): Promise<void> {
-  const draft = draftFromRow(row);
-  const [cover, slugUse, links] = await Promise.all([
-    row.cover_asset_id ? selectCmsAsset(supabaseAdmin, row.cover_asset_id).then((asset) => asset.data) : null,
-    loadSlugUse(row.id, contentType(row), row.slug),
-    checkLinks(linksToCheck(contentType(row), draft)),
-  ]);
-  const blocked = blockingMessage(
-    publishReadiness(contentType(row), draft, {
-      coverAlt: row.cover_asset_id
-        ? cover
-          ? { alt: cover.alt ?? "", decorative: cover.is_decorative }
-          : null
-        : undefined,
-      slugUse,
-      links,
-    }),
-  );
+  const items = await checkRow(supabaseAdmin, row, {
+    siteHost: siteHost(),
+    // It doesn't stop anyone from publishing.
+    onLinksFailed: (error) => reportError(error, "cms.check-links"),
+  });
+  const blocked = blockingMessage(items);
   if (blocked) throw new CmsError(blocked);
 }
 

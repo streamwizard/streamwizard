@@ -34,7 +34,8 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/schemas`, `@repo/types` | Shared Zod schemas and TypeScript contracts (EventSub payloads, WS messages). `@repo/schemas` has no `.` entry, one subpath per file: `eventsub/*`, `widgets/*`, `auto-switcher/*`, `ws-server`, `streamwizard-events`, `platform-events`, `twitch-scopes`. `@repo/types` holds types only, one subpath per file. |
 | `@repo/storage` | S3-compatible storage (R2, MinIO). |
 | `@repo/fonts` | Google Fonts served from our own origin: `/stylesheet` builds the browser URLs, `/proxy` is the route handlers each overlay-rendering app mounts under `/api/fonts`. Never link fonts.googleapis.com or fonts.gstatic.com directly. |
-| `@repo/obs-web`, `@repo/proxmox`, `@repo/backups`, `@repo/cms`, `@repo/alerting` | Domain/infrastructure logic. |
+| `@repo/obs-web`, `@repo/proxmox`, `@repo/backups`, `@repo/alerting` | Domain/infrastructure logic. |
+| `@repo/cms` | Rules for blog posts, guides and challenges: the document format, cache tags, publishing states. The publish checks are in `/publish/*` (`/publish/check-row` runs them on a stored post, lookups included), the draft they read in `/draft/*`, comparing versions in `/diff/*`. |
 | `@repo/sentry` | Sentry options and integrations. Bun services wire it in `src/sentry.ts`; Next apps in `sentry.server.config.ts`, `sentry.edge.config.ts` and `src/instrumentation*.ts`. |
 | `@repo/posthog`, `@repo/metrics` | Product analytics; metrics. |
 | `@repo/logger` | Stream-event logger only (`streamEventsLogger`), not a general logger. |

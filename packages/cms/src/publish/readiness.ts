@@ -1,22 +1,20 @@
-import {
-  CHALLENGE_BLOCKS,
-  challengeFromDoc,
-  checkAccessibility,
-  extractText,
-  fitsShareCard,
-  hasChallengeBlock,
-  isValidSlug,
-  type Doc,
-} from "@repo/cms";
-import { canonicalProblem, isPlaceholderSlug, type ContentDraft, type ContentType } from "@/lib/cms/draft";
-import { slugInUse, slugNote, type SlugUse } from "@/lib/cms/publish/slug-use";
-import { tooLong } from "@/lib/cms/publish/too-long";
-import { toneFindings } from "@/lib/cms/publish/tone";
-import { linkFindings, type LinkCheck } from "@/lib/cms/publish/link-check";
+import { checkAccessibility } from "../a11y";
+import { CHALLENGE_BLOCKS, challengeFromDoc, hasChallengeBlock } from "../challenge-blocks";
+import type { Doc } from "../doc";
+import { canonicalProblem, isPlaceholderSlug, type ContentDraft } from "../draft/content-draft";
+import { fitsShareCard } from "../share-card";
+import { isValidSlug } from "../slug";
+import type { ContentType } from "../tags";
+import { extractText } from "../text";
+import { linkFindings, type LinkCheck } from "./link-check";
+import { slugInUse, slugNote, type SlugUse } from "./slug-use";
+import { toneFindings } from "./tone";
+import { tooLong } from "./too-long";
 
 // What stands between a draft and the Publish button. Errors block
 // publishing; warnings are worth fixing but don't. Pure: the editor shows the
-// list live, the publish action checks it again on the server.
+// list live, the publish action checks it again on the server, and so does the
+// scheduler when a scheduled post is about to go live.
 
 export interface ReadinessItem {
   severity: "error" | "warning";
@@ -119,6 +117,17 @@ export function publishReadiness(
   ];
   for (const finding of toneFindings(texts)) warning(finding.message);
   return items;
+}
+
+/** What blocks publishing, one line per problem, with the guide section it is in. */
+export function blockingProblems(items: ReadinessItem[]): string[] {
+  return items
+    .filter((item) => item.severity === "error")
+    .map(({ section, message }) => {
+      const where = `Section ${(section ?? 0) + 1}`;
+      // "Section 2 needs a title." says it already.
+      return section === undefined || message.startsWith(`${where} `) ? message : `${where}: ${message}`;
+    });
 }
 
 export function canPublish(items: ReadinessItem[]): boolean {

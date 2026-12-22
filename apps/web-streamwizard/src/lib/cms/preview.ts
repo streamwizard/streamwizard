@@ -7,7 +7,7 @@ import { buildArticle, type BuiltArticle } from "./article";
 import { toPublishedRow, withDraftTaxonomy } from "./draft-row";
 import { docAssetIds } from "./images";
 import type { OpenedLink } from "./preview-opened";
-import { getPublicTaxonomy } from "./public";
+import { getPublicTaxonomy, getPublishedPost, listPublishedPosts } from "./public";
 import type { PublicTaxonomy, PublishedRow } from "./published";
 
 // Server-only. What the pages under /preview/[token] show: the saved draft
@@ -15,7 +15,7 @@ import type { PublicTaxonomy, PublishedRow } from "./published";
 
 type DraftContent = NonNullable<NonNullable<Awaited<ReturnType<typeof getCmsPreviewByHash>>["data"]>["content"]>;
 
-type StoppedPreview = { state: "missing" } | { state: Exclude<PreviewState, "active"> };
+type StoppedPreview = { state: "missing" } | { state: Exclude<PreviewState, "active">; purpose: string };
 
 interface ActivePreview {
   state: "active";
@@ -23,6 +23,8 @@ interface ActivePreview {
   contentId: string;
   /** On the site right now, in this version or an older one. */
   live: boolean;
+  /** Goes up with every save, so the editor can tell which one this is. */
+  lockVersion: number;
 }
 
 export type PreviewResult = StoppedPreview | (ActivePreview & BuiltArticle);
@@ -43,9 +45,10 @@ async function openLink(token: string): Promise<StoppedPreview | { preview: Acti
   const content = data?.content;
   if (!data || !content || content.deleted_at) return { state: "missing" };
   const state = previewState(data);
-  if (state !== "active") return { state };
+  if (state !== "active") return { state, purpose: data.purpose };
   const link = { id: data.id, purpose: data.purpose, lastOpenedAt: data.last_opened_at };
-  return { preview: { state, link, contentId: content.id, live: content.status === "published" }, content };
+  const { id: contentId, lock_version: lockVersion } = content;
+  return { preview: { state, link, contentId, live: content.status === "published", lockVersion }, content };
 }
 
 /** The post itself: what /preview/[token] shows. */
@@ -61,6 +64,19 @@ export async function loadSharing(token: string): Promise<SharingResult> {
   const opened = await openLink(token);
   if ("state" in opened) return opened;
   return { ...opened.preview, ...(await loadDraft(opened.content, [opened.content.og_asset_id])) };
+}
+
+/** The version readers see now: /preview/[token]/live. Only for the editor, and only while the post is live. */
+export async function loadLive(token: string): Promise<PreviewResult> {
+  const opened = await openLink(token);
+  if ("state" in opened) return opened;
+  const { preview, content } = opened;
+  if (preview.link.purpose !== "editor" || !preview.live) return { state: "missing" };
+  // By id: the draft can have another address than the live post.
+  const type = asContentType(content.type);
+  const listed = (await listPublishedPosts(type)).find((post) => post.content_id === content.id);
+  const [row, taxonomy] = await Promise.all([listed ? getPublishedPost(type, listed.slug) : null, getPublicTaxonomy()]);
+  return row ? { ...preview, ...(await buildArticle(row, taxonomy)) } : { state: "missing" };
 }
 
 function textImages(content: DraftContent): string[] {

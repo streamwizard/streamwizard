@@ -1,17 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { Doc } from "@repo/cms";
-import { emptyDoc, emptyDraft, type ContentDraft } from "@/lib/cms/draft";
-import { linkFindings, linksToCheck, type LinkCheck, type LinkTarget } from "@/lib/cms/publish/link-check";
-import { canPublish, publishReadiness } from "@/lib/cms/publish/readiness";
+import type { Doc } from "../doc";
+import type { ContentDraft } from "../draft/content-draft";
+import { linkFindings, linksToCheck, type LinkCheck, type LinkTarget } from "./link-check";
+import { emptyDoc, linkDoc as body, readyDraft } from "./post.fixture";
+import { canPublish, publishReadiness } from "./readiness";
 
-const body = (...links: [text: string, href: string][]): Doc => ({
-  type: "doc",
-  content: links.map(([text, href]) => ({
-    type: "paragraph",
-    content: [{ type: "text", text, marks: [{ type: "link", attrs: { href } }] }],
-  })),
-});
-const draft = (overrides: Partial<ContentDraft>): ContentDraft => ({ ...emptyDraft(), slug: "this-post", ...overrides });
+const draft = (overrides: Partial<ContentDraft>): ContentDraft => readyDraft({ slug: "this-post", sections: [], ...overrides });
 const section = (doc: Doc) => ({ id: crypto.randomUUID(), title: "Step", anchor: null, body: doc });
 
 const find = (href: string, target: LinkTarget) =>

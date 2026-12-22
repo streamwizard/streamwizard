@@ -4,6 +4,9 @@ paths:
   - "apps/web-streamwizard/src/lib/auth.ts"
   - "apps/web-streamwizard/src/lib/obs/node-token.ts"
   - "apps/web-streamwizard/src/lib/cms/cms-revalidate.ts"
+  - "apps/web-streamwizard/src/lib/cms/editor-channel.ts"
+  - "apps/web-admin/src/hooks/use-preview-sync.ts"
+  - "packages/schemas/src/cms-preview-messages.ts"
   - "apps/web-streamwizard/src/actions/obs/*.ts"
   - "apps/web-admin/src/lib/auth/admin-session.ts"
   - "apps/web-admin/src/lib/auth/assert-admin.ts"
@@ -58,6 +61,8 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 | web-admin → discord-bot HTTP | 60-second service token, scope `discord-guilds`, audience `discord-bot` (the old `DISCORD_BOT_INTERNAL_SECRET` is still accepted until SW-494's follow-up removes it) | `src/http/middleware/service-auth.ts`, public keys in `DISCORD_BOT_SERVICE_JWKS` |
 
 Every web-streamwizard server action except `login()` / `logout()` starts with `tryAuthContext()`.
+
+**Pages of ours that frame each other** (the CMS editor and its draft preview) talk with `postMessage`. Read a message only through a helper that checks the window, the exact origin and the shape (`readMessage` in `@repo/schemas/cms-preview-messages`), and post to an exact origin, never `"*"`. A message can ask for a refresh or say what is on screen. It never changes content and never carries a token or text.
 
 **New calls between our services use service tokens, not a shared secret.** Add the scope to `SERVICE_SCOPES`, the service that handles it to `SCOPE_AUDIENCE` (the token's audience comes from there, so a token for one service is refused by every other), grant it to the caller in `SERVICE_POLICY`, and check it on the receiving side with `createServiceAuth({ audience, jwks })`. The receiver holds only public keys; without its JWKS the routes answer 404. Shared secrets are left only where the caller isn't one of our services (Proxmox webhooks) and for `CMS_REVALIDATE_SECRET`.
 

@@ -21,6 +21,8 @@ interface SchedulablePost {
 interface ScheduleFailure {
   publish_at: string;
   retry_at: string | null;
+  /** What the publish checks found, when they stopped it. */
+  problems: string[];
 }
 
 export type ScheduleNotice =
@@ -54,7 +56,11 @@ export function scheduleNotice(
   now = Date.now(),
 ): ScheduleNotice | null {
   if (post.status === "draft" && post.schedule_error) {
-    return { kind: "failed", missedAt: failure?.publish_at ?? null, reason: scheduleFailureReason(post.schedule_error) };
+    return {
+      kind: "failed",
+      missedAt: failure?.publish_at ?? null,
+      reason: scheduleFailureReason(post.schedule_error, failure?.problems),
+    };
   }
   const minutes = minutesLate(post, now);
   if (minutes === null) return null;

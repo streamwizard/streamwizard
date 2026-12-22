@@ -20,6 +20,7 @@ let revision: unknown;
 /** What cms_save_draft raises instead of saving. */
 let refused: { message: string } | null = null;
 let counted: string[] = [];
+let check: Record<string, unknown> = {};
 
 /** draft_saved_at, readable at the lock version the save left (5). Null: someone moved the post on since. */
 let savedAt: { draft_saved_at: string | null } | null = null;
@@ -36,12 +37,14 @@ const fakeClient = {
       }),
     }),
   }),
-  rpc: async (name: string, args: { p_fields: Record<string, unknown>; p_revision: unknown }) => {
+  rpc: async (name: string, args: { p_fields: Record<string, unknown>; p_revision: unknown } & Record<string, unknown>) => {
     rpcs.push(name);
     fields = args.p_fields;
     revision = args.p_revision;
+    check = Object.fromEntries(Object.entries(args).filter(([key]) => /_version$|_editor_id$|_number$/.test(key)));
     if (refused) return { data: null, error: refused };
-    return { data: { lock_version: 5, updated_at: "2026-12-22T10:00:00Z", left_out: leftOut }, error: null };
+    const data = { lock_version: 5, content_version: 3, updated_at: "2026-12-22T10:00:00Z", left_out: leftOut };
+    return { data, error: null };
   },
 };
 
@@ -60,9 +63,19 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 const realMetrics = await import("@repo/metrics");
 mock.module("@repo/metrics", () => ({ ...realMetrics, trackCmsEvent: (event: string) => void counted.push(event) }));
 
-const { saveContentDraftAction } = await import("./content");
+const { saveContentDraftAction, saveDraftAction } = await import("./content");
 
 const save = () => saveContentDraftAction(POST, "guide", 4, { ...emptyDraft(), title: "Hi", slug: "hi" }, "autosave");
+const EDITOR = "cccccccc-0000-4000-8000-000000000003";
+const request = {
+  id: POST,
+  type: "blog",
+  draft: emptyDraft(),
+  kind: "autosave",
+  contentVersion: 2,
+  editorId: EDITOR,
+  saveNumber: 7,
+} as const;
 const stamp = (v: number): Stamp => ({ attrs: { v } });
 
 beforeEach(() => {
@@ -161,5 +174,36 @@ describe("saveContentDraftAction", () => {
       error: null,
       leftOut: { tags: ["t"], authors: [], categories: [], related: [], images: [] },
     });
+  });
+});
+
+describe("saveDraftAction", () => {
+  test("is checked on the text and the number of the save, and returns both versions", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    expect(await saveDraftAction(request)).toMatchObject({ error: null, lockVersion: 5, contentVersion: 3 });
+    expect(check).toEqual({
+      p_expected_lock_version: null,
+      p_expected_content_version: 2,
+      p_editor_id: EDITOR,
+      p_save_number: 7,
+    });
+  });
+
+  test("leaves a tab from before it on the lock version", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    expect(await save()).toMatchObject({ error: null, lockVersion: 5 });
+    expect(check).toEqual({ p_expected_lock_version: 4 });
+  });
+
+  test("says whether trying again can help", async () => {
+    stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
+    refused = { message: "cms_conflict" };
+    expect(await saveDraftAction(request)).toMatchObject({ conflict: true, final: true });
+    refused = { message: "canceling statement due to statement timeout" };
+    expect(await saveDraftAction(request)).toMatchObject({ conflict: false, final: false });
+    refused = null;
+    expect(await saveDraftAction({ ...request, editorId: "me" })).toMatchObject({ conflict: false, final: true });
+    stored = { data: { ...stamp(DOC_VERSION + 1), sections: [] }, error: null };
+    expect(await saveDraftAction(request)).toMatchObject({ conflict: false, final: true });
   });
 });

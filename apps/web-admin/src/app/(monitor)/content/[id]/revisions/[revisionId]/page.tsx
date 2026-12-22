@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getCmsContentForEditor, getCmsRevision } from "@repo/supabase/queries/cms/content";
 import { RevisionCompare } from "@/components/content/revision-compare";
-import { contentType, draftFromRow } from "@/lib/cms/draft-row";
+import { contentType, draftFromRow } from "@repo/cms/draft/draft-row";
 import { loadCmsPeople } from "@/lib/cms/people";
 import { compareContent } from "@/lib/cms/revisions/compare-content";
 import { draftWriter } from "@/lib/cms/revisions/draft-writer";

@@ -33,7 +33,13 @@ export function SharingPreview({ card, meta, image, unusableUpload }: SharingPre
           <Spot title="As a link in a chat or post" note="Every app draws this a little differently.">
             <div className="max-w-lg overflow-hidden rounded-xl border border-border bg-muted/30">
               {/* eslint-disable-next-line @next/next/no-img-element -- drawn for this link on every load, so next/image must not keep a copy */}
-              <img src={image} alt="The image that goes with the link" {...OG_SIZE} className="h-auto w-full bg-muted" />
+              <img
+                data-share-card
+                src={image}
+                alt="The image that goes with the link"
+                {...OG_SIZE}
+                className="h-auto w-full bg-muted"
+              />
               <div className="space-y-1 p-4">
                 <p className="text-xs text-muted-foreground">StreamWizard</p>
                 <p className="font-semibold leading-snug">{meta.title || "Untitled"} – StreamWizard</p>

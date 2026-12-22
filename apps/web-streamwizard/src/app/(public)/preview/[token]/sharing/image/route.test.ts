@@ -27,7 +27,7 @@ describe("a draft's share card", () => {
 
   it.each(["missing", "expired", "revoked"] as const)("is gone when the link is %s", async (state) => {
     draw.mockClear();
-    load.mockResolvedValue({ state });
+    load.mockResolvedValue({ state, purpose: "share" });
     expect((await get()).status).toBe(404);
     expect(draw).not.toHaveBeenCalled();
   });

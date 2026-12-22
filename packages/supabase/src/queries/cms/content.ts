@@ -177,10 +177,19 @@ export const selectCmsDraftSavedAt = withMetrics(
     client.from("cms_content").select("draft_saved_at").eq("id", id).eq("lock_version", lockVersion).maybeSingle(),
 );
 
+/**
+ * What a save is checked on. A text version with the number of the save lets an
+ * editor go on from its own last save, and passes over a publish in between. A
+ * lock version refuses both.
+ */
+export type CmsDraftCheck =
+  | { lockVersion: number }
+  | { contentVersion: number; editorId: string; saveNumber: number };
+
 export interface SaveCmsDraftInput {
   contentId: string;
   actorId: string;
-  expectedLockVersion: number;
+  expected: CmsDraftCheck;
   fields: Record<string, Json>;
   sections: Json | null;
   authorIds: string[] | null;
@@ -190,12 +199,20 @@ export interface SaveCmsDraftInput {
   revision: "autosave" | "manual" | "restore" | "none";
 }
 
-/** One transaction behind the lock check: fields, sections and credits. Returns { lock_version, updated_at, left_out }. */
+/** One transaction behind the version check: fields, sections and credits. Returns { lock_version, content_version, updated_at, left_out }. */
 export const saveCmsDraft = withMetrics("cms_content", "update", async (client: DBClient, input: SaveCmsDraftInput) =>
   client.rpc("cms_save_draft", {
     p_content_id: input.contentId,
     p_actor: input.actorId,
-    p_expected_lock_version: input.expectedLockVersion,
+    ...("lockVersion" in input.expected
+      ? { p_expected_lock_version: input.expected.lockVersion }
+      : {
+          // No default in SQL, and null there: only the text is checked.
+          p_expected_lock_version: null as unknown as number,
+          p_expected_content_version: input.expected.contentVersion,
+          p_editor_id: input.expected.editorId,
+          p_save_number: input.expected.saveNumber,
+        }),
     p_fields: input.fields,
     p_sections: input.sections ?? undefined,
     p_author_ids: input.authorIds ?? undefined,

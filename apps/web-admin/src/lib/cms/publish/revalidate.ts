@@ -1,14 +1,15 @@
 import { trackCmsEvent } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { deleteCmsRevalidation, queueCmsRevalidation } from "@repo/supabase/queries/cms/schedule";
+import { deleteCmsRevalidations, queueCmsRevalidation } from "@repo/supabase/queries/cms/schedule";
 import { env } from "@/lib/env";
 
 // Server-only. Tells web-streamwizard which cached pages a change touched
 // (POST /api/revalidate there). Best effort: a failed refresh never fails the
 // admin's save. It goes into cms_revalidate_queue for the rest-api scheduler
-// to retry, and every cached CMS read expires within an hour anyway. Publish,
-// unpublish and trash put it there themselves, before this runs.
+// to retry, and every cached CMS read expires within an hour anyway. The
+// database functions that change something on the site put it there
+// themselves, before this runs.
 
 const TIMEOUT_MS = 5_000;
 
@@ -19,6 +20,8 @@ export interface RevalidateOptions {
   indexNow?: string[];
   /** `refresh_id` of the database function: the refresh it queued, deleted here once the site confirms. */
   queuedId?: number | null;
+  /** The same, for one request that covers several queued refreshes. */
+  queuedIds?: number[];
 }
 
 /** True when the site confirmed the refresh, or when there is no site to tell (local dev). */
@@ -30,7 +33,7 @@ export async function revalidateCms(
   if (tags.length === 0) return true;
   if (!env.CMS_SITE_URL || !env.CMS_REVALIDATE_SECRET) return true;
   const indexNow = options.indexNow ?? [];
-  const queuedId = options.queuedId ?? null;
+  const queuedIds = options.queuedIds ?? (options.queuedId == null ? [] : [options.queuedId]);
   try {
     const response = await fetch(new URL("/api/revalidate", env.CMS_SITE_URL), {
       method: "POST",
@@ -41,13 +44,13 @@ export async function revalidateCms(
     });
     if (!response.ok) throw new Error(`revalidate answered ${response.status}`);
   } catch (error) {
-    if (queuedId === null) await queueRetry(tags, mode, indexNow, error);
+    if (queuedIds.length === 0) await queueRetry(tags, mode, indexNow, error);
     else warnQueued(error);
     return false;
   }
-  if (queuedId !== null) {
+  if (queuedIds.length > 0) {
     // Left behind, it only costs one refresh too many.
-    const { error } = await deleteCmsRevalidation(supabaseAdmin, queuedId);
+    const { error } = await deleteCmsRevalidations(supabaseAdmin, queuedIds);
     if (error) reportError(error, "cms.revalidate.delete-queued");
   }
   return true;

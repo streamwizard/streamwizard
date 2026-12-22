@@ -1,38 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { CHALLENGE_BLOCKS, type ContentType, type Doc, type DocNode } from "@repo/cms";
-import { emptyDoc, type ContentDraft } from "@/lib/cms/draft";
-import { canPublish, publishReadiness } from "@/lib/cms/publish/readiness";
-
-const ID = "11111111-1111-4111-8111-111111111111";
-
-function ready(overrides: Partial<ContentDraft> = {}): ContentDraft {
-  return {
-    title: "Set up OBS",
-    slug: "set-up-obs",
-    excerpt: "Everything you need to get OBS streaming to Twitch in fifteen minutes.",
-    summary: "Install OBS, add a scene, connect Twitch.",
-    coverAssetId: ID,
-    body: emptyDoc(),
-    seoTitle: "",
-    seoDescription: "",
-    ogAssetId: null,
-    canonicalUrl: "",
-    noindex: false,
-    primaryCategoryId: null,
-    isFeatured: false,
-    pinnedRank: null,
-    commentsEnabled: true,
-    difficulty: "beginner",
-    estimatedMinutes: 15,
-    prerequisites: [],
-    sections: [{ id: ID, title: "Install", anchor: null, body: emptyDoc() }],
-    authorIds: [ID],
-    categoryIds: [ID],
-    tagIds: [],
-    relatedIds: [],
-    ...overrides,
-  };
-}
+import { CHALLENGE_BLOCKS } from "../challenge-blocks";
+import type { Doc, DocNode } from "../doc";
+import type { ContentDraft } from "../draft/content-draft";
+import type { ContentType } from "../tags";
+import { FIXTURE_ID as ID, emptyDoc, readyDraft as ready } from "./post.fixture";
+import { blockingProblems, canPublish, publishReadiness } from "./readiness";
 
 const errors = (
   draft: ContentDraft,
@@ -210,5 +182,18 @@ describe("publishReadiness for challenges", () => {
 
   it("asks nothing challenge-specific of other types", () => {
     expect(publishReadiness("blog", ready({ sections: [] }), { coverAlt: alt })).toEqual([]);
+  });
+});
+
+describe("blockingProblems", () => {
+  it("names the section once, and leaves the warnings out", () => {
+    expect(
+      blockingProblems([
+        { severity: "error", message: "Pick a cover image." },
+        { severity: "error", message: "Section 2 needs a title.", section: 1 },
+        { severity: "error", message: "An image needs alt text.", section: 11 },
+        { severity: "warning", message: "Add a summary." },
+      ]),
+    ).toEqual(["Pick a cover image.", "Section 2 needs a title.", "Section 12: An image needs alt text."]);
   });
 });

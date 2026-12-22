@@ -122,7 +122,7 @@ SELECT is(cms_merge_tags('d6400000-0000-4000-8000-000000000004', 'd6400000-0000-
   'a tag without posts merges with nothing to refresh');
 
 -- Who may call it ---------------------------------------------------------------
-SELECT ok(has_function_privilege('service_role', 'public.cms_merge_tags(uuid, uuid)', 'EXECUTE'), 'the service role can merge');
+SELECT ok(has_function_privilege('service_role', 'public.cms_merge_tags(uuid, uuid, text[])', 'EXECUTE'), 'the service role can merge');
 SET LOCAL ROLE anon;
 SELECT throws_ok($$SELECT cms_merge_tags('d6400000-0000-4000-8000-000000000002', 'd6400000-0000-4000-8000-000000000001')$$, '42501', NULL, 'anon cannot merge');
 SET LOCAL ROLE authenticated;

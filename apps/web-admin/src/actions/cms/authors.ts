@@ -5,17 +5,18 @@ import { z } from "zod";
 import { cmsTags, isValidSlug, slugify } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listUsers } from "@repo/supabase/queries/users/admin-users";
-import { insertCmsAuthor, setCmsAuthorDeleted, updateCmsAuthor } from "@repo/supabase/queries/cms/authors";
+import { saveCmsAuthor, setCmsAuthorDeleted } from "@repo/supabase/queries/cms/authors";
 import {
   CmsError,
   isUniqueViolation,
   parseCmsInput,
   requireCmsAdmin,
+  throwContentError,
   toCmsActionError,
   type CmsActionResult,
 } from "@/lib/cms/action";
 import { MAX_BIO_LENGTH, parseSocialLinks } from "@/lib/cms/authors";
-import { revalidateCms } from "@/lib/cms/publish/revalidate";
+import { refreshChange, savedSchema } from "@/lib/cms/publish/refresh-change";
 import { userAvatarUrl, userDisplayName } from "@/lib/users/users";
 import { cmsIdSchema } from "@/schemas/cms";
 import type { CmsAccountOption } from "@/types/cms";
@@ -55,20 +56,26 @@ interface CreateAuthorResult extends CmsActionResult {
   id: string | null;
 }
 
+const BLANK = { role_title: null, bio: null, avatar_asset_id: null, social_links: {}, user_id: null };
+
 /** Creates the author with a free slug from the name; details come on its page. */
 export async function createAuthorAction(name: string): Promise<CreateAuthorResult> {
   try {
     await requireCmsAdmin();
     const trimmed = parseCmsInput(nameSchema, name);
     const base = slugify(trimmed) || "author";
+    const cacheTags = [cmsTags.taxonomy];
 
     for (let n = 1; n <= 20; n++) {
       const slug = n === 1 ? base : `${base}-${n}`;
-      const { data, error } = await insertCmsAuthor(supabaseAdmin, { name: trimmed, slug });
+      const { data, error } = await saveCmsAuthor(supabaseAdmin, null, { ...BLANK, name: trimmed, slug }, cacheTags);
       if (isUniqueViolation(error)) continue;
       if (error) throw error;
+      const { id, refresh_id } = savedSchema.parse(data);
+      // The site skips an author it doesn't know yet on the posts they're on.
+      await refreshChange(refresh_id, cacheTags);
       revalidatePath(AUTHORS_PATH);
-      return { error: null, id: data.id };
+      return { error: null, id };
     }
     throw new CmsError("Couldn't find a free slug for that name. Try a longer name.");
   } catch (error) {
@@ -86,7 +93,8 @@ export async function saveAuthorAction(rawId: string, input: AuthorInput): Promi
     const social = parseSocialLinks(data.socialLinks);
     if (social.error) throw new CmsError(social.error);
 
-    const { data: saved, error } = await updateCmsAuthor(supabaseAdmin, id, {
+    const cacheTags = [cmsTags.taxonomy, cmsTags.author(id)];
+    const row = {
       name: data.name,
       slug: data.slug,
       role_title: data.roleTitle || null,
@@ -94,7 +102,8 @@ export async function saveAuthorAction(rawId: string, input: AuthorInput): Promi
       avatar_asset_id: data.avatarAssetId,
       user_id: data.userId,
       social_links: social.links,
-    });
+    };
+    const { data: saved, error } = await saveCmsAuthor(supabaseAdmin, id, row, cacheTags);
     if (isUniqueViolation(error)) {
       const detail = typeof error?.message === "string" ? error.message : "";
       throw new CmsError(
@@ -103,10 +112,9 @@ export async function saveAuthorAction(rawId: string, input: AuthorInput): Promi
           : `Another author already uses the slug "${data.slug}".`,
       );
     }
-    if (error) throw error;
-    if (!saved) throw new CmsError(GONE);
+    if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
 
-    await revalidateCms([cmsTags.taxonomy, cmsTags.author(id)]);
+    await refreshChange(savedSchema.parse(saved).refresh_id, cacheTags);
     revalidatePath(AUTHORS_PATH, "layout");
     return { error: null };
   } catch (error) {
@@ -119,12 +127,12 @@ export async function setAuthorDeletedAction(rawId: string, rawDeleted: boolean)
   try {
     await requireCmsAdmin();
     const { id, deleted } = parseCmsInput(setDeletedSchema, { id: rawId, deleted: rawDeleted });
-    const { data, error } = await setCmsAuthorDeleted(supabaseAdmin, id, deleted);
+    const cacheTags = [cmsTags.taxonomy, cmsTags.author(id)];
+    const { data: refreshId, error } = await setCmsAuthorDeleted(supabaseAdmin, id, deleted, cacheTags);
     if (isUniqueViolation(error))
       throw new CmsError("Another author took this slug in the meantime. Change theirs or this one first.");
-    if (error) throw error;
-    if (!data) throw new CmsError(GONE);
-    await revalidateCms([cmsTags.taxonomy, cmsTags.author(id)], deleted ? "immediate" : "stale");
+    if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
+    await refreshChange(refreshId, cacheTags, deleted ? "immediate" : "stale");
     revalidatePath(AUTHORS_PATH, "layout");
     return { error: null };
   } catch (error) {

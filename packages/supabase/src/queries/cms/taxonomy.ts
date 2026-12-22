@@ -2,7 +2,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { withMetrics } from "../../lib/with-metrics";
 
-/** CMS categories and tags. Writes are service-role only; anon reads both. */
+/**
+ * CMS categories and tags. Writes are service-role only; anon reads both.
+ *
+ * Every write takes the cache tags it makes stale and queues their refresh in
+ * the same transaction. The id of that row comes back as refresh_id (a delete
+ * returns only that), null when nothing changed.
+ */
 
 type DBClient = SupabaseClient<Database>;
 export type CmsCategory = Database["public"]["Tables"]["cms_categories"]["Row"];
@@ -29,22 +35,26 @@ export const listCmsCategories = withMetrics("cms_categories", "select", async (
     .order("name"),
 );
 
-export const insertCmsCategory = withMetrics(
-  "cms_categories",
-  "insert",
-  async (client: DBClient, input: CmsCategoryInput) =>
-    client.from("cms_categories").insert(input).select("id").single(),
-);
-
-export const updateCmsCategory = withMetrics(
+/** Saves a category, a new one when `id` is null. Returns { id, refresh_id }. */
+export const saveCmsCategory = withMetrics(
   "cms_categories",
   "update",
-  async (client: DBClient, id: string, input: CmsCategoryInput) =>
-    client.from("cms_categories").update(input).eq("id", id).select("id").maybeSingle(),
+  async (client: DBClient, id: string | null, input: CmsCategoryInput, cacheTags: string[]) =>
+    client.rpc("cms_save_category", {
+      p_id: id ?? undefined,
+      p_slug: input.slug,
+      p_name: input.name,
+      p_description: input.description ?? undefined,
+      p_position: input.position,
+      p_cache_tags: cacheTags,
+    }),
 );
 
-export const deleteCmsCategory = withMetrics("cms_categories", "delete", async (client: DBClient, id: string) =>
-  client.from("cms_categories").delete().eq("id", id),
+export const deleteCmsCategory = withMetrics(
+  "cms_categories",
+  "delete",
+  async (client: DBClient, id: string, cacheTags: string[]) =>
+    client.rpc("cms_delete_category", { p_id: id, p_cache_tags: cacheTags }),
 );
 
 /** Tags with their usage count, alphabetical. */
@@ -58,29 +68,34 @@ export const listCmsTags = withMetrics("cms_tags", "select", async (client: DBCl
   return query;
 });
 
-export const insertCmsTag = withMetrics("cms_tags", "insert", async (client: DBClient, input: CmsTagInput) =>
-  client.from("cms_tags").insert(input).select("id").single(),
-);
-
-export const updateCmsTag = withMetrics(
+/** Saves a tag, a new one when `id` is null. Returns { id, refresh_id }. */
+export const saveCmsTag = withMetrics(
   "cms_tags",
   "update",
-  async (client: DBClient, id: string, input: CmsTagInput) =>
-    client.from("cms_tags").update(input).eq("id", id).select("id").maybeSingle(),
+  async (client: DBClient, id: string | null, input: CmsTagInput, cacheTags: string[]) =>
+    client.rpc("cms_save_tag", {
+      p_id: id ?? undefined,
+      p_slug: input.slug,
+      p_name: input.name,
+      p_cache_tags: cacheTags,
+    }),
 );
 
-export const deleteCmsTag = withMetrics("cms_tags", "delete", async (client: DBClient, id: string) =>
-  client.from("cms_tags").delete().eq("id", id),
+export const deleteCmsTag = withMetrics(
+  "cms_tags",
+  "delete",
+  async (client: DBClient, id: string, cacheTags: string[]) =>
+    client.rpc("cms_delete_tag", { p_id: id, p_cache_tags: cacheTags }),
 );
 
 /**
  * Folds one tag into another on every post, live copies included, and deletes
- * it. Returns [{ before, after }], the footprints of the live posts that
- * changed.
+ * it. Returns [{ before, after, refresh_id }]: `cacheTags` first, without
+ * footprints, then every live post that changed.
  */
 export const mergeCmsTags = withMetrics(
   "cms_tags",
   "delete",
-  async (client: DBClient, sourceId: string, targetId: string) =>
-    client.rpc("cms_merge_tags", { p_source_id: sourceId, p_target_id: targetId }),
+  async (client: DBClient, sourceId: string, targetId: string, cacheTags: string[]) =>
+    client.rpc("cms_merge_tags", { p_source_id: sourceId, p_target_id: targetId, p_cache_tags: cacheTags }),
 );

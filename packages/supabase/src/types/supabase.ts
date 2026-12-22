@@ -682,6 +682,7 @@ export type Database = {
           challenge: Json | null
           comments_enabled: boolean
           content_updated_at: string | null
+          content_version: number
           cover_asset_id: string | null
           created_at: string
           created_by: string | null
@@ -694,6 +695,8 @@ export type Database = {
           first_published_at: string | null
           id: string
           is_featured: boolean
+          last_save_editor: string | null
+          last_save_number: number | null
           lock_version: number
           noindex: boolean
           og_asset_id: string | null
@@ -727,6 +730,7 @@ export type Database = {
           challenge?: Json | null
           comments_enabled?: boolean
           content_updated_at?: string | null
+          content_version?: number
           cover_asset_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -739,6 +743,8 @@ export type Database = {
           first_published_at?: string | null
           id?: string
           is_featured?: boolean
+          last_save_editor?: string | null
+          last_save_number?: number | null
           lock_version?: number
           noindex?: boolean
           og_asset_id?: string | null
@@ -772,6 +778,7 @@ export type Database = {
           challenge?: Json | null
           comments_enabled?: boolean
           content_updated_at?: string | null
+          content_version?: number
           cover_asset_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -784,6 +791,8 @@ export type Database = {
           first_published_at?: string | null
           id?: string
           is_featured?: boolean
+          last_save_editor?: string | null
+          last_save_number?: number | null
           lock_version?: number
           noindex?: boolean
           og_asset_id?: string | null
@@ -1294,6 +1303,7 @@ export type Database = {
           code: string
           content_id: string
           failed_at: string
+          problems: string[]
           publish_at: string
           retry_at: string | null
         }
@@ -1302,6 +1312,7 @@ export type Database = {
           code: string
           content_id: string
           failed_at?: string
+          problems?: string[]
           publish_at: string
           retry_at?: string | null
         }
@@ -1310,6 +1321,7 @@ export type Database = {
           code?: string
           content_id?: string
           failed_at?: string
+          problems?: string[]
           publish_at?: string
           retry_at?: string | null
         }
@@ -5366,9 +5378,17 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      cms_delete_category: {
+        Args: { p_cache_tags: string[]; p_id: string }
+        Returns: number
+      }
       cms_delete_comment: {
         Args: { p_actor: string; p_comment_id: string; p_content_id: string }
         Returns: string
+      }
+      cms_delete_tag: {
+        Args: { p_cache_tags: string[]; p_id: string }
+        Returns: number
       }
       cms_linked_from: {
         Args: {
@@ -5385,6 +5405,13 @@ export type Database = {
           status: string
           title: string
           type: string
+        }[]
+      }
+      cms_due_scheduled: {
+        Args: { p_limit: number }
+        Returns: {
+          content_id: string
+          lock_version: number
         }[]
       }
       cms_duplicate: {
@@ -5422,6 +5449,23 @@ export type Database = {
           p_mentions?: string[]
         }
         Returns: undefined
+      }
+      cms_finish_scheduled: {
+        Args: {
+          p_content_id: string
+          p_lock_version: number
+          p_outcome: string
+          p_problems?: string[]
+        }
+        Returns: {
+          content_id: string
+          detail: string
+          error: string
+          ok: boolean
+          result: Json
+          retry_at: string
+          scheduled_by: string
+        }[]
       }
       cms_is_empty_draft: {
         Args: { p_content_id: string; p_untouched_since: string }
@@ -5483,7 +5527,11 @@ export type Database = {
         }
       }
       cms_merge_tags: {
-        Args: { p_source_id: string; p_target_id: string }
+        Args: {
+          p_cache_tags?: string[]
+          p_source_id: string
+          p_target_id: string
+        }
         Returns: Json
       }
       cms_publish: {
@@ -5512,6 +5560,10 @@ export type Database = {
         Returns: number
       }
       cms_report_old_posts: { Args: { p_payload: Json }; Returns: boolean }
+      cms_queue_cache_tags: {
+        Args: { p_cache_tags: string[]; p_mode: string }
+        Returns: number
+      }
       cms_replace_asset: {
         Args: { p_asset_id: string; p_upload_id: string }
         Returns: Json
@@ -5533,20 +5585,70 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_save_author: {
+        Args: {
+          p_avatar_asset_id?: string
+          p_bio?: string
+          p_cache_tags: string[]
+          p_id?: string
+          p_name: string
+          p_role_title?: string
+          p_slug: string
+          p_social_links: Json
+          p_user_id?: string
+        }
+        Returns: Json
+      }
+      cms_save_category: {
+        Args: {
+          p_cache_tags: string[]
+          p_description?: string
+          p_id?: string
+          p_name: string
+          p_position: number
+          p_slug: string
+        }
+        Returns: Json
+      }
       cms_save_draft: {
         Args: {
           p_actor: string
           p_author_ids?: string[]
           p_category_ids?: string[]
           p_content_id: string
+          p_editor_id?: string
+          p_expected_content_version?: number
           p_expected_lock_version: number
           p_fields: Json
           p_related_ids?: string[]
           p_revision?: string
+          p_save_number?: number
           p_sections?: Json
           p_tag_ids?: string[]
         }
         Returns: Json
+      }
+      cms_save_tag: {
+        Args: {
+          p_cache_tags: string[]
+          p_id?: string
+          p_name: string
+          p_slug: string
+        }
+        Returns: Json
+      }
+      cms_set_asset_alt: {
+        Args: {
+          p_alt: string
+          p_cache_tags: string[]
+          p_decorative: boolean
+          p_id: string
+        }
+        Returns: number
+      }
+      cms_set_author_deleted: {
+        Args: { p_cache_tags: string[]; p_deleted: boolean; p_id: string }
+        Returns: number
       }
       cms_set_review_state: {
         Args: { p_actor: string; p_content_id: string; p_state: string }

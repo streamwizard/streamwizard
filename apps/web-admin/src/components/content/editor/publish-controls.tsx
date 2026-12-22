@@ -41,7 +41,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import type { MoveResult } from "@/lib/cms/editor/move";
 import { updateNote } from "@/lib/cms/publish/publish";
-import type { ReadinessItem } from "@/lib/cms/publish/readiness";
+import type { ReadinessItem } from "@repo/cms/publish/readiness";
 import {
   defaultScheduleTime,
   latestScheduleTime,
