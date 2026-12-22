@@ -22,6 +22,11 @@ export interface A11yIssue {
 // (screen readers list links on their own).
 const VAGUE_LINK_TEXT = new Set(["click here", "here", "this", "link", "read more", "more", "this link", "click"]);
 
+/** Whether an image has neither alt text nor the mark that it needs none. Publishing waits for it. */
+export function needsAltText(image: { alt?: unknown; decorative?: unknown }): boolean {
+  return image.decorative !== true && !String(image.alt ?? "").trim();
+}
+
 function checkLinks(container: DocNode, path: number[], issues: A11yIssue[]): void {
   for (const { text, start } of linkRuns(container)) {
     const label = text
@@ -69,7 +74,7 @@ function checkDoc(doc: Doc, startLevel: number, out: (A11yIssue & A11yIssueLocat
   walk(doc, (node, path) => {
     switch (node.type) {
       case "image":
-        if (node.attrs?.decorative !== true && !String(node.attrs?.alt ?? "").trim()) {
+        if (needsAltText(node.attrs ?? {})) {
           issues.push({
             code: "image_missing_alt",
             severity: "error",

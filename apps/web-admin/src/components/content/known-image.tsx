@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { needsAltText } from "@repo/cms";
 import { Alert, AlertDescription, AlertTitle, Button } from "@repo/ui";
 import { findCmsImageAction } from "@/actions/cms/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
@@ -67,9 +68,11 @@ export function KnownImage({ image, useLabel, onUse, onUploadAnyway }: KnownImag
             <CmsThumbnail item={image} sizes="96px" />
           </div>
           <p>
-            {image.decorative || !image.alt
+            {image.decorative
               ? "It has no alt text there: it's marked as decorative. Check that this is right here too."
-              : `Its alt text is “${image.alt}”. Check that it fits here too.`}
+              : needsAltText(image)
+                ? "It still needs alt text."
+                : `Its alt text is “${image.alt}”. Check that it fits here too.`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

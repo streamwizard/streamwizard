@@ -97,6 +97,7 @@ const {
   createCmsUploadAction,
   findCmsImageAction,
   listCmsMediaAction,
+  listImagesWithoutAltAction,
   updateCmsAssetAction,
   updateCmsAssetFocusAction,
 } = await import("./media");
@@ -286,6 +287,18 @@ describe("createCmsUploadAction", () => {
     expect(inserted).toBeNull();
   });
 
+  test("takes an image whose alt text comes later, with the other checks as they are", async () => {
+    inserted = null;
+    const later = { ...request, alt: "", altLater: true };
+    expect((await createCmsUploadAction({ ...request, alt: "" })).error).toContain("Add alt text");
+    expect((await createCmsUploadAction({ ...later, mimeType: "image/svg+xml" })).error).toContain("SVG");
+    expect((await createCmsUploadAction({ ...later, size: 9 * 1024 * 1024 })).error).toContain("too big");
+    expect((await createCmsUploadAction({ ...later, width: 12_001 })).error).not.toBeNull();
+    expect(inserted).toBeNull();
+    expect((await createCmsUploadAction(later)).error).toBeNull();
+    expect(inserted).toMatchObject({ alt: "", is_decorative: false, status: "pending" });
+  });
+
   test("keeps the file name as it was picked", async () => {
     const result = await createCmsUploadAction({
       // An e and a separate accent, the way a Mac writes it.
@@ -357,5 +370,19 @@ describe("listCmsMediaAction", () => {
     }
     expect(seen).toEqual(["shot.png", ...rows.slice(1).map((one) => one.original_name!)]);
     expect(usage).not.toHaveBeenCalled();
+  });
+});
+
+describe("listImagesWithoutAltAction", () => {
+  test("reads the page after the images that were skipped", async () => {
+    const asked: unknown[] = [];
+    spyOn(assets, "listCmsAssets").mockImplementation((async (_: unknown, filters: unknown, page: number) => {
+      asked.push([filters, page]);
+      return { data: [{ id: ID, key: KEY }], count: 60, error: null, status: 200 };
+    }) as never);
+    for (const skip of [0, 23, 24]) expect((await listImagesWithoutAltAction({ skip })).error).toBeNull();
+    expect(asked).toEqual([1, 1, 2].map((page) => [{ needsAlt: true }, page]));
+    expect((await listImagesWithoutAltAction({ skip: -1 })).error).not.toBeNull();
+    expect(asked).toHaveLength(3);
   });
 });

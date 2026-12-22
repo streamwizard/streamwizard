@@ -28,12 +28,23 @@ import { cn } from "@/lib/utils";
 
 const DrawerMode = createContext(false);
 
-export function ResponsiveDialog({ children, ...props }: React.ComponentProps<typeof Dialog>) {
+interface ResponsiveDialogProps extends React.ComponentProps<typeof Dialog> {
+  /** False while Escape, a click outside or a swipe must not close it. */
+  dismissible?: boolean;
+}
+
+export function ResponsiveDialog({ children, dismissible = true, onOpenChange, ...props }: ResponsiveDialogProps) {
   const isMobile = useIsMobile();
-  const Root = isMobile ? Drawer : Dialog;
+  const root = { ...props, onOpenChange: dismissible ? onOpenChange : undefined };
   return (
     <DrawerMode.Provider value={isMobile}>
-      <Root {...props}>{children}</Root>
+      {isMobile ? (
+        <Drawer {...root} dismissible={dismissible}>
+          {children}
+        </Drawer>
+      ) : (
+        <Dialog {...root}>{children}</Dialog>
+      )}
     </DrawerMode.Provider>
   );
 }

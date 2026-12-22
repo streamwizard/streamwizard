@@ -21,7 +21,11 @@ spyOn(actions, "deleteCmsAssetFromVersionsAction").mockImplementation(async () =
 const { MediaLibrary } = await import("./media-library");
 
 const show = (...posts: { title: string; places: string[] }[]) => showLibrary(posts);
-const showLibrary = (posts: { title: string; places: string[] }[], uploadsEnabled = true) => {
+const showLibrary = (
+  posts: { title: string; places: string[] }[],
+  uploadsEnabled = true,
+  { alt = "A", ...list }: { alt?: string; needsAlt?: boolean; withoutAlt?: number; search?: string } = {},
+) => {
   const rows = posts.map(({ title, places }) => ({
     asset_id: "a",
     used_by: title,
@@ -41,13 +45,24 @@ const showLibrary = (posts: { title: string; places: string[] }[], uploadsEnable
     sizeBytes: 1,
     width: 4,
     height: 3,
-    alt: "A",
+    alt,
     decorative: false,
     focus: { x: 50, y: 50 },
     createdAt: "2026-12-22T10:00:00Z",
     uses: imageUses(rows).get("a") ?? [],
   };
-  return dom.render(<MediaLibrary items={[item]} total={1} page={1} pageSize={24} uploadsEnabled={uploadsEnabled} />);
+  return dom.render(
+    <MediaLibrary
+      items={[item]}
+      total={30}
+      page={1}
+      pageSize={24}
+      uploadsEnabled={uploadsEnabled}
+      needsAlt={false}
+      withoutAlt={0}
+      {...list}
+    />,
+  );
 };
 
 beforeEach(() => {
@@ -94,4 +109,29 @@ test("replacing says that it changes every post, and is off with uploads", async
   await dom.click("Cancel");
   await showLibrary([], false);
   expect(() => dom.button("Replace a.png")).toThrow();
+});
+
+const hrefOf = (name: string) =>
+  [...document.querySelectorAll("a")].find((one) => one.textContent === name)?.getAttribute("href");
+
+test("marks an image without alt text, and leads to all of them", async () => {
+  await showLibrary([], true, { alt: "", withoutAlt: 2, search: "obs" });
+  expect(document.querySelector("li")!.textContent).toContain("Needs alt text");
+  expect(hrefOf("Needs alt text (2)")).toBe("/content/media?q=obs&alt=missing");
+  await dom.click("Replace a.png");
+  expect(dom.text()).toContain("It still needs alt text.");
+});
+
+test("stays on the images without alt text while searching and paging", async () => {
+  await showLibrary([], true, { alt: "", withoutAlt: 2, search: "obs", needsAlt: true });
+  expect(hrefOf("Next")).toBe("/content/media?q=obs&alt=missing&page=2");
+  expect(hrefOf("Clear")).toBe("/content/media?alt=missing");
+  expect(document.querySelector<HTMLInputElement>('form input[name="alt"]')!.value).toBe("missing");
+  expect(hrefOf("Show all images")).toBe("/content/media?q=obs");
+});
+
+test("says nothing about alt text when every image has it", async () => {
+  await showLibrary([]);
+  expect(dom.text()).not.toContain("Needs alt text");
+  expect(() => dom.button("Write them one by one")).toThrow();
 });

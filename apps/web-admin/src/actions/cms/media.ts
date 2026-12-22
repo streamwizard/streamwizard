@@ -12,6 +12,7 @@ import {
   insertPendingCmsAsset,
   listCmsAssets,
   listCmsAssetUsage,
+  type CmsAssetListFilters,
   markCmsAssetReady,
   selectCmsAsset,
   selectCmsAssetByFingerprint,
@@ -74,6 +75,7 @@ const uploadSchema = z.object({
   decorative: z.boolean(),
   purpose: z.enum(["content", "avatar"]),
   fingerprint: fingerprintSchema.nullish(),
+  altLater: z.boolean().optional(),
 }) satisfies z.ZodType<CmsUploadRequest>;
 
 const altSchema = z.object({
@@ -270,24 +272,47 @@ interface MediaPageResult extends CmsActionResult {
   nextPage: number | null;
 }
 
+async function readMedia(filters: CmsAssetListFilters, page: number): Promise<MediaPageResult> {
+  const read = await readListPage(page, PAGE_SIZE, (target) =>
+    listCmsAssets(supabaseAdmin, filters, target, PAGE_SIZE),
+  );
+  if (read.error) throw read.error;
+  const total = read.count ?? 0;
+  return {
+    error: null,
+    items: (read.data ?? []).map(toMediaItem),
+    total,
+    nextPage: read.page * PAGE_SIZE < total ? read.page + 1 : null,
+  };
+}
+
+function mediaFailure(error: unknown): MediaPageResult {
+  const failure = toCmsActionError(error, "list media", "Couldn't load the images. Try again?");
+  return { ...failure, items: [], total: 0, nextPage: null };
+}
+
 /** One page of the library, for the image picker. */
 export async function listCmsMediaAction(rawPage: number, rawSearch?: string): Promise<MediaPageResult> {
   try {
     await requireCmsAdmin();
     const { page, search } = parseCmsInput(listSchema, { page: rawPage, search: rawSearch });
-    const read = await readListPage(page, PAGE_SIZE, (target) =>
-      listCmsAssets(supabaseAdmin, { search }, target, PAGE_SIZE),
-    );
-    if (read.error) throw read.error;
-    const total = read.count ?? 0;
-    return {
-      error: null,
-      items: (read.data ?? []).map(toMediaItem),
-      total,
-      nextPage: read.page * PAGE_SIZE < total ? read.page + 1 : null,
-    };
+    return await readMedia({ search }, page);
   } catch (error) {
-    const failure = toCmsActionError(error, "list media", "Couldn't load the images. Try again?");
-    return { ...failure, items: [], total: 0, nextPage: null };
+    return mediaFailure(error);
+  }
+}
+
+/**
+ * The images that need alt text, newest first, from the page the `skip`th one
+ * is on. An image leaves the list once it has its text, so someone who fills
+ * them in one by one only counts the ones they passed over.
+ */
+export async function listImagesWithoutAltAction(input: { skip: number }): Promise<MediaPageResult> {
+  try {
+    await requireCmsAdmin();
+    const { skip } = parseCmsInput(z.object({ skip: z.number().int().min(0).max(1_000_000) }), input);
+    return await readMedia({ needsAlt: true }, Math.floor(skip / PAGE_SIZE) + 1);
+  } catch (error) {
+    return mediaFailure(error);
   }
 }

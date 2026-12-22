@@ -163,6 +163,8 @@ export const deleteReplacedCmsFile = withMetrics("cms_replaced_files", "delete",
 export interface CmsAssetListFilters {
   /** Every word has to be in the original file name or the alt text. */
   search?: string;
+  /** Only the ones with neither alt text nor the decorative mark. */
+  needsAlt?: boolean;
 }
 
 /** Ready images, newest first. */
@@ -178,6 +180,7 @@ export const listCmsAssets = withMetrics(
       // Images uploaded at the same moment keep one order on every page.
       .order("id")
       .range((page - 1) * pageSize, page * pageSize - 1);
+    if (filters.needsAlt) query = query.eq("alt", "").eq("is_decorative", false);
     // Letters and digits only, so "obs settings" finds obs-settings.png and
     // nothing typed can change the filter.
     for (const word of filters.search?.normalize("NFC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? []) {
@@ -185,6 +188,15 @@ export const listCmsAssets = withMetrics(
     }
     return query;
   },
+);
+
+export const countCmsAssetsWithoutAlt = withMetrics("cms_assets", "select", async (client: DBClient) =>
+  client
+    .from("cms_assets")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "ready")
+    .eq("alt", "")
+    .eq("is_decorative", false),
 );
 
 const listCmsAssetUsagePage = withMetrics(

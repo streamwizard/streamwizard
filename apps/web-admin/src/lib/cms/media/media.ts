@@ -1,4 +1,4 @@
-import { slugify } from "@repo/cms";
+import { needsAltText, slugify } from "@repo/cms";
 
 // Upload rules for CMS images. Pure, so the browser can check a file before
 // asking for an upload URL and the server can check the same things again.
@@ -38,6 +38,8 @@ export interface CmsUploadRequest {
   purpose: CmsUploadPurpose;
   /** Of the file as it was picked. Missing from a tab that's still on an older release. */
   fingerprint?: string | null;
+  /** One of several at once: it goes in the library without alt text, and is listed there as missing it. */
+  altLater?: boolean;
 }
 
 /** The first problem with an upload, as a message for the admin, or null. */
@@ -51,7 +53,8 @@ export function validateCmsUpload(request: CmsUploadRequest): string | null {
       return "Couldn't read the image size. Try another file.";
   }
   const alt = request.alt.trim();
-  if (!request.decorative && !alt) return "Add alt text: describe what the image shows, or mark it as decorative.";
+  const altLater = request.altLater === true && request.purpose === "content";
+  if (needsAltText(request) && !altLater) return "Add alt text: describe what the image shows, or mark it as decorative.";
   if (alt.length > MAX_ALT_LENGTH) return `Keep alt text under ${MAX_ALT_LENGTH} characters.`;
   return null;
 }

@@ -21,6 +21,7 @@ const image = (name: string): CmsMediaItem => ({
   createdAt: "2026-12-22T10:00:00Z",
 });
 
+let saved: unknown[] = [];
 type Answer = Awaited<ReturnType<typeof actions.listCmsMediaAction>>;
 const page = (names: string[], nextPage: number | null, total = names.length): Answer => ({
   error: null,
@@ -37,27 +38,38 @@ spyOn(actions, "listCmsMediaAction").mockImplementation(async (number, search) =
   asked.push([number, search]);
   return answer(number, search);
 });
+spyOn(actions, "updateCmsAssetAction").mockImplementation(async (id, input) => {
+  saved.push([id, input]);
+  return { error: null };
+});
 const { ImagePickerDialog } = await import("./image-picker-dialog");
 
 let picked: string[] = [];
-const show = (open = true) =>
-  dom.render(
-    <ImagePickerDialog open={open} onOpenChange={() => {}} purpose="content" onPick={(one) => picked.push(one.id)} />,
-  );
+let pickedAlt: string[] = [];
+const pick = (one: CmsMediaItem) => {
+  picked.push(one.id);
+  pickedAlt.push(one.alt);
+};
+const show = (open = true, purpose: "content" | "avatar" = "content") =>
+  dom.render(<ImagePickerDialog open={open} onOpenChange={() => {}} purpose={purpose} onPick={pick} />);
 const names = () => [...document.querySelectorAll("li")].map((one) => one.textContent);
-const search = async (text: string) => {
-  await act(async () => {
-    const field = document.querySelector<HTMLInputElement>('input[aria-label="Search images"]')!;
+const type = (selector: string, text: string) =>
+  act(async () => {
+    const field = document.querySelector<HTMLInputElement>(selector)!;
     // Past React's own value tracking, like a keystroke.
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, text);
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
+const search = async (text: string) => {
+  await type('input[aria-label="Search images"]', text);
   await dom.click("Search");
 };
 
 beforeEach(() => {
   asked = [];
   picked = [];
+  pickedAlt = [];
+  saved = [];
 });
 afterEach(dom.unmount);
 afterAll(async () => {
@@ -119,4 +131,24 @@ test("shows a small copy, not the original", async () => {
   expect(shown.getAttribute("src")).toStartWith("/_next/image?url=");
   expect(shown.getAttribute("srcset")).toContain("w=256&");
   expect(shown.getAttribute("loading")).toBe("lazy");
+});
+
+test("an image without alt text gets it first, and then goes in the post", async () => {
+  const bare = { ...image("a"), decorative: false };
+  answer = () => ({ ...page(["a"], null), items: [bare] });
+  await show();
+  await dom.click("a.png");
+  expect(picked).toEqual([]);
+  expect(dom.text()).toContain("This image has no alt text yet.");
+  await type("textarea", " OBS settings ");
+  await dom.click("Save");
+  expect(saved).toEqual([["a", { alt: " OBS settings ", decorative: false }]]);
+  expect([picked, pickedAlt]).toEqual([["a"], ["OBS settings"]]);
+});
+
+test("an avatar doesn't need its own alt text", async () => {
+  answer = () => ({ ...page(["a"], null), items: [{ ...image("a"), decorative: false }] });
+  await show(true, "avatar");
+  await dom.click("a.png");
+  expect(picked).toEqual(["a"]);
 });
