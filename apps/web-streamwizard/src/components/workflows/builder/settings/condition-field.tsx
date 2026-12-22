@@ -4,10 +4,11 @@ import type { Condition, ConditionLeaf, ConditionOp } from "@repo/workflows/cond
 import { listVariables, pickableVariables, type WorkflowVariable } from "@repo/workflows/definition/variables";
 import { Button, cn, Input } from "@repo/ui";
 import { Plus, X } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
 import { type ConditionGroups, fromGroups, toGroups, valuesToCheck } from "./condition-groups";
+import { listText, parseList } from "./condition-list";
 import { OptionPicker } from "./option-picker";
 
 const YES_NO = [
@@ -45,10 +46,7 @@ const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
 
 function parseValue(raw: string, op: ConditionOp, type: WorkflowVariable["type"]): ConditionLeaf["value"] {
   if (op === "exists" || op === "not_exists") return undefined;
-  if (op === "in" || op === "not_in") {
-    const items = raw.split(",").map((part) => part.trim()).filter(Boolean);
-    return type === "number" ? items.map(Number).filter(Number.isFinite) : items;
-  }
+  if (op === "in" || op === "not_in") return parseList(raw, type);
   if (type === "number") return raw === "" ? 0 : Number(raw);
   if (type === "boolean") return raw === "true";
   return raw;
@@ -83,6 +81,7 @@ function LeafRow({
   const variable = variables.find((v) => v.path === leaf.field);
   const type = variable?.type ?? "string";
   const ops = OPS_BY_TYPE[type];
+  const isList = type !== "boolean" && (leaf.op === "in" || leaf.op === "not_in");
   const needsValue = leaf.op !== "exists" && leaf.op !== "not_exists";
   // A value with fixed choices (a tier) compared one-to-one gets a dropdown, not a text box.
   const fixedChoice = !!variable?.options && (leaf.op === "eq" || leaf.op === "neq");
@@ -132,17 +131,34 @@ function LeafRow({
             onChange={(next) => onChange({ ...leaf, value: next })}
           />
         )}
-        {needsValue && type !== "boolean" && !fixedChoice && (
+        {isList && <ListInput value={leaf.value} type={type} onChange={(value) => onChange({ ...leaf, value })} />}
+        {needsValue && !isList && type !== "boolean" && !fixedChoice && (
           <Input
             className="min-w-0 flex-1"
-            type={type === "number" && leaf.op !== "in" && leaf.op !== "not_in" ? "number" : "text"}
+            type={type === "number" ? "number" : "text"}
             value={showValue(leaf.value)}
-            placeholder={leaf.op === "in" || leaf.op === "not_in" ? "a, b, c" : undefined}
             onChange={(e) => onChange({ ...leaf, value: parseValue(e.target.value, leaf.op, type) })}
           />
         )}
       </div>
     </div>
+  );
+}
+
+/** The box for "is one of": keeps the text as typed and stores the values in it. */
+function ListInput({ value, type, onChange }: { value: ConditionLeaf["value"]; type: WorkflowVariable["type"]; onChange(value: ConditionLeaf["value"]): void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Input
+      className="min-w-0 flex-1"
+      value={listText(draft, value, type)}
+      placeholder="a, b, c"
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(parseList(e.target.value, type));
+      }}
+      onBlur={() => setDraft(null)}
+    />
   );
 }
 
