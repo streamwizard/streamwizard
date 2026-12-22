@@ -71,6 +71,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "widgets", table: "overlay_widgets", column: "user_id", owner: "user" },
   { key: "widget_instances", table: "overlay_widget_instances", column: "user_id", owner: "user" },
   { key: "widget_library", table: "overlay_widget_library_entries", column: "user_id", owner: "user" },
+  { key: "widget_library_installs", table: "overlay_widget_library_installs", column: "user_id", owner: "user" },
   { key: "user_states", table: "user_states", column: "user_id", owner: "user" },
   { key: "user_state_definitions", table: "user_state_definitions", column: "user_id", owner: "user" },
   { key: "stream_labels", table: "stream_labels", column: "broadcaster_id", owner: "broadcaster" },
