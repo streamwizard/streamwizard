@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import type { Doc } from "@repo/cms";
 import { emptyDraft } from "@/lib/cms/draft";
 
@@ -15,7 +15,7 @@ beforeAll(() => {
   spyOn(assets, "selectCmsAssetsByIds").mockImplementation((async (_: unknown, ids: string[]) => {
     reads.push(ids.length);
     if (!works) return { data: null, error: { message: "down" } };
-    const row = (id: string) => ({ id, key: `${id}/new.png`, mime_type: "image/png", width: 8, height: 2, alt: "Now", is_decorative: false });
+    const row = (id: string) => ({ id, key: `${id}/new.png`, mime_type: "image/png", width: 8, height: 2, alt: "Now", is_decorative: false, focus_x: 20, focus_y: 80 });
     return { data: ids.map(row), error: null };
   }) as never);
 });
@@ -30,10 +30,15 @@ const draft = {
   body: { type: "doc", content: Array.from({ length: 120 }, (_, index) => node(`image-${index}`)) } as Doc,
 };
 
+beforeEach(() => {
+  works = true;
+  reads.length = 0;
+});
+
 test("reads them in parts, and keeps the alt text of the post", async () => {
   const loaded = await loadDraftImages(draft);
   expect(reads).toEqual([100, 21]);
-  expect(loaded.images.cover).toEqual({ url: "https://cdn.example/cover/new.png", alt: "Now", decorative: false, mimeType: "image/png" });
+  expect(loaded.images.cover).toEqual({ url: "https://cdn.example/cover/new.png", alt: "Now", decorative: false, mimeType: "image/png", focus: { x: 20, y: 80 } });
   expect(loaded.draft.body.content.at(-1)!.attrs).toEqual({
     assetId: "image-119",
     alt: "Then",

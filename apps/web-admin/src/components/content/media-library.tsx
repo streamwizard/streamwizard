@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Images, ImageUp, Pencil, Search, SearchX, Trash2, Upload } from "lucide-react";
+import { Copy, Focus, Images, ImageUp, Pencil, Search, SearchX, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import {
   Badge,
@@ -39,6 +39,7 @@ import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { ImageUploadDialog } from "./image-upload-dialog";
 import { ImageUsesDialog } from "./image-uses";
+import { FocusDialog } from "./media/focus-dialog";
 import { ReplaceImageDialog } from "./replace-image-dialog";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
@@ -117,12 +118,13 @@ interface MediaCardProps {
   item: LibraryItem;
   onEdit: () => void;
   onShowUses: () => void;
+  onFocus: () => void;
   /** Not there while uploads are off. */
   onReplace?: () => void;
   onChanged: () => void;
 }
 
-function MediaCard({ item, onEdit, onShowUses, onReplace, onChanged }: MediaCardProps) {
+function MediaCard({ item, onEdit, onShowUses, onFocus, onReplace, onChanged }: MediaCardProps) {
   const [pending, start] = useActionTransition();
   const usage = usageState(item.uses);
 
@@ -172,7 +174,7 @@ function MediaCard({ item, onEdit, onShowUses, onReplace, onChanged }: MediaCard
             {usageLabel(item.uses)}
           </Button>
         )}
-        <div className="mt-auto flex items-center gap-1 pt-1">
+        <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
           <Button variant="ghost" size="sm" className="h-11 md:h-8" onClick={onEdit}>
             <Pencil aria-hidden />
             Alt text
@@ -186,6 +188,18 @@ function MediaCard({ item, onEdit, onShowUses, onReplace, onChanged }: MediaCard
           >
             <Copy />
           </Button>
+          {item.url && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 md:size-8"
+              onClick={onFocus}
+              aria-label={`Focus point of ${item.fileName}`}
+              title="Focus point"
+            >
+              <Focus />
+            </Button>
+          )}
           {onReplace && (
             <Button
               variant="ghost"
@@ -231,6 +245,7 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editing, setEditing] = useState<CmsMediaItem | null>(null);
   const [showingUses, setShowingUses] = useState<LibraryItem | null>(null);
+  const [focusing, setFocusing] = useState<CmsMediaItem | null>(null);
   const [replacing, setReplacing] = useState<LibraryItem | null>(null);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const refresh = () => router.refresh();
@@ -305,6 +320,7 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
               item={item}
               onEdit={() => setEditing(item)}
               onShowUses={() => setShowingUses(item)}
+              onFocus={() => setFocusing(item)}
               onReplace={uploadsEnabled ? () => setReplacing(item) : undefined}
               onChanged={refresh}
             />
@@ -348,6 +364,15 @@ export function MediaLibrary({ items, total, page, pageSize, search, uploadsEnab
         }}
       />
       {showingUses && <ImageUsesDialog item={showingUses} onClose={() => setShowingUses(null)} />}
+      {focusing && (
+        <FocusDialog
+          item={focusing}
+          onClose={(saved) => {
+            setFocusing(null);
+            if (saved) refresh();
+          }}
+        />
+      )}
       {replacing && (
         <ReplaceImageDialog
           item={replacing}

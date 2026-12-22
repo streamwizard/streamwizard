@@ -12,6 +12,7 @@ import {
   SOCIAL_LINKS,
   type SocialLinks,
 } from "@repo/cms";
+import type { FocusPoint } from "@repo/cms/focus-point";
 import { Avatar, AvatarFallback, AvatarImage, Badge, Button, Card, CardContent, Input, Textarea } from "@repo/ui";
 import {
   saveAuthorAction,
@@ -25,12 +26,14 @@ import { PageCrumb } from "@/lib/nav/crumbs";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
 import { ImagePickerDialog } from "./image-picker-dialog";
+import { AuthorAvatarImage } from "./media/author-avatar-image";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface AuthorAvatar {
   id: string;
   url: string;
   alt: string;
+  focus: FocusPoint;
 }
 
 export interface AuthorEditorState {
@@ -303,7 +306,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
               <p className="text-sm font-medium">Avatar</p>
               <div className="flex items-center gap-4">
                 <Avatar className="size-20">
-                  {draft.avatar && <AvatarImage src={draft.avatar.url} alt={draft.avatar.alt} />}
+                  {draft.avatar && <AuthorAvatarImage image={draft.avatar} alt={draft.avatar.alt} />}
                   <AvatarFallback>{draft.name.slice(0, 2).toUpperCase() || "?"}</AvatarFallback>
                 </Avatar>
                 <div className="flex flex-col gap-2">
@@ -352,7 +355,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
         onOpenChange={setPickerOpen}
         purpose="avatar"
         defaultAlt={draft.name}
-        onPick={(asset) => set("avatar", { id: asset.id, url: asset.url, alt: asset.alt })}
+        onPick={(asset) => set("avatar", { id: asset.id, url: asset.url, alt: asset.alt, focus: asset.focus })}
       />
     </div>
   );

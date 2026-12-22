@@ -9,6 +9,7 @@ import {
   type Doc,
   type ProfileLink,
 } from "@repo/cms";
+import { focusPointOf, objectPosition } from "@repo/cms/focus-point";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { toChallengeSummary, toChallengeView, type ChallengeSummary } from "./challenge";
 import type { AssetRecord } from "./images";
@@ -21,6 +22,8 @@ export interface PublishedAsset extends AssetRecord {
   mimeType: string | null;
   alt: string | null;
   decorative: boolean;
+  /** CSS object-position, for where the image is cropped. */
+  position: string;
 }
 
 /** The columns of cms_content_published a detail page reads. */
@@ -122,6 +125,8 @@ export interface PublicAuthor {
   name: string;
   roleTitle: string | null;
   avatarKey: string | null;
+  /** CSS object-position of the avatar. A list cached before images had a focus point has none. */
+  avatarPosition?: string;
   /** What only their own page shows. A deleted author has none, and no page. */
   profile?: { bio: string | null; links: ProfileLink[] };
 }
@@ -149,7 +154,7 @@ export interface ContentCard {
   path: string;
   title: string;
   excerpt: string | null;
-  cover: { src: string; width: number | null; height: number | null; alt: string } | null;
+  cover: ArticleData["cover"];
   /** The primary category. */
   category: Term | null;
   /** Every category, primary first. */
@@ -198,7 +203,7 @@ const asDoc = (value: unknown): Doc => migrateDoc(value).doc;
 const asDifficulty = (value: string | null): ArticleData["difficulty"] =>
   value && DIFFICULTIES.has(value) ? (value as ArticleData["difficulty"]) : null;
 
-/** The assets map cms_publish stored: { [assetId]: { key, width, height, alt, decorative } }. */
+/** The assets map cms_publish stored: { [assetId]: { key, width, height, alt, decorative, focus_x, focus_y } }. */
 export function publishedAssets(value: unknown): Map<string, PublishedAsset> {
   const assets = new Map<string, PublishedAsset>();
   if (!isRecord(value)) return assets;
@@ -211,6 +216,7 @@ export function publishedAssets(value: unknown): Map<string, PublishedAsset> {
       mimeType: typeof raw.mime_type === "string" ? raw.mime_type : null,
       alt: typeof raw.alt === "string" ? raw.alt : null,
       decorative: raw.decorative === true,
+      position: objectPosition(focusPointOf(raw)),
     });
   }
   return assets;
@@ -230,6 +236,7 @@ function coverImage(row: Pick<PublishedRow, "cover" | "assets">, imageUrl: Image
     width: asset.width,
     height: asset.height,
     alt: asset.decorative ? "" : (asset.alt ?? ""),
+    position: asset.position,
   };
 }
 
@@ -279,6 +286,7 @@ export function toArticle(
               name: author.name,
               roleTitle: author.roleTitle,
               avatarUrl: author.avatarKey ? imageUrl(author.avatarKey) : null,
+              avatarPosition: author.avatarPosition,
               path: author.profile ? authorPath(author.slug) : null,
             },
           ]
@@ -394,9 +402,13 @@ export function shareImage(row: Pick<PublishedRow, "og_image" | "cover" | "asset
  * The image uploaded for link previews, and whether it can be one. next/og
  * can't draw every type (see fitsShareCard); those get the generated card.
  */
-export function socialUpload(row: Pick<PublishedRow, "og_image" | "assets">): { key: string; fits: boolean } | null {
+export function socialUpload(
+  row: Pick<PublishedRow, "og_image" | "assets">,
+): { key: string; position: string; fits: boolean } | null {
   const upload = referencedAsset(row.og_image, publishedAssets(row.assets));
-  return upload ? { key: upload.key, fits: upload.mimeType !== null && fitsShareCard(upload.mimeType) } : null;
+  if (!upload) return null;
+  const { key, position, mimeType } = upload;
+  return { key, position, fits: mimeType !== null && fitsShareCard(mimeType) };
 }
 
 /** An author as a Person, the same one on their page and on their posts. */

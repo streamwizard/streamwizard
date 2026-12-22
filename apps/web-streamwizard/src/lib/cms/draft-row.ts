@@ -1,4 +1,5 @@
 import { asContentType } from "@repo/cms";
+import { focusPointOf, objectPosition } from "@repo/cms/focus-point";
 import type { getCmsPreviewByHash } from "@repo/supabase/queries/cms/preview";
 import type { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
 import type { PublicTaxonomy, PublishedRow } from "./published";
@@ -75,6 +76,7 @@ export function withDraftTaxonomy(site: PublicTaxonomy, draft: DraftRow): Public
       name: author.name,
       roleTitle: author.role_title,
       avatarKey: author.avatar?.key ?? null,
+      avatarPosition: author.avatar ? objectPosition(focusPointOf(author.avatar)) : undefined,
       // So the byline links to their page here too.
       profile: site.authors[author.id]?.profile ?? { bio: null, links: [] },
     };

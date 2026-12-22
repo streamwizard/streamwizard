@@ -26,6 +26,7 @@ export function AuthorView({ author, list, path }: AuthorPageData) {
           <AuthorAvatar
             name={author.name}
             avatarUrl={author.avatarKey ? cmsImageUrl(author.avatarKey) : null}
+            position={author.avatarPosition}
             size={96}
             className="border-border text-3xl"
           />

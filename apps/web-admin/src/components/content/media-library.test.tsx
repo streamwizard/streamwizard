@@ -43,6 +43,7 @@ const showLibrary = (posts: { title: string; places: string[] }[], uploadsEnable
     height: 3,
     alt: "A",
     decorative: false,
+    focus: { x: 50, y: 50 },
     createdAt: "2026-12-22T10:00:00Z",
     uses: imageUses(rows).get("a") ?? [],
   };

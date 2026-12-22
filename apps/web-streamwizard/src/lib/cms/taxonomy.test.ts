@@ -40,7 +40,7 @@ const AUTHORS = [
     role_title: "Guest writer",
     bio: "Used to write here.",
     social_links: { website: "https://sam.example" },
-    avatar: { key: "cms/sam.png", width: 64, height: 64 },
+    avatar: { key: "cms/sam.png", focus_x: 50, focus_y: 0 },
     deleted_at: "2026-12-01T10:00:00Z",
   },
 ];
@@ -117,7 +117,7 @@ describe("a live post by a deleted author", () => {
   it("keeps the byline on the post and on its card", async () => {
     const taxonomy = await loadPublicTaxonomy();
     expect(toArticle(post([DELETED]), taxonomy, imageUrl).authors).toEqual([
-      { name: "Sam", roleTitle: "Guest writer", avatarUrl: "https://cdn.example/cms/sam.png", path: null },
+      { name: "Sam", roleTitle: "Guest writer", avatarUrl: "https://cdn.example/cms/sam.png", avatarPosition: "50% 0%", path: null },
     ]);
     expect(toCard(post([DELETED]), taxonomy, imageUrl).authors).toEqual(["Sam"]);
   });
@@ -165,7 +165,7 @@ describe("loadPublicTaxonomy", () => {
   it("reads only byline columns with the service role", async () => {
     const taxonomy = await loadPublicTaxonomy();
     const reads = authorReads.filter((read) => read.service);
-    expect(reads).toEqual([{ service: true, columns: "id,slug,name,role_title,avatar:cms_assets(key)" }]);
+    expect(reads).toEqual([{ service: true, columns: "id,slug,name,role_title,avatar:cms_assets(key,focus_x,focus_y)" }]);
     expect(taxonomy.tags[TAG]).toEqual({ slug: "alerts", name: "Alerts" });
   });
 });

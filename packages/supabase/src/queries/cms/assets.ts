@@ -14,7 +14,7 @@ export type CmsAsset = Database["public"]["Tables"]["cms_assets"]["Row"];
 export type CmsAssetUsageRow = Database["public"]["Functions"]["cms_asset_usage"]["Returns"][number];
 
 const ASSET_COLUMNS =
-  "id, key, original_name, mime_type, size_bytes, width, height, alt, is_decorative, status, created_at";
+  "id, key, original_name, mime_type, size_bytes, width, height, alt, is_decorative, focus_x, focus_y, status, created_at";
 
 export interface InsertPendingCmsAssetInput {
   id: string;
@@ -115,6 +115,18 @@ export const updateCmsAssetAlt = withMetrics(
     client.rpc("cms_set_asset_alt", { p_id: id, p_alt: alt, p_decorative: isDecorative, p_cache_tags: cacheTags }),
 );
 
+/**
+ * Sets the part of an image that stays in view when it is cropped, in every
+ * live post at once. `data` has the refreshes it queued: [{ before, after,
+ * refresh_id }], the one of `cacheTags` without a post. Empty when nothing changed.
+ */
+export const updateCmsAssetFocus = withMetrics(
+  "cms_assets",
+  "update",
+  async (client: DBClient, id: string, focus: { x: number; y: number }, cacheTags: string[]) =>
+    client.rpc("cms_set_asset_focus", { p_id: id, p_x: focus.x, p_y: focus.y, p_cache_tags: cacheTags }),
+);
+
 export const deleteCmsAssetRow = withMetrics("cms_assets", "delete", async (client: DBClient, id: string) =>
   client.from("cms_assets").delete().eq("id", id),
 );
@@ -198,5 +210,5 @@ export const deleteCmsAssetFromVersions = withMetrics("cms_assets", "delete", as
 
 /** Ready images by id, for resolving the images a draft points at (with its cover's alt text). */
 export const selectCmsAssetsByIds = withMetrics("cms_assets", "select", async (client: DBClient, ids: string[]) =>
-  client.from("cms_assets").select("id, key, mime_type, width, height, alt, is_decorative").in("id", ids).eq("status", "ready"),
+  client.from("cms_assets").select("id, key, mime_type, width, height, alt, is_decorative, focus_x, focus_y").in("id", ids).eq("status", "ready"),
 );

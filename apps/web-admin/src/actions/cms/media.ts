@@ -16,6 +16,7 @@ import {
   selectCmsAsset,
   selectCmsAssetByFingerprint,
   updateCmsAssetAlt,
+  updateCmsAssetFocus,
 } from "@repo/supabase/queries/cms/assets";
 import {
   CmsError,
@@ -38,7 +39,7 @@ import {
 import { imageUses, usageState } from "@/lib/cms/media/usage";
 import { readListPage } from "@/lib/cms/list-page";
 import { toMediaItem, type CmsMediaItem } from "@/lib/cms/media/media-items";
-import { refreshChange } from "@/lib/cms/publish/refresh-change";
+import { mergeSchema, refreshChange, refreshMerge } from "@/lib/cms/publish/refresh-change";
 import { cmsIdSchema } from "@/schemas/cms";
 
 // Content section: images for posts, guides and author avatars. Upload is
@@ -80,6 +81,9 @@ const altSchema = z.object({
   alt: z.string().max(MAX_ALT_LENGTH, `Keep alt text under ${MAX_ALT_LENGTH} characters.`),
   decorative: z.boolean(),
 });
+
+const percentage = z.number().int().min(0).max(100);
+const focusSchema = z.object({ id: idSchema, x: percentage, y: percentage });
 
 const listSchema = z.object({
   page: z.number().int().min(1).max(100_000),
@@ -195,6 +199,24 @@ export async function updateCmsAssetAction(
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "update asset", "Couldn't save the alt text. Try again?");
+  }
+}
+
+/** Sets what stays in view where the image is cropped: x and y in percent from the top left. */
+export async function updateCmsAssetFocusAction(input: { id: string; x: number; y: number }): Promise<CmsActionResult> {
+  try {
+    await requireCmsAdmin();
+    const { id, ...focus } = parseCmsInput(focusSchema, input, "Pick a point on the image.");
+    const { data, error } = await updateCmsAssetFocus(supabaseAdmin, id, focus, [cmsTags.taxonomy]);
+    if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
+    const refreshes = mergeSchema.parse(data);
+    // The one without a post: it is someone's avatar, and those are read with the authors.
+    const isAvatar = refreshes.some(({ after }) => after === null);
+    await refreshMerge(isAvatar ? [cmsTags.taxonomy] : [], refreshes);
+    revalidatePath(MEDIA_PATH);
+    return { error: null };
+  } catch (error) {
+    return toCmsActionError(error, "update asset focus", "Couldn't save the focus point. Try again?");
   }
 }
 

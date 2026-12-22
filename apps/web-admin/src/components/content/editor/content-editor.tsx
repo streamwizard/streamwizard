@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { contentPath, countWords } from "@repo/cms";
+import { objectPosition, type FocusPoint } from "@repo/cms/focus-point";
 import {
   Badge,
   Button,
@@ -129,6 +130,7 @@ export interface EditorImage {
   alt: string;
   decorative: boolean;
   mimeType: string;
+  focus: FocusPoint;
 }
 
 export interface ContentEditorProps {
@@ -227,7 +229,12 @@ function ImageField({
       <p className="text-sm font-medium">{label}</p>
       {image ? (
         // eslint-disable-next-line @next/next/no-img-element -- CDN image in an internal tool
-        <img src={image.url} alt={image.alt} className="aspect-video w-full rounded-md border bg-muted object-cover" />
+        <img
+          src={image.url}
+          alt={image.alt}
+          style={{ objectPosition: objectPosition(image.focus) }}
+          className="aspect-video w-full rounded-md border bg-muted object-cover"
+        />
       ) : (
         <div className="flex aspect-video w-full items-center justify-center rounded-md border border-dashed text-muted-foreground">
           <ImagePlus aria-hidden className="size-6" />
@@ -408,7 +415,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const rememberImage = (asset: CmsMediaItem) =>
     setImages((current) => ({
       ...current,
-      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative, mimeType: asset.mimeType },
+      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative, mimeType: asset.mimeType, focus: asset.focus },
     }));
 
   const pickImage = (asset: CmsMediaItem) => {

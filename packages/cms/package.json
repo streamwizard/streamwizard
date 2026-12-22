@@ -19,6 +19,10 @@
       "types": "./src/draft/*.ts",
       "default": "./src/draft/*.ts"
     },
+    "./focus-point": {
+      "types": "./src/focus-point.ts",
+      "default": "./src/focus-point.ts"
+    },
     "./publish/*": {
       "types": "./src/publish/*.ts",
       "default": "./src/publish/*.ts"

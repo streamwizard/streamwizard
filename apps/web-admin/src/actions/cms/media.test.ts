@@ -35,7 +35,7 @@ let stored: { bytes: Uint8Array<ArrayBuffer>; contentType: string };
 let done: string[] = [];
 let inserted: Record<string, unknown> | null = null;
 let rpcs: unknown[] = [];
-let altAnswer: { data: number | null; error: unknown } = { data: null, error: null };
+let altAnswer: { data: unknown; error: unknown } = { data: null, error: null };
 /** Whether storing an image with its cache lifetime works. */
 let cacheWorks = true;
 
@@ -92,8 +92,14 @@ mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const cmsStorage = await import("@/lib/cms/media/storage");
 const assets = await import("@repo/supabase/queries/cms/assets");
 const sentry = await import("@repo/sentry");
-const { confirmCmsUploadAction, createCmsUploadAction, findCmsImageAction, listCmsMediaAction, updateCmsAssetAction } =
-  await import("./media");
+const {
+  confirmCmsUploadAction,
+  createCmsUploadAction,
+  findCmsImageAction,
+  listCmsMediaAction,
+  updateCmsAssetAction,
+  updateCmsAssetFocusAction,
+} = await import("./media");
 const revalidate = await import("@/lib/cms/publish/revalidate");
 
 const KEPT = "kept public, max-age=31536000, immutable";
@@ -210,6 +216,47 @@ describe("updateCmsAssetAction", () => {
   test("refreshes nothing when the alt text is the same, or the image is gone", async () => {
     altAnswer = { data: null, error: null };
     expect(await save()).toEqual({ error: null });
+    altAnswer = { data: null, error: { code: "P0001", message: "cms_not_found" } };
+    expect(await save()).toEqual({ error: "That image doesn't exist anymore." });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateCmsAssetFocusAction", () => {
+  const refresh = spyOn(revalidate, "revalidateCms").mockResolvedValue(true);
+  const POST = "cccccccc-0000-4000-8000-000000000001";
+  const footprint = { id: POST, type: "blog", slug: "a", category_ids: [], tag_ids: [], author_ids: [] };
+  const live = { before: footprint, after: footprint, refresh_id: 8 };
+  const save = () => updateCmsAssetFocusAction({ id: ID, x: 20, y: 80 });
+  beforeEach(() => {
+    rpcs = [];
+    refresh.mockClear();
+  });
+
+  test("refreshes the live posts that crop the image, and nothing else", async () => {
+    altAnswer = { data: [live], error: null };
+    expect(await save()).toEqual({ error: null });
+    expect(rpcs).toEqual([
+      { name: "cms_set_asset_focus", args: { p_id: ID, p_x: 20, p_y: 80, p_cache_tags: ["cms:taxonomy"] } },
+    ]);
+    const [tags, , options] = refresh.mock.calls[0]!;
+    expect(tags).toContain(`cms:content:${POST}`);
+    expect(tags).not.toContain("cms:taxonomy");
+    expect(options).toEqual({ queuedIds: [8] });
+  });
+
+  test("refreshes the authors too when it is an avatar", async () => {
+    altAnswer = { data: [{ before: null, after: null, refresh_id: 7 }, live], error: null };
+    expect(await save()).toEqual({ error: null });
+    const [tags, , options] = refresh.mock.calls[0]!;
+    expect(tags).toEqual(expect.arrayContaining(["cms:taxonomy", `cms:content:${POST}`]));
+    expect(options).toEqual({ queuedIds: [7, 8] });
+  });
+
+  test("takes whole percentages only, and says when the image is gone", async () => {
+    for (const [x, y] of [[-1, 0], [0, 101], [1.5, 0], [Number.NaN, 0]] as const)
+      expect((await updateCmsAssetFocusAction({ id: ID, x, y })).error).not.toBeNull();
+    expect(rpcs).toEqual([]);
     altAnswer = { data: null, error: { code: "P0001", message: "cms_not_found" } };
     expect(await save()).toEqual({ error: "That image doesn't exist anymore." });
     expect(refresh).not.toHaveBeenCalled();

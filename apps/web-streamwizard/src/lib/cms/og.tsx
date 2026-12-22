@@ -56,7 +56,7 @@ export async function drawShareCard(row: PublishedRow) {
         alt=""
         width={OG_SIZE.width}
         height={OG_SIZE.height}
-        style={{ objectFit: "cover" }}
+        style={{ objectFit: "cover", objectPosition: upload.position }}
       />,
       OG_SIZE,
     );

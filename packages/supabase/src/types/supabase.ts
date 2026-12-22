@@ -548,6 +548,8 @@ export type Database = {
           created_at: string
           created_by: string | null
           fingerprint: string | null
+          focus_x: number
+          focus_y: number
           height: number | null
           id: string
           is_decorative: boolean
@@ -564,6 +566,8 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           fingerprint?: string | null
+          focus_x?: number
+          focus_y?: number
           height?: number | null
           id?: string
           is_decorative?: boolean
@@ -580,6 +584,8 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           fingerprint?: string | null
+          focus_x?: number
+          focus_y?: number
           height?: number | null
           id?: string
           is_decorative?: boolean
@@ -5858,6 +5864,10 @@ export type Database = {
           p_id: string
         }
         Returns: number
+      }
+      cms_set_asset_focus: {
+        Args: { p_cache_tags: string[]; p_id: string; p_x: number; p_y: number }
+        Returns: Json
       }
       cms_set_author_deleted: {
         Args: { p_cache_tags: string[]; p_deleted: boolean; p_id: string }

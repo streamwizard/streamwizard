@@ -13,7 +13,7 @@ type DBClient = SupabaseClient<Database>;
 export type CmsAuthor = Database["public"]["Tables"]["cms_authors"]["Row"];
 
 const AUTHOR_COLUMNS =
-  "id, user_id, slug, name, role_title, bio, avatar_asset_id, social_links, created_at, updated_at, deleted_at, avatar:cms_assets(id, key, alt), cms_content_authors(count)";
+  "id, user_id, slug, name, role_title, bio, avatar_asset_id, social_links, created_at, updated_at, deleted_at, avatar:cms_assets(id, key, alt, focus_x, focus_y), cms_content_authors(count)";
 
 export interface CmsAuthorInput {
   slug: string;

@@ -39,6 +39,9 @@ have their own entry point.
   editor's banner and the Discord message.
 - The draft itself: `ContentDraft` and `LIMITS` from
   `@repo/cms/draft/content-draft`, `draftFromRow` from `@repo/cms/draft/draft-row`.
+- `focusPointOf`, `objectPosition` from `@repo/cms/focus-point`: the part of an image that
+  stays in view where it is cropped, as a CSS `object-position`. Everything that
+  crops a CMS image uses it.
 - `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to
   by hand. Add a guide there when you link to one, so web-admin can mention it
   before someone takes the guide down; a test compares the list with the docs.

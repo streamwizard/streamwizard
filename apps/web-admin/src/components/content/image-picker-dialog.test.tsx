@@ -17,6 +17,7 @@ const image = (name: string): CmsMediaItem => ({
   height: 1440,
   alt: "",
   decorative: true,
+  focus: { x: 50, y: 50 },
   createdAt: "2026-12-22T10:00:00Z",
 });
 

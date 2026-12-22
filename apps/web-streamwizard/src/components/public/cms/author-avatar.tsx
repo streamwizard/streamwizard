@@ -5,11 +5,14 @@ import { cn } from "@/lib/utils";
 export function AuthorAvatar({
   name,
   avatarUrl,
+  position,
   size = 40,
   className,
 }: {
   name: string;
   avatarUrl: string | null;
+  /** CSS object-position: the part of the picture that stays in the circle. */
+  position?: string;
   /** In pixels. */
   size?: number;
   className?: string;
@@ -21,7 +24,7 @@ export function AuthorAvatar({
         alt=""
         width={size}
         height={size}
-        style={{ width: size, height: size }}
+        style={{ width: size, height: size, objectPosition: position }}
         className={cn("shrink-0 rounded-full border-2 border-background object-cover", className)}
       />
     );

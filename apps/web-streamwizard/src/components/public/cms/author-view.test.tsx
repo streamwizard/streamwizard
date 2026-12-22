@@ -21,7 +21,7 @@ const card = toCard(
   (key) => key,
 );
 const sam: AuthorWithPage = {
-  ...{ id: "sam", slug: "sam", name: "Sam", roleTitle: "Editor", avatarKey: "cms/sam.png" },
+  ...{ id: "sam", slug: "sam", name: "Sam", roleTitle: "Editor", avatarKey: "cms/sam.png", avatarPosition: "20% 80%" },
   profile: { bio: "Line one.\nLine two.", links: [{ key: "website", label: "Website", url: "https://www.sam.example/a" }] },
 };
 const view = (author: AuthorWithPage, cards = [card]) =>
@@ -32,7 +32,7 @@ const view = (author: AuthorWithPage, cards = [card]) =>
 describe("AuthorView", () => {
   it("shows the profile and links to the posts", () => {
     const html = view(sam);
-    for (const part of ["Sam</h1>", "Editor", "Line one.\nLine two.", ">sam.example</a>", "cms%2Fsam.png"])
+    for (const part of ["Sam</h1>", "Editor", "Line one.\nLine two.", ">sam.example</a>", "cms%2Fsam.png", "object-position:20% 80%"])
       expect(html).toContain(part);
     expect(html).toContain('href="https://www.sam.example/a"');
     expect(html).toContain('href="/guides/set-up-alerts"');

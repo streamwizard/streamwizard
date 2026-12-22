@@ -25,6 +25,7 @@ export interface ArticleAuthor {
   name: string;
   roleTitle: string | null;
   avatarUrl: string | null;
+  avatarPosition?: string;
   /** Their page. Null for a deleted author, who has none. */
   path: string | null;
 }
@@ -33,7 +34,8 @@ export interface ArticleData {
   type: ContentType;
   title: string;
   summary: string | null;
-  cover: (ResolvedImage & { alt: string }) | null;
+  /** `position`: CSS object-position, for where it is cropped. This article shows it whole. */
+  cover: (ResolvedImage & { alt: string; position: string }) | null;
   authors: ArticleAuthor[];
   categories: Term[];
   tags: string[];
@@ -163,7 +165,12 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
               {data.authors.length > 0 && (
                 <span className="flex shrink-0 -space-x-2">
                   {data.authors.map((author) => (
-                    <AuthorAvatar key={author.name} name={author.name} avatarUrl={author.avatarUrl} />
+                    <AuthorAvatar
+                      key={author.name}
+                      name={author.name}
+                      avatarUrl={author.avatarUrl}
+                      position={author.avatarPosition}
+                    />
                   ))}
                 </span>
               )}
@@ -287,7 +294,7 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
                 <ul className="space-y-4" aria-label="Written by">
                   {data.authors.map((author) => (
                     <li key={author.name} className="flex items-center gap-3 text-sm">
-                      <AuthorAvatar name={author.name} avatarUrl={author.avatarUrl} />
+                      <AuthorAvatar name={author.name} avatarUrl={author.avatarUrl} position={author.avatarPosition} />
                       <span>
                         <span className="block font-medium text-foreground">
                           <AuthorName author={author} />
