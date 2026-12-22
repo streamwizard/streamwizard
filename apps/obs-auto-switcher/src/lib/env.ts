@@ -36,6 +36,9 @@ const schema = z.object({
   // before calling the node's /obs route. Must match the key the rest-api /
   // nodes encrypt with.
   TOKEN_ENCRYPTION_KEY: z.string().min(1),
+  // Token key rotation (@repo/supabase/crypto): extra keys as id:hex pairs, and the id new writes use.
+  TOKEN_ENCRYPTION_KEYS: z.string().min(1).optional(),
+  TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
 
   // Twitch app credentials for chat notices (@repo/twitch-api app token path)
   TWITCH_CLIENT_ID: z.string().min(1),

@@ -65,7 +65,7 @@ export async function openSession(
   // A valid key gives its attempt back.
   keyFailures.set(nodeId, Math.max(0, (keyFailures.get(nodeId) ?? 1) - 1));
 
-  void touchStreamKey(supabase, stream_key).catch(() => {});
+  void touchStreamKey(supabase, owner.key_id).catch(() => {});
 
   const [inserted, outputs] = await Promise.all([
     insertIngestSession(supabase, {

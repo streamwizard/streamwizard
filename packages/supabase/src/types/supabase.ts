@@ -2847,6 +2847,7 @@ export type Database = {
         }
         Relationships: []
       }
+      // Hand-edited for 20261222145000_hash_ingest_stream_keys (gen-types needs a full local stack).
       ingest_output_keys: {
         Row: {
           created_at: string
@@ -2855,7 +2856,10 @@ export type Database = {
           key_id: string
           label: string
           last_used_at: string | null
-          output_key: string
+          output_key: string | null
+          output_key_ciphertext: string | null
+          output_key_iv: string | null
+          output_key_tag: string | null
           user_id: string
         }
         Insert: {
@@ -2865,7 +2869,10 @@ export type Database = {
           key_id: string
           label?: string
           last_used_at?: string | null
-          output_key: string
+          output_key?: string | null
+          output_key_ciphertext?: string | null
+          output_key_iv?: string | null
+          output_key_tag?: string | null
           user_id: string
         }
         Update: {
@@ -2875,7 +2882,10 @@ export type Database = {
           key_id?: string
           label?: string
           last_used_at?: string | null
-          output_key?: string
+          output_key?: string | null
+          output_key_ciphertext?: string | null
+          output_key_iv?: string | null
+          output_key_tag?: string | null
           user_id?: string
         }
         Relationships: [
@@ -2998,6 +3008,7 @@ export type Database = {
           },
         ]
       }
+      // Hand-edited for 20261222145000_hash_ingest_stream_keys (gen-types needs a full local stack).
       ingest_stream_keys: {
         Row: {
           created_at: string
@@ -3005,7 +3016,9 @@ export type Database = {
           is_active: boolean
           label: string
           last_used_at: string | null
-          stream_key: string
+          stream_key: string | null
+          stream_key_hash: string
+          stream_key_prefix: string
           user_id: string
         }
         Insert: {
@@ -3014,7 +3027,9 @@ export type Database = {
           is_active?: boolean
           label?: string
           last_used_at?: string | null
-          stream_key: string
+          stream_key?: string | null
+          stream_key_hash: string
+          stream_key_prefix: string
           user_id: string
         }
         Update: {
@@ -3023,7 +3038,9 @@ export type Database = {
           is_active?: boolean
           label?: string
           last_used_at?: string | null
-          stream_key?: string
+          stream_key?: string | null
+          stream_key_hash?: string
+          stream_key_prefix?: string
           user_id?: string
         }
         Relationships: []

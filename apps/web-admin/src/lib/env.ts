@@ -84,6 +84,9 @@ export const env = createEnv({
     // Encrypts OBS WS passwords written to obs_instances; must be byte-identical
     // to web-streamwizard's key or its user-facing pages can't decrypt them.
     TOKEN_ENCRYPTION_KEY: z.string().min(1),
+    // Token key rotation (@repo/supabase/crypto): extra keys as id:hex pairs, and the id new writes use.
+    TOKEN_ENCRYPTION_KEYS: z.string().min(1).optional(),
+    TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
     // Auto-switcher config pushes and socket revokes ride ws-server's
     // /internal/* routes, signed with WS_SERVICE_SIGNING_JWK. Optional —
     // without it saves still land in the DB and the engine's 60s reconcile
@@ -161,6 +164,8 @@ export const env = createEnv({
     TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
     STREAMWIZARD_API_URL: process.env.STREAMWIZARD_API_URL,
     TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
+    TOKEN_ENCRYPTION_KEYS: process.env.TOKEN_ENCRYPTION_KEYS,
+    TOKEN_ENCRYPTION_KEY_ID: process.env.TOKEN_ENCRYPTION_KEY_ID,
     WS_SERVER_URL: process.env.WS_SERVER_URL,
     WS_SERVICE_SIGNING_JWK: process.env.WS_SERVICE_SIGNING_JWK,
     REST_API_INTERNAL_SECRET: process.env.REST_API_INTERNAL_SECRET,

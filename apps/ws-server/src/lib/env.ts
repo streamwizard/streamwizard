@@ -11,7 +11,6 @@ const schema = z.object({
   // Supabase
   SUPABASE_URL: z.string().url(),
   SUPABASE_SECRET_KEY: z.string().min(1),
-  TOKEN_ENCRYPTION_KEY: z.string().min(1),
 
   // Per-service public keys (@repo/service-token): { keys: [{ ...jwk, kid, svc }] },
   // parsed and checked here (public Ed25519 keys of known services only).
