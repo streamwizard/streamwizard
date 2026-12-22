@@ -79,6 +79,8 @@ import { moveWithLock } from "@/lib/cms/editor/move";
 import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
+import { slugNote } from "@/lib/cms/publish/slug-use";
+import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { Review } from "@/lib/cms/review";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { cn } from "@/lib/utils";
@@ -147,7 +149,7 @@ export interface ContentEditorProps {
   /** Cover and OG images the draft already points at. */
   images: Record<string, EditorImage>;
   /** Other posts and guides, for the link search. */
-  linkablePosts: { title: string; path: string; type: ContentType; live: boolean }[];
+  linkablePosts: LinkablePost[];
 }
 
 const STATUS_LABELS: Record<ContentStatus, string> = {
@@ -509,6 +511,8 @@ export function ContentEditor(props: ContentEditorProps) {
               contentId={id}
               status={status}
               path={contentPath(type, draft.slug)}
+              livePath={publishedSlug && contentPath(type, publishedSlug)}
+              addressNote={slugUse?.kind === "moved" ? slugNote(slugUse) : null}
               liveUrl={props.liveUrl}
               readiness={readiness}
               publishAt={props.publishAt}
@@ -751,6 +755,7 @@ export function ContentEditor(props: ContentEditorProps) {
                       id={`${uid}-slug`}
                       type={type}
                       value={draft.slug}
+                      title={draft.title}
                       publishedSlug={publishedSlug}
                       use={slugUse}
                       onChange={(slug) => set("slug", slug)}

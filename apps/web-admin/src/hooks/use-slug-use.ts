@@ -6,7 +6,7 @@ import { checkSlugAction } from "@/actions/cms/slug";
 import type { ContentType } from "@/lib/cms/draft";
 import type { SlugUse } from "@/lib/cms/publish/slug-use";
 
-const DEBOUNCE_MS = 500;
+const DEBOUNCE_MS = 400;
 
 /**
  * Who else has this slug, looked up a moment after it stops changing. Null

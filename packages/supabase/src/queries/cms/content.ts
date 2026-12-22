@@ -302,7 +302,7 @@ export const listCmsContentTitles = withMetrics("cms_content", "select", async (
 export const listCmsContentOptions = withMetrics("cms_content", "select", async (client: DBClient) =>
   client
     .from("cms_content")
-    .select("id, type, title, slug, status")
+    .select("id, type, title, slug, status, published:cms_content_published(slug)")
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
     .limit(300),
@@ -332,6 +332,19 @@ export const selectCmsLiveSlugHolder = withMetrics(
       .select("id:content_id, title")
       .eq("type", type)
       .eq("slug", slug)
+      .maybeSingle(),
+);
+
+/** The post that used to live at this slug, when its old links lead to it (or will, once it is back on the site). */
+export const selectCmsRedirectSlugHolder = withMetrics(
+  "cms_slug_redirects",
+  "select",
+  async (client: DBClient, type: CmsContentType, slug: string) =>
+    client
+      .from("cms_slug_redirects")
+      .select("post:cms_content(id, title)")
+      .eq("type", type)
+      .eq("old_slug", slug)
       .maybeSingle(),
 );
 

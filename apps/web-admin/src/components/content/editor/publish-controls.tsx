@@ -40,6 +40,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import type { MoveResult } from "@/lib/cms/editor/move";
+import { updateNote } from "@/lib/cms/publish/publish";
 import type { ReadinessItem } from "@/lib/cms/publish/readiness";
 import {
   defaultScheduleTime,
@@ -60,6 +61,10 @@ interface PublishControlsProps {
   status: ContentStatus;
   /** "/blog/slug" as it will be once published, for the confirm dialog. */
   path: string;
+  /** Where the live page is now: not `path` while the draft has a new slug. */
+  livePath: string | null;
+  /** What publishing at `path` does to the post that used to live there. */
+  addressNote: string | null;
   /** The live page, when the post is on the site and the site URL is known. */
   liveUrl: string | null;
   readiness: ReadinessItem[];
@@ -79,7 +84,7 @@ interface PublishControlsProps {
  * A scheduled post goes live with whatever is saved at its time.
  */
 export function PublishControls(props: PublishControlsProps) {
-  const { contentId, status, path, liveUrl, readiness, publishAt, move, disabled } = props;
+  const { contentId, status, path, livePath, addressNote, liveUrl, readiness, publishAt, move, disabled } = props;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [minorEdit, setMinorEdit] = useState(false);
@@ -231,7 +236,7 @@ export function PublishControls(props: PublishControlsProps) {
               {errors.length > 0
                 ? "Fix these first. They're also on the Checks tab."
                 : live
-                  ? `The saved draft replaces what's on ${path} now.`
+                  ? updateNote(path, livePath)
                   : scheduled
                     ? `It goes live at ${path} right away instead of at its scheduled time.`
                     : `It goes live at ${path} right away.`}
@@ -242,6 +247,7 @@ export function PublishControls(props: PublishControlsProps) {
             <ReadinessList items={errors} />
           ) : (
             <div className="space-y-4 text-sm">
+              {addressNote && <p className="text-amber-600 dark:text-amber-400">{addressNote}</p>}
               {warnings.length > 0 && (
                 <p className="text-muted-foreground">
                   {warnings.length === 1 ? "1 thing is" : `${warnings.length} things are`} still worth a look on the
@@ -294,6 +300,7 @@ export function PublishControls(props: PublishControlsProps) {
             <ReadinessList items={errors} />
           ) : (
             <div className="space-y-2">
+              {addressNote && <p className="text-sm text-amber-600 dark:text-amber-400">{addressNote}</p>}
               <Label htmlFor={`${contentId}-publish-at`}>Goes live</Label>
               <Input
                 id={`${contentId}-publish-at`}
@@ -331,7 +338,7 @@ export function PublishControls(props: PublishControlsProps) {
               {takeDown === "archived" ? "Archive it?" : "Take it off the site?"}
             </ResponsiveDialogTitle>
             <ResponsiveDialogDescription>
-              {path} stops working right away and drops out of the lists and the sitemap.
+              {livePath ?? path} stops working right away and drops out of the lists and the sitemap.
               {takeDown === "archived"
                 ? " It stays in the archive until you publish it again."
                 : " It becomes a draft you can keep editing."}

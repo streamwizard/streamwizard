@@ -90,12 +90,21 @@ describe("publishReadiness", () => {
   });
 
   it("blocks on a slug that is taken, not on one another draft also has", () => {
-    const messages = (blocks: boolean) =>
-      publishReadiness("guide", ready(), { slugUse: { title: "Alerts", blocks } }).map((item) => item.message);
-    expect(messages(true)).toEqual([
-      'Already used by "Alerts". You can keep writing, but pick another slug before you publish.',
+    const items = (kind: "taken" | "moved" | "draft") =>
+      publishReadiness("guide", ready(), { slugUse: { title: "Alerts", kind } });
+    expect(items("taken")).toMatchObject([
+      {
+        severity: "error",
+        message: 'Already used by "Alerts". You can keep writing, but pick another slug before you publish.',
+      },
     ]);
-    expect(messages(false)).toEqual([]);
+    expect(items("draft")).toEqual([]);
+    expect(items("moved")).toMatchObject([
+      {
+        severity: "warning",
+        message: '"Alerts" used to live here. If you publish, its old links will open this post instead.',
+      },
+    ]);
   });
 
   it("blocks on what a draft stores but the site has no room for", () => {

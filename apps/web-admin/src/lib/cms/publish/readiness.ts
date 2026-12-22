@@ -8,8 +8,8 @@ import {
   isValidSlug,
   type Doc,
 } from "@repo/cms";
-import { canonicalProblem, type ContentDraft, type ContentType } from "@/lib/cms/draft";
-import { slugInUse, type SlugUse } from "@/lib/cms/publish/slug-use";
+import { canonicalProblem, isPlaceholderSlug, type ContentDraft, type ContentType } from "@/lib/cms/draft";
+import { slugInUse, slugNote, type SlugUse } from "@/lib/cms/publish/slug-use";
 import { tooLong } from "@/lib/cms/publish/too-long";
 import { toneFindings } from "@/lib/cms/publish/tone";
 
@@ -43,11 +43,13 @@ export function publishReadiness(
   const items: ReadinessItem[] = [];
   const error = (message: string, section?: number) => items.push({ severity: "error", message, section });
   const warning = (message: string) => items.push({ severity: "warning", message });
+  const movedNote = context.slugUse?.kind === "moved" ? slugNote(context.slugUse) : null;
 
   if (!draft.title.trim()) error("Add a title.");
   if (!isValidSlug(draft.slug.trim())) error("The slug needs lowercase letters, numbers and single dashes.");
-  else if (/^untitled-[0-9a-f]{8}$/.test(draft.slug.trim())) error("Give it a real slug: it becomes the page's URL.");
-  else if (context.slugUse?.blocks) error(slugInUse(context.slugUse.title));
+  else if (isPlaceholderSlug(draft.slug.trim())) error("Give it a real slug: it becomes the page's URL.");
+  else if (context.slugUse?.kind === "taken") error(slugInUse(context.slugUse.title));
+  else if (movedNote) warning(movedNote);
   if (draft.authorIds.length === 0) error("Add at least one author.");
   if (!draft.excerpt.trim()) error("Write an excerpt: it shows on cards, in search results and in link previews.");
   else if (draft.excerpt.trim().length < MIN_EXCERPT)
