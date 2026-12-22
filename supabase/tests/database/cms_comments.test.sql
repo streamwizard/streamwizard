@@ -3,10 +3,10 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SELECT plan(43);
 
-INSERT INTO auth.users (id, email) VALUES
-  ('a7000000-0000-4000-8000-000000000001', 'cms-comments-1@example.com'),
-  ('a7000000-0000-4000-8000-000000000002', 'cms-comments-2@example.com'),
-  ('a7000000-0000-4000-8000-000000000003', 'cms-comments-3@example.com');
+INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
+  ('a7000000-0000-4000-8000-000000000001', 'cms-comments-1@example.com', '{"provider":"email"}', '{}'),
+  ('a7000000-0000-4000-8000-000000000002', 'cms-comments-2@example.com', '{"provider":"email"}', '{}'),
+  ('a7000000-0000-4000-8000-000000000003', 'cms-comments-3@example.com', '{"provider":"email"}', '{}');
 INSERT INTO cms_authors (id, slug, name) VALUES ('b7000000-0000-4000-8000-000000000001', 'comments-author', 'Author');
 INSERT INTO cms_content (id, type, title, slug, body_text) VALUES
   ('e7000000-0000-4000-8000-000000000001', 'blog', 'Threads', 'threads', 'words'),
