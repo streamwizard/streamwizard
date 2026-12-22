@@ -18,7 +18,7 @@ async function claimTwitchSync(broadcaster_id: string): Promise<ClaimedClipSync 
   const { data: user, error: userError } = await getTwitchIntegrationByBroadcasterId(supabase, broadcaster_id);
 
   if (userError || !user) {
-    throw new Error(`User not found for broadcaster_id: ${broadcaster_id}`);
+    throw new Error("User not found for broadcaster");
   }
 
   const claim = await claimClipSync(supabase, user.user_id, new Date(), SYNC_COOLDOWN_MS);

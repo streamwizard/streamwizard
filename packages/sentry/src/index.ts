@@ -10,6 +10,7 @@ import {
   type TransactionEvent,
 } from "@sentry/core";
 import { failureKey } from "./failure-key";
+import { stripIdentityKeys } from "./identity";
 import { toSafeError } from "./safe-error";
 
 export interface SentryConfig {
@@ -94,6 +95,7 @@ function scrubEvent<T extends Event>(event: T): T {
     }
   }
   if (event.message) event.message = redactString(event.message);
+  if (event.extra) event.extra = stripIdentityKeys(event.extra);
   return maskPreviewPaths(event);
 }
 
@@ -235,8 +237,12 @@ export function getSentryOptions(config: SentryConfig) {
 //
 // Axios errors are reduced to toSafeError's summary first: logged or captured
 // whole, they carry the request config, params and headers.
-export function reportError(error: unknown, context: string, extra?: Record<string, unknown>): void {
+//
+// Identify a person only by their StreamWizard user id (`userId`). Twitch and
+// Discord identities, names and emails are dropped (see ./identity).
+export function reportError(error: unknown, context: string, rawExtra?: Record<string, unknown>): void {
   const safe = toSafeError(error);
+  const extra = stripIdentityKeys(rawExtra);
   if (extra) console.error(`[${context}]`, extra, safe);
   else console.error(`[${context}]`, safe);
   captureException(safe, { tags: { context }, extra });
