@@ -119,11 +119,11 @@ export function OverlayElementField({ id, input, value, onChange }: { id: string
         <>
           <p className="text-muted-foreground text-sm">{EMPTY_TEXT[input]}</p>
           {isPlayer ? (
-            <Button id={id} type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" /> Add a Workflow player
             </Button>
           ) : (
-            <Button id={id} type="button" variant="outline" size="sm" asChild>
+            <Button type="button" variant="outline" size="sm" asChild>
               <Link href="/dashboard/overlays" target="_blank" onClick={leaveToEdit}>
                 <ExternalLink className="h-4 w-4" /> Open my overlays
               </Link>
