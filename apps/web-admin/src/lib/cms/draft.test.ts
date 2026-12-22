@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { CHALLENGE_BLOCKS, EMPTY_CHALLENGE_FIELDS, type Doc } from "@repo/cms";
-import { canonicalProblem, changeSection, deriveDraft, draftSchema, emptyDoc, slugAfterTitle, wholeNumber, type ContentDraft } from "./draft";
+import { LIMITS, canonicalProblem, changeSection, copyTitle, deriveDraft, draftSchema, emptyDoc, isPlaceholderSlug, placeholderSlug, slugAfterTitle, wholeNumber, type ContentDraft } from "./draft";
 
 const CATEGORY = "11111111-1111-4111-8111-111111111111";
 
@@ -228,6 +228,32 @@ describe("wholeNumber", () => {
     expect(wholeNumber("12", 999)).toBe(12);
     expect(wholeNumber("0", 999)).toBe(1);
     expect(wholeNumber("1000", 999)).toBe(999);
+  });
+});
+
+describe("copyTitle", () => {
+  it("says it is a copy", () => {
+    expect(copyTitle(" Release 4.2 ")).toBe("Release 4.2 (copy)");
+    expect(copyTitle("Release 4.2 (copy)")).toBe("Release 4.2 (copy) (copy)");
+  });
+
+  it("leaves a post without a title without one", () => {
+    expect(copyTitle("  ")).toBe("");
+  });
+
+  it("keeps a long title within the limit, without half an emoji or a double space", () => {
+    expect(copyTitle("x".repeat(LIMITS.title))).toBe(`${"x".repeat(193)} (copy)`);
+    expect(copyTitle("x".repeat(9000))).toHaveLength(LIMITS.title);
+    expect(copyTitle(`${"x".repeat(192)}😀😀`)).toBe(`${"x".repeat(192)} (copy)`);
+    expect(copyTitle(`${"x".repeat(192)} and more`)).toBe(`${"x".repeat(192)} (copy)`);
+  });
+});
+
+describe("placeholderSlug", () => {
+  it("is recognised as one, and gives way to the title", () => {
+    const slug = placeholderSlug();
+    expect(isPlaceholderSlug(slug)).toBe(true);
+    expect(slugAfterTitle({ title: "Release 4.2 (copy)", slug }, "Release 4.3", false)).toBe("release-4-3");
   });
 });
 

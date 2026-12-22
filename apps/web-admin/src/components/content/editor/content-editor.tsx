@@ -8,6 +8,7 @@ import {
   Check,
   ChevronRight,
   CircleAlert,
+  Copy,
   History,
   ImagePlus,
   ListCollapse,
@@ -52,6 +53,7 @@ import { LocalTime } from "@/components/shared/local-time";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
+import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useLeftOut } from "@/hooks/use-left-out";
 import { useSignInProblem } from "@/hooks/use-sign-in-problem";
 import { useSignInRetry } from "@/hooks/use-sign-in-retry";
@@ -227,6 +229,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
   const [tagOptions, setTagOptions] = useState(options.tags);
   const [pending, start] = useActionTransition();
+  const [duplicating, duplicate] = useDuplicateContent(id);
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
@@ -539,7 +542,7 @@ export function ContentEditor(props: ContentEditorProps) {
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="w-52 max-md:[&>[role=menuitem]]:min-h-11">
                 <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict || readOnly}>
                   <Save aria-hidden />
                   Save version
@@ -555,6 +558,10 @@ export function ContentEditor(props: ContentEditorProps) {
                     <History aria-hidden />
                     Revisions
                   </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => duplicate(flushThen)} disabled={pending || duplicating}>
+                  <Copy aria-hidden />
+                  Duplicate
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending}>

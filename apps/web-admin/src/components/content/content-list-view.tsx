@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Box, FilePlus2, Newspaper, RotateCcw, Search, SearchX } from "lucide-react";
+import { BookOpen, Box, Copy, FilePlus2, Newspaper, RotateCcw, Search, SearchX } from "lucide-react";
 import { toast } from "sonner";
 import { CONTENT_TYPES, contentPath } from "@repo/cms";
 import {
@@ -42,7 +42,7 @@ import {
   type Review,
   type ReviewState,
 } from "@/lib/cms/review";
-import { templatesFor } from "@/lib/cms/editor/templates";
+import { startsFor } from "@/lib/cms/editor/templates";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -52,6 +52,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import type { PickerOption } from "./editor/chip-picker";
 import { useActionTransition } from "@/hooks/use-action-transition";
+import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { guardRequest } from "@/lib/actions/guard-request";
 
 /** What a new post starts from. Blank is a template like any other. */
@@ -62,7 +63,7 @@ function TemplatePicker({
 }: {
   type: ContentType | null;
   onClose: () => void;
-  onPick: (templateId: string) => void;
+  onPick: (type: ContentType, templateId: string) => void;
 }) {
   return (
     <ResponsiveDialog open={type !== null} onOpenChange={(open) => !open && onClose()}>
@@ -74,14 +75,21 @@ function TemplatePicker({
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ul className="space-y-2">
-          {(type ? templatesFor(type) : []).map((template) => (
+          {(type ? startsFor(type) : []).map(({ type: starts, template }) => (
             <li key={template.id}>
               <button
                 type="button"
-                onClick={() => onPick(template.id)}
+                onClick={() => onPick(starts, template.id)}
                 className="w-full rounded-lg border p-3 text-left hover:bg-muted"
               >
-                <span className="block text-sm font-medium">{template.name}</span>
+                <span className="block text-sm font-medium">
+                  {template.name}
+                  {starts !== type && (
+                    <Badge variant="outline" className="ml-2">
+                      {CONTENT_TYPE_LABELS[starts].badge}
+                    </Badge>
+                  )}
+                </span>
                 <span className="block text-sm text-muted-foreground">{template.description}</span>
               </button>
             </li>
@@ -151,6 +159,25 @@ function Restore({ row }: { row: ContentRow }) {
     >
       <RotateCcw aria-hidden />
       Restore
+    </Button>
+  );
+}
+
+function Duplicate({ row }: { row: ContentRow }) {
+  const [pending, duplicate] = useDuplicateContent(row.id);
+  return (
+    // Its name shows on the phone card; in the table every row would repeat it.
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-11 @max-2xl:border @2xl:w-11 @2xl:px-0 md:h-8 md:@2xl:w-8"
+      aria-label={`Duplicate ${row.title.trim() || "Untitled"}`}
+      title="Duplicate"
+      disabled={pending}
+      onClick={() => duplicate()}
+    >
+      <Copy aria-hidden />
+      <span className="@2xl:hidden">Duplicate</span>
     </Button>
   );
 }
@@ -330,7 +357,7 @@ export function ContentListView({
           setTemplateFor(null);
           if (startNew) router.replace(query({}));
         }}
-        onPick={(templateId) => templateFor && void create(templateFor, templateId)}
+        onPick={(type, templateId) => void create(type, templateId)}
       />
 
       <PageTabs label="Views" variant="pills" tabs={listViews(params, myAuthorId)} />
@@ -482,7 +509,7 @@ export function ContentListView({
               rowKey={(row) => row.id}
               rowHref={filters.trash ? undefined : (row) => `/content/${row.id}`}
               columns={columns}
-              actions={filters.trash ? (row) => <Restore row={row} /> : undefined}
+              actions={(row) => (filters.trash ? <Restore row={row} /> : <Duplicate row={row} />)}
             />
           </CardContent>
         </Card>

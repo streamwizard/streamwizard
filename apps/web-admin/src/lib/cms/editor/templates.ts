@@ -75,7 +75,7 @@ export const CONTENT_TEMPLATES: readonly ContentTemplate[] = [
   },
   {
     id: "announcement",
-    name: "Announcement",
+    name: "Release post",
     description: "What changed, why, and what to do about it.",
     types: ["blog"],
     build: () => ({
@@ -142,6 +142,16 @@ export const CONTENT_TEMPLATES: readonly ContentTemplate[] = [
 
 export function templatesFor(type: ContentType): ContentTemplate[] {
   return CONTENT_TEMPLATES.filter((template) => template.types.includes(type));
+}
+
+/**
+ * What a create button offers. "How to" is what people look for under a new
+ * post too, so the how-to guide is there as well, and makes a guide.
+ */
+export function startsFor(type: ContentType): { type: ContentType; template: ContentTemplate }[] {
+  const own = templatesFor(type).map((template) => ({ type, template }));
+  const howTo = findTemplate("guide", "how-to");
+  return type === "blog" && howTo ? [...own, { type: "guide", template: howTo }] : own;
 }
 
 /** The template by id, as long as it fits the kind of post being made. */

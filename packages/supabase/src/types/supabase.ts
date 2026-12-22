@@ -5292,6 +5292,10 @@ export type Database = {
           type: string
         }[]
       }
+      cms_duplicate: {
+        Args: { p_actor: string; p_content_id: string; p_slug: string; p_title: string }
+        Returns: string
+      }
       cms_list_comments: {
         Args: { p_content_id: string; p_limit?: number }
         Returns: {

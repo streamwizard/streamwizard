@@ -34,6 +34,7 @@ import {
   deriveDraft,
   draftSchema,
   emptyDraft,
+  placeholderSlug,
   type ContentDraft,
   type ContentType,
   type DraftSaveKind,
@@ -93,8 +94,7 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
   try {
     const actor = await requireCmsAdmin();
     const { type, templateId } = parseCmsInput(createSchema, { type: rawType, templateId: rawTemplateId });
-    // Unique until the title gives it a real one.
-    const slug = `untitled-${randomUUID().slice(0, 8)}`;
+    const slug = placeholderSlug();
     // The database requires a challenge to carry its fields from the start.
     const challenge = type === "challenge" ? (EMPTY_CHALLENGE_FIELDS as unknown as Json) : null;
     const { data, error } = await insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor, challenge });

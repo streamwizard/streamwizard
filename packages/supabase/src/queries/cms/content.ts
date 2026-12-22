@@ -118,6 +118,19 @@ export const insertCmsContent = withMetrics(
       .single(),
 );
 
+/** A new draft with a post's content and none of its settings (the lists are in the migration). Returns its id. */
+export const duplicateCmsContent = withMetrics(
+  "cms_content",
+  "insert",
+  async (client: DBClient, input: { contentId: string; actorId: string; title: string; slug: string }) =>
+    client.rpc("cms_duplicate", {
+      p_content_id: input.contentId,
+      p_actor: input.actorId,
+      p_title: input.title,
+      p_slug: input.slug,
+    }),
+);
+
 /** The working copy with everything the editor shows. */
 export const getCmsContentForEditor = withMetrics("cms_content", "select", async (client: DBClient, id: string) =>
   client

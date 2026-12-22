@@ -268,7 +268,23 @@ export function slugForTitle(title: string, fallback: string): string {
   return slugify(title) || fallback;
 }
 
+const COPY_SUFFIX = " (copy)";
+
+/** A duplicate's title: always within the limit, and still empty for a post without one. */
+export function copyTitle(title: string): string {
+  const base = title.trim();
+  if (!base) return "";
+  const room = LIMITS.title - COPY_SUFFIX.length;
+  // Not half an emoji at the cut.
+  return `${base.slice(0, room).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}${COPY_SUFFIX}`;
+}
+
 /** The slug a new post gets until it has a title. */
+export function placeholderSlug(): string {
+  return `untitled-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** Whether nobody gave the post a slug yet. */
 export function isPlaceholderSlug(slug: string): boolean {
   return /^untitled-[0-9a-f]{8}$/.test(slug);
 }
