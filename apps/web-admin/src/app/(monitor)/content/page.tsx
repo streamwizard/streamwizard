@@ -12,6 +12,7 @@ import { ContentListView, type ContentListFilters } from "@/components/content/c
 import { describeScheduleError } from "@/lib/cms/publish/content-errors";
 import { asReviewState, type ReviewState } from "@/lib/cms/review";
 import { isGuid } from "@repo/schemas/ids";
+import { readListPage } from "@/lib/cms/list-page";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ function pick<T extends string>(value: string | undefined, allowed: readonly T[]
 
 export default async function ContentPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
+  const requestedPage = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const filters: ContentListFilters = {
     search: params.q?.trim() || undefined,
     type: pick<CmsContentType>(params.type, CONTENT_TYPES),
@@ -50,8 +51,8 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
     trash: params.trash === "1",
   };
 
-  const [{ data, count, error }, authors, categories] = await Promise.all([
-    listCmsContent(supabaseAdmin, filters, page, PAGE_SIZE),
+  const [{ page, data, count, error }, authors, categories] = await Promise.all([
+    readListPage(requestedPage, PAGE_SIZE, (target) => listCmsContent(supabaseAdmin, filters, target, PAGE_SIZE)),
     listCmsAuthors(supabaseAdmin),
     listCmsCategories(supabaseAdmin),
   ]);

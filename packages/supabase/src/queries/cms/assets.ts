@@ -92,6 +92,8 @@ export const listCmsAssets = withMetrics(
       .select(ASSET_COLUMNS, { count: "exact" })
       .eq("status", "ready")
       .order("created_at", { ascending: false })
+      // Images uploaded at the same moment keep one order on every page.
+      .order("id")
       .range((page - 1) * pageSize, page * pageSize - 1);
     const search = filters.search?.replace(/[%_,()]/g, " ").trim();
     if (search) query = query.or(`key.ilike.%${search}%,alt.ilike.%${search}%`);
