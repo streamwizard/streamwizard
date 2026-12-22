@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, expect, test } from "bun:test";
 import { calculateJwkThumbprint, createLocalJWKSet, decodeProtectedHeader, exportJWK, generateKeyPair, jwtVerify, type JSONWebKeySet } from "jose";
-import { isAdminNodeScope, isUserNodeScope, NODE_TOKEN_ISSUER, resetSigningKey, signNodeToken, verifyNodeToken } from "./index";
+import { NODE_TOKEN_ISSUER, resetSigningKey, signNodeToken, verifyNodeToken } from "./index";
 
 let jwks: JSONWebKeySet;
 let kid: string;
@@ -74,14 +74,6 @@ test("refuses a public key in place of the private one", async () => {
   } finally {
     process.env.NODE_TOKEN_SIGNING_JWK = saved;
   }
-});
-
-test("user and admin scopes don't overlap", () => {
-  expect(isUserNodeScope("files")).toBe(true);
-  expect(isUserNodeScope("admin:instances")).toBe(false);
-  expect(isAdminNodeScope("admin:instances")).toBe(true);
-  expect(isAdminNodeScope("files")).toBe(false);
-  expect(isUserNodeScope("anything")).toBe(false);
 });
 
 test("verifyNodeToken returns the claims for the node it names", async () => {

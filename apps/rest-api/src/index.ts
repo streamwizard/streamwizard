@@ -8,6 +8,7 @@ import { supabase } from "@repo/supabase";
 import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { createApp } from "@/app";
+import { kidsWithoutSigner } from "@/lib/node-token-jwks";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
@@ -52,6 +53,11 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
 console.log(`[rest-api] listening on port ${env.PORT}`);
+
+const unnamedKids = kidsWithoutSigner(env.NODE_TOKEN_PUBLIC_JWKS);
+if (unnamedKids.length > 0) {
+  console.warn(`[node-token] NODE_TOKEN_PUBLIC_JWKS keys without svc: ${unnamedKids.join(", ")}. See the @repo/node-token README`);
+}
 
 // Pollers live in memory only; pick up streams that were live across the restart.
 void viewerCountPoller.resume();

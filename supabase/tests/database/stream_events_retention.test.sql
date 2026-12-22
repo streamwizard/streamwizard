@@ -1,5 +1,5 @@
 -- stream_events retention (GDPR F1): free text is cleared after 30 days
--- (20261216210000) and rows are deleted after 90 days (20261216210100). Both
+-- (20261216210000) and rows are deleted after 180 days (20261222152000). Both
 -- purge functions are service role only.
 -- Run: supabase test db --local
 BEGIN;
@@ -32,9 +32,9 @@ INSERT INTO public.stream_events (event_type, provider, broadcaster_id, stream_i
   ('channel.cheer', 'twitch', '9510001001', 'swf1-stream',
    '{"user_name":"NewCheer","bits":50,"message":"Cheer50 yo"}', now() - interval '29 days'),
   ('channel.follow', 'twitch', '9510001001', 'swf1-stream',
-   '{"user_name":"OldFollow"}', now() - interval '91 days'),
+   '{"user_name":"OldFollow"}', now() - interval '181 days'),
   ('channel.follow', 'twitch', '9510001001', 'swf1-stream',
-   '{"user_name":"RecentFollow"}', now() - interval '89 days');
+   '{"user_name":"RecentFollow"}', now() - interval '179 days');
 
 -- Text purge (as the service role, like pg_cron's caller would) ---------------------
 SET LOCAL ROLE service_role;
@@ -78,7 +78,7 @@ RESET ROLE;
 SELECT results_eq(
   $$SELECT event_data->>'user_name' FROM public.stream_events
     WHERE broadcaster_id = '9510001001' AND event_type = 'channel.follow'$$,
-  ARRAY['RecentFollow'], 'rows older than 90 days are deleted, younger ones stay');
+  ARRAY['RecentFollow'], 'rows older than 180 days are deleted, younger ones stay');
 
 SELECT * FROM finish();
 ROLLBACK;
