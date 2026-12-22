@@ -694,6 +694,8 @@ export type Database = {
           publish_at: string | null
           reading_time_minutes: number
           review_state: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           schedule_error: string | null
           scheduled_by: string | null
           seo_description: string | null
@@ -734,6 +736,8 @@ export type Database = {
           publish_at?: string | null
           reading_time_minutes?: number
           review_state?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           schedule_error?: string | null
           scheduled_by?: string | null
           seo_description?: string | null
@@ -774,6 +778,8 @@ export type Database = {
           publish_at?: string | null
           reading_time_minutes?: number
           review_state?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           schedule_error?: string | null
           scheduled_by?: string | null
           seo_description?: string | null
@@ -1182,6 +1188,7 @@ export type Database = {
           content_id: string
           created_at: string
           created_by: string | null
+          deleted_at: string | null
           id: string
           parent_id: string | null
           resolved_at: string | null
@@ -1194,6 +1201,7 @@ export type Database = {
           content_id: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           id?: string
           parent_id?: string | null
           resolved_at?: string | null
@@ -1206,6 +1214,7 @@ export type Database = {
           content_id?: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           id?: string
           parent_id?: string | null
           resolved_at?: string | null
@@ -5116,6 +5125,32 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      cms_delete_comment: {
+        Args: { p_actor: string; p_comment_id: string; p_content_id: string }
+        Returns: string
+      }
+      cms_list_comments: {
+        Args: { p_content_id: string; p_limit?: number }
+        Returns: {
+          anchor: string | null
+          body: string
+          content_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: string
+          parent_id: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          section_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "cms_comments"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       cms_lock_content: {
         Args: { p_content_id: string; p_expected_lock_version: number }
         Returns: {
@@ -5144,6 +5179,8 @@ export type Database = {
           publish_at: string | null
           reading_time_minutes: number
           review_state: string
+          reviewed_at: string | null
+          reviewed_by: string | null
           schedule_error: string | null
           scheduled_by: string | null
           seo_description: string | null
@@ -5203,6 +5240,10 @@ export type Database = {
           p_tag_ids?: string[]
         }
         Returns: Json
+      }
+      cms_set_review_state: {
+        Args: { p_actor: string; p_content_id: string; p_state: string }
+        Returns: boolean
       }
       cms_schedule: {
         Args: {

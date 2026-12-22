@@ -54,7 +54,6 @@ import {
   TabsTrigger,
   Textarea,
 } from "@repo/ui";
-import { setContentReviewStateAction } from "@/actions/cms/comments";
 import { saveContentDraftAction, trashContentAction } from "@/actions/cms/content";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
@@ -73,7 +72,7 @@ import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { clearLocalDraft, parkOnLeave, writeLocalDraft } from "@/lib/cms/editor/local-draft";
 import { forgetOpeningDraft } from "@/lib/cms/editor/opening-draft";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
-import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from "@/lib/cms/review";
+import type { Review } from "@/lib/cms/review";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { cn } from "@/lib/utils";
 import { FormField } from "../form-field";
@@ -89,6 +88,7 @@ import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PublishControls } from "./publish-controls";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
+import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { SearchPreview } from "@/components/content/editor/preview/search-preview";
 import { SectionList } from "./section-list";
@@ -121,7 +121,7 @@ export interface ContentEditorProps {
   /** When the working copy was last saved on the server, to judge a local copy against. */
   updatedAt: string;
   /** Where this draft stands with the other admins. Advisory: it never blocks publishing. */
-  reviewState: ReviewState;
+  review: Review;
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
   /** Cover and OG images the draft already points at. */
   images: Record<string, EditorImage>;
@@ -224,7 +224,6 @@ export function ContentEditor(props: ContentEditorProps) {
   const [mounted, setMounted] = useState<ContentDraft>(props.initial);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [openComments, setOpenComments] = useState<number | null>(null);
-  const [review, setReview] = useState<ReviewState>(props.reviewState);
   const lock = useRef(props.lockVersion);
   const writing = useRef<HTMLDivElement>(null);
   const summaryField = useRef<HTMLTextAreaElement>(null);
@@ -447,33 +446,7 @@ export function ContentEditor(props: ContentEditorProps) {
             <SaveStatus status={saveStatus} conflict={conflict} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="h-11 md:h-9">
-                  <Badge variant={REVIEW_BADGE[review]}>{REVIEW_LABELS[review]}</Badge>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {nextReviewStates(review).map((state) => (
-                  <DropdownMenuItem
-                    key={state}
-                    onSelect={() =>
-                      start(async () => {
-                        const previous = review;
-                        setReview(state);
-                        const result = await setContentReviewStateAction(id, state);
-                        if (result.error) {
-                          setReview(previous);
-                          toast.error(result.error);
-                        }
-                      })
-                    }
-                  >
-                    {REVIEW_LABELS[state]}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <ReviewMenu contentId={id} review={props.review} draft={draft} flush={flush} start={start} />
             <Button variant="ghost" className="h-11 md:h-9" onClick={() => setCommentsOpen(true)}>
               <MessageSquare aria-hidden />
               Comments

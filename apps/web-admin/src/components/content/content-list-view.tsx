@@ -29,7 +29,14 @@ import { PageHeader } from "@/components/shared/page/page-header";
 import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { ContentType } from "@/lib/cms/draft";
-import { REVIEW_BADGE, REVIEW_FILTER_STATES, REVIEW_LABELS, type ReviewState } from "@/lib/cms/review";
+import {
+  REVIEW_FILTER_STATES,
+  REVIEW_LABELS,
+  reviewBadge,
+  reviewLabel,
+  type Review,
+  type ReviewState,
+} from "@/lib/cms/review";
 import { templatesFor } from "@/lib/cms/editor/templates";
 import {
   ResponsiveDialog,
@@ -94,7 +101,7 @@ export interface ContentRow {
   id: string;
   type: ContentType;
   status: "draft" | "scheduled" | "published" | "archived";
-  reviewState: ReviewState;
+  review: Review;
   title: string;
   slug: string;
   updatedAt: string;
@@ -248,9 +255,9 @@ export function ContentListView({
               {formatDateTime(row.publishAt)}
             </time>
           )}
-          {row.reviewState !== "none" && (
-            <Badge variant={REVIEW_BADGE[row.reviewState]} className="text-xs">
-              {REVIEW_LABELS[row.reviewState]}
+          {row.review.state !== "none" && (
+            <Badge variant={reviewBadge(row.review)} className="text-xs">
+              {reviewLabel(row.review)}
             </Badge>
           )}
           {row.unpublishedChanges && (
