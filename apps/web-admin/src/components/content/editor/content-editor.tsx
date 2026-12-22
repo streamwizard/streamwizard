@@ -49,9 +49,12 @@ import {
 import { saveContentDraftAction, trashContentAction } from "@/actions/cms/content";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { LocalTime } from "@/components/shared/local-time";
+import { SignInBanner } from "@/components/shared/sign-in-banner";
 import { useAutosave, type AutosaveStatus } from "@/hooks/use-autosave";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import { useLeftOut } from "@/hooks/use-left-out";
+import { useSignInProblem } from "@/hooks/use-sign-in-problem";
+import { useSignInRetry } from "@/hooks/use-sign-in-retry";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
   DIFFICULTIES,
@@ -105,7 +108,6 @@ import { SectionList } from "./section-list";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { useMovedPostLock } from "@/hooks/use-moved-post-lock";
 import { guardRequest } from "@/lib/actions/guard-request";
-import { SIGN_IN_PROBLEMS, signInProblemOf } from "@/lib/auth/sign-in-problem";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
 
@@ -272,15 +274,20 @@ export function ContentEditor(props: ContentEditorProps) {
 
   const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
 
+  const signIn = useSignInProblem();
+
   const save = async (value: ContentDraft, kind: DraftSaveKind = "autosave"): Promise<boolean> => {
     if (readOnly) return false;
     // Parked here first: if the request never lands, or a conflict means there
     // won't be one, the text survives the tab.
-    if (hasUnsaved()) copy.keep(value, lock.current);
+    const kept = hasUnsaved() && copy.keep(value, lock.current);
     if (conflict) return false;
     // A version asked for right after a restore is a second save: the first keeps what the restore replaces.
     if (kind === "manual" && copy.isRestored() && !(await save(value, "restore"))) return false;
-    const result = await saveContentDraftAction(id, type, lock.current, value, copy.isRestored() ? "restore" : kind);
+    const result = await signIn.watch(kept, () =>
+      saveContentDraftAction(id, type, lock.current, value, copy.isRestored() ? "restore" : kind),
+    );
+    if (!result) return false;
     if (result.conflict) {
       setConflict(true);
       return false;
@@ -304,14 +311,7 @@ export function ContentEditor(props: ContentEditorProps) {
     flushThen,
     saveNow,
     hasUnsaved,
-  } = useAutosave(draft, (value) =>
-    save(value).catch((error: unknown) => {
-      // The status line only says it couldn't save. Being signed out is something the writer can fix.
-      const problem = signInProblemOf(error);
-      if (problem) toast.error(SIGN_IN_PROBLEMS[problem].message, { id: "autosave-sign-in" });
-      return false;
-    }),
-  );
+  } = useAutosave(draft, (value) => save(value));
 
   // A tab closed inside the debounce, or while a save is failing, still leaves
   // the text in this browser. pagehide fires where beforeunload doesn't (iOS,
@@ -336,6 +336,9 @@ export function ContentEditor(props: ContentEditorProps) {
       window.removeEventListener("focus", retry);
     };
   }, [flush, hasUnsaved]);
+
+  // With nothing left to save there is nothing to wait for either.
+  useSignInRetry(signIn.refused !== null, () => (hasUnsaved() ? void flush() : signIn.forget()));
 
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
   const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
@@ -584,6 +587,12 @@ export function ContentEditor(props: ContentEditorProps) {
               Reload their version
             </Button>
           </div>
+        )}
+        {signIn.refused && (
+          <SignInBanner
+            problem={signIn.refused.problem}
+            safe={signIn.refused.kept ? "Your text is safe on this device." : undefined}
+          />
         )}
         <ScheduleBanner
           contentId={id}

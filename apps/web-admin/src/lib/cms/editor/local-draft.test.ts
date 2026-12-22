@@ -96,6 +96,16 @@ test("a copy from before a field existed gets it empty", () => {
   expect(parseLocalDraft(JSON.stringify({ ...stored(), draft: older }), "post-1")?.draft).toEqual(makeDraft("Older"));
 });
 
+test("says whether the copy was stored", () => {
+  const copy = { contentId: "post-1", draft: makeDraft(), lockVersion: 7, baseSavedAt: SAVED };
+  expect(writeLocalDraft("key", copy)).toBe(true);
+  expect(writeLocalDraft("key", { ...copy, draft: makeDraft("x".repeat(2_100_000)) })).toBe(false);
+  installLocalStorage(() => {
+    throw new Error("quota");
+  });
+  expect(writeLocalDraft("key", copy)).toBe(false);
+});
+
 test("a post too big to store leaves nothing behind", () => {
   write("post-1", "x".repeat(2_100_000));
   expect(rows.size).toBe(0);
