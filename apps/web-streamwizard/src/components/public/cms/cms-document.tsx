@@ -1,20 +1,17 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import { Info, Lightbulb, TriangleAlert } from "lucide-react";
-import {
-  embedSrc,
-  isEmbedProvider,
-  sanitizeHref,
-  type CalloutVariant,
-  type Doc,
-  type DocMark,
-  type DocNode,
-} from "@repo/cms";
+import { isEmbedProvider, sanitizeHref, type CalloutVariant, type Doc, type DocMark, type DocNode } from "@repo/cms";
+import { isChallengeBlock, renderChallengeBlock } from "@/components/public/minecraft/challenge-block";
+import type { ChallengeSummary } from "@/lib/cms/challenge";
+import { EmbedFrame } from "./embed-frame";
 
 // Renders a stored Tiptap document as React, node by node. The document was
 // cleaned by @repo/cms sanitizeDoc before it was saved, and this only knows
 // the nodes on that allowlist: anything else renders nothing. No HTML string
-// is ever built or injected.
+// is ever built or injected. The Minecraft challenge blocks only draw on a
+// challenge page, which passes its challenge data in; anywhere else they
+// render nothing.
 
 export interface ResolvedImage {
   src: string;
@@ -30,6 +27,14 @@ export interface CmsDocumentProps {
   resolveImage: (attrs: Record<string, unknown>) => ResolvedImage | null;
   /** This site's hostname: Twitch embeds only play when they are told it. */
   parentHost: string;
+  /** The challenge page's data, which the challenge blocks need. Without it they render nothing. */
+  challenge?: ChallengeSummary | null;
+  /**
+   * When set, runs of ordinary nodes are wrapped in a div with this class
+   * (the prose styles) and challenge blocks sit between them, outside it, so
+   * the article typography never reaches their lists and tables.
+   */
+  proseClassName?: string;
 }
 
 interface Context {
@@ -37,18 +42,13 @@ interface Context {
   heading: number;
   resolveImage: CmsDocumentProps["resolveImage"];
   parentHost: string;
+  challenge: ChallengeSummary | null;
 }
 
 const CALLOUTS: Record<CalloutVariant, { label: string; icon: typeof Info; className: string }> = {
   info: { label: "Note", icon: Info, className: "border-sky-400/60 bg-sky-400/[0.06]" },
   tip: { label: "Tip", icon: Lightbulb, className: "border-emerald-400/60 bg-emerald-400/[0.06]" },
   warning: { label: "Heads up", icon: TriangleAlert, className: "border-amber-400/70 bg-amber-400/[0.07]" },
-};
-
-const EMBED_TITLES: Record<string, string> = {
-  youtube: "YouTube video",
-  twitch_clip: "Twitch clip",
-  twitch_video: "Twitch video",
 };
 
 function isExternal(href: string): boolean {
@@ -203,21 +203,7 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
       const provider = node.attrs?.provider;
       const id = node.attrs?.id;
       if (!isEmbedProvider(provider) || typeof id !== "string") return null;
-      return (
-        <div
-          key={key}
-          className="not-prose my-8 aspect-video overflow-hidden rounded-xl border border-white/[0.08] bg-black"
-        >
-          <iframe
-            src={embedSrc({ provider, id }, ctx.parentHost)}
-            title={EMBED_TITLES[provider] ?? "Video"}
-            loading="lazy"
-            allow="fullscreen; picture-in-picture"
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="size-full"
-          />
-        </div>
-      );
+      return <EmbedFrame key={key} embed={{ provider, id }} parentHost={ctx.parentHost} className="my-8" />;
     }
     case "table":
       return (
@@ -242,13 +228,46 @@ function renderNode(node: DocNode, ctx: Context, key: string): ReactNode {
         </Cell>
       );
     }
-    default:
-      return null;
+    default: {
+      if (!ctx.challenge || !isChallengeBlock(node.type)) return null;
+      const block = renderChallengeBlock(node.type, node.attrs ?? {}, ctx.challenge);
+      return block ? (
+        <div key={key} data-cms-block={node.type} className="my-10">
+          {block}
+        </div>
+      ) : null;
+    }
   }
 }
 
-export function CmsDocument({ doc, anchors, resolveImage, parentHost }: CmsDocumentProps) {
-  const ctx: Context = { anchors, heading: 0, resolveImage, parentHost };
+/** Top-level nodes with each run of ordinary ones in a prose wrapper and challenge blocks between them. */
+function splitProse(doc: Doc, ctx: Context, proseClassName: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let run: ReactNode[] = [];
+  const flush = () => {
+    if (run.length === 0) return;
+    out.push(
+      <div key={`prose-${out.length}`} className={proseClassName}>
+        {run}
+      </div>,
+    );
+    run = [];
+  };
+  doc.content.forEach((node, index) => {
+    const rendered = renderNode(node, ctx, String(index));
+    if (!isChallengeBlock(node.type)) run.push(rendered);
+    else if (rendered) {
+      flush();
+      out.push(rendered);
+    }
+  });
+  flush();
+  return out;
+}
+
+export function CmsDocument({ doc, anchors, resolveImage, parentHost, challenge, proseClassName }: CmsDocumentProps) {
+  const ctx: Context = { anchors, heading: 0, resolveImage, parentHost, challenge: challenge ?? null };
+  if (proseClassName) return <>{splitProse(doc, ctx, proseClassName)}</>;
   return <>{doc.content.map((node, index) => renderNode(node, ctx, String(index)))}</>;
 }
 

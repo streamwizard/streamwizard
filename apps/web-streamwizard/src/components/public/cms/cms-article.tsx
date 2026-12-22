@@ -1,14 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUp, ChevronDown } from "lucide-react";
-import { contentIndexPath, pageOutline, type Doc } from "@repo/cms";
-import { DIFFICULTY_LABELS, LONG_DATE } from "@/lib/cms/published";
+import { contentIndexPath, pageOutline, type ContentType, type Doc } from "@repo/cms";
+import { ChallengeArticle } from "@/components/public/minecraft/challenge-article";
+import type { ChallengeView } from "@/lib/cms/challenge";
+import { CONTENT_ITEM_LABELS, DIFFICULTY_LABELS, LONG_DATE } from "@/lib/cms/published";
+import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
 import { ArticleToc } from "./article-toc";
 import { CMS_PROSE, CmsDocument, type ResolvedImage } from "./cms-document";
 
 // One blog post or guide, laid out for reading. The draft preview and the
-// published pages both use it, so a preview looks like the real thing.
+// published pages both use it, so a preview looks like the real thing. A
+// Minecraft challenge gets its own layout (components/public/minecraft).
 //
 // Wide screens get a reading column plus a sticky rail (guide facts, the
 // table of contents following the reader, back to top). Below lg the rail's
@@ -22,7 +26,7 @@ export interface ArticleAuthor {
 }
 
 export interface ArticleData {
-  type: "blog" | "guide";
+  type: ContentType;
   title: string;
   summary: string | null;
   cover: (ResolvedImage & { alt: string }) | null;
@@ -38,6 +42,8 @@ export interface ArticleData {
   body: Doc;
   /** `anchor` is the one the section was published with; absent on content written before anchors. */
   sections: { title: string; body: Doc; anchor?: string | null }[];
+  /** Challenges only. */
+  challenge: ChallengeView | null;
 }
 
 function formatDate(iso: string): string {
@@ -101,7 +107,7 @@ function GuideFacts({ data, rail = false }: { data: ArticleData; rail?: boolean 
 export interface RelatedLink {
   title: string;
   path: string;
-  type: "blog" | "guide";
+  type: ContentType;
 }
 
 interface CmsArticleProps {
@@ -110,9 +116,22 @@ interface CmsArticleProps {
   parentHost: string;
   /** Shown in the sidebar. The page lists them again as cards under the article. */
   related?: RelatedLink[];
+  /** The challenge's newest jar, for a challenge. */
+  release?: ChallengeRelease | null;
 }
 
-export function CmsArticle({ data, resolveImage, parentHost, related = [] }: CmsArticleProps) {
+export function CmsArticle({ data, resolveImage, parentHost, related = [], release = null }: CmsArticleProps) {
+  if (data.challenge) {
+    return (
+      <ChallengeArticle
+        data={data}
+        challenge={data.challenge}
+        release={release}
+        resolveImage={resolveImage}
+        parentHost={parentHost}
+      />
+    );
+  }
   const guide = data.type === "guide";
   const outline = pageOutline(data.body, data.sections);
   const toc = outline.toc.filter((entry) => entry.level <= 3);
@@ -288,9 +307,7 @@ export function CmsArticle({ data, resolveImage, parentHost, related = [] }: Cms
                           href={link.path}
                           className="group block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                         >
-                          <span className="block text-xs text-muted-foreground">
-                            {link.type === "guide" ? "Guide" : "Blog"}
-                          </span>
+                          <span className="block text-xs text-muted-foreground">{CONTENT_ITEM_LABELS[link.type]}</span>
                           <span className="mt-0.5 block leading-snug text-foreground/85 transition-colors group-hover:text-foreground group-hover:underline group-hover:decoration-[var(--color-three)] group-hover:underline-offset-4">
                             {link.title}
                           </span>

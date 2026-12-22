@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { parseFootprint, tagsForChange } from "@repo/cms";
+import { EMPTY_CHALLENGE_FIELDS, asContentType, parseFootprint, tagsForChange } from "@repo/cms";
 import type { Json } from "@repo/supabase/types/supabase";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
@@ -31,7 +31,7 @@ import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { actorIdentity } from "@/lib/platform-events";
 import { cmsIdSchema, contentTypeSchema, lockVersionSchema } from "@/schemas/cms";
 
-// Content section: blog posts and guides, the working copy. Nothing here
+// Content section: blog posts, guides and challenges, the working copy. Nothing here
 // changes the live site except the trash (it takes a live post down).
 // Publishing lives in its own actions.
 
@@ -68,7 +68,9 @@ export async function createContentAction(rawType: ContentType, rawTemplateId?: 
     const { type, templateId } = parseCmsInput(createSchema, { type: rawType, templateId: rawTemplateId });
     // Unique until the title gives it a real one.
     const slug = `untitled-${randomUUID().slice(0, 8)}`;
-    const { data, error } = await insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor });
+    // The database requires a challenge to carry its fields from the start.
+    const challenge = type === "challenge" ? (EMPTY_CHALLENGE_FIELDS as unknown as Json) : null;
+    const { data, error } = await insertCmsContent(supabaseAdmin, { type, slug, createdBy: actor, challenge });
     if (error) throw error;
 
     const { data: author } = await selectCmsAuthorForUser(supabaseAdmin, actor);
@@ -223,7 +225,7 @@ export async function trashContentAction(rawId: string, rawLockVersion: number |
           actorUserId: actor,
           payload: {
             content_id: id,
-            content_type: summary.type === "guide" ? "guide" : "blog",
+            content_type: asContentType(summary.type),
             title: summary.title,
             slug: summary.slug,
             was_public: before !== null,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { BLOCKS, matchBlocks } from "@/lib/cms/editor/blocks";
+import { CHALLENGE_BLOCKS } from "@repo/cms";
+import { BLOCKS, blockUnavailable, blocksFor, matchBlocks } from "@/lib/cms/editor/blocks";
 
 describe("BLOCKS", () => {
   it("names everything in the writer's words", () => {
@@ -39,5 +40,36 @@ describe("matchBlocks", () => {
 
   it("returns nothing when nothing matches", () => {
     expect(matchBlocks("zzzz")).toEqual([]);
+  });
+});
+
+describe("blocksFor", () => {
+  const challengeIds = Object.values(CHALLENGE_BLOCKS) as string[];
+
+  it("offers the challenge blocks only in a challenge", () => {
+    expect(blocksFor("challenge").filter((block) => block.group === "challenge").map((block) => block.id)).toEqual([
+      CHALLENGE_BLOCKS.download,
+      CHALLENGE_BLOCKS.quickStart,
+      CHALLENGE_BLOCKS.commands,
+      CHALLENGE_BLOCKS.settings,
+    ]);
+    for (const type of ["blog", "guide", undefined] as const) {
+      expect(blocksFor(type).some((block) => challengeIds.includes(block.id))).toBe(false);
+    }
+  });
+
+  it("keeps everything else for every type", () => {
+    expect(blocksFor("blog")).toHaveLength(BLOCKS.length - challengeIds.length);
+    expect(blocksFor("challenge")).toHaveLength(BLOCKS.length);
+  });
+});
+
+describe("blockUnavailable", () => {
+  it("allows one download block per page", () => {
+    expect(blockUnavailable(CHALLENGE_BLOCKS.download, () => false)).toBeNull();
+    expect(blockUnavailable(CHALLENGE_BLOCKS.download, (id) => id === CHALLENGE_BLOCKS.download)).toBe(
+      "Already on the page",
+    );
+    expect(blockUnavailable(CHALLENGE_BLOCKS.commands, () => true)).toBeNull();
   });
 });

@@ -621,6 +621,7 @@ export type Database = {
           body: Json
           body_text: string
           canonical_url: string | null
+          challenge: Json | null
           comments_enabled: boolean
           content_updated_at: string | null
           cover_asset_id: string | null
@@ -660,6 +661,7 @@ export type Database = {
           body?: Json
           body_text?: string
           canonical_url?: string | null
+          challenge?: Json | null
           comments_enabled?: boolean
           content_updated_at?: string | null
           cover_asset_id?: string | null
@@ -699,6 +701,7 @@ export type Database = {
           body?: Json
           body_text?: string
           canonical_url?: string | null
+          challenge?: Json | null
           comments_enabled?: boolean
           content_updated_at?: string | null
           cover_asset_id?: string | null
@@ -828,6 +831,7 @@ export type Database = {
           body: Json
           body_text: string
           canonical_url: string | null
+          challenge: Json | null
           category_ids: string[]
           comments_enabled: boolean
           content_id: string
@@ -864,6 +868,7 @@ export type Database = {
           body: Json
           body_text?: string
           canonical_url?: string | null
+          challenge?: Json | null
           category_ids?: string[]
           comments_enabled: boolean
           content_id: string
@@ -900,6 +905,7 @@ export type Database = {
           body?: Json
           body_text?: string
           canonical_url?: string | null
+          challenge?: Json | null
           category_ids?: string[]
           comments_enabled?: boolean
           content_id?: string
@@ -5028,6 +5034,7 @@ export type Database = {
           body: Json
           body_text: string
           canonical_url: string | null
+          challenge: Json | null
           comments_enabled: boolean
           content_updated_at: string | null
           cover_asset_id: string | null

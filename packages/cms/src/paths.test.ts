@@ -6,6 +6,7 @@ describe("contentPath", () => {
     expect(contentPath("blog", "launch-week")).toBe("/blog/launch-week");
     expect(contentPath("guide", "set-up-alerts")).toBe("/guides/set-up-alerts");
     expect(contentIndexPath("guide")).toBe("/guides");
+    expect(contentPath("challenge", "random-letter-blocks")).toBe("/minecraft-challenges/random-letter-blocks");
   });
 
   it("never lets a slug break out of its segment", () => {
@@ -17,6 +18,8 @@ describe("isContentPath", () => {
   it("accepts the indexes and posts under them", () => {
     expect(isContentPath("/blog")).toBe(true);
     expect(isContentPath("/guides/set-up-alerts")).toBe(true);
+    expect(isContentPath("/minecraft-challenges")).toBe(true);
+    expect(isContentPath("/minecraft-challenges/random-letter-blocks")).toBe(true);
   });
 
   it("refuses everything else", () => {

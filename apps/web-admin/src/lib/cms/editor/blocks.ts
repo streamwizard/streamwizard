@@ -1,6 +1,8 @@
+import { CHALLENGE_BLOCKS, type ContentType } from "@repo/cms";
+
 // Everything a writer can add to a page, named the way they'd ask for it.
-// One catalog, so the "+" button and (later) a slash menu can never drift
-// apart on what exists or what it's called.
+// One catalog, so the "+" button, the slash menu and the toolbar can never
+// drift apart on what exists or what it's called.
 
 export type BlockId =
   | "paragraph"
@@ -17,9 +19,10 @@ export type BlockId =
   | "image"
   | "embed"
   | "table"
-  | "divider";
+  | "divider"
+  | (typeof CHALLENGE_BLOCKS)[keyof typeof CHALLENGE_BLOCKS];
 
-export type BlockGroup = "text" | "media" | "structure";
+export type BlockGroup = "text" | "media" | "structure" | "challenge";
 
 export interface BlockOption {
   id: BlockId;
@@ -35,6 +38,7 @@ export const BLOCK_GROUP_LABELS: Record<BlockGroup, string> = {
   text: "Text",
   media: "Media",
   structure: "Structure",
+  challenge: "Challenge",
 };
 
 export const BLOCKS: readonly BlockOption[] = [
@@ -59,7 +63,49 @@ export const BLOCKS: readonly BlockOption[] = [
   { id: "embed", label: "Video", hint: "YouTube, Twitch clip or VOD", group: "media", keywords: ["youtube", "clip"] },
   { id: "table", label: "Table", hint: "Rows and columns", group: "structure", keywords: ["grid", "rows"] },
   { id: "divider", label: "Divider", hint: "A line between parts", group: "structure", keywords: ["hr", "rule"] },
+  // Minecraft challenges only (blocksFor).
+  {
+    id: CHALLENGE_BLOCKS.download,
+    label: "Download",
+    hint: "Release, Minecraft version and store links",
+    group: "challenge",
+    keywords: ["release", "version", "modrinth", "hangar", "curseforge"],
+  },
+  {
+    id: CHALLENGE_BLOCKS.quickStart,
+    label: "Quick start",
+    hint: "Install steps, ready to edit",
+    group: "challenge",
+    keywords: ["install", "setup", "steps"],
+  },
+  {
+    id: CHALLENGE_BLOCKS.commands,
+    label: "Commands",
+    hint: "Typed in, or imported from the README",
+    group: "challenge",
+    keywords: ["readme", "command"],
+  },
+  {
+    id: CHALLENGE_BLOCKS.settings,
+    label: "Settings",
+    hint: "Typed in, or imported from the README",
+    group: "challenge",
+    keywords: ["readme", "config"],
+  },
 ];
+
+/** Blocks a page can only hold once. */
+const SINGLE_BLOCKS: ReadonlySet<BlockId> = new Set([CHALLENGE_BLOCKS.download]);
+
+/** The blocks an editor offers: challenge blocks only in a challenge's body. */
+export function blocksFor(type: ContentType | undefined): BlockOption[] {
+  return BLOCKS.filter((block) => block.group !== "challenge" || type === "challenge");
+}
+
+/** Why a block can't be added right now (a single block that is already on the page), or null. */
+export function blockUnavailable(id: BlockId, inDoc: (id: BlockId) => boolean): string | null {
+  return SINGLE_BLOCKS.has(id) && inDoc(id) ? "Already on the page" : null;
+}
 
 /**
  * The blocks worth showing for what has been typed so far. An empty query

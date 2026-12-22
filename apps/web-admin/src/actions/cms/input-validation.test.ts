@@ -49,6 +49,7 @@ const { listCmsMediaAction, createCmsUploadAction } = await import("./media");
 const { mergeTagsAction } = await import("./taxonomy");
 const { scheduleContentAction } = await import("./publish");
 const { createPreviewLinkAction } = await import("./preview");
+const { importChallengeReadmeAction } = await import("./challenge-readme");
 
 beforeEach(() => {
   dbCalls = [];
@@ -106,6 +107,30 @@ describe("cms actions refuse bad input before the database", () => {
     expect((await scheduleContentAction(POST, 1, "tomorrow")).error).toBe("Pick a date and time.");
     expect((await createPreviewLinkAction(POST, 2)).error).toBe("Pick 1 hour, 24 hours or 7 days.");
     expect(dbCalls).toEqual([]);
+    expect(reports).toEqual([]);
+  });
+
+  test("a README import with a bad slug or loader never fetches", async () => {
+    const realFetch = globalThis.fetch;
+    let fetches = 0;
+    globalThis.fetch = (async () => {
+      fetches++;
+      return new Response("");
+    }) as unknown as typeof fetch;
+    try {
+      expect(await importChallengeReadmeAction({ loader: "paper", releaseSlug: "../../etc" })).toEqual({
+        data: null,
+        error: "Set the release slug first: the challenge's folder name in the repo.",
+      });
+      expect((await importChallengeReadmeAction({ loader: "forge", releaseSlug: "ok" })).error).toBe(
+        "Pick Paper plugin or Fabric mod.",
+      );
+      isAdmin = false;
+      expect((await importChallengeReadmeAction({ loader: "paper", releaseSlug: "ok" })).error).toBe("Not authorized");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(fetches).toBe(0);
     expect(reports).toEqual([]);
   });
 

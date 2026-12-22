@@ -111,6 +111,21 @@ describe("log channel formatters", () => {
     expect(embed.color).toBe(DANGER_RED);
   });
 
+  test("content published: a challenge reads as a Minecraft challenge", () => {
+    const embed = formatPlatformEvent(
+      event("content.published", {
+        content_type: "challenge",
+        title: "Random letter blocks",
+        slug: "random-letter-blocks",
+        url: "https://streamwizard.org/minecraft-challenges/random-letter-blocks",
+        first_publish: true,
+      }),
+    ).toJSON();
+    expect(embed.description).toBe(
+      "New Minecraft challenge on the site: [Random letter blocks](https://streamwizard.org/minecraft-challenges/random-letter-blocks).",
+    );
+  });
+
   test("eventsub connection lost: reason, close code and keepalive silence, no author", () => {
     const embed = formatPlatformEvent(
       event("eventsub.connection_lost", {

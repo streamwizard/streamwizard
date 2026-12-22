@@ -6,6 +6,7 @@ import {
   Layers,
   MessageCircle,
   Newspaper,
+  Pickaxe,
   Radio,
   Scissors,
   Signpost,
@@ -26,11 +27,10 @@ export interface NavItem {
 }
 
 /*
- * The five public product pages. The header renders this twice (desktop
- * dropdown and mobile sheet) and the footer could take it too, so the list
- * lives here rather than inside either component.
+ * The five platform pages: what the StreamWizard app itself does. The About
+ * page draws these as a pentagon, so it takes this list, not productNavItems.
  */
-export const productNavItems: NavItem[] = [
+export const platformNavItems: NavItem[] = [
   {
     name: "Cloud OBS",
     href: productLinks.cloudObs,
@@ -65,6 +65,22 @@ export const productNavItems: NavItem[] = [
     cta: "analytics",
     icon: BarChart3,
     description: "Your last broadcast, minute by minute.",
+  },
+];
+
+/*
+ * The Product menu: the platform pages plus the Minecraft challenges. The
+ * header renders this twice (desktop dropdown and mobile sheet), so the list
+ * lives here rather than inside either component.
+ */
+export const productNavItems: NavItem[] = [
+  ...platformNavItems,
+  {
+    name: "Minecraft challenges",
+    href: contentLinks.minecraftChallenges,
+    cta: "minecraft_challenges",
+    icon: Pickaxe,
+    description: "Free plugins and mods that twist the rules of Minecraft.",
   },
 ];
 

@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  CHALLENGE_LINK_HOSTS,
+  CONTENT_TYPES,
+  isChallengeLink,
+  isValidMinecraftVersion,
+  isValidSlug,
+  type ChallengeLinkKind,
+} from "@repo/cms";
 import { isGuid } from "@repo/schemas/ids";
 
 // Argument schemas shared by the Content section's server actions.
@@ -12,4 +20,40 @@ export function cmsIdSchema(message: string) {
 /** The optimistic lock a post carries (cms_content.lock_version, an int4). */
 export const lockVersionSchema = z.number().int().min(0).max(2_147_483_647);
 
-export const contentTypeSchema = z.enum(["blog", "guide"], "Pick blog post or guide.");
+export const contentTypeSchema = z.enum(CONTENT_TYPES, "Pick blog post, guide or challenge.");
+
+// The fields of a challenge's download block. The block checks each one with
+// these as it is typed and only keeps values that pass, so a save never fails
+// halfway through a word. Empty strings mean "not set yet".
+
+export const CHALLENGE_LINK_NAMES: Record<ChallengeLinkKind, string> = {
+  modrinth: "Modrinth",
+  hangar: "Hangar",
+  curseforge: "CurseForge",
+};
+
+const blankOr = (check: (value: string) => boolean) => (value: string) => value === "" || check(value);
+
+export const releaseSlugSchema = z
+  .string()
+  .trim()
+  .max(80, "Keep the release slug under 80 characters.")
+  .refine(blankOr(isValidSlug), "Use lowercase letters, numbers and single dashes, like the folder name.");
+
+export const minecraftVersionSchema = z
+  .string()
+  .trim()
+  .max(40, "That's too long for a Minecraft version.")
+  .refine(blankOr(isValidMinecraftVersion), "Use a Minecraft version like 26.4.1.");
+
+export function challengeLinkSchema(kind: ChallengeLinkKind) {
+  return z
+    .string()
+    .trim()
+    .max(500, "That link is too long.")
+    .refine(
+      blankOr((url) => isChallengeLink(kind, url)),
+      `Paste an https link to ${CHALLENGE_LINK_NAMES[kind]} (${CHALLENGE_LINK_HOSTS[kind]}).`,
+    );
+}
+
