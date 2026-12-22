@@ -48,6 +48,8 @@ class RelayForwarderTest {
         assertArrayEquals(byteArrayOf(9, 8, 7), down.data.copyOf(down.length))
         assertEquals(relayData, down.socketAddress)
 
+        // Counted right after the send, so the packet can be here before the count is.
+        waitFor { forwarder.upBytes.get() == 1200L && forwarder.downBytes.get() == 3L }
         assertEquals(1, forwarder.upPackets.get())
         assertEquals(1200, forwarder.upBytes.get())
         assertEquals(1, forwarder.downPackets.get())
