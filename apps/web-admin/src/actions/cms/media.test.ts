@@ -1,9 +1,21 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { R2Storage } from "@repo/storage";
-import { avif, jpeg, jpegSegment, orientation, png, pngChunk } from "@/lib/cms/media/image-file/__fixtures__/images";
+import { MAX_ANIMATED_BYTES } from "@/lib/cms/media/media";
+import {
+  avif,
+  gif,
+  gifFrame,
+  jpeg,
+  jpegSegment,
+  orientation,
+  png,
+  pngChunk,
+} from "@/lib/cms/media/image-file/__fixtures__/images";
 
 // Confirming an upload looks at the bytes that were stored: only an image that
 // is what the browser announced, and nothing more, becomes ready.
+//
+// The image picker reads the library page by page, and nothing else.
 
 const ID = "bbbbbbbb-0000-4000-8000-000000000002";
 const KEY = `cms/2026/12/${ID}/shot.png`;
@@ -21,10 +33,17 @@ interface Row {
 let row: Row;
 let stored: { bytes: Uint8Array<ArrayBuffer>; contentType: string };
 let done: string[] = [];
+let inserted: Record<string, unknown> | null = null;
+/** Whether storing an image with its cache lifetime works. */
+let cacheWorks = true;
 
-/** Just the calls a confirm makes on cms_assets. */
+/** Just the calls a confirm and an upload make on cms_assets. */
 const fakeClient = {
   from: () => ({
+    insert: async (values: Record<string, unknown>) => {
+      inserted = values;
+      return { error: null };
+    },
     select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
     update: () => {
       done.push("ready");
@@ -40,12 +59,18 @@ const fakeClient = {
   }),
 };
 
-const fakeStorage: Pick<R2Storage, "headObject" | "getObject" | "deleteObject"> = {
+const fakeStorage: Pick<R2Storage, "headObject" | "getObject" | "putObject" | "deleteObject" | "presignPut"> = {
   headObject: async () => ({ size: stored.bytes.length, contentType: stored.contentType }),
   getObject: async () => {
     done.push("read");
     return stored.bytes;
   },
+  putObject: async (key, body, contentType, cacheControl) => {
+    if (!cacheWorks) throw new Error("storage is down");
+    expect([key, body, contentType]).toEqual([row.key, stored.bytes, row.mime_type]);
+    done.push(`kept ${cacheControl}`);
+  },
+  presignPut: async () => "https://storage.example/1",
   deleteObject: async (key) => void done.push(`deleted ${key}`),
 };
 
@@ -60,8 +85,11 @@ mock.module("@repo/supabase/next/admin", () => ({
 const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const cmsStorage = await import("@/lib/cms/media/storage");
-const { confirmCmsUploadAction } = await import("./media");
+const assets = await import("@repo/supabase/queries/cms/assets");
+const sentry = await import("@repo/sentry");
+const { confirmCmsUploadAction, createCmsUploadAction, listCmsMediaAction } = await import("./media");
 
+const KEPT = "kept public, max-age=31536000, immutable";
 const DISCARDED = [`deleted ${KEY}`, "row deleted"];
 
 /** Announces `bytes` as a PNG of 4 x 3, the size of the fixture, and stores them. */
@@ -87,13 +115,31 @@ afterAll(() => {
 });
 beforeEach(() => {
   done = [];
+  cacheWorks = true;
 });
 
 describe("confirmCmsUploadAction", () => {
   test("accepts an image that is what was announced", async () => {
     upload(png());
     expect(await confirmCmsUploadAction(ID)).toMatchObject({ error: null, asset: { id: ID } });
+    expect(done).toEqual(["read", "ready", KEPT]);
+  });
+
+  test("an image that can't be stored with its cache lifetime is still there", async () => {
+    const report = spyOn(sentry, "reportError").mockImplementation(() => {});
+    cacheWorks = false;
+    upload(png());
+    expect(await confirmCmsUploadAction(ID)).toMatchObject({ error: null, asset: { id: ID } });
     expect(done).toEqual(["read", "ready"]);
+    expect(report).toHaveBeenCalledTimes(1);
+    report.mockRestore();
+  });
+
+  test("discards an animation over its own limit", async () => {
+    const frames = Array.from({ length: Math.ceil(MAX_ANIMATED_BYTES / gifFrame.length) }, () => gifFrame);
+    upload(gif(...frames), { mime_type: "image/gif", width: 6, height: 5 });
+    expect((await confirmCmsUploadAction(ID)).error).toContain("animated image is too big. The limit is 2 MB");
+    expect(done).toEqual(["read", ...DISCARDED]);
   });
 
   test("discards a file of another type or with other dimensions", async () => {
@@ -134,5 +180,62 @@ describe("confirmCmsUploadAction", () => {
     upload(png(), { size_bytes: 1 });
     expect((await confirmCmsUploadAction(ID)).error).toContain("didn't match");
     expect(done).toEqual(DISCARDED);
+  });
+});
+
+describe("createCmsUploadAction", () => {
+  test("keeps the file name as it was picked", async () => {
+    const result = await createCmsUploadAction({
+      // An e and a separate accent, the way a Mac writes it.
+      fileName: "OBS re\u0301glages (v2).PNG",
+      mimeType: "image/png",
+      size: 10,
+      width: 4,
+      height: 3,
+      alt: "OBS",
+      decorative: false,
+      purpose: "content",
+    });
+    expect(result.error).toBeNull();
+    expect(inserted).toMatchObject({ original_name: "OBS r\u00e9glages (v2).PNG" });
+    expect(String(inserted?.key)).toEndWith("/obs-reglages-v2.png");
+  });
+});
+
+describe("listCmsMediaAction", () => {
+  const TOTAL = 60;
+  const rows = Array.from({ length: TOTAL }, (_, i) => ({
+    id: `image-${i}`,
+    key: `cms/2026/12/image-${i}/shot.png`,
+    original_name: i === 0 ? null : `Shot ${i}.png`,
+    mime_type: "image/png",
+    size_bytes: 1,
+    width: 4,
+    height: 3,
+    alt: "",
+    is_decorative: true,
+    status: "ready",
+    created_at: "2026-12-22T10:00:00Z",
+  }));
+
+  test("reaches every image, without checking which are used", async () => {
+    const usage = spyOn(assets, "selectUnreferencedCmsAssets");
+    spyOn(assets, "listCmsAssets").mockImplementation((async (_: unknown, __: unknown, page: number, size: number) => ({
+      data: rows.slice((page - 1) * size, page * size),
+      count: TOTAL,
+      error: null,
+      status: 200,
+    })) as never);
+
+    const seen: string[] = [];
+    let page: number | null = 1;
+    while (page) {
+      const result = await listCmsMediaAction(page);
+      expect(result).toMatchObject({ error: null, total: TOTAL });
+      seen.push(...result.items.map((item) => item.fileName));
+      page = result.nextPage;
+    }
+    expect(seen).toEqual(["shot.png", ...rows.slice(1).map((one) => one.original_name!)]);
+    expect(usage).not.toHaveBeenCalled();
   });
 });

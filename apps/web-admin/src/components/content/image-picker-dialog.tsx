@@ -14,6 +14,7 @@ import {
 } from "@/components/shared/responsive-dialog";
 import type { CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
+import { CmsThumbnail } from "./cms-thumbnail";
 import { ImageUploadDialog } from "./image-upload-dialog";
 import { useActionTransition } from "@/hooks/use-action-transition";
 
@@ -27,24 +28,7 @@ interface ImagePickerDialogProps {
 
 /** Choose an image from the media library, or upload a new one. */
 export function ImagePickerDialog({ open, onOpenChange, purpose, defaultAlt, onPick }: ImagePickerDialogProps) {
-  const [items, setItems] = useState<CmsMediaItem[]>([]);
-  const [search, setSearch] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [loading, start] = useActionTransition();
-
-  const load = useCallback(
-    (term: string) =>
-      start(async () => {
-        const result = await listCmsMediaAction(1, term);
-        if (result.error) return void toast.error(result.error);
-        setItems(result.items);
-      }),
-    [start],
-  );
-
-  useEffect(() => {
-    if (open) load("");
-  }, [open, load]);
 
   const pick = (asset: CmsMediaItem) => {
     onPick(asset);
@@ -61,51 +45,8 @@ export function ImagePickerDialog({ open, onOpenChange, purpose, defaultAlt, onP
               Newest first. Upload one if it isn&apos;t here yet.
             </ResponsiveDialogDescription>
           </ResponsiveDialogHeader>
-
-          <form
-            className="flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              load(search);
-            }}
-          >
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="File name or alt text"
-              aria-label="Search images"
-            />
-            <Button type="submit" variant="secondary" disabled={loading}>
-              <Search aria-hidden />
-              Search
-            </Button>
-            <Button type="button" onClick={() => setUploadOpen(true)}>
-              <Upload aria-hidden />
-              Upload
-            </Button>
-          </form>
-
-          {items.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">{loading ? "Loading…" : "No images yet."}</p>
-          ) : (
-            <ul className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3">
-              {items.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => pick(item)}
-                    className="group block w-full overflow-hidden rounded-md border text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- CDN thumbnail in an internal tool */}
-                    <img src={item.url} alt={item.alt} className="aspect-video w-full bg-muted object-contain" />
-                    <span className="block truncate px-2 py-1.5 text-xs text-muted-foreground group-hover:text-foreground">
-                      {item.alt || item.fileName}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          {/* Mounted only while the dialog is open, so it always starts with everything. */}
+          <ImageList onPick={pick} onUpload={() => setUploadOpen(true)} />
         </ResponsiveDialogContent>
       </ResponsiveDialog>
 
@@ -116,6 +57,112 @@ export function ImagePickerDialog({ open, onOpenChange, purpose, defaultAlt, onP
         defaultAlt={defaultAlt}
         onUploaded={pick}
       />
+    </>
+  );
+}
+
+interface LoadedImages {
+  /** What these images were searched with. */
+  search: string;
+  items: CmsMediaItem[];
+  total: number;
+  nextPage: number | null;
+}
+
+function ImageList({ onPick, onUpload }: { onPick: (asset: CmsMediaItem) => void; onUpload: () => void }) {
+  const [typed, setTyped] = useState("");
+  /** Null until the first images are in. */
+  const [loaded, setLoaded] = useState<LoadedImages | null>(null);
+  const [loading, start] = useActionTransition();
+
+  const load = useCallback(
+    (search: string, page: number) =>
+      start(async () => {
+        const { error, items, total, nextPage } = await listCmsMediaAction(page, search);
+        if (error) return void toast.error(error);
+        setLoaded((before) => {
+          const kept = page > 1 && before ? before.items : [];
+          // An image uploaded meanwhile moves the rest down, so a page can start with one that is already here.
+          const known = new Set(kept.map((item) => item.id));
+          return { search, items: [...kept, ...items.filter((item) => !known.has(item.id))], total, nextPage };
+        });
+      }),
+    [start],
+  );
+
+  useEffect(() => load("", 1), [load]);
+
+  return (
+    <>
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          load(typed.trim(), 1);
+        }}
+      >
+        <Input
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          placeholder="File name or alt text"
+          aria-label="Search images"
+          maxLength={200}
+        />
+        <Button type="submit" variant="secondary" disabled={loading}>
+          <Search aria-hidden />
+          Search
+        </Button>
+        <Button type="button" onClick={onUpload}>
+          <Upload aria-hidden />
+          Upload
+        </Button>
+      </form>
+
+      {!loaded ? (
+        <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
+          <p>{loading ? "Loading…" : "The images didn't load."}</p>
+          {!loading && (
+            <Button variant="outline" onClick={() => load(typed.trim(), 1)}>
+              Try again
+            </Button>
+          )}
+        </div>
+      ) : loaded.items.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          {loaded.search ? `No images match “${loaded.search}”.` : "No images yet."}
+        </p>
+      ) : (
+        <div className="max-h-[60vh] space-y-3 overflow-y-auto">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {loaded.items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onPick(item)}
+                  className="group block w-full overflow-hidden rounded-md border text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <CmsThumbnail item={item} sizes="220px" />
+                  <span className="block truncate px-2 py-1.5 text-xs text-muted-foreground group-hover:text-foreground">
+                    {item.alt || item.fileName}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-col items-center gap-2 pb-1 text-sm text-muted-foreground">
+            <p role="status" className="tabular-nums">
+              {loaded.nextPage
+                ? `${loaded.items.length} of ${loaded.total} images`
+                : `${loaded.items.length} image${loaded.items.length === 1 ? "" : "s"}`}
+            </p>
+            {loaded.nextPage && (
+              <Button variant="outline" disabled={loading} onClick={() => load(loaded.search, loaded.nextPage ?? 1)}>
+                {loading ? "Loading…" : "Load more"}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }

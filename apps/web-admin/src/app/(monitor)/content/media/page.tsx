@@ -26,7 +26,7 @@ export default async function MediaPage({ searchParams }: { searchParams: Promis
 
   return (
     <MediaLibrary
-      items={(data ?? []).map((row) => toMediaItem(row, unusedIds.has(row.id)))}
+      items={(data ?? []).map((row) => ({ ...toMediaItem(row), unused: unusedIds.has(row.id) }))}
       total={count ?? 0}
       page={page}
       pageSize={PAGE_SIZE}

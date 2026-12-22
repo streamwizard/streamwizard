@@ -1,5 +1,5 @@
 import { confirmCmsUploadAction, createCmsUploadAction } from "@/actions/cms/media";
-import { validateCmsUpload, type CmsUploadPurpose } from "@/lib/cms/media/media";
+import { animatedSizeProblem, validateCmsUpload, type CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { ImageFileError, UNREADABLE, type ImageFile } from "@/lib/cms/media/image-file/bytes";
 import { prepareImage } from "./prepare-image";
@@ -64,7 +64,7 @@ export async function uploadCmsImage(
     decorative: options.decorative,
     purpose: options.purpose,
   };
-  const problem = validateCmsUpload(request);
+  const problem = animatedSizeProblem(image) ?? validateCmsUpload(request);
   if (problem) return { error: problem, asset: null };
 
   if (options.signal?.aborted) return { error: STOPPED, asset: null };
