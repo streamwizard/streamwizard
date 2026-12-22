@@ -86,6 +86,7 @@ export default async function ContentEditorPage({
       // Where the Discord message about a comment links to.
       linkedComment={isGuid(comment) ? comment : null}
       images={images}
+      siteUrl={env.CMS_SITE_URL ?? null}
       options={{
         authors: (authors.data ?? [])
           .filter((author) => !author.deleted_at || row.credits.some((credit) => credit.author_id === author.id))

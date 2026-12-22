@@ -2,6 +2,7 @@ import { AlertTriangle, CircleAlert } from "lucide-react";
 import type { ReadinessItem } from "@/lib/cms/publish/readiness";
 import { cn } from "@/lib/utils";
 import { UpdateLinkButton } from "./update-link-button";
+import { HeaderRowButton } from "./header-row-button";
 
 /** What the publish checks found, each with the guide section it is about. */
 export function ReadinessList({ items }: { items: ReadinessItem[] }) {
@@ -22,6 +23,7 @@ export function ReadinessList({ items }: { items: ReadinessItem[] }) {
               )}
               {item.message}
               {item.update && <UpdateLinkButton {...item.update} />}
+              {item.headerlessTable && <HeaderRowButton section={item.section} path={item.headerlessTable} />}
             </span>
           </li>
         );

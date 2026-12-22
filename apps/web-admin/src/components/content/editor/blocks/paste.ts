@@ -1,13 +1,15 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { ResolvedPos } from "@tiptap/pm/model";
-import { AllSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { AllSelection, Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { toast } from "sonner";
 import { cleanPastedHtml, type PasteReport } from "@repo/cms";
+import { caretOf } from "@/lib/cms/editor/caret";
 import { isOwnClipboard } from "@/lib/cms/editor/own-clipboard";
 import { markdownToHtml } from "@/lib/cms/editor/paste-markdown";
 import { planPaste, type PasteInput, type PastePlan } from "@/lib/cms/editor/paste-plan";
+import { offerUndo, UNDO_MS } from "./undo-toast";
 
 // Everything that is pasted or dropped into the editor comes through here.
 // What it is gets decided by planPaste; this reads the clipboard and does it.
@@ -18,9 +20,6 @@ export interface PasteOptions {
   /** Opens the media library, for images that couldn't come along. */
   onAddImages: () => void;
 }
-
-/** Long enough to read, and to reach the button. */
-const UNDO_MS = 10_000;
 
 export const Paste = Extension.create<PasteOptions>({
   name: "cmsPaste",
@@ -135,12 +134,6 @@ function codeLanguage(data: DataTransfer): string | null {
   }
 }
 
-/** Where a paste starts. A new, empty post is selected as a whole until something is typed in it. */
-function caretOf({ doc, selection }: EditorState): ResolvedPos {
-  const untouched = selection instanceof AllSelection && doc.childCount === 1 && doc.content.size === 2;
-  return untouched ? doc.resolve(1) : selection.$from;
-}
-
 function placeOf($pos: ResolvedPos): PasteInput["place"] {
   const { parent, depth } = $pos;
   if (parent.type.spec.code) return "code";
@@ -189,23 +182,7 @@ function pasteMarkdown(editor: Editor, text: string, dropAt: ResolvedPos | null)
   view.pasteHTML(markdownToHtml(text));
   view.focus();
 
-  const id = toast.message("Formatted from Markdown.", {
-    duration: UNDO_MS,
-    action: {
-      label: "Keep as text",
-      onClick: () => {
-        if (editor.isDestroyed) return;
-        editor.commands.undo();
-        view.pasteText(text);
-        view.focus();
-      },
-    },
-  });
-  const hide = () => {
-    editor.off("update", hide);
-    toast.dismiss(id);
-  };
-  editor.on("update", hide);
+  offerUndo(editor, "Formatted from Markdown.", "Keep as text", () => view.pasteText(text));
 }
 
 function reportImages(report: PasteReport | null, onAddImages: () => void) {

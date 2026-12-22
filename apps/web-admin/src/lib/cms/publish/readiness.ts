@@ -25,6 +25,8 @@ export interface ReadinessItem {
   section?: number;
   /** A link the "Update link" button can point at its new address. */
   update?: { from: string; to: string };
+  /** A table without a header row, as child indexes: the list offers to make one. */
+  headerlessTable?: number[];
 }
 
 export interface ReadinessContext {
@@ -96,7 +98,12 @@ export function publishReadiness(
 
   const bodies: Doc[] = type === "guide" ? draft.sections.map((section) => section.body) : [];
   for (const issue of checkAccessibility(draft.body, bodies)) {
-    items.push({ severity: issue.severity, message: issue.message, section: issue.section ?? undefined });
+    items.push({
+      severity: issue.severity,
+      message: issue.message,
+      section: issue.section ?? undefined,
+      ...(issue.code === "table_without_header" && { headerlessTable: issue.path }),
+    });
   }
 
   if (context.links !== undefined) items.push(...linkFindings(type, draft, context.links));

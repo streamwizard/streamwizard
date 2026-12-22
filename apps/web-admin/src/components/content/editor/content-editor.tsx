@@ -81,6 +81,7 @@ import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { Review } from "@/lib/cms/review";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
+import type { LinkTarget } from "@/lib/cms/editor/links";
 import { cn } from "@/lib/utils";
 import { FormField, fieldState } from "../form-field";
 import { Counter, TooLong } from "./counter";
@@ -89,7 +90,7 @@ import { ChipPicker, type PickerOption } from "./chip-picker";
 import { SlugField } from "./slug-field";
 import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
 import { EditorOutline } from "./editor-outline";
-import { EditorWorkspace, type LinkTarget } from "./editor-workspace";
+import { EditorWorkspace } from "./editor-workspace";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
@@ -150,6 +151,8 @@ export interface ContentEditorProps {
   options: { authors: PickerOption[]; categories: PickerOption[]; tags: PickerOption[]; related: PickerOption[] };
   /** Cover and OG images the draft already points at. */
   images: Record<string, EditorImage>;
+  /** The public site, when known here: where a link that is only a path opens. */
+  siteUrl: string | null;
   /** Other posts and guides, for the link search. */
   linkablePosts: LinkablePost[];
 }
@@ -369,6 +372,7 @@ export function ContentEditor(props: ContentEditorProps) {
         label: post.title,
         href: post.path,
         hint: `${CONTENT_TYPE_LABELS[post.type].name}${post.live ? "" : " · not live"}`,
+        live: post.live,
       })),
     ],
     [derived.toc, props.linkablePosts],
@@ -475,7 +479,7 @@ export function ContentEditor(props: ContentEditorProps) {
     }));
 
   return (
-    <EditorWorkspace linkTargets={linkTargets}>
+    <EditorWorkspace linkTargets={linkTargets} siteUrl={props.siteUrl}>
       {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
       <div className="flex flex-col gap-6">
         {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}

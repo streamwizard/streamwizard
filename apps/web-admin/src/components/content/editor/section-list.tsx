@@ -114,6 +114,7 @@ function SectionCard({
           onChange={(body) => onChange({ body })}
           placeholder="Write this step. Use H3 for sub-steps."
           label={`Section ${index + 1} text`}
+          section={index}
           readOnly={readOnly}
         />
       </div>
