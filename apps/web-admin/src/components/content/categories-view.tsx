@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderTree, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { slugify } from "@repo/cms";
+import { categoryPath, slugify } from "@repo/cms";
 import {
   Button,
   Card,
@@ -60,6 +60,8 @@ function CategoryDialog({
   const [position, setPosition] = useState(String(initial?.position ?? nextPosition));
   const [pending, start] = useActionTransition();
 
+  const address = slug || slugify(name);
+
   const save = () =>
     start(async () => {
       const result = await saveCategoryAction(initial?.id ?? null, {
@@ -95,7 +97,7 @@ function CategoryDialog({
           <FormField
             label="Slug"
             htmlFor={`${uid}-slug`}
-            hint={`streamwizard.org/categories/${slug || slugify(name) || "…"}`}
+            hint={`streamwizard.org/categories/${address || "…"}${initial && address !== initial.slug ? ". The old address stops working." : ""}`}
           >
             <Input
               id={`${uid}-slug`}
@@ -113,7 +115,7 @@ function CategoryDialog({
               onChange={(event) => setDescription(event.target.value)}
             />
           </FormField>
-          <FormField label="Order" htmlFor={`${uid}-position`} hint="Lower numbers come first in menus.">
+          <FormField label="Order" htmlFor={`${uid}-position`} hint="Lower numbers come first in this admin's lists.">
             <Input
               id={`${uid}-position`}
               type="number"
@@ -151,8 +153,8 @@ function DeleteCategory({ category, onDeleted }: { category: CategoryRow; onDele
       title={`Delete ${category.name}?`}
       description={
         category.postCount > 0
-          ? `${category.postCount} post${category.postCount === 1 ? "" : "s"} lose this category. The posts stay. You can't undo this.`
-          : "No posts use it. You can't undo this."
+          ? `${category.postCount} post${category.postCount === 1 ? "" : "s"} lose this category, and its page goes offline. The posts stay. You can't undo this.`
+          : "No posts use it. Its page goes offline. You can't undo this."
       }
       onConfirm={remove}
     >
@@ -182,7 +184,7 @@ export function CategoriesView({ categories }: { categories: CategoryRow[] }) {
       cell: (category) => (
         <span className="min-w-0">
           <span className="block truncate font-medium">{category.name}</span>
-          <span className="block truncate text-xs font-normal text-muted-foreground">/{category.slug}</span>
+          <span className="block truncate text-xs font-normal text-muted-foreground">{categoryPath(category.slug)}</span>
         </span>
       ),
     },

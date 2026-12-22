@@ -3,9 +3,11 @@ import type { ContentType } from "@repo/cms";
 import { OG_SIZE, renderOgImage } from "@/lib/seo/og-image";
 import { cmsImageUrl } from "./images";
 import { findAuthor } from "./author-page";
+import { findCategory } from "./category-page";
 import { getPublicTaxonomy, getPublishedPost } from "./public";
 import { LOADER_LABELS, toChallengeSummary } from "./challenge";
 import { DIFFICULTY_LABELS, socialUpload, type PublishedRow } from "./published";
+import { shortDescription } from "./post-list";
 import { splitTitle } from "./split-title";
 
 // The share card of one post, guide or challenge: the OG image uploaded for it, or else
@@ -18,13 +20,25 @@ export async function renderContentOgImage(type: ContentType, slug: string) {
   return row ? drawShareCard(row) : nothingHere();
 }
 
+const LISTS_POSTS = "Posts and guides on StreamWizard";
+
 export async function renderAuthorOgImage(slug: string) {
   const author = findAuthor(await getPublicTaxonomy(), slug);
   if (!author) return nothingHere();
   return renderOgImage({
     eyebrow: "Author",
     title: splitTitle(author.name),
-    subline: author.roleTitle ?? "Posts and guides on StreamWizard",
+    subline: author.roleTitle ?? LISTS_POSTS,
+  });
+}
+
+export async function renderCategoryOgImage(slug: string) {
+  const category = findCategory(await getPublicTaxonomy(), slug);
+  if (!category) return nothingHere();
+  return renderOgImage({
+    eyebrow: "Category",
+    title: splitTitle(category.name),
+    subline: category.description ? shortDescription(category.description) : LISTS_POSTS,
   });
 }
 

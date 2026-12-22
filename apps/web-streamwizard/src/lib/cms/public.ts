@@ -6,8 +6,8 @@ import {
   getCmsSlugRedirect,
   getPublishedCmsContent,
   listPublishedCmsContent,
-  listPublishedCmsContentByAuthor,
   listPublishedCmsContentByIds,
+  listPublishedCmsContentWith,
   listPublishedCmsSitemap,
 } from "@repo/supabase/queries/cms/published";
 import { isListable, type ListedRow, type PublishedCardRow, type PublishedRow } from "./published";
@@ -60,15 +60,18 @@ export const listPublishedPosts = (type: ContentType) =>
     { tags: [cmsTags.all, cmsTags.list(type)], revalidate: HOUR },
   )();
 
-/** An author's published posts of every type, newest first. Look the id up first: a made-up one would get an entry too. */
-export const listAuthorPosts = (authorId: string) =>
+/**
+ * The published posts of every type by one author or in one category, newest
+ * first. Look the id up first: a made-up one would get an entry too.
+ */
+export const listPostsOf = (kind: "author" | "category", id: string) =>
   unstable_cache(
     async (): Promise<ListedRow[]> => {
-      const rows = await listPublishedCmsContentByAuthor(createAnonClient(), authorId);
+      const rows = await listPublishedCmsContentWith(createAnonClient(), `${kind}_ids`, id);
       return (rows as ListedRow[]).map(slimCardRow);
     },
-    ["cms-author", authorId],
-    { tags: [cmsTags.all, cmsTags.author(authorId)], revalidate: HOUR },
+    [`cms-${kind}`, id],
+    { tags: [cmsTags.all, cmsTags[kind](id)], revalidate: HOUR },
   )();
 
 export const listPostsById = (ids: string[]) => {
@@ -95,6 +98,7 @@ export interface SitemapEntry {
   type: ContentType;
   slug: string;
   authorIds: string[];
+  categoryIds: string[];
   lastModified: string;
 }
 
@@ -109,6 +113,7 @@ export const listSitemapEntries = unstable_cache(
         type: asContentType(row.type),
         slug: row.slug,
         authorIds: row.author_ids,
+        categoryIds: row.category_ids,
         lastModified: row.content_updated_at,
       }));
   },

@@ -108,7 +108,7 @@ export type PublishedCardRow = Pick<
   | "content_updated_at"
 >;
 
-/** A card row on an author's page, with what decides whether that page has something for search engines. */
+/** A card row on an author's or category's page, with what decides whether that page has something for search engines. */
 export type ListedRow = PublishedCardRow & Pick<PublishedRow, "noindex" | "canonical_url">;
 
 /** Whether search engines may list a post under our address. One with its canonical elsewhere isn't ours to list. */
@@ -126,16 +126,21 @@ export interface PublicAuthor {
   profile?: { bio: string | null; links: ProfileLink[] };
 }
 
-export interface PublicTaxonomy {
-  authors: Record<string, PublicAuthor>;
-  categories: Record<string, { slug: string; name: string }>;
-  tags: Record<string, { slug: string; name: string }>;
-}
-
 /** A category or tag as the index filters and the cards use it. */
 export interface Term {
   slug: string;
   name: string;
+}
+
+export interface PublicCategory extends Term {
+  /** What only its own page shows. A draft's preview goes without. */
+  description?: string | null;
+}
+
+export interface PublicTaxonomy {
+  authors: Record<string, PublicAuthor>;
+  categories: Record<string, PublicCategory>;
+  tags: Record<string, { slug: string; name: string }>;
 }
 
 export interface ContentCard {
@@ -244,11 +249,10 @@ function categoryTerms(row: Pick<PublishedRow, "category_ids" | "primary_categor
   const ids = row.primary_category_id
     ? [row.primary_category_id, ...all.filter((id) => id !== row.primary_category_id)]
     : all;
-  return ids.flatMap((id) => (taxonomy.categories[id] ? [taxonomy.categories[id]] : []));
-}
-
-function categoryNames(row: Pick<PublishedRow, "category_ids" | "primary_category_id">, taxonomy: PublicTaxonomy) {
-  return categoryTerms(row, taxonomy).map((term) => term.name);
+  return ids.flatMap((id) => {
+    const category = taxonomy.categories[id];
+    return category ? [{ slug: category.slug, name: category.name }] : [];
+  });
 }
 
 /** Everything but the related posts, which take a read of their own: see buildArticle (article.ts). */
@@ -280,7 +284,7 @@ export function toArticle(
           ]
         : [];
     }),
-    categories: categoryNames(row, taxonomy),
+    categories: categoryTerms(row, taxonomy),
     tags: row.tag_ids.flatMap((id) => (taxonomy.tags[id] ? [taxonomy.tags[id].name] : [])),
     readingMinutes: row.reading_time_minutes,
     publishedAt: row.first_published_at,
@@ -423,7 +427,7 @@ export function articleSchema(
   const url = urls.absoluteUrl(meta.path);
   const image = shareImage(row);
   const guide = row.type === "guide";
-  const categories = categoryNames(row, taxonomy);
+  const categories = categoryTerms(row, taxonomy).map((term) => term.name);
   const tags = row.tag_ids.flatMap((id) => (taxonomy.tags[id] ? [taxonomy.tags[id].name] : []));
   return {
     "@context": "https://schema.org",

@@ -1,14 +1,16 @@
 import "server-only";
-import { authorPath } from "@repo/cms";
+import { authorPath, categoryPath } from "@repo/cms";
 import { findAuthor, type AuthorWithPage } from "./author-page";
+import { findCategory, type CategoryWithId } from "./category-page";
 import type { RawSearchParams } from "./filters";
 import { cmsImageUrl } from "./images";
 import { postList, type PostList } from "./post-list";
-import { getPublicTaxonomy, listAuthorPosts } from "./public";
+import { getPublicTaxonomy, listPostsOf } from "./public";
 
-// What /authors/<slug> shows, from the cached reads. Names and profiles are in
-// the taxonomy entry, the posts in one entry per author, so a change to a post
-// only makes the pages of its own authors read the database again.
+// What /authors/<slug> and /categories/<slug> show, from the cached reads. Names and profiles are in
+// the taxonomy entry, the posts in one entry per author and per
+// category, so a change to a post only makes the pages it is on read the
+// database again.
 
 export interface ListPageProps {
   params: Promise<{ slug: string }>;
@@ -26,6 +28,21 @@ export async function loadAuthorPage({ params, searchParams }: ListPageProps): P
   const [{ slug }, search, taxonomy] = await Promise.all([params, searchParams, getPublicTaxonomy()]);
   const author = findAuthor(taxonomy, slug);
   if (!author) return null;
-  const list = postList(await listAuthorPosts(author.id), taxonomy, cmsImageUrl, search);
+  const list = postList(await listPostsOf("author", author.id), taxonomy, cmsImageUrl, search);
   return list && { author, list, path: authorPath(author.slug) };
+}
+
+export interface CategoryPageData {
+  category: CategoryWithId;
+  list: PostList;
+  path: string;
+}
+
+/** Null when no category has this address, or its list has no such page. */
+export async function loadCategoryPage({ params, searchParams }: ListPageProps): Promise<CategoryPageData | null> {
+  const [{ slug }, search, taxonomy] = await Promise.all([params, searchParams, getPublicTaxonomy()]);
+  const category = findCategory(taxonomy, slug);
+  if (!category) return null;
+  const list = postList(await listPostsOf("category", category.id), taxonomy, cmsImageUrl, search);
+  return list && { category, list, path: categoryPath(category.slug) };
 }

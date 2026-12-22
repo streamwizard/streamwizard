@@ -9,8 +9,8 @@ const author = (id: string, slug: string) => ({
 mock.module("@/lib/cms/public", () => ({
   ...real,
   listSitemapEntries: async () => [
-    { type: "guide", slug: "set-up-alerts", authorIds: ["sam", "old"], lastModified: "2026-11-01T10:00:00.000Z" },
-    { type: "challenge", slug: "random-letter-blocks", authorIds: ["sam"], lastModified: "2026-12-01T10:00:00.000Z" },
+    { type: "guide", slug: "set-up-alerts", authorIds: ["sam", "old"], categoryIds: ["obs"], lastModified: "2026-11-01T10:00:00.000Z" },
+    { type: "challenge", slug: "random-letter-blocks", authorIds: ["sam"], categoryIds: [], lastModified: "2026-12-01T10:00:00.000Z" },
   ],
   getPublicTaxonomy: async () => ({
     authors: {
@@ -18,7 +18,7 @@ mock.module("@/lib/cms/public", () => ({
       new: author("new", "new-here"),
       old: { ...author("old", "gone"), profile: undefined },
     },
-    categories: {},
+    categories: { obs: { slug: "obs", name: "OBS" }, empty: { slug: "empty", name: "Empty" } },
     tags: {},
   }),
 }));
@@ -42,4 +42,9 @@ test("lists an author with a post, dated by their newest one, and nobody else", 
   const authors = (await sitemap()).filter((entry) => entry.url.includes("/authors/"));
   expect(authors.map((entry) => new URL(entry.url).pathname)).toEqual(["/authors/sam"]);
   expect(authors[0]?.lastModified).toEqual(new Date("2026-12-01T10:00:00.000Z"));
+});
+
+test("lists a category with a post in it, not an empty one", async () => {
+  const categories = (await sitemap()).filter((entry) => entry.url.includes("/categories/"));
+  expect(categories.map((entry) => new URL(entry.url).pathname)).toEqual(["/categories/obs"]);
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { POSTGREST_MAX_ROWS } from "../../lib/fetch-all-pages";
-import { listPublishedCmsContent, listPublishedCmsContentByAuthor } from "./published";
+import { listPublishedCmsContent, listPublishedCmsContentWith } from "./published";
 
 /** cms_content_published with `total` rows, answering like PostgREST: never more than max_rows at once. */
 function fakeClient(total: number) {
@@ -45,10 +45,10 @@ test("the index list ends its order on the id, so posts can't move between reads
   expect(orders).toEqual(["pinned_rank", "first_published_at", "content_id"]);
 });
 
-test("an author's posts are the live ones that credit them, newest first, past the row cap too", async () => {
+test.each(["author_ids", "category_ids"] as const)("%s: the live posts with it, newest first, past the row cap too", async (column) => {
   const { client, orders, calls } = fakeClient(POSTGREST_MAX_ROWS + 5);
-  expect(await listPublishedCmsContentByAuthor(client, "sam")).toHaveLength(POSTGREST_MAX_ROWS + 5);
-  expect(calls).toContainEqual(["contains", "author_ids", ["sam"]]);
+  expect(await listPublishedCmsContentWith(client, column, "some-id")).toHaveLength(POSTGREST_MAX_ROWS + 5);
+  expect(calls).toContainEqual(["contains", column, ["some-id"]]);
   // Drafts and scheduled posts are in cms_content, which this never reads.
   expect(new Set(calls.filter(([name]) => name === "from").map(([, table]) => table))).toEqual(
     new Set(["cms_content_published"]),

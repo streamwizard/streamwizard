@@ -2,10 +2,10 @@ import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUp, ChevronDown } from "lucide-react";
-import { contentIndexPath, pageOutline, type ContentType, type Doc } from "@repo/cms";
+import { categoryPath, contentIndexPath, pageOutline, type ContentType, type Doc } from "@repo/cms";
 import { ChallengeArticle } from "@/components/public/minecraft/challenge-article";
 import type { ChallengeView } from "@/lib/cms/challenge";
-import { CONTENT_ITEM_LABELS, DIFFICULTY_LABELS, LONG_DATE, type ContentCard } from "@/lib/cms/published";
+import { CONTENT_ITEM_LABELS, DIFFICULTY_LABELS, LONG_DATE, type ContentCard, type Term } from "@/lib/cms/published";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
 import { ArticleToc } from "./article-toc";
@@ -35,7 +35,7 @@ export interface ArticleData {
   summary: string | null;
   cover: (ResolvedImage & { alt: string }) | null;
   authors: ArticleAuthor[];
-  categories: string[];
+  categories: Term[];
   tags: string[];
   readingMinutes: number;
   publishedAt: string | null;
@@ -174,7 +174,18 @@ export function CmsArticle({ data, resolveImage, parentHost, release = null }: C
                   </p>
                 )}
                 <p className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-                  {data.categories.length > 0 && <span>{data.categories.join(", ")}</span>}
+                  {data.categories.length > 0 && (
+                    <span>
+                      {data.categories.map((category, index) => (
+                        <Fragment key={category.slug}>
+                          {index > 0 && ", "}
+                          <Link href={categoryPath(category.slug)} className={META_LINK}>
+                            {category.name}
+                          </Link>
+                        </Fragment>
+                      ))}
+                    </span>
+                  )}
                   {data.publishedAt && <time dateTime={data.publishedAt}>{formatDate(data.publishedAt)}</time>}
                   {updated && data.updatedAt && (
                     <span>

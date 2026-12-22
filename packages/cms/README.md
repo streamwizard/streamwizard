@@ -22,8 +22,8 @@ have their own entry point.
   a link stays put whatever is added, renamed or moved around it.
 - `checkAccessibility`: alt text, heading outline, link text, table headers.
   Errors block publishing, warnings only show in the editor.
-- `slugify`, `isValidSlug`; `contentPath`, `contentIndexPath`, `authorPath` for
-  public URLs (`/blog/…`, `/guides/…`, `/authors/…`).
+- `slugify`, `isValidSlug`; `contentPath`, `contentIndexPath`, `authorPath`,
+  `categoryPath` for public URLs (`/blog/…`, `/guides/…`, `/authors/…`, `/categories/…`).
 - `parseSocialLinks`: an author's links as typed, checked per platform.
   `profileLinks`: the stored ones the site may link to.
 - `docLinks`, `linkAddress`: the links in a body, and which post an address belongs

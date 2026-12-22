@@ -21,7 +21,7 @@ const DETAIL_COLUMNS =
 const CARD_COLUMNS =
   "content_id, type, slug, title, excerpt, cover, assets, reading_time_minutes, difficulty, estimated_minutes, prerequisites, challenge, author_ids, category_ids, tag_ids, primary_category_id, is_featured, pinned_rank, first_published_at, content_updated_at";
 
-/** A card on the page of an author, plus what decides whether search engines may list that page. */
+/** A card on the page of an author or a category, plus what decides whether search engines may list that page. */
 const LISTED_COLUMNS = `${CARD_COLUMNS}, noindex, canonical_url` as const;
 
 export const getPublishedCmsContent = withMetrics(
@@ -75,22 +75,25 @@ export function listPublishedCmsContent(client: DBClient, type: CmsPublishedType
   return fetchAllPages((from, to) => listPublishedCmsContentPage(client, type, from, to));
 }
 
-const listPublishedCmsContentByAuthorPage = withMetrics(
+/** The columns that say whose page a post is on. */
+export type CmsListColumn = "author_ids" | "category_ids";
+
+const listPublishedCmsContentWithPage = withMetrics(
   "cms_content_published",
   "select",
-  async (client: DBClient, authorId: string, from: number, to: number) =>
+  async (client: DBClient, column: CmsListColumn, id: string, from: number, to: number) =>
     client
       .from("cms_content_published")
       .select(LISTED_COLUMNS)
-      .contains("author_ids", [authorId])
+      .contains(column, [id])
       .order("first_published_at", { ascending: false })
       .order("content_id")
       .range(from, to),
 );
 
-/** Everything an author has on the site, any type, newest first. Throws on a failed read. */
-export function listPublishedCmsContentByAuthor(client: DBClient, authorId: string) {
-  return fetchAllPages((from, to) => listPublishedCmsContentByAuthorPage(client, authorId, from, to));
+/** Everything by an author or in a category, any type, newest first. Throws on a failed read. */
+export function listPublishedCmsContentWith(client: DBClient, column: CmsListColumn, id: string) {
+  return fetchAllPages((from, to) => listPublishedCmsContentWithPage(client, column, id, from, to));
 }
 
 /** Cards for a known set of posts (related posts). Order is the caller's. */
@@ -101,11 +104,11 @@ export const listPublishedCmsContentByIds = withMetrics(
     client.from("cms_content_published").select(CARD_COLUMNS).in("content_id", ids),
 );
 
-/** Every published URL and who wrote it, for the sitemap. */
+/** Every published URL, who wrote it and what it is about, for the sitemap. */
 export const listPublishedCmsSitemap = withMetrics("cms_content_published", "select", async (client: DBClient) =>
   client
     .from("cms_content_published")
-    .select("type, slug, noindex, canonical_url, author_ids, content_updated_at")
+    .select("type, slug, noindex, canonical_url, author_ids, category_ids, content_updated_at")
     .order("first_published_at", { ascending: false })
     .limit(5000),
 );

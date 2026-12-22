@@ -45,7 +45,11 @@ export async function loadPublicTaxonomy(): Promise<PublicTaxonomy> {
     };
   }
   for (const category of categories.data ?? [])
-    taxonomy.categories[category.id] = { slug: category.slug, name: category.name };
+    taxonomy.categories[category.id] = {
+      slug: category.slug,
+      name: category.name,
+      description: category.description,
+    };
   for (const tag of tags.data ?? []) taxonomy.tags[tag.id] = { slug: tag.slug, name: tag.name };
   return taxonomy;
 }

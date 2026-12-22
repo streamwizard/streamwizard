@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { authorPath, CONTENT_TYPES, contentIndexPath, contentPath } from "@repo/cms";
+import { authorPath, categoryPath, CONTENT_TYPES, contentIndexPath, contentPath } from "@repo/cms";
 import { reportError } from "@repo/sentry";
 import { authorsWithPage } from "@/lib/cms/author-page";
 import { getPublicTaxonomy, listSitemapEntries, type SitemapEntry } from "@/lib/cms/public";
@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * The hand-listed public routes, plus the blog, the guides, the Minecraft
- * challenges, every published post and every author who wrote one. A database
- * hiccup drops those for this request rather than the whole sitemap.
+ * challenges, every published post, and every author and category that has one.
+ * A database hiccup drops those for this request rather than the whole sitemap.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const routes: MetadataRoute.Sitemap = PUBLIC_ROUTES.map((route) => ({
@@ -40,11 +40,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         lastModified: new Date(entry.lastModified),
       });
     }
-    // An author without a post here has a page that is kept out of search (post-list.ts).
-    for (const author of authorsWithPage(taxonomy)) {
-      const lastModified = newest((entry) => entry.authorIds.includes(author.id));
-      if (lastModified) routes.push({ url: absoluteUrl(authorPath(author.slug)), lastModified: new Date(lastModified) });
-    }
+    // One without a post here has a page that is kept out of search (post-list.ts).
+    const addList = (path: string, has: (entry: SitemapEntry) => boolean) => {
+      const lastModified = newest(has);
+      if (lastModified) routes.push({ url: absoluteUrl(path), lastModified: new Date(lastModified) });
+    };
+    for (const { id, slug } of authorsWithPage(taxonomy)) addList(authorPath(slug), (entry) => entry.authorIds.includes(id));
+    for (const [id, { slug }] of Object.entries(taxonomy.categories))
+      addList(categoryPath(slug), (entry) => entry.categoryIds.includes(id));
   } catch (error) {
     reportError(error, "cms: sitemap");
   }

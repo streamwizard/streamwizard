@@ -4,6 +4,7 @@ import type { AuthorWithPage } from "@/lib/cms/author-page";
 import { toCard, type PublishedCardRow } from "@/lib/cms/published";
 import { env } from "@/lib/env";
 import { AuthorView } from "./author-view";
+import { CategoryView } from "./category-view";
 import { CmsArticle, type ArticleAuthor, type ArticleData } from "./cms-article";
 
 const cdn = env.NEXT_PUBLIC_CDN_URL;
@@ -51,13 +52,36 @@ describe("AuthorView", () => {
   });
 });
 
+describe("CategoryView", () => {
+  const category = (description: string | null, cards = [card]) =>
+    renderToStaticMarkup(
+      <CategoryView
+        category={{ id: "obs", slug: "obs", name: "<b>OBS</b>", description }}
+        list={{ page: 1, pageCount: 3, cards, listable: true }}
+        path="/categories/obs"
+      />,
+    );
+
+  it("shows what the category is about, its posts and its other pages", () => {
+    const html = category("Scenes & sources.");
+    expect(html).toContain("&lt;b&gt;OBS&lt;/b&gt;</h1>");
+    expect(html).toContain("Scenes &amp; sources.");
+    expect(html).toContain('href="/guides/set-up-alerts"');
+    expect(html).toContain('href="/categories/obs?page=2"');
+  });
+
+  it("says so when nothing is live", () => {
+    expect(category(null, [])).toContain("Nothing here right now.");
+  });
+});
+
 describe("the byline of a post", () => {
-  const article = (authors: ArticleAuthor[]) =>
+  const article = (authors: ArticleAuthor[], categories: ArticleData["categories"] = []) =>
     renderToStaticMarkup(
       <CmsArticle
         data={
           {
-            ...{ type: "blog", title: "Launch", authors, categories: [], tags: [], prerequisites: [], related: [] },
+            ...{ type: "blog", title: "Launch", authors, categories, tags: [], prerequisites: [], related: [] },
             ...{ sections: [], body: { type: "doc", content: [] }, challenge: null, readingMinutes: 1 },
           } as unknown as ArticleData
         }
@@ -73,5 +97,13 @@ describe("the byline of a post", () => {
     ]);
     expect(html).toMatch(/<a [^>]*href="\/authors\/sam"[^>]*>Sam<\/a>, Alex<\/p>/);
     expect(html.match(/href="\/authors\//g)).toHaveLength(2);
+  });
+
+  it("links to the page of each category", () => {
+    const html = article([], [
+      { slug: "obs", name: "OBS" },
+      { slug: "overlays", name: "Overlays" },
+    ]);
+    expect(html).toMatch(/<a [^>]*href="\/categories\/obs"[^>]*>OBS<\/a>, <a [^>]*href="\/categories\/overlays"[^>]*>Overlays<\/a>/);
   });
 });

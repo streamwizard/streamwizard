@@ -242,7 +242,7 @@ describe("a draft preview", () => {
     );
     const { article } = await preview(draftRow("blog"));
     expect(article.authors.map((author) => author.name)).toEqual(["Sam", "Alex"]);
-    expect(article.categories).toEqual(["Overlays", "OBS"]);
+    expect(article.categories.map((category) => category.name)).toEqual(["Overlays", "OBS"]);
     expect(article.tags).toEqual(["Alerts", "Audio"]);
   });
 });

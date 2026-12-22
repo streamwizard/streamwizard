@@ -36,7 +36,7 @@ const taxonomy: PublicTaxonomy = {
     },
   },
   categories: {
-    [CATEGORY]: { slug: "overlays", name: "Overlays" },
+    [CATEGORY]: { slug: "overlays", name: "Overlays", description: "Only on its own page." },
     [OTHER_CATEGORY]: { slug: "obs", name: "OBS" },
   },
   tags: { [TAG]: { slug: "alerts", name: "Alerts" } },
@@ -104,7 +104,10 @@ describe("toArticle", () => {
         path: "/authors/jochem",
       },
     ]);
-    expect(article.categories).toEqual(["Overlays", "OBS"]);
+    expect(article.categories).toEqual([
+      { slug: "overlays", name: "Overlays" },
+      { slug: "obs", name: "OBS" },
+    ]);
     expect(article.tags).toEqual(["Alerts"]);
     expect(article.prerequisites).toEqual(["OBS installed"]);
     expect(article.sections.map((section) => section.title)).toEqual(["Add the widget"]);
@@ -144,7 +147,7 @@ describe("toCard", () => {
   it("names the category the article leads with when several have no primary one", () => {
     const post = row({ primary_category_id: null });
     expect(toCard(post, taxonomy, imageUrl).category?.name).toBe("OBS");
-    expect(toArticle(post, taxonomy, imageUrl).categories[0]).toBe("OBS");
+    expect(toArticle(post, taxonomy, imageUrl).categories[0]?.name).toBe("OBS");
   });
 
   it("names no category for a post without any", () => {

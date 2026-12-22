@@ -12,13 +12,14 @@ const realAdmin = await import("@repo/supabase/next/admin");
 const serviceClient = createClient(process.env.SUPABASE_URL, "test-service-key");
 mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, supabaseAdmin: serviceClient }));
 
-const { loadAuthorPage } = await import("./list-pages");
+const { loadAuthorPage, loadCategoryPage } = await import("./list-pages");
 const { listSitemapEntries } = await import("./public");
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SAM = id(1);
 const ALEX = id(2);
 const OBS = id(11);
+const OVERLAYS = id(12);
 const ALERTS = id(21);
 const SOUND = id(22);
 
@@ -36,7 +37,7 @@ const post = (key: string, title: string, fields: Row = {}) => ({
 
 const start = () => ({
   cms_authors: [author(SAM, "sam", "Sam"), author(ALEX, "alex", "Alex")] as Row[],
-  cms_categories: [{ id: OBS, slug: "obs", name: "OBS", description: null }] as Row[],
+  cms_categories: [{ id: OBS, slug: "obs", name: "OBS", description: "Scenes and sources." }] as Row[],
   cms_tags: [
     { id: ALERTS, slug: "alerts", name: "Alerts" },
     { id: SOUND, slug: "sound", name: "Sound" },
@@ -49,11 +50,14 @@ let reads: string[] = [];
 function answer(url: URL): Row[] {
   const table = url.pathname.split("/").pop() as keyof typeof db;
   reads.push(table);
-  const contains = url.searchParams.get("author_ids")?.match(/^cs\.\{(.*)\}$/)?.[1];
+  const contains = (["author_ids", "category_ids"] as const).flatMap((column) => {
+    const id = url.searchParams.get(column)?.match(/^cs\.\{(.*)\}$/)?.[1];
+    return id ? [{ column, id }] : [];
+  });
   const deleted = url.searchParams.get("deleted_at");
   return db[table].filter(
     (row) =>
-      (!contains || (row.author_ids as string[]).includes(contains)) &&
+      contains.every(({ column, id }) => (row[column] as string[]).includes(id)) &&
       (!deleted || (row.deleted_at === null) === (deleted === "is.null")),
   );
 }
@@ -168,13 +172,77 @@ describe("an author's page", () => {
   });
 });
 
+describe("a category's page", () => {
+  const categoryPage = async (slug: string) => {
+    const page = await loadCategoryPage(props(slug));
+    return page && { name: page.category.name, posts: page.list.cards.map((card) => card.title) };
+  };
+  const addOverlays = () => {
+    db.cms_categories.push({ id: OVERLAYS, slug: "overlays", name: "Overlays", description: null });
+  };
+
+  it("has blog posts and guides, and follows them on and off the site", async () => {
+    expect(await categoryPage("obs")).toEqual({ name: "OBS", posts: ["First"] });
+    const guide = post(id(32), "Guide", { type: "guide" });
+    db.cms_content_published.push(guide);
+    expect((await categoryPage("obs"))?.posts).toEqual(["First"]);
+    refresh(tagsForChange(null, footprint(guide)));
+    expect((await categoryPage("obs"))?.posts).toEqual(["First", "Guide"]);
+    db.cms_content_published.pop();
+    refresh(tagsForChange(footprint(guide), null));
+    expect((await categoryPage("obs"))?.posts).toEqual(["First"]);
+  });
+
+  it("follows a post that moves to another category, on both pages", async () => {
+    addOverlays();
+    expect([await categoryPage("obs"), await categoryPage("overlays")].map((page) => page?.posts)).toEqual([["First"], []]);
+    const [first] = db.cms_content_published;
+    const moved = { ...first!, category_ids: [OVERLAYS] };
+    db.cms_content_published = [moved];
+    refresh(tagsForChange(footprint(first!), footprint(moved)));
+    expect([await categoryPage("obs"), await categoryPage("overlays")].map((page) => page?.posts)).toEqual([[], ["First"]]);
+  });
+
+  it("isn't read again for a post in another category", async () => {
+    await categoryPage("obs");
+    reads = [];
+    refresh(tagsForChange(null, footprint(post(id(32), "Second", { category_ids: [OVERLAYS] }))));
+    await categoryPage("obs");
+    expect(reads).toEqual([]);
+  });
+
+  // The tags of these are the ones web-admin's actions send; taxonomy.test.ts there pins them.
+  it("moves with a new name, slug and description", async () => {
+    await categoryPage("obs");
+    Object.assign(db.cms_categories[0]!, { slug: "obs-setup", name: "OBS setup", description: "New." });
+    refresh([cmsTags.taxonomy, cmsTags.category(OBS)]);
+    expect((await loadCategoryPage(props("obs-setup")))?.category).toEqual({
+      ...{ id: OBS, slug: "obs-setup", name: "OBS setup", description: "New." },
+    });
+    expect(await categoryPage("obs")).toBeNull();
+  });
+
+  it("is gone with the category, and so is its name on an author's cards", async () => {
+    const onCards = async () => (await loadAuthorPage(props("sam")))?.list.cards[0]?.categories.map((term) => term.name);
+    await categoryPage("obs");
+    expect(await onCards()).toEqual(["OBS"]);
+    db.cms_categories = [];
+    db.cms_content_published = [{ ...db.cms_content_published[0]!, category_ids: [] }];
+    refresh([cmsTags.taxonomy, cmsTags.category(OBS), cmsTags.listAll]);
+    expect(await categoryPage("obs")).toBeNull();
+    expect(await onCards()).toEqual([]);
+  });
+});
+
 describe("the sitemap entries", () => {
-  it("know who wrote a post, and leave out what search engines shouldn't list", async () => {
+  it("know who wrote a post and what it is in, and leave out what search engines shouldn't list", async () => {
     db.cms_content_published.push(
       post(id(32), "Hidden", { noindex: true }),
       post(id(33), "Elsewhere", { canonical_url: "https://example.com/original" }),
     );
     const entries = await listSitemapEntries();
-    expect(entries.map((entry) => [entry.slug, entry.authorIds])).toEqual([["first", [SAM]]]);
+    expect(entries.map((entry) => [entry.slug, entry.authorIds, entry.categoryIds])).toEqual([
+      ["first", [SAM], [OBS]],
+    ]);
   });
 });
