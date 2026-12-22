@@ -1,6 +1,6 @@
 import { twitchShoutout } from "@repo/workflows/catalog/twitch";
-import { defineHandler } from "../types";
-import { twitchFailure } from "./errors";
+import { defineHandler, StepError } from "../types";
+import { isNotAllowed, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
 export const shoutoutHandler = defineHandler(twitchShoutout, async ({ config, scope, ctx, services }) => {
@@ -12,6 +12,7 @@ export const shoutoutHandler = defineHandler(twitchShoutout, async ({ config, sc
   try {
     await services.twitch(ctx.broadcasterId).chat.sendShoutout(userId);
   } catch (error) {
+    if (isNotAllowed(error)) throw new StepError("Twitch doesn't let you give that channel a shoutout.", false, { cause: error });
     return twitchFailure(error, "Shoutout");
   }
   return { ok: true, message: "Gave a shoutout" };

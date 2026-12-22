@@ -34,6 +34,6 @@ export const webhookPostHandler = defineHandler(discordWebhookPost, async ({ con
       throw new StepError("Discord says that webhook doesn't exist anymore.", false, { cause: error, note: "discord_webhook_gone" });
     }
     // Network trouble or Discord having a bad moment: BullMQ tries again. The message holds no token.
-    throw new StepError("Posting to Discord failed. Trying again.", true, { cause: error });
+    throw new StepError("Posting to Discord failed.", true, { cause: error });
   }
 });

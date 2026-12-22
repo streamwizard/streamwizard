@@ -1,6 +1,6 @@
 import { twitchSendChat } from "@repo/workflows/catalog/twitch";
 import { defineHandler, StepError } from "../types";
-import { twitchFailure } from "./errors";
+import { isNotAllowed, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
 export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, scope, ctx, services }) => {
@@ -10,6 +10,10 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
   try {
     sent = await services.twitch(ctx.broadcasterId).chat.sendMessage({ message, sender: config.sendAs });
   } catch (error) {
+    if (isNotAllowed(error)) {
+      const who = config.sendAs === "bot" ? "the StreamWizard bot" : "your account";
+      throw new StepError(`Twitch doesn't let ${who} chat in your channel. Check that it isn't banned or timed out.`, false, { cause: error });
+    }
     return twitchFailure(error, "Chat message");
   }
   const result = sent.data[0];

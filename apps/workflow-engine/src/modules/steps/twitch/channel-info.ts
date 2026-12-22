@@ -1,7 +1,7 @@
 import type { ContentLabelId, UpdateChannelParams } from "@repo/twitch-api";
 import { CONTENT_LABELS, TAG_LIMITS, twitchChannelInfo } from "@repo/workflows/catalog/twitch-channel";
-import { defineHandler } from "../types";
-import { helixStatus, twitchFailure } from "./errors";
+import { defineHandler, StepError } from "../types";
+import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
 /** Twitch's longest stream title. */
@@ -31,6 +31,16 @@ export function labelChanges(config: Record<string, unknown>): Pick<UpdateChanne
     ...(labels.length > 0 ? { content_classification_labels: labels } : {}),
     ...(config.branded === "on" || config.branded === "off" ? { is_branded_content: config.branded === "on" } : {}),
   };
+}
+
+/** What a 400 can be about, from what the step sent. */
+function refusedReason(update: UpdateChannelParams): string {
+  const reasons = [
+    update.tags?.length ? "a tag may not be allowed" : "",
+    update.game_id ? "your account may not be allowed to use that category" : "",
+    update.delay !== undefined ? "only Partners can set a stream delay" : "",
+  ].filter(Boolean);
+  return reasons.length > 0 ? `Twitch refused the change: ${reasons.join(", or ")}.` : "Twitch refused the change.";
 }
 
 export const channelInfoHandler = defineHandler(twitchChannelInfo, async ({ config, scope, ctx, services }) => {
@@ -66,10 +76,13 @@ export const channelInfoHandler = defineHandler(twitchChannelInfo, async ({ conf
     await twitch.channels.updateChannelInfo(ctx.broadcasterId, update);
   } catch (error) {
     const status = helixStatus(error);
-    // 409: branded content can't change right now. 403: stream delay on a channel that isn't Partner. 400: a tag Twitch doesn't take.
+    // 409: branded content can't change right now. 403: a content label this account can't use.
     if (status === 409) return { skip: "Twitch won't change branded content right now." };
-    if (status === 403 && config.delay !== undefined) return { skip: "Only Partners can set a stream delay." };
-    if (status === 400) return { skip: "Twitch refused the change: check the tags." };
+    if (isNotAllowed(error) && update.content_classification_labels) {
+      throw new StepError("Twitch doesn't let your channel use those content labels.", false, { cause: error });
+    }
+    if (isNotAllowed(error) && config.delay !== undefined) return { skip: "Only Partners can set a stream delay." };
+    if (status === 400) return { skip: refusedReason(update) };
     return twitchFailure(error, "Stream info change");
   }
   const parts = [title && `title to "${title}"`, category && `category to ${category.name}`, (config.clearTags || tags.length > 0) && "tags"].filter(Boolean);

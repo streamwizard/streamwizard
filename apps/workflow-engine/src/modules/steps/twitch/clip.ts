@@ -1,10 +1,12 @@
 import { twitchClipFromVod, twitchCreateClip } from "@repo/workflows/catalog/twitch-live";
 import { defineHandler, StepError } from "../types";
-import { helixStatus, twitchFailure } from "./errors";
+import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
 /** Twitch's longest clip title. */
 const TITLE_MAX = 100;
+
+const CLIPS_OFF = "Clips are turned off for this channel on Twitch.";
 
 export const createClipHandler = defineHandler(twitchCreateClip, async ({ config, scope, ctx, services }) => {
   const title = config.title ? stepText(config.title, scope, false, TITLE_MAX) : "";
@@ -14,11 +16,11 @@ export const createClipHandler = defineHandler(twitchCreateClip, async ({ config
   } catch (error) {
     // Helix answers 404 when the channel isn't live.
     if (helixStatus(error) === 404) return { skip: "Clips only work while you're live.", note: "clip_not_live" };
-    if (helixStatus(error) === 403) throw new StepError("Clips are turned off for this channel on Twitch.", false, { cause: error });
+    if (isNotAllowed(error)) throw new StepError(CLIPS_OFF, false, { cause: error });
     return twitchFailure(error, "Clip");
   }
   const id = created.data?.[0]?.id;
-  if (!id) throw new StepError("Twitch didn't make the clip. Trying again.", true);
+  if (!id) throw new StepError("Twitch didn't make the clip.", true);
   return { ok: true, message: "Created a clip", outputs: { clipId: id, clipUrl: `https://clips.twitch.tv/${id}` } };
 });
 
@@ -59,12 +61,13 @@ export const clipFromVodHandler = defineHandler(twitchClipFromVod, async ({ conf
   try {
     created = await twitch.clips.createClipFromVod({ vod_id: vod.id, vod_offset: offset, duration: config.seconds, title });
   } catch (error) {
-    // 400: not clippable (yet), or the title failed AutoMod. 404: the VOD is gone. 403 goes to twitchFailure (scope or clips off).
+    // 400: not clippable (yet), or the title failed AutoMod. 404: the VOD is gone.
     const status = helixStatus(error);
     if (status === 400 || status === 404) return { skip: "Twitch couldn't clip that VOD: it may not be clippable yet, or the title was refused." };
+    if (isNotAllowed(error)) throw new StepError(CLIPS_OFF, false, { cause: error });
     return twitchFailure(error, "Clip");
   }
   const id = created.data?.[0]?.id;
-  if (!id) throw new StepError("Twitch didn't make the clip. Trying again.", true);
+  if (!id) throw new StepError("Twitch didn't make the clip.", true);
   return { ok: true, message: "Created a clip from your VOD", outputs: { clipId: id, clipUrl: `https://clips.twitch.tv/${id}` } };
 });

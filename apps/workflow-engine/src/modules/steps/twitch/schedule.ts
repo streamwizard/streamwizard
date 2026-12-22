@@ -1,7 +1,7 @@
 import { twitchCancelScheduled, twitchScheduleStream, twitchVacation } from "@repo/workflows/catalog/twitch-schedule";
 import { nextScheduleTime } from "@repo/workflows/schedule/schedule";
-import { defineHandler } from "../types";
-import { helixStatus, twitchFailure } from "./errors";
+import { defineHandler, StepError } from "../types";
+import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
 import { stepText } from "./text";
 
 /** Twitch's longest schedule title. */
@@ -36,6 +36,9 @@ export const scheduleStreamHandler = defineHandler(twitchScheduleStream, async (
   } catch (error) {
     // 400: it overlaps another stream, or a one-off stream on a channel that isn't Affiliate or Partner.
     if (helixStatus(error) === 400) return { skip: "Twitch refused it: it may overlap another scheduled stream, or one-off streams need Affiliate or Partner." };
+    if (isNotAllowed(error)) {
+      throw new StepError("One-off streams on your schedule need Twitch Affiliate or Partner. A stream that repeats every week works without.", false, { cause: error });
+    }
     return twitchFailure(error, "Schedule change");
   }
   return { ok: true, message: `Scheduled a stream for ${start.toISOString()}`, outputs: { startsAt: start.toISOString(), segmentId } };
