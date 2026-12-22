@@ -1,4 +1,11 @@
-import { contentIndexPath, contentPath, parseFootprint, tagsForChange, type ContentType } from "@repo/cms";
+import {
+  asContentType,
+  contentIndexPath,
+  contentPath,
+  parseFootprint,
+  tagsForChange,
+  type ContentType,
+} from "@repo/cms";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { getCmsContentSummary } from "@repo/supabase/queries/cms/content";
@@ -223,7 +230,7 @@ export const cmsScheduler = createCmsScheduler({
   },
   summary: async (contentId) => {
     const { data } = await getCmsContentSummary(supabase, contentId);
-    return data ? { type: data.type === "guide" ? "guide" : "blog", title: data.title, slug: data.slug } : null;
+    return data ? { type: asContentType(data.type), title: data.title, slug: data.slug } : null;
   },
   revalidate: postRevalidate,
   queue: async (request) => {

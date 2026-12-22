@@ -20,6 +20,7 @@ import {
 import { Button, Checkbox, Label, Popover, PopoverContent, PopoverTrigger, Textarea } from "@repo/ui";
 import { cn } from "@/lib/utils";
 import { HeadingAnchor } from "@/components/content/editor/blocks/heading-anchor";
+import { challengeExtensions } from "@/components/content/editor/blocks/challenge/challenge-extensions";
 
 // The editor's schema. It mirrors @repo/cms sanitizeDoc's allowlist: nothing
 // the public renderer can't draw can be typed or pasted in. Pasted <img> tags
@@ -448,7 +449,8 @@ export const CODE_LANGUAGES = [
   "yaml",
 ] as const;
 
-export function cmsExtensions(placeholder: string) {
+/** The schema of one editor. `challenge`: a challenge's body, which also takes the challenge blocks. */
+export function cmsExtensions(placeholder: string, { challenge = false }: { challenge?: boolean } = {}) {
   return [
     StarterKit.configure({
       heading: { levels: ALLOWED_LEVELS },
@@ -468,5 +470,6 @@ export function cmsExtensions(placeholder: string) {
     CmsImage,
     Callout,
     Embed,
+    ...(challenge ? challengeExtensions : []),
   ];
 }

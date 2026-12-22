@@ -1,4 +1,5 @@
 import {
+  contentLinks,
   discordInviteLink,
   docsClipsLink,
   docsLink,
@@ -87,6 +88,18 @@ export const LLMS_SECTIONS: LlmsSection[] = [
         title: "Pricing",
         href: pricingLink,
         description: "What the free tier includes and what Cloud OBS costs.",
+      },
+    ],
+  },
+  {
+    heading: "Free extras",
+    entries: [
+      {
+        title: "Minecraft challenges",
+        href: contentLinks.minecraftChallenges,
+        description:
+          "Free \"Minecraft, but...\" challenges by StreamWizard: Paper plugins and Fabric mods for streams, " +
+          "each with the rules, a download from GitHub and install steps. Open source under MIT.",
       },
     ],
   },

@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test";
+import { CONTENT_BASE_PATHS } from "@repo/cms";
 import { LLMS_SECTIONS, isInternalHref, renderLlmsTxt } from "@/lib/seo/llms";
 import { PUBLIC_ROUTES, siteUrl } from "@/lib/seo/seo";
 
 const allEntries = LLMS_SECTIONS.flatMap((section) => section.entries);
 
 test("every internal link is a page search engines may see", () => {
-  const indexable = new Set(PUBLIC_ROUTES.map((route) => route.path));
+  // The CMS indexes (/blog, /guides, /minecraft-challenges) are in the sitemap
+  // through app/sitemap.ts, not through PUBLIC_ROUTES.
+  const indexable = new Set([...PUBLIC_ROUTES.map((route) => route.path), ...Object.values(CONTENT_BASE_PATHS)]);
   for (const entry of allEntries.filter((e) => isInternalHref(e.href))) {
     expect(indexable.has(entry.href)).toBe(true);
   }

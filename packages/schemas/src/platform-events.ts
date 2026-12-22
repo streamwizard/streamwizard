@@ -43,7 +43,11 @@ export const PLATFORM_EVENT_GROUPS: { id: PlatformEventGroup; label: string; hin
     hint: "The bot's Twitch EventSub connection: outages, reconnects, session moves and revoked subscriptions.",
   },
   { id: "tickets", label: "Tickets", hint: "Tickets opened, claimed, closed, rated and replied to from the dashboard." },
-  { id: "content", label: "Blog and guides", hint: "Posts and guides published, scheduled, updated, taken down or moved to the trash." },
+  {
+    id: "content",
+    label: "Site content",
+    hint: "Posts, guides and Minecraft challenges published, scheduled, updated, taken down or moved to the trash.",
+  },
   { id: "members", label: "Members", hint: "Joins, leaves, kicks, bans, timeouts, nicknames and roles." },
   { id: "messages", label: "Messages", hint: "Edited and deleted messages, including their text." },
   { id: "roles", label: "Roles", hint: "Roles created, changed or deleted." },

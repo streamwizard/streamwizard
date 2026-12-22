@@ -10,7 +10,7 @@ import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
 export type CmsContent = Database["public"]["Tables"]["cms_content"]["Row"];
-export type CmsContentType = "blog" | "guide";
+export type CmsContentType = "blog" | "guide" | "challenge";
 export type CmsContentStatus = "draft" | "scheduled" | "published" | "archived";
 
 export type CmsContentSort = "updated" | "published" | "title";
@@ -90,10 +90,17 @@ export const listCmsContent = withMetrics(
 export const insertCmsContent = withMetrics(
   "cms_content",
   "insert",
-  async (client: DBClient, input: { type: CmsContentType; slug: string; createdBy: string }) =>
+  async (client: DBClient, input: { type: CmsContentType; slug: string; createdBy: string; challenge?: Json | null }) =>
     client
       .from("cms_content")
-      .insert({ type: input.type, slug: input.slug, created_by: input.createdBy, updated_by: input.createdBy })
+      .insert({
+        type: input.type,
+        slug: input.slug,
+        // Required for challenges (cms_content_challenge_fields_check), null for everything else.
+        challenge: input.challenge ?? null,
+        created_by: input.createdBy,
+        updated_by: input.createdBy,
+      })
       .select("id")
       .single(),
 );

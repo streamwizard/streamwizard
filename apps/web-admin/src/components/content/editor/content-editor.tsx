@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { contentPath, countWords } from "@repo/cms";
+import { contentIndexPath, contentPath, countWords } from "@repo/cms";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -68,6 +68,7 @@ import {
   type ContentType,
   type Difficulty,
 } from "@/lib/cms/draft";
+import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { clearLocalDraft, writeLocalDraft } from "@/lib/cms/editor/local-draft";
 import { publishReadiness } from "@/lib/cms/publish/readiness";
@@ -75,6 +76,7 @@ import { REVIEW_BADGE, REVIEW_LABELS, nextReviewStates, type ReviewState } from 
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { cn } from "@/lib/utils";
 import { FormField } from "../form-field";
+import { Counter } from "./counter";
 import { ImagePickerDialog } from "../image-picker-dialog";
 import { ChipPicker, type PickerOption } from "./chip-picker";
 import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
@@ -145,14 +147,6 @@ function SaveStatus({ status, conflict }: { status: AutosaveStatus; conflict: bo
   );
 }
 
-function Counter({ value, max }: { value: string; max: number }) {
-  return (
-    <span className={value.length > max * 0.9 ? "text-amber-600 dark:text-amber-400" : undefined}>
-      {value.length}/{max}
-    </span>
-  );
-}
-
 function ImageField({
   label,
   hint,
@@ -194,7 +188,7 @@ function ImageField({
 }
 
 /**
- * One blog post or guide. Everything autosaves into the working copy; the live
+ * One blog post, guide or challenge. Everything autosaves into the working copy; the live
  * site only changes when it is published. A save that finds someone else's
  * newer version stops autosaving and asks for a reload instead of overwriting.
  */
@@ -234,6 +228,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const writing = useRef<HTMLDivElement>(null);
   const summaryField = useRef<HTMLTextAreaElement>(null);
   const guide = type === "guide";
+  const labels = CONTENT_TYPE_LABELS[type];
 
   useEffect(() => {
     latest.current = draft;
@@ -307,7 +302,7 @@ export function ContentEditor(props: ContentEditorProps) {
       ...props.linkablePosts.map((post) => ({
         label: post.title,
         href: post.path,
-        hint: `${post.type === "guide" ? "Guide" : "Blog post"}${post.live ? "" : " · not live"}`,
+        hint: `${CONTENT_TYPE_LABELS[post.type].name}${post.live ? "" : " · not live"}`,
       })),
     ],
     [derived.toc, props.linkablePosts],
@@ -362,11 +357,14 @@ export function ContentEditor(props: ContentEditorProps) {
       router.push("/content");
     });
 
-  const pickImage = (asset: CmsMediaItem) => {
+  const rememberImage = (asset: CmsMediaItem) =>
     setImages((current) => ({
       ...current,
       [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative },
     }));
+
+  const pickImage = (asset: CmsMediaItem) => {
+    rememberImage(asset);
     if (picker === "cover") set("coverAssetId", asset.id);
     if (picker === "og") set("ogAssetId", asset.id);
   };
@@ -421,7 +419,7 @@ export function ContentEditor(props: ContentEditorProps) {
           onCountChange={setOpenComments}
         />
         <PageCrumb label={draft.title.trim() || "Untitled"} href={`/content/${id}`} />
-        <h1 className="sr-only">{draft.title.trim() || (guide ? "Untitled guide" : "Untitled post")}</h1>
+        <h1 className="sr-only">{draft.title.trim() || labels.untitled}</h1>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
             <Badge variant={status === "published" ? "default" : "outline"}>{STATUS_LABELS[status]}</Badge>
@@ -435,7 +433,7 @@ export function ContentEditor(props: ContentEditorProps) {
             )}
             {publishedSlug && unpublishedChanges && <Badge variant="secondary">Unpublished changes</Badge>}
             <span className="tabular-nums">
-              {guide ? "Guide" : "Blog post"} · {derived.words} words · {derived.minutes} min read
+              {labels.name} · {derived.words} words · {derived.minutes} min read
             </span>
             <SaveStatus status={saveStatus} conflict={conflict} />
           </div>
@@ -590,7 +588,7 @@ export function ContentEditor(props: ContentEditorProps) {
                   summaryField.current?.focus();
                 }
               }}
-              placeholder={guide ? "How to …" : "Title"}
+              placeholder={guide ? "How to …" : type === "challenge" ? "Minecraft, but …" : "Title"}
               aria-label="Title"
               className="min-h-0 resize-none rounded-none border-0 border-b border-transparent bg-transparent px-0 py-1 text-2xl leading-tight font-semibold tracking-tight shadow-none focus-visible:border-ring focus-visible:ring-0 md:text-3xl dark:bg-transparent"
             />
@@ -624,6 +622,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 onChange={(body) => set("body", body)}
                 placeholder={guide ? "What will the reader have built by the end?" : "Start writing…"}
                 label={guide ? "Intro" : "Body"}
+                contentType={type}
               />
             </div>
 
@@ -721,7 +720,7 @@ export function ContentEditor(props: ContentEditorProps) {
                     <FormField
                       label="Slug"
                       htmlFor={`${uid}-slug`}
-                      hint={`streamwizard.org/${guide ? "guides" : "blog"}/${draft.slug || "…"}${publishedSlug && publishedSlug !== draft.slug ? ". The old URL will redirect." : ""}`}
+                      hint={`streamwizard.org${contentIndexPath(type)}/${draft.slug || "…"}${publishedSlug && publishedSlug !== draft.slug ? ". The old URL will redirect." : ""}`}
                     >
                       <Input
                         id={`${uid}-slug`}

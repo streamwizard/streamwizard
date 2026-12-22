@@ -6,7 +6,7 @@ import { PreviewScrollKeeper } from "@/components/public/cms/preview-scroll-keep
 import { imageResolver } from "@/lib/cms/images";
 import { loadPreview } from "@/lib/cms/preview";
 
-// A draft blog post or guide, for whoever has the link. Never indexed, never
+// A draft blog post, guide or challenge, for whoever has the link. Never indexed, never
 // cached, never tracked (PostHog drops events here; see @repo/posthog scrub),
 // and the token stays out of Referer headers (next.config.ts).
 
@@ -42,7 +42,12 @@ export default async function PreviewPage({ params }: { params: Promise<{ token:
       >
         Draft preview. This isn&apos;t published, and only people with this link can see it.
       </div>
-      <CmsArticle data={preview.article} resolveImage={imageResolver(preview.assets)} parentHost={host} />
+      <CmsArticle
+        data={preview.article}
+        resolveImage={imageResolver(preview.assets)}
+        parentHost={host}
+        release={preview.release}
+      />
       <PreviewScrollKeeper token={token} />
     </>
   );

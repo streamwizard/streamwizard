@@ -12,7 +12,10 @@ import {
   AlertDialogTrigger,
 } from "@repo/ui";
 
-/** Wraps a trigger button in a confirm dialog for something you can't undo. */
+/**
+ * Wraps a trigger button in a confirm dialog for something you can't undo.
+ * Without a trigger, `open` and `onOpenChange` show it from code instead.
+ */
 export function ConfirmButton({
   children,
   title,
@@ -20,17 +23,21 @@ export function ConfirmButton({
   confirmLabel = "Delete",
   cancelLabel = "Keep it",
   onConfirm,
+  open,
+  onOpenChange,
 }: {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   title: string;
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
   onConfirm: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      {children && <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>

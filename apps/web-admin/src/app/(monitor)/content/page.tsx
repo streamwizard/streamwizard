@@ -1,3 +1,4 @@
+import { CONTENT_TYPES, asContentType } from "@repo/cms";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { listCmsAuthors } from "@repo/supabase/queries/cms/authors";
 import {
@@ -15,7 +16,6 @@ import { isGuid } from "@repo/schemas/ids";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 25;
-const TYPES = ["blog", "guide"] as const;
 const STATUSES = ["draft", "scheduled", "published", "archived"] as const;
 const REVIEW_FILTERS = ["requested", "changes", "approved"] as const;
 const SORTS = ["updated", "published", "title"] as const;
@@ -41,7 +41,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const filters: ContentListFilters = {
     search: params.q?.trim() || undefined,
-    type: pick<CmsContentType>(params.type, TYPES),
+    type: pick<CmsContentType>(params.type, CONTENT_TYPES),
     status: pick<CmsContentStatus>(params.status, STATUSES),
     reviewState: pick<Exclude<ReviewState, "none">>(params.review, REVIEW_FILTERS),
     authorId: params.author && isGuid(params.author) ? params.author : undefined,
@@ -67,7 +67,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
       categories={(categories.data ?? []).map((category) => ({ id: category.id, label: category.name }))}
       rows={(data ?? []).map((row) => ({
         id: row.id,
-        type: row.type === "guide" ? "guide" : "blog",
+        type: asContentType(row.type),
         status: row.status as CmsContentStatus,
         reviewState: asReviewState(row.review_state),
         title: row.title,

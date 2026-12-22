@@ -17,6 +17,7 @@ const navigation = {
     { name: "Clips", href: productLinks.clips, cta: "clips" },
     { name: "VOD clipping", href: productLinks.vods, cta: "vods" },
     { name: "Analytics", href: productLinks.analytics, cta: "analytics" },
+    { name: "Minecraft challenges", href: contentLinks.minecraftChallenges, cta: "minecraft_challenges" },
     { name: "Pricing", href: pricingLink, cta: "pricing" },
     { name: "Docs", href: docsLink, cta: "docs" },
     { name: "Guides", href: contentLinks.guides, cta: "guides" },

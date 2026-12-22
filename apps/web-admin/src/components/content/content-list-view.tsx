@@ -3,8 +3,9 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, FilePlus2, Newspaper, RotateCcw, Search, SearchX } from "lucide-react";
+import { BookOpen, Box, FilePlus2, Newspaper, RotateCcw, Search, SearchX } from "lucide-react";
 import { toast } from "sonner";
+import { CONTENT_TYPES, contentPath } from "@repo/cms";
 import {
   Badge,
   Button,
@@ -26,6 +27,7 @@ import { DataList, type DataColumn } from "@/components/shared/data-list";
 import { FilterPanel } from "@/components/shared/filter-panel";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { formatDateTime, formatRelativeTime } from "@/lib/discord/tickets/tickets";
+import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { ContentType } from "@/lib/cms/draft";
 import { REVIEW_BADGE, REVIEW_FILTER_STATES, REVIEW_LABELS, type ReviewState } from "@/lib/cms/review";
 import { templatesFor } from "@/lib/cms/editor/templates";
@@ -52,7 +54,7 @@ function TemplatePicker({
     <ResponsiveDialog open={type !== null} onOpenChange={(open) => !open && onClose()}>
       <ResponsiveDialogContent className="sm:max-w-lg">
         <ResponsiveDialogHeader>
-          <ResponsiveDialogTitle>{type === "guide" ? "New guide" : "New blog post"}</ResponsiveDialogTitle>
+          <ResponsiveDialogTitle>{CONTENT_TYPE_LABELS[type ?? "blog"].create}</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
             Start from a shape, or from nothing. Everything in a template can be changed or deleted.
           </ResponsiveDialogDescription>
@@ -78,7 +80,7 @@ function TemplatePicker({
 
 export interface ContentListFilters {
   search?: string;
-  type?: "blog" | "guide";
+  type?: ContentType;
   status?: "draft" | "scheduled" | "published" | "archived";
   /** Only the states worth filtering by: every post that isn't in review is 'none'. */
   reviewState?: Exclude<ReviewState, "none">;
@@ -116,6 +118,13 @@ const SORT_LABELS: Record<ContentListFilters["sort"], string> = {
 };
 
 const SELECT = "h-11 text-base md:h-9 md:text-sm";
+
+/** The create buttons, least common first: the blog post is the main one. */
+const CREATE_BUTTONS = [
+  { type: "challenge", icon: Box, variant: "outline" },
+  { type: "guide", icon: BookOpen, variant: "outline" },
+  { type: "blog", icon: Newspaper, variant: "default" },
+] as const satisfies readonly { type: ContentType; icon: unknown; variant: "outline" | "default" }[];
 
 function Restore({ row }: { row: ContentRow }) {
   const router = useRouter();
@@ -210,7 +219,7 @@ export function ContentListView({
             {row.title.trim() || <em className="text-muted-foreground">Untitled</em>}
           </span>
           <span className="block truncate text-xs font-normal text-muted-foreground">
-            /{row.type === "guide" ? "guides" : "blog"}/{row.slug}
+            {contentPath(row.type, row.slug)}
           </span>
         </span>
       ),
@@ -221,7 +230,7 @@ export function ContentListView({
       mobile: "badge",
       cell: (row) => (
         <Badge variant="outline" className="text-xs">
-          {row.type === "guide" ? "Guide" : "Blog"}
+          {CONTENT_TYPE_LABELS[row.type].badge}
         </Badge>
       ),
     },
@@ -282,8 +291,8 @@ export function ContentListView({
         title={filters.trash ? "Trash" : "Posts"}
         description={
           filters.trash
-            ? "Posts and guides you moved to the trash. Restore one to bring it back as a draft."
-            : "Blog posts and guides for streamwizard.org."
+            ? "Posts, guides and challenges you moved to the trash. Restore one to bring it back as a draft."
+            : "Blog posts, guides and Minecraft challenges for streamwizard.org."
         }
       >
         <Button variant="ghost" className="h-11 md:h-9" asChild>
@@ -293,19 +302,18 @@ export function ContentListView({
         </Button>
         {!filters.trash && (
           <>
-            <Button
-              variant="outline"
-              className="h-11 md:h-9"
-              disabled={creating !== null}
-              onClick={() => setTemplateFor("guide")}
-            >
-              <BookOpen aria-hidden />
-              {creating === "guide" ? "Creating…" : "New guide"}
-            </Button>
-            <Button className="h-11 md:h-9" disabled={creating !== null} onClick={() => setTemplateFor("blog")}>
-              <Newspaper aria-hidden />
-              {creating === "blog" ? "Creating…" : "New blog post"}
-            </Button>
+            {CREATE_BUTTONS.map(({ type, icon: Icon, variant }) => (
+              <Button
+                key={type}
+                variant={variant}
+                className="h-11 md:h-9"
+                disabled={creating !== null}
+                onClick={() => setTemplateFor(type)}
+              >
+                <Icon aria-hidden />
+                {creating === type ? "Creating…" : CONTENT_TYPE_LABELS[type].create}
+              </Button>
+            ))}
           </>
         )}
       </PageHeader>
@@ -340,8 +348,11 @@ export function ContentListView({
             className={`${SELECT} w-full sm:w-36`}
           >
             <NativeSelectOption value="">All types</NativeSelectOption>
-            <NativeSelectOption value="blog">Blog posts</NativeSelectOption>
-            <NativeSelectOption value="guide">Guides</NativeSelectOption>
+            {CONTENT_TYPES.map((type) => (
+              <NativeSelectOption key={type} value={type}>
+                {CONTENT_TYPE_LABELS[type].plural}
+              </NativeSelectOption>
+            ))}
           </NativeSelect>
           <NativeSelect
             name="status"

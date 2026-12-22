@@ -103,6 +103,32 @@ describe("cms scheduler", () => {
     ]);
   });
 
+  it("refreshes and logs a Minecraft challenge under its own path", async () => {
+    const { scheduler, calls } = harness({
+      due: [
+        {
+          ...published,
+          result: {
+            before: null,
+            after: { id: POST, type: "challenge", category_ids: [], tag_ids: [], author_ids: [] },
+            first_publish: true,
+          },
+        },
+      ],
+      summary: async () => ({ type: "challenge", title: "Random letter blocks", slug: "random-letter-blocks" }),
+    });
+    await scheduler.tick();
+    expect(calls.revalidated[0]!.tags).toContain("cms:list:challenge");
+    expect(calls.revalidated[0]!.indexNow).toEqual([
+      "/minecraft-challenges/random-letter-blocks",
+      "/minecraft-challenges",
+    ]);
+    expect(calls.logged[0]!.payload).toMatchObject({
+      content_type: "challenge",
+      url: "https://streamwizard.org/minecraft-challenges/random-letter-blocks",
+    });
+  });
+
   it("queues the refresh when the site doesn't confirm it", async () => {
     const { scheduler, calls } = harness({ due: [published], revalidate: async () => false });
     await scheduler.tick();
