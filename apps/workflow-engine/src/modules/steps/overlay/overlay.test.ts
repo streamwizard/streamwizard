@@ -4,6 +4,7 @@ import type { TwitchApi } from "@repo/twitch-api";
 import { twitchRaid } from "@repo/workflows/catalog/twitch";
 import type { OverlayDelivery, StepContext, StepServices } from "../types";
 import { pickClip, playClipHandler } from "./play-clip";
+import { playSoundHandler, playVideoHandler } from "./play-media";
 import { showMessageHandler } from "./show-message";
 
 const PLAYER = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
@@ -89,6 +90,18 @@ describe("overlay steps", () => {
     expect(await playClipHandler.run({ config: { ...config, whenNoClip: "skip" }, scope, ctx, services: b.s })).toEqual({
       skip: "That channel has no clips to play.",
     });
+  });
+
+  test("a sound and a video go out with their volume, a video with its caption and limit", async () => {
+    const { s, sent } = services();
+    const sound = { overlayItemId: PLAYER, soundUrl: "https://cdn.example.test/horn.mp3", volume: 40 };
+    expect(await playSoundHandler.run({ config: sound, scope, ctx, services: s })).toEqual({ ok: true, message: "Played the sound in your overlay" });
+    const video = { overlayItemId: PLAYER, videoUrl: "https://cdn.example.test/hype.mp4", caption: "Hi {{ event.from.name }}", volume: 100, maxSeconds: 20 };
+    await playVideoHandler.run({ config: video, scope, ctx, services: s });
+    expect(sent).toMatchObject([
+      { command: "play_sound", itemId: PLAYER, soundUrl: sound.soundUrl, volume: 0.4, maxDurationMs: 60_000 },
+      { command: "play_video", videoUrl: video.videoUrl, caption: "Hi SampleViewer", volume: 1, maxDurationMs: 20_000 },
+    ]);
   });
 
   test("a removed player or a closed overlay skips the step", async () => {

@@ -74,6 +74,10 @@ function fieldText(field: FieldDef, raw: unknown, scope: TemplateScope, event: N
       return typeof raw === "number" ? formatSeconds(raw) : null;
     case "image":
       return "A picture from your media";
+    case "sound":
+      return "A sound from your media";
+    case "video":
+      return "A video from your media";
     case "text":
     case "number":
       return String(raw);

@@ -15,7 +15,7 @@ export type CheckedDefinitionDeps = {
   revision(workflowId: string, version: number): Promise<WorkflowDefinition | null>;
   limits(userId: string): Promise<Pick<WorkflowPlanLimits, "max_steps_per_workflow" | "allowed_step_types">>;
   /** The owner's media folder every picture must be in, or undefined when the engine doesn't know the CDN. */
-  picturePrefix?(userId: string): string | undefined;
+  mediaPrefix?(userId: string): string | undefined;
 };
 
 export function createCheckedDefinitions(deps: CheckedDefinitionDeps) {
@@ -25,7 +25,7 @@ export function createCheckedDefinitions(deps: CheckedDefinitionDeps) {
     const result = validateDefinition(revision, {
       maxSteps: limits.max_steps_per_workflow,
       allowedStepTypes: limits.allowed_step_types,
-      picturePrefix: deps.picturePrefix?.(userId),
+      mediaPrefix: deps.mediaPrefix?.(userId),
     });
     if (result.ok && result.definition) return { ok: true, definition: result.definition };
     const first = result.issues[0]?.message ?? "Something in it isn't valid.";

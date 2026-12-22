@@ -9,10 +9,14 @@ import { z } from "zod";
 
 export const WORKFLOW_OVERLAY_EVENT = "workflow.overlay" as const;
 
-/** Longest a player shows one command, whatever the step asked for. */
+/** Longest a player shows or plays one command, whatever the step asked for. */
 export const WORKFLOW_PLAYER_MAX_MS = 60_000;
 
 const caption = z.string().max(500);
+/** A file from the streamer's own media library; the overlay plays it from the CDN. */
+const mediaUrl = z.url({ protocol: /^https$/ }).max(2000);
+/** 0 is silent, 1 is as loud as the file. */
+const volume = z.number().min(0).max(1);
 
 export const WorkflowOverlayClipSchema = z.object({
   /** Twitch clip slug. Played through Twitch's clip embed, so clips of any channel work. */
@@ -44,7 +48,22 @@ export const WorkflowOverlayCommandSchema = z.discriminatedUnion("command", [
     command: z.literal("show_message"),
     text: caption,
     /** https only; the overlay shows it as an <img>. */
-    imageUrl: z.url({ protocol: /^https$/ }).max(2000).nullable(),
+    imageUrl: mediaUrl.nullable(),
+  }),
+  /** Heard, not seen: a player plays it next to whatever is on screen. */
+  z.object({
+    ...base,
+    command: z.literal("play_sound"),
+    soundUrl: mediaUrl,
+    volume,
+  }),
+  /** Ends with the video, or at `maxDurationMs`. */
+  z.object({
+    ...base,
+    command: z.literal("play_video"),
+    videoUrl: mediaUrl,
+    volume,
+    caption,
   }),
 ]);
 export type WorkflowOverlayCommand = z.infer<typeof WorkflowOverlayCommandSchema>;

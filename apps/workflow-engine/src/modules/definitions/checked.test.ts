@@ -5,7 +5,7 @@ import { createCheckedDefinitions } from "./checked";
 const valid = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "flow.wait", { seconds: 5 }).definition;
 
 function checked(revision: unknown, limits = { max_steps_per_workflow: 20, allowed_step_types: null as string[] | null }, prefix?: string) {
-  return createCheckedDefinitions({ revision: async () => revision as never, limits: async () => limits, picturePrefix: () => prefix });
+  return createCheckedDefinitions({ revision: async () => revision as never, limits: async () => limits, mediaPrefix: () => prefix });
 }
 
 describe("checked definitions", () => {

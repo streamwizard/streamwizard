@@ -18,6 +18,12 @@ const playerField = {
   help: "A Workflow player in one of your overlays.",
 } as const;
 
+/** A file from the streamer's media library, picked, never typed. Empty until they pick one. */
+const mediaUrl = z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(2000)]).default("");
+
+const volumePercent = z.number().int().min(0).max(100).default(80);
+const volumeField = { key: "volume", label: "Volume (0 to 100)", input: "number", min: 0, max: 100 } as const;
+
 export const CLIP_PERIODS = ["7d", "30d", "90d", "365d", "all"] as const;
 
 export const overlayPlayClip = defineAction({
@@ -84,7 +90,7 @@ export const overlayShowMessage = defineAction({
     .object({
       overlayItemId,
       text: z.string().trim().max(500).default(""),
-      imageUrl: z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(2000)]).default(""),
+      imageUrl: mediaUrl,
       seconds: z.number().int().min(1).max(60).default(8),
     })
     .refine((c) => c.text !== "" || c.imageUrl !== "", { message: "Write a text or pick a picture." }),
@@ -98,4 +104,53 @@ export const overlayShowMessage = defineAction({
   summary: (c) => (c.text ? `Show in overlay: ${c.text}` : "Show an image in my overlay"),
 });
 
-export const OVERLAY_STEPS: readonly StepDef[] = [overlayPlayClip, overlayShowMessage];
+export const overlayPlaySound = defineAction({
+  type: "overlay.play_sound",
+  kind: "action",
+  provider: "overlay",
+  category: "Overlay",
+  label: "Play a sound in my overlay",
+  icon: "volume-2",
+  help: "Plays a sound from your media in a Workflow player. It plays together with whatever the player shows.",
+  config: z
+    .object({ overlayItemId, soundUrl: mediaUrl, volume: volumePercent })
+    .refine((c) => c.soundUrl !== "", { message: "Pick a sound." }),
+  fields: [
+    playerField,
+    { key: "soundUrl", label: "Sound", input: "sound", help: "From your media. It stops after a minute." },
+    volumeField,
+  ],
+  overlayItemKeys: ["overlayItemId"],
+  summary: () => "Play a sound in my overlay",
+});
+
+export const overlayPlayVideo = defineAction({
+  type: "overlay.play_video",
+  kind: "action",
+  provider: "overlay",
+  category: "Overlay",
+  label: "Play a video in my overlay",
+  icon: "film",
+  help: "Plays a video from your media in a Workflow player, with a caption if you like.",
+  config: z
+    .object({
+      overlayItemId,
+      videoUrl: mediaUrl,
+      caption: z.string().trim().max(500).default(""),
+      volume: volumePercent,
+      /** The video is cut off here when it's longer. */
+      maxSeconds: z.number().int().min(1).max(60).default(60),
+    })
+    .refine((c) => c.videoUrl !== "", { message: "Pick a video." }),
+  fields: [
+    playerField,
+    { key: "videoUrl", label: "Video", input: "video", help: "From your media." },
+    { key: "caption", label: "Caption", input: "template" },
+    volumeField,
+    { key: "maxSeconds", label: "Stop after (seconds)", input: "number", min: 1, max: 60, advanced: true },
+  ],
+  overlayItemKeys: ["overlayItemId"],
+  summary: () => "Play a video in my overlay",
+});
+
+export const OVERLAY_STEPS: readonly StepDef[] = [overlayPlayClip, overlayShowMessage, overlayPlaySound, overlayPlayVideo];

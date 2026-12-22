@@ -5,7 +5,7 @@ import { type DiscordEmbedConfig, DiscordEmbedSchema } from "@repo/workflows/cat
 import { ChevronDown, Plus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { embedTextIssue, fieldTextIssue, readEmbed } from "./discord-embed-value";
-import { ImageLinkField } from "./image-link-field";
+import { MediaLinkField } from "./media-link-field";
 import { TemplateField } from "./template-field";
 
 type DiscordEmbedFieldProps = {
@@ -59,7 +59,7 @@ export function DiscordEmbedField({ id, value, onChange }: DiscordEmbedFieldProp
 
   const picture = (key: "authorIconUrl" | "thumbnailUrl" | "imageUrl", label: string) => (
     <Row id={`${id}-${key}`} label={label}>
-      <ImageLinkField id={`${id}-${key}`} value={embed[key]} onChange={(next) => set({ [key]: next })} />
+      <MediaLinkField kind="image" id={`${id}-${key}`} value={embed[key]} onChange={(next) => set({ [key]: next })} />
     </Row>
   );
 

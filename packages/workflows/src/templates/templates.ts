@@ -2,7 +2,7 @@ import { DEFINITION_SCHEMA_VERSION, type WorkflowDefinition } from "../definitio
 
 /**
  * Starter workflows for "New workflow". Each one is a complete definition the
- * streamer can switch on after at most one choice: steps that play in an
+ * streamer can switch on after at most one choice (two with `needsMedia`): steps that play in an
  * overlay need a Workflow player, passed in as `overlayItemId` (the dashboard
  * creates one when the streamer has none). Without it those steps stay
  * unset and show "missing a setting" until a player is picked.
@@ -18,6 +18,8 @@ export type WorkflowTemplate = {
   icon: string;
   /** True when a step plays in a Workflow player. */
   needsOverlayPlayer: boolean;
+  /** True when the streamer still has to pick a file of their own, so it starts with one step to finish. */
+  needsMedia?: boolean;
   build(options: TemplateOptions): WorkflowDefinition;
 };
 
@@ -137,6 +139,23 @@ export const channelPointClip: WorkflowTemplate = {
   }),
 };
 
+export const channelPointSound: WorkflowTemplate = {
+  slug: "channel-point-sound",
+  name: "Channel point sound",
+  description: "When someone redeems a reward, play a sound from your media on stream.",
+  icon: "volume-2",
+  needsOverlayPlayer: true,
+  needsMedia: true,
+  build: (o) => ({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    nodes: [
+      { id: "trigger", type: "twitch.redemption", config: {} },
+      { id: "sound", type: "overlay.play_sound", config: { ...player(o) } },
+    ],
+    edges: [{ from: "trigger", to: "sound", kind: "next" }],
+  }),
+};
+
 export const hypeCommand: WorkflowTemplate = {
   slug: "hype-command",
   name: "Hype command",
@@ -162,6 +181,7 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   welcomeSubs,
   celebrateCheers,
   channelPointClip,
+  channelPointSound,
   hypeCommand,
 ];
 

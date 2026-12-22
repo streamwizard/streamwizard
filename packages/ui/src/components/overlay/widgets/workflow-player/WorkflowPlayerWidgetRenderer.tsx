@@ -1,20 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useGoogleFont } from "../../hooks/use-google-font";
 import { useOverlayWsUrl } from "../../hooks/use-overlay-ws-url";
 import { subscribeToWsRoom } from "../../lib/ws-store";
 import type { OverlayItem, OverlayScene } from "../../types/item";
+import { alertEffectKeyframes } from "../alert/alert-animations";
+import { WorkflowPlayerScreen, WorkflowPlayerSound } from "./WorkflowPlayerScreen";
 import {
   EMPTY_PLAYER_QUEUE,
   advanceQueue,
-  clipEmbedUrl,
   commandFromFrame,
+  commandKey,
   enqueueCommand,
+  isSoundCommand,
   normalizeWorkflowPlayerWidgetConfig,
   type PlayerQueue,
-  type WorkflowPlayerWidgetItemConfig,
+  type ScreenCommand,
+  type SoundCommand,
 } from "./workflow-player-config";
 
 export interface WorkflowPlayerWidgetRendererProps {
@@ -25,66 +28,16 @@ export interface WorkflowPlayerWidgetRendererProps {
   isEditor?: boolean;
 }
 
-const SHADOW = "0 1px 2px rgba(0,0,0,0.85), 0 0 6px rgba(0,0,0,0.45)";
-
-function Caption({ text, cfg }: { text: string; cfg: WorkflowPlayerWidgetItemConfig }) {
-  if (text.trim() === "") return null;
-  const style: CSSProperties = {
-    fontFamily: `"${cfg.fontFamily}", sans-serif`,
-    fontSize: cfg.fontSize,
-    fontWeight: 700,
-    color: cfg.color,
-    textShadow: cfg.textShadow ? SHADOW : "none",
-    lineHeight: 1.2,
-    textAlign: "center",
-    overflowWrap: "anywhere",
-    padding: "4px 8px",
-  };
-  return <div style={style}>{text}</div>;
-}
-
-function Playing({ command, cfg }: { command: WorkflowOverlayCommand; cfg: WorkflowPlayerWidgetItemConfig }) {
-  const top = cfg.captionPosition === "top";
-  if (command.command === "play_clip") {
-    const parent = typeof window === "undefined" ? "localhost" : window.location.hostname;
-    return (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: top ? "column" : "column-reverse" }}>
-        <Caption text={command.caption} cfg={cfg} />
-        <iframe
-          key={`${command.runId}:${command.seq}`}
-          title={command.clip.title || "Clip"}
-          src={clipEmbedUrl(command.clip.id, parent, cfg.muteClips)}
-          allow="autoplay; encrypted-media"
-          style={{ flex: 1, minHeight: 0, width: "100%", border: 0, background: "transparent" }}
-        />
-      </div>
-    );
-  }
-  return (
-    <div
-      style={{
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        flexDirection: top ? "column" : "column-reverse",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-      }}
-    >
-      <Caption text={command.text} cfg={cfg} />
-      {command.imageUrl && (
-        <img src={command.imageUrl} alt="" draggable={false} style={{ flex: 1, minHeight: 0, maxWidth: "100%", objectFit: "contain" }} />
-      )}
-    </div>
-  );
-}
+const EMPTY_LINES: { screen: PlayerQueue<ScreenCommand>; sound: PlayerQueue<SoundCommand> } = {
+  screen: EMPTY_PLAYER_QUEUE,
+  sound: EMPTY_PLAYER_QUEUE,
+};
 
 export function WorkflowPlayerWidgetRenderer({ item, scene, isEditor = false }: WorkflowPlayerWidgetRendererProps) {
   const cfg = useMemo(() => normalizeWorkflowPlayerWidgetConfig(item.config), [item.config]);
   useGoogleFont(cfg.fontFamily);
 
-  const [queue, setQueue] = useState<PlayerQueue>(EMPTY_PLAYER_QUEUE);
+  const [lines, setLines] = useState(EMPTY_LINES);
   const token = scene?.subscriber_token;
   const wsUrl = useOverlayWsUrl();
 
@@ -92,25 +45,30 @@ export function WorkflowPlayerWidgetRenderer({ item, scene, isEditor = false }: 
     if (!token || !wsUrl) return;
     return subscribeToWsRoom(token, wsUrl, (raw) => {
       const command = commandFromFrame(raw, item.id);
-      if (command) setQueue((q) => enqueueCommand(q, command));
+      if (!command) return;
+      setLines((l) =>
+        isSoundCommand(command) ? { ...l, sound: enqueueCommand(l.sound, command) } : { ...l, screen: enqueueCommand(l.screen, command) },
+      );
     });
   }, [token, wsUrl, item.id]);
 
-  const current = queue.current;
-  useEffect(() => {
-    if (!current) return;
-    const id = setTimeout(() => setQueue(advanceQueue), current.maxDurationMs);
-    return () => clearTimeout(id);
-  }, [current]);
+  const nextScreen = useCallback(() => setLines((l) => ({ ...l, screen: advanceQueue(l.screen) })), []);
+  const nextSound = useCallback(() => setLines((l) => ({ ...l, sound: advanceQueue(l.sound) })), []);
+
+  const { current } = lines.screen;
+  const playingSound = lines.sound.current;
+  const sound = playingSound && <WorkflowPlayerSound key={commandKey(playingSound)} command={playingSound} onGone={nextSound} />;
 
   if (current) {
     return (
-      <div style={{ width: "100%", height: "100%", overflow: "hidden" }}>
-        <Playing command={current} cfg={cfg} />
-      </div>
+      <>
+        <style>{alertEffectKeyframes([cfg.animationIn, cfg.animationOut])}</style>
+        <WorkflowPlayerScreen key={commandKey(current)} command={current} cfg={cfg} item={item} onGone={nextScreen} />
+        {sound}
+      </>
     );
   }
-  if (!isEditor) return null;
+  if (!isEditor) return sound;
   return (
     <div
       style={{
@@ -130,8 +88,9 @@ export function WorkflowPlayerWidgetRenderer({ item, scene, isEditor = false }: 
         textAlign: "center",
       }}
     >
+      {sound}
       <strong style={{ fontSize: 16 }}>Workflow player</strong>
-      <span style={{ fontSize: 13 }}>Clips and messages from your workflows play here. Use Try it on a workflow to see one.</span>
+      <span style={{ fontSize: 13 }}>Clips, videos, sounds and messages from your workflows play here. Use Try it on a workflow to see one.</span>
     </div>
   );
 }

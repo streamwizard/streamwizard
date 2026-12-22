@@ -94,6 +94,8 @@ export interface AlertEffectFieldProps<T extends AlertEffect | "none"> {
   effects: readonly T[];
   value: T;
   seconds: number;
+  /** The longest it may take. Default 10. */
+  maxSeconds?: number;
   onChange: (updates: { effect: T; seconds: number }) => void;
 }
 
@@ -108,6 +110,7 @@ export function AlertEffectField<T extends AlertEffect | "none">({
   effects,
   value,
   seconds,
+  maxSeconds = 10,
   onChange,
 }: AlertEffectFieldProps<T>) {
   const off = value === "none";
@@ -155,7 +158,7 @@ export function AlertEffectField<T extends AlertEffect | "none">({
         <NumberField
           value={seconds}
           min={0}
-          max={10}
+          max={maxSeconds}
           disabled={off}
           aria-label={`${label} time in seconds`}
           className="h-9 w-16 px-2 pr-6 text-sm tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"

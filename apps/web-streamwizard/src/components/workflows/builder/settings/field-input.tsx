@@ -14,7 +14,7 @@ import { ChoicesField } from "./choices-field";
 import { ConditionField } from "./condition-field";
 import { CooldownField } from "./cooldown-field";
 import { DiscordEmbedField } from "./discord-embed-field";
-import { ImageLinkField } from "./image-link-field";
+import { MediaLinkField } from "./media-link-field";
 import { DurationField } from "./duration-field";
 import { OptionPicker } from "./option-picker";
 import { PathsField } from "./paths-field";
@@ -205,7 +205,9 @@ export function FieldInput({ id, field, value, onChange }: FieldInputProps) {
     case "choices":
       return <ChoicesField id={id} value={value} min={field.min ?? 2} max={field.max ?? 5} onChange={onChange} />;
     case "image":
-      return <ImageLinkField id={id} value={asText(value)} onChange={onChange} />;
+    case "sound":
+    case "video":
+      return <MediaLinkField id={id} kind={field.input} value={asText(value)} onChange={onChange} />;
     case "discord_embed":
       return <DiscordEmbedField id={id} value={value} onChange={onChange} />;
     case "schedule":

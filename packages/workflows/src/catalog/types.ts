@@ -29,6 +29,8 @@ export type FieldInput =
   | "paths" // "Choose a path": named paths, each with a condition; checked like "condition"
   | "random_paths" // "Random split": named paths with weights
   | "image" // a picture from the streamer's media library, stored as its CDN link
+  | "sound" // a sound from the streamer's media library, stored as its CDN link
+  | "video" // a video from the streamer's media library, stored as its CDN link
   | "discord_embed" // "Post to Discord": an optional embed, every text a template (catalog/discord.ts)
   | "schedule" // "On a schedule": days, time and timezone in one value (schedule/schedule.ts)
   | "choices"; // a short list of plain-text answers (poll choices, prediction outcomes); FieldDef min/max is the count

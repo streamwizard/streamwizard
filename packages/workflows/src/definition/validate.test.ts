@@ -177,13 +177,27 @@ describe("validateDefinition", () => {
     (def.nodes[2] as { type: string; config: unknown }).type = "overlay.show_message";
     const show = (imageUrl: string) => ({ overlayItemId: "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b", text: "Hi", imageUrl, seconds: 8 });
     (def.nodes[2] as { config: unknown }).config = show(`${prefix}a1/cat.png`);
-    expect(codes(def, { maxSteps: 20, picturePrefix: prefix })).not.toContain("foreign_picture");
+    expect(codes(def, { maxSteps: 20, mediaPrefix: prefix })).not.toContain("foreign_media");
     (def.nodes[2] as { config: unknown }).config = show("https://evil.example/tracker.png");
-    expect(codes(def, { maxSteps: 20, picturePrefix: prefix })).toContain("foreign_picture");
+    expect(codes(def, { maxSteps: 20, mediaPrefix: prefix })).toContain("foreign_media");
     (def.nodes[2] as { config: unknown }).config = show("https://cdn.example/assets/user-2/a1/cat.png");
-    expect(codes(def, { maxSteps: 20, picturePrefix: prefix })).toContain("foreign_picture");
+    expect(codes(def, { maxSteps: 20, mediaPrefix: prefix })).toContain("foreign_media");
     // Without a prefix (the builder's own check) pictures aren't checked.
-    expect(codes(def, { maxSteps: 20 })).not.toContain("foreign_picture");
+    expect(codes(def, { maxSteps: 20 })).not.toContain("foreign_media");
+  });
+
+  test("sounds and videos must come from the owner's own media too", () => {
+    const def = raidWelcome();
+    const prefix = "https://cdn.example/assets/user-1/";
+    const step = def.nodes[2] as { type: string; config: unknown };
+    const overlayItemId = "0f6b7a52-3c1d-4e8f-9a2b-6c5d4e3f2a1b";
+    for (const [type, key] of [["overlay.play_sound", "soundUrl"], ["overlay.play_video", "videoUrl"]] as const) {
+      step.type = type;
+      step.config = { overlayItemId, [key]: `${prefix}a1/horn.mp3` };
+      expect(codes(def, { maxSteps: 20, mediaPrefix: prefix })).toEqual([]);
+      step.config = { overlayItemId, [key]: "https://evil.example/horn.mp3" };
+      expect(codes(def, { maxSteps: 20, mediaPrefix: prefix })).toEqual(["foreign_media"]);
+    }
   });
 
   test("a person field is checked like a template", () => {

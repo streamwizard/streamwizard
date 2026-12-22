@@ -13,7 +13,7 @@ import { listVariables, variablesBefore } from "./variables";
  */
 
 export type ValidationIssueCode =
-  | "foreign_picture"
+  | "foreign_media"
   | "invalid_shape"
   | "duplicate_node"
   | "unknown_step"
@@ -35,11 +35,11 @@ export type ValidationLimits = {
   /** Null or undefined: every step type is allowed. */
   allowedStepTypes?: readonly string[] | null;
   /**
-   * Where every picture must live: the owner's own media folder on the CDN
-   * ("https://cdn…/assets/<userId>/"). Unset: pictures aren't checked (the
+   * Where every picture, sound and video must live: the owner's own media folder on the CDN
+   * ("https://cdn…/assets/<userId>/"). Unset: they aren't checked (the
    * builder's own checks, which have no CDN address).
    */
-  picturePrefix?: string;
+  mediaPrefix?: string;
 };
 
 export type ValidatedTrigger = { nodeId: string; type: string; event: TriggerDef["event"]; config: Record<string, unknown> };
@@ -63,12 +63,15 @@ function templatePathsDeep(value: unknown): string[] {
 /** Pictures a Discord embed holds, beside its texts. */
 const EMBED_PICTURE_KEYS = ["authorIconUrl", "thumbnailUrl", "imageUrl"] as const;
 
-/** Every picture link a step's settings hold: "image" fields and the pictures in a Discord embed. Empty ones don't count. */
-function pictureLinks(step: StepDef, config: Record<string, unknown>): string[] {
+/** The inputs that hold a file from the streamer's media library. */
+const MEDIA_INPUTS: ReadonlySet<string> = new Set(["image", "sound", "video"]);
+
+/** Every media link a step's settings hold: picture, sound and video fields and the pictures in a Discord embed. Empty ones don't count. */
+function mediaLinks(step: StepDef, config: Record<string, unknown>): string[] {
   const links: string[] = [];
   for (const field of step.fields) {
     const value = config[field.key];
-    if (field.input === "image" && typeof value === "string") links.push(value);
+    if (MEDIA_INPUTS.has(field.input) && typeof value === "string") links.push(value);
     if (field.input === "discord_embed" && value && typeof value === "object") {
       for (const key of EMBED_PICTURE_KEYS) {
         const url = (value as Record<string, unknown>)[key];
@@ -253,12 +256,12 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     }
   }
 
-  if (limits.picturePrefix !== undefined) {
-    const prefix = limits.picturePrefix;
+  if (limits.mediaPrefix !== undefined) {
+    const prefix = limits.mediaPrefix;
     for (const node of nodes) {
       const step = steps.get(node.id);
-      if (step && pictureLinks(step, node.config).some((url) => !url.startsWith(prefix))) {
-        issues.push({ code: "foreign_picture", message: "Pick this step's picture again from your media.", nodeId: node.id });
+      if (step && mediaLinks(step, node.config).some((url) => !url.startsWith(prefix))) {
+        issues.push({ code: "foreign_media", message: "Pick this step's file again from your media.", nodeId: node.id });
       }
     }
   }
