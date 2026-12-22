@@ -12,7 +12,7 @@ import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { assignRole, DiscordMemberNotFoundError, revokeVerifiedRole } from "@/server/discord/roles";
 import { env } from "@/lib/env";
 import { reportAndRedirect } from "@/lib/report-redirect";
-import { safeNextPath } from "@/lib/safe-next-path";
+import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 import { tryAuthContext } from "@/lib/auth";
 import { nextPathSchema } from "@/schemas/auth";
 

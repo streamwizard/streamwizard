@@ -9,7 +9,7 @@ import { lostTwitchFeatures } from "@repo/schemas/twitch-scopes";
 import { validateTwitchToken } from "@repo/twitch-api";
 import { track } from "@/lib/tracking/track";
 import { reportError } from "@repo/sentry";
-import { safeNextPath } from "@/lib/safe-next-path";
+import { safeNextPath } from "@repo/supabase/auth/safe-next-path";
 import { twitchAuthorizationUrl } from "@/lib/twitch/twitch-authorize";
 import { resolveBroadcasterId } from "@/lib/auth";
 import { env } from "@/lib/env";

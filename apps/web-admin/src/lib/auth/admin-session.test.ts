@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 type Factor = { id: string; factor_type: string; status: string };
 
 let claims: Record<string, unknown> | null;
-let claimsError: { name: string; message: string } | null;
+let claimsError: { name: string; message: string; status?: number } | null;
+let userError: { name: string; message: string; status?: number } | null;
+let roleLookupFails: boolean;
 let user: { id: string; email?: string; factors?: Factor[] } | null;
 let admins: Set<string>;
 let adminLookups: string[];
@@ -16,17 +18,20 @@ mock.module("@repo/supabase/next/server", () => ({
   createClient: async () => ({
     auth: {
       getClaims: async () => ({ data: claims ? { claims } : null, error: claimsError }),
-      getUser: async () => ({ data: { user }, error: user ? null : { name: "AuthSessionMissingError", message: "Auth session missing!" } }),
+      getUser: async () => ({ data: { user }, error: user ? null : (userError ?? { name: "AuthSessionMissingError", message: "Auth session missing!" }) }),
     },
   }),
 }));
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 mock.module("@repo/supabase/next/admin", () => ({ supabaseAdmin: {} }));
 const realRoleQueries = await import("@repo/supabase/queries/auth/roles");
 mock.module("@repo/supabase/queries/auth/roles", () => ({
   ...realRoleQueries,
-  isUserAdmin: async (_client: unknown, userId: string) => {
+  getAdminRoleId: async (_client: unknown, userId: string) => {
     adminLookups.push(userId);
-    return admins.has(userId);
+    if (roleLookupFails) throw new Error("connection refused");
+    return admins.has(userId) ? "role-1" : null;
   },
 }));
 
@@ -50,6 +55,8 @@ beforeEach(() => {
   warn = spyOn(console, "warn").mockImplementation(() => {});
   claims = { sub: "admin-1", aal: "aal2" };
   claimsError = null;
+  userError = null;
+  roleLookupFails = false;
   user = { id: "admin-1", email: "admin@test.local", factors: [TOTP] };
   admins = new Set(["admin-1"]);
   adminLookups = [];
@@ -120,6 +127,28 @@ describe("getAdminSession", () => {
   test("a passkey sign-in at aal1 is not a strong session (SW-483)", async () => {
     claims = { sub: "admin-1", aal: "aal1", amr: [{ method: "passkey", timestamp: 1 }] };
     expect((await getAdminSession()).redirect).toBe("/auth/verify");
+  });
+
+  test("Supabase Auth not answering is refused, but not called signed out", async () => {
+    const down = { name: "AuthRetryableFetchError", message: "fetch failed", status: 503 };
+    claims = null;
+    claimsError = down;
+    expect(await getAdminSession()).toEqual({ session: null, redirect: "/login?error=auth_unavailable" });
+    await expect(assertAdmin()).rejects.toThrow("Can't check your sign-in right now");
+
+    // The token checks out locally, but Auth can't confirm the user.
+    claims = { sub: "admin-1", aal: "aal2" };
+    claimsError = null;
+    user = null;
+    userError = down;
+    expect(await getAdminSession()).toEqual({ session: null, redirect: "/login?error=auth_unavailable" });
+    expect(adminLookups).toEqual([]);
+  });
+
+  test("a failed role lookup is refused, but not called no access", async () => {
+    roleLookupFails = true;
+    expect(await getAdminSession()).toEqual({ session: null, redirect: "/login?error=auth_unavailable" });
+    await expect(assertAdmin()).rejects.toThrow("Can't check your sign-in right now");
   });
 
   test("claims without an aal are not a strong session", async () => {
