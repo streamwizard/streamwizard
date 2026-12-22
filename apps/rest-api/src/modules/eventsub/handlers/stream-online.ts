@@ -74,6 +74,10 @@ export const handleStreamOnline = async (
     return;
   }
 
+  // The streamer's "I go live" workflows. Never throws, nothing waits on it.
+  // First, so a failure in our own bookkeeping below can't stop them.
+  void streamWentLive(stream);
+
   // The archive video is optional. VODs may be off for this channel, or Helix
   // may not list the archive for a few minutes yet. Either way the stream is
   // tracked; the viewer poller and stream.offline keep trying to fill it in.
@@ -116,9 +120,6 @@ export const handleStreamOnline = async (
 
   // Start polling viewer counts for this stream
   viewerCountPoller.startPolling(stream.user_id, stream.id, videoId);
-
-  // The streamer's "I go live" workflows. Never throws, nothing waits on it.
-  void streamWentLive(stream);
 
   // Go-live post and live role in the StreamWizard Discord. One lookup of the
   // guild settings and the linked account feeds both. None of it throws and
