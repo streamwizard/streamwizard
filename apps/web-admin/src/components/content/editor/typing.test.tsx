@@ -127,6 +127,8 @@ const open = () =>
       readerCommentsOpen={false}
       beside={false}
       setBeside={() => {}}
+      focused={false}
+      setFocused={() => {}}
       replaceDraft={() => {}}
       replacing={false}
       proposals={[]}

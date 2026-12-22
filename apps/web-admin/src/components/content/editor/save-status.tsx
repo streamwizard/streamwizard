@@ -30,7 +30,7 @@ export function SaveStatus({ status, conflict }: { status: AutosaveStatus; confl
         {now && !conflict && "Couldn't save. Your changes are kept on this device."}
       </span>
       {status !== "idle" && !conflict && (
-        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs leading-tight text-muted-foreground [&>svg]:shrink-0">
           {status === "saving" && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
           {status === "saved" && <Check className="size-3.5" aria-hidden />}
           {(status === "error" || status === "retrying") && (

@@ -10,6 +10,7 @@ export const SHORTCUTS = {
   // Anywhere on the editor's page.
   save: "Mod-s",
   find: "Mod-h",
+  focus: "Mod-Shift-Enter",
 
   // In the text. These are Tiptap's own, listed here to show them.
   undo: "Mod-z",

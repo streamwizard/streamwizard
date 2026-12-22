@@ -6,7 +6,7 @@ import { useDraftReplacement } from "@/hooks/use-draft-replacement";
 import { ReplacingDialog } from "../replacing-dialog";
 import { ContentEditor } from "./content-editor";
 
-type OwnProps = "replaceDraft" | "replacing" | "beside" | "setBeside";
+type OwnProps = "replaceDraft" | "replacing" | "beside" | "setBeside" | "focused" | "setFocused";
 
 /**
  * An open post. The editor owns its text after it opens, and every save builds
@@ -18,6 +18,8 @@ export function OpenEditor(props: Omit<ComponentProps<typeof ContentEditor>, Own
   const router = useRouter();
   // Kept here, so the preview next to the editor stays open and shows the other text.
   const [beside, setBeside] = useState(false);
+  // The same for focus mode. It isn't remembered anywhere else: another post, or this one later, opens with the menus.
+  const [focused, setFocused] = useState(false);
   const [key, setKey] = useState(0);
   const load = useCallback(() => router.refresh(), [router]);
   const { replacement, replace, finish } = useDraftReplacement(load);
@@ -35,6 +37,8 @@ export function OpenEditor(props: Omit<ComponentProps<typeof ContentEditor>, Own
         replacing={replacement !== null}
         beside={beside}
         setBeside={setBeside}
+        focused={focused}
+        setFocused={setFocused}
       />
       <ReplacingDialog replacement={replacement} />
     </>

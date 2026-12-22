@@ -27,6 +27,7 @@ const { FillAltDialog } = await import("../media/fill-alt-dialog");
 
 let toasts: string[] = [];
 let described: unknown[] = [];
+let focusMode = false;
 let server = postServer();
 beforeAll(() => {
   spyOn(toast, "success").mockImplementation((words) => toasts.push(String(words)));
@@ -42,6 +43,7 @@ beforeAll(() => {
 beforeEach(() => {
   toasts = [];
   described = [];
+  focusMode = false;
   window.localStorage.clear();
 });
 afterEach(dom.unmount);
@@ -114,6 +116,8 @@ const open = async () => {
       readerCommentsOpen={false}
       beside={false}
       setBeside={() => {}}
+      focused={false}
+      setFocused={(on) => (focusMode = on)}
       replaceDraft={() => {}}
       replacing={false}
       proposals={[]}
@@ -138,6 +142,7 @@ const holds = (part: string) => () => html().includes(part);
 const DOES: Record<Exclude<ShortcutName, "submit" | "addBlock">, { first?: () => Promise<void>; then: () => boolean }> = {
   save: { then: () => toasts.some((one) => one.startsWith("Version saved")) },
   find: { then: () => dialog() === "Find and replace" },
+  focus: { then: () => focusMode },
   undo: { first: change, then: () => words() === "one two three" },
   redo: {
     first: async () => {

@@ -71,6 +71,8 @@ const open = (type: ContentType, draft: Partial<ContentDraft>, change: Partial<C
         replacing: false,
         beside: false,
         setBeside: () => {},
+        focused: false,
+        setFocused: () => {},
         replaceDraft: () => {},
         readerCommentsOpen: false,
         proposals: [],

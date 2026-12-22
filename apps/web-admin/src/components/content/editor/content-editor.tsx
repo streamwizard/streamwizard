@@ -1,33 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Copy,
-  History,
-  ListCollapse,
-  MessageSquare,
-  MoreHorizontal,
-  PanelRight,
-  Save,
-  Search,
-  Trash2,
-  Undo2,
-} from "lucide-react";
+import { ListCollapse, MessageSquare, PanelRight } from "lucide-react";
 import { toast } from "sonner";
 import { CONTENT_TYPES, contentPath } from "@repo/cms";
 import type { FocusPoint } from "@repo/cms/focus-point";
-import {
-  Badge,
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  Label,
-} from "@repo/ui";
+import { Badge, Button, Label } from "@repo/ui";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
 import { useDiscardChanges } from "@/hooks/use-discard-changes";
@@ -38,6 +17,7 @@ import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useEditLock } from "@/hooks/use-edit-lock";
 import { useEdits } from "@/hooks/use-edits";
+import { useFocusMode } from "@/hooks/use-focus-mode";
 import { useLeftOut } from "@/hooks/use-left-out";
 import { useNewestState } from "@/hooks/use-newest-state";
 import { usePostSaves } from "@/hooks/use-post-saves";
@@ -67,7 +47,10 @@ import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
 import type { TheirVersion } from "@/types/cms";
 import { EditLockBanner } from "../edit-lock-banner";
-import { MenuShortcut } from "../menu-shortcut";
+import { BarStatus } from "./bar/bar-status";
+import { BarExtra, EditorBar } from "./bar/editor-bar";
+import { FocusButton } from "./bar/focus-button";
+import { MoreMenu } from "./bar/more-menu";
 import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
 import { DraftOverview, ReadingTime } from "./draft-overview";
@@ -86,7 +69,6 @@ import { DiscardDialog } from "../discard-dialog";
 import { isReadableDraft, readablePart } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
-import { SaveStatus } from "./save-status";
 import { ScheduleBanner } from "./schedule-banner";
 import { SectionList } from "./section-list";
 import { TitleFields } from "./title-fields";
@@ -157,6 +139,9 @@ export interface ContentEditorProps {
   /** The preview is open next to the text. The settings can be in front of it. */
   beside: boolean;
   setBeside: (beside: boolean) => void;
+  /** Focus mode: only the text, without the menus and what is next to it. */
+  focused: boolean;
+  setFocused: (focused: boolean) => void;
   /** Puts other text in the draft on the server, and opens a new editor on it. */
   replaceDraft: ReplaceDraft;
   /** That is going on: the text here is about to go. */
@@ -169,7 +154,7 @@ export interface ContentEditorProps {
  * newer version merges the two, or asks when both changed the same thing.
  */
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, publishedAt, planned, inTrash, options, beside, setBeside } = props;
+  const { id, type, status, publishedSlug, publishedAt, planned, inTrash, options, beside, setBeside, focused } = props;
   const router = useRouter();
   const [draft, setText, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
@@ -182,6 +167,7 @@ export function ContentEditor(props: ContentEditorProps) {
   // Which of the two shows while the preview is open.
   const [inFront, setInFront] = useState<Side>("preview");
   const side = beside ? inFront : "settings";
+  const previewShows = side === "preview" && !focused;
   // Bumped by a restore: the editors own their content after mount, so the
   // only way to put different text in them is to mount them again.
   const [restoreKey, setRestoreKey] = useState(0);
@@ -189,6 +175,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const [commentsOpen, setCommentsOpen] = useState(props.linkedComment !== null);
   const [openComments, setOpenComments] = useState<number | null>(null);
   const writing = useRef<HTMLDivElement>(null);
+  const setFocus = useFocusMode(writing, focused, props.setFocused);
   const publishDialogs = useRef<PublishDialogs>(null);
   const { hasSections } = CONTENT_TYPES[type];
   const labels = CONTENT_TYPE_LABELS[type];
@@ -330,8 +317,12 @@ export function ContentEditor(props: ContentEditorProps) {
   const openFind = useCallback(() => setFindOpen(true), []);
   const findIn = useSameValue(plainFields(draft, hasSections));
   const unfold = useCallback((id: string) => setFolded((current) => current.filter((other) => other !== id)), []);
-  const showSidebar = useCallback(() => setInFront("settings"), []);
+  const showSidebar = useCallback(() => {
+    setFocus(false);
+    setInFront("settings");
+  }, [setFocus]);
   const showSide = (next: Side) => {
+    setFocus(false);
     if (next === "preview") setBeside(true);
     setInFront(next);
   };
@@ -361,7 +352,10 @@ export function ContentEditor(props: ContentEditorProps) {
         readOnly={readOnly}
         addImages={(more) => setImages((current) => ({ ...current, ...more }))}
       />
-      <div className="flex flex-col gap-6">
+      <div
+        data-focus-mode={focused || undefined}
+        className="flex flex-col gap-6 data-focus-mode:[&>[role]]:mx-auto data-focus-mode:[&>[role]]:w-full data-focus-mode:[&>[role]]:max-w-3xl"
+      >
         {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
         <RestoreDraftDialog {...recovery} open={recovery.open && !readOnly} />
         <PostComments
@@ -373,46 +367,56 @@ export function ContentEditor(props: ContentEditorProps) {
         />
         <PageCrumb label={draft.title.trim() || "Untitled"} href={`/content/${id}`} />
         <h1 className="sr-only">{draft.title.trim() || labels.untitled}</h1>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <EditorBar focused={focused}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
-            <PostStatus status={status} goesLiveAt={props.scheduleNotice ? null : goesLiveAt} />
-            {unpublishedChanges && <UnpublishedChanges contentId={id} flush={async () => readOnly || flush()} />}
-            <ProposedChanges
-              proposals={props.proposals}
-              saving={saving}
-              replaceDraft={props.replaceDraft}
-              goesLiveAt={goesLiveAt}
-              disabled={pending || conflict}
-              readOnly={readOnly}
-            />
-            <span className="tabular-nums">
-              {labels.name} · <ReadingTime />
-            </span>
-            <SaveStatus status={saving.status} conflict={conflict} />
+            <BarExtra from="md">
+              <PostStatus status={status} goesLiveAt={props.scheduleNotice ? null : goesLiveAt} />
+            </BarExtra>
+            <BarExtra from="xl">
+              {unpublishedChanges && <UnpublishedChanges contentId={id} flush={async () => readOnly || flush()} />}
+            </BarExtra>
+            <BarExtra>
+              <ProposedChanges
+                proposals={props.proposals}
+                saving={saving}
+                replaceDraft={props.replaceDraft}
+                goesLiveAt={goesLiveAt}
+                disabled={pending || conflict}
+                readOnly={readOnly}
+              />
+              <span className="tabular-nums">
+                {labels.name} · <ReadingTime />
+              </span>
+            </BarExtra>
+            <BarStatus status={saving.status} conflict={conflict} focused={focused} lock={lock} refused={saving.refused} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <ReviewMenu
-              contentId={id}
-              review={props.review}
-              draft={draft}
-              flushThen={flushThen}
-              start={start}
-              disabled={readOnly}
-            />
-            <Button variant="ghost" className="h-11 md:h-9" onClick={() => setCommentsOpen(true)}>
-              <MessageSquare aria-hidden />
-              Comments
-              {openComments !== null && openComments > 0 && <Badge variant="secondary">{openComments}</Badge>}
-            </Button>
-            <PreviewMenu contentId={id} live={status === "published"} flush={flush} readOnly={readOnly} canShare={!inTrash} />
+            <BarExtra>
+              <ReviewMenu
+                contentId={id}
+                review={props.review}
+                draft={draft}
+                flushThen={flushThen}
+                start={start}
+                disabled={readOnly}
+              />
+            </BarExtra>
+            <BarExtra from="xl">
+              <Button variant="ghost" className="h-11 md:h-9" onClick={() => setCommentsOpen(true)}>
+                <MessageSquare aria-hidden />
+                Comments
+                {openComments !== null && openComments > 0 && <Badge variant="secondary">{openComments}</Badge>}
+              </Button>
+              <PreviewMenu contentId={id} live={status === "published"} flush={flush} readOnly={readOnly} canShare={!inTrash} />
+            </BarExtra>
             <Button
-              variant={side === "preview" ? "secondary" : "ghost"}
+              variant={previewShows ? "secondary" : "ghost"}
               size="icon"
               className="hidden xl:inline-flex"
-              aria-pressed={side === "preview"}
+              aria-pressed={previewShows}
               aria-label="Preview next to the editor"
               title="Preview next to the editor"
-              onClick={() => (side === "preview" ? setBeside(false) : showSide("preview"))}
+              onClick={() => (previewShows ? setBeside(false) : showSide("preview"))}
             >
               <PanelRight />
             </Button>
@@ -430,44 +434,22 @@ export function ContentEditor(props: ContentEditorProps) {
               move={saving.move}
               disabled={pending || conflict || readOnly}
             />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-11 md:size-9" aria-label="More actions">
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52 max-md:[&>[role=menuitem]]:min-h-11">
-                <DropdownMenuItem onSelect={saveVersion} disabled={pending || conflict || readOnly}>
-                  <Save aria-hidden />
-                  Save version <MenuShortcut name="save" />
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setFindOpen(true)} disabled={readOnly}>
-                  <Search aria-hidden />
-                  Find and replace <MenuShortcut name="find" />
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href={`/content/${id}/revisions`}>
-                    <History aria-hidden />
-                    Revisions
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => duplicate(flushThen)} disabled={pending || duplicating || inTrash}>
-                  <Copy aria-hidden />
-                  Duplicate
-                </DropdownMenuItem>
-                {unpublishedChanges && (
-                  <DropdownMenuItem onSelect={() => discard.setOpen(true)} disabled={pending || conflict || readOnly}>
-                    <Undo2 aria-hidden />
-                    Discard changes…
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending || inTrash}>
-                  <Trash2 aria-hidden />
-                  Move to trash
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <BarExtra from="md">
+              <MoreMenu
+                contentId={id}
+                busy={pending}
+                conflict={conflict}
+                readOnly={readOnly}
+                inTrash={inTrash}
+                duplicating={duplicating}
+                onSaveVersion={saveVersion}
+                onFind={openFind}
+                onDuplicate={() => duplicate(flushThen)}
+                onDiscard={unpublishedChanges ? () => discard.setOpen(true) : undefined}
+                onTrash={() => setTrashOpen(true)}
+              />
+            </BarExtra>
+            <FocusButton focused={focused} onChange={setFocus} />
             <DiscardDialog {...discard} planned={planned !== null} />
             <TrashDialog
               contentId={id}
@@ -478,7 +460,7 @@ export function ContentEditor(props: ContentEditorProps) {
               onConfirm={() => trash()}
             />
           </div>
-        </div>
+        </EditorBar>
 
         {lock?.readOnly && (
           <EditLockBanner contentId={id} reason={lock.reason} held={recovery.open || saving.held} />
@@ -515,7 +497,10 @@ export function ContentEditor(props: ContentEditorProps) {
           locked={readOnly}
           className={cn(
             "grid min-w-0 gap-6",
-            beside ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "xl:grid-cols-[minmax(0,1fr)_22rem]",
+            // Room below the text, so its last line can be anywhere on the screen, like it could be before.
+            focused && "mx-auto w-full max-w-3xl pb-[calc(100dvh-7rem)]",
+            !focused &&
+              (beside ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "xl:grid-cols-[minmax(0,1fr)_22rem]"),
           )}
         >
           <div ref={writing} className="min-w-0 space-y-6">
@@ -574,6 +559,7 @@ export function ContentEditor(props: ContentEditorProps) {
           <SideColumn
             side={side}
             onSide={showSide}
+            hidden={focused}
             preview={
               beside && (
                 <PreviewPane
