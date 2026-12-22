@@ -47,6 +47,10 @@ src/
 
 The target layout is in [backend-services.md](../../.claude/rules/architecture/backend-services.md): a module's `routes.ts` reads and parses the request, calls plain domain functions (no Hono `Context`), and shapes the response. Zod schemas for a module's input live in its `schemas.ts`; Twitch EventSub schemas come from the shared `@repo/schemas` package. Tests sit next to the file they cover.
 
+## Cloud OBS storage sweep
+
+`modules/obs-nodes/storage-sweeper.ts` deletes `obs-configs/` and `obs-media/` folders that have no `obs_instances` row, once a day (first pass 5 minutes after boot). It judges them by this environment's own database, so it is off unless `OBS_STORAGE_SWEEP_ENABLED` is `true`. Set that on the deployment itself, not in the Doppler config staging and production share, and only where the bucket holds no other environment's instances. When it runs, the log says `[obs-storage-sweeper] active`.
+
 ## Social stats sync
 
 `modules/social-stats/` pulls StreamWizard's **own** YouTube channel stats into Supabase every 6 hours (first pass 2 minutes after boot). It is off unless all three variables are set:

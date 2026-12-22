@@ -3,6 +3,7 @@ import type { R2ObjectInfo } from "@repo/storage";
 import { supabase } from "@repo/supabase";
 import { obsInstanceExists, selectAllObsInstanceKeys } from "@repo/supabase/queries/obs-nodes/instances";
 import { isGuid } from "@repo/schemas/ids";
+import { env } from "@/env";
 import { obsStorage } from "@/lib/obs-storage";
 
 /**
@@ -20,6 +21,10 @@ import { obsStorage } from "@/lib/obs-storage";
  * re-checked against the live table right before its delete, and one sweep
  * deletes at most MAX_ORPHANS_PER_SWEEP folders, so a bad snapshot stops at a
  * report instead of emptying the bucket.
+ *
+ * An orphan is judged by this environment's own database, so the sweep only
+ * runs where OBS_STORAGE_SWEEP_ENABLED is "true": a deployment whose bucket
+ * holds no other environment's instances.
  */
 
 // Once a day: orphans only appear after a failed teardown, and nothing reads them.
@@ -124,10 +129,14 @@ export function createObsStorageSweeper(deps: ObsStorageSweeperDeps) {
   return { sweep, start, stop };
 }
 
-export const obsStorageSweeper = createObsStorageSweeper({
-  selectInstanceKeys: () => selectAllObsInstanceKeys(supabase),
-  instanceExists: (instanceId, userId) => obsInstanceExists(supabase, instanceId, userId),
-  listFolders: (prefix) => obsStorage.listFolders(prefix),
-  listObjects: (prefix) => obsStorage.listPrefix(prefix),
-  deleteObject: (key) => obsStorage.deleteObject(key),
-});
+/** Null (off) unless OBS_STORAGE_SWEEP_ENABLED is "true". */
+export const obsStorageSweeper =
+  env.OBS_STORAGE_SWEEP_ENABLED === "true"
+    ? createObsStorageSweeper({
+        selectInstanceKeys: () => selectAllObsInstanceKeys(supabase),
+        instanceExists: (instanceId, userId) => obsInstanceExists(supabase, instanceId, userId),
+        listFolders: (prefix) => obsStorage.listFolders(prefix),
+        listObjects: (prefix) => obsStorage.listPrefix(prefix),
+        deleteObject: (key) => obsStorage.deleteObject(key),
+      })
+    : null;

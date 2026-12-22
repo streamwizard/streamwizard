@@ -39,7 +39,7 @@ const shutdown = async () => {
   console.log("[rest-api] shutting down");
   server.stop();
   await socialStatsSync?.stop();
-  obsStorageSweeper.stop();
+  obsStorageSweeper?.stop();
   await flushTracking();
   await flushSentry();
   process.exit(0);
@@ -72,8 +72,11 @@ if (assetReconciler) {
   console.log("[asset-reconciler] active");
 }
 // Cloud OBS storage folders whose instance row is gone (an account deletion
-// while the node was down). Daily.
-obsStorageSweeper.start();
+// while the node was down). Daily. Null (off) unless OBS_STORAGE_SWEEP_ENABLED.
+if (obsStorageSweeper) {
+  obsStorageSweeper.start();
+  console.log("[obs-storage-sweeper] active");
+}
 // StreamWizard's own social channel stats, every 6 h. Null (off) unless a
 // platform's credentials are set (YOUTUBE_* for now).
 if (socialStatsSync) {

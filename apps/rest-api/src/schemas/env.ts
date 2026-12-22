@@ -29,6 +29,11 @@ export const envSchema = z.object({
   OBS_S3_ENDPOINT: z.url(),
   OBS_S3_REGION: z.string().min(1),
   OBS_S3_SECRET_KEY: z.string().min(1),
+  // Turns on the daily sweep that deletes instance folders this environment's
+  // database has no obs_instances row for (modules/obs-nodes/storage-sweeper.ts).
+  // Off unless "true". Set it per deployment, never in a config environments
+  // share, and only where no other environment stores instances in the bucket.
+  OBS_STORAGE_SWEEP_ENABLED: z.enum(["true", "false"]).optional(),
 
   // Tailscale OAuth client, scoped to auth_keys for tag:ingest-node and
   // tag:obs-node. Used by /api/ingest-nodes/claim and /api/obs-nodes/claim (via
@@ -143,7 +148,8 @@ export const envSchema = z.object({
   // hold. Account deletion signs instances:delete tokens with it to destroy
   // the user's Cloud OBS instances on their nodes. Secret; it never goes to a
   // node (GET /api/obs-nodes/me sends only NODE_TOKEN_PUBLIC_JWKS). Optional:
-  // without it the nightly storage sweep removes what deletion leaves behind.
+  // without it the storage sweep removes what deletion leaves behind, where
+  // OBS_STORAGE_SWEEP_ENABLED turns that on.
   NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
 
   // Public half of the node-token key pair (@repo/node-token) as a JWKS,

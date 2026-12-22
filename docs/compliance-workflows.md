@@ -29,7 +29,7 @@ Server flow (`apps/web-streamwizard/src/actions/auth/delete-account.ts`). Revoki
 6. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
 7. Close the user's ws-server sockets and redirect to `/goodbye`.
 
-Steps 1 to 4 are best-effort and reported to Sentry when they fail. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row.
+Steps 1 to 4 are best-effort and reported to Sentry when they fail. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
@@ -59,7 +59,7 @@ Record: `user_id` (UUID), `twitch_user_id`, `discord_user_id`, the instance ids.
 
 ### 2.2 Cloud OBS
 
-For each instance, open its node (or the instance itself) under **OBS** in web-admin and remove the instance. That runs the same teardown on the node as self-service: it removes the container, the local config and the instance's storage folders. If the node is offline, go on: once the rows are gone, the daily storage sweep in rest-api removes the folders, and the node's own sweep removes the container when it comes back.
+For each instance, open its node (or the instance itself) under **OBS** in web-admin and remove the instance. That runs the same teardown on the node as self-service: it removes the container, the local config and the instance's storage folders. If the node is offline, go on: once the rows are gone, the daily storage sweep in rest-api removes the folders (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`; elsewhere delete them by hand), and the node's own sweep removes the container when it comes back.
 
 ### 2.3 R2 files
 

@@ -10,10 +10,12 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 
-// Keeps the env schema (and the bucket key) out of the test.
+// Keeps the env schema (and the bucket key) out of the test. The empty env is
+// also the default a deployment starts from: no OBS_STORAGE_SWEEP_ENABLED.
+mock.module("@/env", () => ({ env: {} }));
 mock.module("@/lib/obs-storage", () => ({ obsStorage: {} }));
 
-const { createObsStorageSweeper, MAX_ORPHANS_PER_SWEEP, ORPHAN_GRACE_MS } = await import(
+const { createObsStorageSweeper, MAX_ORPHANS_PER_SWEEP, obsStorageSweeper, ORPHAN_GRACE_MS } = await import(
   "@/modules/obs-nodes/storage-sweeper"
 );
 
@@ -64,6 +66,10 @@ function make(store: ReturnType<typeof bucket>, opts: { known?: string[]; live?:
 }
 
 describe("obs storage sweeper", () => {
+  it("is off without OBS_STORAGE_SWEEP_ENABLED", () => {
+    expect(obsStorageSweeper).toBeNull();
+  });
+
   beforeEach(() => {
     reported = [];
   });
