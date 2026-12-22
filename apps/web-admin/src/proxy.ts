@@ -1,29 +1,70 @@
 import { refreshSession } from "@repo/supabase/next/proxy";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { isUserAdmin } from "@repo/supabase/queries/auth/roles";
+import { getAdminRoleId } from "@repo/supabase/queries/auth/roles";
 import { isStrongSession, type JwtPayload } from "@repo/supabase/auth/session-strength";
+import { reportError } from "@repo/sentry";
+import { createReportThrottle } from "@repo/sentry/throttle";
 import { NextResponse, type NextRequest } from "next/server";
+import { isPublicPath } from "@/lib/auth/public-paths";
+import { adminReturnPath, withReturnPath } from "@/lib/auth/return-path";
+import { SIGN_IN_PROBLEMS, type SignInProblem } from "@/lib/auth/sign-in-problem";
+import { signInUnavailablePage } from "@/lib/auth/unavailable-page";
 import { buildCsp } from "@/lib/csp";
 import { env } from "@/lib/env";
 
-// Paths that render without an admin session. Everything else is denied here,
-// before any page runs: a layout gate alone is not enough, because App Router
-// renders a page's segments in parallel with its layout (and RSC requests can
-// skip shared layouts), so a page's service-role reads would still stream out.
-// API routes check their own bearer secret or admin session.
-const PUBLIC_PATHS = ["/login", "/auth", "/no-access", "/api", "/monitoring"];
+// Every path but the public ones (lib/auth/public-paths) is denied here, before
+// any page runs: a layout gate alone is not enough, because App Router renders
+// a page's segments in parallel with its layout (and RSC requests can skip
+// shared layouts), so a page's service-role reads would still stream out.
 
-function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+// These can fail on every request for as long as an outage lasts.
+const shouldReport = createReportThrottle({ intervalMs: 60 * 60_000 });
+
+/**
+ * Same rule as getAdminSession, minus the factor inventory the auth pages need.
+ * Null means "let them in"; everything that isn't a clear yes is a problem.
+ */
+async function findProblem(claims: JwtPayload | null, authDown: boolean): Promise<SignInProblem | null> {
+  if (authDown) {
+    if (shouldReport("auth")) console.warn("[proxy] Supabase Auth didn't answer; refusing until it does");
+    return "unavailable";
+  }
+  if (!claims?.sub) return "signed-out";
+  try {
+    if (!(await getAdminRoleId(supabaseAdmin, claims.sub))) return "no-access";
+  } catch (error) {
+    if (shouldReport("role")) reportError(error, "proxy.role-lookup");
+    return "unavailable";
+  }
+  return isStrongSession(claims) ? null : "verify";
 }
 
-/** Same rule as getAdminSession, minus the factor inventory the auth pages need. */
-async function adminRedirect(claims: JwtPayload | null): Promise<string | null> {
-  if (!claims?.sub) return "/login?error=signin_required";
-  if (!(await isUserAdmin(supabaseAdmin, claims.sub))) return "/no-access";
-  // /auth/verify sends admins with no factor yet on to /auth/setup.
-  if (!isStrongSession(claims)) return "/auth/verify";
-  return null;
+// /auth/verify sends admins with no factor yet on to /auth/setup.
+const SIGN_IN_PAGES = {
+  "signed-out": "/login?error=signin_required",
+  verify: "/auth/verify",
+  "no-access": "/no-access",
+} as const;
+
+/** The page the request was for, to come back to after signing in. Only a GET can be repeated. */
+function returnPathOf(request: NextRequest): string | null {
+  if (request.method !== "GET") return null;
+  const url = request.nextUrl.clone();
+  // Added by the router to its own data requests, not part of the page's URL.
+  if (url.searchParams.has("_rsc")) url.searchParams.delete("_rsc");
+  return adminReturnPath(url.pathname + url.search);
+}
+
+function refuse(request: NextRequest, problem: SignInProblem): NextResponse {
+  const { status, message } = SIGN_IN_PROBLEMS[problem];
+  if (request.method === "POST" && request.headers.has("next-action")) {
+    // A server action can't follow a redirect to a page. The type has to be
+    // exactly "text/plain": only then does Next's action caller reject with the
+    // body as the error message.
+    return new NextResponse(message, { status, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } });
+  }
+  if (problem === "unavailable") return signInUnavailablePage();
+  return NextResponse.redirect(new URL(withReturnPath(SIGN_IN_PAGES[problem], returnPathOf(request)), request.url));
 }
 
 export async function proxy(request: NextRequest) {
@@ -43,12 +84,13 @@ export async function proxy(request: NextRequest) {
   const session = await refreshSession(request);
   let response = session.response;
   if (!isPublicPath(request.nextUrl.pathname)) {
-    const to = await adminRedirect(session.claims);
-    if (to) {
-      const redirect = NextResponse.redirect(new URL(to, request.url));
-      // Keep any cookies the session refresh just rotated.
-      for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
-      response = redirect;
+    const problem = await findProblem(session.claims, session.authDown);
+    if (problem) {
+      const refusal = refuse(request, problem);
+      // Keep any cookies the session refresh just rotated. Not when Auth is
+      // down: the client may have dropped a session that is still good.
+      if (!session.authDown) for (const cookie of response.cookies.getAll()) refusal.cookies.set(cookie);
+      response = refusal;
     }
   }
   // In dev the policy is report-only: nothing is blocked (local Supabase and

@@ -60,7 +60,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
 
 Separate, access-controlled ops console with its own proxy, actions and API routes. Keep admin-only privileges out of streamer-facing apps.
 
-- `src/proxy.ts` denies every page to anyone who isn't a strong-session admin, but lets `/api/*` through. **Every route handler starts with `const { session } = await getAdminSession(); if (!session) return 401`**; only `/api/health` and `/auth/callback` are open.
+- `src/proxy.ts` denies every page to anyone who isn't a strong-session admin (pages redirect with `?next=`, server actions get a plain-text 401, 403 or 503), but lets `/api/*` through. **Every route handler starts with `const { session } = await getAdminSession(); if (!session) return 401`**; only `/api/health` and `/auth/callback` are open.
 - Route handlers here are SWR polling endpoints for the dashboards (`/api/metrics/*`, `/api/backups*`, `/api/nav-counts`) and uploads (`/api/discord/banner-upload`). Mutations are server actions in `src/actions/`.
 - **Show a date or time with `<LocalTime iso={...} format="..." />`** (`components/shared/local-time.tsx`), never with `toLocaleString()` in markup: the server renders in UTC, and React keeps that text. Text that can't be a component (a toast, a title) uses `formatLocalTime` from `lib/local-time.ts`, in the browser only (`useHydrated()` when it renders on load).
 - Actions report failures through `src/lib/actions/action-error.ts`: throw an `ActionError` for a message the admin should see, and catch with `toActionError(error, tag, fallback)` (`{ success, error }`) or `toDataError(...)` (`{ data, error }`), which report anything else and return the fallback.

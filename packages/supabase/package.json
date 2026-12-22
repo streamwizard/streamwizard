@@ -31,6 +31,14 @@
       "types": "./src/auth/session-strength.ts",
       "default": "./src/auth/session-strength.ts"
     },
+    "./auth/auth-outage": {
+      "types": "./src/auth/auth-outage.ts",
+      "default": "./src/auth/auth-outage.ts"
+    },
+    "./auth/safe-next-path": {
+      "types": "./src/auth/safe-next-path.ts",
+      "default": "./src/auth/safe-next-path.ts"
+    },
     "./queries/*": {
       "types": "./src/queries/*.ts",
       "default": "./src/queries/*.ts"
