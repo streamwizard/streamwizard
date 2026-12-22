@@ -114,7 +114,7 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Upload an image</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            JPG, PNG, WebP, AVIF or GIF, up to {purpose === "avatar" ? "2" : "8"} MB.
+            JPG, PNG, WebP, AVIF or GIF, up to {purpose === "avatar" ? "2 MB." : "8 MB. Animated images up to 2 MB."}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 

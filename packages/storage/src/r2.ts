@@ -74,9 +74,20 @@ export class R2Storage {
     });
   }
 
-  /** Server-side upload of a small object. */
-  async putObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
-    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }));
+  /**
+   * Server-side upload of a small object. `cacheControl` is what the CDN and
+   * browsers get with it: leave it out for a key that can be written again.
+   */
+  async putObject(key: string, body: Uint8Array, contentType: string, cacheControl?: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: cacheControl,
+      }),
+    );
   }
 
   /** Returns object metadata, or null when the object does not exist. */

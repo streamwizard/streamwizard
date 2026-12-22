@@ -552,6 +552,7 @@ export type Database = {
           is_decorative: boolean
           key: string
           mime_type: string
+          original_name: string | null
           size_bytes: number
           status: string
           updated_at: string
@@ -566,6 +567,7 @@ export type Database = {
           is_decorative?: boolean
           key: string
           mime_type: string
+          original_name?: string | null
           size_bytes: number
           status?: string
           updated_at?: string
@@ -580,6 +582,7 @@ export type Database = {
           is_decorative?: boolean
           key?: string
           mime_type?: string
+          original_name?: string | null
           size_bytes?: number
           status?: string
           updated_at?: string

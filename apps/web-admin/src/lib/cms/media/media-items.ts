@@ -15,20 +15,15 @@ export interface CmsMediaItem {
   alt: string;
   decorative: boolean;
   createdAt: string;
-  /** Nothing uses it: safe to delete. */
-  unused: boolean;
 }
 
-type AssetRow = Pick<
-  CmsAsset,
-  "id" | "key" | "mime_type" | "size_bytes" | "width" | "height" | "alt" | "is_decorative" | "created_at"
->;
+type AssetRow = Omit<CmsAsset, "status" | "created_by" | "updated_at">;
 
-export function toMediaItem(row: AssetRow, unused: boolean): CmsMediaItem {
+export function toMediaItem(row: AssetRow): CmsMediaItem {
   return {
     id: row.id,
     url: cmsAssetUrl(row.key),
-    fileName: cmsAssetFileName(row.key),
+    fileName: row.original_name ?? cmsAssetFileName(row.key),
     mimeType: row.mime_type,
     sizeBytes: row.size_bytes,
     width: row.width,
@@ -36,6 +31,5 @@ export function toMediaItem(row: AssetRow, unused: boolean): CmsMediaItem {
     alt: row.alt,
     decorative: row.is_decorative,
     createdAt: row.created_at,
-    unused,
   };
 }
