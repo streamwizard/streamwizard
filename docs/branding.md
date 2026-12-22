@@ -83,6 +83,8 @@ Everything about wording, humor, error copy, and empty states lives in `docs/ton
 
 Primary mark is a single-color silhouette at `apps/web-streamwizard/public/logo.png`.
 
+This is the version with the pointed beard tips and the thicker front brim (December 2026). An older version has a flat, notched top on the beard: replace it wherever you still find it. Every file in the list below is made from the same shape, so white and black match exactly.
+
 Render it with the `StreamWizardLogo` component at `apps/web-streamwizard/src/components/shared/streamwizard-logo.tsx`, never with a raw `<img>`. The component applies the PNG as a CSS mask over `bg-current`, so the mark inherits `currentColor`. That is the whole reason one file works on every background: change the text color, the logo follows.
 
 Defaults: 160x160, `role="img"`, `aria-label="StreamWizard"`, class `bg-current text-sidebar-foreground`.
