@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getCmsContentForEditor, listCmsRevisions } from "@repo/supabase/queries/cms/content";
 import { RevisionList } from "@/components/content/revision-list";
 import { loadCmsPeople } from "@/lib/cms/people";
+import type { RevisionKind } from "@/lib/cms/revisions/revision-kinds";
 import { isGuid } from "@repo/schemas/ids";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export default async function RevisionsPage({
       hasOlder={(revisions.data ?? []).length > PAGE_SIZE}
       revisions={shown.map((revision) => ({
         id: revision.id,
-        kind: revision.kind as "autosave" | "manual" | "publish" | "restore",
+        kind: revision.kind as RevisionKind,
         createdAt: revision.created_at,
         title: (revision.title as string | null) ?? "",
         words: Number(revision.word_count ?? 0),

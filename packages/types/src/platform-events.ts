@@ -274,6 +274,14 @@ export interface PlatformEventPayloads {
   };
   /** Emitted by cms_set_review_state. Only the states that ask something of someone. */
   "content.review_changed": ContentEvent & { state: "requested" | "changes" };
+  /**
+   * A reader of the site commented and an admin has to approve it. Emitted by
+   * post_reader_comment, once until nothing waits on that post anymore. Neither
+   * this one nor the next says who it was or what they wrote.
+   */
+  "content.reader_comment_waiting": ContentEvent;
+  /** Emitted by report_reader_comment for the first open report on a comment. */
+  "content.reader_comment_reported": ContentEvent;
 
   "member.joined": MemberEvent & { account_created_at?: string | null; member_count?: number | null };
   "member.left": MemberEvent & { joined_at?: string | null; roles?: DiscordRoleRef[]; member_count?: number | null };

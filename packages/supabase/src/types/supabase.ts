@@ -4540,6 +4540,169 @@ export type Database = {
         Relationships: []
       }
       // Hand-added with 20261216090000_setup_blocker_responses.sql (no local Supabase to regenerate from); a later gen-types run replaces it.
+      reader_comment_posts: {
+        Row: {
+          content_id: string
+          opened_at: string
+          opened_by: string | null
+        }
+        Insert: {
+          content_id: string
+          opened_at?: string
+          opened_by?: string | null
+        }
+        Update: {
+          content_id?: string
+          opened_at?: string
+          opened_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_comment_posts_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: true
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_comment_posts_opened_by_fkey"
+            columns: ["opened_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reader_comment_reports: {
+        Row: {
+          comment_id: string
+          created_at: string
+          handled_at: string | null
+          user_id: string
+        }
+        Insert: {
+          comment_id: string
+          created_at?: string
+          handled_at?: string | null
+          user_id: string
+        }
+        Update: {
+          comment_id?: string
+          created_at?: string
+          handled_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_comment_reports_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "reader_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_comment_reports_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "reader_commenters"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      reader_commenters: {
+        Row: {
+          blocked_at: string | null
+          blocked_by: string | null
+          recent_posts: string[]
+          trusted_at: string | null
+          user_id: string
+        }
+        Insert: {
+          blocked_at?: string | null
+          blocked_by?: string | null
+          recent_posts?: string[]
+          trusted_at?: string | null
+          user_id: string
+        }
+        Update: {
+          blocked_at?: string | null
+          blocked_by?: string | null
+          recent_posts?: string[]
+          trusted_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_commenters_blocked_by_fkey"
+            columns: ["blocked_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_commenters_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reader_comments: {
+        Row: {
+          body: string
+          content_id: string
+          created_at: string
+          id: string
+          moderated_at: string | null
+          moderated_by: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          body: string
+          content_id: string
+          created_at?: string
+          id: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          status: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          content_id?: string
+          created_at?: string
+          id?: string
+          moderated_at?: string | null
+          moderated_by?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_comments_content_id_fkey"
+            columns: ["content_id"]
+            isOneToOne: false
+            referencedRelation: "cms_content"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_comments_moderated_by_fkey"
+            columns: ["moderated_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reader_comments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "reader_commenters"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       setup_blocker_responses: {
         Row: {
           answer: string | null
@@ -5357,6 +5520,20 @@ export type Database = {
       }
       cms_is_valid_slug: { Args: { p_slug: string }; Returns: boolean }
       cms_jsonb_asset_ids: { Args: { p_value: Json }; Returns: string[] }
+      cms_keep_both: {
+        Args: {
+          p_actor: string
+          p_author_ids?: string[]
+          p_category_ids?: string[]
+          p_content_id: string
+          p_expected_content_version: number
+          p_fields: Json
+          p_related_ids?: string[]
+          p_sections?: Json
+          p_tag_ids?: string[]
+        }
+        Returns: undefined
+      }
       cms_claim_revalidations: {
         Args: { p_lease_seconds: number; p_limit: number }
         Returns: {
@@ -5406,6 +5583,42 @@ export type Database = {
           title: string
           type: string
         }[]
+      }
+      count_reader_comments_to_review: { Args: never; Returns: { reported: number; waiting: number }[] }
+      delete_own_reader_comment: { Args: { p_id: string }; Returns: boolean }
+      list_blocked_readers: {
+        Args: { p_page?: number }
+        Returns: { blocked_at: string; comments: number; name: string | null; user_id: string }[]
+      }
+      list_reader_comments_for_review: {
+        Args: { p_page?: number; p_view: string }
+        Returns: {
+          body: string
+          content_id: string
+          content_type: string
+          id: string
+          live_slug: string | null
+          name: string | null
+          open_reports: number
+          posted_at: string
+          status: string
+          title: string | null
+          user_id: string
+        }[]
+      }
+      moderate_reader_comment: {
+        Args: { p_action: string; p_actor: string; p_expected: string; p_id: string }
+        Returns: string
+      }
+      post_reader_comment: { Args: { p_body: string; p_content_id: string; p_id: string }; Returns: string }
+      read_reader_comments: { Args: { p_content_id: string; p_page?: number }; Returns: Json }
+      reader_comments_are_open: { Args: { p_content_id: string }; Returns: boolean }
+      report_reader_comment: { Args: { p_id: string }; Returns: string }
+      set_reader_blocked: { Args: { p_actor: string; p_blocked: boolean; p_user_id: string }; Returns: boolean }
+      set_reader_comments_open: { Args: { p_actor: string; p_content_id: string; p_open: boolean }; Returns: string }
+      cms_discard_changes: {
+        Args: { p_actor: string; p_content_id: string; p_expected_lock_version: number }
+        Returns: Json
       }
       cms_due_scheduled: {
         Args: { p_limit: number }

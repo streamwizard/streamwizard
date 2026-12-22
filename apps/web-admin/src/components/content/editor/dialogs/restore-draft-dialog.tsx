@@ -42,8 +42,9 @@ export function RestoreDraftDialog({ open, savedAt, behind, copies, onRestore, o
             This browser kept changes from {relativeTime(savedAt)} that never reached the server.{" "}
             {copies > 1 && `There are ${copies} copies from different tabs, and this is the newest. `}
             {behind
-              ? "The post was saved again after that, by someone else or in another tab. If you restore your changes, they replace that newer version. You can get it back under Revisions."
-              : "Bring them back, or carry on from the saved version."}
+              ? "The post was saved again after that, by someone else or in another tab. If you restore your changes, they replace that newer version."
+              : "Bring them back, or carry on from the saved version."}{" "}
+            The one you don&apos;t pick stays under Revisions.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

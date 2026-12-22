@@ -20,6 +20,7 @@ import {
   Save,
   Search,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -51,9 +52,14 @@ import { createTagAction } from "@/actions/cms/taxonomy";
 import { LocalTime } from "@/components/shared/local-time";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
 import type { AutosaveStatus } from "@/hooks/use-autosave";
+import { useDiscardChanges } from "@/hooks/use-discard-changes";
+import { useDiscarded } from "@/hooks/use-discarded";
+import type { ReplaceDraft } from "@/hooks/use-draft-replacement";
+import { useHeldDraft } from "@/hooks/use-held-draft";
 import { useContentDraftRecovery } from "@/hooks/use-content-draft-recovery";
 import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useLeftOut } from "@/hooks/use-left-out";
+import { useNewestState } from "@/hooks/use-newest-state";
 import { usePostSaves } from "@/hooks/use-post-saves";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
@@ -79,11 +85,14 @@ import type { Review } from "@/lib/cms/review";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import type { LinkTarget } from "@/lib/cms/editor/links";
+import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
+import type { TheirVersion } from "@/types/cms";
 import { FormField, fieldState } from "../form-field";
 import { Counter, TooLong } from "./counter";
 import { ImagePickerDialog } from "../image-picker-dialog";
 import { ChipPicker, type PickerOption } from "./chip-picker";
+import { ConflictBanner } from "./conflict-banner";
 import { SlugField } from "./slug-field";
 import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
 import { EditorOutline } from "./editor-outline";
@@ -96,9 +105,11 @@ import { PerformanceTab } from "./performance-tab";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
 import { useLinkCheck } from "@/hooks/use-link-check";
+import { ReaderCommentsSwitch } from "./reader-comments-switch";
 import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
+import { DiscardDialog } from "../discard-dialog";
 import { LinkedFromList } from "./linked-from";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
@@ -106,6 +117,8 @@ import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { ScheduleBanner } from "./schedule-banner";
 import { SearchPreview } from "@repo/ui/components/search-preview";
 import { SectionList } from "./section-list";
+import { BroughtBack } from "./brought-back";
+import { UnpublishedChanges } from "./unpublished-changes";
 import { useActionTransition } from "@/hooks/use-action-transition";
 import { guardRequest } from "@/lib/actions/guard-request";
 
@@ -138,6 +151,8 @@ export interface ContentEditorProps {
   publishedAt: string | null;
   /** A schedule that failed, or a post that is over its time. */
   scheduleNotice: ScheduleNotice | null;
+  /** Whether readers can comment. Null when that couldn't be read. */
+  readerCommentsOpen: boolean | null;
   scheduleCheckMs: number | null;
   /** The stored body was written by a newer deploy than this one. */
   futureBody: boolean;
@@ -156,6 +171,13 @@ export interface ContentEditorProps {
   siteUrl: string | null;
   /** Other posts and guides, for the link search. */
   linkablePosts: LinkablePost[];
+  /** The side-by-side preview, on wide screens. */
+  beside: boolean;
+  setBeside: (beside: boolean) => void;
+  /** Puts other text in the draft on the server, and opens a new editor on it. */
+  replaceDraft: ReplaceDraft;
+  /** That is going on: the text here is about to go. */
+  replacing: boolean;
 }
 
 const STATUS_LABELS: Record<ContentStatus, string> = {
@@ -230,23 +252,22 @@ function ImageField({
 /**
  * One blog post, guide or challenge. Everything autosaves into the working copy; the live
  * site only changes when it is published. A save that finds someone else's
- * newer version stops autosaving and asks for a reload instead of overwriting.
+ * newer version merges the two, or asks when both changed the same thing.
  */
 export function ContentEditor(props: ContentEditorProps) {
-  const { id, type, status, publishedSlug, publishedAt, futureBody, options } = props;
+  const { id, type, status, publishedSlug, publishedAt, futureBody, options, beside, setBeside } = props;
   const uid = useId();
   const router = useRouter();
-  const [draft, setDraft] = useState<ContentDraft>(props.initial);
+  const [draft, setDraft, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
+  const [readerCommentsOpen, setReaderCommentsOpen] = useState(props.readerCommentsOpen);
   const [tagOptions, setTagOptions] = useState(options.tags);
   const [pending, start] = useActionTransition();
   const [duplicating, duplicate] = useDuplicateContent(id);
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
-  // The side-by-side preview, on wide screens.
-  const [beside, setBeside] = useState(false);
   // Bumped by a restore: the editors own their content after mount, so the
   // only way to put different text in them is to mount them again.
   const [restoreKey, setRestoreKey] = useState(0);
@@ -265,11 +286,14 @@ export function ContentEditor(props: ContentEditorProps) {
   const unreadable = useMemo(() => !isReadableDraft(type, mounted), [type, mounted]);
   const readOnly = futureBody || unreadable;
 
-  const restoreLocal = useCallback((recovered: ContentDraft) => {
-    setDraft(recovered);
-    setMounted(recovered);
-    setRestoreKey((key) => key + 1);
-  }, []);
+  const restoreLocal = useCallback(
+    (recovered: ContentDraft) => {
+      setDraft(recovered);
+      setMounted(recovered);
+      setRestoreKey((key) => key + 1);
+    },
+    [setDraft],
+  );
   const { copy, recovery } = useContentDraftRecovery(
     id,
     { type, draft: props.initial, savedAt: props.draftSavedAt, lockVersion: props.lockVersion },
@@ -281,16 +305,25 @@ export function ContentEditor(props: ContentEditorProps) {
 
   const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
 
+  const showMerged = (merged: ContentDraft, theirs: TheirVersion) => {
+    setDraft(merged);
+    setMounted(merged);
+    setImages((current) => ({ ...current, ...theirs.images }));
+    setTagOptions((current) => withNewTags(current, theirs));
+  };
+
   const saving = usePostSaves({
     id,
     type,
-    draft,
+    ...useHeldDraft({ draft, newest: newestDraft, show: showMerged }, props.replacing),
     page: { lockVersion: props.lockVersion, contentVersion: props.contentVersion },
     copy,
     readOnly,
     onLeftOut: dropLeftOut,
   });
   const { conflict, flush, flushThen } = saving;
+  const discard = useDiscardChanges(id, saving.move, props.replaceDraft);
+  useDiscarded(id, saving.move, props.replaceDraft);
   const unpublishedChanges = [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
 
   const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
@@ -346,10 +379,10 @@ export function ContentEditor(props: ContentEditorProps) {
     const key = event.key.toLowerCase();
     if (key === "s") {
       event.preventDefault();
-      saveVersion();
+      if (!props.replacing) saveVersion();
     } else if (key === "h") {
       event.preventDefault();
-      if (!readOnly) setFindOpen(true);
+      if (!readOnly && !props.replacing) setFindOpen(true);
     }
   });
   useEffect(() => {
@@ -426,6 +459,17 @@ export function ContentEditor(props: ContentEditorProps) {
   return (
     <EditorWorkspace linkTargets={linkTargets} siteUrl={props.siteUrl}>
       {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
+      <BroughtBack
+        contentId={id}
+        type={type}
+        draft={draft}
+        setDraft={setDraft}
+        copy={copy}
+        flushThen={flushThen}
+        waiting={recovery.open}
+        readOnly={readOnly}
+        addImages={(more) => setImages((current) => ({ ...current, ...more }))}
+      />
       <div className="flex flex-col gap-6">
         {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
         <RestoreDraftDialog {...recovery} open={recovery.open && !readOnly} />
@@ -447,7 +491,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 Goes live <LocalTime iso={props.publishAt} format="weekday" />
               </span>
             )}
-            {unpublishedChanges && <Badge variant="secondary">Unpublished changes</Badge>}
+            {unpublishedChanges && <UnpublishedChanges contentId={id} flush={flush} />}
             <span className="tabular-nums">
               {labels.name} · {derived.words} words · {derived.minutes} min read
             </span>
@@ -468,7 +512,7 @@ export function ContentEditor(props: ContentEditorProps) {
               aria-pressed={beside}
               aria-label="Preview next to the editor"
               title="Preview next to the editor"
-              onClick={() => setBeside((open) => !open)}
+              onClick={() => setBeside(!beside)}
             >
               <PanelRight />
             </Button>
@@ -512,6 +556,12 @@ export function ContentEditor(props: ContentEditorProps) {
                   <Copy aria-hidden />
                   Duplicate
                 </DropdownMenuItem>
+                {unpublishedChanges && (
+                  <DropdownMenuItem onSelect={() => discard.setOpen(true)} disabled={pending || conflict || readOnly}>
+                    <Undo2 aria-hidden />
+                    Discard changes…
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={() => setTrashOpen(true)} disabled={pending}>
                   <Trash2 aria-hidden />
@@ -519,6 +569,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <DiscardDialog {...discard} />
             <TrashDialog
               contentId={id}
               open={trashOpen}
@@ -529,20 +580,16 @@ export function ContentEditor(props: ContentEditorProps) {
           </div>
         </div>
 
-        {conflict && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm"
-          >
-            <CircleAlert className="size-4 text-destructive" aria-hidden />
-            <span className="flex-1">
-              Someone else saved this post in another tab or session. Autosave is paused so nothing gets overwritten.
-              What you type stays in this browser, and you can bring it back after the reload.
-            </span>
-            <Button size="sm" className="h-11 md:h-8" onClick={() => window.location.reload()}>
-              Reload their version
-            </Button>
-          </div>
+        {saving.question && (
+          <ConflictBanner
+            type={type}
+            conflict={saving.question}
+            draft={draft}
+            names={optionNames({ ...options, tags: tagOptions })}
+            images={images}
+            onChoose={saving.choose}
+            busy={saving.choosing}
+          />
         )}
         {saving.refused && (
           <SignInBanner
@@ -856,14 +903,9 @@ export function ContentEditor(props: ContentEditorProps) {
                           onChange={(event) => set("pinnedRank", wholeNumber(event.target.value, LIMITS.pinnedRank))}
                         />
                       </FormField>
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor={`${uid}-comments`}>Comments</Label>
-                        <Switch
-                          id={`${uid}-comments`}
-                          checked={draft.commentsEnabled}
-                          onCheckedChange={(checked) => set("commentsEnabled", checked)}
-                        />
-                      </div>
+                      {type !== "challenge" && (
+                        <ReaderCommentsSwitch contentId={id} open={readerCommentsOpen} onChange={setReaderCommentsOpen} />
+                      )}
                     </div>
                   </CardContent>
                 </Card>

@@ -4,7 +4,14 @@ import { useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Link2Off, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { isValidSlug } from "@repo/cms";
+import {
+  authorPath,
+  isValidSlug,
+  MAX_BIO_LENGTH,
+  parseSocialLinks,
+  SOCIAL_LINKS,
+  type SocialLinks,
+} from "@repo/cms";
 import { Avatar, AvatarFallback, AvatarImage, Badge, Button, Card, CardContent, Input, Textarea } from "@repo/ui";
 import {
   saveAuthorAction,
@@ -14,7 +21,6 @@ import {
 import type { CmsAccountOption } from "@/types/cms";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { SaveBar } from "@/components/shared/page/save-bar";
-import { MAX_BIO_LENGTH, SOCIAL_LINKS, parseSocialLinks, type SocialLinks } from "@/lib/cms/authors";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
@@ -191,7 +197,9 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
       <PageCrumb label={initial.name} href={`/content/authors/${initial.id}`} />
       <PageHeader
         title={initial.name}
-        description={`${initial.postCount} post${initial.postCount === 1 ? "" : "s"} credited. Public page: streamwizard.org/authors/${initial.slug}`}
+        description={`${initial.postCount} post${initial.postCount === 1 ? "" : "s"} credited. ${
+          initial.deleted ? "No public page while deleted." : `Public page: streamwizard.org${authorPath(initial.slug)}`
+        }`}
       >
         {initial.deleted ? (
           <>
@@ -229,7 +237,10 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
             <FormField
               label="Slug"
               htmlFor={`${uid}-slug`}
-              hint={slugProblem ?? `streamwizard.org/authors/${draft.slug || "…"}`}
+              hint={
+                slugProblem ??
+                `streamwizard.org/authors/${draft.slug || "…"}${draft.slug === saved.slug ? "" : ". The old address stops working."}`
+              }
             >
               <Input
                 id={`${uid}-slug`}
@@ -316,7 +327,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
               <div>
                 <p className="text-sm font-medium">StreamWizard account</p>
                 <p className="text-xs text-muted-foreground">
-                  Optional and private: lets their comments show an author badge later.
+                  Optional and private: only admins see who it is.
                 </p>
               </div>
               <AccountLink account={draft.account} onChange={(account) => set("account", account)} />

@@ -83,10 +83,11 @@ const FILES = {
   [SOCIAL]: file("social.webp", 1200, 630, ""),
 };
 const ASSETS: DraftAsset[] = Object.entries(FILES).map(([key, asset]) => ({ id: key, ...asset, is_decorative: false }));
+const profile = { bio: null, links: [] };
 const TAXONOMY: PublicTaxonomy = {
   authors: {
-    [SAM]: { id: SAM, slug: "sam", name: "Sam", roleTitle: "Editor", avatarKey: "cms/sam.png", sameAs: [] },
-    [ALEX]: { id: ALEX, slug: "alex", name: "Alex", roleTitle: null, avatarKey: null, sameAs: [] },
+    [SAM]: { id: SAM, slug: "sam", name: "Sam", roleTitle: "Editor", avatarKey: "cms/sam.png", profile },
+    [ALEX]: { id: ALEX, slug: "alex", name: "Alex", roleTitle: null, avatarKey: null, profile },
   },
   categories: { [OBS]: { slug: "obs", name: "OBS" }, [OVERLAYS]: { slug: "overlays", name: "Overlays" } },
   tags: { [ALERTS]: { slug: "alerts", name: "Alerts" }, [AUDIO]: { slug: "audio", name: "Audio" } },
@@ -241,7 +242,7 @@ describe("a draft preview", () => {
     );
     const { article } = await preview(draftRow("blog"));
     expect(article.authors.map((author) => author.name)).toEqual(["Sam", "Alex"]);
-    expect(article.categories).toEqual(["Overlays", "OBS"]);
+    expect(article.categories.map((category) => category.name)).toEqual(["Overlays", "OBS"]);
     expect(article.tags).toEqual(["Alerts", "Audio"]);
   });
 });

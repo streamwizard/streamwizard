@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { contentIndexPath, type ContentType } from "@repo/cms";
 import { JsonLd } from "@/components/public/seo/json-ld";
+import { collectionPageSchema } from "@/lib/cms/collection-schema";
 import {
   facetsFor,
   filterCards,
@@ -150,7 +151,6 @@ async function ContentIndexView({ type, index }: { type: ContentType; index: Ret
   const path = contentIndexPath(type);
   const challenge = type === "challenge";
   const { featured, grid, page, pageCount } = view;
-  const pageUrl = absoluteUrl(indexPageHref(path, NO_FILTERS, page));
   const onPage = new Set([featured, ...grid].map((card) => card?.id));
   const Card = challenge ? ChallengeCard : ContentCard;
   const items = grid.map((card) => ({ key: card.id, node: <Card card={card} headingLevel={3} /> }));
@@ -180,27 +180,15 @@ async function ContentIndexView({ type, index }: { type: ContentType; index: Ret
     <div className="min-h-screen bg-background text-foreground">
       <JsonLd schema={breadcrumbSchema(copy.name, path)} />
       <JsonLd
-        schema={{
-          "@context": "https://schema.org",
-          "@type": "CollectionPage",
-          "@id": `${pageUrl}#collection`,
-          name: `${copy.name} – StreamWizard`,
-          url: pageUrl,
-          inLanguage: "en",
-          description: copy.description,
-          isPartOf: { "@id": absoluteUrl("/#website") },
-          mainEntity: {
-            "@type": "ItemList",
-            itemListElement: cards
-              .filter((card) => onPage.has(card.id))
-              .map((card, position) => ({
-                "@type": "ListItem",
-                position: position + 1,
-                url: absoluteUrl(card.path),
-                name: card.title,
-              })),
+        schema={collectionPageSchema(
+          {
+            name: copy.name,
+            path: indexPageHref(path, NO_FILTERS, page),
+            description: copy.description,
+            cards: cards.filter((card) => onPage.has(card.id)),
           },
-        }}
+          absoluteUrl,
+        )}
       />
       <section className={challenge ? "relative overflow-hidden pt-16 pb-20 md:pt-20 md:pb-24" : "pt-16 md:pt-20"}>
         {challenge && (

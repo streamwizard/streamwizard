@@ -5,6 +5,12 @@ export interface MoveResult {
   lockVersion: number | null;
 }
 
+/** The action never ran. */
+export interface MoveRefused extends MoveResult {
+  error: string;
+  lockVersion: null;
+}
+
 /**
  * Runs an action that moves a post with the lock version the editor holds, and
  * keeps the one it returns: a move raises it, and the next move has to carry

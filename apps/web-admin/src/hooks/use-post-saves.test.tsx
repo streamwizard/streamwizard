@@ -1,10 +1,12 @@
-import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { act, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { createLocalCopy } from "@/lib/cms/editor/local-copy";
+import type { ContentDraft } from "@/lib/cms/draft";
 import type { SaveDraftResult } from "@/lib/cms/save-draft";
 import { installDom } from "@/lib/test-dom";
+import { useNewestState } from "./use-newest-state";
 
 const dom = await installDom();
 
@@ -20,14 +22,18 @@ let answer: (() => SaveDraftResult) | null = null;
 const saveAction = spyOn(actions, "saveDraftAction").mockImplementation(async (request) =>
   answer ? answer() : server.save(request),
 );
+const conflictActions = await import("@/actions/cms/conflict");
+const keepAction = spyOn(conflictActions, "keepBothAction").mockImplementation(async (request) => server.keepBoth(request));
 const trashAction = spyOn(actions, "trashContentAction");
 const toasts: string[] = [];
+spyOn(toast, "success").mockImplementation((message) => (toasts.push(String(message)), 1));
 spyOn(toast, "error").mockImplementation((message) => (toasts.push(String(message)), 1));
 
 const { usePostSaves } = await import("./use-post-saves");
 
 let saving: ReturnType<typeof usePostSaves>;
 let write: (title: string) => void;
+let onScreen: ContentDraft;
 function Editor({
   page,
   readOnly = false,
@@ -36,10 +42,21 @@ function Editor({
   readOnly?: boolean;
 }) {
   const [copy] = useState(() => createLocalCopy("post", null));
-  const [draft, setDraft] = useState(draftOf(""));
-  const current = usePostSaves({ id: "post", type: "blog", draft, page, copy, readOnly, onLeftOut: () => {} });
+  const [draft, setDraft, newest] = useNewestState(draftOf(""));
+  const current = usePostSaves({
+    id: "post",
+    type: "blog",
+    draft,
+    newest,
+    show: setDraft,
+    page,
+    copy,
+    readOnly,
+    onLeftOut: () => {},
+  });
   useEffect(() => {
-    write = (title) => setDraft(draftOf(title));
+    write = (title) => setDraft((before) => ({ ...before, title }));
+    onScreen = draft;
     saving = current;
   });
   return <p>{current.status}</p>;
@@ -166,4 +183,61 @@ test("a post that can't be edited is neither saved nor kept", async () => {
   await dom.unmount();
   expect(saveAction).not.toHaveBeenCalled();
   expect(parked()).toEqual([]);
+});
+
+describe("someone else's save", () => {
+  const theirBody = { type: "doc" as const, content: [{ type: "paragraph", content: [{ type: "text", text: "Theirs" }] }] };
+
+  test("is on screen with mine, says so, and is saved", async () => {
+    await open();
+    server.someoneSaves((draft) => ({ ...draft, body: theirBody }));
+    await type("Mine");
+    await act(() => saving.flush());
+    expect(onScreen).toMatchObject({ title: "Mine", body: theirBody });
+    expect(server.draft()).toMatchObject({ title: "Mine", body: theirBody });
+    expect(toasts).toEqual(["Sam also saved this post. Your changes and theirs are both in."]);
+    expect([dom.text(), refreshes]).toEqual(["saved", 1]);
+    expect(saving.version).toBe(server.page().lockVersion);
+    // Rendering again changes nothing back.
+    await type("Mine too");
+    await act(() => saving.flush());
+    expect(server.draft()).toMatchObject({ title: "Mine too", body: theirBody });
+  });
+
+  test("of the same field is asked about, and the choice goes through", async () => {
+    await open();
+    server.someoneSaves("Theirs");
+    await type("Mine");
+    await act(() => saving.flush());
+    expect(saving.question?.clashes).toEqual([{ kind: "field", field: "title" }]);
+    expect(toasts).toEqual([]);
+    await act(() => saving.choose("theirs"));
+    expect([saving.question, saving.choosing, onScreen.title]).toEqual([null, false, "Theirs"]);
+    expect(toasts).toEqual(["You're using Sam's version. Yours is under Revisions."]);
+    expect(server.versions()).toEqual(["conflict Theirs", "conflict Mine"]);
+    // The preview next to the editor stops saying that the post was changed somewhere else.
+    expect(saving.version).toBe(server.page().lockVersion);
+  });
+
+  test("a choice that can't reach the server leaves the question open", async () => {
+    await open();
+    server.someoneSaves("Theirs");
+    await type("Mine");
+    await act(() => saving.flush());
+    keepAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await act(() => saving.choose("theirs"));
+    expect([saving.conflict, saving.choosing, onScreen.title]).toEqual([true, false, "Mine"]);
+    expect(toasts).toHaveLength(1);
+    expect(server.title()).toBe("Theirs");
+  });
+
+  test("with something this version can't read is never merged", async () => {
+    await open();
+    server.someoneSaves((draft) => ({ ...draft, body: { type: "doc", content: [{ type: "from the future" }] } }));
+    await type("Mine");
+    await act(() => saving.flush());
+    expect([dom.text(), onScreen.title, saving.question]).toEqual(["error", "Mine", null]);
+    expect(toasts).toEqual(["This post was made with a newer version of the editor. Reload the page to edit it."]);
+    expect(server.title()).toBe("");
+  });
 });

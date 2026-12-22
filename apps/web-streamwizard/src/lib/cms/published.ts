@@ -1,4 +1,14 @@
-import { asContentType, contentIndexPath, contentPath, fitsShareCard, migrateDoc, type ContentType, type Doc } from "@repo/cms";
+import {
+  asContentType,
+  authorPath,
+  contentIndexPath,
+  contentPath,
+  fitsShareCard,
+  migrateDoc,
+  type ContentType,
+  type Doc,
+  type ProfileLink,
+} from "@repo/cms";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { toChallengeSummary, toChallengeView, type ChallengeSummary } from "./challenge";
 import type { AssetRecord } from "./images";
@@ -98,26 +108,39 @@ export type PublishedCardRow = Pick<
   | "content_updated_at"
 >;
 
+/** A card row on an author's or category's page, with what decides whether that page has something for search engines. */
+export type ListedRow = PublishedCardRow & Pick<PublishedRow, "noindex" | "canonical_url">;
+
+/** Whether search engines may list a post under our address. One with its canonical elsewhere isn't ours to list. */
+export function isListable(row: Pick<PublishedRow, "noindex" | "canonical_url">): boolean {
+  return !row.noindex && !row.canonical_url;
+}
+
 export interface PublicAuthor {
   id: string;
   slug: string;
   name: string;
   roleTitle: string | null;
   avatarKey: string | null;
-  /** https profile links, for JSON-LD sameAs. */
-  sameAs: string[];
-}
-
-export interface PublicTaxonomy {
-  authors: Record<string, PublicAuthor>;
-  categories: Record<string, { slug: string; name: string }>;
-  tags: Record<string, { slug: string; name: string }>;
+  /** What only their own page shows. A deleted author has none, and no page. */
+  profile?: { bio: string | null; links: ProfileLink[] };
 }
 
 /** A category or tag as the index filters and the cards use it. */
 export interface Term {
   slug: string;
   name: string;
+}
+
+export interface PublicCategory extends Term {
+  /** What only its own page shows. A draft's preview goes without. */
+  description?: string | null;
+}
+
+export interface PublicTaxonomy {
+  authors: Record<string, PublicAuthor>;
+  categories: Record<string, PublicCategory>;
+  tags: Record<string, { slug: string; name: string }>;
 }
 
 export interface ContentCard {
@@ -226,11 +249,10 @@ function categoryTerms(row: Pick<PublishedRow, "category_ids" | "primary_categor
   const ids = row.primary_category_id
     ? [row.primary_category_id, ...all.filter((id) => id !== row.primary_category_id)]
     : all;
-  return ids.flatMap((id) => (taxonomy.categories[id] ? [taxonomy.categories[id]] : []));
-}
-
-function categoryNames(row: Pick<PublishedRow, "category_ids" | "primary_category_id">, taxonomy: PublicTaxonomy) {
-  return categoryTerms(row, taxonomy).map((term) => term.name);
+  return ids.flatMap((id) => {
+    const category = taxonomy.categories[id];
+    return category ? [{ slug: category.slug, name: category.name }] : [];
+  });
 }
 
 /** Everything but the related posts, which take a read of their own: see buildArticle (article.ts). */
@@ -257,11 +279,12 @@ export function toArticle(
               name: author.name,
               roleTitle: author.roleTitle,
               avatarUrl: author.avatarKey ? imageUrl(author.avatarKey) : null,
+              path: author.profile ? authorPath(author.slug) : null,
             },
           ]
         : [];
     }),
-    categories: categoryNames(row, taxonomy),
+    categories: categoryTerms(row, taxonomy),
     tags: row.tag_ids.flatMap((id) => (taxonomy.tags[id] ? [taxonomy.tags[id].name] : [])),
     readingMinutes: row.reading_time_minutes,
     publishedAt: row.first_published_at,
@@ -376,6 +399,18 @@ export function socialUpload(row: Pick<PublishedRow, "og_image" | "assets">): { 
   return upload ? { key: upload.key, fits: upload.mimeType !== null && fitsShareCard(upload.mimeType) } : null;
 }
 
+/** An author as a Person, the same one on their page and on their posts. */
+export function authorPerson(author: PublicAuthor, absoluteUrl: (path: string) => string): Record<string, unknown> {
+  const url = author.profile ? absoluteUrl(authorPath(author.slug)) : null;
+  const sameAs = author.profile?.links.map((link) => link.url) ?? [];
+  return {
+    "@type": "Person",
+    ...(url ? { "@id": `${url}#person`, url } : {}),
+    name: author.name,
+    ...(sameAs.length ? { sameAs } : {}),
+  };
+}
+
 const PROFICIENCY: Record<string, string> = { beginner: "Beginner", advanced: "Expert" };
 
 /**
@@ -392,7 +427,7 @@ export function articleSchema(
   const url = urls.absoluteUrl(meta.path);
   const image = shareImage(row);
   const guide = row.type === "guide";
-  const categories = categoryNames(row, taxonomy);
+  const categories = categoryTerms(row, taxonomy).map((term) => term.name);
   const tags = row.tag_ids.flatMap((id) => (taxonomy.tags[id] ? [taxonomy.tags[id].name] : []));
   return {
     "@context": "https://schema.org",
@@ -409,7 +444,7 @@ export function articleSchema(
     author: row.author_ids.flatMap((id) => {
       const author = taxonomy.authors[id];
       return author
-        ? [{ "@type": "Person", name: author.name, ...(author.sameAs.length ? { sameAs: author.sameAs } : {}) }]
+        ? [authorPerson(author, urls.absoluteUrl)]
         : [];
     }),
     publisher: { "@id": urls.absoluteUrl("/#organization") },
@@ -444,12 +479,4 @@ export function articleBreadcrumbSchema(
       { "@type": "ListItem", position: 3, name: row.title, item: absoluteUrl(contentPath(type, row.slug)) },
     ],
   };
-}
-
-/** https links from an author's social_links, for sameAs. */
-export function authorSameAs(value: unknown): string[] {
-  if (!isRecord(value)) return [];
-  return Object.values(value).filter(
-    (link): link is string => typeof link === "string" && /^https:\/\/[^\s]+$/.test(link),
-  );
 }

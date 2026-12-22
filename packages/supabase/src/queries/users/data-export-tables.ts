@@ -59,6 +59,24 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "setup_blocker_response", table: "setup_blocker_responses", column: "user_id", owner: "user" },
   { key: "testimonials", table: "testimonials", column: "user_id", owner: "user" },
 
+  // Comments on the blog and guides. moderated_by and blocked_by are the staff
+  // member's id, not the user's data.
+  {
+    key: "reader_comments",
+    table: "reader_comments",
+    column: "user_id",
+    owner: "user",
+    columns: "id, content_id, body, status, created_at, moderated_at",
+  },
+  {
+    key: "reader_comment_standing",
+    table: "reader_commenters",
+    column: "user_id",
+    owner: "user",
+    columns: "trusted_at, blocked_at, recent_posts",
+  },
+  { key: "reader_comment_reports", table: "reader_comment_reports", column: "user_id", owner: "user" },
+
   // Overlays and widgets
   {
     key: "overlay_scenes",

@@ -18,6 +18,16 @@ export function contentPath(type: ContentType, slug: string): string {
   return `${CONTENT_BASE_PATHS[type]}/${encodeURIComponent(slug)}`;
 }
 
+/** An author's page: who they are and what they wrote. */
+export function authorPath(slug: string): string {
+  return `/authors/${encodeURIComponent(slug)}`;
+}
+
+/** Everything about one topic, blog posts and guides together. */
+export function categoryPath(slug: string): string {
+  return `/categories/${encodeURIComponent(slug)}`;
+}
+
 /** "/blog", "/guides", "/minecraft-challenges" or a post under one of them. What the revalidate endpoint lets callers ping IndexNow for. */
 export function isContentPath(path: string): boolean {
   const match = /^\/(blog|guides|minecraft-challenges)(?:\/([^/]+))?$/.exec(path);

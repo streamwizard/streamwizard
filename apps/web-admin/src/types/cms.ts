@@ -1,5 +1,8 @@
 import type { ContentType } from "@repo/cms";
 import type { CmsContentStatus } from "@repo/supabase/queries/cms/content";
+import type { ContentDraft } from "@/lib/cms/draft";
+import type { loadDraftImages } from "@/lib/cms/media/draft-images";
+import type { RevisionNames } from "@/lib/cms/revisions/names";
 
 // Shapes the Content section's server actions hand to its components.
 
@@ -60,4 +63,20 @@ export interface PalettePost {
   title: string;
   /** Where the search found it. */
   match: { section: string | null; snippet: string | null } | null;
+}
+
+/** The post as someone else saved it, while this editor had unsaved changes. */
+export interface TheirVersion {
+  draft: ContentDraft;
+  /** The images in it, by id. */
+  images: Awaited<ReturnType<typeof loadDraftImages>>["images"];
+  /** What its authors, categories, tags and related posts are called. */
+  names: RevisionNames;
+  lockVersion: number;
+  contentVersion: number;
+  savedAt: string | null;
+  /** Who saved it. Null when nobody can say. */
+  by: string | null;
+  /** The same admin saved it, from another tab or device. */
+  own: boolean;
 }

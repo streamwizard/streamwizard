@@ -2,18 +2,19 @@ import { createAutosave, type Autosave, type AutosaveStatus } from "@/lib/autosa
 import type { ContentDraft } from "@/lib/cms/draft";
 import { createLocalCopy } from "@/lib/cms/editor/local-copy";
 import { readLocalDrafts } from "@/lib/cms/editor/local-draft";
-import { createPostSaves } from "@/lib/cms/editor/post-saves";
+import { createPostSaves, type Conflict, type Side } from "@/lib/cms/editor/post-saves";
 import type { SaveDraftResult } from "@/lib/cms/save-draft";
+import type { TheirVersion } from "@/types/cms";
 import { draftOf, postServer } from "./post-server";
 
 export const POST = "post-1";
 
-/** What happens to one save: it arrives or not, before or after the editor gave up on it, and is answered or not. */
+/** What happens to one request: it arrives or not, before or after the editor gave up on it, and is answered or not. */
 export type Fate = "arrives" | "answer lost" | "never arrives" | { arrivesLate: number } | { answer: SaveDraftResult };
 
 /** An open editor with a clock, a browser and a server of its own, put together like use-post-saves does. */
-export function openPost(latency: () => number = () => 100) {
-  const server = postServer();
+export function openPost(latency: () => number = () => 100, opened: ContentDraft = draftOf("")) {
+  const server = postServer(opened);
   let now = 0;
   let timers: { at: number; run: () => void }[] = [];
   const clock = {
@@ -30,45 +31,77 @@ export function openPost(latency: () => number = () => 100) {
 
   let fate: () => Fate = () => "arrives";
   let status: AutosaveStatus = "idle";
-  let text = "";
+  let draft = opened;
   let typedAt = 0;
   let onTheirWay = 0;
+  let question: Conflict | null = null;
   const seen = {
     version: server.page().lockVersion,
+    /** How often the admin was asked to choose. */
+    asked: 0,
     conflict: false,
+    /** Every time someone else's save went into the text, with the text from before it. */
+    merges: [] as { mine: ContentDraft; theirs: ContentDraft; result: ContentDraft; chose: Side | null }[],
     moved: 0,
     refused: [] as string[],
+    notKept: [] as string[],
     sentAt: [] as number[],
     mostAtOnce: 0,
   };
 
+  /** One request, with whatever happens to it on the way. */
+  const request = async <R>(run: () => R, answered: (answer: SaveDraftResult) => R): Promise<R> => {
+    seen.sentAt.push(now);
+    seen.mostAtOnce = Math.max(seen.mostAtOnce, ++onTheirWay);
+    const how = fate();
+    await wait(latency());
+    try {
+      if (how === "arrives") return run();
+      if (typeof how === "object" && "answer" in how) return answered(how.answer);
+      if (how === "answer lost") run();
+      if (typeof how === "object") clock.set(run, how.arrivesLate);
+      throw new TypeError("Failed to fetch");
+    } finally {
+      onTheirWay -= 1;
+    }
+  };
+  const show = (next: ContentDraft) => {
+    draft = next;
+    autosave.change(next);
+  };
+
   const post = createPostSaves({
+    type: "guide",
+    draft: opened,
     opened: server.page(),
     copy: createLocalCopy(POST, null),
-    send: async (request) => {
-      seen.sentAt.push(now);
-      seen.mostAtOnce = Math.max(seen.mostAtOnce, ++onTheirWay);
-      const how = fate();
-      await wait(latency());
-      try {
-        if (how === "arrives") return server.save(request);
-        if (typeof how === "object" && "answer" in how) return how.answer;
-        if (how === "answer lost") server.save(request);
-        if (typeof how === "object") clock.set(() => server.save(request), how.arrivesLate);
-        throw new TypeError("Failed to fetch");
-      } finally {
-        onTheirWay -= 1;
-      }
-    },
+    newest: () => draft,
+    send: (sent) => request(() => server.save(sent), (answer) => answer),
+    keepBoth: (sent) =>
+      request<{ error: string | null; theirs: TheirVersion | null }>(
+        () => server.keepBoth(sent),
+        ({ error }) => ({ error, theirs: null }),
+      ),
     onSaved: (_draft, _result, moved) => void (seen.moved += moved ? 1 : 0),
     onVersion: (version) => void (seen.version = version),
-    onConflict: () => void (seen.conflict = true),
+    onMerged: (next, theirs, chose) => {
+      seen.merges.push({ mine: draft, theirs: theirs.draft, result: next, chose });
+      question = null;
+      seen.conflict = false;
+      show(next);
+    },
+    onConflict: (conflict) => {
+      question = conflict;
+      seen.conflict = true;
+      seen.asked += 1;
+    },
     onRefused: (message) => void seen.refused.push(message),
+    onNotKept: (message) => void seen.notKept.push(message),
   });
-  const save = (kind: "autosave" | "manual") => (draft: ContentDraft, unsaved: boolean) =>
-    post.save(draft, kind, unsaved).catch(() => "retry" as const);
+  const save = (kind: "autosave" | "manual") => (text: ContentDraft, unsaved: boolean) =>
+    post.save(text, kind, unsaved).catch(() => "retry" as const);
   const autosave: Autosave<ContentDraft> = createAutosave({
-    initial: draftOf(""),
+    initial: opened,
     save: save("autosave"),
     park: post.park,
     onStatus: (next) => void (status = next),
@@ -76,9 +109,10 @@ export function openPost(latency: () => number = () => 100) {
   });
   const close = autosave.open();
 
-  /** Lets time pass, with everything that is due in it. */
-  const pass = async (ms: number) => {
+  /** Lets time pass, with everything that is due in it. True when something was. */
+  const pass = async (ms: number): Promise<boolean> => {
     const until = now + ms;
+    let happened = false;
     for (;;) {
       await settle();
       const due = timers.reduce<(typeof timers)[number] | null>(
@@ -88,9 +122,16 @@ export function openPost(latency: () => number = () => 100) {
       if (!due) break;
       clock.clear(due);
       now = due.at;
+      happened = true;
       due.run();
     }
     now = until;
+    return happened;
+  };
+  /** Any change to the draft on screen. */
+  const edit = (change: (current: ContentDraft) => ContentDraft) => {
+    typedAt = now;
+    show(change(draft));
   };
 
   return {
@@ -99,22 +140,26 @@ export function openPost(latency: () => number = () => 100) {
     post,
     pass,
     close,
-    type: (next: string) => {
-      text = next;
-      typedAt = now;
-      autosave.change(draftOf(next));
-    },
+    edit,
+    type: (title: string) => edit((current) => ({ ...current, title })),
     flush: autosave.flush,
     saveVersion: () => autosave.saveNow(save("manual")),
-    publish: () => autosave.flushThen(() => post.move(async (lock) => (await wait(latency()), server.move(lock)))),
-    /** What happens to every save from now on. */
+    choose: (side: Side) => {
+      const answer = post.choose(side);
+      return autosave.saveNow((text, unsaved) => answer(text, unsaved).catch(() => false));
+    },
+    publish: () => autosave.flushThen(post.move(async (lock) => (await wait(latency()), server.move(lock)))),
+    /** What happens to every request from now on. */
     network: (next: Fate | (() => Fate)) => {
       fate = typeof next === "function" ? next : () => next;
     },
-    text: () => text,
+    question: () => question,
+    draft: () => draft,
+    text: () => draft.title,
     typedAgo: () => now - typedAt,
     status: () => status,
     /** What this browser holds, the newest first. */
+    parkedDrafts: () => readLocalDrafts(POST).map(({ stored }) => stored.draft),
     parked: () => readLocalDrafts(POST).map(({ stored }) => stored.draft.title),
   };
 }

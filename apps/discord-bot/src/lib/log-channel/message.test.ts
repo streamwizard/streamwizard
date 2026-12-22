@@ -143,8 +143,39 @@ describe("a review", () => {
   });
 });
 
+describe("a reader's comment", () => {
+  // What the database sends. The extra fields stand for anything it might ever add.
+  const post = { ...comment, actor_twitch_username: null, body: "secret words", name: "some_reader" };
+
+  test("says which post it is on and links the page to approve it", async () => {
+    const message = await sent("content.reader_comment_waiting", post as never);
+    expect(message.embeds[0]!.description).toBe(
+      "A reader commented on the guide **Set up OBS**. It isn't on the site until an admin approves it.",
+    );
+    expect(message.components![0]!.components).toMatchObject([
+      { label: "Open waiting comments", url: "https://admin.example/content/reader-comments" },
+    ]);
+  });
+
+  test("a reported one links the reports", async () => {
+    const message = await sent("content.reader_comment_reported", post as never);
+    expect(message.embeds[0]!.description).toBe(
+      "A reader reported a comment on the guide **Set up OBS**. It stays up until an admin looks at it.",
+    );
+    expect(message.components![0]!.components[0]).toMatchObject({
+      url: "https://admin.example/content/reader-comments?view=reported",
+    });
+  });
+
+  test("never says who wrote it or what", async () => {
+    for (const type of ["content.reader_comment_waiting", "content.reader_comment_reported"]) {
+      expect(JSON.stringify(await sent(type, post as never))).not.toMatch(/secret words|some_reader|Is this still true/);
+    }
+  });
+});
+
 test("no other event notifies anyone", async () => {
-  for (const type of ["content.review_changed", "content.published", "message.deleted", "some.new_event"]) {
+  for (const type of ["content.review_changed", "content.reader_comment_waiting", "content.published", "message.deleted", "some.new_event"]) {
     const message = await sent(type, { ...comment, mention_discord_ids: [LEE] } as never);
     expect(message.content).toBeUndefined();
     expect(message.allowed_mentions).toEqual({ parse: [], users: [] });

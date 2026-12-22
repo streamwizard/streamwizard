@@ -28,7 +28,12 @@ SELECT is_empty(
         'increment_widget_installs(uuid)',
         'is_synced_clip(text)',
         'get_all_clips_with_folders()',
-        'get_clips_by_folder(text)'
+        'get_clips_by_folder(text)',
+        -- Reader comments: reader_comments.test.sql.
+        'read_reader_comments(uuid,integer)',
+        'post_reader_comment(uuid,uuid,text)',
+        'delete_own_reader_comment(uuid)',
+        'report_reader_comment(uuid)'
       )$$,
   'signed-in users can execute only the known security definer functions');
 

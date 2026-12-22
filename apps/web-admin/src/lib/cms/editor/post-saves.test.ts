@@ -207,6 +207,27 @@ describe("the version the preview is compared with", () => {
     await editor.pass(5_000);
     expect([editor.seen.version, newest(editor)]).toEqual([2, 2]);
   });
+
+  test("is the server's after a merge, and after either side of a conflict", async () => {
+    const merged = openPost();
+    merged.server.someoneSaves((draft) => ({ ...draft, summary: "theirs" }));
+    merged.type("mine");
+    await merged.pass(1_000);
+    expect(merged.seen.version).toBe(newest(merged));
+
+    // Using theirs as it is needs no save of its own.
+    for (const [side, saves] of [["mine", 1], ["theirs", 0]] as const) {
+      const editor = openPost();
+      editor.server.someoneSaves("theirs");
+      editor.type("mine");
+      await editor.pass(1_000);
+      expect(editor.seen.version).toBeLessThan(newest(editor));
+      void editor.choose(side);
+      await editor.pass(1_000);
+      expect(editor.server.landed).toHaveLength(saves);
+      expect([editor.seen.version, newest(editor)]).toEqual([1 + saves, 1 + saves]);
+    }
+  });
 });
 
 describe("someone else's text", () => {
@@ -322,16 +343,22 @@ describe("a restored copy", () => {
     const copy = createLocalCopy(POST, null);
     copy.restore(readLocalDrafts(POST)[0]!);
     const post = createPostSaves({
+      type: "blog",
+      draft: draftOf(""),
       opened: server.page(),
       copy,
+      newest: () => draftOf("from the browser"),
       send: async (request) => server.save(request),
+      keepBoth: async (request) => server.keepBoth(request),
+      onMerged: () => {},
+      onNotKept: () => {},
       onSaved: () => {},
       onConflict: () => {},
       onVersion: () => {},
       onRefused: () => {},
     });
     expect(await post.save(draftOf("from the browser"), "manual", true)).toBe(true);
-    expect(server.versions).toEqual(["restore ", "manual from the browser"]);
+    expect(server.versions()).toEqual(["restore ", "manual from the browser"]);
     expect(PARK_EVERY_MS).toBeLessThanOrEqual(1_000);
   });
 });

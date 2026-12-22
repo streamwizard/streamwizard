@@ -67,7 +67,7 @@ export function pageLinks(page: number, pageCount: number): (number | "gap")[] {
  * and a card only shows the cover, so the rest is dropped: Next doesn't cache
  * an entry over 2 MB, and this list has every post of its type.
  */
-export function slimCardRow(row: PublishedCardRow): PublishedCardRow {
+export function slimCardRow<T extends PublishedCardRow>(row: T): T {
   const { cover, assets } = row as { cover: { asset_id?: string } | null; assets: Record<string, unknown> | null };
   const id = cover?.asset_id;
   return { ...row, assets: id && assets?.[id] ? { [id]: assets[id] } : {} };

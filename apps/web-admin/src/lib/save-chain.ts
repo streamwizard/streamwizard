@@ -6,8 +6,10 @@
 /**
  * How a save ended. "retry": no answer, or a failure that can pass, so the same
  * text is worth sending again. False: the server said no, and nothing was saved.
+ * "again": nothing was saved either, and `change` was called with another text
+ * that has to be sent instead, right away.
  */
-export type SaveOutcome = boolean | "retry";
+export type SaveOutcome = boolean | "retry" | "again";
 
 /** `unsaved` is false when the server already has this text, for a version of an unchanged post. */
 export type SaveDraft<T> = (value: T, unsaved: boolean) => Promise<SaveOutcome>;
@@ -58,6 +60,10 @@ export function createSaveChain<T>(initial: T): SaveChain<T> {
     onItsWay = snapshot;
     const outcome = await save(latest, unsaved).catch(() => null);
     onItsWay = null;
+    if (outcome === "again") {
+      saved = null;
+      return attempt(save);
+    }
     if (outcome === true) saved = snapshot;
     else if (outcome !== false) saved = null;
     return outcome === true;

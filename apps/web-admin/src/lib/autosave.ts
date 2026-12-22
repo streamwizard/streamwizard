@@ -102,7 +102,7 @@ export function createAutosave<T>(options: AutosaveOptions<T>): Autosave<T> {
       show("saving");
       try {
         const outcome = await send(value, unsaved);
-        show(outcome === true ? "saved" : outcome === "retry" ? "retrying" : "error");
+        if (outcome !== "again") show(outcome === true ? "saved" : outcome === "retry" ? "retrying" : "error");
         if (outcome !== "retry") unanswered = 0;
         else if (!closed) start("retry", () => void flush(), RETRY_DELAYS_MS[unanswered++] ?? RETRY_DELAYS_MS.at(-1)!);
         return outcome;

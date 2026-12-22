@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { contentIndexPath, contentPath, isContentPath, pathsForChange } from "./paths";
+import { authorPath, categoryPath, contentIndexPath, contentPath, isContentPath, pathsForChange } from "./paths";
 
 describe("contentPath", () => {
   it("puts blog posts under /blog and guides under /guides", () => {
@@ -11,6 +11,12 @@ describe("contentPath", () => {
 
   it("never lets a slug break out of its segment", () => {
     expect(contentPath("blog", "../admin")).toBe("/blog/..%2Fadmin");
+    expect(authorPath("../admin")).toBe("/authors/..%2Fadmin");
+  });
+
+  it("gives a category one page for every type", () => {
+    expect(categoryPath("obs")).toBe("/categories/obs");
+    expect(categoryPath("../admin")).toBe("/categories/..%2Fadmin");
   });
 });
 

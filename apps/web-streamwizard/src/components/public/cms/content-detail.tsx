@@ -19,6 +19,7 @@ import {
 import { absoluteUrl } from "@/lib/seo/seo";
 import { ContentArticle } from "./content-article";
 import { ContentTracker } from "./content-tracker";
+import { ReaderComments } from "./reader-comments/reader-comments";
 
 // /blog/[slug], /guides/[slug] and /minecraft-challenges/[slug]. A slug that used to belong to a post
 // redirects (308) to where it lives now; anything else that isn't live is a
@@ -39,7 +40,7 @@ async function loadPost(type: ContentType, slug: string): Promise<PublishedRow> 
 // What the head says when there's no live post here. A not-found.tsx below
 // the root can't set metadata, so the page does it. `robots: null` for the
 // same reason as in app/not-found.tsx: Next adds its own noindex on a 404.
-const NOT_FOUND_METADATA: Metadata = { title: "Page not found", robots: null };
+export const NOT_FOUND_METADATA: Metadata = { title: "Page not found", robots: null };
 
 export async function contentMetadata(type: ContentType, params: Params): Promise<Metadata> {
   const { slug } = await params;
@@ -95,6 +96,7 @@ export async function ContentDetail({ type, params }: { type: ContentType; param
         parentHost={host}
         release={release}
       />
+      <ReaderComments contentId={row.content_id} type={type} slug={row.slug} />
       <ContentTracker content={trackingProps(row, taxonomy)} />
     </div>
   );

@@ -53,6 +53,8 @@ type FieldSpec =
   | { label: string; kind: "value"; show?: (value: never) => string }
   | { label: string; kind: "image" }
   | { label: string; kind: "items"; of: NameKind | null; ordered: boolean }
+  /** A stored field that does nothing: whether readers can comment isn't part of the draft. */
+  | { kind: "unused" }
   /** Compared on its own below. */
   | { kind: "body" | "sections" };
 
@@ -74,7 +76,7 @@ const FIELDS: Record<keyof ContentDraft, FieldSpec> = {
   relatedIds: { label: "Related", kind: "items", of: "post", ordered: true },
   isFeatured: { label: "Featured", kind: "value", show: onOff },
   pinnedRank: { label: "Pin position", kind: "value" },
-  commentsEnabled: { label: "Comments", kind: "value", show: onOff },
+  commentsEnabled: { kind: "unused" },
   seoTitle: { label: "SEO title", kind: "text" },
   seoDescription: { label: "Meta description", kind: "text" },
   ogAssetId: { label: "Social image", kind: "image" },

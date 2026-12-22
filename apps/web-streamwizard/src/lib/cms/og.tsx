@@ -2,9 +2,12 @@ import { ImageResponse } from "next/og";
 import type { ContentType } from "@repo/cms";
 import { OG_SIZE, renderOgImage } from "@/lib/seo/og-image";
 import { cmsImageUrl } from "./images";
-import { getPublishedPost } from "./public";
+import { findAuthor } from "./author-page";
+import { findCategory } from "./category-page";
+import { getPublicTaxonomy, getPublishedPost } from "./public";
 import { LOADER_LABELS, toChallengeSummary } from "./challenge";
 import { DIFFICULTY_LABELS, socialUpload, type PublishedRow } from "./published";
+import { shortDescription } from "./post-list";
 import { splitTitle } from "./split-title";
 
 // The share card of one post, guide or challenge: the OG image uploaded for it, or else
@@ -14,11 +17,33 @@ import { splitTitle } from "./split-title";
 
 export async function renderContentOgImage(type: ContentType, slug: string) {
   const row = await getPublishedPost(type, slug);
-  if (!row) {
-    return renderOgImage({ eyebrow: "StreamWizard", title: ["Nothing here.", "Try the blog or guides."], subline: "" });
-  }
+  return row ? drawShareCard(row) : nothingHere();
+}
 
-  return drawShareCard(row);
+const LISTS_POSTS = "Posts and guides on StreamWizard";
+
+export async function renderAuthorOgImage(slug: string) {
+  const author = findAuthor(await getPublicTaxonomy(), slug);
+  if (!author) return nothingHere();
+  return renderOgImage({
+    eyebrow: "Author",
+    title: splitTitle(author.name),
+    subline: author.roleTitle ?? LISTS_POSTS,
+  });
+}
+
+export async function renderCategoryOgImage(slug: string) {
+  const category = findCategory(await getPublicTaxonomy(), slug);
+  if (!category) return nothingHere();
+  return renderOgImage({
+    eyebrow: "Category",
+    title: splitTitle(category.name),
+    subline: category.description ? shortDescription(category.description) : LISTS_POSTS,
+  });
+}
+
+function nothingHere() {
+  return renderOgImage({ eyebrow: "StreamWizard", title: ["Nothing here.", "Try the blog or guides."], subline: "" });
 }
 
 export async function drawShareCard(row: PublishedRow) {

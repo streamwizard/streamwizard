@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { DOC_VERSION } from "@repo/cms";
 import { emptyDraft } from "@/lib/cms/draft";
+import type { TheirVersion } from "@/types/cms";
 
 // A post stored by a newer deploy holds parts this one can't read. Saving from
 // here would drop them, so the action refuses, whatever the editor did.
@@ -63,6 +64,7 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 const realMetrics = await import("@repo/metrics");
 mock.module("@repo/metrics", () => ({ ...realMetrics, trackCmsEvent: (event: string) => void counted.push(event) }));
 
+const theirVersion = await import("@/lib/cms/their-version");
 const { saveContentDraftAction, saveDraftAction } = await import("./content");
 
 const save = () => saveContentDraftAction(POST, "guide", 4, { ...emptyDraft(), title: "Hi", slug: "hi" }, "autosave");
@@ -198,7 +200,10 @@ describe("saveDraftAction", () => {
   test("says whether trying again can help", async () => {
     stored = { data: { ...stamp(DOC_VERSION), sections: [] }, error: null };
     refused = { message: "cms_conflict" };
-    expect(await saveDraftAction(request)).toMatchObject({ conflict: true, final: true });
+    // What they saved is read for the answer: see conflict.test.ts.
+    const read = spyOn(theirVersion, "loadTheirVersion").mockResolvedValue({ lockVersion: 5 } as TheirVersion);
+    expect(await saveDraftAction(request)).toMatchObject({ conflict: true, final: true, theirs: { lockVersion: 5 } });
+    read.mockRestore();
     refused = { message: "canceling statement due to statement timeout" };
     expect(await saveDraftAction(request)).toMatchObject({ conflict: false, final: false });
     refused = null;

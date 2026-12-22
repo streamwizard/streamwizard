@@ -1,27 +1,44 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { keepBothAction } from "@/actions/cms/conflict";
 import { saveDraftAction, trashContentAction } from "@/actions/cms/content";
+import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { useAutosave } from "@/hooks/use-autosave";
 import { useSignInProblem } from "@/hooks/use-sign-in-problem";
 import { useSignInRetry } from "@/hooks/use-sign-in-retry";
 import { tellRequestFailure } from "@/lib/actions/guard-request";
 import type { ContentDraft, ContentType, DraftSaveKind } from "@/lib/cms/draft";
+import { NEWER, choseText, mergedText } from "@/lib/cms/editor/conflict-text";
 import type { LeftOut } from "@/lib/cms/editor/left-out";
 import type { LocalCopy } from "@/lib/cms/editor/local-copy";
-import type { MoveResult } from "@/lib/cms/editor/move";
-import { createPostSaves, type PostSavesHandlers, type PostVersion } from "@/lib/cms/editor/post-saves";
+import type { MoveRefused, MoveResult } from "@/lib/cms/editor/move";
+import {
+  createPostSaves,
+  type Conflict,
+  type PostSavesHandlers,
+  type PostVersion,
+  type Side,
+} from "@/lib/cms/editor/post-saves";
 import type { SaveOutcome } from "@/lib/save-chain";
+import type { TheirVersion } from "@/types/cms";
 
 /** One toast for saving, however often it fails. */
 const SAVE_TOAST = "save-draft";
+/** One toast for other people's saves, however many come in. */
+const MERGE_TOAST = "merged-draft";
 
 interface OpenPost {
   id: string;
   type: ContentType;
   draft: ContentDraft;
+  /** The draft with the last key press in it, which `draft` may not have yet. */
+  newest: () => ContentDraft;
+  /** Puts another text on screen: this one, with someone else's changes in it. */
+  show: (merged: ContentDraft, theirs: TheirVersion) => void;
   /** The post's versions as the page has them. A refresh can bring newer ones. */
   page: PostVersion;
   copy: LocalCopy;
@@ -34,17 +51,29 @@ interface OpenPost {
  * version", publishing and its relatives, the trash, and the last save when
  * the editor closes. Also what the editor shows about it.
  */
-export function usePostSaves({ id, type, draft, page, copy, readOnly, onLeftOut }: OpenPost) {
+export function usePostSaves({ id, type, draft, newest, show, page, copy, readOnly, onLeftOut }: OpenPost) {
   const router = useRouter();
   const signIn = useSignInProblem();
-  const [conflict, setConflict] = useState(false);
+  const [question, setQuestion] = useState<Conflict | null>(null);
+  const [choosing, setChoosing] = useState(false);
   // The lock version this editor holds. The side-by-side preview compares what it shows with it.
   const [version, setVersion] = useState(page.lockVersion);
   // When the last save here changed the content. The page's own time is from when it was rendered.
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
+  const isReadable = (theirs: TheirVersion | null | undefined) => !theirs || isReadableDraft(type, theirs.draft);
+
   const handlers: PostSavesHandlers = {
-    send: (request, kept) => signIn.watch(kept, () => saveDraftAction({ id, type, ...request })),
+    newest,
+    send: async (request, kept) => {
+      const result = await signIn.watch(kept, () => saveDraftAction({ id, type, ...request }));
+      if (!result || isReadable(result.theirs)) return result;
+      return { ...result, conflict: false, final: true, error: NEWER };
+    },
+    keepBoth: async (request, kept) => {
+      const result = await signIn.watch(kept, () => keepBothAction({ id, type, ...request }));
+      return !result || isReadable(result.theirs) ? result : { ...result, theirs: null, error: NEWER };
+    },
     onSaved: (saved, result, moved) => {
       toast.dismiss(SAVE_TOAST);
       setSavedAt(result.savedAt);
@@ -54,13 +83,26 @@ export function usePostSaves({ id, type, draft, page, copy, readOnly, onLeftOut 
       if (moved) router.refresh();
     },
     onVersion: setVersion,
-    onConflict: () => setConflict(true),
+    onMerged: (merged, theirs, chose) => {
+      // On screen before the next key press, which would go on from the old text.
+      flushSync(() => {
+        show(merged, theirs);
+        setQuestion(null);
+        setSavedAt(theirs.savedAt);
+      });
+      autosave.change(merged);
+      const message = chose ? choseText(chose, theirs) : mergedText(theirs);
+      toast.success(message, { id: MERGE_TOAST, duration: 10_000 });
+      router.refresh();
+    },
+    onConflict: setQuestion,
+    onNotKept: (message) => toast.error(message, { id: SAVE_TOAST }),
     onRefused: (message, final, kind) => {
       // The status line says that autosave goes on trying. The rest needs the admin.
       if (final || kind !== "autosave") toast.error(message, { id: SAVE_TOAST });
     },
   };
-  const [post] = useState(() => createPostSaves({ opened: page, copy, ...handlers }));
+  const [post] = useState(() => createPostSaves({ type, draft, opened: page, copy, ...handlers }));
   useEffect(() => post.update(handlers));
 
   const save = async (value: ContentDraft, unsaved: boolean, kind: DraftSaveKind): Promise<SaveOutcome> => {
@@ -105,8 +147,8 @@ export function usePostSaves({ id, type, draft, page, copy, readOnly, onLeftOut 
 
   /** Null when the last changes couldn't be saved, and then `action` didn't run. The same function on every render. */
   const move = useCallback(
-    async <R extends MoveResult>(action: (lockVersion: number) => Promise<R>): Promise<R | null> => {
-      const result = await flushThen(() => post.move(action));
+    async <R extends MoveResult>(action: (lockVersion: number) => Promise<R>): Promise<R | MoveRefused | null> => {
+      const result = await flushThen(post.move(action));
       // Refused, often because the post was moved in the meantime: show where it is now.
       if (result?.error) router.refresh();
       return result;
@@ -116,16 +158,37 @@ export function usePostSaves({ id, type, draft, page, copy, readOnly, onLeftOut 
 
   /** Null when the last changes couldn't be saved, unless `anyway`. */
   const trash = async (anyway: boolean) => {
-    const run = () => post.move(async (current) => ({ ...(await trashContentAction(id, current)), lockVersion: null }));
+    const run = post.move(async (current) => ({ ...(await trashContentAction(id, current)), lockVersion: null }));
     const result = anyway ? await run() : await flushThen(run);
     if (result?.error) router.refresh();
     else if (result) post.close();
     return result;
   };
 
+  /** Goes on with one side of the conflict. Nothing happens to the post before both are in its history. */
+  const choose = async (side: Side) => {
+    const answer = post.choose(side);
+    const saved = saveNow(async (value, unsaved) => {
+      try {
+        return await answer(value, unsaved);
+      } catch (error) {
+        tellRequestFailure(error, SAVE_TOAST);
+        return "retry";
+      }
+    });
+    setChoosing(true);
+    await saved;
+    setChoosing(false);
+  };
+
   return {
     status: autosave.status,
-    conflict,
+    conflict: question !== null,
+    /** What both changed, for as long as nobody chose. */
+    question,
+    /** A choice is on its way. */
+    choosing,
+    choose,
     refused: signIn.refused,
     version,
     savedAt,

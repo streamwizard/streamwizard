@@ -3,6 +3,7 @@ import { PARK_EVERY_MS } from "@/lib/autosave";
 import { installLocalStorage, removeLocalStorage } from "./__fixtures__/local-storage";
 import { openPost, type Fate } from "./__fixtures__/open-post";
 import { BUSY } from "./__fixtures__/post-server";
+import { randomFrom } from "./__fixtures__/random";
 
 // Plays many short writing sessions with everything that can go wrong in
 // between. The seed is fixed, so a failure comes back; the message says which
@@ -16,17 +17,6 @@ const FIRST_SEEDS = Array.from({ length: SESSIONS / PER_TEST }, (_, round) => SE
 const STEPS = 18;
 
 afterAll(removeLocalStorage);
-
-/** The same numbers every time (mulberry32). */
-function randomFrom(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 async function playSession(seed: number, others: boolean) {
   installLocalStorage();
@@ -48,11 +38,16 @@ async function playSession(seed: number, others: boolean) {
   };
   // What the server had last from this editor: someone else may have written over it since, knowingly.
   const stored = () => editor.server.landed.at(-1) ?? "";
-  const isSafe = () => stored() === editor.text() || editor.parked().includes(editor.text());
+  const isSafe = () => [stored(), editor.server.title(), ...editor.parked()].includes(editor.text());
+  // Their text can only go when it was on this screen first, and then the history has it.
+  const isTheirsSafe = () =>
+    theirs === null ||
+    editor.server.title() === theirs ||
+    (editor.seen.merges.length > 0 && editor.server.history.some(({ draft }) => draft.title === theirs));
   const check = () => {
     must(editor.seen.mostAtOnce <= 1, "two saves were on their way at once");
     must(editor.typedAgo() < PARK_EVERY_MS || isSafe(), "text is neither on the server nor in the browser");
-    must(theirs === null || editor.server.title() === theirs, "someone else's text was overwritten");
+    must(isTheirsSafe(), "someone else's text was overwritten");
     must(theirs !== null || !editor.seen.conflict, "a conflict with yourself");
     const wrong = editor.status() === "saved" && theirs === null && editor.server.title() !== editor.text();
     must(!wrong, "it says Saved and it isn't");

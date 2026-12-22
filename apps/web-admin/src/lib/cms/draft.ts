@@ -40,9 +40,10 @@ export const DIFFICULTIES: Record<Difficulty, string> = {
 /**
  * How a save treats the version it replaces: "autosave" keeps it when it would
  * be a loss (the rules are in cms_save_draft), "restore" always keeps it,
- * "manual" ("Save version") also stores the new text as a version.
+ * "manual" ("Save version") also stores the new text as a version, "resolved"
+ * keeps nothing: it follows a choice in a conflict, which kept both sides.
  */
-export const DRAFT_SAVE_KINDS = ["autosave", "manual", "restore"] as const;
+export const DRAFT_SAVE_KINDS = ["autosave", "manual", "restore", "resolved"] as const;
 export type DraftSaveKind = (typeof DRAFT_SAVE_KINDS)[number];
 
 /** The most a draft stores in one field, and in one list. Only there to stop runaway input. */

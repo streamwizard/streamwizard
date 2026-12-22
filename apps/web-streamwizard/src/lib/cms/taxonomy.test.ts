@@ -117,7 +117,7 @@ describe("a live post by a deleted author", () => {
   it("keeps the byline on the post and on its card", async () => {
     const taxonomy = await loadPublicTaxonomy();
     expect(toArticle(post([DELETED]), taxonomy, imageUrl).authors).toEqual([
-      { name: "Sam", roleTitle: "Guest writer", avatarUrl: "https://cdn.example/cms/sam.png" },
+      { name: "Sam", roleTitle: "Guest writer", avatarUrl: "https://cdn.example/cms/sam.png", path: null },
     ]);
     expect(toCard(post([DELETED]), taxonomy, imageUrl).authors).toEqual(["Sam"]);
   });
@@ -130,16 +130,38 @@ describe("a live post by a deleted author", () => {
     ]);
   });
 
-  it("names them as a Person in the structured data, without their profile links", async () => {
+  it("names them as a Person in the structured data, without a page or profile links", async () => {
     const taxonomy = await loadPublicTaxonomy();
     expect(articleSchema(post([DELETED, LIVE]), taxonomy, { absoluteUrl, imageUrl }).author).toEqual([
       { "@type": "Person", name: "Sam" },
-      { "@type": "Person", name: "Jochem", sameAs: ["https://twitch.tv/jochemwhite"] },
+      {
+        "@type": "Person",
+        "@id": "https://streamwizard.org/authors/jochem#person",
+        url: "https://streamwizard.org/authors/jochem",
+        name: "Jochem",
+        sameAs: ["https://twitch.tv/jochemwhite"],
+      },
     ]);
   });
 });
 
 describe("loadPublicTaxonomy", () => {
+  it("has the profile of an author, not of a deleted one", async () => {
+    const { authors } = await loadPublicTaxonomy();
+    expect(authors[LIVE]?.profile).toEqual({
+      bio: "Builds things.",
+      links: [{ key: "twitch", label: "Twitch", url: "https://twitch.tv/jochemwhite" }],
+    });
+    expect(authors[DELETED]?.profile).toBeUndefined();
+    expect(JSON.stringify(authors[DELETED])).not.toMatch(/Used to write|sam\.example/);
+  });
+
+  it("never asks for the account an author is linked to", async () => {
+    await loadPublicTaxonomy();
+    expect(authorReads.length).toBeGreaterThan(0);
+    for (const { columns } of authorReads) expect(columns).not.toMatch(/user_id|\*/);
+  });
+
   it("reads only byline columns with the service role", async () => {
     const taxonomy = await loadPublicTaxonomy();
     const reads = authorReads.filter((read) => read.service);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { parseSocialLinks } from "./authors";
+import { parseSocialLinks, profileLinks } from "./authors";
 
 describe("parseSocialLinks", () => {
   it("keeps valid links and drops blank ones", () => {
@@ -38,5 +38,28 @@ describe("parseSocialLinks", () => {
     expect(parseSocialLinks({ website: "javascript:alert(1)" }).error).toBe(
       "The Website link has to start with https://.",
     );
+  });
+});
+
+describe("profileLinks", () => {
+  it("has a name for each link, in a fixed order", () => {
+    expect(profileLinks({ website: "https://sam.example/about", twitch: "https://twitch.tv/sam" })).toEqual([
+      { key: "twitch", label: "Twitch", url: "https://twitch.tv/sam" },
+      { key: "website", label: "Website", url: "https://sam.example/about" },
+    ]);
+  });
+
+  it("leaves out what the form would refuse, and keeps the rest", () => {
+    expect(
+      profileLinks({
+        twitch: "javascript:alert(1)",
+        youtube: "https://youtube.com@evil.example/x",
+        x: "http://x.com/sam",
+        bluesky: 7,
+        website: "https://sam.example",
+        mastodon: "https://mastodon.example/@sam",
+      }).map((link) => link.url),
+    ).toEqual(["https://sam.example/"]);
+    for (const nothing of [null, undefined, "https://x.com", []]) expect(profileLinks(nothing)).toEqual([]);
   });
 });

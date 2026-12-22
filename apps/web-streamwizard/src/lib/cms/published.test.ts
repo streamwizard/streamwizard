@@ -3,7 +3,6 @@ import {
   articleBreadcrumbSchema,
   articleMeta,
   articleSchema,
-  authorSameAs,
   inOrder,
   relatedByTopic,
   toArticle,
@@ -30,11 +29,14 @@ const taxonomy: PublicTaxonomy = {
       name: "Jochem",
       roleTitle: "Founder",
       avatarKey: "cms/avatar.png",
-      sameAs: ["https://twitch.tv/jochemwhite"],
+      profile: {
+        bio: "Builds things.",
+        links: [{ key: "twitch", label: "Twitch", url: "https://twitch.tv/jochemwhite" }],
+      },
     },
   },
   categories: {
-    [CATEGORY]: { slug: "overlays", name: "Overlays" },
+    [CATEGORY]: { slug: "overlays", name: "Overlays", description: "Only on its own page." },
     [OTHER_CATEGORY]: { slug: "obs", name: "OBS" },
   },
   tags: { [TAG]: { slug: "alerts", name: "Alerts" } },
@@ -95,9 +97,17 @@ describe("toArticle", () => {
       alt: "The alert box",
     });
     expect(article.authors).toEqual([
-      { name: "Jochem", roleTitle: "Founder", avatarUrl: "https://cdn.example/cms/avatar.png" },
+      {
+        name: "Jochem",
+        roleTitle: "Founder",
+        avatarUrl: "https://cdn.example/cms/avatar.png",
+        path: "/authors/jochem",
+      },
     ]);
-    expect(article.categories).toEqual(["Overlays", "OBS"]);
+    expect(article.categories).toEqual([
+      { slug: "overlays", name: "Overlays" },
+      { slug: "obs", name: "OBS" },
+    ]);
     expect(article.tags).toEqual(["Alerts"]);
     expect(article.prerequisites).toEqual(["OBS installed"]);
     expect(article.sections.map((section) => section.title)).toEqual(["Add the widget"]);
@@ -137,7 +147,7 @@ describe("toCard", () => {
   it("names the category the article leads with when several have no primary one", () => {
     const post = row({ primary_category_id: null });
     expect(toCard(post, taxonomy, imageUrl).category?.name).toBe("OBS");
-    expect(toArticle(post, taxonomy, imageUrl).categories[0]).toBe("OBS");
+    expect(toArticle(post, taxonomy, imageUrl).categories[0]?.name).toBe("OBS");
   });
 
   it("names no category for a post without any", () => {
@@ -296,7 +306,15 @@ describe("articleSchema", () => {
       "@id": "https://streamwizard.org/guides/set-up-alerts#article",
       description: "Add the alert box widget, copy its URL into OBS, done.",
       image: ["https://cdn.example/cms/og.jpg"],
-      author: [{ "@type": "Person", name: "Jochem", sameAs: ["https://twitch.tv/jochemwhite"] }],
+      author: [
+        {
+          "@type": "Person",
+          "@id": "https://streamwizard.org/authors/jochem#person",
+          url: "https://streamwizard.org/authors/jochem",
+          name: "Jochem",
+          sameAs: ["https://twitch.tv/jochemwhite"],
+        },
+      ],
       articleSection: "Overlays",
       keywords: "Alerts",
       proficiencyLevel: "Beginner",
@@ -321,14 +339,5 @@ describe("articleSchema", () => {
       "https://streamwizard.org/blog",
       "https://streamwizard.org/blog/launch",
     ]);
-  });
-});
-
-describe("authorSameAs", () => {
-  it("keeps https links only", () => {
-    expect(authorSameAs({ twitch: "https://twitch.tv/x", x: "http://x.com/y", website: "javascript:1" })).toEqual([
-      "https://twitch.tv/x",
-    ]);
-    expect(authorSameAs(null)).toEqual([]);
   });
 });

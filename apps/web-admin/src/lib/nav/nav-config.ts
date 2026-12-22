@@ -12,6 +12,7 @@ import {
   Images,
   LayoutDashboard,
   Megaphone,
+  MessagesSquare,
   Package,
   PanelTop,
   Radio,
@@ -28,7 +29,7 @@ import {
 export type HeaderControl = "range" | "refresh" | "bandwidth";
 
 /** Live counters shown next to a nav item. Values come from /api/nav-counts. */
-export type NavBadge = "tickets" | "alerts" | "widgets";
+export type NavBadge = "tickets" | "alerts" | "widgets" | "readerComments";
 
 const RANGE_REFRESH: HeaderControl[] = ["range", "refresh"];
 const ALL_CONTROLS: HeaderControl[] = ["bandwidth", "range", "refresh"];
@@ -92,6 +93,7 @@ export const navGroups: NavGroup[] = [
     label: "Content",
     items: [
       { href: "/content", label: "Posts", icon: FileText },
+      { href: "/content/reader-comments", label: "Reader comments", icon: MessagesSquare, badge: "readerComments" },
       { href: "/content/media", label: "Media", icon: Images },
       { href: "/content/authors", label: "Authors", icon: UserPen },
       {

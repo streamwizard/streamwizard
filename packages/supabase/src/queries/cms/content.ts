@@ -138,7 +138,7 @@ export const getCmsContentForEditor = withMetrics("cms_content", "select", async
   client
     .from("cms_content")
     .select(
-      "*, sections:cms_guide_sections(id, position, title, anchor, body), credits:cms_content_authors(author_id, position), categories:cms_content_categories(category_id), tags:cms_content_tags(tag_id), related:cms_related_content!cms_related_content_content_id_fkey(related_id, position), published:cms_content_published(snapshot_at, slug), stats:cms_content_stats(views, readers, finished, read_seconds, top_links, measured_at)",
+      "*, sections:cms_guide_sections(id, position, title, anchor, body), credits:cms_content_authors(author_id, position), categories:cms_content_categories(category_id), tags:cms_content_tags(tag_id), related:cms_related_content!cms_related_content_content_id_fkey(related_id, position), published:cms_content_published(snapshot_at, slug, tag_ids), stats:cms_content_stats(views, readers, finished, read_seconds, top_links, measured_at)",
     )
     .eq("id", id)
     .order("position", { referencedTable: "cms_guide_sections" })
@@ -223,6 +223,31 @@ export const saveCmsDraft = withMetrics("cms_content", "update", async (client: 
   }),
 );
 
+/** One side of a conflict: a whole draft that isn't the one the post has. */
+export type KeepCmsDraftInput = Omit<SaveCmsDraftInput, "expected" | "revision"> & {
+  /** The version of the draft it was compared with. Null: whatever is there now. */
+  contentVersion: number | null;
+};
+
+/** Puts the draft as it is and this other one in the history, as versions of kind "conflict". Changes nothing else. */
+export const keepBothCmsDrafts = withMetrics(
+  "cms_revisions",
+  "insert",
+  async (client: DBClient, input: KeepCmsDraftInput) =>
+    client.rpc("cms_keep_both", {
+      p_content_id: input.contentId,
+      p_actor: input.actorId,
+      // Null skips the check. The generated type says number: the argument has no default.
+      p_expected_content_version: input.contentVersion as number,
+      p_fields: input.fields,
+      p_sections: input.sections ?? undefined,
+      p_author_ids: input.authorIds ?? undefined,
+      p_category_ids: input.categoryIds ?? undefined,
+      p_tag_ids: input.tagIds ?? undefined,
+      p_related_ids: input.relatedIds ?? undefined,
+    }),
+);
+
 /**
  * Restores a version into the draft: the content, and of its settings only the
  * columns named in `settings`. Returns { lock_version, updated_at, left_out, slug_taken_by }.
@@ -244,6 +269,21 @@ export const restoreCmsRevision = withMetrics(
       p_expected_lock_version: expectedLockVersion,
       p_revision_id: revisionId,
       p_settings: settings,
+    }),
+);
+
+/**
+ * Puts the draft back to what is on the site. Returns what a save returns, plus
+ * kept_revision_id: the version that holds the draft it replaced.
+ */
+export const discardCmsChanges = withMetrics(
+  "cms_content",
+  "update",
+  async (client: DBClient, contentId: string, actorId: string, expectedLockVersion: number) =>
+    client.rpc("cms_discard_changes", {
+      p_content_id: contentId,
+      p_actor: actorId,
+      p_expected_lock_version: expectedLockVersion,
     }),
 );
 
@@ -363,6 +403,21 @@ export const getCmsRevision = withMetrics(
       .select("id, kind, created_at, created_by, snapshot")
       .eq("content_id", contentId)
       .eq("id", revisionId)
+      .maybeSingle(),
+);
+
+/** The version a live post was last published with, from which cms_discard_changes restores. Every publish stores one. */
+export const getCmsPublishedRevision = withMetrics(
+  "cms_revisions",
+  "select",
+  async (client: DBClient, contentId: string) =>
+    client
+      .from("cms_revisions")
+      .select("id, kind, created_at, created_by, snapshot")
+      .eq("content_id", contentId)
+      .eq("kind", "publish")
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle(),
 );
 
