@@ -51,14 +51,21 @@ beforeEach(() => {
   FakeSocket.opened = [];
 });
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
+/** Waits for `condition` itself, so a busy machine only makes the test slower. */
+async function waitFor(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 2000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error("condition not met within 2 seconds");
+    await new Promise((r) => setTimeout(r, 1));
+  }
+}
 
 describe("runMonitorSocket", () => {
   test("dials role=monitor with a freshly minted monitor token", async () => {
     const statuses: string[] = [];
     const messages: unknown[] = [];
     const stop = runMonitorSocket("ws://ws.test", { onStatus: (s) => statuses.push(s), onMessage: (m) => messages.push(m) });
-    await settle();
+    await waitFor(() => FakeSocket.opened.length > 0);
 
     const [socket] = FakeSocket.opened;
     const url = new URL(socket!.url);
@@ -78,21 +85,23 @@ describe("runMonitorSocket", () => {
     isAdmin = false;
     const statuses: string[] = [];
     const stop = runMonitorSocket("ws://ws.test", { onStatus: (s) => statuses.push(s), onMessage: () => {} });
-    await settle();
+    await waitFor(() => statuses.includes("disconnected"));
     expect(FakeSocket.opened).toHaveLength(0);
     expect(statuses).toEqual(["connecting", "disconnected"]);
     stop();
   });
 
   test("teardown while the token is minting opens nothing, and teardown after closes quietly", async () => {
-    runMonitorSocket("ws://ws.test", { onStatus: () => {}, onMessage: () => {} })();
-    await settle();
-    expect(FakeSocket.opened).toHaveLength(0);
+    runMonitorSocket("ws://torn-down.test", { onStatus: () => {}, onMessage: () => {} })();
 
     const statuses: string[] = [];
     const stop = runMonitorSocket("ws://ws.test", { onStatus: (s) => statuses.push(s), onMessage: () => {} });
-    await settle();
+    await waitFor(() => FakeSocket.opened.some((s) => s.url.startsWith("ws://ws.test")));
+    // Long enough for the torn-down one to have dialled too, if it still would.
+    await new Promise((r) => setTimeout(r, 20));
     stop();
+    expect(FakeSocket.opened).toHaveLength(1);
+    expect(FakeSocket.opened[0]!.url).toStartWith("ws://ws.test");
     expect(FakeSocket.opened[0]!.closed).toBe(true);
     expect(statuses).toEqual(["connecting"]);
   });
