@@ -112,3 +112,28 @@ test("every Twitch call has a time limit, so one that hangs can't hold its calle
   await new Probe("broadcaster-3").app();
   expect(limits).toEqual([15_000, 15_000]);
 });
+
+describe("a 401 on the app token", () => {
+  /** Requests made to Twitch's token endpoints when Helix answers 401 and `validate` says whether the token works. */
+  async function tokenCalls(tokenWorks: boolean): Promise<{ calls: string[]; status: unknown }> {
+    const calls: string[] = [];
+    axios.defaults.adapter = async (config) => {
+      const url = config.url ?? "";
+      const status = url.endsWith("/validate") ? (tokenWorks ? 200 : 401) : url.endsWith("/token") ? 200 : 401;
+      if (url.startsWith("https://id.twitch.tv/")) calls.push(url.replace("https://id.twitch.tv/oauth2/", ""));
+      const response = { status, statusText: "", headers: {}, config, data: { access_token: "new", expires_in: 3600 } } as AxiosResponse;
+      if (status === 200) return response;
+      throw new AxiosError("Request failed with status code 401", AxiosError.ERR_BAD_REQUEST, config, {}, response);
+    };
+    const error = (await new Probe(null).app().catch((e: unknown) => e)) as AxiosError;
+    return { calls, status: error.response?.status };
+  }
+
+  test("makes no new token when the token itself still works", async () => {
+    expect(await tokenCalls(true)).toEqual({ calls: ["validate"], status: 401 });
+  });
+
+  test("refreshes a token that stopped working", async () => {
+    expect(await tokenCalls(false)).toEqual({ calls: ["validate", "token", "validate", "token"], status: 401 });
+  });
+});

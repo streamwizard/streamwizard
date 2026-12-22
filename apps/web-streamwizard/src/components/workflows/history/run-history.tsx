@@ -54,6 +54,7 @@ function RunRow({ run }: { run: RunHistoryItem }) {
           <div className="min-w-0">
             <p className="truncate text-sm">{run.what}</p>
             <p className="text-muted-foreground text-xs">{RUN_TIME.format(new Date(run.startedAt))}</p>
+            {run.problem && <p className="line-clamp-2 text-xs text-red-600 [[data-state=open]_&]:line-clamp-none">{run.problem}</p>}
           </div>
         </CollapsibleTrigger>
         {run.isTest && <Badge variant="outline">Test</Badge>}
@@ -63,7 +64,6 @@ function RunRow({ run }: { run: RunHistoryItem }) {
         </Button>
       </div>
       <CollapsibleContent className="space-y-1 border-t px-10 py-3 text-sm">
-        {run.error && <p className="text-red-600">{run.error}</p>}
         {run.steps.length === 0 && <p className="text-muted-foreground">No steps ran.</p>}
         {run.steps.map((step) => (
           <p key={step.seq}>

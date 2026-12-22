@@ -11,9 +11,11 @@ export type BuilderOptions = {
   overlays: { id: string; name: string }[];
   /** Null when Twitch wouldn't list them (missing permission or a Twitch error). */
   rewards: { id: string; title: string; ours: boolean }[] | null;
+  /** What the plan includes: the step types (null for all of them) and the paid products some steps need. */
+  plan: { allowedStepTypes: string[] | null; products: string[] };
 };
 
-const EMPTY: BuilderOptions = { elements: [], overlays: [], rewards: null };
+const EMPTY: BuilderOptions = { elements: [], overlays: [], rewards: null, plan: { allowedStepTypes: null, products: [] } };
 
 export const BuilderOptionsContext = createContext<BuilderOptions>(EMPTY);
 

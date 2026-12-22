@@ -271,7 +271,12 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
       persistedSizeRef.current = { width: scene.width, height: scene.height };
     }
 
-    const { success, error, data, idMap } = await saveAllOverlayItems(scene.id, items, scene.groups ?? []);
+    const { success, error, data, idMap } = await saveAllOverlayItems(
+      scene.id,
+      items,
+      scene.groups ?? [],
+      useOverlayStore.getState().savedIds
+    );
 
     if (success) {
       toast.success("Overlay saved");

@@ -119,7 +119,8 @@ export function TwitchConnectButton({
   className,
   label = "Connect Twitch",
 }: {
-  feature: TwitchScopeFeature | "base";
+  /** One set, or every set a page needs at once. */
+  feature: TwitchScopeFeature | "base" | (TwitchScopeFeature | "base")[];
   next: string;
   disabled?: boolean;
   label?: string;
@@ -132,7 +133,7 @@ export function TwitchConnectButton({
       size={size}
       className={className}
       disabled={disabled || pending}
-      onClick={() => startTransition(() => authorizeTwitchFeature(feature, next))}
+      onClick={() => startTransition(() => authorizeTwitchFeature(Array.isArray(feature) ? feature : [feature], next))}
     >
       <KeyRound className="h-3.5 w-3.5 mr-1.5" />
       {pending ? "Heading to Twitch…" : label}

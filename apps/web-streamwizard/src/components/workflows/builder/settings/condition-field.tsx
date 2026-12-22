@@ -45,6 +45,20 @@ const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
   boolean: ["eq", "neq"],
 };
 
+/** A time of day asks before and after instead of more and less. */
+const TIME_OPS: Partial<Record<ConditionOp, string>> = { gt: "is after", gte: "is at or after", lt: "is before", lte: "is at or before", eq: "is exactly", neq: "is not" };
+
+function opOptions(variable: WorkflowVariable | undefined): { value: ConditionOp; label: string }[] {
+  if (variable?.format === "time") return (["gte", "lt", "gt", "lte", "eq", "neq"] as const).map((op) => ({ value: op, label: TIME_OPS[op] ?? OP_LABELS[op] }));
+  return OPS_BY_TYPE[variable?.type ?? "string"].map((op) => ({ value: op, label: OP_LABELS[op] }));
+}
+
+/** A new check on a value: its first way to compare, nothing to compare with yet. */
+function startCheck(field: string, variable: WorkflowVariable | undefined): ConditionLeaf {
+  const op = opOptions(variable)[0]?.value ?? "eq";
+  return { field, op, value: parseValue("", op, variable?.type ?? "string") };
+}
+
 function LeafRow({
   leaf,
   variables,
@@ -68,7 +82,9 @@ function LeafRow({
   }, [before, variables, leaf.field]);
   const variable = variables.find((v) => v.path === leaf.field);
   const type = variable?.type ?? "string";
-  const ops = OPS_BY_TYPE[type];
+  // A check from before a value had its own words keeps the one it has.
+  const offeredOps = opOptions(variable);
+  const ops = offeredOps.some((o) => o.value === leaf.op) ? offeredOps : [...offeredOps, { value: leaf.op, label: OP_LABELS[leaf.op] }];
   const isList = type !== "boolean" && (leaf.op === "in" || leaf.op === "not_in");
   const needsValue = leaf.op !== "exists" && leaf.op !== "not_exists";
   // A value with fixed choices (a tier) compared one-to-one gets a dropdown, not a text box.
@@ -81,11 +97,10 @@ function LeafRow({
           className="flex-1"
           value={leaf.field}
           placeholder="Pick a value"
+          label="Value to check"
           options={groupedValueOptions(pickableVariables(offered, leaf.field), definition)}
           onChange={(field) => {
-            const next = variables.find((v) => v.path === field);
-            const op = OPS_BY_TYPE[next?.type ?? "string"][0] ?? "eq";
-            onChange({ field, op, value: parseValue("", op, next?.type ?? "string") });
+            onChange(startCheck(field, variables.find((v) => v.path === field)));
           }}
         />
         <Button type="button" variant="ghost" size="icon" onClick={onRemove} aria-label="Remove this check">
@@ -96,7 +111,8 @@ function LeafRow({
         <OptionPicker
           className="w-auto flex-1"
           value={leaf.op}
-          options={ops.map((op) => ({ value: op, label: OP_LABELS[op] }))}
+          options={ops}
+          label="How to compare"
           onChange={(next) => {
             const op = next as ConditionOp;
             onChange({ ...leaf, op, value: parseValue(showValue(leaf.value), op, type) });
@@ -107,6 +123,7 @@ function LeafRow({
             className="w-auto flex-1"
             value={String(leaf.value ?? true)}
             options={YES_NO}
+            label="Compare with"
             onChange={(next) => onChange({ ...leaf, value: next === "true" })}
           />
         )}
@@ -115,6 +132,7 @@ function LeafRow({
             className="w-auto flex-1"
             value={showValue(leaf.value)}
             placeholder="Pick one"
+            label="Compare with"
             options={variable?.options ?? []}
             onChange={(next) => onChange({ ...leaf, value: next })}
           />
@@ -123,7 +141,8 @@ function LeafRow({
         {needsValue && !isList && type !== "boolean" && !fixedChoice && (
           <Input
             className="min-w-0 flex-1"
-            type={type === "number" ? "number" : "text"}
+            type={type === "number" ? "number" : variable?.format === "time" ? "time" : "text"}
+            aria-label="Compare with"
             value={showValue(leaf.value)}
             onChange={(e) => onChange({ ...leaf, value: parseValue(e.target.value, leaf.op, type) })}
           />
@@ -141,6 +160,7 @@ function ListInput({ value, type, onChange }: { value: ConditionLeaf["value"]; t
       className="min-w-0 flex-1"
       value={listText(draft, value, type)}
       placeholder="a, b, c"
+      aria-label="Compare with, separated by commas"
       onChange={(e) => {
         setDraft(e.target.value);
         onChange(parseList(e.target.value, type));
@@ -175,9 +195,7 @@ export function ConditionField({ value, onChange }: ConditionFieldProps) {
   const update = (next: ConditionGroups) => onChange(fromGroups(next));
   const first = pickableVariables(before)[0];
   const newCheck = (): ConditionLeaf | null => {
-    if (!first) return null;
-    const op = OPS_BY_TYPE[first.type][0] ?? "eq";
-    return { field: first.path, op, value: parseValue("", op, first.type) };
+    return first ? startCheck(first.path, first) : null;
   };
   const setGroup = (index: number, checks: ConditionLeaf[]) =>
     // A group emptied by removing its last check goes, unless it's the only one.

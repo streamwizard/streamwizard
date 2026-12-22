@@ -41,6 +41,7 @@ export function servicesWith(twitch: Record<string, unknown>): StepServices {
     findSentChat: async () => null,
     lostAnswers: { get: async () => null, save: async () => {} },
     discordWebhook: async () => ({ id: "" }),
+    obs: async () => [],
     overlay: { isPlayer: async () => true, send: async () => "delivered", change: async () => "ok" },
   };
 }

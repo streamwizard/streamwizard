@@ -29,6 +29,8 @@ type TemplateEditorProps = {
   id: string;
   value: string;
   placeholder?: string;
+  /** Its name for a screen reader; without it the label with the id `<id>-label` names it. */
+  label?: string;
   /** Value path to label. A path it doesn't know shows as a red "unknown value" chip. */
   labels: Map<string, string>;
   onChange(value: string): void;
@@ -137,7 +139,7 @@ function mentionRect({ node, start }: MentionRange): DOMRect {
 }
 
 export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorProps>(function TemplateEditor(
-  { id, value, placeholder, labels, onChange, onMention, onMentionKey },
+  { id, value, placeholder, label, labels, onChange, onMention, onMentionKey },
   ref,
 ) {
   const root = useRef<HTMLDivElement>(null);
@@ -254,6 +256,8 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
       id={id}
       ref={root}
       role="textbox"
+      aria-label={label}
+      aria-labelledby={label ? undefined : `${id}-label`}
       aria-multiline
       contentEditable="plaintext-only"
       suppressContentEditableWarning

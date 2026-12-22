@@ -14,6 +14,8 @@ type TemplateFieldProps = {
   id: string;
   value: string;
   placeholder?: string;
+  /** Its name for a screen reader, when no label with the id `<id>-label` is next to it. */
+  label?: string;
   onChange(value: string): void;
 };
 
@@ -22,7 +24,7 @@ type TemplateFieldProps = {
  * "@" opens the list under it, narrowed as the streamer keeps typing, like a
  * mention in Discord; arrows move, Enter or Tab picks, Escape leaves the text.
  */
-export function TemplateField({ id, value, placeholder, onChange }: TemplateFieldProps) {
+export function TemplateField({ id, value, placeholder, label, onChange }: TemplateFieldProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
   const variables = useMemo(() => listVariables(definition), [definition]);
   const labels = useMemo(() => new Map(variables.map((v) => [v.path, v.label])), [variables]);
@@ -87,6 +89,7 @@ export function TemplateField({ id, value, placeholder, onChange }: TemplateFiel
           id={id}
           value={value}
           placeholder={placeholder}
+          label={label}
           labels={labels}
           onChange={onChange}
           onMention={onMention}

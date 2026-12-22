@@ -13,6 +13,8 @@ export interface OverlayDraft {
   items: OverlayItem[];
   /** Absent on drafts written before groups existed. */
   groups?: OverlayItemGroup[];
+  /** The saved item and group ids the tab knew when it wrote this. Absent on older drafts. */
+  savedIds?: string[];
   savedAt: string;
 }
 
@@ -62,7 +64,8 @@ export function readOverlayDraft(sceneId: string): OverlayDraft | null {
 export function writeOverlayDraft(
   sceneId: string,
   items: OverlayItem[],
-  groups: OverlayItemGroup[] = []
+  groups: OverlayItemGroup[] = [],
+  savedIds?: string[]
 ) {
   if (typeof window === "undefined") return;
 
@@ -70,6 +73,7 @@ export function writeOverlayDraft(
     sceneId,
     items,
     groups,
+    savedIds,
     savedAt: new Date().toISOString(),
   } satisfies OverlayDraft);
 
@@ -85,6 +89,24 @@ export function writeOverlayDraft(
   } catch {
     clearOverlayDraft(sceneId);
   }
+}
+
+/**
+ * A draft's items and groups, plus what was added elsewhere after it was
+ * written. Without those, saving a restored draft would remove them.
+ */
+export function restoreDraft(
+  draft: OverlayDraft,
+  stored: { items: OverlayItem[]; groups?: OverlayItemGroup[] }
+): { items: OverlayItem[]; groups: OverlayItemGroup[] } {
+  const groups = Array.isArray(draft.groups) ? draft.groups : [];
+  if (!Array.isArray(draft.savedIds)) return { items: draft.items, groups };
+  const seen = new Set([...draft.savedIds, ...draft.items.map((i) => i.id), ...groups.map((g) => g.id)]);
+  const isNew = ({ id }: { id: string }) => !seen.has(id);
+  return {
+    items: [...draft.items, ...stored.items.filter(isNew)],
+    groups: [...groups, ...(stored.groups ?? []).filter(isNew)],
+  };
 }
 
 export function clearOverlayDraft(sceneId: string) {

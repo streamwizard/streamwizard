@@ -29,7 +29,7 @@ const realUser = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({ ...realUser, getTwitchLinkByUserId: async () => ({ twitch_scopes: null }) }));
 const realLimits = await import("@/lib/workflows/limits");
 mock.module("@/lib/workflows/limits", () => ({
-  ...realLimits,
+  ...realLimits, loadStepProducts: async () => [],
   loadWorkflowLimits: async () => ({ max_workflows: 3, max_steps_per_workflow: 20, allowed_step_types: null }),
 }));
 const realWs = await import("@repo/ws-client");

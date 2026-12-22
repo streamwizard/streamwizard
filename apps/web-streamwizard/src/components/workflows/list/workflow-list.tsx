@@ -20,8 +20,21 @@ import {
 import type { WorkflowListItem } from "@repo/supabase/queries/workflows/manage";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { deleteWorkflow, setWorkflowEnabled } from "@/actions/workflows/manage";
+import { relativeTime } from "@/lib/relative-time";
 import { StepIcon } from "@/components/workflows/step-icon";
 import { stepSummary } from "@/components/workflows/step-summary";
+
+/** "Ran 2 hours ago", or in red that it failed. The time is this browser's, so the server's can be a minute off. */
+function LastRun({ run }: { run: WorkflowListItem["lastRun"] }) {
+  if (!run) return <p className="text-muted-foreground text-xs">Hasn't run yet</p>;
+  const failed = run.status === "failed";
+  return (
+    <p className={failed ? "text-xs text-red-600" : "text-muted-foreground text-xs"} suppressHydrationWarning>
+      {failed ? "Failed" : run.status === "running" ? "Running since" : "Last ran"} {relativeTime(run.startedAt)}
+      {failed && ". Open its History to see why."}
+    </p>
+  );
+}
 
 function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
   const [enabled, setEnabled] = useState(workflow.enabled);
@@ -44,6 +57,7 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
     startTransition(async () => {
       const { error } = await deleteWorkflow(workflow.id);
       if (error) toast.error(error);
+      else toast.success("Workflow deleted");
       setConfirming(false);
     });
   }
@@ -56,20 +70,21 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
       <Link href={`/dashboard/workflows/${workflow.id}`} className="min-w-0 flex-1">
         <p className="truncate font-medium">{workflow.name}</p>
         <p className="text-muted-foreground truncate text-sm">{workflow.triggerType ? stepSummary(workflow.triggerType, workflow.triggerConfig) : "Pick what starts it"}</p>
+        <LastRun run={workflow.lastRun} />
         {workflow.offByPlan && !enabled && (
           <p className="text-sm text-amber-600" data-record="true">
             Switched off: your plan allows fewer workflows now. Switch another one off to use this one.
           </p>
         )}
       </Link>
-      <Switch checked={enabled} disabled={pending} onCheckedChange={toggle} aria-label={enabled ? "Switch off" : "Switch on"} />
-      <Button variant="ghost" size="icon" disabled={pending} onClick={() => setConfirming(true)} aria-label="Delete workflow">
+      <Switch checked={enabled} disabled={pending} onCheckedChange={toggle} aria-label={`${workflow.name}, on or off`} />
+      <Button variant="ghost" size="icon" disabled={pending} onClick={() => setConfirming(true)} aria-label={`Delete ${workflow.name}`}>
         <Trash2 className="h-4 w-4" />
       </Button>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this workflow?</AlertDialogTitle>
+            <AlertDialogTitle>Delete {workflow.name}?</AlertDialogTitle>
             <AlertDialogDescription>It stops right away, and its history goes with it. This can't be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

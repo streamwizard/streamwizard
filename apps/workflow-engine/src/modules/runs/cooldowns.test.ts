@@ -49,6 +49,7 @@ async function drive(step: { type: string; config: Record<string, unknown> }, tw
       setSystemTime(new Date(Date.now() + delayMs));
       next = job;
     },
+    hasProduct: async () => true,
     grantedScopes: async () => ["user:write:chat", "moderator:manage:shoutouts", "channel:edit:commercial", "channel:manage:ads"],
     notify: () => {},
     services: servicesWith({ chat: { sendMessage: async () => ({ data: [{ message_id: "m", is_sent: true }] }), ...(twitch.chat as object) }, ads: twitch.ads }),

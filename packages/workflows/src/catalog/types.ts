@@ -10,6 +10,10 @@ import type { NeutralEvent, NeutralEventType } from "../events/types";
  */
 
 export type StepProvider = "twitch" | "overlay" | "obs" | "discord" | "live" | "flow";
+/** The paid products a step can need, with the name the streamer knows them by. */
+export const STEP_PRODUCTS = { cloud_obs: "Cloud OBS" } as const;
+export type StepProduct = keyof typeof STEP_PRODUCTS;
+
 export type StepKind = "trigger" | "condition" | "action";
 
 /** How the settings panel renders one config key. */
@@ -62,9 +66,20 @@ export type FieldDef = {
   showWhen?: { key: string; in: readonly string[] };
 };
 
-/** Whether a field counts with these settings: without `showWhen` always. */
-export function isFieldShown(field: FieldDef, config: Record<string, unknown>): boolean {
-  return !field.showWhen || field.showWhen.in.includes(String(config[field.showWhen.key] ?? ""));
+type FieldSchema = { safeParse(value: unknown): { success: boolean; data?: unknown } };
+
+/** What a step's schema fills in for a setting left unset ("90 days"), or undefined when it has no default. */
+export function fieldDefault(step: Pick<StepDef, "config"> | undefined, key: string): unknown {
+  const shape = (step?.config as { shape?: Record<string, FieldSchema> } | undefined)?.shape;
+  const parsed = shape?.[key]?.safeParse(undefined);
+  return parsed?.success ? parsed.data : undefined;
+}
+
+/** Whether a field counts with these settings: without `showWhen` always. A setting left unset counts as its default. */
+export function isFieldShown(field: FieldDef, config: Record<string, unknown>, step?: Pick<StepDef, "config">): boolean {
+  if (!field.showWhen) return true;
+  const { key } = field.showWhen;
+  return field.showWhen.in.includes(String(config[key] ?? fieldDefault(step, key) ?? ""));
 }
 
 /** A value later steps can insert as a chip. */
@@ -83,6 +98,8 @@ export type OutputDef = {
   hidden?: boolean;
   /** A fixed set of values ("1", "2", "3" for a tier): pickers show a dropdown instead of a text box. */
   options?: readonly { value: string; label: string }[];
+  /** A text that is a time of day ("20:00"): checks can ask whether it's before or after another. */
+  format?: "time";
 };
 
 type StepBase<C extends z.ZodType> = {
@@ -101,6 +118,8 @@ type StepBase<C extends z.ZodType> = {
   summary(config: z.infer<C>): string;
   /** Short text after "When" on a trigger's card ("When !hype"). Undefined shows just "When". */
   whenText?(config: z.infer<C>): string | undefined;
+  /** Only works when one of these events started the run ("Delete the chat message"). */
+  onlyWith?: readonly NeutralEventType[];
   /** Not offered in the picker (internal and test steps). */
   hidden?: boolean;
   /** The settings a new step starts with, when its branches depend on them ("Choose a path" starts with one path). */
@@ -132,7 +151,8 @@ export type ConditionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
 export type ActionDef<C extends z.ZodType = z.ZodType> = StepBase<C> & {
   kind: "action";
   outputs?: readonly OutputDef[];
-  requires?: { scopes?: readonly TwitchScope[]; product?: string };
+  /** `product`: a paid product the streamer needs besides their workflow plan. */
+  requires?: { scopes?: readonly TwitchScope[]; product?: StepProduct };
   /** Config keys that point at an overlay element; saved to workflow_resource_refs. */
   overlayItemKeys?: readonly string[];
   /** It does something to a viewer or the channel (a ban, a raid, an ad), not just a message or a clip: a test asks first. */

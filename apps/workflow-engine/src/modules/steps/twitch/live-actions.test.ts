@@ -35,6 +35,14 @@ describe("raid steps", () => {
     expect(await startRaidHandler.run({ config: { to: "nobody_here" }, scope, ctx, services })).toEqual({ skip: "There's no Twitch channel called nobody_here." });
   });
 
+  test("an inserted display name in another script raids the right account", async () => {
+    const raided: string[] = [];
+    const services = servicesWith({ raids: { startRaid: async (id: string) => (raided.push(id), {}) } });
+    const japanese = { ...scope, event: { ...scope.event, from: { id: "4242", login: "sakura_ch", name: "さくら" } } };
+    expect(await startRaidHandler.run({ config: { to: "{{ event.from.name }}" }, scope: japanese, ctx, services })).toMatchObject({ ok: true });
+    expect(raided).toEqual(["4242"]);
+  });
+
   test("never yourself; nothing to cancel is a skip", async () => {
     const self = await startRaidHandler.run({ config: { to: BROADCASTER }, scope, ctx, services: servicesWith({}) });
     expect(self).toEqual({ skip: "You can't raid your own channel." });

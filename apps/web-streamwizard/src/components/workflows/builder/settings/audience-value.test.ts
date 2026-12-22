@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AUDIENCE_LIMITS, AudienceSchema } from "@repo/workflows/audience/schema";
-import { readAudience, wholeUpTo } from "./audience-value";
+import { readAudience, toggleRole, wholeUpTo } from "./audience-value";
 
 const blocked = { id: "1", login: "troll" };
 const allowed = { id: "2", login: "friend" };
@@ -48,4 +48,11 @@ test("typed numbers stay whole and within what the schema takes", () => {
   expect(AudienceSchema.safeParse({ minSubMonths: subMonths, minFollowDays: followDays }).success).toBe(true);
   expect(AudienceSchema.safeParse({ minSubMonths: subMonths + 1 }).success).toBe(false);
   expect(AudienceSchema.safeParse({ minFollowDays: followDays + 1 }).success).toBe(false);
+});
+
+test("unticking the last role never opens it to everyone", () => {
+  expect(toggleRole(["vip"], "vip", false)).toEqual([]);
+  expect(toggleRole(["everyone"], "everyone", false)).toEqual([]);
+  expect(toggleRole(["everyone"], "vip", true)).toEqual(["vip"]);
+  expect(toggleRole(["vip", "moderator"], "everyone", true)).toEqual(["everyone"]);
 });

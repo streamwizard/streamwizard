@@ -1,13 +1,12 @@
 "use client";
 
-import type { TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
-import { missingScopesForStep, nodesMissingScopes, scopeSetFor } from "@repo/workflows/catalog/scopes";
+import { missingScopesForStep, nodesMissingScopes, scopeSetsFor } from "@repo/workflows/catalog/scopes";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { validateDefinition } from "@repo/workflows/definition/validate";
 import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import type { TryItValues } from "@repo/workflows/try-it";
 import type { PreviewAction } from "@repo/workflows/try-it-preview";
-import { Alert, AlertDescription, AlertTitle } from "@repo/ui";
+import { Alert, AlertDescription, AlertTitle, cn } from "@repo/ui";
 import { KeyRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -22,12 +21,13 @@ import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
 import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
 import { followTestRun, NO_TEST_RUN, nextTestRun } from "@/lib/workflows/try-it-outcomes";
+import { stepIssues } from "@/lib/workflows/step-issues";
 import { tryItAsks, tryItProblem } from "@/lib/workflows/try-it-plan";
 import { StepDetailsDialog } from "./step-details/step-details-dialog";
 import { TestConfirm } from "../test-confirm";
 import { LostStepsDialog } from "./lost-steps-dialog";
 import { ChangedElsewhereDialog } from "./changed-elsewhere-dialog";
-import { listFillsPhone, useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
+import { listOverCanvas, useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { type BuilderOptions, BuilderOptionsContext } from "./builder-options";
 import { BuilderHeader } from "./builder-header";
 import { builderShortcut, hasOpenLayer, keyFocus } from "./builder-shortcuts";
@@ -47,11 +47,14 @@ type WorkflowBuilderProps = {
   version: number | null;
   /** Null: a token from before scopes were recorded, which counts as having them all. */
   grantedScopes: string[] | null;
-  limits: { maxSteps: number; allowedStepTypes: string[] | null };
+  limits: { maxSteps: number; allowedStepTypes: string[] | null; products: string[] };
   options: BuilderOptions;
   /** The run history, rendered on the server and shown in the side panel. */
   history: ReactNode;
 };
+
+/** The right panel: beside the canvas on a wide screen, over its right side on a tablet, over all of it on a phone. */
+const PANEL = "bg-background absolute inset-0 z-20 md:left-auto md:shadow-xl lg:static lg:inset-auto lg:z-auto lg:shadow-none";
 
 /** The workflow editor: header, the locked canvas, the step picker and the settings panel. */
 export function WorkflowBuilder({ workflowId, name, definition, enabled: initialEnabled, version: initialVersion, grantedScopes, limits, options, history }: WorkflowBuilderProps) {
@@ -71,7 +74,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const [busy, startTransition] = useTransition();
 
   const showHistory = useWorkflowBuilderStore((s) => s.showHistory);
-  const listOpen = useWorkflowBuilderStore(listFillsPhone);
+  const listOpen = useWorkflowBuilderStore(listOverCanvas);
   const setShowHistory = useWorkflowBuilderStore((s) => s.setShowHistory);
   const loadedId = useRef<string | null>(null);
   // The version these edits were made on: a save on top of a newer one asks first.
@@ -94,18 +97,16 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
 
   const validation = useMemo(() => validateDefinition(current, limits), [current, limits]);
   const missingScopeNodes = useMemo(() => new Set(nodesMissingScopes(current, grantedScopes)), [current, grantedScopes]);
-  const reconnect: TwitchScopeFeature | "base" | null = useMemo(() => {
-    const missing = current.nodes.flatMap((node) => missingScopesForStep(node.type, grantedScopes));
-    return missing.length > 0 ? scopeSetFor(missing) : null;
-  }, [current, grantedScopes]);
+  // Every permission the steps still need, for one trip to Twitch.
+  const reconnect = useMemo(
+    () => scopeSetsFor(current.nodes.flatMap((node) => missingScopesForStep(node.type, grantedScopes))),
+    [current, grantedScopes],
+  );
 
-  const status: BuilderStatus = useMemo(() => {
-    const issuesByNode = new Map<string, string[]>();
-    for (const issue of validation.issues) {
-      if (issue.nodeId) issuesByNode.set(issue.nodeId, [...(issuesByNode.get(issue.nodeId) ?? []), issue.message]);
-    }
-    return { issuesByNode, missingScopeNodes, outcomes };
-  }, [validation.issues, missingScopeNodes, outcomes]);
+  const status: BuilderStatus = useMemo(
+    () => ({ issuesByNode: stepIssues(validation.issues), missingScopeNodes, outcomes }),
+    [validation.issues, missingScopeNodes, outcomes],
+  );
   const generalIssues = validation.issues.filter((issue) => !issue.nodeId);
 
   // The history is server-rendered: while it's on screen every run message (a
@@ -235,7 +236,7 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   };
 
   const onTry = (values: TryItValues) => {
-    const problem = tryItProblem({ dirty, enabled, issues: validation.issues, needsReconnect: reconnect !== null });
+    const problem = tryItProblem({ dirty, enabled, issues: validation.issues, needsReconnect: reconnect.length > 0 });
     if (problem) {
       toast.error(problem, { description: "Fix that first, then try it. Nothing was saved or run." });
       return;
@@ -272,14 +273,16 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
             showHistory={showHistory}
             onToggleHistory={() => setShowHistory(!showHistory)}
           />
-          {(reconnect || generalIssues.length > 0) && (
+          {(reconnect.length > 0 || generalIssues.length > 0) && (
             <div className="space-y-2 border-b p-3">
-              {reconnect && (
+              {reconnect.length > 0 && (
                 <Alert>
                   <KeyRound className="h-4 w-4" />
-                  <AlertTitle data-record="true">Some steps need one more Twitch permission</AlertTitle>
+                  <AlertTitle data-record="true">{reconnect.length === 1 ? "Some steps need one more Twitch permission" : "Some steps need more Twitch permissions"}</AlertTitle>
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                    <span data-record="true">The workflow can't be switched on until you reconnect Twitch.</span>
+                    <span data-record="true">
+                      The workflow can't be switched on until you reconnect Twitch.{reconnect.length > 1 && " One time covers them all."}
+                    </span>
                     <TwitchConnectButton feature={reconnect} next={`/dashboard/workflows/${workflowId}`} label="Reconnect Twitch" />
                   </AlertDescription>
                 </Alert>
@@ -297,16 +300,16 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
             </div>
             {/* One panel on the right: a step's settings, the run history, or else the step list. */}
             {selectedId ? (
-              <div className="bg-background absolute inset-0 md:static md:inset-auto">
+              <div className={PANEL}>
                 <SettingsPanel />
               </div>
             ) : showHistory ? (
-              <aside className="bg-background absolute inset-0 overflow-y-auto p-4 md:static md:inset-auto md:w-[400px] md:border-l">
+              <aside className={cn(PANEL, "overflow-y-auto p-4 md:w-[400px] md:border-l")}>
                 {history}
               </aside>
             ) : (
-              // On a phone the canvas keeps the screen until a "+" asks for the list.
-              <div className={listOpen ? "bg-background absolute inset-0 md:static md:inset-auto" : "hidden md:block"}>
+              // On a phone or tablet the canvas keeps the screen until a "+" asks for the list.
+              <div className={listOpen ? PANEL : "hidden lg:block"}>
                 <StepsPanel />
               </div>
             )}

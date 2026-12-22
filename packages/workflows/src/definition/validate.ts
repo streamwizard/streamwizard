@@ -1,9 +1,10 @@
-import { getStep } from "../catalog/registry";
-import type { StepDef, TriggerDef } from "../catalog/types";
+import { fitsTrigger, getStep, missingProduct, triggerNeeded } from "../catalog/registry";
+import { STEP_PRODUCTS, type StepDef, type TriggerDef } from "../catalog/types";
 import { conditionFields, conditionLeaves, type Condition, isFinishedCheck } from "../conditions/evaluate";
 import { templatePaths } from "../variables/resolve";
 import { branchesOf, isBranching, isCountedStep } from "./graph";
 import { type WorkflowDefinition, WorkflowDefinitionSchema } from "./schema";
+import { settingProblems } from "./setting-problems";
 import { listVariables, variablesBefore } from "./variables";
 
 /**
@@ -18,6 +19,7 @@ export type ValidationIssueCode =
   | "duplicate_node"
   | "unknown_step"
   | "step_not_allowed"
+  | "wrong_trigger"
   | "invalid_config"
   | "unfinished_check"
   | "trigger_count"
@@ -28,12 +30,18 @@ export type ValidationIssueCode =
   | "too_many_steps"
   | "unknown_variable";
 
-export type ValidationIssue = { code: ValidationIssueCode; message: string; nodeId?: string };
+/** `field`: the setting it is about, so the panel shows it even when it wouldn't otherwise. */
+export type ValidationIssue = { code: ValidationIssueCode; message: string; nodeId?: string; field?: string };
 
 export type ValidationLimits = {
   maxSteps: number;
   /** Null or undefined: every step type is allowed. */
   allowedStepTypes?: readonly string[] | null;
+  /**
+   * The paid products the owner has ("cloud_obs"). Unset: not checked (the engine's
+   * check of a whole version; it skips just the step instead).
+   */
+  products?: readonly string[];
   /**
    * Where every picture, sound and video must live: the owner's own media folder on the CDN
    * ("https://cdn…/assets/<userId>/"). Unset: they aren't checked (the
@@ -166,11 +174,15 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     if (allowed && !allowed.has(node.type)) {
       issues.push({ code: "step_not_allowed", message: `"${step.label}" isn't part of your plan.`, nodeId: node.id });
     }
+    const product = limits.products && missingProduct(step, limits.products);
+    if (product) {
+      issues.push({ code: "step_not_allowed", message: `"${step.label}": This step comes with ${STEP_PRODUCTS[product]}.`, nodeId: node.id });
+    }
     const config = step.config.safeParse(node.config);
     if (!config.success) {
-      // A step's own rule ("Write a text or pick a picture.") says what to do; the rest is a setting left empty.
-      const rule = config.error.issues.find((issue) => issue.code === "custom")?.message;
-      issues.push({ code: "invalid_config", message: rule ? `"${step.label}": ${rule}` : `"${step.label}" is missing a setting.`, nodeId: node.id });
+      for (const problem of settingProblems(step, node.config, config.error)) {
+        issues.push({ code: "invalid_config", nodeId: node.id, ...problem, message: `"${step.label}": ${problem.message}` });
+      }
       return node;
     }
     return { ...node, config: config.data as Record<string, unknown> };
@@ -223,6 +235,12 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     }
   }
 
+  const startedBy = triggerNode ? steps.get(triggerNode.id) : undefined;
+  for (const node of nodes) {
+    const step = steps.get(node.id);
+    if (step && startedBy && !fitsTrigger(step, startedBy)) issues.push({ code: "wrong_trigger", message: `"${step.label}": ${triggerNeeded(step)}`, nodeId: node.id });
+  }
+
   const stepCount = nodes.filter((node) => isCountedStep(node, triggerNode?.id ?? null)).length;
   if (stepCount > limits.maxSteps) {
     issues.push({ code: "too_many_steps", message: `Your plan allows ${limits.maxSteps} steps; this workflow has ${stepCount}.` });
@@ -266,14 +284,13 @@ export function validateDefinition(raw: unknown, limits: ValidationLimits): Vali
     }
   }
 
-  const triggerStep = triggerNode ? steps.get(triggerNode.id) : undefined;
   return {
     ok: issues.length === 0,
     issues,
     definition,
     trigger:
-      triggerNode && triggerStep?.kind === "trigger"
-        ? { nodeId: triggerNode.id, type: triggerNode.type, event: triggerStep.event, config: triggerNode.config }
+      triggerNode && startedBy?.kind === "trigger"
+        ? { nodeId: triggerNode.id, type: triggerNode.type, event: startedBy.event, config: triggerNode.config }
         : null,
     stepCount,
   };

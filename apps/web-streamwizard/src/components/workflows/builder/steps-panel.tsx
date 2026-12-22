@@ -3,14 +3,17 @@
 import { getStep, listSteps } from "@repo/workflows/catalog/registry";
 import type { StepDef } from "@repo/workflows/catalog/types";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Button, cn, Input } from "@repo/ui";
-import { GripVertical, Search, X } from "lucide-react";
+import { GripVertical, Lock, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { filterSteps, groupSteps, slotLabel } from "@/lib/workflows/step-sheet";
+import { filterSteps, groupSteps, slotLabel, stepNote } from "@/lib/workflows/step-sheet";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { StepIcon } from "../step-icon";
+import { useBuilderOptions } from "./builder-options";
 import { STEP_DRAG_TYPE } from "./canvas/use-step-drop";
 
-function StepRow({ step, canClick, draggable, onPick }: { step: StepDef; canClick: boolean; draggable: boolean; onPick(): void }) {
+type StepRowProps = { step: StepDef; note: ReturnType<typeof stepNote>; canClick: boolean; draggable: boolean; onPick(): void };
+
+function StepRow({ step, note, canClick, draggable, onPick }: StepRowProps) {
   const setDragging = useWorkflowBuilderStore((s) => s.setDragging);
   return (
     <button
@@ -36,6 +39,12 @@ function StepRow({ step, canClick, draggable, onPick }: { step: StepDef; canClic
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{step.label}</p>
         <p className="text-muted-foreground text-xs">{step.help}</p>
+        {note && (
+          <p className="mt-1 flex items-start gap-1 text-xs text-amber-600" data-record="true">
+            {note.inPlan ? <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" /> : <Lock className="mt-0.5 h-3 w-3 shrink-0" />}
+            {note.text}
+          </p>
+        )}
       </div>
       {draggable && <GripVertical className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />}
     </button>
@@ -78,7 +87,10 @@ export function StepsPanel() {
   const [opened, setOpened] = useState<readonly string[]>([]);
   useEffect(() => setOpened(readOpenProviders()), []);
 
-  const hasTrigger = definition.nodes.some((node) => getStep(node.type)?.kind === "trigger");
+  const { plan } = useBuilderOptions();
+  const select = useWorkflowBuilderStore((s) => s.select);
+  const trigger = definition.nodes.find((node) => getStep(node.type)?.kind === "trigger");
+  const hasTrigger = trigger !== undefined;
   const forTrigger = picker?.mode === "trigger" || !hasTrigger;
   const steps = useMemo(
     () => (forTrigger ? listSteps({ kind: "trigger" }) : listSteps().filter((step) => step.kind !== "trigger")),
@@ -91,8 +103,11 @@ export function StepsPanel() {
   const target = aimed && definition.nodes.some((n) => n.id === aimed.from) ? aimed : null;
   const canClick = forTrigger || target !== null;
 
+  const searchLabel = forTrigger ? "Search what can start it" : "Search steps";
   const where = forTrigger
-    ? "Pick the Twitch event that starts it."
+    ? hasTrigger
+      ? "Pick what starts it instead. Its own settings start over, your steps stay."
+      : "Pick what starts it."
     : target
       ? `Adding ${slotLabel(definition, target)}. Click a step, or drag it onto any +.`
       : "Click a + on the canvas to pick where a step goes, or drag one onto a +.";
@@ -102,15 +117,28 @@ export function StepsPanel() {
       <div className="space-y-1 border-b p-4">
         <div className="flex items-center justify-between gap-2">
           <p className="font-medium">{forTrigger ? "What starts this workflow?" : "Steps"}</p>
-          {/* On a phone the list covers the canvas; this is the way back. */}
-          <Button type="button" variant="ghost" size="icon" className="-my-2 -mr-2 md:hidden" onClick={() => openPicker(null)} aria-label="Close the step list">
+          {/* On a phone or tablet the list covers the canvas; this is the way back. */}
+          <Button type="button" variant="ghost" size="icon" className="-my-2 -mr-2 lg:hidden" onClick={() => openPicker(null)} aria-label="Close the step list">
             <X className="h-4 w-4" />
           </Button>
         </div>
         <p className="text-muted-foreground text-sm">{where}</p>
+        {forTrigger && trigger && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              openPicker(null);
+              select(trigger.id);
+            }}
+          >
+            Keep it as it is
+          </Button>
+        )}
         <div className="relative pt-2">
           <Search className="text-muted-foreground absolute top-1/2 left-2.5 mt-1 h-4 w-4 -translate-y-1/2" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={forTrigger ? "Search events" : "Search steps"} className="pl-8" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={searchLabel} aria-label={searchLabel} className="pl-8" />
         </div>
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
@@ -143,9 +171,20 @@ export function StepsPanel() {
                             {category}
                           </h4>
                         )}
-                        {categorySteps.map((step) => (
-                          <StepRow key={step.type} step={step} canClick={canClick} draggable={!forTrigger} onPick={() => pick(step.type)} />
-                        ))}
+                        {categorySteps.map((step) => {
+                          const note = stepNote(step, definition, plan);
+                          const usable = note?.inPlan !== false;
+                          return (
+                            <StepRow
+                              key={step.type}
+                              step={step}
+                              note={step.kind === "trigger" && usable ? null : note}
+                              canClick={canClick && usable}
+                              draggable={!forTrigger && usable}
+                              onPick={() => pick(step.type)}
+                            />
+                          );
+                        })}
                       </div>
                     ))}
                   </AccordionContent>

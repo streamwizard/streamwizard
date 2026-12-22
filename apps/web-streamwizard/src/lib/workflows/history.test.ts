@@ -41,4 +41,13 @@ describe("toRunHistory", () => {
     expect(toRunHistory([row({ status: "running", workflow_run_steps: [wait, chat] })])[0]?.steps[0]?.outcome).toBe("ok");
     expect(toRunHistory([row({ status: "succeeded", workflow_run_steps: [wait] })])[0]?.steps[0]?.outcome).toBe("ok");
   });
+
+  test("says why a run failed, or which step didn't work", () => {
+    const failed = { seq: 1, node_id: "n2", step_type: "twitch.send_chat", outcome: "failed", message: "Twitch said no." };
+    const problem = (overrides: Parameters<typeof row>[0]) => toRunHistory([row(overrides)])[0]?.problem;
+    expect(problem({})).toBeNull();
+    expect(problem({ status: "failed", error: "Too long." })).toBe("Too long.");
+    expect(problem({ workflow_run_steps: [failed] })).toBe("Send chat message: Twitch said no.");
+    expect(problem({ status: "failed" })).toBe("It stopped before it was done.");
+  });
 });

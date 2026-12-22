@@ -151,7 +151,8 @@ export const ChannelPointsCustomRewardRedemptionAddEventSchema = z.object({
   user_login: z.string(),
   user_name: z.string(),
   user_input: z.string(),
-  status: z.enum(["unfulfilled", "fulfilled", "canceled"]),
+  /** Twitch lists "unknown" too; refusing it would lose the redemption. */
+  status: z.enum(["unknown", "unfulfilled", "fulfilled", "canceled"]),
   reward: RedemptionRewardSchema,
   redeemed_at: z.string(),
 });

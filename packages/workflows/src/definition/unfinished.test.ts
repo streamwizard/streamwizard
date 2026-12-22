@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { getStep } from "../catalog/registry";
+import { AUTOMOD_CATEGORIES } from "../catalog/twitch-automod";
 import type { ConditionLeaf } from "../conditions/evaluate";
 import { definitionWithTrigger, insertStep } from "./edit";
 import { validateDefinition } from "./validate";
@@ -38,8 +39,31 @@ describe("unfinished settings", () => {
     expect(show({ imageUrl: "https://cdn.example/cat.png" })).toEqual([]);
   });
 
-  test("a setting that was simply left empty still says so", () => {
-    expect(messages("twitch.send_chat", { message: "" })).toEqual(['"Send chat message" is missing a setting.']);
+  test("each wrong setting is named, with what's wrong", () => {
+    const chat = (message: string) => messages("twitch.send_chat", { message });
+    expect(chat("")).toEqual(['"Send chat message": Fill in "Message".']);
+    expect(chat("a".repeat(501))).toEqual(['"Send chat message": "Message" is too long: 500 characters at most.']);
+    expect(messages("twitch.shoutout", {})).toEqual(['"Give a shoutout": Pick something for "Who".']);
+    const slow = (slowSeconds: number) => messages("twitch.chat_mode", { mode: "slow", slowSeconds });
+    expect([...slow(1), ...slow(500)]).toEqual([
+      '"Change a chat mode": "Seconds between messages" must be 3 or more.',
+      '"Change a chat mode": "Seconds between messages" can be 120 at most.',
+    ]);
+    expect(messages("twitch.warn", { userId: "1".repeat(201) })).toEqual(['"Warn a chatter": "Who" is too long: 200 characters at most.', '"Warn a chatter": Fill in "Reason".']);
+    expect(messages("flow.condition", { when: { all: [] } })).toEqual(['"Only if": Add a check under "Continue down Yes when".']);
+    expect(messages("flow.wait_for", { event: "stream.chat_message", command: "yes" })).toEqual(['"Wait for something": A command is ! and a word, like !yes.']);
+  });
+
+  test("a level per category needs every level picked", () => {
+    const levels = Object.fromEntries(AUTOMOD_CATEGORIES.map((c) => [`cat_${c.key}`, "2"]));
+    expect(messages("twitch.automod_level", { mode: "categories", ...levels })).toEqual([]);
+    const { cat_swearing: _left, ...rest } = levels;
+    expect(messages("twitch.automod_level", { mode: "categories", ...rest })).toEqual(['"Change the AutoMod level": Pick a level for Swearing.']);
+    expect(messages("twitch.automod_level", { mode: "overall" })).toEqual([]);
+  });
+
+  test("a step that needs another trigger says which", () => {
+    expect(messages("twitch.redemption_status", {})).toEqual(['"Complete or refund the redemption": Only works when "Someone redeems a reward" starts the workflow.']);
   });
 });
 
@@ -90,5 +114,12 @@ describe("unfinished checks", () => {
 
   test("a half-filled check still reads as a condition, so the card and the preview can show the step", () => {
     expect(getStep("flow.condition")?.config.safeParse({ when: { all: [{ field: NAME, op: "eq", value: "" }] } }).success).toBe(true);
+  });
+
+  test("a step of a product the owner doesn't have is refused, unless that isn't checked", () => {
+    const def = insertStep(definitionWithTrigger("twitch.raid"), { from: "trigger", kind: "next" }, "obs.switch_scene", { scene: "BRB" }).definition;
+    const codes = (products?: string[]) => validateDefinition(def, { maxSteps: 20, products }).issues.map((issue) => issue.message);
+    expect(codes([])).toEqual(['"Switch scene": This step comes with Cloud OBS.']);
+    expect([...codes(["cloud_obs"]), ...codes()]).toEqual([]);
   });
 });

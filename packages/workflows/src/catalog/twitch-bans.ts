@@ -35,7 +35,7 @@ export const twitchBan = defineAction({
         { value: "unban", label: "Unban them (also ends a timeout)" },
       ],
     },
-    { key: "reason", label: "Reason", input: "template", advanced: true, help: "For a ban. Shown to mods in Twitch's mod view." },
+    { key: "reason", label: "Reason", input: "template", advanced: true, help: "Shown to mods in Twitch's mod view.", showWhen: { key: "state", in: ["ban"] } },
   ],
   initialConfig: { state: "ban" },
   requires: { scopes: ["moderator:manage:banned_users"] },
@@ -120,6 +120,7 @@ export const twitchResolveUnbanRequest = defineAction({
   label: "Approve or deny the unban request",
   icon: "mail-check",
   help: "Answer the unban request that started this workflow. Only works with the unban request trigger. Approving unbans them.",
+  onlyWith: ["stream.unban_request"],
   config: z.object({
     state: z.enum(["approve", "deny"]).default("deny"),
     note: z.string().trim().max(500).default(""),

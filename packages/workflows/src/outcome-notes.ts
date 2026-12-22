@@ -39,7 +39,7 @@ export const OUTCOME_NOTES = {
     title: "Only StreamWizard rewards can be changed",
     body: [
       "Twitch only lets StreamWizard change, complete or refund rewards that StreamWizard made. This one was made somewhere else, or it was deleted.",
-      "In the step, pick a reward under New StreamWizard reward, or make one there. You can then use it in your redemption trigger too.",
+      "In the step, pick a reward from the list, or make one with New reward. You can then use it in your redemption trigger too.",
     ],
   },
   reconnect_twitch: {

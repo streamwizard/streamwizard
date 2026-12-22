@@ -226,6 +226,9 @@ export abstract class TwitchApiBaseClient {
         if (rateLimitRetry) return rateLimitRetry;
 
         if (statusCode === 401 && currentRetryCount < this.MAX_RETRIES) {
+          // Twitch also answers 401 when the streamer hasn't given a permission.
+          // A new token doesn't help then, and every service shares this one.
+          if (await this.isTokenValid(config.headers?.["Authorization"])) return Promise.reject(error);
           config.__retryCount = currentRetryCount + 1;
           try {
             console.debug("🔄 Token invalid, attempting to refresh for app token");
@@ -312,6 +315,17 @@ export abstract class TwitchApiBaseClient {
       console.error(`[twitch-api] user token refresh failed: ${describeError(error)}`);
       void logTokenRefreshFailure(broadcaster_id, error);
       throw error;
+    }
+  }
+
+  /** Asks Twitch whether a token still works. No answer counts as no, so the caller refreshes as before. */
+  private async isTokenValid(authorization: unknown): Promise<boolean> {
+    if (typeof authorization !== "string") return false;
+    try {
+      await axios.get("https://id.twitch.tv/oauth2/validate", { headers: { Authorization: authorization }, timeout: REQUEST_TIMEOUT_MS });
+      return true;
+    } catch {
+      return false;
     }
   }
 

@@ -33,18 +33,15 @@ export function nodesMissingScopes(def: WorkflowDefinition, granted: readonly st
 }
 
 /**
- * Which scope set to ask Twitch for so the token gains these scopes: "base"
- * when they all belong to the sign-in set, else the first feature set that
- * holds one of them. Feeds the dashboard's "Reconnect Twitch" button.
+ * Every scope set to ask Twitch for so one reconnect gives the token all these
+ * scopes; empty when none is missing. Base comes with every request, so it is
+ * only listed when nothing else is. Feeds the dashboard's "Reconnect Twitch" button.
  */
-export function scopeSetFor(scopes: readonly TwitchScope[]): TwitchScopeFeature | "base" {
-  for (const scope of scopes) {
-    if ((TWITCH_SCOPE_SETS.base as readonly string[]).includes(scope)) continue;
-    const feature = (Object.keys(TWITCH_SCOPE_SETS) as (keyof typeof TWITCH_SCOPE_SETS)[]).find(
-      (set) => set !== "base" && (TWITCH_SCOPE_SETS[set] as readonly string[]).includes(scope),
-    );
-    if (feature && feature !== "base") return feature;
-  }
-  return "base";
+export function scopeSetsFor(scopes: readonly TwitchScope[]): (TwitchScopeFeature | "base")[] {
+  if (scopes.length === 0) return [];
+  const base = new Set<string>(TWITCH_SCOPE_SETS.base);
+  const features = Object.keys(TWITCH_SCOPE_SETS).filter((set): set is TwitchScopeFeature => set !== "base");
+  const sets = scopes.flatMap((scope) => (base.has(scope) ? [] : (features.find((set) => (TWITCH_SCOPE_SETS[set] as readonly string[]).includes(scope)) ?? [])));
+  return sets.length > 0 ? [...new Set(sets)] : ["base"];
 }
 

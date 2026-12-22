@@ -5,7 +5,7 @@ import { TWITCH_SCOPE_FEATURES } from "@repo/schemas/twitch-scopes";
 export const nextPathSchema = z.string().max(2048).nullish();
 
 export const authorizeTwitchFeatureSchema = z.object({
-  feature: z.union([z.enum(TWITCH_SCOPE_FEATURES), z.literal("base")]),
+  features: z.array(z.union([z.enum(TWITCH_SCOPE_FEATURES), z.literal("base")])).min(1).max(TWITCH_SCOPE_FEATURES.length + 1),
   next: nextPathSchema,
 });
 

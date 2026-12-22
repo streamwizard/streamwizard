@@ -134,6 +134,8 @@ interface OverlayEditorState {
   scene: OverlaySceneWithItems | null;
   selectedItemIds: string[];
   isDirty: boolean;
+  /** The item and group ids of the last saved version this tab got: a save removes only what's missing from these. */
+  savedIds: string[];
   zoom: number;
   /** Undo/redo snapshots of scene.items. Cleared on every setScene (save remaps temp ids). */
   history: { past: EditorSnapshot[]; future: EditorSnapshot[] };
@@ -157,7 +159,7 @@ interface OverlayEditorState {
 
   setScene: (
     scene: OverlaySceneWithItems,
-    options?: { idMap?: Record<string, string> }
+    options?: { idMap?: Record<string, string>; savedIds?: string[] }
   ) => void;
   selectItem: (id: string | null) => void;
   toggleSelectItem: (id: string) => void;
@@ -404,6 +406,18 @@ function remapHistory(
   };
 }
 
+/** The ids a loaded scene has in the database. */
+export function savedIdsOf(scene: Pick<OverlaySceneWithItems, "items" | "groups">): string[] {
+  return [...scene.items.map((i) => i.id), ...(scene.groups ?? NO_GROUPS).map((g) => g.id)];
+}
+
+/** Puts items a save brought in from elsewhere into every undo step, so an undo doesn't take them out again. */
+function addToHistory(history: { past: EditorSnapshot[]; future: EditorSnapshot[] }, items: OverlayItem[]) {
+  if (items.length === 0) return history;
+  const add = (snapshot: EditorSnapshot): EditorSnapshot => ({ ...snapshot, items: [...snapshot.items, ...items] });
+  return { past: history.past.map(add), future: history.future.map(add) };
+}
+
 let lastNudgeAt = 0;
 let lastConfigEditAt = 0;
 let lastConfigEditKey: string | null = null;
@@ -519,6 +533,7 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   panY: 0,
   activeTool: "select",
   history: { past: [], future: [] },
+  savedIds: [],
   renameRequestId: null,
 
   ...(() => {
@@ -570,9 +585,12 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     const scene = { ...incoming, items: clean.items, groups: clean.groups };
     set((state) => {
       const surviving = new Set(scene.items.map((i) => i.id));
+      const idMap = options?.idMap;
+      const had = new Set(state.scene?.items.map((i) => idMap?.[i.id] ?? i.id));
       return {
         scene,
         isDirty: false,
+        savedIds: options?.savedIds ?? savedIdsOf(incoming),
         // A save replaces the scene wholesale, so clearing the selection here
         // would drop the streamer out of the inspector panel they were editing.
         // Keep what still exists; callers remap temp ids before calling this.
@@ -580,8 +598,8 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
         // A save hands back the temp-N -> DB id map, so the stack is rewritten
         // onto the new ids and undo keeps working across that boundary. Loading
         // a scene passes no map and starts from an empty stack.
-        history: options?.idMap
-          ? remapHistory(state.history, options.idMap)
+        history: idMap
+          ? addToHistory(remapHistory(state.history, idMap), scene.items.filter((i) => !had.has(i.id)))
           : { past: [], future: [] },
       };
     });

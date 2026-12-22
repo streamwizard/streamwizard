@@ -19,6 +19,8 @@ export type WorkflowVariable = {
   hidden?: boolean;
   /** A fixed set of values (OutputDef.options): pickers offer a dropdown. */
   options?: readonly { value: string; label: string }[];
+  /** A time of day (OutputDef.format): checks offer before and after. */
+  format?: "time";
 };
 
 const GLOBAL_LABELS: Record<(typeof GLOBAL_VARIABLES)[number], string> = {
@@ -59,13 +61,14 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
         ...(output.person ? { person: output.person } : {}),
         ...(output.hidden ? { hidden: true } : {}),
         ...(output.options ? { options: output.options } : {}),
+        ...(output.format ? { format: output.format } : {}),
       };
       variables.push({ path: `${prefix}.${output.key}`, label: output.label, type: output.type, source: node.label ?? step.label, nodeId: node.id, ...extra });
     }
   }
   for (const name of GLOBAL_VARIABLES) {
     const type = name === "random_number" ? "number" : "string";
-    variables.push({ path: `global.${name}`, label: GLOBAL_LABELS[name], type, source: "Always", category: GLOBAL_CATEGORY[name] });
+    variables.push({ path: `global.${name}`, label: GLOBAL_LABELS[name], type, source: "Always", category: GLOBAL_CATEGORY[name], ...(name === "time" ? { format: "time" as const } : {}) });
   }
   return variables;
 }

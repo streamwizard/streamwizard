@@ -4,6 +4,7 @@ import { controlTimerHandler, setTextHandler, setVisibilityHandler } from "./ove
 import { playSoundHandler, playVideoHandler } from "./overlay/play-media";
 import { showMessageHandler } from "./overlay/show-message";
 import { announcementHandler } from "./twitch/announcement";
+import { setSourceHandler, switchSceneHandler } from "./obs/cloud-obs";
 import { markerHandler } from "./twitch/marker";
 import { sendChatHandler } from "./twitch/send-chat";
 import { shoutoutHandler } from "./twitch/shoutout";
@@ -91,6 +92,8 @@ const HANDLERS: readonly BoundHandler[] = [
   setVisibilityHandler,
   setTextHandler,
   controlTimerHandler,
+  switchSceneHandler,
+  setSourceHandler,
 ];
 
 const BY_TYPE = new Map(HANDLERS.map((h) => [h.type, h]));

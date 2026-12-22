@@ -26,8 +26,9 @@ function SampleInput({ field, value, onChange }: { field: SampleValue; value: Sa
       id={id}
       type={field.type === "number" ? "number" : "text"}
       maxLength={200}
+      placeholder={field.type === "number" ? String(field.value) : undefined}
       value={String(value)}
-      onChange={(e) => onChange(field.type === "number" ? Number(e.target.value) : e.target.value)}
+      onChange={(e) => onChange(field.type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)}
     />
   );
 }
@@ -53,7 +54,8 @@ export function TryItButton({ disabled, onRun }: TryItButtonProps) {
     const changed = Object.fromEntries(
       Object.entries(edits).filter(([key, value]) => {
         const field = fields.find((f) => f.key === key);
-        return field && value !== field.value && !(typeof value === "number" && !Number.isFinite(value));
+        // An emptied number box runs with the sample value, not with 0.
+        return field && value !== field.value && !(field.type === "number" && (value === "" || !Number.isFinite(value)));
       }),
     );
     setOpen(false);

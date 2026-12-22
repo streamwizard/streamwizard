@@ -20,19 +20,34 @@ export type WorkflowListItem = {
   updatedAt: string;
   triggerType: string | null;
   triggerConfig: unknown;
+  /** Its newest run on stream; tests don't count. Null when it never ran, or longer ago than the history is kept. */
+  lastRun: { status: string; startedAt: string } | null;
 };
 
 export async function listWorkflows(client: DBClient, userId: string): Promise<WorkflowListItem[]> {
   const { data, error } = await client
     .from("workflows")
-    .select("id, name, enabled, off_reason, updated_at, workflow_triggers(trigger_type, config)")
+    .select("id, name, enabled, off_reason, updated_at, workflow_triggers(trigger_type, config), workflow_runs(status, started_at)")
     .eq("user_id", userId)
+    .eq("workflow_runs.is_test", false)
+    .order("started_at", { referencedTable: "workflow_runs", ascending: false })
+    .limit(1, { referencedTable: "workflow_runs" })
     .order("created_at", { ascending: true })
     .limit(200);
   if (error) throw new Error(`Couldn't load workflows: ${error.message}`);
   return data.map((row) => {
     const trigger = Array.isArray(row.workflow_triggers) ? row.workflow_triggers[0] : row.workflow_triggers;
-    return { id: row.id, name: row.name, enabled: row.enabled, offByPlan: row.off_reason === "plan_limit", updatedAt: row.updated_at, triggerType: trigger?.trigger_type ?? null, triggerConfig: trigger?.config ?? null };
+    const run = row.workflow_runs[0];
+    return {
+      id: row.id,
+      name: row.name,
+      enabled: row.enabled,
+      offByPlan: row.off_reason === "plan_limit",
+      updatedAt: row.updated_at,
+      triggerType: trigger?.trigger_type ?? null,
+      triggerConfig: trigger?.config ?? null,
+      lastRun: run ? { status: run.status, startedAt: run.started_at } : null,
+    };
   });
 }
 

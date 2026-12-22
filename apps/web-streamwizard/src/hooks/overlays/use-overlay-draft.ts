@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useOverlayStore } from "@/stores/overlay-editor-store";
+import { savedIdsOf, useOverlayStore } from "@/stores/overlay-editor-store";
 import {
   clearOverlayDraft,
   isDraftNewerThan,
   parseOverlayDraft,
   readOverlayDraftRaw,
+  restoreDraft,
   writeOverlayDraft,
 } from "@/lib/overlays/overlay-draft";
 import type { OverlaySceneWithItems } from "@repo/ui/components/overlay/types/item";
@@ -82,7 +83,7 @@ export function useOverlayDraft(initialScene: OverlaySceneWithItems): OverlayDra
   useEffect(() => {
     if (!settled || !scene || !isDirty) return;
     const timer = setTimeout(
-      () => writeOverlayDraft(scene.id, scene.items, scene.groups),
+      () => writeOverlayDraft(scene.id, scene.items, scene.groups, useOverlayStore.getState().savedIds),
       DRAFT_WRITE_DEBOUNCE_MS
     );
     return () => clearTimeout(timer);
@@ -97,11 +98,7 @@ export function useOverlayDraft(initialScene: OverlaySceneWithItems): OverlayDra
 
   const onRestore = useCallback(() => {
     if (offered) {
-      setScene({
-        ...initialScene,
-        items: offered.items,
-        groups: Array.isArray(offered.groups) ? offered.groups : [],
-      });
+      setScene({ ...initialScene, ...restoreDraft(offered, initialScene) }, { savedIds: savedIdsOf(initialScene) });
       // setScene lands a clean scene; restored work is unsaved by definition.
       markDirty();
     }

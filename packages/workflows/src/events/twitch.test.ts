@@ -82,6 +82,11 @@ describe("mapTwitchEvent", () => {
     expect(cheer?.data).toEqual({ user: null, bits: 100, message: "Cheer100" });
   });
 
+  test("a redemption with a status Twitch calls unknown still counts", () => {
+    const redemption = { ...bc, ...viewer, id: "red-2", user_input: "", status: "unknown", reward: { id: "rw-1", title: "Hydrate", cost: 100, prompt: "" }, redeemed_at: "x" };
+    expect(map("channel.channel_points_custom_reward_redemption.add", redemption)?.data).toMatchObject({ redemptionId: "red-2" });
+  });
+
   test("redemption", () => {
     const e = map("channel.channel_points_custom_reward_redemption.add", {
       ...bc,

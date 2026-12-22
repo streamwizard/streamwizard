@@ -1,0 +1,19 @@
+# @repo/obs-command
+
+Runs obs-websocket requests on a user's own running Cloud OBS, through the
+`/obs/instances/:id/command` route of the node it runs on. Server only: it reads
+the node's `obs_command` key with a service-role client and
+`TOKEN_ENCRYPTION_KEY`, and keeps it in memory only.
+
+- `sendObsCommands(userId, commands)`: runs a batch and returns one result per
+  command (`ok: false` with OBS's own error when OBS refused it). Throws
+  `ObsNotRunningError` when the user has no running instance, and another error
+  when the node can't be reached.
+- `invalidateInstanceCache(userId)`: forgets where a user's OBS runs.
+
+The node only accepts a short list of requests (scenes, showing a source, the
+stream's status and stopping it). Used by the obs-auto-switcher and the
+workflow engine.
+
+Env: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `TOKEN_ENCRYPTION_KEY`, all read
+by `@repo/supabase`.

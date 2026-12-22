@@ -1,4 +1,4 @@
-import { AUDIENCE_LIMITS, AUDIENCE_ROLES, type Audience, AudienceSchema, ListedUserSchema } from "@repo/workflows/audience/schema";
+import { AUDIENCE_LIMITS, AUDIENCE_ROLES, type Audience, type AudienceRole, AudienceSchema, ListedUserSchema } from "@repo/workflows/audience/schema";
 
 type ListedUser = Audience["allowUsers"][number];
 
@@ -37,4 +37,11 @@ export function readAudience(value: unknown): Audience {
     blockUsers: readUsers(raw.blockUsers),
     allowSharedChat: raw.allowSharedChat === true,
   };
+}
+
+/** Ticks or unticks a role. Everyone replaces the rest; unticking the last one leaves nothing ticked, never Everyone. */
+export function toggleRole(roles: AudienceRole[], role: AudienceRole, on: boolean): AudienceRole[] {
+  if (role === "everyone") return on ? ["everyone"] : [];
+  const rest = roles.filter((r) => r !== "everyone" && r !== role);
+  return on ? [...rest, role] : rest;
 }

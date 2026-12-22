@@ -5,8 +5,7 @@ import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { countWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { saveWorkflowVersion, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { broadcastToUser } from "@repo/ws-client";
-import type { TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
-import { missingScopesForStep, nodesMissingScopes, scopeSetFor } from "@repo/workflows/catalog/scopes";
+import { nodesMissingScopes } from "@repo/workflows/catalog/scopes";
 import { usedOverlayItems } from "@repo/workflows/definition/overlay-items";
 import { DEFINITION_SCHEMA_VERSION } from "@repo/workflows/definition/schema";
 import { type ValidationIssue, validateDefinition } from "@repo/workflows/definition/validate";
@@ -14,7 +13,7 @@ import { WORKFLOW_MESSAGE_TYPES, type WorkflowTestMessage } from "@repo/workflow
 import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { loadWorkflowLimits } from "@/lib/workflows/limits";
+import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { eventProvider } from "@repo/workflows/events/types";
 import { waitTopics } from "@repo/workflows/waits/waits";
 
@@ -29,8 +28,6 @@ export type WorkflowCheck = {
   issues: ValidationIssue[];
   /** Nodes whose Twitch permission is missing ("Reconnect Twitch"). */
   missingScopeNodes: string[];
-  /** The scope set "Reconnect Twitch" asks for, or null when nothing is missing. */
-  reconnect: TwitchScopeFeature | "base" | null;
   stepCount: number;
   maxSteps: number;
 };
@@ -49,24 +46,22 @@ function mediaPrefix(userId: string): string {
 
 /** Checks a definition against the user's plan and their Twitch permissions. */
 export async function checkWorkflow(ctx: AuthContext, rawDefinition: unknown) {
-  const [limits, link] = await Promise.all([
+  const [limits, products, link] = await Promise.all([
     loadWorkflowLimits(ctx.user.id),
+    loadStepProducts(ctx.user.id),
     getTwitchLinkByUserId(ctx.supabase, ctx.user.id),
   ]);
   const result = validateDefinition(rawDefinition, {
     maxSteps: limits.max_steps_per_workflow,
     allowedStepTypes: limits.allowed_step_types,
+    products,
     mediaPrefix: mediaPrefix(ctx.user.id),
   });
   const granted = link?.twitch_scopes ?? null;
   const missingScopeNodes = result.definition ? nodesMissingScopes(result.definition, granted) : [];
-  const missing = result.definition
-    ? result.definition.nodes.flatMap((node) => missingScopesForStep(node.type, granted))
-    : [];
   const check: WorkflowCheck = {
     issues: result.issues,
     missingScopeNodes,
-    reconnect: missing.length > 0 ? scopeSetFor(missing) : null,
     stepCount: result.stepCount,
     maxSteps: limits.max_steps_per_workflow,
   };

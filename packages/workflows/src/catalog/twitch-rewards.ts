@@ -3,7 +3,7 @@ import { defineAction, type StepDef } from "./types";
 
 /**
  * Channel point rewards StreamWizard made for the streamer (from the reward
- * picker's "New StreamWizard reward"). Twitch only lets an app change the
+ * picker's "New reward"). Twitch only lets an app change the
  * rewards it created, so these steps list and act on those only. They share
  * the workflow_rewards scope set (channel:manage:redemptions).
  */
@@ -13,7 +13,7 @@ const rewardField = {
   label: "Reward",
   input: "reward",
   streamwizardRewards: true,
-  help: "Only rewards StreamWizard made can be changed: make one with New StreamWizard reward.",
+  help: "Only rewards StreamWizard made can be changed: make one with New reward.",
 } as const;
 
 export const twitchRewardState = defineAction({
@@ -85,6 +85,7 @@ export const twitchRedemptionStatus = defineAction({
   label: "Complete or refund the redemption",
   icon: "receipt",
   help: "Mark the redemption that started this workflow as done, or refund the points. Only for a StreamWizard reward, with the redemption trigger.",
+  onlyWith: ["stream.redemption"],
   config: z.object({ status: z.enum(["complete", "refund"]).default("complete") }),
   fields: [
     {

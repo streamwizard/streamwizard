@@ -4,6 +4,7 @@ import {
   isDraftNewerThan,
   parseOverlayDraft,
   readOverlayDraft,
+  restoreDraft,
   writeOverlayDraft,
   type OverlayDraft,
 } from "@/lib/overlays/overlay-draft";
@@ -75,6 +76,15 @@ test("a draft keeps the groups", () => {
   const draft = readOverlayDraft("scene-1");
   expect(draft?.groups).toEqual([group]);
   expect(draft?.items[0]?.group_id).toBe("g-1");
+});
+
+test("restoring keeps what was added elsewhere after the draft, not what was deleted in it", () => {
+  const named = (id: string) => ({ ...makeItem(id), id });
+  writeOverlayDraft("scene-1", [named("kept")], [], ["kept", "deleted-in-draft"]);
+  const stored = { items: [named("kept"), named("deleted-in-draft"), named("added-elsewhere")], groups: [] };
+  const draft = readOverlayDraft("scene-1")!;
+  expect(restoreDraft(draft, stored).items.map((i) => i.id)).toEqual(["kept", "added-elsewhere"]);
+  expect(restoreDraft({ ...draft, savedIds: undefined }, stored).items.map((i) => i.id)).toEqual(["kept"]);
 });
 
 test("clearing removes the draft", () => {

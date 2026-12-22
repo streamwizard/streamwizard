@@ -5,7 +5,7 @@ import type { InsertPoint } from "@repo/workflows/definition/edit";
 import { Plus } from "lucide-react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import type { InsertFlowEdge, PlainFlowEdge } from "./layout";
-import { useSlotLook } from "./use-step-drop";
+import { useSlotLook, useSlotName } from "./use-step-drop";
 
 function BranchLabel({ label, x, y }: { label: string; x: number; y: number }) {
   return (
@@ -29,7 +29,7 @@ function EdgePlus({ at, x, y }: { at: InsertPoint; x: number; y: number }) {
       onClick={() => openPicker({ mode: "step", at })}
       className={look}
       style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)`, pointerEvents: "all" }}
-      aria-label="Add a step here"
+      aria-label={useSlotName(at)}
     >
       <Plus className="h-3.5 w-3.5" />
     </button>

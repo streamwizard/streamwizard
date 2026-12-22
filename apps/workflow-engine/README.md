@@ -104,7 +104,7 @@ for a real channel point redemption. Those two test the bot → engine path.
 | `PORT` | HTTP port for `/health` (default 8040) |
 | `REDIS_URL` | `redis://:password@host:6379` |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Service-role Supabase client |
-| `TOKEN_ENCRYPTION_KEY` | Decrypts streamers' Twitch tokens (`@repo/twitch-api`) |
+| `TOKEN_ENCRYPTION_KEY` | Decrypts streamers' Twitch tokens (`@repo/twitch-api`) and the Cloud OBS nodes' command keys (`@repo/obs-command`) |
 | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | Twitch app credentials |
 | `WS_SERVER_URL` | ws-server, for overlay steps, test-run progress and the control feed; optional (off without it) |
 | `WS_SERVICE_SIGNING_JWK` | The engine's own ws-server service key (scopes `broadcast`, `consumer`); optional (off without it) |

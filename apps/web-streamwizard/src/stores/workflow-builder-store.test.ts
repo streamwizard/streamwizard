@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { definitionWithTrigger } from "@repo/workflows/definition/edit";
-import { listFillsPhone, useWorkflowBuilderStore } from "./workflow-builder-store";
+import { listOverCanvas, useWorkflowBuilderStore } from "./workflow-builder-store";
 
 const store = () => useWorkflowBuilderStore.getState();
 
@@ -41,9 +41,9 @@ test("a + aims the list and leaves the settings; picking a step selects it", () 
 describe("on a phone the step list covers the canvas", () => {
   const openList = () => {
     store().load("Raid", definitionWithTrigger("twitch.raid"));
-    expect(listFillsPhone(store())).toBe(false);
+    expect(listOverCanvas(store())).toBe(false);
     store().openPicker({ mode: "step", at: { from: "trigger", kind: "next" } });
-    expect(listFillsPhone(store())).toBe(true);
+    expect(listOverCanvas(store())).toBe(true);
   };
 
   test("closing a new step's settings leads to the canvas, with the list still aimed after that step", () => {
@@ -51,7 +51,7 @@ describe("on a phone the step list covers the canvas", () => {
     store().pick("flow.wait");
     const added = store().selectedId;
     store().select(null);
-    expect(listFillsPhone(store())).toBe(false);
+    expect(listOverCanvas(store())).toBe(false);
     expect(store().picker).toEqual({ mode: "step", at: { from: added ?? "", kind: "next" } });
   });
 
@@ -59,20 +59,20 @@ describe("on a phone the step list covers the canvas", () => {
     openList();
     store().pick("flow.wait");
     store().remove(store().selectedId ?? "");
-    expect(listFillsPhone(store())).toBe(false);
+    expect(listOverCanvas(store())).toBe(false);
 
     openList();
     store().openPicker(null);
-    expect(listFillsPhone(store())).toBe(false);
+    expect(listOverCanvas(store())).toBe(false);
   });
 
   test("a changed trigger leads to the canvas too", () => {
     openList();
     store().openPicker({ mode: "trigger" });
-    expect(listFillsPhone(store())).toBe(true);
+    expect(listOverCanvas(store())).toBe(true);
     store().pick("twitch.follow");
     store().select(null);
-    expect(listFillsPhone(store())).toBe(false);
+    expect(listOverCanvas(store())).toBe(false);
   });
 });
 
