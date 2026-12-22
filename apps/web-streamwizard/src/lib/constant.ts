@@ -51,6 +51,9 @@ export const contentLinks = {
   blog: "/blog",
 } as const;
 
+/** The public library of workflows streamers share. */
+export const workflowLibraryLink = "/workflows";
+
 /**
  * Deep links for the cross-page doors. A band that names one section on another
  * page ("see the clips rotator") should land on that section, not on the top of

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
+import { Share2, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +21,7 @@ import type { WorkflowListItem } from "@repo/supabase/queries/workflows/manage";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { deleteWorkflow, setWorkflowEnabled } from "@/actions/workflows/manage";
 import { relativeTime } from "@/lib/relative-time";
+import { SHARE_STATUS_TEXT, type ShareStatus } from "@/lib/workflows/share-status";
 import { StepIcon } from "@/components/workflows/step-icon";
 import { stepSummary } from "@/components/workflows/step-summary";
 
@@ -36,7 +37,7 @@ function LastRun({ run }: { run: WorkflowListItem["lastRun"] }) {
   );
 }
 
-function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
+function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; shareStatus: ShareStatus | null }) {
   const [enabled, setEnabled] = useState(workflow.enabled);
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
@@ -71,6 +72,7 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
         <p className="truncate font-medium">{workflow.name}</p>
         <p className="text-muted-foreground truncate text-sm">{workflow.triggerType ? stepSummary(workflow.triggerType, workflow.triggerConfig) : "Pick what starts it"}</p>
         <LastRun run={workflow.lastRun} />
+        {shareStatus && <p className="text-muted-foreground text-xs">{SHARE_STATUS_TEXT[shareStatus]}</p>}
         {workflow.offByPlan && !enabled && (
           <p className="text-sm text-amber-600" data-record="true">
             Switched off: your plan allows fewer workflows now. Switch another one off to use this one.
@@ -78,6 +80,11 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
         )}
       </Link>
       <Switch checked={enabled} disabled={pending} onCheckedChange={toggle} aria-label={`${workflow.name}, on or off`} />
+      <Button variant="ghost" size="icon" asChild>
+        <Link href={`/dashboard/workflows/${workflow.id}/share`} aria-label={`Share ${workflow.name}`}>
+          <Share2 className="h-4 w-4" />
+        </Link>
+      </Button>
       <Button variant="ghost" size="icon" disabled={pending} onClick={() => setConfirming(true)} aria-label={`Delete ${workflow.name}`}>
         <Trash2 className="h-4 w-4" />
       </Button>
@@ -85,7 +92,9 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {workflow.name}?</AlertDialogTitle>
-            <AlertDialogDescription>It stops right away, and its history goes with it. This can't be undone.</AlertDialogDescription>
+            <AlertDialogDescription>
+              It stops right away, and its history goes with it.{shareStatus && shareStatus !== "refused" && " It also leaves the library. Copies others made keep working."} This can't be undone.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
@@ -98,11 +107,11 @@ function WorkflowRow({ workflow }: { workflow: WorkflowListItem }) {
 }
 
 /** "My workflows": each row opens the builder and has its own on/off switch. */
-export function WorkflowList({ workflows }: { workflows: WorkflowListItem[] }) {
+export function WorkflowList({ workflows, sharing }: { workflows: WorkflowListItem[]; sharing: Record<string, ShareStatus | null> }) {
   return (
     <div className="space-y-2">
       {workflows.map((workflow) => (
-        <WorkflowRow key={workflow.id} workflow={workflow} />
+        <WorkflowRow key={workflow.id} workflow={workflow} shareStatus={sharing[workflow.id] ?? null} />
       ))}
     </div>
   );

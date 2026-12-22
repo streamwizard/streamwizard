@@ -53,6 +53,17 @@ function NormalContent() {
           metadata.
         </p>
 
+        <h3 className="text-lg font-medium mb-2">Workflows You Share</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          If you share a workflow in the public library, everyone can see its
+          name, your description, and its steps with their settings and texts.
+          Your Twitch name only shows if you switch that on. Our team reviews
+          each workflow first and can see who sent it. You can take it out of
+          the library at any time, and it also goes when you delete the
+          workflow or your account. Copies other streamers already made are
+          theirs and stay.
+        </p>
+
         <h3 className="text-lg font-medium mb-2">Workflow Run History</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           When something in a streamer&apos;s channel starts one of their
@@ -725,6 +736,16 @@ function GenZContent() {
         <p className="text-muted-foreground leading-relaxed mb-4">
           clip folders, overlays, widget configs, workflows — all that. it&apos;s yours.
           we just hold it for you.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">workflows u share 📚</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          share a workflow in the public library and everyone can see its name,
+          ur description, and every step with its settings and texts. ur Twitch
+          name only shows if u switch that on. our team checks each one first
+          and can see who sent it. take it out whenever u want. it also goes
+          when u delete the workflow or ur account. copies other streamers
+          already made are theirs and stay.
         </p>
 
         <h3 className="text-lg font-medium mb-2">what workflows did ⚙️</h3>

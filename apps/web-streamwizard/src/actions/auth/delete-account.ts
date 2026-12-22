@@ -12,6 +12,7 @@ import { revokeVerifiedRole } from "@/server/discord/roles";
 import { getAssetsStorage } from "@/lib/media/assets-storage";
 import { track } from "@/lib/tracking/track";
 import { revokeWsSockets } from "@/lib/overlays/ws-revoke";
+import { clearLibraryCache } from "@/lib/workflows/library";
 
 export async function deleteAccount() {
   const ctx = await tryAuthContext();
@@ -77,6 +78,8 @@ export async function deleteAccount() {
     reportError(rpcError, "actions/delete-account");
     return { success: false, error: "Couldn't delete your account. Try again, or contact us if it keeps failing." };
   }
+  // The workflows they shared went with the account.
+  clearLibraryCache();
 
   const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(
     user.id,
