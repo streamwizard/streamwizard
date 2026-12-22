@@ -61,6 +61,7 @@ import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@repo/cms/publish/slug-use";
+import { editorShortcut } from "@/lib/cms/editor/editor-shortcut";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
@@ -286,18 +287,13 @@ export function ContentEditor(props: ContentEditorProps) {
     });
   };
 
-  // Ctrl/Cmd+S saves a version instead of opening the browser's save dialog.
-  // Ctrl/Cmd+H opens find and replace, like in most editors.
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if (key === "s") {
-      event.preventDefault();
-      if (!props.replacing) saveVersion();
-    } else if (key === "h") {
-      event.preventDefault();
-      if (!readOnly && !props.replacing) setFindOpen(true);
-    }
+    const shortcut = editorShortcut(event);
+    if (!shortcut) return;
+    event.preventDefault();
+    if (props.replacing) return;
+    if (shortcut === "save") saveVersion();
+    else if (!readOnly) setFindOpen(true);
   });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => onShortcut(event);

@@ -88,7 +88,7 @@ const SectionCard = memo(function SectionCard({
           placeholder="Section title (an H2 on the page)"
           aria-label={`Section ${index + 1} title`}
           data-outline-section
-          className="h-11 scroll-mt-32 text-lg font-semibold md:text-lg"
+          className="h-11 scroll-mt-4 text-lg font-semibold md:text-lg"
           onChange={(event) => onChange(id, { title: event.target.value })}
         />
         <span className="hidden w-20 shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block">

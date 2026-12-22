@@ -118,6 +118,23 @@ export function blocksFor(type: ContentType | undefined): BlockOption[] {
   return BLOCKS.filter((block) => block.group !== "challenge" || type === "challenge");
 }
 
+const CALLOUT_BLOCKS: Record<string, BlockId> = { info: "note", tip: "tip", warning: "warning" };
+const HEADING_BLOCKS: Record<number, BlockId> = { 2: "heading", 3: "subheading", 4: "smallHeading" };
+/** Blocks whose type in the document has another name than here. The rest is the same. */
+const NODE_BLOCKS: Record<string, BlockId> = { blockquote: "quote", horizontalRule: "divider" };
+
+/** Which block of the catalog something in the document is, or undefined when it isn't in there. */
+export function blockOf(node: { type: { name: string }; attrs: Record<string, unknown> }): BlockOption | undefined {
+  const type = node.type.name;
+  const id =
+    type === "heading"
+      ? HEADING_BLOCKS[Number(node.attrs.level)]
+      : type === "callout"
+        ? CALLOUT_BLOCKS[String(node.attrs.variant)]
+        : (NODE_BLOCKS[type] ?? type);
+  return BLOCKS.find((block) => block.id === id);
+}
+
 /** Why a block can't be added right now (a single block that is already on the page), or null. */
 export function blockUnavailable(id: BlockId, inDoc: (id: BlockId) => boolean): string | null {
   return SINGLE_BLOCKS.has(id) && inDoc(id) ? "Already on the page" : null;
