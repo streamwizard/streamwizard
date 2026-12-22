@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Checkbox, Input, Label, Progress, Textarea } from "@repo/ui";
@@ -12,12 +12,16 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
+import { guardRequest } from "@/lib/actions/guard-request";
 import { CMS_IMAGE_TYPES, MAX_ALT_LENGTH, type CmsUploadPurpose } from "@/lib/cms/media/media";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
+import { StalledError, untilStalled } from "@/lib/stall-guard";
 import { FormField } from "./form-field";
 import { uploadCmsImage } from "./upload-image";
 
 const ACCEPT = Object.keys(CMS_IMAGE_TYPES).join(",");
+/** Without any progress for this long, the upload is given up. */
+const STALL_MS = 45_000;
 
 interface ImageUploadDialogProps {
   open: boolean;
@@ -64,10 +68,37 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
 
   const uploading = progress !== null;
 
+  /** The upload that is running. Closing the dialog stops it. */
+  const running = useRef<AbortController | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
+
   const upload = async () => {
     if (!file) return;
     setProgress(0);
-    const result = await uploadCmsImage(file, { alt, decorative, purpose, onProgress: setProgress });
+    const { signal } = (running.current = new AbortController());
+    const result = await guardRequest(() =>
+      untilStalled(
+        (alive, stop) =>
+          uploadCmsImage(file, {
+            alt,
+            decorative,
+            purpose,
+            signal: stop,
+            onProgress: (percent) => {
+              alive();
+              setProgress(percent);
+            },
+          }),
+        { ms: STALL_MS, signal },
+      ).catch((error: unknown) => {
+        if (error instanceof StalledError)
+          return { error: "The upload stalled. Check your connection and try again.", asset: null };
+        if (signal.aborted) return null;
+        throw error;
+      }),
+    );
+    if (signal.aborted) return;
+    if (!result) return setProgress(null);
     if (result.error || !result.asset) {
       setProgress(null);
       return void toast.error(result.error ?? "Couldn't upload the image.");
@@ -78,7 +109,7 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
   };
 
   return (
-    <ResponsiveDialog open onOpenChange={(next) => !uploading && onOpenChange(next)}>
+    <ResponsiveDialog open onOpenChange={onOpenChange}>
       <ResponsiveDialogContent className="sm:max-w-lg">
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Upload an image</ResponsiveDialogTitle>
@@ -150,7 +181,7 @@ function UploadForm({ onOpenChange, purpose, defaultAlt = "", initialFile, onUpl
         </div>
 
         <ResponsiveDialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={uploading}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button onClick={upload} disabled={!file || uploading || (!decorative && !alt.trim())}>

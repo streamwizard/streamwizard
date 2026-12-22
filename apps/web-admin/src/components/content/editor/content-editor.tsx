@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -92,6 +92,8 @@ import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { SearchPreview } from "@/components/content/editor/preview/search-preview";
 import { SectionList } from "./section-list";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 export type ContentStatus = "draft" | "scheduled" | "published" | "archived";
 
@@ -211,7 +213,7 @@ export function ContentEditor(props: ContentEditorProps) {
   const [conflict, setConflict] = useState(false);
   const [picker, setPicker] = useState<"cover" | "og" | null>(null);
   const [tagOptions, setTagOptions] = useState(options.tags);
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const [trashOpen, setTrashOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [folded, setFolded] = useState<string[]>([]);
@@ -378,7 +380,8 @@ export function ContentEditor(props: ContentEditorProps) {
   };
 
   const createTag = async (name: string): Promise<PickerOption | null> => {
-    const result = await createTagAction(name);
+    const result = await guardRequest(() => createTagAction(name));
+    if (!result) return null;
     if (result.error || !result.tag) {
       toast.error(result.error ?? "Couldn't add the tag.");
       return null;

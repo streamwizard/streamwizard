@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Archive,
@@ -42,6 +42,7 @@ import {
 import type { ReadinessItem } from "@/lib/cms/publish/readiness";
 import { defaultScheduleTime, fromLocalInputValue, toLocalInputValue } from "@/lib/cms/publish/schedule-time";
 import type { ContentStatus } from "./content-editor";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 const SCHEDULE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
@@ -98,7 +99,7 @@ export function PublishControls(props: PublishControlsProps) {
   const [takeDown, setTakeDown] = useState<"draft" | "archived" | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [when, setWhen] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const live = status === "published";
   const errors = readiness.filter((item) => item.severity === "error");
   const warnings = readiness.filter((item) => item.severity === "warning");
