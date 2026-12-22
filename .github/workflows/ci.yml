@@ -28,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.areas.outputs.code }}
+      packages: ${{ steps.areas.outputs.packages }}
       db: ${{ steps.areas.outputs.db }}
       docs: ${{ steps.areas.outputs.docs }}
       rust: ${{ steps.areas.outputs.rust }}
@@ -54,6 +55,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/pr-check.yml
+
+  packages:
+    name: Packages
+    needs: changes
+    if: needs.changes.outputs.packages == 'true'
+    uses: ./.github/workflows/package-audit.yml
 
   db:
     name: Database
@@ -119,7 +126,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, code, db, docs, rust, android, obs-plugin, obs-container, secrets]
+    needs: [changes, code, packages, db, docs, rust, android, obs-plugin, obs-container, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled

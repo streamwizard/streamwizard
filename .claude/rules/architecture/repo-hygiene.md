@@ -44,7 +44,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 - **`docs/` holds lasting documentation only:** guides, brand and tone, runbooks. Plans, task prompts, research notes, audit results and one-off HTML go to Confluence or Jira, never the repo.
 - **New files in `docs/` are git-ignored** (`/docs/` in `.gitignore`), so local notes there never get committed by accident; tracked docs stay tracked. A new lasting doc is added on purpose with `git add -f`, and only when it says nothing a public repo shouldn't (the auth walkthrough stays in Confluence, see [auth-and-security.md](auth-and-security.md)).
 - **No scratch files anywhere in the tree:** `CLEANUP.md`, `ISSUES.md`, `notes.md`, test output, screenshots that no doc uses.
-- **The repo root stays small:** config files, `.env.example`, `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `LICENSE`, the Cargo files (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `deny.toml`), and the `apps/`, `packages/`, `crates/`, `mobile/`, `plugins/`, `supabase/`, `infra/`, `tools/`, `scripts/` and `docs/` folders. New root files need a reason.
+- **The repo root stays small:** config files (`bunfig.toml` included), `.env.example`, `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `LICENSE`, the Cargo files (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `deny.toml`), and the `apps/`, `packages/`, `crates/`, `mobile/`, `plugins/`, `supabase/`, `infra/`, `tools/`, `scripts/` and `docs/` folders. New root files need a reason.
 
 ## TODOs
 

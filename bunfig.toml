@@ -1,0 +1,5 @@
+[install]
+# Only resolve versions that have been out for 3 days (in seconds). A hacked
+# release is usually found and pulled within that time. For an urgent fix, name
+# the package in minimumReleaseAgeExcludes.
+minimumReleaseAge = 259200
