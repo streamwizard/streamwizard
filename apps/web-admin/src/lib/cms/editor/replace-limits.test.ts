@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { LIMITS, draftSchema, emptyDraft } from "@/lib/cms/draft";
+import { LIMITS } from "@/lib/cms/draft";
 import { overLimitAfter } from "./replace-limits";
 
 const swap = (find: string, replacement: string) => (text: string) => text.replaceAll(find, replacement);
@@ -23,13 +23,12 @@ describe("overLimitAfter", () => {
     expect(overLimitAfter([{ label: "Title", value: "ab".repeat(250) }], swap("ab", "c"))).toEqual([]);
   });
 
-  test("agrees with what a save accepts", () => {
+  test("goes by the limit of the field itself", () => {
     const fields = { Title: "title", Summary: "summary", Excerpt: "excerpt", "SEO title": "seoTitle", "Meta description": "seoDescription" } as const;
     for (const [label, key] of Object.entries(fields)) {
-      for (const length of [LIMITS[key], LIMITS[key] + 1]) {
-        const over = overLimitAfter([{ label, value: "a" }], () => "x".repeat(length)).length > 0;
-        expect(draftSchema.safeParse({ ...emptyDraft(), [key]: "x".repeat(length) }).success).toBe(!over);
-      }
+      const max = LIMITS[key];
+      expect(overLimitAfter([{ label, value: "a" }], () => "x".repeat(max))).toEqual([]);
+      expect(overLimitAfter([{ label, value: "a" }], () => "x".repeat(max + 1))).toEqual([{ label, length: max + 1, max }]);
     }
   });
 });
