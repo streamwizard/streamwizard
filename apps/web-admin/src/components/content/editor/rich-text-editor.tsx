@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import {
@@ -425,7 +425,7 @@ function SelectionMenu({ editor, onLink }: { editor: Editor; onLink: () => void 
  * The one toolbar of a workspace, sticky above the writing column. It works
  * on whichever editor was focused last.
  */
-export function WorkspaceToolbar({ onFind }: { onFind: () => void }) {
+export const WorkspaceToolbar = memo(function WorkspaceToolbar({ onFind }: { onFind: () => void }) {
   const workspace = useEditorWorkspace();
   const active = workspace?.active;
   if (!active) return <div className="h-11 rounded-lg border" aria-hidden />;
@@ -442,7 +442,7 @@ export function WorkspaceToolbar({ onFind }: { onFind: () => void }) {
       className="rounded-lg border shadow-xs"
     />
   );
-}
+});
 
 interface RichTextEditorProps {
   /**
@@ -450,6 +450,7 @@ interface RichTextEditorProps {
    * ones it gave to `onChange` replaces what is in it, without an undo step.
    */
   initial: Doc;
+  /** Keep it the same between renders, or typing anywhere renders this editor again. */
   onChange: (doc: Doc) => void;
   placeholder: string;
   label: string;
@@ -462,16 +463,32 @@ interface RichTextEditorProps {
   className?: string;
 }
 
-export function RichTextEditor({
+/** An editor, and what puts a text from somewhere else in it. Typing gives it a new `initial` each time, so only this renders. */
+export const RichTextEditor = memo(function RichTextEditor({ initial, onChange, ...props }: RichTextEditorProps) {
+  const [first] = useState(initial);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const ownText = useOutsideText(editor, initial);
+  const giveText = useCallback(
+    (text: Doc) => {
+      ownText(text);
+      onChange(text);
+    },
+    [ownText, onChange],
+  );
+  return <TextEditor {...props} initial={first} onChange={giveText} onEditor={setEditor} />;
+});
+
+const TextEditor = memo(function TextEditor({
   initial,
   onChange,
+  onEditor,
   placeholder,
   label,
   section,
   contentType,
   readOnly = false,
   className,
-}: RichTextEditorProps) {
+}: RichTextEditorProps & { onEditor: (editor: Editor | null) => void }) {
   const id = useId();
   const workspace = useEditorWorkspace();
   const register = workspace?.register;
@@ -515,18 +532,19 @@ export function RichTextEditor({
         return true;
       },
     },
+    // The empty line to go on writing on, in an empty post or under an image, comes with the first change of any
+    // kind. Without this one that is the first click, which then lands before the line is there.
+    onCreate: ({ editor: e }) => e.view.dispatch(e.state.tr.setMeta("addToHistory", false)),
     // A plain copy: ProseMirror keeps node attributes (image ids, heading
     // levels, callout variants, link targets) in null-prototype objects, which
     // React can't send to a server action. They'd arrive as "$T" placeholders
     // and the save would drop or reset every one of them.
     onUpdate: ({ editor: e, transaction }) => {
       if (sameContent(transaction.before, e.state.doc)) return;
-      const text = structuredClone(e.getJSON()) as Doc;
-      ownText(text);
-      onChange(text);
+      onChange(structuredClone(e.getJSON()) as Doc);
     },
   });
-  const ownText = useOutsideText(editor, initial);
+  useLayoutEffect(() => onEditor(editor), [editor, onEditor]);
 
   useEffect(() => {
     editorRef.current = editor;
@@ -607,4 +625,4 @@ export function RichTextEditor({
       )}
     </div>
   );
-}
+});

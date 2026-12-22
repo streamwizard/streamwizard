@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Copy, Eye, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { PREVIEW_DURATIONS_HOURS, PREVIEW_LABEL_MAX } from "@repo/cms";
@@ -41,7 +41,7 @@ interface PreviewMenuProps {
 }
 
 /** Preview (opens the draft on the site for an hour) and Share (a link for someone else). */
-export function PreviewMenu({ contentId, live, flush }: PreviewMenuProps) {
+export const PreviewMenu = memo(function PreviewMenu({ contentId, live, flush }: PreviewMenuProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [links, setLinks] = useState<CmsPreviewLink[]>([]);
   const [hours, setHours] = useState<number>(24);
@@ -205,4 +205,4 @@ export function PreviewMenu({ contentId, live, flush }: PreviewMenuProps) {
       </ResponsiveDialog>
     </>
   );
-}
+});

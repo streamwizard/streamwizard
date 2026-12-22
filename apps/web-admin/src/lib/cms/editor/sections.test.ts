@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { pageOutline, type Doc } from "@repo/cms";
 import { deriveDraft, emptyDraft, type DraftSection } from "@/lib/cms/draft";
-import { copyOfSection, insertSection, newSection, putBack, removedSection, type RemovedSection } from "./sections";
+import { copyOfSection, insertSection, moveSection, newSection, putBack, removedSection, type RemovedSection } from "./sections";
 
 const body = (...headings: [text: string, anchor: string | null][]): Doc => ({
   type: "doc",
@@ -20,6 +20,14 @@ test("a section goes above, below and at the end", () => {
   expect(ids(insertSection(list("ABC"), 2, section("x")))).toBe("ABxC");
   expect(ids(insertSection(list("ABC"), 3, section("x")))).toBe("ABCx");
   expect(newSection().id).not.toBe(newSection().id);
+});
+
+test("a section moves one place, and stays put at the ends", () => {
+  expect(ids(moveSection(list("ABC"), "B", -1))).toBe("BAC");
+  expect(ids(moveSection(list("ABC"), "B", 1))).toBe("ACB");
+  expect(ids(moveSection(list("ABC"), "A", -1))).toBe("ABC");
+  expect(ids(moveSection(list("ABC"), "C", 1))).toBe("ABC");
+  expect(ids(moveSection(list("ABC"), "gone", 1))).toBe("ABC");
 });
 
 describe("copyOfSection", () => {

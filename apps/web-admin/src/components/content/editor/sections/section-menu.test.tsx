@@ -33,7 +33,7 @@ function List({ words = 10, full = false }: { words?: number; full?: boolean }) 
   useEffect(() => {
     sections = current;
   }, [current]);
-  const { add, duplicate, remove } = useSectionActions(root, current, setCurrent, ["a", "b", "c"]);
+  const actions = useSectionActions(root, current, setCurrent, ["a", "b", "c"]);
   return (
     <div ref={root}>
       {current.map((section, index) => (
@@ -44,9 +44,9 @@ function List({ words = 10, full = false }: { words?: number; full?: boolean }) 
             number={index + 1}
             words={words}
             full={full}
-            onAdd={(where) => add(where === "above" ? index : index + 1)}
-            onDuplicate={() => duplicate(index)}
-            onDelete={() => remove(index)}
+            onAdd={(where) => actions.addNextTo(section.id, where)}
+            onDuplicate={() => actions.duplicate(section.id)}
+            onDelete={() => actions.remove(section.id)}
           />
         </div>
       ))}

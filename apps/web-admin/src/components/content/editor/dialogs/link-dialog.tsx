@@ -13,7 +13,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
-import { useEditorWorkspace } from "@/components/content/editor/editor-workspace";
+import { useLinkTargets } from "@/components/content/editor/editor-workspace";
 import { FormField } from "@/components/content/form-field";
 import { looksLikeAddress, matchTargets } from "@/lib/cms/editor/links";
 import { insertLink, linkPlace, removeLink, setLink } from "@/lib/cms/editor/link-edits";
@@ -21,14 +21,14 @@ import { cn } from "@/lib/utils";
 
 /** Makes the selected words a link, changes the link the caret is in, or adds one with its own text. */
 export function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }) {
-  const targets = useEditorWorkspace()?.linkTargets;
+  const targets = useLinkTargets();
   const uid = useId();
   const [place] = useState(() => linkPlace(editor.state));
   const [href, setHref] = useState(place.href ?? "");
   const [text, setText] = useState("");
   const query = href.trim();
   const searching = query !== "" && !looksLikeAddress(query);
-  const matches = useMemo(() => (searching ? matchTargets(targets ?? [], query) : []), [searching, query, targets]);
+  const matches = useMemo(() => (searching ? matchTargets(targets, query) : []), [searching, query, targets]);
 
   const link = (typed: string, title?: string) => {
     const clean = normaliseHref(typed);

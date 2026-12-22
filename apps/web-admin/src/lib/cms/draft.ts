@@ -104,6 +104,16 @@ export function changeSection(
   return sections.map((section) => (section.id === id ? { ...section, ...change } : section));
 }
 
+/** The draft without its texts, so writing doesn't change it. */
+export type DraftDetails = Omit<ContentDraft, "body" | "sections">;
+
+export function draftDetails(draft: ContentDraft): DraftDetails {
+  const details: DraftDetails & Partial<ContentDraft> = { ...draft };
+  delete details.body;
+  delete details.sections;
+  return details;
+}
+
 /** A draft with nothing in it: what a brand new post starts from. */
 export function emptyDraft(): ContentDraft {
   return {

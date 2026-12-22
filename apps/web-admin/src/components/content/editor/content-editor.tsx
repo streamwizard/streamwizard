@@ -6,47 +6,31 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Check,
-  ChevronRight,
-  CircleAlert,
   Copy,
   History,
-  ImagePlus,
   ListCollapse,
   Loader2,
   MessageSquare,
   MoreHorizontal,
   PanelRight,
-  Plus,
   Save,
   Search,
   Trash2,
   Undo2,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { contentPath, countWords } from "@repo/cms";
-import { objectPosition, type FocusPoint } from "@repo/cms/focus-point";
+import { contentPath } from "@repo/cms";
+import type { FocusPoint } from "@repo/cms/focus-point";
 import {
   Badge,
   Button,
-  Card,
-  CardContent,
-  Checkbox,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-  Input,
   Label,
-  NativeSelect,
-  NativeSelectOption,
-  Switch,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
   Textarea,
 } from "@repo/ui";
 import { createTagAction } from "@/actions/cms/taxonomy";
@@ -62,22 +46,19 @@ import { useDuplicateContent } from "@/hooks/use-duplicate-content";
 import { useLeftOut } from "@/hooks/use-left-out";
 import { useNewestState } from "@/hooks/use-newest-state";
 import { usePostSaves } from "@/hooks/use-post-saves";
+import { useSameValue } from "@/hooks/use-same-value";
 import { useSlugUse } from "@/hooks/use-slug-use";
 import {
-  DIFFICULTIES,
   LIMITS,
-  canonicalProblem,
-  deriveDraft,
+  draftDetails,
   slugAfterTitle,
-  wholeNumber,
   type ContentDraft,
   type ContentType,
-  type Difficulty,
+  type DraftDetails,
 } from "@/lib/cms/draft";
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import type { ScheduleNotice } from "@/lib/cms/publish/schedule-notice";
-import { publishReadiness } from "@repo/cms/publish/readiness";
 import { rememberPost } from "@/lib/cms/recent-posts";
 import { slugNote } from "@repo/cms/publish/slug-use";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
@@ -85,39 +66,30 @@ import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
-import type { LinkTarget } from "@/lib/cms/editor/links";
 import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
 import { cn } from "@/lib/utils";
 import type { TheirVersion } from "@/types/cms";
 import { FormField, fieldState } from "../form-field";
 import { Counter, TooLong } from "./counter";
-import { ImagePickerDialog } from "../image-picker-dialog";
-import { ChipPicker, type PickerOption } from "./chip-picker";
+import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
-import { SlugField } from "./slug-field";
-import { CommentsSheet } from "@/components/content/editor/dialogs/comments-sheet";
-import { EditorOutline } from "./editor-outline";
-import { EditorWorkspace } from "./editor-workspace";
+import { DraftOverview, ReadingTime } from "./draft-overview";
 import { FindReplaceDialog } from "@/components/content/editor/dialogs/find-replace-dialog";
 import { PreviewMenu } from "@/components/content/editor/preview/preview-menu";
 import { PreviewPane } from "@/components/content/editor/preview/preview-pane";
 import { PageLinks } from "./page-links";
-import { PerformanceTab } from "./performance-tab";
+import { PostComments } from "./post-comments";
 import type { PublishDialogs } from "./publish-dialogs";
 import { PublishControls } from "./publish-controls";
-import { useLinkCheck } from "@/hooks/use-link-check";
-import { ReaderCommentsSwitch } from "./reader-comments-switch";
-import { ReadinessList } from "./readiness-list";
 import { RestoreDraftDialog } from "@/components/content/editor/dialogs/restore-draft-dialog";
 import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
 import { DiscardDialog } from "../discard-dialog";
-import { LinkedFromList } from "./linked-from";
 import { isReadableDraft } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
 import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
 import { ScheduleBanner } from "./schedule-banner";
-import { SearchPreview } from "@repo/ui/components/search-preview";
 import { SectionList } from "./section-list";
+import { EditorSidebar } from "./sidebar/editor-sidebar";
 import { BroughtBack } from "./brought-back";
 import { UnpublishedChanges } from "./unpublished-changes";
 import { useActionTransition } from "@/hooks/use-action-transition";
@@ -211,51 +183,6 @@ function SaveStatus({ status, conflict }: { status: AutosaveStatus; conflict: bo
   );
 }
 
-function ImageField({
-  label,
-  hint,
-  image,
-  onPick,
-  onClear,
-}: {
-  label: string;
-  hint: string;
-  image: EditorImage | null;
-  onPick: () => void;
-  onClear: () => void;
-}) {
-  return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">{label}</p>
-      {image ? (
-        // eslint-disable-next-line @next/next/no-img-element -- CDN image in an internal tool
-        <img
-          src={image.url}
-          alt={image.alt}
-          style={{ objectPosition: objectPosition(image.focus) }}
-          className="aspect-video w-full rounded-md border bg-muted object-cover"
-        />
-      ) : (
-        <div className="flex aspect-video w-full items-center justify-center rounded-md border border-dashed text-muted-foreground">
-          <ImagePlus aria-hidden className="size-6" />
-        </div>
-      )}
-      <div className="flex gap-2">
-        <Button type="button" variant="outline" size="sm" className="h-11 md:h-8" onClick={onPick}>
-          {image ? "Change" : "Choose"}
-        </Button>
-        {image && (
-          <Button type="button" variant="ghost" size="sm" className="h-11 md:h-8" onClick={onClear}>
-            <X aria-hidden />
-            Remove
-          </Button>
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
-
 /**
  * One blog post, guide or challenge. Everything autosaves into the working copy; the live
  * site only changes when it is published. A save that finds someone else's
@@ -267,8 +194,6 @@ export function ContentEditor(props: ContentEditorProps) {
   const router = useRouter();
   const [draft, setDraft, newestDraft] = useNewestState<ContentDraft>(props.initial);
   const [images, setImages] = useState(props.images);
-  const [picker, setPicker] = useState<"cover" | "og" | null>(null);
-  const [readerCommentsOpen, setReaderCommentsOpen] = useState(props.readerCommentsOpen);
   const [tagOptions, setTagOptions] = useState(options.tags);
   const [pending, start] = useActionTransition();
   const [duplicating, duplicate] = useDuplicateContent(id);
@@ -307,8 +232,18 @@ export function ContentEditor(props: ContentEditorProps) {
     restoreLocal,
   );
 
-  const set = <K extends keyof ContentDraft>(key: K, value: ContentDraft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+  // These stay the same between renders, so a key press only renders the editor and the section it is in.
+  const set = useCallback(
+    <K extends keyof DraftDetails>(key: K, value: DraftDetails[K]) =>
+      setDraft((current) => ({ ...current, [key]: value })),
+    [setDraft],
+  );
+  const setBody = useCallback((body: ContentDraft["body"]) => setDraft((current) => ({ ...current, body })), [setDraft]);
+  const changeSections = useCallback(
+    (update: (sections: ContentDraft["sections"]) => ContentDraft["sections"]) =>
+      setDraft((current) => ({ ...current, sections: update(current.sections) })),
+    [setDraft],
+  );
 
   const dropLeftOut = useLeftOut(setDraft, { ...options, tags: tagOptions });
 
@@ -333,40 +268,8 @@ export function ContentEditor(props: ContentEditorProps) {
   useDiscarded(id, saving.move, props.replaceDraft);
   const unpublishedChanges = [props.draftSavedAt, saving.savedAt].some((at) => hasUnpublishedChanges(at, publishedAt));
 
-  const derived = useMemo(() => deriveDraft(type, draft), [type, draft]);
-  const cover = draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null;
-  const og = draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null;
   const slugUse = useSlugUse(id, type, draft.slug);
-  const links = useLinkCheck(type, draft);
-  const readiness = useMemo(
-    () =>
-      publishReadiness(type, draft, {
-        coverAlt: cover ? { alt: cover.alt, decorative: cover.decorative } : undefined,
-        slugUse,
-        socialImageType: og?.mimeType,
-        links,
-      }),
-    [type, draft, cover, og, slugUse, links],
-  );
-  const errors = readiness.filter((item) => item.severity === "error");
-  const warnings = readiness.filter((item) => item.severity === "warning");
-  const linkTargets = useMemo<LinkTarget[]>(
-    () => [
-      ...derived.toc
-        .filter((entry) => entry.text)
-        .map((entry) => ({ label: entry.text, href: `#${entry.anchor}`, hint: "On this page" })),
-      ...props.linkablePosts.map((post) => ({
-        label: post.title,
-        href: post.path,
-        hint: `${CONTENT_TYPE_LABELS[post.type].name}${post.live ? "" : " · not live"}`,
-        live: post.live,
-      })),
-    ],
-    [derived.toc, props.linkablePosts],
-  );
-
-  // A post with some structure opens on its outline; a fresh one on its details.
-  const [tab, setTab] = useState(() => (derived.toc.length > 1 ? "outline" : "details"));
+  const details = useSameValue(draftDetails(draft));
 
   const setTitle = (title: string) =>
     setDraft((current) => ({ ...current, title, slug: slugAfterTitle(current, title, props.wasPublic) }));
@@ -412,19 +315,16 @@ export function ContentEditor(props: ContentEditorProps) {
       router.push("/content");
     });
 
-  const rememberImage = (asset: CmsMediaItem) =>
-    setImages((current) => ({
-      ...current,
-      [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative, mimeType: asset.mimeType, focus: asset.focus },
-    }));
+  const rememberImage = useCallback(
+    (asset: CmsMediaItem) =>
+      setImages((current) => ({
+        ...current,
+        [asset.id]: { url: asset.url, alt: asset.alt, decorative: asset.decorative, mimeType: asset.mimeType, focus: asset.focus },
+      })),
+    [],
+  );
 
-  const pickImage = (asset: CmsMediaItem) => {
-    rememberImage(asset);
-    if (picker === "cover") set("coverAssetId", asset.id);
-    if (picker === "og") set("ogAssetId", asset.id);
-  };
-
-  const createTag = async (name: string): Promise<PickerOption | null> => {
+  const createTag = useCallback(async (name: string): Promise<PickerOption | null> => {
     const result = await guardRequest(() => createTagAction(name));
     if (!result) return null;
     if (result.error || !result.tag) {
@@ -434,11 +334,9 @@ export function ContentEditor(props: ContentEditorProps) {
     const option = { id: result.tag.id, label: result.tag.name };
     setTagOptions((current) => [...current, option].sort((a, b) => a.label.localeCompare(b.label)));
     return option;
-  };
+  }, []);
 
-  const categoryOptions = options.categories.filter((option) => draft.categoryIds.includes(option.id));
-
-  const plainFields = [
+  const plainFields = useSameValue([
     { label: "Title", value: draft.title },
     { label: "Summary", value: draft.summary },
     { label: "Excerpt", value: draft.excerpt },
@@ -450,21 +348,32 @@ export function ContentEditor(props: ContentEditorProps) {
           ...draft.prerequisites.map((item, index) => ({ label: `Prerequisite ${index + 1}`, value: item })),
         ]
       : []),
-  ];
-  const replaceInFields = (replace: (text: string) => string) =>
-    setDraft((current) => ({
-      ...current,
-      title: replace(current.title),
-      summary: replace(current.summary),
-      excerpt: replace(current.excerpt),
-      seoTitle: replace(current.seoTitle),
-      seoDescription: replace(current.seoDescription),
-      sections: current.sections.map((section) => ({ ...section, title: replace(section.title) })),
-      prerequisites: current.prerequisites.map(replace),
-    }));
+  ]);
+  const replaceInFields = useCallback(
+    (replace: (text: string) => string) =>
+      setDraft((current) => ({
+        ...current,
+        title: replace(current.title),
+        summary: replace(current.summary),
+        excerpt: replace(current.excerpt),
+        seoTitle: replace(current.seoTitle),
+        seoDescription: replace(current.seoDescription),
+        sections: current.sections.map((section) => ({ ...section, title: replace(section.title) })),
+        prerequisites: current.prerequisites.map(replace),
+      })),
+    [setDraft],
+  );
+  const openFind = useCallback(() => setFindOpen(true), []);
 
   return (
-    <EditorWorkspace linkTargets={linkTargets} siteUrl={props.siteUrl}>
+    <DraftOverview
+      type={type}
+      draft={draft}
+      images={images}
+      slugUse={slugUse}
+      linkablePosts={props.linkablePosts}
+      siteUrl={props.siteUrl}
+    >
       {!readOnly && <PageLinks sections={draft.sections} setDraft={setDraft} />}
       <BroughtBack
         contentId={id}
@@ -480,11 +389,10 @@ export function ContentEditor(props: ContentEditorProps) {
       <div className="flex flex-col gap-6">
         {/* Read-only, a restored copy couldn't be saved. It stays in this browser until it can. */}
         <RestoreDraftDialog {...recovery} open={recovery.open && !readOnly} />
-        <CommentsSheet
+        <PostComments
           contentId={id}
           open={commentsOpen}
           onOpenChange={setCommentsOpen}
-          headings={derived.toc.map((entry) => ({ anchor: entry.anchor, text: entry.text || "Untitled heading" }))}
           onCountChange={setOpenComments}
           linkedId={props.linkedComment}
         />
@@ -500,7 +408,7 @@ export function ContentEditor(props: ContentEditorProps) {
             )}
             {unpublishedChanges && <UnpublishedChanges contentId={id} flush={flush} />}
             <span className="tabular-nums">
-              {labels.name} · {derived.words} words · {derived.minutes} min read
+              {labels.name} · <ReadingTime />
             </span>
             <SaveStatus status={saving.status} conflict={conflict} />
           </div>
@@ -531,7 +439,6 @@ export function ContentEditor(props: ContentEditorProps) {
               livePath={publishedSlug && contentPath(type, publishedSlug)}
               addressNote={slugUse?.kind === "moved" ? slugNote(slugUse) : null}
               liveUrl={props.liveUrl}
-              readiness={readiness}
               publishAt={props.publishAt}
               move={saving.move}
               disabled={pending || conflict || readOnly}
@@ -665,14 +572,14 @@ export function ContentEditor(props: ContentEditorProps) {
               />
             </FormField>
 
-            <WorkspaceToolbar onFind={() => setFindOpen(true)} />
+            <WorkspaceToolbar onFind={openFind} />
 
             <div className="space-y-1.5">
               <Label>{guide ? "Intro" : "Body"}</Label>
               <RichTextEditor
                 key={restoreKey}
                 initial={mounted.body}
-                onChange={(body) => set("body", body)}
+                onChange={setBody}
                 placeholder={guide ? "What will the reader have built by the end?" : "Start writing…"}
                 label={guide ? "Intro" : "Body"}
                 contentType={type}
@@ -700,9 +607,7 @@ export function ContentEditor(props: ContentEditorProps) {
                 <SectionList
                   key={restoreKey}
                   sections={draft.sections}
-                  onChange={(update) => setDraft((current) => ({ ...current, sections: update(current.sections) }))}
-                  anchors={derived.toc.map((entry) => entry.anchor)}
-                  words={(derived.sections ?? []).map((section) => countWords(section.body_text))}
+                  onChange={changeSections}
                   folded={folded}
                   onFold={setFolded}
                   readOnly={readOnly}
@@ -723,428 +628,28 @@ export function ContentEditor(props: ContentEditorProps) {
               />
             </aside>
           )}
-          <aside
-            className={cn(
-              "min-w-0 space-y-3 xl:sticky xl:top-[4.5rem] xl:max-h-[calc(100dvh-5.5rem)] xl:self-start xl:overflow-y-auto xl:overscroll-contain xl:pb-4",
-              beside && "xl:hidden",
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => setTab("checks")}
-              className="flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              {errors.length > 0 ? (
-                <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
-              ) : (
-                <Check className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-              )}
-              <span className="flex-1">
-                {errors.length > 0
-                  ? `${errors.length} ${errors.length === 1 ? "thing" : "things"} to fix before it can go live`
-                  : "Ready to publish"}
-                {warnings.length > 0 && (
-                  <span className="text-muted-foreground"> · {warnings.length} worth a look</span>
-                )}
-              </span>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            </button>
-            <Tabs value={tab} onValueChange={setTab}>
-              {/* With Performance the tabs no longer fit on one line. */}
-              <TabsList className={cn("w-full", props.wasPublic && "h-auto! flex-wrap [&>button]:h-8")}>
-                <TabsTrigger value="outline">Outline</TabsTrigger>
-                <TabsTrigger value="details">Details</TabsTrigger>
-                <TabsTrigger value="seo">SEO</TabsTrigger>
-                {guide && <TabsTrigger value="guide">Guide</TabsTrigger>}
-                <TabsTrigger value="checks">
-                  Checks
-                  {errors.length > 0 && (
-                    <Badge variant="destructive" className="ml-1 px-1.5 text-[10px] tabular-nums">
-                      {errors.length}
-                    </Badge>
-                  )}
-                </TabsTrigger>
-                {props.wasPublic && <TabsTrigger value="performance">Performance</TabsTrigger>}
-              </TabsList>
-
-              <TabsContent value="outline">
-                <Card>
-                  <CardContent>
-                    <EditorOutline
-                      entries={derived.toc}
-                      root={writing}
-                      onUnfold={(sectionId) => setFolded((current) => current.filter((id) => id !== sectionId))}
-                    />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="details">
-                <Card>
-                  <CardContent className="space-y-5">
-                    <SlugField
-                      id={`${uid}-slug`}
-                      type={type}
-                      value={draft.slug}
-                      title={draft.title}
-                      publishedSlug={publishedSlug}
-                      use={slugUse}
-                      onChange={(slug) => set("slug", slug)}
-                    />
-                    <FormField
-                      label="Excerpt"
-                      htmlFor={`${uid}-excerpt`}
-                      hint={
-                        <>
-                          One or two sentences for cards and link previews.{" "}
-                          <Counter value={draft.excerpt} max={LIMITS.excerpt} />
-                        </>
-                      }
-                    >
-                      <Textarea
-                        id={`${uid}-excerpt`}
-                        value={draft.excerpt}
-                        {...fieldState(`${uid}-excerpt`, draft.excerpt.length > LIMITS.excerpt)}
-                        rows={3}
-                        onChange={(event) => set("excerpt", event.target.value)}
-                      />
-                    </FormField>
-                    <ImageField
-                      label="Cover image"
-                      hint="Shown on cards and at the top of the page. 1600 × 900 works well."
-                      image={cover}
-                      onPick={() => setPicker("cover")}
-                      onClear={() => set("coverAssetId", null)}
-                    />
-                    <div className="space-y-1.5">
-                      <Label>Authors</Label>
-                      <ChipPicker
-                        label="Authors"
-                        options={options.authors}
-                        value={draft.authorIds}
-                        onChange={(ids) => set("authorIds", ids)}
-                        max={10}
-                      />
-                      <p className="text-xs text-muted-foreground">The first one is the byline.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Categories</Label>
-                      <ChipPicker
-                        label="Categories"
-                        options={options.categories}
-                        value={draft.categoryIds}
-                        onChange={(ids) => set("categoryIds", ids)}
-                        max={10}
-                      />
-                    </div>
-                    {categoryOptions.length > 1 && (
-                      <FormField
-                        label="Primary category"
-                        htmlFor={`${uid}-primary`}
-                        hint="Used in the breadcrumb and for related posts."
-                      >
-                        <NativeSelect
-                          id={`${uid}-primary`}
-                          value={draft.primaryCategoryId ?? ""}
-                          onChange={(event) => set("primaryCategoryId", event.target.value || null)}
-                          className="w-full"
-                        >
-                          <NativeSelectOption value="">First one</NativeSelectOption>
-                          {categoryOptions.map((option) => (
-                            <NativeSelectOption key={option.id} value={option.id}>
-                              {option.label}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </FormField>
-                    )}
-                    <div className="space-y-1.5">
-                      <Label>Tags</Label>
-                      <ChipPicker
-                        label="Tags"
-                        options={tagOptions}
-                        value={draft.tagIds}
-                        onChange={(ids) => set("tagIds", ids)}
-                        max={30}
-                        onCreate={createTag}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Related posts</Label>
-                      <ChipPicker
-                        label="Related"
-                        options={options.related.filter((option) => option.id !== id)}
-                        value={draft.relatedIds}
-                        onChange={(ids) => set("relatedIds", ids)}
-                        max={10}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Shown first under the post; the rest come from the same category and tags.
-                      </p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <p className="text-sm font-medium">Linked from</p>
-                      <LinkedFromList contentId={id} />
-                    </div>
-                    <div className="space-y-3 border-t pt-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <Label htmlFor={`${uid}-featured`}>Featured</Label>
-                        <Switch
-                          id={`${uid}-featured`}
-                          checked={draft.isFeatured}
-                          onCheckedChange={(checked) => set("isFeatured", checked)}
-                        />
-                      </div>
-                      <FormField
-                        label="Pin position"
-                        htmlFor={`${uid}-pin`}
-                        hint="Empty: not pinned. 1 shows first on the index page."
-                      >
-                        <Input
-                          id={`${uid}-pin`}
-                          type="number"
-                          min={1}
-                          max={999}
-                          value={draft.pinnedRank ?? ""}
-                          className="w-28"
-                          onChange={(event) => set("pinnedRank", wholeNumber(event.target.value, LIMITS.pinnedRank))}
-                        />
-                      </FormField>
-                      {type !== "challenge" && (
-                        <ReaderCommentsSwitch contentId={id} open={readerCommentsOpen} onChange={setReaderCommentsOpen} />
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="seo">
-                <Card>
-                  <CardContent className="space-y-5">
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium">In search results</p>
-                      <SearchPreview
-                        title={draft.seoTitle.trim() || draft.title.trim()}
-                        description={draft.seoDescription.trim() || draft.excerpt.trim() || draft.summary.trim()}
-                        path={contentPath(type, draft.slug)}
-                      />
-                    </div>
-                    <FormField
-                      label="SEO title"
-                      htmlFor={`${uid}-seo-title`}
-                      hint={
-                        <>
-                          Empty: the title is used. Around 60 characters shows in full.{" "}
-                          <Counter value={draft.seoTitle} max={LIMITS.seoTitle} />
-                        </>
-                      }
-                    >
-                      <Input
-                        id={`${uid}-seo-title`}
-                        value={draft.seoTitle}
-                        {...fieldState(`${uid}-seo-title`, draft.seoTitle.length > LIMITS.seoTitle)}
-                        placeholder={draft.title}
-                        onChange={(event) => set("seoTitle", event.target.value)}
-                      />
-                    </FormField>
-                    <FormField
-                      label="Meta description"
-                      htmlFor={`${uid}-seo-description`}
-                      hint={
-                        <>
-                          Empty: the excerpt is used. Around 155 characters shows in full.{" "}
-                          <Counter value={draft.seoDescription} max={LIMITS.seoDescription} />
-                        </>
-                      }
-                    >
-                      <Textarea
-                        id={`${uid}-seo-description`}
-                        value={draft.seoDescription}
-                        {...fieldState(`${uid}-seo-description`, draft.seoDescription.length > LIMITS.seoDescription)}
-                        rows={3}
-                        placeholder={draft.excerpt}
-                        onChange={(event) => set("seoDescription", event.target.value)}
-                      />
-                    </FormField>
-                    <ImageField
-                      label="Social image"
-                      hint="Empty: one is generated from the title. 1200 × 630."
-                      image={og}
-                      onPick={() => setPicker("og")}
-                      onClear={() => set("ogAssetId", null)}
-                    />
-                    <FormField
-                      label="Canonical URL"
-                      htmlFor={`${uid}-canonical`}
-                      hint="Only when this post first appeared somewhere else. Empty: this page."
-                      error={canonicalProblem(draft.canonicalUrl)}
-                    >
-                      <Input
-                        id={`${uid}-canonical`}
-                        type="url"
-                        value={draft.canonicalUrl}
-                        {...fieldState(`${uid}-canonical`, canonicalProblem(draft.canonicalUrl) !== null)}
-                        placeholder="https://"
-                        onChange={(event) => set("canonicalUrl", event.target.value)}
-                      />
-                    </FormField>
-                    <div className="flex items-start gap-2">
-                      <Checkbox
-                        id={`${uid}-noindex`}
-                        checked={draft.noindex}
-                        onCheckedChange={(checked) => set("noindex", checked === true)}
-                      />
-                      <div className="grid gap-0.5">
-                        <Label htmlFor={`${uid}-noindex`}>Hide from search engines</Label>
-                        <p className="text-xs text-muted-foreground">
-                          The page stays reachable by link but asks not to be indexed.
-                        </p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              {guide && (
-                <TabsContent value="guide">
-                  <Card>
-                    <CardContent className="space-y-5">
-                      <FormField label="Difficulty" htmlFor={`${uid}-difficulty`}>
-                        <NativeSelect
-                          id={`${uid}-difficulty`}
-                          value={draft.difficulty ?? ""}
-                          onChange={(event) => set("difficulty", (event.target.value || null) as Difficulty | null)}
-                          className="w-full"
-                        >
-                          <NativeSelectOption value="">Not set</NativeSelectOption>
-                          {Object.entries(DIFFICULTIES).map(([value, label]) => (
-                            <NativeSelectOption key={value} value={value}>
-                              {label}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </FormField>
-                      <FormField
-                        label="Time to complete (minutes)"
-                        htmlFor={`${uid}-minutes`}
-                        hint={`Reading alone takes about ${derived.minutes} min.`}
-                      >
-                        <Input
-                          id={`${uid}-minutes`}
-                          type="number"
-                          min={1}
-                          value={draft.estimatedMinutes ?? ""}
-                          className="w-28"
-                          onChange={(event) => set("estimatedMinutes", wholeNumber(event.target.value, LIMITS.estimatedMinutes))}
-                        />
-                      </FormField>
-                      <div className="space-y-2">
-                        <Label>Before you start</Label>
-                        <ul className="space-y-2">
-                          {draft.prerequisites.map((item, index) => (
-                            <li key={index} className="flex gap-2">
-                              <Input
-                                value={item}
-                                {...fieldState(`${uid}-prerequisite-${index}`, item.length > LIMITS.prerequisite)}
-                                aria-label={`Prerequisite ${index + 1}`}
-                                onChange={(event) =>
-                                  set(
-                                    "prerequisites",
-                                    draft.prerequisites.map((p, i) => (i === index ? event.target.value : p)),
-                                  )
-                                }
-                              />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="size-11 shrink-0 md:size-9"
-                                aria-label={`Remove prerequisite ${index + 1}`}
-                                onClick={() =>
-                                  set(
-                                    "prerequisites",
-                                    draft.prerequisites.filter((_, i) => i !== index),
-                                  )
-                                }
-                              >
-                                <X />
-                              </Button>
-                            </li>
-                          ))}
-                        </ul>
-                        {draft.prerequisites.map((item, index) => (
-                          <TooLong
-                            key={index}
-                            id={`${uid}-prerequisite-${index}`}
-                            value={item}
-                            max={LIMITS.prerequisite}
-                          />
-                        ))}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-11 md:h-8"
-                          disabled={draft.prerequisites.length >= LIMITS.prerequisites}
-                          onClick={() => set("prerequisites", [...draft.prerequisites, ""])}
-                        >
-                          <Plus aria-hidden />
-                          Add prerequisite
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              )}
-
-              <TabsContent value="checks">
-                <Card>
-                  <CardContent className="space-y-4 text-sm">
-                    {readiness.length === 0 ? (
-                      <p className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
-                        <Check className="size-4" aria-hidden />
-                        Ready to publish.
-                      </p>
-                    ) : (
-                      <>
-                        {errors.length > 0 && (
-                          <div className="space-y-2">
-                            <p className="font-medium">Before it can go live</p>
-                            <ReadinessList items={errors} />
-                          </div>
-                        )}
-                        {warnings.length > 0 && (
-                          <div className="space-y-2">
-                            <p className="font-medium">Worth a look</p>
-                            <ReadinessList items={warnings} />
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              {props.wasPublic && (
-                <TabsContent value="performance">
-                  <Card>
-                    <CardContent className="space-y-4 text-sm">
-                      <PerformanceTab stats={props.stats} />
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              )}
-            </Tabs>
-          </aside>
+          <EditorSidebar
+            id={id}
+            type={type}
+            draft={details}
+            set={set}
+            publishedSlug={publishedSlug}
+            wasPublic={props.wasPublic}
+            stats={props.stats}
+            readerCommentsOpen={props.readerCommentsOpen}
+            slugUse={slugUse}
+            options={options}
+            tagOptions={tagOptions}
+            onCreateTag={createTag}
+            cover={draft.coverAssetId ? (images[draft.coverAssetId] ?? null) : null}
+            og={draft.ogAssetId ? (images[draft.ogAssetId] ?? null) : null}
+            onImage={rememberImage}
+            writing={writing}
+            onFold={setFolded}
+            hidden={beside}
+          />
         </fieldset>
 
-        <ImagePickerDialog
-          open={picker !== null}
-          onOpenChange={(open) => !open && setPicker(null)}
-          purpose="content"
-          defaultAlt={draft.title}
-          onPick={pickImage}
-        />
         <FindReplaceDialog
           open={findOpen}
           onOpenChange={setFindOpen}
@@ -1152,6 +657,6 @@ export function ContentEditor(props: ContentEditorProps) {
           onReplaceFields={replaceInFields}
         />
       </div>
-    </EditorWorkspace>
+    </DraftOverview>
   );
 }

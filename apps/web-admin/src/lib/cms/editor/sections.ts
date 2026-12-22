@@ -13,6 +13,17 @@ export function insertSection(sections: DraftSection[], index: number, section: 
   return [...sections.slice(0, index), section, ...sections.slice(index)];
 }
 
+/** One section, one place up (-1) or down (1). At either end nothing moves. */
+export function moveSection(sections: DraftSection[], id: string, by: -1 | 1): DraftSection[] {
+  const from = sections.findIndex((section) => section.id === id);
+  const other = sections[from + by];
+  if (from < 0 || !other) return sections;
+  const next = [...sections];
+  next[from + by] = sections[from]!;
+  next[from] = other;
+  return next;
+}
+
 /**
  * A second one with the same title and text. Its headings get links of their
  * own: with the same ones, the copy would take over the original's as soon as

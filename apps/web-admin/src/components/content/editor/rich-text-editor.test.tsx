@@ -17,6 +17,7 @@ let told: { message: string; options?: ExternalToast }[] = [];
 const message = spyOn(toast, "message").mockImplementation((text, options) => told.push({ message: String(text), options }));
 beforeEach(() => {
   told = [];
+  changes = 0;
 });
 afterEach(() => dom.unmount());
 afterAll(async () => {
@@ -44,6 +45,7 @@ function Grab() {
   return null;
 }
 
+let changes = 0;
 async function open(content: DocNode[], extra?: React.ReactNode) {
   await dom.render(
     <EditorWorkspace
@@ -51,7 +53,7 @@ async function open(content: DocNode[], extra?: React.ReactNode) {
       linkTargets={[{ label: "Clip tips", href: "/blog/clip-tips", hint: "Blog post", live: false }]}
     >
       <Grab />
-      <RichTextEditor initial={{ type: "doc", content }} onChange={() => {}} placeholder="" label="Body" />
+      <RichTextEditor initial={{ type: "doc", content }} onChange={() => changes++} placeholder="" label="Body" />
       {extra}
     </EditorWorkspace>,
   );
@@ -75,6 +77,23 @@ const press = (init: KeyboardEventInit) =>
   });
 const bar = (name: string) => document.querySelector(`[data-floating-bar][aria-label="${name}"]`);
 const focused = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent;
+
+describe("the empty line to go on writing on", () => {
+  /** Tiptap says an editor is ready a tick after it opens. */
+  const opened = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+
+  test.each([
+    ["in an empty post", [], ["paragraph"]],
+    ["under a divider", [{ type: "horizontalRule" }], ["horizontalRule", "paragraph"]],
+  ])("is there before the first click, %s", async (_where, content, blocks) => {
+    await open(content);
+    await opened();
+    expect(editor.getJSON().content?.map((node) => node.type)).toEqual(blocks);
+    // Not something the writer did: nothing to save, nothing to undo.
+    expect(changes).toBe(0);
+    expect(editor.can().undo()).toBe(false);
+  });
+});
 
 describe("in a table", () => {
   test("there is a bar, and only there", async () => {

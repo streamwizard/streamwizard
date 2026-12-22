@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useState, type Dispatch, type SetStateAction } from "react";
 import type { ContentDraft, DraftSection } from "@/lib/cms/draft";
 import { readHeadings, writeAnchors } from "@/lib/cms/editor/heading-state";
-import { createPageAnchors, keepSectionLinks } from "@/lib/cms/editor/page-links";
+import { createPageAnchors, keepSectionLinks, needsLink } from "@/lib/cms/editor/page-links";
 import { useEditorWorkspace } from "./editor-workspace";
 
 /** A block dragged to another editor is in both for a moment. */
@@ -27,7 +27,8 @@ export function PageLinks({ sections, setDraft }: PageLinksProps) {
   const [pageAnchors] = useState(createPageAnchors);
 
   const settle = useEffectEvent(() => {
-    setDraft((current) => keepSectionLinks(current, typingSection()));
+    // Only when there is something to do: asking React each time renders the editor again after every pause.
+    if (sections.some(needsLink)) setDraft((current) => keepSectionLinks(current, typingSection()));
     const open = (editors ?? []).filter(({ editor }) => !editor.isDestroyed);
     const updates = pageAnchors(
       open.map(({ id, editor }) => ({ id, headings: readHeadings(editor.state, editor.view.hasFocus()) })),
