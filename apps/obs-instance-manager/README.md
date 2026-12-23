@@ -225,6 +225,17 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | `OIM_CONTAINER_ID` | This manager's container id or name, joined to every instance network. Default: the hostname (the container's short id in Docker) |
 | `PANEL_ORIGIN` | Comma-separated origin(s) of the StreamWizard apps that call this node from a browser, e.g. `https://streamwizard.org,https://admin.streamwizard.org`. Used for CORS, and as the only origins that may frame the Selkies viewer and pair with its relay. Default `*`: CORS stays open, but the viewer relay refuses to pair, so the apps show the viewer without their controls. Set it on every node |
 
+### Crash recovery
+
+The manager keeps `obs_instances` in line with what the containers do (`src/services/docker/`):
+
+- **While it runs** it follows Docker's event stream. A container that exits with 0 or 143 is marked `stopped`, any other exit `error`, and its config is saved to S3. After a dropped stream it asks Docker for everything since the last event.
+- **Every minute** it compares the `running` rows with Docker, so a death that couldn't be saved (rest-api was down) is still handled.
+- **When `gpu-xserver` dies**, instances that crash within 15 seconds of it are started again 25 seconds after it is back. One that doesn't start is tried 5 times, 30 seconds apart.
+- **At boot** it starts every instance again whose row says `running` but whose container is gone or exited, for example after a node reboot. If `gpu-xserver` has just started too, it waits for that first. A container that exited with 0 (OBS was closed from the inside) is marked `stopped` instead.
+
+Each of these writes an `obs_instance_event` point (`crash`, `stopped`, `auto_restarted`, `restart_failed`) that the alert rules read.
+
 ### Instance networks
 
 Each instance container is on its own bridge network, `<OBS_NETWORK>-<instanceId>`, so one instance cannot reach another's ports. The manager and the `OBS_SHARED_CONTAINERS` join every instance network. They rejoin at boot, and again whenever one of them is restarted.

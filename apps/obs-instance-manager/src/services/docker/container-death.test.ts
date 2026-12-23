@@ -116,6 +116,7 @@ mock.module("@/services/docker/adopt", () => ({
 
 const { startEventListener } = await import("./event-listener");
 const { checkForMissedDeaths } = await import("./missed-deaths");
+const { reconcileContainers } = await import("./reconcile");
 const { resetGpuRecovery } = await import("./gpu-recovery");
 const { withInstanceLock } = await import("@/utils/instance-lock");
 
@@ -255,4 +256,51 @@ test("a container that runs again after its death was saved is linked, not clean
 
   expect(adopted).toEqual(["old"]);
   expect(persisted).toEqual([]);
+});
+
+// Boot-time reconcile: the container died while the manager was not running.
+async function reconcile(): Promise<void> {
+  const pass = reconcileContainers("n1");
+  await advance(60 * SECOND);
+  await pass;
+}
+
+test("after a node reboot an exited instance is resumed, once gpu-xserver has had time to start", async () => {
+  const bootedAt = Date.now();
+  containers.set("gpu-xserver", { running: true, startedAt: bootedAt - 5 * SECOND });
+  containers.set("old", { running: false, exitCode: 143 });
+  await reconcile();
+
+  expect(restarts).toEqual([{ status: "running", at: bootedAt + 20 * SECOND }]);
+  expect(row).toMatchObject({ status: "running", container_id: "new" });
+  expect(events).toEqual([{ event: "auto_restarted", exitCode: undefined }]);
+});
+
+test("an instance that crashed while the manager was down is recorded as a crash and resumed", async () => {
+  containers.set("old", { running: false, exitCode: 137 });
+  await reconcile();
+
+  expect(restarts).toHaveLength(1);
+  expect(events).toEqual([
+    { event: "crash", exitCode: 137 },
+    { event: "auto_restarted", exitCode: undefined },
+  ]);
+});
+
+test("an instance whose OBS was closed while the manager was down stays stopped", async () => {
+  containers.set("old", { running: false, exitCode: 0 });
+  await reconcile();
+
+  expect(restarts).toEqual([]);
+  expect(row.status).toBe("stopped");
+  expect(events).toEqual([{ event: "stopped", exitCode: 0 }]);
+});
+
+test("an instance that can't be resumed ends in error, not running", async () => {
+  containers.clear();
+  restartFails = true;
+  await reconcile();
+
+  expect(row.status).toBe("error");
+  expect(events).toEqual([{ event: "restart_failed", exitCode: undefined }]);
 });
