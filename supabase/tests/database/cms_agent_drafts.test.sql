@@ -29,6 +29,7 @@ CREATE FUNCTION pg_temp.make(p_fields jsonb DEFAULT '{}', p_type text DEFAULT 'g
 $$;
 
 -- A draft ----------------------------------------------------------------------
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO anon, authenticated, cms_agent, service_role;
 SET LOCAL ROLE service_role;
 -- Everything that would put it on the site, or say who sees it, asked for at once.
 INSERT INTO made SELECT pg_temp.make('{

@@ -22,6 +22,7 @@ SELECT is_empty($$ SELECT 1 FROM cms_old_posts_reports $$, 'and leaves the month
 DROP TRIGGER refuse ON platform_events;
 
 -- One a month ------------------------------------------------------------------------
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 SELECT is(cms_report_old_posts('{"total": 2}'), true, 'the first of the month goes out');
 SELECT is(cms_report_old_posts('{"total": 3}'), false, 'the second does not');

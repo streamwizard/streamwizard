@@ -95,6 +95,7 @@ SELECT is(pg_temp.read(1, 1)->'open', 'false'::jsonb, 'not for a reader either')
 SELECT is(pg_temp.post(1, 1, 1), 'closed', 'and nobody can post there');
 SELECT is((SELECT count(*)::int FROM public.reader_comment_posts), 0, 'no post comes with open comments');
 
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO authenticated, service_role;
 SET LOCAL ROLE service_role;
 SELECT is(public.set_reader_comments_open(pg_temp.e(n), true, pg_temp.u(9)), CASE n WHEN 4 THEN 'no_comments' ELSE 'done' END,
   CASE n WHEN 4 THEN 'a challenge has no comments' ELSE 'an admin opens post ' || n END) FROM generate_series(1, 4) n;
