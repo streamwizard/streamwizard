@@ -33,7 +33,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 23. **Check for an existing package before adding a dependency;** one library per job, added to the workspace that uses it, `bun.lock` committed ([dependencies](.claude/rules/architecture/dependencies.md)).
 24. **Analytics go through `@repo/posthog` and its event map, with no personal data** ([analytics](.claude/rules/architecture/analytics.md)).
 25. **A module's API types are exported from that module; types shared with no single owner live in `src/types/<domain>.ts`; types only one file uses sit at the top of that file, unexported.** Zod-inferred types stay with their schema, props with their component ([types](.claude/rules/architecture/types.md)).
-26. **Every rule a tool can check is checked in CI:** Biome, dependency-cruiser, knip and `check:dupes` must pass, baselines only go down ([repo hygiene](.claude/rules/architecture/repo-hygiene.md)).
+26. **A rule a tool can check belongs in CI.** Today CI checks types, tests, builds, the database, packages with known problems, links, secrets, and the Rust, Android and OBS code. Lint, imports, dead code and duplicates aren't in it yet: run `check:dupes` yourself ([repo hygiene](.claude/rules/architecture/repo-hygiene.md)).
 27. **No dead code or clutter:** delete instead of commenting out, `docs/` holds lasting docs only (plans go to Confluence or Jira), every `TODO` names a Jira ticket, files stay under about 400 lines ([repo hygiene](.claude/rules/architecture/repo-hygiene.md)).
 28. **The wire protocol changes only in `crates/protocol`,** and stays compatible with apps already released. No custom crypto, and every `unsafe` block says why it is safe ([protocol and crypto](.claude/rules/native/protocol-and-crypto.md)).
 29. **GPL code stays in `plugins/obs/`.** The plugin links four MIT crates and nothing else from this repo; `core-gates.sh` must pass ([OBS plugin](.claude/rules/native/obs-plugin.md)).
@@ -95,7 +95,7 @@ Each app has a `README.md` with app-specific detail. `bun run dev:main` starts w
 - Types: run `bunx tsc --noEmit` inside each app you touched. `bun run check-types` at the root skips the apps.
 - Tests: `bun test` in the app or package (web apps: `SKIP_ENV_VALIDATION=1 bun test`). Tests sit next to the code as `*.test.ts`.
 - Duplicates: `bun run check:dupes` at the root (about 15 seconds).
-- Lint, imports and dead code: Biome, dependency-cruiser and knip, once they are set up (see repo hygiene).
+- Lint, imports and dead code: no tool checks these for the whole repo yet (see repo hygiene).
 - Rust: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `scripts/dev/file-sizes.sh`.
 - Android: `./gradlew :app:testDebugUnitTest :app:lintDebug` in `mobile/android`.
 - OBS plugin: `docker build -f plugins/obs/docker/Dockerfile --target builder .`

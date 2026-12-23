@@ -1,7 +1,13 @@
 name: PR Check
 
+# Called by ci.yml for a pull request, and by staging-check.yml for a merge.
 on:
   workflow_call:
+    inputs:
+      base:
+        description: "The commit to compare with. Empty for a pull request: that compares with its base branch."
+        type: string
+        default: ""
 
 jobs:
   check:
@@ -20,11 +26,15 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Type-check & test (affected only)
-        run: SKIP_ENV_VALIDATION=true bun x turbo run check-types test --filter=...[origin/${{ github.base_ref }}]
+        env:
+          BASE: ${{ inputs.base || format('origin/{0}', github.base_ref) }}
+        run: SKIP_ENV_VALIDATION=true bun x turbo run check-types test --filter="...[$BASE]"
 
   # A Next.js build uses every core it gets, so each of these has its own runner.
+  # After a merge, build-check-staging.yml builds the images.
   build:
     name: Build ${{ matrix.name }}
+    if: inputs.base == ''
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

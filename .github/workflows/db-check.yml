@@ -2,9 +2,14 @@ name: DB Check
 
 # Catches database problems on the PR, before deploy-staging-db.yml or
 # deploy-prod.yml runs on merge. Needs no secrets and never touches a
-# remote database.
+# remote database. staging-check.yml runs it again after a merge.
 on:
   workflow_call:
+    inputs:
+      merged:
+        description: "Test what is on the branch already. The comparison with a base branch is for pull requests."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,6 +17,7 @@ permissions:
 jobs:
   migrations:
     name: Migration order & conflicts
+    if: ${{ !inputs.merged }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
