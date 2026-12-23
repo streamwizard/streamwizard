@@ -68,6 +68,7 @@ $$;
 GRANT USAGE ON SCHEMA extensions TO cms_agent;
 
 -- What the role reads -----------------------------------------------------------------
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO cms_agent, service_role;
 SET LOCAL ROLE cms_agent;
 SELECT is(
   (SELECT count(*)::int FROM (SELECT id, user_id, name, created_at, expires_at, revoked_at FROM public.cms_agent_keys) k),
@@ -185,6 +186,7 @@ DELETE FROM public.cms_proposals WHERE agent_key_id = (SELECT id FROM key);
 DELETE FROM public.cms_content WHERE slug = 'limits-own';
 
 -- The functions still do their work ---------------------------------------------------------
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO cms_agent, service_role;
 SET LOCAL ROLE service_role;
 CREATE TEMP TABLE guide AS SELECT public.cms_agent_create_draft(
   (SELECT id FROM key), 'guide', pg_temp.fields('limits-guide'), pg_temp.sections(100)) AS id;
@@ -217,6 +219,7 @@ CREATE FUNCTION pg_temp.guide(p_slug text, p_section jsonb) RETURNS uuid LANGUAG
     jsonb_build_array('{"title": "One", "anchor": "one", "body_text": ""}'::jsonb || p_section));
 $$;
 CREATE TEMP TABLE counted AS SELECT pg_temp.writes() AS n;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO cms_agent, service_role;
 SET LOCAL ROLE service_role;
 SELECT lives_ok(
   $$SELECT pg_temp.make('limits-large', jsonb_build_object('body', pg_temp.doc(3 * 1024 * 1024), 'body_text', repeat('a', 3 * 1024 * 1024)))$$,
@@ -290,6 +293,7 @@ BEGIN
 END;
 $$;
 
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO cms_agent, service_role;
 SET LOCAL ROLE service_role;
 SELECT lives_ok($$SELECT pg_temp.make('limits-50')$$, 'the 50th draft of a key that waits for a read is fine');
 SELECT throws_ok($$SELECT pg_temp.make('limits-51')$$, 'P0001', 'cms_agent_too_many_drafts', 'the 51st is not');
@@ -319,6 +323,7 @@ RESET ROLE;
 CREATE FUNCTION pg_temp.new_key(p_n int, p_user uuid DEFAULT 'f6884000-0000-4000-8000-000000000001') RETURNS uuid LANGUAGE sql AS $$
   SELECT id FROM public.cms_create_agent_key(p_user, 'Key ' || p_n, '0000000ee' || lpad(p_n::text, 3, '0'), sha256(p_n::text::bytea), 7);
 $$;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO cms_agent, service_role;
 SET LOCAL ROLE service_role;
 CREATE TEMP TABLE more_keys AS SELECT pg_temp.new_key(n) AS id FROM generate_series(2, 19) n;
 SELECT lives_ok('SELECT pg_temp.new_key(20)', 'an admin can have 20 keys that work');

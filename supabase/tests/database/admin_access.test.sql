@@ -45,6 +45,9 @@ BEGIN
 END;
 $$;
 
+-- New functions give the session roles nothing, so the helpers above need a grant.
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO anon, authenticated;
+
 -- Who may call the helper ------------------------------------------------------
 SELECT ok(NOT has_function_privilege('anon', 'public.is_strong_admin()', 'EXECUTE'),
   'anon cannot execute is_strong_admin');
