@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +33,6 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
 } from "@/components/shared/responsive-dialog";
-import { useActionTransition } from "@/hooks/use-action-transition";
 import type { ProductWithPlans, SubscriptionRow, UserRow } from "./types";
 
 /** Grant a product to a user, edit an existing grant, and revoke one. All three
