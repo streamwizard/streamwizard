@@ -32,22 +32,32 @@ export const ScheduleSchema = z.object({
 });
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
+/** More than the timezones there are, so only odd spellings of them can reach it. */
+const MAX_CLOCKS = 1000;
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+/** Kept per timezone: making one takes far longer than using it, and the engine reads every schedule's clock each minute. */
+function clockOf(timeZone: string): Intl.DateTimeFormat {
+  const kept = clocks.get(timeZone);
+  if (kept) return kept;
+  const clock = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "long",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  if (clocks.size >= MAX_CLOCKS) clocks.clear();
+  clocks.set(timeZone, clock);
+  return clock;
+}
+
 /** The wall clock in a timezone at `now`: weekday 0-6, "HH:MM" and the date "YYYY-MM-DD". */
 export function localClock(now: Date, timeZone: string): { weekday: number; time: string; date: string } {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      weekday: "long",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(now)
-      .map((p) => [p.type, p.value]),
-  );
+  const parts = Object.fromEntries(clockOf(timeZone).formatToParts(now).map((p) => [p.type, p.value]));
   return {
     weekday: WEEKDAYS.indexOf(parts.weekday as (typeof WEEKDAYS)[number]),
     time: `${parts.hour}:${parts.minute}`,
