@@ -1,23 +1,39 @@
 import { supabase } from "@repo/supabase";
-import { markBroadcasterOffline } from "@repo/supabase/queries/stream/live-status";
-import { getCurrentStreamDetails } from "@repo/supabase/queries/stream/vods";
+import { getLiveStream, markBroadcasterOffline } from "@repo/supabase/queries/stream/live-status";
 import type { TwitchApi } from "@repo/twitch-api";
 import type { StreamOfflineEvent } from "@repo/schemas/eventsub/stream";
 import { streamEventsLogger } from "@repo/logger";
+import { retry } from "@/lib/retry";
 import { bestEffort } from "@/modules/streams/best-effort";
 import { finishStream } from "@/modules/streams/finish-stream";
 import { markStreamOffline } from "@/modules/streams/offline-marker";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 
-export const handleStreamOffline = async (event: StreamOfflineEvent, twitchApi: TwitchApi) => {
+/** Waits between tries of reading the live row, which every step below depends on. */
+const LIVE_ROW_READ_DELAYS_MS = [1_000, 5_000, 15_000];
+
+/** `endedAt` is when Twitch first sent the event, not when this delivery came in. */
+export const handleStreamOffline = async (
+  event: StreamOfflineEvent,
+  twitchApi: TwitchApi,
+  endedAt: Date,
+  readDelays: number[] = LIVE_ROW_READ_DELAYS_MS,
+) => {
   const broadcasterId = event.broadcaster_user_id;
-  const endedAt = new Date();
 
   // First, so a stream.online still waiting on Helix sees it and backs off.
-  markStreamOffline(broadcasterId);
+  markStreamOffline(broadcasterId, endedAt);
 
   // The event carries no stream id; read it while the live row still says live.
-  const streamId = await getCurrentStreamDetails(supabase, broadcasterId);
+  // When it can't be read, the viewer poller ends the stream.
+  const row = await bestEffort("eventsub.stream-offline.live-row", broadcasterId, async () => ({
+    live: await retry(() => getLiveStream(supabase, broadcasterId), readDelays),
+  }));
+  if (!row) return;
+  const { live } = row;
+  // A late delivery: the channel is live again, with a stream this event isn't about.
+  if (live?.startedAt && live.startedAt > endedAt) return;
+  const streamId = live?.streamId ?? null;
 
   // Log the offline event while broadcaster_live_status still says live: the
   // logger stamps the row with the live stream_id and offset, and refuses
@@ -33,15 +49,24 @@ export const handleStreamOffline = async (event: StreamOfflineEvent, twitchApi: 
     }),
   );
 
-  const cleared = await bestEffort("eventsub.stream-offline.live-status", broadcasterId, async () => {
-    await markBroadcasterOffline(supabase, broadcasterId, endedAt);
-    return true;
-  });
+  if (live) {
+    const ofStream = streamId ?? undefined;
+    const cleared = await bestEffort("eventsub.stream-offline.live-status", broadcasterId, () =>
+      markBroadcasterOffline(supabase, broadcasterId, endedAt, ofStream),
+    );
 
-  // The viewer poller clears the live row itself once Twitch stops listing
-  // the stream, so when the write above failed it has to keep running.
-  if (cleared) viewerCountPoller.stopPolling(broadcasterId);
-  else if (streamId) viewerCountPoller.startPolling(broadcasterId, streamId);
+    // The viewer poller clears the live row itself once Twitch stops listing
+    // the stream, so when the write above failed one has to be running.
+    if (cleared) {
+      viewerCountPoller.stopPolling(broadcasterId, ofStream);
+    } else if (cleared === undefined && streamId && !viewerCountPoller.isPolling(broadcasterId)) {
+      viewerCountPoller.startPolling(broadcasterId, streamId);
+    }
+
+    // The poller cleared the row first and finishes the stream itself, or a
+    // newer stream is live by now: nothing left to do for this event.
+    if (cleared === false) return;
+  }
 
   await finishStream({ broadcasterId, streamId, endedAt }, twitchApi);
 };

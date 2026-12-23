@@ -28,7 +28,7 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
   handlers.registerTwitchHandler(
     "stream.offline",
     async (event: StreamOfflineEvent, context) => {
-      detached("eventsub.stream-offline", context.userId, handleStreamOffline(event, context.twitchApi));
+      detached("eventsub.stream-offline", context.userId, handleStreamOffline(event, context.twitchApi, context.happenedBy));
     },
     StreamOfflineEventSchema,
   );
@@ -37,7 +37,7 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
   handlers.registerTwitchHandler(
     "stream.online",
     async (event: StreamOnlineEvent, context) => {
-      detached("eventsub.stream-online", context.userId, handleStreamOnline(event, context.twitchApi));
+      detached("eventsub.stream-online", context.userId, handleStreamOnline(event, context.twitchApi, context.happenedBy));
     },
     StreamOnlineEventSchema,
   );

@@ -35,7 +35,7 @@ const REQUIRED_WRITE_DELAYS_MS = [1_000, 5_000, 15_000];
  * stream.offline arrives for the broadcaster. Reads with the app token: live
  * streams are public, and the streamer's own token may need a new sign-in.
  */
-async function waitForStream(TwitchAPI: TwitchApi, event: StreamOnlineEvent, since: number, delays: number[]) {
+async function waitForStream(TwitchAPI: TwitchApi, event: StreamOnlineEvent, since: Date, delays: number[]) {
   for (let attempt = 0; ; attempt++) {
     let error: unknown = null;
     try {
@@ -52,6 +52,7 @@ async function waitForStream(TwitchAPI: TwitchApi, event: StreamOnlineEvent, sin
 export const handleStreamOnline = async (
   event: StreamOnlineEvent,
   TwitchAPI: TwitchApi,
+  happenedBy: Date,
   delays: number[] = STREAM_LOOKUP_DELAYS_MS,
   writeDelays: number[] = REQUIRED_WRITE_DELAYS_MS,
 ) => {
@@ -59,9 +60,9 @@ export const handleStreamOnline = async (
   if (event.type !== "live") return;
 
   const startedAt = Date.now();
-  const { stream, error: lookupError } = await waitForStream(TwitchAPI, event, startedAt, delays);
+  const { stream, error: lookupError } = await waitForStream(TwitchAPI, event, happenedBy, delays);
   const waitedSeconds = Math.round((Date.now() - startedAt) / 1000);
-  const wentOffline = () => wentOfflineSince(event.broadcaster_user_id, startedAt);
+  const wentOffline = () => wentOfflineSince(event.broadcaster_user_id, happenedBy);
   const logEndedEarly = () =>
     logStreamOnlineFailed(event.broadcaster_user_id, "ended_before_tracked", event.id, waitedSeconds);
 
@@ -134,9 +135,19 @@ export const handleStreamOnline = async (
 
   // stream.offline landed while the two writes above were under way. It did
   // its own clean-up, which they may have undone: clear them again and stop.
+  // A row that can't be cleared gets the poller, which ends the stream itself.
   if (wentOffline()) {
     await setStreamUserState(stream.user_id, null);
-    await markBroadcasterOffline(supabase, stream.user_id, new Date(), stream.id);
+    const cleared = await bestEffort(
+      "eventsub.stream-online.clear-live-status",
+      stream.user_id,
+      async () => {
+        await retry(() => markBroadcasterOffline(supabase, stream.user_id, new Date(), stream.id), writeDelays);
+        return true;
+      },
+      { streamId: stream.id },
+    );
+    if (!cleared) viewerCountPoller.startPolling(stream.user_id, stream.id, videoId);
     return;
   }
 

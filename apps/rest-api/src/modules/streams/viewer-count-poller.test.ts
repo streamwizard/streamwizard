@@ -340,6 +340,16 @@ describe("stale ticks", () => {
   });
 });
 
+describe("stopPolling", () => {
+  it("leaves the poller of another stream running when it names one", async () => {
+    await start();
+    poller.stopPolling(BROADCASTER, "s0");
+    expect(poller.isPolling(BROADCASTER)).toBe(true);
+    poller.stopPolling(BROADCASTER, STREAM_ID);
+    expect(poller.isPolling(BROADCASTER)).toBe(false);
+  });
+});
+
 describe("stream lookup misses", () => {
   it("survives two empty /streams answers and stops on the third", async () => {
     await start();

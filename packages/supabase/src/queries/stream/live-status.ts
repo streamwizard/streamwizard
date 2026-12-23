@@ -34,6 +34,22 @@ export async function markBroadcasterOffline(
   return data.length > 0;
 }
 
+/** The stream the row marks live, or null when the channel isn't live. Throws on a failed read. */
+export async function getLiveStream(
+  client: DBClient,
+  broadcasterId: string,
+): Promise<{ streamId: string | null; startedAt: Date | null } | null> {
+  const { data, error } = await client
+    .from("broadcaster_live_status")
+    .select("stream_id, stream_started_at")
+    .eq("broadcaster_id", broadcasterId)
+    .eq("is_live", true)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return { streamId: data.stream_id, startedAt: data.stream_started_at ? new Date(data.stream_started_at) : null };
+}
+
 export async function getLiveStreamIdByBroadcasterId(
   client: DBClient,
   broadcasterId: string

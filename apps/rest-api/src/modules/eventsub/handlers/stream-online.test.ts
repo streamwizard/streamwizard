@@ -36,6 +36,7 @@ let livePosts: unknown[];
 let failing: Record<string, number>;
 let offlineDuringVodUpsert: boolean;
 let offlineDuringLiveWrite: boolean;
+let offlineSince: Date[];
 let userStates: unknown[];
 let cleared: unknown[][];
 
@@ -77,6 +78,7 @@ mock.module("@repo/supabase/queries/stream/live-status", () => ({
     if (offlineDuringLiveWrite) offline = true;
   },
   markBroadcasterOffline: async (_client: unknown, broadcasterId: string, _endedAt: Date, streamId: string) => {
+    maybeFail("markBroadcasterOffline");
     cleared.push([broadcasterId, streamId]);
     return true;
   },
@@ -108,7 +110,10 @@ beforeAll(async () => {
   spyOn(viewerCountPoller, "startPolling").mockImplementation((...args) => {
     pollerStarts.push(args);
   });
-  spyOn(await import("@/modules/streams/offline-marker"), "wentOfflineSince").mockImplementation(() => offline);
+  spyOn(await import("@/modules/streams/offline-marker"), "wentOfflineSince").mockImplementation((_broadcasterId, since) => {
+    offlineSince.push(since);
+    return offline;
+  });
   spyOn(await import("@/modules/discord-live/target"), "resolveLiveTarget").mockResolvedValue(null);
   spyOn(await import("@/modules/discord-live/role"), "grantLiveRole").mockResolvedValue("skipped");
   spyOn(await import("@/modules/discord-live/posts"), "postGoLive").mockImplementation(async (posted) => {
@@ -139,6 +144,7 @@ beforeEach(() => {
   failing = {};
   offlineDuringVodUpsert = false;
   offlineDuringLiveWrite = false;
+  offlineSince = [];
   userStates = [];
   cleared = [];
 });
@@ -164,10 +170,11 @@ const event = {
   started_at: stream.started_at,
 } as never;
 const noWait = [0, 0, 0, 0];
+const happenedBy = new Date("2026-09-20T10:00:05.000Z");
 
 describe("handleStreamOnline", () => {
   it("tracks the stream without an archive video", async () => {
-    await handleStreamOnline(event, twitchApi());
+    await handleStreamOnline(event, twitchApi(), happenedBy);
 
     expect(vodUpserts).toEqual([{ broadcaster_id: "b1", stream_id: "s1", started_at: stream.started_at }]);
     expect(videoIdWrites).toHaveLength(0);
@@ -180,7 +187,7 @@ describe("handleStreamOnline", () => {
 
   it("attaches the archive video when Twitch already lists it", async () => {
     lookupResult = "v1";
-    await handleStreamOnline(event, twitchApi());
+    await handleStreamOnline(event, twitchApi(), happenedBy);
 
     expect(vodUpserts).toHaveLength(1);
     expect(videoIdWrites).toEqual([["s1", "v1"]]);
@@ -189,7 +196,7 @@ describe("handleStreamOnline", () => {
 
   it("retries until Twitch lists the stream", async () => {
     streamResults = [undefined, undefined, stream];
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(lookups).toBe(3);
     expect(vodUpserts).toHaveLength(1);
@@ -201,7 +208,7 @@ describe("handleStreamOnline", () => {
 
   it("retries a failed lookup like an empty one", async () => {
     streamResults = [new Error("Helix 503"), stream];
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(lookups).toBe(2);
     expect(liveStatusUpserts).toHaveLength(1);
@@ -212,7 +219,7 @@ describe("handleStreamOnline", () => {
 
   it("gives up on lookups that keep failing, with one report", async () => {
     streamResults = [new Error("Helix 503")];
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(lookups).toBe(noWait.length + 1);
     expect(liveStatusUpserts).toHaveLength(0);
@@ -221,14 +228,14 @@ describe("handleStreamOnline", () => {
   });
 
   it("clears the previous stream's end time", async () => {
-    await handleStreamOnline(event, twitchApi());
+    await handleStreamOnline(event, twitchApi(), happenedBy);
 
     expect(liveStatusUpserts[0]).toMatchObject({ is_live: true, stream_id: "s1", stream_ended_at: null });
   });
 
   it("writes the stream row and the live status again when a write fails", async () => {
     failing = { upsertVod: 1, upsertBroadcasterLiveStatus: 2 };
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(vodUpserts).toHaveLength(1);
     expect(liveStatusUpserts).toHaveLength(1);
@@ -238,7 +245,7 @@ describe("handleStreamOnline", () => {
   it.each(["setVodVideoId", "logTwitchEvent"])("tracks the stream when %s fails", async (step) => {
     lookupResult = "v1";
     failing = { [step]: 1 };
-    await handleStreamOnline(event, twitchApi());
+    await handleStreamOnline(event, twitchApi(), happenedBy);
 
     expect(liveStatusUpserts).toHaveLength(1);
     // Without the video on the row, the poller has to keep looking for it.
@@ -248,7 +255,7 @@ describe("handleStreamOnline", () => {
 
   it("does not mark the channel live when offline arrives while the stream row is written", async () => {
     offlineDuringVodUpsert = true;
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(liveStatusUpserts).toHaveLength(0);
     expect(pollerStarts).toHaveLength(0);
@@ -258,7 +265,7 @@ describe("handleStreamOnline", () => {
 
   it("clears its own writes when offline arrives while the live status is written", async () => {
     offlineDuringLiveWrite = true;
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(cleared).toEqual([["b1", "s1"]]);
     expect(userStates.at(-1)).toBeNull();
@@ -266,9 +273,32 @@ describe("handleStreamOnline", () => {
     expect(livePosts).toHaveLength(0);
   });
 
+  it("tries again when clearing its own writes fails", async () => {
+    offlineDuringLiveWrite = true;
+    failing = { markBroadcasterOffline: 2 };
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
+
+    expect(cleared).toEqual([["b1", "s1"]]);
+    expect(pollerStarts).toHaveLength(0);
+  });
+
+  it("starts the poller to clear the live row when that keeps failing", async () => {
+    offlineDuringLiveWrite = true;
+    failing = { markBroadcasterOffline: 100 };
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
+
+    expect(pollerStarts).toEqual([["b1", "s1", null]]);
+    expect(livePosts).toHaveLength(0);
+  });
+
+  it("only backs off for an offline that is newer than this event", async () => {
+    await handleStreamOnline(event, twitchApi(), happenedBy);
+    expect(offlineSince.every((since) => since === happenedBy)).toBe(true);
+  });
+
   it("gives up when Twitch never lists the stream", async () => {
     streamResults = [undefined];
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(lookups).toBe(noWait.length + 1);
     expect(vodUpserts).toHaveLength(0);
@@ -281,7 +311,7 @@ describe("handleStreamOnline", () => {
 
   it("does not take a different stream for this one", async () => {
     streamResults = [{ ...stream, id: "older" }];
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(vodUpserts).toHaveLength(0);
     expect(failures).toEqual([["b1", "stream_not_found", "s1", 0]]);
@@ -291,7 +321,7 @@ describe("handleStreamOnline", () => {
   it("backs off without Sentry when the stream goes offline while waiting", async () => {
     streamResults = [undefined];
     offlineDuringLookup = 2;
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(lookups).toBe(2);
     expect(vodUpserts).toHaveLength(0);
@@ -305,7 +335,7 @@ describe("handleStreamOnline", () => {
   it("does not mark the channel live when offline beat a late Helix answer", async () => {
     streamResults = [undefined, stream];
     offlineDuringLookup = 2;
-    await handleStreamOnline(event, twitchApi(), noWait, noWait);
+    await handleStreamOnline(event, twitchApi(), happenedBy, noWait, noWait);
 
     expect(liveStatusUpserts).toHaveLength(0);
     expect(pollerStarts).toHaveLength(0);

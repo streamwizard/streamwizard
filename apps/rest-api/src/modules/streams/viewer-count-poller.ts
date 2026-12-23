@@ -135,9 +135,11 @@ class ViewerCountPoller {
   /**
    * Stop polling for a broadcaster
    * @param broadcasterId - The broadcaster's Twitch user ID
+   * @param streamId - Only stop when this is the stream being polled
    */
-  stopPolling(broadcasterId: string): void {
+  stopPolling(broadcasterId: string, streamId?: string): void {
     const state = this.activePollers.get(broadcasterId);
+    if (state && streamId && state.streamId !== streamId) return;
 
     if (state) {
       console.log(`[ViewerCountPoller] Stopping polling for broadcaster ${broadcasterId}`);

@@ -1,18 +1,39 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { markBroadcasterOffline } from "./live-status";
+import { getLiveStream, markBroadcasterOffline } from "./live-status";
 
 // The fake keeps one broadcaster_live_status table in memory and applies the
 // filters the query sends, so these tests check when the row is left alone.
 
-type Row = { broadcaster_id: string; stream_id: string | null; is_live: boolean; stream_ended_at: string | null };
+type Row = {
+  broadcaster_id: string;
+  stream_id: string | null;
+  is_live: boolean;
+  stream_started_at: string | null;
+  stream_ended_at: string | null;
+};
 
 let row: Row;
 let failUpdate: boolean;
+let failRead: boolean;
 
 const client = {
   from(table: string) {
     expect(table).toBe("broadcaster_live_status");
     return {
+      select() {
+        const filters: ((candidate: Row) => boolean)[] = [];
+        const chain = {
+          eq(column: keyof Row, value: string | boolean) {
+            filters.push((candidate) => candidate[column] === value);
+            return chain;
+          },
+          async maybeSingle() {
+            if (failRead) return { data: null, error: new Error("read failed") };
+            return { data: filters.every((matches) => matches(row)) ? row : null, error: null };
+          },
+        };
+        return chain;
+      },
       update(patch: Partial<Row>) {
         const filters: ((candidate: Row) => boolean)[] = [];
         const chain = {
@@ -33,12 +54,30 @@ const client = {
   },
 } as never;
 
+const started = new Date("2026-09-20T10:00:00.000Z");
 const first = new Date("2026-09-20T12:00:00.000Z");
 const later = new Date("2026-09-20T12:15:00.000Z");
 
 beforeEach(() => {
-  row = { broadcaster_id: "b1", stream_id: "s1", is_live: true, stream_ended_at: null };
+  row = { broadcaster_id: "b1", stream_id: "s1", is_live: true, stream_started_at: started.toISOString(), stream_ended_at: null };
   failUpdate = false;
+  failRead = false;
+});
+
+describe("getLiveStream", () => {
+  test("names the live stream and when it started", async () => {
+    expect(await getLiveStream(client, "b1")).toEqual({ streamId: "s1", startedAt: started });
+  });
+
+  test("is null when the channel isn't live", async () => {
+    row.is_live = false;
+    expect(await getLiveStream(client, "b1")).toBeNull();
+  });
+
+  test("throws when the read fails", async () => {
+    failRead = true;
+    await expect(getLiveStream(client, "b1")).rejects.toThrow("read failed");
+  });
 });
 
 describe("markBroadcasterOffline", () => {

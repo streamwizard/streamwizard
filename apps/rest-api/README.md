@@ -24,7 +24,8 @@ EventSub notifications go through `src/modules/eventsub/registry.ts`, which disp
 What happens when handling an event fails:
 
 - The webhook answers 503, so Twitch delivers the same message again, in two cases: we couldn't look up whose channel it is (nothing ran yet), or the handler is registered with `retryOnFailure`. Only a handler that is safe to run twice gets that option. The account deletion on `user.authorization.revoke` has it.
-- `stream.online`, `stream.offline` and `channel.update` run after the answer to Twitch, so Twitch never repeats them. The viewer-count poller ends a stream itself when `stream.offline` never came or couldn't clear the live row: after three rounds without the stream on Twitch (10 to 15 minutes), or as soon as Twitch lists another stream.
+- Every handler gets `happenedBy`, the time Twitch first sent the event, which stays the same when the message comes again. The account deletion keeps an account that was signed in to after it, and `stream.offline` leaves a stream alone that started after it.
+- `stream.online`, `stream.offline` and `channel.update` run after the answer to Twitch, so Twitch never repeats them. The viewer-count poller ends a stream itself when `stream.offline` never came or couldn't read or clear the live row: after three rounds without the stream on Twitch (10 to 15 minutes), or as soon as Twitch lists another stream.
 - When Twitch revokes a subscription because our webhook failed too often, `src/modules/eventsub/revoked-subscription.ts` creates it again, with retries for about an hour.
 
 ## Layout
