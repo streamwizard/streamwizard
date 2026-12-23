@@ -1,8 +1,8 @@
 -- purge_old_discord_ticket_transcripts: 12 months after a ticket closed, the
 -- conversation, what the opener wrote, who opened it and who was added to it
--- go (20270105100100). The number, category, dates, rating and the staff who
+-- go (20270205100100). The number, category, dates, rating and the staff who
 -- handled it stay. transcript_files_purged_at is stamped by rest-api once the
--- image copies are gone from storage, never before the purge (20270105100000).
+-- image copies are gone from storage, never before the purge (20270205100000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
