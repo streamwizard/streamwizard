@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "22 December 2026";
+const LAST_UPDATED = "23 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -185,10 +185,13 @@ function NormalContent() {
           no identifiers, no profile. Only anonymous, aggregated statistics
           that cannot be tied to you. Separately, our servers record what you
           do with your account (for example signing in, finishing onboarding,
-          creating or saving an overlay, uploading a file, syncing clips,
-          starting Cloud OBS, or one of your overlays loading in OBS), tied to
-          your account ID under legitimate interest, whether or not you
-          accepted analytics. Those server-side events carry your
+          creating or saving an overlay, making, changing, testing or sharing
+          a workflow, uploading a file, syncing clips, starting Cloud
+          OBS, or one of your overlays loading in OBS), tied to your account
+          ID under legitimate interest, whether or not you
+          accepted analytics. For a workflow they say what starts it and which
+          kinds of steps it has, never its name, your texts or settings, or
+          anything about your viewers. Those server-side events carry your
           browser&apos;s user-agent string (so PostHog can tell them apart from
           automated traffic) but never your IP address or location. A few of
           them are milestones for your account: signing up or signing in,
@@ -931,13 +934,14 @@ function GenZContent() {
           cookies? then it&apos;s cookieless mode: no cookies, no profile, ur just
           an anonymous +1 in the page stats. nothing traces back to u.
           separate thing: our servers log what u do with ur account (logging
-          in, finishing onboarding, making or saving an overlay, uploading
-          stuff, syncing clips, starting Cloud OBS, an overlay of urs loading
-          in OBS) so we know what actually gets used. that happens whether u
-          said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
-          or location. for a few big moments (signing up, syncing clips, ur
-          first overlay going live in OBS, making an overlay or a clip
-          folder, linking Discord) we keep a PostHog profile with ur account
+          in, finishing onboarding, making or saving an overlay, making,
+          changing, testing or sharing a workflow, uploading stuff, syncing
+          clips, starting Cloud OBS, an overlay of urs loading in OBS) so
+          we know what actually gets used. that happens whether u said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
+          or location. for workflows we note what starts it + which kinds of
+          steps are in it, never the name, ur texts or ur viewers. for a few
+          big moments (signing up, syncing clips, ur first overlay going live in
+          OBS, making an overlay or a clip folder, linking Discord) we keep a PostHog profile with ur account
           ID + email + Twitch display name (so emails can say hey to u by
           name) + when u first did each setup step (so we only nag about
           what's left) (+ ur yes/no on marketing email),

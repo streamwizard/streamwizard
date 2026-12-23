@@ -17,6 +17,7 @@ const LIBRARY_LIMIT = 200;
 // The library ------------------------------------------------------------------
 
 export type LibraryWorkflow = {
+  id: string;
   slug: string;
   name: string;
   description: string;
@@ -26,15 +27,15 @@ export type LibraryWorkflow = {
   maker: string | null;
 };
 
-const LIBRARY_COLUMNS = "slug, name, description, content, published_at, show_maker, user_id";
-type LibraryRow = Pick<Database["public"]["Tables"]["shared_workflows"]["Row"], "slug" | "name" | "description" | "content" | "published_at" | "show_maker" | "user_id">;
+const LIBRARY_COLUMNS = "id, slug, name, description, content, published_at, show_maker, user_id";
+type LibraryRow = Pick<Database["public"]["Tables"]["shared_workflows"]["Row"], "id" | "slug" | "name" | "description" | "content" | "published_at" | "show_maker" | "user_id">;
 
 /** The rows without who made them, unless they want to be named. */
 async function forLibrary(client: DBClient, rows: LibraryRow[]): Promise<LibraryWorkflow[]> {
   const names = await getTwitchUsernames(client, rows.filter((row) => row.show_maker).map((row) => row.user_id));
-  return rows.flatMap(({ slug, name, description, content, published_at, show_maker, user_id }) =>
+  return rows.flatMap(({ id, slug, name, description, content, published_at, show_maker, user_id }) =>
     slug && name && description && content && published_at
-      ? [{ slug, name, description, content, publishedAt: published_at, maker: show_maker ? (names.get(user_id) ?? null) : null }]
+      ? [{ id, slug, name, description, content, publishedAt: published_at, maker: show_maker ? (names.get(user_id) ?? null) : null }]
       : [],
   );
 }

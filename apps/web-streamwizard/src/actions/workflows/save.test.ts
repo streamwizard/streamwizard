@@ -1,5 +1,6 @@
-import { beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
+import * as tracking from "@/lib/tracking/track";
 
 // What a save sends to the database: whether it touches On/Off, which version
 // it was made on and which overlay items it uses, and what the builder hears
@@ -10,6 +11,9 @@ const PLAYER = "7d0f3c55-2a7e-4a55-8f0b-0a4b8f6c1d2e";
 type Sent = { enabled: boolean | null; expectedVersion: number | null; overlayItemIds: string[] };
 let sent: Sent[] = [];
 let refusal: Error | null = null;
+
+const trackSpy = spyOn(tracking, "track").mockResolvedValue(undefined);
+afterAll(() => trackSpy.mockRestore());
 
 // Spread the real exports: bun shares module mocks across test files.
 const realAuth = await import("@/lib/auth");

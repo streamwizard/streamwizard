@@ -3,7 +3,7 @@ import { guidSchema } from "@repo/schemas/ids";
 
 /** "Save" in the builder. The definition is checked by `validateDefinition` on the server, not here. */
 export const saveWorkflowSchema = z.object({
-  workflowId: guidSchema.nullable(),
+  workflowId: guidSchema,
   name: z.string().trim().min(1, "Give your workflow a name.").max(100, "Keep the name under 100 characters."),
   definition: z.unknown(),
   /** Null leaves On/Off as it is. */

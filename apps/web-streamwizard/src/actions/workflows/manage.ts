@@ -10,8 +10,9 @@ import { startInTimeZone } from "@repo/workflows/definition/time-zone";
 import { getTemplate } from "@repo/workflows/templates/templates";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
+import { track } from "@/lib/tracking/track";
 import { loadWorkflowLimits } from "@/lib/workflows/limits";
-import { blockedReason, checkWorkflow, notifyWorkflowChanged, onLimitMessage, persistWorkflow } from "@/lib/workflows/persist";
+import { blockedReason, checkWorkflow, notifyWorkflowChanged, onLimitRefusal, persistWorkflow } from "@/lib/workflows/persist";
 import { firstPlayerId, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { clearLibraryCache } from "@/lib/workflows/library";
 import { setWorkflowEnabledSchema, templateSlugSchema } from "@/schemas/workflows";
@@ -33,10 +34,11 @@ export async function setWorkflowEnabled(workflowId: string, enabled: boolean): 
     }
     const found = await setEnabledRow(ctx.supabase, ctx.user.id, parsed.data.workflowId, parsed.data.enabled).catch(async (error) => {
       if (!(error instanceof WorkflowOnLimitError)) throw error;
-      throw new ActionError(onLimitMessage((await loadWorkflowLimits(ctx.user.id)).max_workflows));
+      throw await onLimitRefusal(ctx, (await loadWorkflowLimits(ctx.user.id)).max_workflows);
     });
     if (!found) throw new ActionError("That workflow doesn't exist.");
     await notifyWorkflowChanged(ctx.user.id, parsed.data.workflowId);
+    await track("workflow_enabled_toggled", { workflow_id: parsed.data.workflowId, enabled: parsed.data.enabled }, ctx.user);
     revalidatePath("/dashboard/workflows");
     return { success: true, error: null };
   } catch (error) {
@@ -54,6 +56,7 @@ export async function deleteWorkflow(workflowId: string): Promise<{ success: boo
     const found = await deleteWorkflowRow(ctx.supabase, ctx.user.id, parsed.data);
     if (!found) throw new ActionError("That workflow doesn't exist.");
     await notifyWorkflowChanged(ctx.user.id, parsed.data);
+    await track("workflow_deleted", { workflow_id: parsed.data }, ctx.user);
     // A shared workflow leaves the library with it.
     clearLibraryCache();
     revalidatePath("/dashboard/workflows");
@@ -78,7 +81,7 @@ export async function createWorkflowFromTemplate(slug: string, timeZone: string)
   try {
     const overlayItemId = template.needsOverlayPlayer ? await firstPlayerId(ctx) : null;
     const saved = await persistWorkflow(ctx, {
-      workflowId: null,
+      target: { source: "template", template: template.slug },
       name: template.name,
       definition: { ...template.build({ overlayItemId }), timeZone: ownTimeZone(timeZone) },
       enabled: false,
@@ -101,7 +104,7 @@ export async function createBlankWorkflow(triggerType: string, timeZone: string)
 
   try {
     const saved = await persistWorkflow(ctx, {
-      workflowId: null,
+      target: { source: "blank" },
       name: step.label,
       definition: { ...startInTimeZone(definitionWithTrigger(step.type), "trigger", zone), timeZone: zone },
       enabled: false,

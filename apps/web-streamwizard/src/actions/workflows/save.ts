@@ -20,7 +20,8 @@ export async function saveWorkflow(input: SaveWorkflowInput): Promise<{ data: Sa
   if (!parsed.success) return { data: null, error: zodErrorMessage(parsed.error, "That workflow doesn't look right.") };
 
   try {
-    const data = await persistWorkflow(ctx, parsed.data);
+    const { workflowId, ...changes } = parsed.data;
+    const data = await persistWorkflow(ctx, { target: { workflowId }, ...changes });
     revalidatePath("/dashboard/workflows");
     return { data, error: null };
   } catch (error) {
