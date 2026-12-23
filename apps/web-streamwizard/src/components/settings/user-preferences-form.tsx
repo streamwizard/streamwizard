@@ -3,7 +3,7 @@
 import { saveUserPreferences } from "@/components/settings/save-user-preferences";
 import { useSessionStore } from "@/stores/session-store";
 import { userPreferencesSchema } from "@/schemas/user-preferences";
-import { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { BarChart2, Clapperboard, Radio, Sparkles, Users } from "lucide-react";
