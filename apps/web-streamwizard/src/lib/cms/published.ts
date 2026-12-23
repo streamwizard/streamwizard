@@ -11,6 +11,7 @@ import {
   type ProfileLink,
 } from "@repo/cms";
 import { focusPointOf, objectPosition } from "@repo/cms/focus-point";
+import { isRecord } from "@repo/schemas/is-record";
 import type { ArticleData } from "@/components/public/cms/cms-article";
 import { toChallengeSummary, toChallengeView, type ChallengeSummary } from "./challenge";
 import type { AssetRecord } from "./images";
@@ -196,9 +197,6 @@ export const LONG_DATE = new Intl.DateTimeFormat("en", { day: "numeric", month: 
 type ImageUrl = (key: string) => string;
 
 const DIFFICULTIES = new Set(Object.keys(DIFFICULTY_LABELS));
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const asDoc = (value: unknown): Doc => migrateDoc(value).doc;
 
