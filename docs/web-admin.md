@@ -12,19 +12,21 @@
 - When Supabase Auth or the role lookup **doesn't answer**, nobody gets in, but nobody is signed out either: pages answer 503 "Can't check your sign-in right now" on the same address.
 - Every server action re-checks through `src/lib/auth/admin-context.ts` (`requireAdmin()`, `requireAdminContext()`, `tryAdminContext()`), built on `assertAdmin()` (`src/lib/auth/assert-admin.ts`): actions are their own POST endpoints, the layout guard doesn't cover them. It applies the same rule and refuses with `Not signed in` / `Not authorized` / `Verification required`, or "Can't check your sign-in right now" when Supabase didn't answer.
 - Calls to obs-instance-manager's `/admin/instances/*` go through server actions in `src/actions/nodes/obs.ts` for the same reason: that service checks a node token and the admin role, not the second factor.
-- In the database, admin RLS policies use `public.is_strong_admin()`: the admin role **and** `aal2`.
+- In the database, admin RLS policies use `public.is_strong_admin()`: the admin role **and** the same strong session (`aal2`, code entered in the last 12 hours).
 - The old `app_metadata.is_admin` JWT claim is no longer read anywhere; `user_roles` is the single source of admin truth.
 
 ## Second factor
 
-Twitch alone is one factor. A session is **strong** when `aal === 'aal2'`: the admin entered an authenticator-app (TOTP) code after the Twitch redirect. Helpers live in `packages/supabase/src/auth/session-strength.ts`.
+Twitch alone is one factor. A session is **strong** when `aal === 'aal2'` and the code is recent: the admin entered an authenticator-app (TOTP) code after the Twitch redirect, less than 12 hours ago. Helpers live in `packages/supabase/src/auth/session-strength.ts`.
+
+The code's age comes from the session token: its `amr` claim lists every sign-in method with the time it was last used, and the `totp` entry moves forward each time a code is verified. After 12 hours the admin stays signed in, lands on `/auth/verify` and enters a new code; no new Twitch sign-in is needed. An open page that saves in the background gets the "needs a code" answer described above. The limit is `STRONG_SESSION_MAX_AGE_MS` in `session-strength.ts` and the interval in `is_strong_admin()`; change both together (`session-strength.test.ts` fails when they differ).
 
 Passkeys were removed in SW-483. They are a Supabase beta, and GoTrue lets any signed-in session register one, so a stolen Twitch session could add its own passkey and sign in with it. TOTP is a real MFA factor: once an admin has a verified one, GoTrue refuses to enrol another factor unless the session is already `aal2`.
 
 | State after sign-in | Where the admin lands |
 |---|---|
 | Strong session | dashboard |
-| Weak, has a TOTP factor | `/auth/verify`: enter the code |
+| Weak, has a TOTP factor (also: the last code is over 12 hours old) | `/auth/verify`: enter the code |
 | Weak, no TOTP factor | `/auth/setup`: forced enrolment |
 
 `/security` (in the user menu at the bottom of the sidebar) shows the connected authenticator. It can't be removed there: it is the only second factor.

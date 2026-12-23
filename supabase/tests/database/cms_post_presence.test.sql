@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(22);
+SELECT plan(23);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('71800000-0000-4000-8000-0000000000a1', 'sw718-admin@test.local', '{"provider":"email"}', '{}'),
@@ -41,12 +41,17 @@ BEGIN
 END;
 $$;
 
+-- An aal2 token says when its authenticator code was entered; a strong session's is recent.
 CREATE TEMP TABLE who (name text PRIMARY KEY, role text, claims text);
 INSERT INTO who VALUES
-  ('admin', 'authenticated', '{"sub":"71800000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal2"}'),
+  ('admin', 'authenticated', format('{"sub":"71800000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal2","amr":[{"method":"totp","timestamp":%s}]}',
+    floor(extract(epoch FROM now())))),
+  ('admin with an old code', 'authenticated', format('{"sub":"71800000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal2","amr":[{"method":"totp","timestamp":%s}]}',
+    floor(extract(epoch FROM now() - interval '13 hours')))),
   ('admin at aal1', 'authenticated', '{"sub":"71800000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}'),
   ('admin without an aal', 'authenticated', '{"sub":"71800000-0000-4000-8000-0000000000a1","role":"authenticated"}'),
-  ('other user', 'authenticated', '{"sub":"71800000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal2"}'),
+  ('other user', 'authenticated', format('{"sub":"71800000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal2","amr":[{"method":"totp","timestamp":%s}]}',
+    floor(extract(epoch FROM now())))),
   ('anon', 'anon', '{"role":"anon"}');
 CREATE FUNCTION pg_temp.can(p_who text, p_topic text)
 RETURNS text
@@ -66,6 +71,8 @@ SELECT is(pg_temp.can('admin at aal1', 'cms-post:71800000-0000-4000-8000-0000000
   'an admin without the second step cannot join');
 SELECT is(pg_temp.can('admin without an aal', 'cms-post:71800000-0000-4000-8000-000000000001'), '',
   'nor one whose session does not say');
+SELECT is(pg_temp.can('admin with an old code', 'cms-post:71800000-0000-4000-8000-000000000001'), '',
+  'nor one whose code was entered too long ago');
 SELECT is(pg_temp.can('other user', 'cms-post:71800000-0000-4000-8000-000000000001'), '',
   'nor someone who is not an admin');
 SELECT is(pg_temp.can('anon', 'cms-post:71800000-0000-4000-8000-000000000001'), '', 'nor someone signed out');
