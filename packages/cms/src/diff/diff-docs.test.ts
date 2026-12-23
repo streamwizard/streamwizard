@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import type { Doc, DocNode } from "../doc";
 import { cell, heading, image, list, paragraph as p, table, text } from "../__fixtures__/every-block";
-import type { Block } from "./blocks";
+import { blockPaths, blockText, listBlocks, type Block } from "./blocks";
 import { blockDetails, blockName, changeNotes } from "./describe";
 import { diffDocs, type BlockChange } from "./diff-docs";
 import { diffPlainText, type TextPart, type TextRun } from "./text";
 
 const doc = (...content: DocNode[]): Doc => ({ type: "doc", content });
-const link = (href: string) => ({ type: "link", attrs: { href } });
+const link = (href: string, postId?: string) => ({ type: "link", attrs: postId ? { href, postId } : { href } });
 
 const words = (runs: TextRun[]) => runs.map((run) => run.text).join("");
 /** "Set it to [-6000-]{+8000+}", with "~" around text that only got other formatting. */
@@ -50,6 +50,11 @@ describe("text", () => {
       ),
     ).toEqual(["~ Paragraph: Open the ~settings~ ~now~ | Link changed: /a → /b | Bold added"]);
     expect(compare([p(text("OBS", link("/a")))], [p("OBS")])).toEqual(["~ Paragraph: ~OBS~ | Link removed, it went to /a"]);
+    // The id a save fills in is no change. Another post at the same address is.
+    const [ONE, TWO] = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"];
+    const linked = (postId?: string) => [p(text("OBS", link("/a", postId)))];
+    expect(compare(linked(), linked(ONE))).toEqual(compare(linked(), linked()));
+    expect(compare(linked(ONE), linked(TWO))).toEqual(["~ Paragraph: ~OBS~ | Link goes to another post now, at the same address: /a"]);
   });
 
   it("keeps the formatting of a word that was replaced", () => {
@@ -186,4 +191,13 @@ describe("long documents", () => {
     const { user, system } = process.cpuUsage(started);
     expect((user + system) / 1_000).toBeLessThan(4_000);
   }, 60_000);
+});
+
+it("finds each listed block back in the document", () => {
+  const nodes = [p("One"), list("bulletList", "Two", [p("Three"), list("orderedList", "Four")]), table(["Five", "Six"]), image()];
+  const paths = blockPaths(nodes);
+  expect(paths).toEqual([[0], [1, 0, 0], [1, 1, 0], [1, 1, 1, 0, 0], [2, 0], [3]]);
+  const at = (path: number[]) => path.reduce<DocNode>((node, index) => node.content![index]!, { type: "doc", content: nodes });
+  expect(paths.map((path) => at(path).type)).toEqual(listBlocks(nodes).map((block) => block.type));
+  expect(listBlocks(nodes).map(blockText)).toEqual(["One", "Two", "Three", "Four", "Five Six", ""]);
 });

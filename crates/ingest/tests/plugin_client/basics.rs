@@ -152,9 +152,14 @@ async fn plugin_client_follows_a_phone_stream() {
         assert_eq!(l.frames_after(5, mark), 0, "slot 5's media stopped");
         assert!(l.types(9).is_empty());
         assert_eq!(cs.downlink.frames_lost, 0);
+        // What the client still held of slot 5 when it left is dropped: at
+        // most a jitter buffer of media, at twice the speed.
+        let left = cs.downlink.frames_old_feed;
+        assert!((1..=120).contains(&left), "{left} frames of slot 5 dropped");
         assert_eq!(
-            cs.downlink.frames, conn.frames_out,
-            "every forwarded frame delivered"
+            cs.downlink.frames + left,
+            conn.frames_out,
+            "every other forwarded frame delivered"
         );
         // FEED_STATE answers heartbeats and state changes only, not the
         // receiver's RTT probes while media flows (about 4 per second).

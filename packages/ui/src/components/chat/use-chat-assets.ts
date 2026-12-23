@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fetchOk, loadWithRetry } from "../../lib/load-with-retry";
 import { EMPTY_CHAT_ASSETS, type ChatAssets, type ThirdPartyProvider } from "./types";
 
 /**
@@ -9,8 +10,9 @@ import { EMPTY_CHAT_ASSETS, type ChatAssets, type ThirdPartyProvider } from "./t
  * Chat renders immediately with whatever has landed — first-party Twitch emotes
  * need no map at all, and the bot pre-enriches badge URLs onto the events — so a
  * slow or failed prefetch degrades to plain text rather than an empty pane.
- * `version` bumps exactly once when everything settles, so memoized rows
- * re-render one time instead of on every incoming message.
+ * `version` bumps when every map has been asked for once, so memoized rows
+ * re-render one time instead of on every incoming message, and once more for
+ * each map that only loaded on a later try.
  *
  * Where the maps come from is the host's call: the dashboard reads its
  * session-authed route, an overlay reads its subscriber-token route. Both serve
@@ -21,7 +23,7 @@ export const CHAT_ASSET_PROVIDERS: readonly ThirdPartyProvider[] = ["7tv", "bttv
 
 export type ChatAssetResource = "badges" | "cheermotes" | "emotes";
 
-/** Resolves one asset body, or null on any failure. */
+/** Resolves one asset body. Rejects when the request fails, so the load is tried again. */
 export type ChatAssetFetcher = (
   resource: ChatAssetResource,
   query?: Record<string, string>,
@@ -39,13 +41,65 @@ export function createChatAssetFetcher(
 ): ChatAssetFetcher {
   return async (resource, query) => {
     const qs = query ? `?${new URLSearchParams(query).toString()}` : "";
-    try {
-      const res = await fetch(`${base}/${resource}${qs}`, init);
-      if (!res.ok) return null;
-      return (await res.json()) as unknown;
-    } catch {
-      return null;
-    }
+    return (await fetchOk(`${base}/${resource}${qs}`, init)).json();
+  };
+}
+
+/** Loads every map, each retried on its own until it lands. Returns the cancel function. */
+export function loadChatAssets(
+  fetcher: ChatAssetFetcher,
+  providers: readonly ThirdPartyProvider[],
+  onAssets: (assets: ChatAssets) => void,
+): () => void {
+  let badges: ChatAssets["badges"] = {};
+  let cheermotes: ChatAssets["cheermotes"] = {};
+  const emotes = new Map<ThirdPartyProvider, ChatAssets["thirdPartyEmotes"]>();
+
+  const loads = new Map<string, () => Promise<void>>([
+    [
+      "chat badges",
+      async () => {
+        badges = ((await fetcher("badges")) as Partial<ChatAssets> | null)?.badges ?? {};
+      },
+    ],
+    [
+      "chat cheermotes",
+      async () => {
+        cheermotes = ((await fetcher("cheermotes")) as Partial<ChatAssets> | null)?.cheermotes ?? {};
+      },
+    ],
+  ]);
+  for (const provider of providers) {
+    loads.set(`chat emotes ${provider}`, async () => {
+      const body = (await fetcher("emotes", { provider })) as { emotes?: ChatAssets["thirdPartyEmotes"] } | null;
+      emotes.set(provider, body?.emotes ?? {});
+    });
+  }
+
+  // Maps whose first try is still running. Nothing is published until all are done.
+  const pending = new Set(loads.keys());
+  const publish = () => {
+    if (pending.size > 0) return;
+    // Later providers win on a code collision, matching how chat clients
+    // generally resolve overlapping 7TV/BTTV/FFZ codes.
+    const thirdPartyEmotes: ChatAssets["thirdPartyEmotes"] = Object.assign({}, ...providers.map((p) => emotes.get(p)));
+    onAssets({ badges, cheermotes, thirdPartyEmotes });
+  };
+
+  const cancels = [...loads].map(([label, load]) =>
+    loadWithRetry(load, {
+      label,
+      onLoaded: () => {
+        pending.delete(label);
+        publish();
+      },
+      onFailed: () => {
+        if (pending.delete(label)) publish();
+      },
+    }),
+  );
+  return () => {
+    for (const cancel of cancels) cancel();
   };
 }
 
@@ -60,40 +114,11 @@ export function useChatAssets(
 
   useEffect(() => {
     if (!fetcher) return;
-    let cancelled = false;
     const wanted = providerKey ? (providerKey.split(",") as ThirdPartyProvider[]) : [];
-
-    (async () => {
-      const [badges, cheermotes, ...emoteSets] = (await Promise.all([
-        fetcher("badges"),
-        fetcher("cheermotes"),
-        ...wanted.map((provider) => fetcher("emotes", { provider })),
-      ])) as [
-        { badges?: ChatAssets["badges"] } | null,
-        { cheermotes?: ChatAssets["cheermotes"] } | null,
-        ...({ emotes?: ChatAssets["thirdPartyEmotes"] } | null)[],
-      ];
-
-      if (cancelled) return;
-
-      // Later providers win on a code collision, matching how chat clients
-      // generally resolve overlapping 7TV/BTTV/FFZ codes.
-      const thirdPartyEmotes = Object.assign(
-        {},
-        ...emoteSets.map((set) => set?.emotes ?? {}),
-      ) as ChatAssets["thirdPartyEmotes"];
-
-      setAssets({
-        badges: badges?.badges ?? {},
-        cheermotes: cheermotes?.cheermotes ?? {},
-        thirdPartyEmotes,
-      });
+    return loadChatAssets(fetcher, wanted, (loaded) => {
+      setAssets(loaded);
       setVersion((v) => v + 1);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+    });
   }, [fetcher, providerKey]);
 
   return { assets, version };

@@ -124,7 +124,8 @@ function Field({ label, className, children }: { label: string; className?: stri
 }
 
 /** "2/6 on", with the rule names behind a tap instead of a hover. */
-function AlertsBadge({ rules, ruleCount }: { rules: string[]; ruleCount: number }) {
+function AlertsBadge({ rules, ruleCount }: { rules: string[] | null; ruleCount: number }) {
+  if (rules === null) return <span className="text-sm text-muted-foreground">Couldn&apos;t load</span>;
   if (rules.length === 0) return <span className="text-sm text-muted-foreground">Off</span>;
   return (
     <Popover>

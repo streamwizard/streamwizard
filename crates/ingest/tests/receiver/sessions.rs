@@ -146,10 +146,7 @@ async fn revoked_session_stops_on_recheck() {
         .await;
     Mock::given(method("GET"))
         .and(path(lookup_path(id)))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(serde_json::json!({"error": "Session not found"})),
-        )
+        .respond_with(revoked())
         .mount(&mock)
         .await;
     let ingest = TestIngest::start("revoked", &mock, |c| {
@@ -183,6 +180,46 @@ async fn revoked_session_stops_on_recheck() {
         2,
         "lookup + re-check, then the negative cache"
     );
+}
+
+/// A 404 that is not rest-api's (a proxy, a rest-api without the route) is
+/// a failed re-check: counted, and the session goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_404_without_revoked_keeps_the_session() {
+    let mock = MockServer::start().await;
+    let id = session_id(7);
+    let key = secret(7);
+    Mock::given(method("GET"))
+        .and(path(lookup_path(id)))
+        .respond_with(ResponseTemplate::new(200).set_body_json(session_json(id, &key, in_a_day())))
+        .up_to_n_times(1)
+        .mount(&mock)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(lookup_path(id)))
+        .respond_with(ResponseTemplate::new(404).set_body_string("404 page not found"))
+        .mount(&mock)
+        .await;
+    let ingest = TestIngest::start("foreign-404", &mock, |c| {
+        c.recheck_interval = Duration::from_millis(300)
+    })
+    .await;
+
+    let mut phone = RawPhone::new(ingest.addr, id, key, "127.0.0.1:0")
+        .await
+        .unwrap();
+    assert!(phone.handshake(Duration::from_secs(2)).await);
+    let stats = ingest.stats.clone();
+    assert!(
+        wait_for(Duration::from_secs(5), || stats.snapshot().recheck_failures
+            >= 3)
+        .await,
+        "{:?}",
+        ingest.snap()
+    );
+    let s = ingest.stop().await;
+    assert_eq!((s.sessions_revoked, s.sessions_shutdown), (0, 1), "{s:?}");
+    assert!(s.lookup_errors >= 3, "{s:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

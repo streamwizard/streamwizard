@@ -13,8 +13,8 @@
 //! - An entry older than the newest known one is ignored (a reordered
 //!   older message).
 //! - At most [`MAX_ENTRIES_PER_SLOT`] per slot; the oldest go first.
-//! - The caller clears a slot when it leaves the set or is not live, and
-//!   every slot when the connection is lost.
+//! - The caller clears a slot when it leaves the set, gets another key or
+//!   is not live, and every slot when the connection is lost.
 
 use std::collections::{BTreeMap, VecDeque};
 

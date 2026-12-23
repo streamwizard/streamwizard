@@ -22,6 +22,11 @@
 //!   makes the set pending again and resends it at once.
 //! - **Feed state:** only a `FEED_STATE` of the current version is used;
 //!   each slot whose state changed becomes an [`Event::State`].
+//! - **Another key on a slot** starts the slot over: its state is unknown
+//!   until the next `FEED_STATE`, and its clock map, keyframe gate and
+//!   keyframe request go. Frames of the old feed that are still held are
+//!   dropped, told apart by their `capture_ts` (the ingest's send time, so
+//!   only once the clocks are synced); so are frames of a slot that left.
 //! - **Media:** a reliability [`Receiver`] (plugin profile, 300 ms: ACK,
 //!   NACK, and RTT probes only while media flows) releases frames per slot
 //!   (`feed_id` = slot) as [`Event::Frame`], in order per slot. Every set
@@ -217,6 +222,8 @@ pub struct DownlinkStats {
     pub frames_lost: u64,
     /// Delta frames dropped after a lost video frame.
     pub frames_gated: u64,
+    /// Frames dropped because their slot left or got another key.
+    pub frames_old_feed: u64,
     pub acks_sent: u64,
     /// `NACK`s sent (retransmit requests).
     pub nacks_sent: u64,
@@ -280,6 +287,9 @@ pub struct Downlink {
     next_resend_us: u64,
     resend_interval_us: u64,
     states: BTreeMap<u8, SlotState>,
+    /// Slots that got a (new) key → frames the ingest sent before this
+    /// local time are of the feed they had before.
+    old_feed_until: BTreeMap<u8, u64>,
     /// Slots waiting for a keyframe after a lost video frame.
     gated: BTreeSet<u8>,
     /// Slots that want a keyframe → when to (re)send their request.
@@ -319,6 +329,7 @@ impl Downlink {
             next_resend_us: 0,
             resend_interval_us: config.resend_us,
             states: BTreeMap::new(),
+            old_feed_until: BTreeMap::new(),
             gated: BTreeSet::new(),
             keyframe_wanted: BTreeMap::new(),
             events: VecDeque::new(),
@@ -341,6 +352,12 @@ impl Downlink {
         self.receiver.clock_sync().estimate(now_us)
     }
 
+    /// How far a time on the ingest's clock may be off here; 0 before the
+    /// clocks are synced.
+    fn clock_uncertainty_us(&self, now_us: u64) -> u64 {
+        self.clock_estimate(now_us).map_or(0, |e| e.uncertainty_us)
+    }
+
     pub fn connection(&self) -> Connection {
         self.connection
     }
@@ -350,7 +367,14 @@ impl Downlink {
         self.desired.as_ref().map(|s| (s.version, !self.pending))
     }
 
-    /// Last known state per subscribed slot.
+    fn is_subscribed(&self, slot: u8) -> bool {
+        self.desired
+            .as_ref()
+            .is_some_and(|d| d.entries.iter().any(|e| e.slot == slot))
+    }
+
+    /// Last known state per subscribed slot; none yet for a slot that just
+    /// got its key.
     pub fn slot_states(&self) -> &BTreeMap<u8, SlotState> {
         &self.states
     }
@@ -380,17 +404,28 @@ impl Downlink {
         };
         set.validate()?;
         self.next_version = self.next_version.wrapping_add(1).max(1);
-        let slots: BTreeSet<u8> = set.entries.iter().map(|e| e.slot).collect();
-        self.states.retain(|s, _| slots.contains(s));
-        self.clock_maps.retain(|s| slots.contains(&s));
-        self.gated.retain(|s| slots.contains(s));
+        let before = self.desired.as_ref().map_or(&[][..], |d| &d.entries);
+        // Slots that keep their feed; every other one starts over.
+        let kept: BTreeSet<u8> = set
+            .entries
+            .iter()
+            .filter(|e| before.contains(e))
+            .map(|e| e.slot)
+            .collect();
+        self.states.retain(|s, _| kept.contains(s));
+        self.clock_maps.retain(|s| kept.contains(&s));
+        self.ended_maps.retain(|s, _| kept.contains(s));
+        self.gated.retain(|s| kept.contains(s));
         // A slot that joins again must gate on its next lost video frame.
-        for e in self.desired.iter().flat_map(|d| &d.entries) {
-            if !slots.contains(&e.slot) {
-                self.receiver.clear_keyframe_needed(e.slot);
-            }
+        for e in before.iter().filter(|e| !kept.contains(&e.slot)) {
+            self.receiver.clear_keyframe_needed(e.slot);
         }
-        self.keyframe_wanted.retain(|s, _| slots.contains(s));
+        self.keyframe_wanted.retain(|s, _| kept.contains(s));
+        self.old_feed_until.retain(|s, _| kept.contains(s));
+        let sent_before = now_us.saturating_sub(self.clock_uncertainty_us(now_us));
+        for e in set.entries.iter().filter(|e| !kept.contains(&e.slot)) {
+            self.old_feed_until.insert(e.slot, sent_before);
+        }
         let version = set.version;
         self.desired = Some(set);
         self.pending = true;
@@ -405,11 +440,7 @@ impl Downlink {
     /// Ignored (`false`) unless the slot is subscribed and live. A slot
     /// that already waits keeps its schedule.
     pub fn request_keyframe(&mut self, slot: u8, now_us: u64) -> bool {
-        let subscribed = self
-            .desired
-            .as_ref()
-            .is_some_and(|d| d.entries.iter().any(|e| e.slot == slot));
-        if !subscribed || !self.states.get(&slot).is_some_and(|s| s.has_session()) {
+        if !self.is_subscribed(slot) || !self.states.get(&slot).is_some_and(|s| s.has_session()) {
             return false;
         }
         self.keyframe_wanted.entry(slot).or_insert(now_us);

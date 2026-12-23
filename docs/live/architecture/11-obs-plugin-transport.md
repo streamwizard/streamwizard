@@ -197,8 +197,8 @@ back; only the cloud path is built now (SWIRL-219, 221, 222, 223).
   account's feeds, SWIRL-227; a missing field is no feeds), `created_at`,
   `expires_at`, `latency_ms`, `client_build` (the plugin's build
   `"x.y.z"` stored at session create, or null; SWIRL-327: missing, null
-  or unreadable is 0.0.0 and never fails the lookup, §4.10); one 404 for
-  every dead case; miss and request limits as
+  or unreadable is 0.0.0 and never fails the lookup, §4.10); one 404 with
+  `revoked: true` for every dead case (§4.2); miss and request limits as
   SWIRL-180 with their own counters. As built (SWIRL-219): `output_keys`
   is every active output key of the account, oldest first, read at every
   lookup. A plan or database read that fails is a 5xx, not a 404 (also for

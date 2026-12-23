@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { loadVersion } from "@/lib/cms/revisions/load-version";
-import { LIVE_VERSION } from "@/lib/cms/revisions/revision-kinds";
+import { LIVE_VERSION, PLANNED_VERSION } from "@/lib/cms/revisions/revision-kinds";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [POST, REVISION, OLD_TAG, NEW_TAG] = [id(1), id(2), id(3), id(4)];
@@ -18,6 +18,7 @@ const ROW = {
   categories: [],
   tags: [],
   related: [],
+  planned_revision_id: null as string | null,
   published: { snapshot_at: "2026-12-20T10:00:00Z", slug: "live", tag_ids: [NEW_TAG] } as object | null,
 };
 const VERSION = {
@@ -69,4 +70,20 @@ test("a post in the trash can still be compared with its versions, and has none 
   row = { ...ROW, published: null, deleted_at: "2026-12-21T10:00:00Z" };
   expect(await loadVersion(POST, LIVE_VERSION)).toBeNull();
   expect(await loadVersion(POST, REVISION)).not.toBeNull();
+});
+
+test("a planned update is next to what is on the site, whatever the draft says", async () => {
+  row = { ...ROW, planned_revision_id: REVISION };
+  byId.mockImplementationOnce(answer(() => ({ ...VERSION, kind: "planned", snapshot: { ...VERSION.snapshot, title: "Planned" } })));
+  expect(await loadVersion(POST, PLANNED_VERSION)).toMatchObject({
+    live: true,
+    planned: { kind: "planned" },
+    version: { draft: { title: "Live", tagIds: [NEW_TAG] } },
+    draft: { title: "Planned" },
+  });
+  expect(byId.mock.calls[0]?.slice(1)).toEqual([POST, REVISION]);
+});
+
+test("there is no planned update to show once it went live or was cancelled", async () => {
+  expect(await loadVersion(POST, PLANNED_VERSION)).toBeNull();
 });

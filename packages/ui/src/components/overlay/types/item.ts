@@ -122,8 +122,8 @@ export interface OverlayItem {
 
 /**
  * A named group in the editor's layers tree. Groups nest through
- * `parent_group_id`; items point at their innermost group. The id is made by
- * the editor, so a new group saves without a temp-id remap.
+ * `parent_group_id`; items point at their innermost group. Like an
+ * item's, the id is made by the editor and stored as it is.
  */
 export interface OverlayItemGroup {
   id: string;

@@ -81,8 +81,31 @@ async fn base_url_with_path_and_trailing_slash() {
 
 #[tokio::test]
 async fn not_found_is_none() {
-    let server = serve(404, Some(json!({ "error": "Session not found" }))).await;
+    let server = serve(404, Some(revoked_body())).await;
     assert!(client(&server).lookup(id()).await.unwrap().is_none());
+}
+
+/// Only rest-api's own 404 (`revoked: true`) says that a session is over;
+/// a proxy's or a missing route's is an error, as any other bad answer.
+#[tokio::test]
+async fn a_404_without_revoked_is_an_error() {
+    for r in foreign_404s() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(r)
+            .mount(&server)
+            .await;
+        let c = client(&server);
+        for e in [
+            c.lookup(id()).await.map(drop),
+            c.lookup_plugin(id()).await.map(drop),
+        ] {
+            assert!(
+                matches!(e, Err(LookupError::UnexpectedStatus(StatusCode::NOT_FOUND))),
+                "{e:?}"
+            );
+        }
+    }
 }
 
 #[tokio::test]

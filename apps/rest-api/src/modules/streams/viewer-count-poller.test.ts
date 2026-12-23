@@ -41,6 +41,11 @@ let lookupResult: () => Promise<string | null>;
 let lookupCalls: number;
 /** Order of side effects inside one tick. */
 let callLog: string[];
+/** Stream ids the live row was cleared for, with the end time written. */
+let offlineWrites: [string, string][];
+/** What clearing the live row does: true when it still named the stream. */
+let offlineResult: () => Promise<boolean>;
+let finished: unknown[];
 
 mock.module("@repo/sentry", () => ({
   reportError: (_error: unknown, context: string) => {
@@ -56,6 +61,7 @@ mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
   userIdForBroadcaster: async () => null,
   resetBroadcasterUserIds: () => {},
 }));
+mock.module("@/env", () => ({ env: {} }));
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 // Spread the real exports: bun shares module mocks across test files.
 const realClips = await import("@repo/supabase/queries/clips/clips");
@@ -66,9 +72,14 @@ mock.module("@repo/supabase/queries/clips/clips", () => ({
     upserts.push(rows);
   },
 }));
+const realLiveStatus = await import("@repo/supabase/queries/stream/live-status");
 mock.module("@repo/supabase/queries/stream/live-status", () => ({
+  ...realLiveStatus,
   getLiveBroadcasters: async () => liveRows,
-  upsertBroadcasterLiveStatus: async () => {},
+  markBroadcasterOffline: async (_client: unknown, _broadcasterId: string, endedAt: Date, streamId: string) => {
+    offlineWrites.push([streamId, endedAt.toISOString()]);
+    return offlineResult();
+  },
 }));
 // Spread the real exports: clip-sync imports more of this module than the poller.
 const realVods = await import("@repo/supabase/queries/stream/vods");
@@ -100,7 +111,7 @@ mock.module("@repo/supabase/queries/stream/viewer-counts", () => ({
 }));
 mock.module("@repo/twitch-api", () => ({
   TwitchApi: class {
-    streams = { getStream: () => streamResult() };
+    streams = { getStreamWithAppToken: () => streamResult() };
     clips = {
       getClips: async (params: Record<string, unknown>) => {
         callLog.push("getClips");
@@ -110,6 +121,8 @@ mock.module("@repo/twitch-api", () => ({
     };
   },
 }));
+
+const { backgroundWork } = await import("@/lib/background-work");
 
 let poller: typeof import("@/modules/streams/viewer-count-poller").viewerCountPoller;
 let clipWindowStart: typeof import("@/modules/streams/viewer-count-poller").clipWindowStart;
@@ -121,6 +134,10 @@ beforeAll(async () => {
     if (formatGate) await formatGate;
     return clips.map((clip) => ({ twitch_clip_id: clip.id }));
   }) as never);
+
+  spyOn(await import("@/modules/streams/finish-stream"), "finishStream").mockImplementation(async (ended) => {
+    finished.push(ended);
+  });
 
   const mod = await import("@/modules/streams/viewer-count-poller");
   poller = mod.viewerCountPoller;
@@ -162,6 +179,9 @@ beforeEach(() => {
   lookupResult = async () => null;
   lookupCalls = 0;
   callLog = [];
+  offlineWrites = [];
+  offlineResult = async () => true;
+  finished = [];
   setSystemTime(new Date("2026-09-20T11:00:00.000Z"));
 });
 
@@ -322,6 +342,16 @@ describe("stale ticks", () => {
   });
 });
 
+describe("stopPolling", () => {
+  it("leaves the poller of another stream running when it names one", async () => {
+    await start();
+    poller.stopPolling(BROADCASTER, "s0");
+    expect(poller.isPolling(BROADCASTER)).toBe(true);
+    poller.stopPolling(BROADCASTER, STREAM_ID);
+    expect(poller.isPolling(BROADCASTER)).toBe(false);
+  });
+});
+
 describe("stream lookup misses", () => {
   it("survives two empty /streams answers and stops on the third", async () => {
     await start();
@@ -358,6 +388,71 @@ describe("stream lookup misses", () => {
 
     expect(poller.isPolling(BROADCASTER)).toBe(false);
     expect(viewerInserts).toHaveLength(1);
+  });
+
+  const missAt = async (time: string) => {
+    streamResult = async () => undefined;
+    setSystemTime(new Date(`2026-09-20T${time}.000Z`));
+    await poller.tick(BROADCASTER);
+  };
+
+  it("ends the stream after three misses, at the time of the first one", async () => {
+    await start();
+    await missAt("11:05:00");
+    await missAt("11:10:00");
+    expect(offlineWrites).toHaveLength(0);
+    await missAt("11:15:00");
+
+    expect(offlineWrites).toEqual([[STREAM_ID, "2026-09-20T11:05:00.000Z"]]);
+    expect(finished).toEqual([
+      { broadcasterId: BROADCASTER, streamId: STREAM_ID, endedAt: new Date("2026-09-20T11:05:00.000Z") },
+    ]);
+  });
+
+  it("ends the old stream when Twitch reports a different stream id", async () => {
+    await start();
+    streamResult = async () => liveStream("s2");
+    await poller.tick(BROADCASTER);
+
+    expect(offlineWrites).toEqual([[STREAM_ID, "2026-09-20T11:00:00.000Z"]]);
+    expect(finished).toHaveLength(1);
+  });
+
+  it("finishes nothing when the live row moved on or was cleared already", async () => {
+    await start();
+    offlineResult = async () => false;
+    streamResult = async () => liveStream("s2");
+    await poller.tick(BROADCASTER);
+
+    expect(poller.isPolling(BROADCASTER)).toBe(false);
+    expect(finished).toHaveLength(0);
+  });
+
+  it("keeps polling when the live row can't be cleared, and tries again next round", async () => {
+    await start();
+    offlineResult = async () => {
+      throw new Error("db down");
+    };
+    for (const time of ["11:05:00", "11:10:00", "11:15:00"]) await missAt(time);
+    expect(poller.isPolling(BROADCASTER)).toBe(true);
+    expect(reported).toEqual(["viewer-count-poller.record"]);
+
+    offlineResult = async () => true;
+    await missAt("11:20:00");
+    expect(poller.isPolling(BROADCASTER)).toBe(false);
+    expect(finished).toHaveLength(1);
+  });
+
+  it("leaves the end of the stream to stream.offline when that lands first", async () => {
+    await start();
+    offlineResult = async () => {
+      poller.stopPolling(BROADCASTER);
+      return true;
+    };
+    streamResult = async () => liveStream("s2");
+    await poller.tick(BROADCASTER);
+
+    expect(finished).toHaveLength(0);
   });
 });
 
@@ -461,5 +556,24 @@ describe("resume", () => {
     await start(BROADCASTER, "s2");
     expect(poller.getActivePollerCount()).toBe(1);
     expect(poller.isPolling(BROADCASTER)).toBe(true);
+  });
+});
+
+describe("stop", () => {
+  it("clears the timers and lets a running round finish", async () => {
+    const answer = Promise.withResolvers<Stream>();
+    streamResult = () => answer.promise;
+    const cleared = spyOn(globalThis, "clearInterval");
+    await start();
+    expect(backgroundWork.running()).toEqual([{ context: "viewer-count-poller.start", streamId: STREAM_ID }]);
+
+    await poller.stop();
+    expect(cleared).toHaveBeenCalledTimes(1);
+    cleared.mockRestore();
+
+    answer.resolve(liveStream());
+    await settle();
+    expect(viewerInserts).toHaveLength(1);
+    expect(backgroundWork.running()).toEqual([]);
   });
 });

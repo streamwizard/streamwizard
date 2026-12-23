@@ -12,6 +12,7 @@ export * from "./links";
 export * from "./paste-html";
 export * from "./paths";
 export * from "./pinned-guides";
+export * from "./post-links";
 export * from "./preview";
 export * from "./schedule-failure";
 export * from "./share-card";

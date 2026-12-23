@@ -25,7 +25,7 @@ spyOn(comments, "addContentCommentAction").mockImplementation(async (input) => {
 });
 const people = await import("@/actions/cms/people");
 spyOn(people, "listMentionableAdminsAction").mockImplementation(async () => ({ error: null, admins }));
-const { CommentsSheet } = await import("./comments-sheet");
+const { TestComments } = await import("./test-comments");
 
 const box = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="New comment"]')!;
 const options = () => [...document.querySelectorAll('[role="option"]')];
@@ -44,7 +44,7 @@ beforeEach(async () => {
   closed = 0;
   await dom.render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <CommentsSheet contentId="post" open onOpenChange={() => closed++} headings={[]} />
+      <TestComments onOpenChange={() => closed++} />
     </SWRConfig>,
   );
 });

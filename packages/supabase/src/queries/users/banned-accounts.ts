@@ -44,6 +44,26 @@ export async function listBannedAccountsDue(client: Client, limit: number): Prom
   return (data ?? []).map((row) => row.user_id);
 }
 
+/**
+ * Who of these users is permanently banned right now. A record can outlive its
+ * ban, so the sign-in account decides. Throws when either lookup fails: an
+ * answer that is only half known could take a paying user for banned.
+ */
+export async function listBannedUserIds(client: Client, userIds: string[]): Promise<Set<string>> {
+  const { data, error } = await client.from("banned_accounts").select("user_id").in("user_id", userIds);
+  if (error) throw error;
+  const recorded = data.flatMap((row) => row.user_id ?? []);
+  const banned = await Promise.all(
+    recorded.map(async (userId) => {
+      const auth = await client.auth.admin.getUserById(userId);
+      if (auth.error && auth.error.status !== 404) throw auth.error;
+      const until = auth.data.user?.banned_until;
+      return !!until && Date.parse(until) > Date.now();
+    }),
+  );
+  return new Set(recorded.filter((_, index) => banned[index]));
+}
+
 /** The check right before a deletion: still permanently banned, and the 90 days have passed. */
 export async function isBannedAccountDue(client: Client, userId: string): Promise<boolean> {
   const { data, error } = await client.rpc("banned_account_is_due", { p_user_id: userId });

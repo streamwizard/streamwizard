@@ -4,6 +4,7 @@ import {
   normalizePollWidgetConfig,
   type PollWidgetItemConfig,
 } from "../poll/poll-widget-config";
+import { color } from "../../lib/config-values";
 
 /**
  * Shows the channel's Twitch prediction: the question, each outcome's share of
@@ -47,8 +48,6 @@ export function createDefaultPredictionWidgetConfig(): PredictionWidgetItemConfi
   };
 }
 
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
 /** Fills gaps and clamps a stored config, so a partial or old row still renders. */
 export function normalizePredictionWidgetConfig(raw: unknown): PredictionWidgetItemConfig {
   const d = createDefaultPredictionWidgetConfig();
@@ -57,10 +56,7 @@ export function normalizePredictionWidgetConfig(raw: unknown): PredictionWidgetI
   return {
     ...normalizePollWidgetConfig(raw),
     // The poll's normalizer keeps five colors; a prediction has room for ten.
-    choiceColors: d.choiceColors.map((fallback, i) => {
-      const value = stored[i];
-      return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-    }),
+    choiceColors: d.choiceColors.map((fallback, i) => color(stored[i], fallback)),
     showWhileLocked: typeof c.showWhileLocked === "boolean" ? c.showWhileLocked : d.showWhileLocked,
   };
 }

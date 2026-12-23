@@ -6,7 +6,7 @@ import type { DiscordTicketMessage } from "@repo/supabase/queries/tickets/ticket
 import { Badge } from "@repo/ui";
 import { LocalTime } from "@/components/shared/local-time";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { formatBytes } from "@/lib/discord/tickets/tickets";
+import { formatFileSize } from "@/lib/format";
 import { formatLocalTime } from "@/lib/local-time";
 import { cn } from "@/lib/utils";
 
@@ -166,7 +166,7 @@ function Attachment({ attachment }: { attachment: StoredAttachment }) {
   }
   return (
     <div className="mt-1.5 w-fit max-w-full rounded-md border px-2.5 py-1.5 text-xs break-words text-muted-foreground">
-      {attachment.name} · {formatBytes(attachment.size)} · not saved
+      {attachment.name} · {formatFileSize(attachment.size)} · not saved
     </div>
   );
 }

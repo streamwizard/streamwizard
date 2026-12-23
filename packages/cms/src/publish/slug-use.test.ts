@@ -14,6 +14,12 @@ describe("slugUse", () => {
     expect(slugUse("me", null, [other("b", "draft"), other("c", "scheduled")])).toEqual({ title: "Post c", kind: "taken" });
   });
 
+  it("blocks on a planned update that moves another post there, not on its own", () => {
+    const planned = { id: "d", title: "Moves here" };
+    expect(slugUse("me", null, [other("d", "published")], null, [planned])).toEqual({ title: "Moves here", kind: "taken" });
+    expect(slugUse("d", null, [], null, [planned])).toBeNull();
+  });
+
   it("only mentions another draft", () => {
     expect(slugUse("me", null, [other("me", "draft"), other("b", "draft")])).toEqual({ title: "Post b", kind: "draft" });
   });

@@ -18,7 +18,7 @@ fi
 
 image="$(grep '^OBS_INSTANCE_IMAGE=' .env.local | cut -d= -f2-)"
 if [ -n "$image" ] && ! docker image inspect "$image" >/dev/null 2>&1; then
-  echo "instance image $image not found; build it in infra/obs-cloud-container (docker compose build)" >&2
+  echo "instance image $image not found; see the WSL2 section of the README" >&2
   exit 1
 fi
 

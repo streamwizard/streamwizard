@@ -14,6 +14,8 @@ export interface ServiceSocketOptions {
   noCredentialMessage: string;
   /** Raw `event.data` of each incoming message. */
   onMessage?: (data: unknown) => void;
+  /** Runs each time a connection opens, the first one included. */
+  onOpen?: () => void;
   /** Runs each time a reconnect is scheduled, before the delay starts. */
   onReconnect?: () => void;
   /** Opens the socket. Defaults to Bun's WebSocket with the header; tests pass a fake. */
@@ -90,6 +92,7 @@ export class ServiceSocket {
     ws.onopen = () => {
       console.log(`[${name}] connected`);
       this.delay = INITIAL_DELAY_MS;
+      this.options.onOpen?.();
     };
 
     if (this.options.onMessage) {

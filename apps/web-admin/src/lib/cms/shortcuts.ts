@@ -10,6 +10,7 @@ export const SHORTCUTS = {
   // Anywhere on the editor's page.
   save: "Mod-s",
   find: "Mod-h",
+  focus: "Mod-Shift-Enter",
 
   // In the text. These are Tiptap's own, listed here to show them.
   undo: "Mod-z",
@@ -29,6 +30,8 @@ export const SHORTCUTS = {
 
   // In the text, and ours.
   link: "Mod-k",
+  /** Google Docs and Word have it too. It also works in text that can't be edited. */
+  comment: "Mod-Alt-m",
   moveUp: "Alt-Shift-ArrowUp",
   moveDown: "Alt-Shift-ArrowDown",
   duplicate: "Mod-d",
@@ -43,6 +46,33 @@ export const SHORTCUTS = {
 } as const;
 
 export type ShortcutName = keyof typeof SHORTCUTS;
+
+/**
+ * Markdown that becomes formatting while it is typed. The ones for a block go at
+ * the start of a line, with a space after them (a divider doesn't need one).
+ * markdown-rules.test.ts types each one the way it is written here.
+ */
+export const MARKDOWN = {
+  h2: "##",
+  h3: "###",
+  h4: "####",
+  bulletList: "-",
+  orderedList: "1.",
+  blockquote: ">",
+  codeBlock: "```",
+  divider: "---",
+  note: "> [!NOTE]",
+  tip: "> [!TIP]",
+  warning: "> [!WARNING]",
+  bold: "**text**",
+  italic: "*text*",
+  strike: "~~text~~",
+  code: "`text`",
+  link: "[text](address)",
+} as const satisfies Partial<Record<ShortcutName | "divider" | "note" | "tip" | "warning", string>>;
+
+/** The Markdown for what a shortcut does, if there is any. */
+export const markdownFor = (name: ShortcutName): string | undefined => (MARKDOWN as Record<string, string>)[name];
 
 /** ⌘H hides the browser on a Mac and never reaches the page. Google Docs uses these two as well. */
 const OTHER_KEYS_ON_A_MAC: Partial<Record<ShortcutName, string>> = { find: "Mod-Shift-h" };
@@ -91,17 +121,21 @@ export function describeShortcut(name: ShortcutName, mac: boolean) {
   };
 }
 
-/** Whether a key press is this shortcut, for the ones Tiptap doesn't match. Ctrl keeps working on a Mac. */
+/**
+ * Whether a key press is this shortcut, for the ones Tiptap doesn't match. Ctrl keeps working on a Mac.
+ * There Option types another character, so with that one it is the key that counts, not what it types.
+ */
 export function isShortcut(
-  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & { keyCode?: number },
   name: ShortcutName,
   mac = isMac(),
 ): boolean {
   const { held, key } = keysOf(name, mac);
+  const typed = mac && event.altKey && key.length === 1 ? String.fromCharCode(event.keyCode ?? 0) : event.key;
   return (
     (event.ctrlKey || event.metaKey) === held.includes("Mod") &&
     event.altKey === held.includes("Alt") &&
     event.shiftKey === held.includes("Shift") &&
-    event.key.toLowerCase() === key.toLowerCase()
+    typed.toLowerCase() === key.toLowerCase()
   );
 }

@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use crate::health::{Health, State};
-use crate::settings::{Config, MAX_LIVE_SCENES, SceneRef};
+use crate::settings::{Config, Kind, MAX_LIVE_SCENES, SceneRef};
 use crate::signals::{Sample, Signals};
 use crate::sources::{Sources, Watch};
 use extras::{ANSWER_TIMEOUT_MS, Backoff, Outbox};
@@ -198,6 +198,17 @@ pub(crate) enum Pause {
     Manual(State),
 }
 
+impl Pause {
+    /// For a scene of this kind on air, whoever put it there.
+    fn on(kind: Kind) -> Self {
+        if kind == Kind::Other {
+            Self::Unmanaged
+        } else {
+            Self::None
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Obs {
     /// `None`: not read yet (startup check pending).
@@ -262,6 +273,10 @@ pub struct Engine {
     pub(crate) last_live: Option<String>,
     pub(crate) hold: HoldState,
     pub(crate) warning_on: Option<SceneRef>,
+    /// Live scenes whose warning source is known to be hidden (or absent).
+    /// Any other may still show it: from before this engine, or from a show
+    /// that got no answer.
+    pub(crate) warning_hidden: BTreeSet<String>,
     pub(crate) warning_broken: bool,
     /// Since when no bad time built up (the warning hides after 5 s of it).
     pub(crate) calm_since: Option<u64>,
@@ -296,6 +311,7 @@ impl Engine {
             last_live: None,
             hold: HoldState::default(),
             warning_on: None,
+            warning_hidden: BTreeSet::new(),
             warning_broken: false,
             calm_since: None,
             gone_since: None,
@@ -424,7 +440,9 @@ impl Engine {
         }
         self.obs.missing.clear();
         self.warning_broken = false;
+        let was = self.kind_on_air();
         self.cfg = Some(cfg);
+        self.rejudge(was);
     }
 
     fn sample(&mut self, s: Sample, now: u64, window: bool) -> bool {

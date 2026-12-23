@@ -1,3 +1,5 @@
+import { clamped, oneOf } from "../../lib/config-values";
+
 /**
  * A picture or a video from the media library, placed on the scene as is.
  * The two share everything but playback, so they share this file.
@@ -39,14 +41,6 @@ export function createDefaultVideoWidgetConfig(): VideoWidgetItemConfig {
   return { url: "", fit: "contain", rounding: 0, loop: true, volume: 0 };
 }
 
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
-}
-
-function clamped(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-}
-
 /** Fills gaps and clamps a stored config, so a partial or old row still renders. */
 export function normalizeImageWidgetConfig(raw: unknown): ImageWidgetItemConfig {
   const d = createDefaultImageWidgetConfig();
@@ -54,7 +48,7 @@ export function normalizeImageWidgetConfig(raw: unknown): ImageWidgetItemConfig 
   return {
     url: typeof c.url === "string" ? c.url.slice(0, MEDIA_WIDGET_LIMITS.url) : d.url,
     fit: oneOf(c.fit, MEDIA_WIDGET_FITS, d.fit),
-    rounding: clamped(c.rounding, MEDIA_WIDGET_LIMITS.rounding.min, MEDIA_WIDGET_LIMITS.rounding.max, d.rounding),
+    rounding: clamped(c.rounding, MEDIA_WIDGET_LIMITS.rounding, d.rounding),
   };
 }
 
@@ -65,7 +59,7 @@ export function normalizeVideoWidgetConfig(raw: unknown): VideoWidgetItemConfig 
   return {
     ...normalizeImageWidgetConfig(raw),
     loop: typeof c.loop === "boolean" ? c.loop : d.loop,
-    volume: clamped(c.volume, 0, 1, d.volume),
+    volume: clamped(c.volume, { min: 0, max: 1 }, d.volume),
   };
 }
 

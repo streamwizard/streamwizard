@@ -1,11 +1,11 @@
-import { queryActiveIngestSignals } from "@repo/metrics";
 import { IngestLivePanel } from "@/components/ingest/ingest-live-panel";
 import { listIngestNodesAction } from "@/actions/nodes/ingest";
+import { readActiveSignals } from "@/lib/nodes/active-signals";
 
 export async function IngestLiveTab() {
   // The socket carries node ids; the registry turns them into names.
   const [activeSignals, registry] = await Promise.all([
-    queryActiveIngestSignals().catch(() => []),
+    readActiveSignals(),
     listIngestNodesAction()
       .then((res) => res.data ?? [])
       .catch(() => []),

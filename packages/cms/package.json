@@ -39,6 +39,10 @@
       "types": "./src/publish/*.ts",
       "default": "./src/publish/*.ts"
     },
+    "./quotes": {
+      "types": "./src/quotes.ts",
+      "default": "./src/quotes.ts"
+    },
     "./edit-lock": {
       "types": "./src/edit-lock.ts",
       "default": "./src/edit-lock.ts"

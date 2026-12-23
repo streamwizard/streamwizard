@@ -1,17 +1,22 @@
 name: Deploy Staging Database Migrations
 
+# Runs on every push to staging, with no `paths:` filter, for the same reason
+# as deploy-prod-db.yml. With nothing pending, `db push` changes nothing.
 on:
   push:
     branches:
       - staging
-    paths:
-      - 'supabase/migrations/**'
   workflow_dispatch:
     inputs:
       include_all:
         description: "Also apply out-of-order (past-dated) migrations — needed once after merging feature branches out of timestamp order. Leave off for normal deploys."
         type: boolean
         default: false
+
+# One at a time, so two merges can't migrate the same database at once.
+concurrency:
+  group: deploy-staging-db
+  cancel-in-progress: false
 
 jobs:
   deploy:

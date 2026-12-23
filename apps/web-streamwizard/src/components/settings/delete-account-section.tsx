@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { deleteAccount } from "@/actions/auth/delete-account";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -24,7 +25,7 @@ import {
 export function DeleteAccountSection() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
 
   const handleDelete = () => {
     setError(null);
@@ -34,7 +35,7 @@ export function DeleteAccountSection() {
         setError(result.error);
         setOpen(false);
       }
-    });
+    }, "We didn't get an answer, so your account may already be gone. Reload the page to find out.");
   };
 
   return (

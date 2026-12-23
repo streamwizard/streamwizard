@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Switch } from "@repo/ui";
 import { saveWelcomeSettings, sendTestWelcome } from "@/actions/discord/welcome";
@@ -9,6 +9,7 @@ import type { PickerOption } from "@/lib/discord/options";
 import { Picker } from "@/components/discord/pickers";
 import { SaveBar, SettingRow } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface WelcomeFormProps {
   initial: WelcomeSettingsInput;
@@ -20,8 +21,8 @@ interface WelcomeFormProps {
 export function WelcomeForm({ initial, channels, roles, systemChannelName }: WelcomeFormProps) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [saving, startSave] = useTransition();
-  const [testing, startTest] = useTransition();
+  const [saving, startSave] = useActionTransition();
+  const [testing, startTest] = useActionTransition();
 
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
   const set = <K extends keyof WelcomeSettingsInput>(key: K, value: WelcomeSettingsInput[K]) =>

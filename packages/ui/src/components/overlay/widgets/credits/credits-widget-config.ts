@@ -3,6 +3,7 @@ import {
   isValidGoogleFontFamilyName,
   type GoogleFontFamily,
 } from "../../types/base";
+import { bool, clampInt, color, oneOf, text } from "../../lib/config-values";
 
 /**
  * End-of-stream credits. Rolls the names from the stream that just ended (or
@@ -358,29 +359,6 @@ export function createDefaultCreditsWidgetConfig(): CreditsWidgetItemConfig {
     textShadow: true,
     arcadeRestoreFont: "",
   };
-}
-
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
-}
-
-function text(value: unknown, max: number, fallback: string): string {
-  return typeof value === "string" ? value.slice(0, max) : fallback;
-}
-
-function clampInt(value: unknown, { min, max }: { min: number; max: number }, fallback: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(value)));
 }
 
 /**

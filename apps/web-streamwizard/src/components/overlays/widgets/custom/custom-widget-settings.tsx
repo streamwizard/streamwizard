@@ -9,6 +9,7 @@ import { getWidgets, getOrCreateWidgetInstance } from "@/actions/widgets/widget-
 import type { Widget } from "@/types/widgets";
 import { Button } from "@repo/ui";
 import { WidgetFieldList } from "./widget-field-input";
+import { useOverlayStore } from "@/stores/overlay-editor-store";
 import { primeWidgetCache, useWidget } from "./widget-cache";
 
 export function CustomWidgetSettings({
@@ -25,9 +26,10 @@ export function CustomWidgetSettings({
   // the canvas can render instantly and the scene's Save button persists --
   // same lifecycle as every other inspector setting.
   const fieldValues = cfg.field_values ?? {};
+  const isStored = useOverlayStore((state) => state.storedItemIds.has(item.id));
 
   useEffect(() => {
-    if (!cfg.widget_id || !item.id || item.id.startsWith("temp-")) return;
+    if (!cfg.widget_id || !isStored) return;
     getOrCreateWidgetInstance(item.id, cfg.widget_id).then(({ data }) => {
       if (!data) return;
       const patch: Partial<typeof cfg> = {};
@@ -43,7 +45,7 @@ export function CustomWidgetSettings({
         updateItem(item.id, { config: { ...cfg, ...patch } }, { history: false });
       }
     });
-  }, [cfg.widget_id, item.id]);
+  }, [cfg.widget_id, item.id, isStored]);
 
   function patchFieldValue(key: string, value: unknown) {
     updateItem(item.id, {

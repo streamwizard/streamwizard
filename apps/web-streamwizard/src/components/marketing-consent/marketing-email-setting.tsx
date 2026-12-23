@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Mail } from "lucide-react";
 import { toast } from "sonner";
 import { Label } from "@repo/ui";
 import { Switch } from "@repo/ui";
 import { saveMarketingEmailConsent } from "@/actions/user/marketing-consent";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { MARKETING_EMAIL_WORDING } from "@/lib/marketing/consent-wording";
 
 interface MarketingEmailSettingProps {
@@ -17,7 +18,7 @@ interface MarketingEmailSettingProps {
 // Save button.
 export function MarketingEmailSetting({ initialOptIn }: MarketingEmailSettingProps) {
   const [optIn, setOptIn] = useState(initialOptIn ?? false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const change = (next: boolean) =>
     startTransition(async () => {

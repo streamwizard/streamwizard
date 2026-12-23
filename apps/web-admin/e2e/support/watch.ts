@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import type { BrowserContext, Request } from "@playwright/test";
 import { CDN_URL } from "./env";
+import { bridgeRealtime } from "./realtime";
 import { logOf, SERVERS, type ServerName } from "./servers";
 
 // Fails a test when something broke on the way, also when its own checks
@@ -66,6 +67,8 @@ export class Watch {
       const missingFile = status >= 400 && ["script", "stylesheet"].includes(response.request().resourceType());
       if (status >= 500 || missingFile) problem(`${status} for ${what(response.request())}`);
     });
+
+    await bridgeRealtime(context);
 
     // Nothing leaves this computer. The CDN has no files here, so every picture is one pixel.
     const picture = { contentType: "image/png", body: PIXEL };

@@ -15,7 +15,7 @@ use common::*;
 use protocol::{ClearHeader, PacketType};
 use tokio::net::UdpSocket;
 use wiremock::matchers::{method, path_regex};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, MockServer};
 
 const SLOW: Duration = Duration::from_secs(10);
 const MAX_PENDING: usize = 8;
@@ -29,7 +29,7 @@ async fn parked_session_resumes_while_new_id_lookups_hang() {
     // Every other id: a slow 404 (mounted later, lower priority).
     Mock::given(method("GET"))
         .and(path_regex(r"^/api/ingest-nodes/live-sessions/[^/]+$"))
-        .respond_with(ResponseTemplate::new(404).set_delay(SLOW))
+        .respond_with(revoked().set_delay(SLOW))
         .with_priority(10)
         .mount(&mock)
         .await;

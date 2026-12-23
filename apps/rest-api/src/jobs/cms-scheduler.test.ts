@@ -27,7 +27,7 @@ const POST = "11111111-1111-4111-8111-111111111111";
 const ADMIN = "22222222-2222-4222-8222-222222222222";
 const NOW = Date.parse("2026-10-14T12:00:00.000Z");
 
-function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; retries?: CmsRevalidation[] } = {}) {
+function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; retries?: CmsRevalidation[]; revisionId?: string } = {}) {
   const calls = {
     revalidated: [] as RevalidateRequest[],
     queued: [] as RevalidateRequest[],
@@ -38,7 +38,7 @@ function harness(overrides: Partial<CmsSchedulerDeps> & { due?: DueResult[]; ret
     counted: [] as string[],
   };
   const deps: CmsSchedulerDeps = {
-    listDue: async () => (overrides.due ?? []).map(({ content_id }) => ({ content_id, lock_version: 1 })),
+    listDue: async () => (overrides.due ?? []).map(({ content_id }) => ({ content_id, lock_version: 1, revision_id: overrides.revisionId ?? null })),
     publishPost: async (post) => overrides.due?.find((row) => row.content_id === post.content_id) ?? null,
     summary: async () => ({ type: "guide", title: "Set up alerts", slug: "set-up-alerts" }),
     missedTime: async () => "2026-10-14T11:59:00+00:00",
@@ -247,6 +247,38 @@ describe("cms scheduler", () => {
     });
   });
 
+  it("logs a planned update as an update, by the name it has on the site", async () => {
+    const asked: boolean[] = [];
+    const { scheduler, calls } = harness({
+      due: [{ ...published, result: { ...(published.result as object), first_publish: false } }],
+      revisionId: "44444444-4444-4444-8444-444444444444",
+      summary: async (_id, update) => {
+        asked.push(update);
+        return { type: "guide", title: "Set up alerts", slug: "set-up-alerts" };
+      },
+    });
+    expect((await scheduler.tick()).published).toBe(1);
+    expect(asked).toEqual([true]);
+    expect(calls.revalidated[0]).toMatchObject({ mode: "immediate", indexNow: ["/guides/set-up-alerts", "/guides"] });
+    expect(calls.logged).toMatchObject([
+      {
+        type: "content.updated",
+        actorUserId: ADMIN,
+        payload: { url: "https://streamwizard.org/guides/set-up-alerts", minor_edit: false, scheduled: true },
+      },
+    ]);
+  });
+
+  it("says that a failed update was one", async () => {
+    const failed = { ...published, ok: false, result: null, error: "Pick a cover image." };
+    const { scheduler, calls } = harness({ due: [failed], revisionId: "44444444-4444-4444-8444-444444444444" });
+    expect((await scheduler.tick()).failed).toBe(1);
+    expect(calls.revalidated).toEqual([]);
+    expect(calls.logged).toMatchObject([
+      { type: "content.schedule_failed", payload: { update: true, error: "Pick a cover image.", publish_at: "2026-10-14T11:59:00+00:00" } },
+    ]);
+  });
+
   it("deletes a retry once the site confirms it", async () => {
     const { scheduler, calls } = harness({ retries: [retry()] });
     expect((await scheduler.tick()).retried).toBe(1);
@@ -390,6 +422,23 @@ describe("cms scheduler", () => {
     release();
     await Promise.all([first, second]);
     expect(claims).toBe(1);
+  });
+
+  it("leaves the posts after the one it is on for the next tick when it is stopped", async () => {
+    const second = "33333333-3333-4333-8333-333333333333";
+    let stopped: Promise<void> | undefined;
+    const { scheduler, calls } = harness({
+      due: [published, { ...published, content_id: second }],
+      retries: [retry()],
+      actor: async () => {
+        stopped = scheduler.stop();
+        return { actor_twitch_username: null, actor_avatar_url: null };
+      },
+    });
+    expect(await scheduler.tick()).toEqual({ published: 1, failed: 0, retried: 0, dropped: 0 });
+    await stopped;
+    expect(calls.logged.map((event) => event.type)).toEqual(["content.published"]);
+    expect(calls.deleted).toEqual([]);
   });
 });
 

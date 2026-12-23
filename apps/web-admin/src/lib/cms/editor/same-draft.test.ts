@@ -63,6 +63,17 @@ describe("isSameDraft", () => {
     expect(isSameDraft("blog", { ...server, authorIds: [A, B] }, { ...server, authorIds: [B, A] })).toBe(false);
   });
 
+  test("the id a save filled in for a link isn't a difference, another post is", () => {
+    const linking = (postId?: string): ContentDraft => {
+      const mark = { type: "link", attrs: { href: "/blog/a", ...(postId && { postId }) } };
+      const body = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "this", marks: [mark] }] }] } as Doc;
+      return { ...emptyDraft(), body, sections: [{ id: A, title: "Step", anchor: "step", body }] };
+    };
+    expect(isSameDraft("guide", linking(), linking(A))).toBe(true);
+    expect(isSameDraft("guide", linking(A), linking())).toBe(true);
+    expect(isSameDraft("guide", linking(A), linking(B))).toBe(false);
+  });
+
   test("a copy with a block this version can't store is never the same", () => {
     const body = { type: "doc", content: [{ type: "fromLater", attrs: { text: "Mine" } }] } as Doc;
     expect(isSameDraft("blog", { ...emptyDraft(), body }, emptyDraft())).toBe(false);

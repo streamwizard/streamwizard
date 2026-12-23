@@ -3,7 +3,7 @@
 export class MediaError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 | 409 | 413,
+    readonly status: 400 | 404 | 408 | 409 | 413,
   ) {
     super(message);
   }

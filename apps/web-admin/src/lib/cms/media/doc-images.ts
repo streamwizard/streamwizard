@@ -44,9 +44,19 @@ export function withCurrentFiles(draft: ContentDraft, files: ReadonlyMap<string,
   });
 }
 
-/** The draft with images by their id only, to compare two: another file of the same image is no edit. */
-export function withoutFiles(draft: ContentDraft): ContentDraft {
-  return mapDraft(draft, (attrs) =>
-    Object.fromEntries(Object.entries(attrs).filter(([name]) => !["src", "width", "height"].includes(name))),
-  );
+/** The address of every image in these texts, by its id. */
+export function imageAddresses(docs: readonly Doc[]): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const doc of docs)
+    walk(doc, ({ type, attrs }) => {
+      if (type === "image" && typeof attrs?.src === "string") found[String(attrs.assetId)] = attrs.src;
+    });
+  return found;
 }
+
+/** An image by its id only, to compare two: another file of the same image is no edit. */
+const idOnly = (attrs: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(attrs).filter(([name]) => !["src", "width", "height"].includes(name)));
+
+export const docWithoutFiles = (doc: Doc): Doc => mapImages(doc, idOnly);
+export const withoutFiles = (draft: ContentDraft): ContentDraft => mapDraft(draft, idOnly);

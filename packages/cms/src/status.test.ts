@@ -20,6 +20,8 @@ const ALLOWED: [ContentStatus, ContentAction, ContentStatus][] = [
   ["scheduled", "schedule", "scheduled"],
   ["scheduled", "unschedule", "draft"],
   ["published", "update", "published"],
+  ["published", "schedule", "published"],
+  ["published", "unschedule", "published"],
   ["published", "unpublish", "draft"],
   ["published", "archive", "archived"],
   ["archived", "publish", "published"],

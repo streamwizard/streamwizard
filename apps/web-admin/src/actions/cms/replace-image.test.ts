@@ -19,6 +19,7 @@ let storageWorks = true;
 /** Whether the upload is still waiting when it is thrown away. */
 let waiting = true;
 let done: string[] = [];
+let calls: unknown[] = [];
 
 const image = { id: ID, key: "cms/old.png", mime_type: "image/png", size_bytes: 1, alt: "The settings", status: "ready" };
 
@@ -41,7 +42,8 @@ const fakeClient = {
     },
   }),
   rpc: async (name: string, args: unknown) => {
-    expect([name, args]).toEqual(["cms_replace_asset", { p_asset_id: ID, p_upload_id: UPLOAD }]);
+    // Checked in a test, not here: this client stays in place for the files that run after this one.
+    calls.push([name, args]);
     done.push("swapped");
     return { data: swapError ? null : live, error: swapError };
   },
@@ -92,6 +94,7 @@ beforeEach(() => {
   storageWorks = true;
   waiting = true;
   done = [];
+  calls = [];
   refreshed = [];
 });
 
@@ -101,6 +104,7 @@ describe("replaceCmsImageAction", () => {
   test("swaps the file only once it is checked and stored for good", async () => {
     expect(await replace()).toMatchObject({ error: null, asset: { id: ID, alt: "The settings" } });
     expect(done).toEqual([`kept ${NEW_KEY}`, "swapped"]);
+    expect(calls).toEqual([["cms_replace_asset", { p_asset_id: ID, p_upload_id: UPLOAD }]]);
   });
 
   test("refreshes the pages of every live post, and avatars", async () => {

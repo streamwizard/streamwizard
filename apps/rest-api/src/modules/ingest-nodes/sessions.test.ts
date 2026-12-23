@@ -16,7 +16,7 @@ const nodeByKeyHash = new Map([
 const USER = "0e0e0000-0000-4000-8000-000000000001";
 const KEY_ID = "4e440000-0000-4000-8000-000000000001";
 
-type SessionRow = { id: string; user_id: string; node_id: string; key_id: string; ended_at: string | null; last_bitrate_kbps: number | null };
+type SessionRow = { id: string; user_id: string; node_id: string; key_id: string; stream_key_prefix: string; ended_at: string | null; last_bitrate_kbps: number | null };
 let sessions: Map<string, SessionRow>;
 let statsInserted: Record<string, unknown>[];
 let registered: unknown[];
@@ -42,7 +42,7 @@ mock.module("@repo/supabase/queries/ingest/ingest", () => ({
   ...realIngest,
   getStreamKeyOwner: async (_c: unknown, key: string) => {
     if (key === "db-down") throw new Error("connection refused");
-    return key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1" } : null;
+    return key === "good-key" ? { user_id: USER, key_id: KEY_ID, label: "Camera 1", key_prefix: "good-key" } : null;
   },
   touchStreamKey: async () => {},
   getOutputKeysForKey: async () => ({ data: [{ output_key: "out-1" }, { output_key: "out-2" }], error: null }),
@@ -137,7 +137,8 @@ describe("POST /sessions", () => {
       label: "Camera 1",
       output_keys: ["out-1", "out-2"],
     });
-    expect(sessions.get(body.session_id)!.node_id).toBe(NODE_A);
+    // The key's prefix stays on the session, so a rotation shows at the next check.
+    expect(sessions.get(body.session_id)).toMatchObject({ node_id: NODE_A, stream_key_prefix: "good-key" });
     expect(registered).toEqual([{ session_id: body.session_id, user_id: USER, node_id: NODE_A, stream_key_id: KEY_ID, label: "Camera 1" }]);
   });
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +33,8 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
 } from "@/components/shared/responsive-dialog";
+import { reportResult } from "@/components/users/report-result";
+import { endOfPickedDay, planEndDay } from "@/lib/users/plan-expiry";
 import type { ProductWithPlans, SubscriptionRow, UserRow } from "./types";
 
 /** Grant a product to a user, edit an existing grant, and revoke one. All three
@@ -63,7 +66,7 @@ export function GrantDialog({
   const [status, setStatus] = useState<"active" | "trialing">("active");
   const [expiresAt, setExpiresAt] = useState("");
   const [note, setNote] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
 
   const plans = products.find((p) => p.id === productId)?.plans ?? [];
 
@@ -78,12 +81,8 @@ export function GrantDialog({
       return;
     }
     startTransition(async () => {
-      const result = await grantSubscriptionAction(user.id, planId, status, expiresAt || null, note || null);
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(`Access granted to ${user.name}`);
+      const result = await grantSubscriptionAction(user.id, planId, status, endOfPickedDay(expiresAt), note || null);
+      if (!reportResult(result, `Access granted to ${user.name}`)) return;
       onGranted();
       onOpenChange(false);
       setPlanId("");
@@ -184,22 +183,19 @@ export function EditDialog({ subscription, onUpdated }: { subscription: Subscrip
   const id = useId();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"active" | "trialing" | "past_due">(subscription.status as "active" | "trialing" | "past_due");
-  const [expiresAt, setExpiresAt] = useState(subscription.current_period_end ? subscription.current_period_end.slice(0, 10) : "");
+  const [expiresAt, setExpiresAt] = useState(() => planEndDay(subscription.current_period_end));
   const [note, setNote] = useState(subscription.grant_note ?? "");
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
 
   const handleSubmit = () => {
     startTransition(async () => {
       const result = await updateSubscriptionAction(subscription.id, {
         status,
-        expiresAt: expiresAt || null,
+        // Only a day the admin changed: the stored end can be any time on that day.
+        expiresAt: expiresAt === planEndDay(subscription.current_period_end) ? undefined : endOfPickedDay(expiresAt),
         note: note || null,
       });
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success("Plan updated.");
+      if (!reportResult(result, "Plan updated.")) return;
       onUpdated();
       setOpen(false);
     });
@@ -280,18 +276,14 @@ export function RevokeDialog({
   onRevoked: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
 
   const revoke = (event: React.MouseEvent) => {
     // Stay open until the action answers, so a failure isn't hidden behind a closed dialog.
     event.preventDefault();
     startTransition(async () => {
       const result = await revokeSubscriptionAction(subscription.id);
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success("Access revoked.");
+      if (!reportResult(result, "Access revoked.")) return;
       onRevoked();
       setOpen(false);
     });

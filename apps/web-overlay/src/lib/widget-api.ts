@@ -2,9 +2,9 @@ import "server-only";
 
 import type { NextRequest } from "next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
+import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { getOverlaySceneBySubscriberToken } from "@repo/supabase/queries/overlays/overlays";
-import { TtlCache } from "@repo/ttl-cache";
+import { createWindowLimit } from "@repo/ttl-cache/window-limit";
 import { env } from "@/lib/env";
 import { readBearerToken } from "@repo/service-token/bearer";
 import { overlayTokenSchema } from "@/schemas/overlay-token";
@@ -84,17 +84,20 @@ export function isPlausibleToken(token: unknown): token is string {
  *
  * Same lookup as broadcasterIdForToken without the Twitch hop, for the routes
  * that key on our own user id rather than a Helix one. As above, the id may
- * only ever come from the token — never from the request.
+ * only ever come from the token — never from the request. Null means no such
+ * token; both lookups throw when they fail, so a widget is told to try again
+ * rather than that it isn't allowed.
  */
 export async function userIdForToken(token: string): Promise<string | null> {
-  const { data: scene } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
+  const { data: scene, error } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
+  if (error) throw error;
   return scene?.user_id ?? null;
 }
 
 export async function broadcasterIdForToken(token: string): Promise<string | null> {
   const userId = await userIdForToken(token);
   if (!userId) return null;
-  return getTwitchUserIdByUserIdMaybe(supabaseAdmin, userId);
+  return getTwitchUserIdByUserId(supabaseAdmin, userId);
 }
 
 /**
@@ -114,21 +117,7 @@ export async function broadcasterIdForToken(token: string): Promise<string | nul
 const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
 
-/** Fixed-window counter: true once `key` has gone past `limit` this window. */
-function windowCounter(limit: number, maxEntries = 5000) {
-  const buckets = new TtlCache<{ count: number }>({ ttlMs: RATE_WINDOW_MS, maxEntries });
-  return (key: string): boolean => {
-    const entry = buckets.get(key);
-    if (!entry) {
-      buckets.set(key, { count: 1 });
-      return false;
-    }
-    entry.count++;
-    return entry.count > limit;
-  };
-}
-
-const tokenLimited = windowCounter(RATE_LIMIT);
+const tokenLimited = createWindowLimit({ limit: RATE_LIMIT, windowMs: RATE_WINDOW_MS, maxEntries: 5000 });
 
 export function isRateLimited(token: string): boolean {
   if (!isPlausibleToken(token)) return true;
@@ -143,7 +132,7 @@ export function isRateLimited(token: string): boolean {
  * resolves to, so all of an owner's scenes share it.
  */
 const USERS_PER_OWNER_LIMIT = 60;
-const ownerLimited = windowCounter(USERS_PER_OWNER_LIMIT);
+const ownerLimited = createWindowLimit({ limit: USERS_PER_OWNER_LIMIT, windowMs: RATE_WINDOW_MS, maxEntries: 5000 });
 
 export function isUsersLookupLimited(broadcasterId: string): boolean {
   return ownerLimited(broadcasterId);
@@ -156,7 +145,7 @@ export function isUsersLookupLimited(broadcasterId: string): boolean {
  * of it. Past the cap a request still answers, with cached users only.
  */
 const USERS_HELIX_BUDGET = 120;
-const helixBudgetSpent = windowCounter(USERS_HELIX_BUDGET, 1);
+const helixBudgetSpent = createWindowLimit({ limit: USERS_HELIX_BUDGET, windowMs: RATE_WINDOW_MS, maxEntries: 1 });
 
 export function takeUsersHelixBudget(): boolean {
   return !helixBudgetSpent("users");

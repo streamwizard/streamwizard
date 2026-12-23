@@ -27,6 +27,14 @@
       "types": "./src/next/proxy.ts",
       "default": "./src/next/proxy.ts"
     },
+    "./next/sign-out": {
+      "types": "./src/next/sign-out.ts",
+      "default": "./src/next/sign-out.ts"
+    },
+    "./auth/session-cookies": {
+      "types": "./src/auth/session-cookies.ts",
+      "default": "./src/auth/session-cookies.ts"
+    },
     "./auth/session-strength": {
       "types": "./src/auth/session-strength.ts",
       "default": "./src/auth/session-strength.ts"

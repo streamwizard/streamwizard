@@ -33,6 +33,33 @@ describe("mapLimit", () => {
     ).rejects.toThrow("boom");
   });
 
+  test("after an error it starts nothing new and waits for what is in flight", async () => {
+    const started: number[] = [];
+    const finished: number[] = [];
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+
+    const run = mapLimit([1, 2, 3, 4], 2, async (n) => {
+      started.push(n);
+      if (n === 1) throw new Error("boom");
+      await held;
+      finished.push(n);
+    });
+    let settled = false;
+    const outcome = run.then(
+      () => "resolved",
+      (e: Error) => e.message,
+    );
+    void outcome.then(() => (settled = true));
+    await tick();
+    expect(settled).toBe(false);
+
+    release();
+    expect(await outcome).toBe("boom");
+    expect(started).toEqual([1, 2]);
+    expect(finished).toEqual([2]);
+  });
+
   test("handles empty input", async () => {
     expect(await mapLimit([], 4, async () => 1)).toEqual([]);
   });

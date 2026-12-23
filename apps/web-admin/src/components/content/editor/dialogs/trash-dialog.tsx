@@ -18,10 +18,12 @@ interface TrashDialogProps {
   onOpenChange: (open: boolean) => void;
   /** On the site now, so the trash takes it down. */
   live: boolean;
+  /** It has an update that waits for its time. */
+  planned: boolean;
   onConfirm: () => void;
 }
 
-export function TrashDialog({ contentId, open, onOpenChange, live, onConfirm }: TrashDialogProps) {
+export function TrashDialog({ contentId, open, onOpenChange, live, planned, onConfirm }: TrashDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -31,6 +33,7 @@ export function TrashDialog({ contentId, open, onOpenChange, live, onConfirm }: 
             {live
               ? "It comes off the site right away. You can restore it from the trash."
               : "You can restore it from the trash."}
+            {planned && " The update you planned is cancelled."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <TakeDownCheck contentId={contentId}>

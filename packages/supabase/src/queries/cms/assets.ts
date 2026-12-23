@@ -224,3 +224,8 @@ export const deleteCmsAssetFromVersions = withMetrics("cms_assets", "delete", as
 export const selectCmsAssetsByIds = withMetrics("cms_assets", "select", async (client: DBClient, ids: string[]) =>
   client.from("cms_assets").select("id, key, mime_type, width, height, alt, is_decorative, focus_x, focus_y").in("id", ids).eq("status", "ready"),
 );
+
+/** The alt text of these images, for the check of a post's cover. */
+export const listCmsAssetAlts = withMetrics("cms_assets", "select", async (client: DBClient, ids: string[]) =>
+  client.from("cms_assets").select("id, alt, is_decorative").in("id", ids),
+);

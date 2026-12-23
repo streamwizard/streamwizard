@@ -256,10 +256,7 @@ async fn recheck_404_during_the_drain_keeps_the_stop() {
     mock.reset().await;
     Mock::given(method("GET"))
         .and(path(lookup_path(id)))
-        .respond_with(
-            ResponseTemplate::new(404)
-                .set_body_json(serde_json::json!({"error": "Session not found"})),
-        )
+        .respond_with(revoked())
         .mount(&mock)
         .await;
     assert!(

@@ -167,6 +167,7 @@ export function apiRules(overrides: RuleOverrides): AlertRule[] {
         title: "EventSub pipeline silent while channels are live",
         forTicks: 1,
         envs: ["prod", "staging"],
+        needsFreshSnapshot: true,
         warn: { default: EVENTSUB_SILENCE_MIN, unit: "min", direction: "above" },
         async evaluate(ctx, t) {
           if (!ctx.registry.anyChannelLive) return [];

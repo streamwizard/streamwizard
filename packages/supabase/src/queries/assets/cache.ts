@@ -8,13 +8,17 @@ import type { Database } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
 
-/** Rows past their expiry are filtered out server-side, so a hit is always fresh. */
-export async function selectCachedAsset(client: DBClient, cacheKey: string) {
+/**
+ * Rows past their expiry are filtered out server-side, so a hit is always
+ * fresh. `expiredForMs` also accepts a row that expired less than that ago,
+ * for when a fresh answer can't be had.
+ */
+export async function selectCachedAsset(client: DBClient, cacheKey: string, expiredForMs = 0) {
   return client
     .from("twitch_asset_cache")
     .select("payload, expires_at")
     .eq("cache_key", cacheKey)
-    .gt("expires_at", new Date().toISOString())
+    .gt("expires_at", new Date(Date.now() - expiredForMs).toISOString())
     .maybeSingle();
 }
 

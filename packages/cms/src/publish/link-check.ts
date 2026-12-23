@@ -1,6 +1,6 @@
 import { CONTENT_TYPES, type ContentType } from "../content-types";
 import type { ContentDraft } from "../draft/content-draft";
-import { docLinks, linkAddress, type DocLink } from "../links";
+import { docLinks, linkAddress, linkKey, type DocLink } from "../links";
 import { contentPath } from "../paths";
 import { textsOf } from "./place";
 import type { ReadinessItem } from "./readiness";
@@ -11,8 +11,13 @@ import type { ReadinessItem } from "./readiness";
 /** Why a post doesn't answer at an address of its own. "renamed": it is live, but its new slug isn't yet. */
 export type OffSiteReason = "draft" | "scheduled" | "archived" | "trashed" | "renamed";
 
-/** What a visitor who follows a link to one of our posts gets. `path` is the address without query and anchor. */
-export type LinkTarget = { path: string } & (
+/** What a visitor who follows a link to one of our posts gets. */
+export type LinkTarget = {
+  /** Without query and anchor. For a post the link has the id of: where it lives now, or will. */
+  path: string;
+  /** The post the link is about: the id a save stores in it. Left out when that can't be told. */
+  postId?: string;
+} & (
   | { state: "live" }
   /** An old address: the site redirects to `to`. */
   | { state: "moved"; title: string; to: string }
@@ -20,7 +25,7 @@ export type LinkTarget = { path: string } & (
   | { state: "missing" }
 );
 
-/** Per link address as written in the draft. Null: the lookup failed. */
+/** Per linkKey of a link in the draft. Null: the lookup failed. */
 export type LinkCheck = Record<string, LinkTarget> | null;
 
 export type LinkCode = "links_unchecked" | "link_moved" | "link_off_site" | "link_missing";
@@ -33,10 +38,10 @@ function draftLinks(type: ContentType, draft: Pick<ContentDraft, "body" | "secti
   );
 }
 
-/** The addresses to look up: every link that could go to a post, once. */
+/** The links to look up, as linkKeys: every one that could go to a post, once. */
 export function linksToCheck(type: ContentType, draft: Pick<ContentDraft, "body" | "sections">): string[] {
-  const hrefs = draftLinks(type, draft).map((link) => link.href);
-  return [...new Set(hrefs)].filter((href) => linkAddress(href) !== null);
+  const links = draftLinks(type, draft).filter((link) => linkAddress(link.href) !== null);
+  return [...new Set(links.map(linkKey))];
 }
 
 const OFF_SITE: Record<OffSiteReason, string> = {
@@ -96,8 +101,8 @@ export function linkFindings(type: ContentType, draft: ContentDraft, check: Link
   const own = contentPath(type, draft.slug.trim());
   const seen = new Set<string>();
   return draftLinks(type, draft).flatMap((link) => {
-    const target = check[link.href];
-    const key = `${link.section} ${link.href}`;
+    const target = check[linkKey(link)];
+    const key = `${link.section} ${linkKey(link)}`;
     if (!target || target.path === own || seen.has(key)) return [];
     seen.add(key);
     const finding = describe(link, target);

@@ -52,6 +52,10 @@ const spies = [
   })) as never),
   spyOn(content, "getCmsContentForEditor").mockImplementation((async () => ({ data: { ...row, ...post }, error: null })) as never),
 ];
+const live = spyOn(await import("@repo/supabase/queries/cms/links"), "listCmsLiveSlugs").mockImplementation((async () => ({
+  data: [{ content_id: ACTOR, slug: "news" }],
+  error: null,
+})) as never);
 const take = spyOn(queries, "takeCmsProposal").mockImplementation((async () => answer) as never);
 const dismiss = spyOn(queries, "dismissCmsProposal").mockImplementation((async () => answer) as never);
 const logged = spyOn(console, "error").mockImplementation(() => {});
@@ -68,7 +72,7 @@ beforeEach(() => {
   for (const spy of [take, dismiss]) spy.mockClear();
 });
 afterAll(() => {
-  for (const spy of [...spies, take, dismiss, logged]) spy.mockRestore();
+  for (const spy of [...spies, live, take, dismiss, logged]) spy.mockRestore();
   mock.restore();
 });
 
@@ -87,6 +91,16 @@ test("takes a change over at the version the admin holds, settings untouched", a
   expect(input.fields).toMatchObject({
     title: "Agent's title", body_text: "Agent's", summary: "Short", slug: "title", noindex: true, comments_enabled: false,
   });
+});
+
+test("stores the id of the post in a link the change adds", async () => {
+  const linking = (attrs: object) => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "News", marks: [{ type: "link", attrs }] }] }],
+  });
+  proposal = { proposed: { ...text, body: linking({ href: "/blog/news" }) as never } };
+  expect((await takeOver()).error).toBeNull();
+  expect(take.mock.calls[0]![1].fields).toMatchObject({ body: linking({ href: "/blog/news", postId: ACTOR }) });
 });
 
 test("says when a change was made on an older text, and leaves newer text alone unless told otherwise", async () => {

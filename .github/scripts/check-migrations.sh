@@ -33,7 +33,13 @@ if ! git rev-parse --verify -q "$BASE" >/dev/null; then
   exit 2
 fi
 
-merge_base="$(git merge-base "$BASE" HEAD)"
+# CI checks out the PR's merge commit, whose merge base with the base branch is
+# simply that branch's tip. The branch itself is the second parent.
+branch=HEAD
+if git rev-parse --verify -q HEAD^2 >/dev/null && git merge-base --is-ancestor HEAD^1 "$BASE"; then
+  branch=HEAD^2
+fi
+merge_base="$(git merge-base "$BASE" "$branch")"
 
 # Function names defined in a file at a given revision, normalised to
 # schema.name (public when unqualified), one per line.

@@ -79,6 +79,23 @@ describe("a comment", () => {
     expect(message).toMatchObject({ nonce: "42", enforce_nonce: true });
   });
 
+  test("quotes the text it is about, exactly as it is written", async () => {
+    const quoted = async (text: string) => {
+      const { embeds } = await sent("content.commented", { ...comment, quote: text } as never);
+      expect(embeds[0]!.fields!.map((one) => one.name)).toEqual(["Section", "Quoted text", "Comment"]);
+      return embeds[0]!.fields![1]!.value;
+    };
+    expect(await quoted("Open OBS.\nThen wait.")).toBe("> Open OBS.\n> Then wait.");
+    expect(await quoted(`**Bold** \`code\` ||x|| [here](https://a.test) <@${STRANGER}> <https://a.test>`)).toBe(
+      `> \\*\\*Bold\\*\\* \\\`code\\\` \\|\\|x\\|\\| \\[here](https://a.test) \\<@${STRANGER}> \\<https://a.test>`,
+    );
+    expect(await quoted("# Title\n- one\n1. two\n> three\n```\nfour")).toBe(
+      "> \\# Title\n> \\- one\n> 1\\. two\n> > three\n> \\`\\`\\`\n> four",
+    );
+    // The most the database puts in, with every character escaped.
+    expect((await quoted(`${"*\n".repeat(100)}…`)).length).toBeLessThan(1024);
+  });
+
   test("without a mention it notifies nobody", async () => {
     const message = await sent("content.commented", comment as never);
     expect(message.content).toBeUndefined();
@@ -97,6 +114,7 @@ describe("a comment", () => {
       ...comment,
       title: shout,
       section: shout,
+      quote: shout,
       excerpt: shout,
       actor_twitch_username: shout,
       mention_discord_ids: [LEE],

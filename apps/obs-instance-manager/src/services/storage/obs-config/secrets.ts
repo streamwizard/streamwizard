@@ -1,19 +1,18 @@
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { debug, log } from "@/utils/logger";
-import { localConfigDir, PROFILE_NAME } from "./paths";
+import { resolveSafe } from "@/services/storage/media-paths";
+import { localConfigDir, pathExists, PROFILE_NAME } from "./paths";
 
 // Secrets written into the instance's local OBS config right before the
 // container starts (and cleared after it stops). None of these files are
 // pushed to S3 (see obs-sync-policy.ts).
-
-function serviceJsonPath(instanceId: string): string {
-  return join(localConfigDir(instanceId), "basic", "profiles", PROFILE_NAME, "service.json");
-}
-
-function obsWsConfigPath(instanceId: string): string {
-  return join(localConfigDir(instanceId), "plugin_config", "obs-websocket", "config.json");
-}
+//
+// The container wrote to this dir in its last run, so resolveSafe refuses a
+// path with a link in it. No container runs while these are called, so the
+// path can't change between that check and its use.
+const SERVICE_JSON = `basic/profiles/${PROFILE_NAME}/service.json`;
+const OBS_WS_CONFIG = "plugin_config/obs-websocket/config.json";
 
 // Writes our generated password into the obs-websocket config.json after
 // pullObsConfig runs. The entrypoint only seeds that file when it doesn't
@@ -23,8 +22,8 @@ function obsWsConfigPath(instanceId: string): string {
 // DB is always the one OBS actually uses. The file is never pushed to S3
 // (see obs-sync-policy.ts).
 export async function injectObsWsPassword(instanceId: string, password: string): Promise<void> {
-  const path = obsWsConfigPath(instanceId);
-  await mkdir(path.substring(0, path.lastIndexOf("/")), { recursive: true });
+  const path = await resolveSafe(localConfigDir(instanceId), OBS_WS_CONFIG);
+  await mkdir(dirname(path), { recursive: true });
 
   let cfg: Record<string, unknown> = {};
   try {
@@ -48,7 +47,7 @@ export async function injectObsWsPassword(instanceId: string, password: string):
 // with it pre-populated. Called after pullObsConfig so the file exists on disk.
 // Non-fatal: if the file is missing or malformed we skip silently.
 export async function injectStreamKey(instanceId: string, key: string): Promise<void> {
-  const path = serviceJsonPath(instanceId);
+  const path = await resolveSafe(localConfigDir(instanceId), SERVICE_JSON);
   let raw: string;
   try {
     raw = await Bun.file(path).text();
@@ -77,7 +76,9 @@ export async function injectStreamKey(instanceId: string, key: string): Promise<
 // depth for the local dir that may outlive a failed push, not what keeps the
 // key out of S3.
 export async function clearStreamKey(instanceId: string): Promise<void> {
-  const path = serviceJsonPath(instanceId);
+  const base = localConfigDir(instanceId);
+  if (!(await pathExists(base))) return; // resolveSafe would create it
+  const path = await resolveSafe(base, SERVICE_JSON);
   let raw: string;
   try {
     raw = await Bun.file(path).text();

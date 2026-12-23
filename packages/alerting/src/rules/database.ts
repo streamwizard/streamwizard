@@ -26,6 +26,7 @@ import {
   supabaseLatest,
   thresholdRule,
 } from "./builders";
+import { NoDataError } from "./no-data";
 
 /** Database, Supabase platform and pipeline rules. */
 export function databaseRules(overrides: RuleOverrides): AlertRule[] {
@@ -106,7 +107,7 @@ export function databaseRules(overrides: RuleOverrides): AlertRule[] {
             querySupabaseMaxConnections(),
           ]);
           const latest = series.at(-1);
-          if (latest === undefined || max === null || max === 0) return [];
+          if (latest === undefined || max === null || max === 0) throw new NoDataError("Supabase connections");
           return [{ entityId: "supabase", value: (latest.value / max) * 100 }];
         },
         format: (_e, v, t) => `Supabase at ${v.toFixed(0)}% of max_connections (warn > ${t.warn}%)`,
@@ -135,7 +136,8 @@ export function databaseRules(overrides: RuleOverrides): AlertRule[] {
         unit: "",
         fetch: async () => {
           const count = await querySupabaseDeadlocks("15m");
-          return count === null ? [] : [{ entityId: "supabase", value: count }];
+          if (count === null) throw new NoDataError("Supabase deadlocks");
+          return [{ entityId: "supabase", value: count }];
         },
         format: (_e, v) => `${v.toFixed(0)} Postgres deadlock${v === 1 ? "" : "s"} in the last 15 min`,
       },

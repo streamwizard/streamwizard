@@ -55,7 +55,7 @@ export { findCategory, getTicketConfig, invalidateTicketConfig, saveTicketSettin
 export { logTicketReply } from "./events";
 export { TICKET_IDS } from "./ids";
 export { findDmTicketGuild, handleCreate } from "@/lib/tickets/open/open";
-export { peekPendingOpen, setPendingOpen, takePendingOpen } from "@/lib/tickets/open/pending";
+export { addPendingOpen } from "@/lib/tickets/open/pending";
 export { matchTags, searchTags } from "./tags";
 export { deleteTicketPanel, NO_PANEL, panelLocation, postTicketPanel } from "@/lib/tickets/panel/panel";
 export { isStaff } from "./staff";
@@ -75,13 +75,16 @@ export async function handleTicketInteraction(interaction: TicketInteraction): P
     }
 
     if (interaction.isModalSubmit()) {
-      if (action === TICKET_IDS.submit) await handleModalSubmit(interaction, arg);
-      else if (action === TICKET_IDS.closeSubmit) await handleCloseSubmit(interaction);
+      if (action === TICKET_IDS.submit) {
+        const [slug = null, noteId = null] = arg?.split(":") ?? [];
+        await handleModalSubmit(interaction, slug, noteId);
+      }
+      if (action === TICKET_IDS.closeSubmit) await handleCloseSubmit(interaction);
       return;
     }
 
     if (interaction.isStringSelectMenu()) {
-      if (action === TICKET_IDS.pickCategory) await handleCategoryPick(interaction);
+      if (action === TICKET_IDS.pickCategory) await handleCategoryPick(interaction, arg);
       return;
     }
 

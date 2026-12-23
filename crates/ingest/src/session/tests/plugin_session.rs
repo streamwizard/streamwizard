@@ -79,14 +79,14 @@ async fn plugin_session_is_parsed() {
     assert!(!requests[0].url.as_str().contains(KEY));
     // Not the phone route.
     assert!(
-        client(&server).lookup(id()).await.unwrap().is_none(),
+        client(&server).lookup(id()).await.is_err(),
         "the live-sessions route is not mounted"
     );
 }
 
 #[tokio::test]
 async fn plugin_session_statuses() {
-    let server = serve_plugin(404, Some(json!({ "error": "not found" }))).await;
+    let server = serve_plugin(404, Some(revoked_body())).await;
     assert!(client(&server).lookup_plugin(id()).await.unwrap().is_none());
 
     let server = MockServer::start().await;

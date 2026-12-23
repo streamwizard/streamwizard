@@ -1,6 +1,6 @@
-import { queryHttpRequests, queryHttpRouteStats } from "@repo/metrics";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/admin-session";
+import { fetchHttpMetrics } from "@/lib/http/http-metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -12,14 +12,5 @@ export async function GET(request: Request) {
   const fluxRange = searchParams.get("range") ?? "24h";
   const window = searchParams.get("window") ?? "1h";
 
-  try {
-    const [requests, routeStats] = await Promise.all([
-      queryHttpRequests(fluxRange, window),
-      queryHttpRouteStats(fluxRange),
-    ]);
-    return NextResponse.json({ requests, routeStats });
-  } catch (err) {
-    console.warn("[http metrics]", err);
-    return NextResponse.json({ requests: [], routeStats: [] });
-  }
+  return NextResponse.json(await fetchHttpMetrics(fluxRange, window));
 }

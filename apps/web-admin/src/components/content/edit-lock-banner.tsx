@@ -12,7 +12,7 @@ interface EditLockBannerProps {
   held?: boolean | null;
 }
 
-const TITLES: Record<ReadOnlyReason, string> = {
+export const LOCK_TITLES: Record<ReadOnlyReason, string> = {
   trash: "This post is in the trash.",
   newer: "This post was made with a newer version of the editor.",
 };
@@ -35,7 +35,7 @@ export function EditLockBanner({ contentId, reason, held = null }: EditLockBanne
     >
       <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
       <p className="min-w-60 flex-1">
-        <strong className="font-medium">{TITLES[reason]}</strong> {detail(reason, held)}
+        <strong className="font-medium">{LOCK_TITLES[reason]}</strong> {detail(reason, held)}
       </p>
       {reason === "trash" ? (
         <Button size="sm" className="h-11 md:h-8" disabled={restoring} onClick={restore}>

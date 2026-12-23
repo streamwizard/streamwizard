@@ -51,10 +51,12 @@ describe("periodNotOverFilter", () => {
 });
 
 describe("launch entitlement lookups", () => {
-  test("getUserActiveSubscriptionId: active or trialing only, period not over", async () => {
+  test("getUserActiveSubscriptionId: the user's own plan for that product, active or trialing, period not over", async () => {
     const { client, calls } = recordingClient({ data: { id: "sub-1" } });
     expect(await getUserActiveSubscriptionId(client, "u1", "cloud_obs")).toBe("sub-1");
-    const { statuses, period } = filtersOf(calls);
+    const { statuses, period, product } = filtersOf(calls);
+    expect(calls).toContainEqual(["eq", "user_id", "u1"]);
+    expect(product).toBe("cloud_obs");
     expect(statuses).toEqual(["active", "trialing"]);
     expect(String(period)).toStartWith("current_period_end.is.null,current_period_end.gt.");
   });

@@ -3,6 +3,8 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { outerBlockPos, selectAtomBeside, typeBelowAtom, type Direction } from "@/lib/cms/editor/block-edits";
 import { SHORTCUTS } from "@/lib/cms/shortcuts";
 import { runBlockAction, type BlockAction } from "./block-actions";
+import { curlTyped } from "./curly-quotes";
+import { undoRule } from "./undo-rule";
 
 // Keys that act on whole blocks. The rules live in lib/cms/editor/block-edits.
 //
@@ -34,7 +36,7 @@ export const BlockKeys = Extension.create({
     };
     const select = (direction: Direction) => () => {
       // Right after "## " turned into a heading, Backspace takes that back first.
-      if (direction === -1 && editor.commands.undoInputRule()) return true;
+      if (direction === -1 && undoRule(editor)) return true;
       const tr = selectAtomBeside(editor.state, direction);
       if (tr) editor.view.dispatch(tr);
       return tr !== null;
@@ -59,8 +61,10 @@ export const BlockKeys = Extension.create({
         props: {
           handleTextInput: (view, _from, _to, text) => {
             const tr = typeBelowAtom(view.state, text);
-            if (tr) view.dispatch(tr);
-            return tr !== null;
+            if (!tr) return false;
+            view.dispatch(tr);
+            curlTyped(view, text.length);
+            return true;
           },
           handleDOMEvents: {
             // An accent or a character that takes several keys: it needs a line to be made in.
