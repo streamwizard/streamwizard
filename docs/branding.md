@@ -178,6 +178,9 @@ Light is fully supported and gets a hairline ring plus a soft shadow for elevati
 | `--background` | `#eef0f4` |
 | `--foreground` | `oklch(0.24 0.02 260)` |
 | `--card`, `--popover`, `--input` | `oklch(1 0 0)` |
+| `--primary` | `oklch(0.28 0.025 260)` |
+| `--primary-foreground` | `oklch(1 0 0)` |
+| A switch that is off | `oklch(0.6 0.02 260)` |
 | `--muted-foreground` | `oklch(0.46 0.025 260)` |
 | `--border` | `oklch(0.88 0.014 260)` |
 | `--destructive` | `oklch(0.577 0.245 27.325)` |
@@ -195,10 +198,29 @@ Dark is the default and gets designed first. If a screen only works in light, it
 | `--background` | `oklch(0.145 0 0)` |
 | `--foreground` | `oklch(0.985 0 0)` |
 | `--card`, `--popover` | `oklch(0.205 0 0)` |
+| `--primary` | `oklch(0.922 0 0)` |
+| `--primary-foreground` | `oklch(0.205 0 0)` |
 | `--muted-foreground` | `oklch(0.708 0 0)` |
 | `--border` | `oklch(1 0 0 / 10%)` |
 | `--destructive` | `oklch(0.704 0.191 22.216)` |
 | `--added` (web-admin) | `oklch(0.765 0.177 163.223)` |
+
+### The main color
+
+`--primary` is the ink of the theme, not a brand accent: near-black in light, near-white in dark. It fills the main button, a switch that is on, a checked box, the default badge and the filled part of a slider or progress bar. Links and the active tab on the deck use it as text color. Text on it is `--primary-foreground`.
+
+| Pair in light | Contrast |
+|---|---|
+| Text on a main button | 14.6 to 1 (10.7 on hover) |
+| Main button or switch that is on, against a card | 14.6 to 1 |
+| Main button or switch that is on, against the page | 12.8 to 1 |
+| Switch that is off, against a card / the page | 4.0 / 3.5 to 1 |
+| Filled part of a progress bar against the rest | 9.9 to 1 |
+| Border of a focused button or field (`--ring`), against a card / the page | 4.9 / 4.3 to 1 |
+
+Text needs 4.5 to 1 and the shape of a control 3 to 1. `src/app/globals.test.ts` in web-streamwizard holds the main color to that.
+
+What is drawn on the overlay canvas (selection, handles, guides) sits on the background the streamer picked, not on the page. On a dark canvas `canvas-light-marks` gives those marks the dark theme's `--primary`, also while the app is light.
 
 ### Chart colors
 
@@ -479,7 +501,7 @@ Jochem (`jochemwhite`). One person decides brand values, same as everything else
 
 - [ ] **Vector logo master.** Everything is PNG. No SVG source exists, so the mark cannot be scaled for print, cut for a sticker, or exported cleanly at a new size.
 - [ ] **Locked tagline.** The hero lines rotate and nothing is locked. Decide whether a single line should be fixed, or write down that rotation is the intent.
-- [ ] **Full WCAG contrast matrix.** Only one failing pair is documented (`#9e7aff` on white, small text). Both themes need a full foreground-on-background pass.
+- [ ] **Full WCAG contrast matrix.** The main color is measured in light (section 4) and one failing pair is documented (`#9e7aff` on white, small text). The other tokens still need a full foreground-on-background pass in both themes.
 - [ ] **Illustration style.** No illustration exists and no decision has been made. Either define a style or write down that StreamWizard is screenshot-only.
 - [ ] **globals.css consolidation.** The file has drifted across `web-streamwizard`, `web-overlay`, `web-admin`, and `packages/ui`. Decide on one source and have the rest import it.
 - [ ] **Public `/brand` or `/press` page.** No downloadable assets exist, so anyone writing about StreamWizard grabs a screenshot of the logo.

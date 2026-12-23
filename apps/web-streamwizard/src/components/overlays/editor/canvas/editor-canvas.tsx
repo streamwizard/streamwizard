@@ -14,9 +14,10 @@ import { selectPrimarySelectedId, useOverlayStore } from "@/stores/overlay-edito
 import { useCanvasGestures } from "@/hooks/overlays/use-canvas-gestures";
 import { useCanvasViewport } from "@/hooks/overlays/use-canvas-viewport";
 import { CanvasRulers } from "@/components/overlays/editor/canvas/canvas-rulers";
-import { CANVAS_BACKGROUND_STYLES } from "@/components/overlays/editor/canvas/canvas-background";
+import { CANVAS_BACKGROUND_INK, CANVAS_BACKGROUND_STYLES } from "@/components/overlays/editor/canvas/canvas-background";
 import { EmptyCanvasHint } from "@/components/overlays/editor/canvas/empty-canvas-hint";
 import { useEditorClipPlayback } from "@/hooks/overlays/use-editor-clip-playback";
+import { cn } from "@/lib/utils";
 import {
   WidgetScaleFrame,
   getItemScale,
@@ -184,7 +185,7 @@ export function EditorCanvas({ paneRef, onAddWidget, onOpenShortcuts }: EditorCa
           chrome divides its px by `zoom` to stay a constant size on screen.
         */}
         <div
-          className="relative"
+          className={cn("relative", CANVAS_BACKGROUND_INK[canvasBackground] === "light" && "canvas-light-marks")}
           style={{
             width: scene.width,
             height: scene.height,
