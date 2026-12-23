@@ -25,6 +25,8 @@ def main():
 
     success = status.get("success", False)
     message = status.get("message", "unknown")
+    # One line: a CheckMK local check reads every line as its own service.
+    warning = " ".join(status.get("warning", "").split())
     size_mb = status.get("size_mb", 0)
     timestamp = status.get("timestamp", "")
 
@@ -40,6 +42,8 @@ def main():
         print(f"2 Supabase_Backup size_mb={size_mb} CRIT: last backup failed ({age_str}) — {message}")
     elif age_hours > MAX_AGE_HOURS:
         print(f"2 Supabase_Backup size_mb={size_mb} CRIT: last backup too old ({age_str}) — {message}")
+    elif warning:
+        print(f"1 Supabase_Backup size_mb={size_mb} WARN: {message} ({age_str}) — {warning}")
     else:
         print(f"0 Supabase_Backup size_mb={size_mb} OK: {message} ({age_str})")
 
