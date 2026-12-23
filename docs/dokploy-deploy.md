@@ -118,8 +118,9 @@ for each app. Start with one staging app:
 1. App > **General** > **Watch Paths**: paste its line as one path, then
    **Save**.
 2. Merge something that doesn't touch the app. It shouldn't deploy. Then
-   something that does, preferably a pull request that only **adds** a file: a
-   Dokploy version that looks at changed files alone would miss it.
+   something that does, preferably a pull request that only **adds** a file. The
+   lines were tried with Dokploy 0.31; an older version may only look at files
+   that changed.
 3. Do the other apps, production too. The same line is right for both.
 
 Dokploy writes nothing back to the repository, so when a pull request changes
@@ -137,7 +138,8 @@ Two things don't start a build, so press **Deploy** yourself:
 ## Disk: old images, build cache and logs
 
 Every deploy leaves an image behind, and the logs of a container have no maximum
-size by default. Set up both once per server.
+size by default. Set up both once per server. A new server needs more than this:
+[Rebuilding the web server](./rebuild-server.md).
 
 **Clean up every week.** [`infra/dokploy/clean-up.sh`](../infra/dokploy/clean-up.sh)
 removes stopped containers of earlier versions, images without a name that
