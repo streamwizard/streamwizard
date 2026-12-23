@@ -1,7 +1,8 @@
 import { getStep } from "../catalog/registry";
-import { templatePaths } from "../variables/resolve";
-import type { WorkflowDefinition } from "./schema";
-import { listVariables } from "./variables";
+import { isFieldShown } from "../catalog/types";
+import { pathsWithoutFallback, templatePaths } from "../variables/resolve";
+import type { WorkflowDefinition, WorkflowNode } from "./schema";
+import { listVariables, type WorkflowVariable } from "./variables";
 
 /**
  * Which other steps use a step's values: a `{{ steps.<id>.x }}` (or, for the
@@ -21,17 +22,31 @@ export type ValueUse = {
   valueLabel: string;
 };
 
-/** Every value path in a setting: template tokens in any text, and the field a condition checks. */
-function pathsIn(value: unknown, out: Set<string>): void {
+/** Every value path in a setting: template tokens in any text (as `inText` reads them), and the field a condition checks. */
+function pathsIn(value: unknown, out: Set<string>, inText = templatePaths): void {
   if (typeof value === "string") {
-    for (const path of templatePaths(value)) out.add(path);
+    for (const path of inText(value)) out.add(path);
   } else if (Array.isArray(value)) {
-    for (const item of value) pathsIn(item, out);
+    for (const item of value) pathsIn(item, out, inText);
   } else if (value && typeof value === "object") {
     const leaf = value as Record<string, unknown>;
     if (typeof leaf.field === "string" && typeof leaf.op === "string") out.add(leaf.field);
-    for (const child of Object.values(leaf)) pathsIn(child, out);
+    for (const child of Object.values(leaf)) pathsIn(child, out, inText);
   }
+}
+
+/**
+ * The first value a step needs from one of the `failed` steps: used in a
+ * setting that counts now, without a fallback. Null when it can do without them.
+ */
+export function neededFromFailed(def: WorkflowDefinition, node: WorkflowNode, failed: readonly string[]): WorkflowVariable | null {
+  const step = getStep(node.type);
+  if (!step || failed.length === 0) return null;
+  const paths = new Set<string>();
+  for (const field of step.fields) {
+    if (isFieldShown(field, node.config, step)) pathsIn(node.config[field.key], paths, pathsWithoutFallback);
+  }
+  return listVariables(def).find((v) => v.nodeId !== undefined && failed.includes(v.nodeId) && paths.has(v.path)) ?? null;
 }
 
 export function usesOfStep(def: WorkflowDefinition, nodeId: string): ValueUse[] {

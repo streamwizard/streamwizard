@@ -11,6 +11,7 @@ import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EdgeKind, isEdgeKind } from "@repo/workflows/definition/schema";
 import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
+import { neededFromFailed } from "@repo/workflows/definition/usage";
 import { cutText } from "@repo/workflows/lib/text";
 import { RUN_TEXT_MAX, type WorkflowRunMessage } from "@repo/workflows/messages";
 import { MAX_RUN_JOBS, stepJobId, type StepJob, type StepOutputs } from "@repo/workflows/queues";
@@ -195,12 +196,16 @@ export function createExecutor(deps: ExecutorDeps) {
     const timeZone = workflowTimeZone(definition);
     const scope = { event: job.event.data, steps: job.outputs, timeZone };
 
+    /** On to the next step without this one's values: the steps that need them are skipped. */
+    const advanceWithout = () =>
+      advance({ ...job, failed: [...(job.failed ?? []), node.id] }, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+
     /** The step failed: the run stops there, or goes on when the streamer picked that. */
     const fail = async (message: string, { note, unexpected }: { note?: OutcomeNote; unexpected?: unknown } = {}): Promise<StepOutcome> => {
       const goesOn = node.ifFails === "go_on";
       await log("failed", goesOn ? `${message} The workflow went on.` : message, note);
       const outcome = goesOn
-        ? await advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step))
+        ? await advanceWithout()
         : await finish(job, "failed", message);
       return unexpected === undefined ? outcome : { ...outcome, unexpected };
     };
@@ -278,6 +283,13 @@ export function createExecutor(deps: ExecutorDeps) {
 
     const handler = deps.handler(node.type);
     if (!handler) return fail(`"${step.label}" can't run right now.`);
+
+    // Without this value it would do half its work: "Here's the clip:" and no link.
+    const needed = neededFromFailed(definition, node, job.failed ?? []);
+    if (needed) {
+      await log("skipped", `This step needs "${needed.label}" from "${needed.source}", which didn't work.`);
+      return advanceWithout();
+    }
 
     // The plan is checked on save too, but it can end after that.
     const product = missingProduct(step, []);

@@ -61,6 +61,8 @@ export const StepJobSchema = z.object({
   test: z.boolean(),
   event: NeutralEventSchema,
   outputs: StepOutputsSchema,
+  /** The steps that failed while the run went on, and the ones skipped because they needed those: a later step that needs their values is skipped too. */
+  failed: z.array(z.string().max(40)).max(100).optional(),
   /** Set on the job that moves a "Wait for" step on: the event came, or the time ran out. */
   resume: z
     .object({
