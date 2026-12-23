@@ -128,16 +128,34 @@ export function subscribeToWsRoomWith(
   };
 }
 
-/** Overlay-style subscription: the scene's subscriber token is both the credential and the room key. */
+/** Set by the overlay editor: the token overlay rooms are joined with there. */
+let editorToken: WsRoomOptions["getToken"] | null = null;
+
+/**
+ * Joins overlay rooms with this token instead of the overlay link, until the
+ * returned function is called. The editor joins as the signed-in streamer: an
+ * overlay link only gets the events its saved widgets use, and the editor also
+ * draws widgets that aren't saved yet. Call it before the widgets subscribe.
+ */
+export function joinOverlayRoomsWith(getToken: WsRoomOptions["getToken"]): () => void {
+  editorToken = getToken;
+  return () => {
+    if (editorToken === getToken) editorToken = null;
+  };
+}
+
+/** A scene's room: its subscriber token is the room key, and the credential outside the editor. */
+export function overlayRoom(subscriberToken: string, wsUrl: string): WsRoomOptions {
+  return { roomKey: subscriberToken, wsUrl, getToken: () => editorToken?.() ?? subscriberToken };
+}
+
+/** Overlay-style subscription, to a scene's room. */
 export function subscribeToWsRoom(
   subscriberToken: string,
   wsUrl: string,
   listener: WsEventListener
 ): () => void {
-  return subscribeToWsRoomWith(
-    { roomKey: subscriberToken, wsUrl, getToken: () => subscriberToken },
-    listener
-  );
+  return subscribeToWsRoomWith(overlayRoom(subscriberToken, wsUrl), listener);
 }
 
 /** Maps the internal `ws:*` control frames onto a simple status value. */
