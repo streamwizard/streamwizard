@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { slimCardRow } from "./index-pages";
 import { cmsTags, contentPath, withKnownType, type ContentType } from "@repo/cms";
@@ -32,28 +33,33 @@ const HOUR = 3600;
 const known = <Row extends { type: unknown }>(rows: Row[]) =>
   withKnownType(rows, (error) => reportError(error, "cms: unknown type"));
 
-export const getPublishedPost = (type: ContentType, slug: string) =>
-  unstable_cache(
-    async (): Promise<PublishedRow | null> => {
-      const { data, error } = await getPublishedCmsContent(createAnonClient(), type, slug);
-      if (error) throw error;
-      return data as PublishedRow | null;
-    },
-    ["cms-post", type, slug],
-    { tags: [cmsTags.all, cmsTags.list(type)], revalidate: HOUR },
-  )();
+async function readPost(type: ContentType, slug: string): Promise<PublishedRow | null> {
+  const { data, error } = await getPublishedCmsContent(createAnonClient(), type, slug);
+  if (error) throw error;
+  return data as PublishedRow | null;
+}
 
-/** The current slug of a post that used to live at `slug`, or null. */
-export const getCurrentSlug = (type: ContentType, slug: string) =>
-  unstable_cache(
-    async (): Promise<string | null> => {
-      const { data, error } = await getCmsSlugRedirect(createAnonClient(), type, slug);
-      if (error) throw error;
-      return data && data.type === type ? data.slug : null;
-    },
-    ["cms-redirect", type, slug],
-    { tags: [cmsTags.all, cmsTags.list(type)], revalidate: HOUR },
-  )();
+/**
+ * The live post at `slug`, or null. Only an address on the list of live posts
+ * gets a cache entry, which is a file on disk. Every other address is looked up
+ * each time: that finds a post newer than the list, and stores nothing for an
+ * address that doesn't exist.
+ */
+export const getPublishedPost = cache(async (type: ContentType, slug: string): Promise<PublishedRow | null> => {
+  const listed = (await listPublishedPosts(type)).some((post) => post.slug === slug);
+  if (!listed) return readPost(type, slug);
+  return unstable_cache(() => readPost(type, slug), ["cms-post", type, slug], {
+    tags: [cmsTags.all, cmsTags.list(type)],
+    revalidate: HOUR,
+  })();
+});
+
+/** The current slug of a post that used to live at `slug`, or null. Not cached: any address that isn't live ends up here. */
+export async function getCurrentSlug(type: ContentType, slug: string): Promise<string | null> {
+  const { data, error } = await getCmsSlugRedirect(createAnonClient(), type, slug);
+  if (error) throw error;
+  return data && data.type === type ? data.slug : null;
+}
 
 /** Every published post of a type, in index order. The index pages, search and filters all work on this one entry. */
 export const listPublishedPosts = (type: ContentType) =>

@@ -83,6 +83,7 @@ An overlay stays open in OBS for hours with nobody there to refresh it:
 Every new `page.tsx` exports metadata: `export const metadata: Metadata` for static pages, `generateMetadata()` for dynamic ones (`params` is a Promise in Next 16; await it). Copy follows `docs/tone_of_voice.md`.
 
 - **When `generateMetadata` and the page need the same record, load it once:** call one loader wrapped in React `cache()` (or an `unstable_cache` loader for public content) from both. Never call an uncached query or Helix helper twice per request.
+- **Every `unstable_cache` entry is a file on the server's disk, a stored `null` too.** A key that comes from the address gets an entry only when a cached list says it exists. Look up the rest without storing anything: `getPublishedPost()` in `lib/cms/public.ts` is the example. Don't throw inside the callback for "not found": Next then keeps serving the copy it had.
 
 **Public pages** (web-streamwizard `(public)`):
 
@@ -91,7 +92,7 @@ Every new `page.tsx` exports metadata: `export const metadata: Metadata` for sta
 - **`title`: the page name only.** The root layout template adds ` – StreamWizard`; don't repeat the brand.
 - **`description`:** one or two plain sentences, about 150 characters, saying what the page gives the streamer.
 - **`alternates: { canonical: absoluteUrl("/path") }`** from `@/lib/seo/seo`.
-- **Never set your own `openGraph` or `twitter` block.** It replaces the root one and drops the segment's `opengraph-image.tsx`. Next copies the page's title and description into the share cards by itself. For a custom share image, add an `opengraph-image.tsx` in that route segment built with `renderOgImage()` from `@/lib/seo/og-image` (title lines mirror the page's `<h1>`, subline is the first sentence of its description), plus a `twitter-image.tsx` that re-exports it: `export { default, alt, size, contentType } from "./opengraph-image";`
+- **Never set your own `openGraph` or `twitter` block.** It replaces the root one and drops the segment's `opengraph-image.tsx`. Next copies the page's title and description into the share cards by itself. For a custom share image, add an `opengraph-image.tsx` in that route segment built with `renderOgImage()` from `@/lib/seo/og-image` (title lines mirror the page's `<h1>`, subline is the first sentence of its description), plus a `twitter-image.tsx` that re-exports it: `export { default, alt, size, contentType } from "./opengraph-image";` An image that is drawn per request (a `[slug]` route) starts with `refuseShareImage()` from `@/lib/seo/share-image-limit`.
 - **Structured data** through `<JsonLd schema={...} />` (`@/components/public/seo/json-ld`) with the builders in `@/lib/seo/seo` (`breadcrumbSchema`, `faqPageSchema`, `softwareApplicationSchema`, ...). Don't write JSON-LD by hand.
 - **Add the path to `PUBLIC_ROUTES` in `lib/seo/seo.ts`.** That allowlist feeds the sitemap and `/llms.txt`; a page not on it is not in the sitemap. Bump its `lastModified` when the page copy changes.
 - **Pages that must stay out of search** (roadmap, goodbye, error pages): `robots: { index: false }` and leave them off `PUBLIC_ROUTES`.

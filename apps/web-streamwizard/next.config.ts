@@ -108,6 +108,9 @@ const nextConfig = {
       process.env.NEXT_PUBLIC_ASSET_CDN_URL ?? process.env.ASSET_CDN_URL ?? process.env.NEXT_PUBLIC_CDN_URL ?? "",
   },
   images: {
+    // 512 MB; the images nobody asked for lately go first. Without a number
+    // Next takes half of the free disk.
+    maximumDiskCacheSize: 512 * 1024 * 1024,
     remotePatterns: [
       {
         protocol: "https",

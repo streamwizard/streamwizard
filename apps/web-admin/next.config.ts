@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
     remotePatterns: cmsImagePatterns(),
     // 31 days. An image's address never gets another picture.
     minimumCacheTTL: 2_678_400,
+    // 256 MB; the images nobody asked for lately go first. Without a number
+    // Next takes half of the free disk.
+    maximumDiskCacheSize: 256 * 1024 * 1024,
   },
   experimental: {
     // Every CMS save sends the whole post. Next's own limit is 1 MB, which a
