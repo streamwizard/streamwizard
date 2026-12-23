@@ -6,7 +6,8 @@ import { leavesPage } from "@/lib/cms/preview-page";
 // Links in a draft preview open in a new tab. The admin shows this page in a
 // frame next to the editor, and no other page of the site (or anyone else's)
 // may load in there: following a link would leave a blank pane. Jumps to a
-// heading stay.
+// heading stay. In that frame a plain click on a link in the text goes to the
+// editor instead (lib/cms/preview-places.ts).
 
 export function PreviewLinks() {
   useEffect(() => {

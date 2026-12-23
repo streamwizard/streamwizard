@@ -1199,6 +1199,45 @@ export type Database = {
         }
         Relationships: []
       }
+      cms_page_redirects: {
+        Row: {
+          author_id: string | null
+          category_id: string | null
+          created_at: string
+          old_slug: string
+          type: string
+        }
+        Insert: {
+          author_id?: string | null
+          category_id?: string | null
+          created_at?: string
+          old_slug: string
+          type: string
+        }
+        Update: {
+          author_id?: string | null
+          category_id?: string | null
+          created_at?: string
+          old_slug?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cms_page_redirects_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "cms_authors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cms_page_redirects_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "cms_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cms_preview_tokens: {
         Row: {
           content_id: string

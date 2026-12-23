@@ -19,9 +19,7 @@ mock.module("next/navigation", () => ({ ...navigation, useRouter: () => ({ push(
 
 const { draftOf, postServer } = await import("@/lib/cms/editor/__fixtures__/post-server");
 const content = await import("@/actions/cms/content");
-const comments = await import("@/actions/cms/comments");
-const links = await import("@/actions/cms/links");
-const slugs = await import("@/actions/cms/slug");
+const { stubEditorLookups } = await import("@/lib/cms/editor/__fixtures__/editor-lookups");
 const media = await import("@/actions/cms/media");
 const { describeShortcut } = await import("@/lib/cms/shortcuts");
 const { ContentEditor } = await import("./content-editor");
@@ -33,9 +31,7 @@ let server = postServer();
 beforeAll(() => {
   spyOn(toast, "success").mockImplementation((words) => toasts.push(String(words)));
   spyOn(content, "saveDraftAction").mockImplementation(async (request) => server.save(request));
-  spyOn(comments, "listContentCommentsAction").mockImplementation(async () => ({ error: null, comments: [] }));
-  spyOn(links, "linkedFromAction").mockImplementation(async () => ({ error: null, linked: { live: false, posts: [], pinned: [] } }));
-  spyOn(slugs, "checkSlugAction").mockImplementation(async () => ({ error: null, use: null }));
+  stubEditorLookups();
   const image = { id: "a", url: "https://cdn.test/a", fileName: "a", alt: "", decorative: false } as CmsMediaItem;
   spyOn(media, "listImagesWithoutAltAction").mockImplementation(async () => ({ error: null, items: [image], total: 1, nextPage: null }));
   spyOn(media, "updateCmsAssetAction").mockImplementation(async (_id, value) => {

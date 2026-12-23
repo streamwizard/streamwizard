@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(28);
+SELECT plan(29);
 
 -- Grants and policies ---------------------------------------------------------------
 
@@ -34,7 +34,7 @@ SELECT is_empty($$SELECT c.relname FROM pg_class c
 
 -- The signed-out blog and guides read exactly these.
 SELECT ok(has_table_privilege('anon', 'public.' || t, 'SELECT'), 'anon still reads ' || t)
-  FROM unnest(ARRAY['cms_content_published', 'cms_categories', 'cms_tags', 'cms_slug_redirects']) AS t;
+  FROM unnest(ARRAY['cms_content_published', 'cms_categories', 'cms_tags', 'cms_slug_redirects', 'cms_page_redirects']) AS t;
 SELECT ok(has_column_privilege('anon', 'public.cms_authors', 'name', 'SELECT')
   AND has_column_privilege('anon', 'public.cms_assets', 'key', 'SELECT'), 'anon still reads author and image columns');
 

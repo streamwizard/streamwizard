@@ -44,5 +44,5 @@ export function usePreviewSync(version: number, url: string | null) {
     return () => clearTimeout(timer);
   }, [url, phase, loads, asks]);
 
-  return { sync, tell, frame };
+  return { sync, tell, frame, origin };
 }

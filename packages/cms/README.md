@@ -44,6 +44,9 @@ have their own entry point.
   on a stored post and does the lookups, server only. web-admin calls it for
   "Publish" and "Schedule", rest-api right before a scheduled post goes live. A
   check that needs something new to look up gets it there, so every caller has it.
+- `placesIn` and `blockPlace` from `@repo/cms/publish/post-place`: where each block of a
+  text is and what it starts with, for the editor and its preview. `findPlace` from
+  `@repo/cms/publish/find-place` finds one again after the text changed, or says it can't.
 - `scheduleFailureReason`: why a scheduled post didn't go live, in words for the
   editor's banner and the Discord message.
 - `markdownToDoc` from `@repo/cms/markdown/markdown-doc`: Markdown as a document, read
