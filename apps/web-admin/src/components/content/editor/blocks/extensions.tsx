@@ -37,6 +37,7 @@ import { challengeExtensions } from "@/components/content/editor/blocks/challeng
 import { typingExtensions } from "@/components/content/editor/blocks/typing-extensions";
 import { OwnClipboard } from "@/components/content/editor/blocks/own-clipboard";
 import { focusText } from "@/components/content/editor/toolbar/focus-text";
+import { useHandedText } from "@/hooks/use-handed-text";
 
 // The editor's schema. It mirrors @repo/cms sanitizeDoc's allowlist: nothing
 // the public renderer can't draw can be typed or pasted in. Pasted <img> tags
@@ -98,6 +99,8 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected: picke
     decorative: boolean;
     caption: string | null;
   };
+  const altField = useHandedText(alt, (next) => updateAttributes({ alt: next }));
+  const captionField = useHandedText(caption ?? "", (next) => updateAttributes({ caption: next || null }));
   const stored = sizeOf(node.attrs);
   const align = (node.attrs.align as ImageAlign | null) ?? "center";
   const [dragSize, setDragSize] = useState<number | null>(null);
@@ -240,12 +243,15 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected: picke
                 </Label>
                 <Textarea
                   id={`${uid}-alt`}
-                  value={decorative ? "" : alt}
+                  value={decorative ? "" : altField.text}
                   disabled={decorative}
                   maxLength={300}
                   rows={3}
                   placeholder="What does the image show?"
-                  onChange={(event) => updateAttributes({ alt: event.target.value })}
+                  onChange={(event) => {
+                    altField.setText(event.target.value);
+                    altField.hand(event.target.value);
+                  }}
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -337,12 +343,15 @@ function ImageView({ editor, node, updateAttributes, deleteNode, selected: picke
         <input
           contentEditable={false}
           readOnly={locked}
-          value={caption ?? ""}
+          value={captionField.text}
           maxLength={300}
           autoFocus={captionOpen && !caption}
           placeholder="Write a caption"
           aria-label="Caption"
-          onChange={(event) => updateAttributes({ caption: event.target.value || null })}
+          onChange={(event) => {
+            captionField.setText(event.target.value);
+            captionField.hand(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
             event.preventDefault();

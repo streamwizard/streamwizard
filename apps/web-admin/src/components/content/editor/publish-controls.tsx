@@ -112,6 +112,12 @@ export const PublishControls = memo(function PublishControls(props: PublishContr
     jump(item);
   };
 
+  /** "Small fix" is about one update, so it starts unticked. */
+  const ask = () => {
+    setMinorEdit(false);
+    setOpen(true);
+  };
+
   const done = (message: string) => {
     toast.success(message);
     setOpen(false);
@@ -130,7 +136,7 @@ export const PublishControls = memo(function PublishControls(props: PublishContr
       done(live ? "Planned update cancelled. The page stays as it is." : "Schedule cancelled. It's a draft again.");
     });
 
-  usePublishDialogs(props.dialogs, { publish: () => setOpen(true), schedule, changeTime, unschedule });
+  usePublishDialogs(props.dialogs, { publish: ask, schedule, changeTime, unschedule });
 
   const publish = () =>
     start(async () => {
@@ -171,7 +177,7 @@ export const PublishControls = memo(function PublishControls(props: PublishContr
       )}
 
       <div className="flex">
-        <Button className="h-11 rounded-r-none md:h-9" onClick={() => setOpen(true)} disabled={busy}>
+        <Button className="h-11 rounded-r-none md:h-9" onClick={ask} disabled={busy}>
           <Rocket aria-hidden />
           {live ? "Update" : status === "archived" ? "Publish again" : scheduled ? "Publish now" : "Publish"}
         </Button>

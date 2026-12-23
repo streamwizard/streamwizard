@@ -1,6 +1,7 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { act, createRef, type ComponentProps } from "react";
 import { toast } from "sonner";
+import type { ContentDraft } from "@/lib/cms/draft";
 import type { MoveResult } from "@/lib/cms/editor/move";
 import { installDom } from "@/lib/test-dom";
 import type { PublishDialogs } from "./publish-dialogs";
@@ -13,6 +14,7 @@ mock.module("next/navigation", () => ({ ...navigation, useRouter: () => ({ push(
 const { emptyDraft } = await import("@/lib/cms/draft");
 const { stubEditorLookups } = await import("@/lib/cms/editor/__fixtures__/editor-lookups");
 const schedule = await import("@/actions/cms/schedule");
+const publishing = await import("@/actions/cms/publish");
 const { DraftOverview } = await import("./draft-overview");
 const { PublishControls } = await import("./publish-controls");
 const { ScheduleBanner } = await import("./schedule-banner");
@@ -34,6 +36,10 @@ beforeAll(() => {
     called.push("schedule");
     return moved();
   });
+  spyOn(publishing, "publishContentAction").mockImplementation(async (_id, _lock, minorEdit) => {
+    called.push(minorEdit ? "small fix" : "update");
+    return moved();
+  });
   spyOn(schedule, "unscheduleContentAction").mockImplementation(async () => {
     called.push("cancel");
     return moved();
@@ -50,12 +56,17 @@ afterAll(async () => {
 });
 
 type BannerProps = ComponentProps<typeof ScheduleBanner>;
-const show = async ({ planned = PLANNED, laterChanges = false, notice = null }: Partial<BannerProps> = {}) => {
+const show = async ({
+  planned = PLANNED,
+  laterChanges = false,
+  notice = null,
+  draft = emptyDraft(),
+}: Partial<BannerProps> & { draft?: ContentDraft } = {}) => {
   const dialogs = createRef<PublishDialogs>();
   await dom.render(
     <DraftOverview
       type="blog"
-      draft={emptyDraft()}
+      draft={draft}
       images={{}}
       slugUse={null}
       live={null}
@@ -142,4 +153,44 @@ test("a failed update says that the page stayed as it was", async () => {
   expect(dom.text()).toContain("The page stayed as it was. Pick a cover image.");
   expect(dom.text()).not.toContain("draft again");
   expect(has("Schedule again")).toBe(true);
+});
+
+describe("Small fix", () => {
+  const ready: ContentDraft = {
+    ...emptyDraft(),
+    title: "Hello",
+    slug: "hello",
+    excerpt: "What the post is about, in a sentence or two.",
+    authorIds: ["author"],
+    coverAssetId: "cover",
+  };
+  const box = () => document.querySelector("[role=dialog] [role=checkbox]") as HTMLButtonElement;
+  const tick = () => act(async () => box().click());
+  /** The dialog's own "Update", not the one that opens it. */
+  const confirm = async () => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")];
+    await act(async () => buttons.find((one) => one.textContent === "Update")!.click());
+    await settle();
+  };
+
+  test("counts for the update it was ticked for, and not for the next one", async () => {
+    await show({ planned: null, draft: ready });
+    await dom.click("Update");
+    await tick();
+    await confirm();
+    await dom.click("Update");
+    expect(box().getAttribute("aria-checked")).toBe("false");
+    await confirm();
+    expect(called).toEqual(["small fix", "update"]);
+  });
+
+  test("is forgotten when the dialog is cancelled", async () => {
+    await show({ planned: null, draft: ready });
+    await dom.click("Update");
+    await tick();
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    await dom.click("Cancel");
+    await dom.click("Update");
+    expect(box().getAttribute("aria-checked")).toBe("false");
+  });
 });
