@@ -5,7 +5,7 @@ import { sendObsCommands } from "@repo/obs-command";
 import { serviceAuthHeader } from "@repo/service-token";
 import { supabase } from "@repo/supabase";
 import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
-import { getIngestSessionRoute } from "@repo/supabase/queries/ingest/ingest";
+import { getIngestSessionRoute, getLastIngestStatsAt } from "@repo/supabase/queries/ingest/ingest";
 import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workflow-players";
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
@@ -23,6 +23,7 @@ import { createQueues } from "@/lib/queues";
 import { bullConnection, createCommandClient } from "@/lib/redis";
 import { createAudienceLookups } from "@/modules/audience/lookups";
 import { createCameraService } from "@/modules/camera/service";
+import { createSessionEndLookup } from "@/modules/camera/session-end";
 import { createControl } from "@/modules/control/control";
 import { createControlSocket } from "@/modules/control/socket";
 import { createDefinitionCache } from "@/modules/definitions/cache";
@@ -170,10 +171,10 @@ export function createApp() {
     triggers: (userId, eventType) => cache.triggers(userId, eventType),
     channelId: (userId) => channels.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_user_id ?? null),
     queue: queueEvent,
-    sessionEndedAt: async (sessionId) => {
-      const endedAt = (await getIngestSessionRoute(supabase, sessionId))?.ended_at;
-      return endedAt ? Date.parse(endedAt) : null;
-    },
+    sessionEndedAt: createSessionEndLookup({
+      endedAt: async (sessionId) => (await getIngestSessionRoute(supabase, sessionId))?.ended_at ?? null,
+      lastStatsAt: (sessionId) => getLastIngestStatsAt(supabase, sessionId),
+    }),
   });
 
   const control = createControl({

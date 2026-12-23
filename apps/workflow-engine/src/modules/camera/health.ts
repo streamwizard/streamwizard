@@ -4,8 +4,9 @@ import type { IngestStatsPayload } from "@repo/schemas/streamwizard-events";
  * What the live stats say about one camera. Pure: time is passed in.
  *
  * Proof, not silence: a camera only counts as gone when the ingest says so (a
- * sample without video, or the end of its session). No samples at all means
- * we can't see it (ws-server or the engine restarted), which changes nothing.
+ * sample without video, or the end of its session, see session-end.ts). No
+ * samples at all means we can't see it (ws-server or the engine restarted),
+ * which changes nothing.
  */
 
 /** What we use of one `streamwizard.ingest_stats`. `feed_state` is only there for the newer ingest. */
