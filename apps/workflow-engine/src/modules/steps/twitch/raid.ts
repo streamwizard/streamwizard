@@ -1,6 +1,7 @@
 import { twitchCancelRaid, twitchStartRaid } from "@repo/workflows/catalog/twitch-live";
 import { defineHandler } from "../types";
-import { helixStatus, twitchFailure } from "./errors";
+import { helixStatus, isCooldown, twitchFailure } from "./errors";
+import { sendAgain } from "./once";
 import { stepNamedPersonId, stepText } from "./text";
 
 /** A Twitch username as typed: "@Some Name" becomes "somename". */
@@ -25,7 +26,13 @@ export const startRaidHandler = defineHandler(twitchStartRaid, async ({ config, 
     await twitch.raids.startRaid(targetId);
   } catch (error) {
     // 409: a raid is already counting down.
-    if (helixStatus(error) === 409) return { skip: "A raid is already counting down." };
+    const status = helixStatus(error);
+    if (status === 409) return { skip: "A raid is already counting down." };
+    // 400: their settings, a block, or too many viewers. 404: no such channel.
+    if (status === 400) return { skip: "Twitch didn't start the raid: that channel may not take raids from you, or you have too many viewers for it." };
+    if (status === 404) return { skip: "That channel doesn't exist anymore." };
+    // Not later: by then the moment to raid has passed.
+    if (isCooldown(error)) return { skip: "Twitch didn't start the raid: you started too many in a short time." };
     return twitchFailure(error, "Raid");
   }
   return { ok: true, message: "Started the raid" };
@@ -33,10 +40,13 @@ export const startRaidHandler = defineHandler(twitchStartRaid, async ({ config, 
 
 export const cancelRaidHandler = defineHandler(twitchCancelRaid, async ({ ctx, services }) => {
   try {
-    await services.twitch(ctx.broadcasterId).raids.cancelRaid();
+    const { raids } = services.twitch(ctx.broadcasterId);
+    await sendAgain({ ctx, services }, () => raids.cancelRaid(), 404);
   } catch (error) {
     // 404: no raid to cancel.
     if (helixStatus(error) === 404) return { skip: "There was no raid counting down." };
+    // Not later: it could cancel the next raid.
+    if (isCooldown(error)) return { skip: "Twitch didn't cancel the raid: you started or cancelled too many in a short time." };
     return twitchFailure(error, "Raid cancel");
   }
   return { ok: true, message: "Cancelled the raid" };

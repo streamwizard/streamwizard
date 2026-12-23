@@ -93,7 +93,8 @@ export function stepJobId(runId: string, seq: number): string {
  * redelivered event (same job id) is dropped by BullMQ.
  */
 export const EVENT_JOB_OPTIONS = {
-  attempts: 3,
+  // About 4 minutes, so a database that is away for a moment loses nothing.
+  attempts: 8,
   backoff: { type: "exponential", delay: 2000 },
   removeOnComplete: { age: 24 * 3600, count: 50_000 },
   removeOnFail: { age: 7 * 24 * 3600 },

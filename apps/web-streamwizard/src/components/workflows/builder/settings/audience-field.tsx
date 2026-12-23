@@ -5,6 +5,7 @@ import { Badge, Button, Checkbox, Input, Label, Switch } from "@repo/ui";
 import { X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { lookupTwitchViewer } from "@/actions/twitch/search";
+import { answerOr } from "@/lib/answer-or";
 import { readAudience, toggleRole, wholeUpTo } from "./audience-value";
 import { OptionPicker } from "./option-picker";
 
@@ -41,7 +42,10 @@ function UserList({
       return;
     }
     startTransition(async () => {
-      const { data, error: lookupError } = await lookupTwitchViewer(login);
+      const { data, error: lookupError } = await answerOr(lookupTwitchViewer(login), {
+        data: null,
+        error: "Couldn't check that name: StreamWizard didn't answer. Check your connection and try again.",
+      });
       if (!data) {
         setError(lookupError);
         return;

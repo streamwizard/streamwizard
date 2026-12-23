@@ -107,8 +107,13 @@ export function enqueueCommand<C extends WorkflowOverlayCommand>(queue: PlayerQu
   return { current: queue.current, waiting: [...queue.waiting, command], seen };
 }
 
-/** The current command is done: the next one in line takes the screen. */
-export function advanceQueue<C extends WorkflowOverlayCommand>(queue: PlayerQueue<C>): PlayerQueue<C> {
+/**
+ * `done` is over: the next one in line takes its place. A command can say so
+ * twice (a sound that can't load gives an error and a refused play()), so once
+ * the line moved on it changes nothing.
+ */
+export function advanceQueue<C extends WorkflowOverlayCommand>(queue: PlayerQueue<C>, done: C): PlayerQueue<C> {
+  if (!queue.current || commandKey(queue.current) !== commandKey(done)) return queue;
   const [next = null, ...rest] = queue.waiting;
   return { current: next, waiting: rest, seen: queue.seen };
 }

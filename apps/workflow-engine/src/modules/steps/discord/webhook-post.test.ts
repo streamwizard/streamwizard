@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DiscordRateLimitError, DiscordWebhookGoneError, DiscordWebhookRefusedError } from "@repo/discord-api";
+import { DiscordRateLimitError, DiscordWebhookGoneError, DiscordWebhookRefusedError, DiscordWebhookRequestError } from "@repo/discord-api";
 import { ctx, scope, servicesWith } from "../twitch/test-kit";
 import { DiscordEmbedSchema } from "@repo/workflows/catalog/discord";
 import { StepError } from "../types";
@@ -8,7 +8,7 @@ import { webhookPostHandler } from "./webhook-post";
 const token = "t".repeat(68);
 const config = { webhookUrl: `https://discord.com/api/webhooks/123456789012345678/${token}`, message: "{{ event.from.name }} raided!", username: "", avatarUrl: "", embed: null };
 
-function services(post: (webhook: { id: string; token: string }, message: { content: string; embeds?: unknown[] }) => Promise<{ id: string }>) {
+function services(post: (webhook: { id: string; token: string }, message: { content: string; username?: string; embeds?: unknown[] }) => Promise<{ id: string }>) {
   return { ...servicesWith({}), discordWebhook: post };
 }
 
@@ -34,6 +34,31 @@ describe("Post to Discord", () => {
     await expect(refused).rejects.toMatchObject({ userMessage: "Discord refused the post. Check the name, picture and embed.", retryable: false });
     const down = webhookPostHandler.run({ config, scope, ctx, services: services(async () => Promise.reject(new Error("503"))) });
     await expect(down).rejects.toMatchObject({ retryable: true });
+  });
+
+  test("a post whose answer got lost isn't sent again; one that never left is", async () => {
+    for (const error of [new DiscordWebhookRequestError("TimeoutError"), new DiscordWebhookRequestError("ECONNRESET"), new DiscordWebhookRequestError("status", 504)]) {
+      const lost = await webhookPostHandler.run({ config, scope, ctx, services: services(async () => Promise.reject(error)) });
+      expect(lost).toEqual({ skip: "Discord didn't answer, so this may not have happened. We didn't try again, to keep it from happening twice." });
+    }
+    for (const error of [new DiscordWebhookRequestError("ECONNREFUSED"), new DiscordWebhookRequestError("status", 503)]) {
+      await expect(webhookPostHandler.run({ config, scope, ctx, services: services(async () => Promise.reject(error)) })).rejects.toMatchObject({ retryable: true });
+    }
+  });
+
+  test("a forum channel's webhook and a plain refusal each say what is wrong", async () => {
+    const refusedWith = (error: Error) => webhookPostHandler.run({ config, scope, ctx, services: services(async () => Promise.reject(error)) });
+    await expect(refusedWith(new DiscordWebhookRefusedError(400, 220001))).rejects.toMatchObject({ userMessage: expect.stringContaining("forum channel") });
+    await expect(refusedWith(new DiscordWebhookRefusedError(403))).rejects.toMatchObject({ userMessage: "Discord refused the post." });
+  });
+
+  test("a name Discord doesn't allow falls back to the webhook's own", async () => {
+    const sent: { username?: string }[] = [];
+    const s = services(async (_webhook, message) => (sent.push(message), { id: "m1" }));
+    const named = { ...scope, event: { ...scope.event, from: { id: "1", login: "x", name: "MyDiscordFan" } } };
+    const result = await webhookPostHandler.run({ config: { ...config, username: "{{ event.from.name }}" }, scope: named, ctx, services: s });
+    expect(sent[0]).not.toHaveProperty("username");
+    expect(result).toMatchObject({ ok: true, message: `Posted to Discord under the webhook's own name: Discord doesn't allow "MyDiscordFan"` });
   });
 
   test("Discord's rate limit waits; a deleted webhook fails with its explanation", async () => {

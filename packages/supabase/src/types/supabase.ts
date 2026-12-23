@@ -3963,6 +3963,7 @@ export type Database = {
       overlay_item_live_states: {
         Row: {
           item_id: string
+          recent_change_ids: string[]
           revision: number
           text: string | null
           timer_ms: number | null
@@ -3973,6 +3974,7 @@ export type Database = {
         }
         Insert: {
           item_id: string
+          recent_change_ids?: string[]
           revision?: number
           text?: string | null
           timer_ms?: number | null
@@ -3983,6 +3985,7 @@ export type Database = {
         }
         Update: {
           item_id?: string
+          recent_change_ids?: string[]
           revision?: number
           text?: string | null
           timer_ms?: number | null
@@ -6037,6 +6040,7 @@ export type Database = {
     Functions: {
       apply_overlay_item_live_op: {
         Args: {
+          p_change_id?: string
           p_item_id: string
           p_ms?: number
           p_op: string

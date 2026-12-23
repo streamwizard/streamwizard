@@ -13,14 +13,15 @@ import { broadcastToConsumers } from "@/modules/consumers/consumers";
  * while no dashboard is open).
  *
  * `delivered`: a subscriber that listens to this message type got it. A room
- * with only other listeners (a dashboard page, say) doesn't count.
+ * with only other listeners (a dashboard page, say) doesn't count. With a
+ * `sceneId` only a browser source of that overlay counts.
  */
 export function routeBotBroadcast(msg: BotBroadcast, source?: string): { delivered: boolean } {
   trackWsMessage("bot", msg.type, source);
 
   const room = rooms.get(msg.userId);
   if (!room) trackWsMessageDrop("bot", "room_not_found");
-  const delivered = room ? broadcastToRoom(room, msg.type, msg.payload) : false;
+  const delivered = room ? broadcastToRoom(room, msg.type, msg.payload, msg.sceneId) : false;
 
   // Mirror to monitors even when nobody subscribes — ops needs to see
   // stream stats for users whose dashboard isn't open. `delivered` tells

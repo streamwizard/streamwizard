@@ -1,19 +1,22 @@
 import { twitchBan, twitchModerator, twitchResolveUnbanRequest, twitchSuspicious } from "@repo/workflows/catalog/twitch-bans";
 import { defineHandler } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
-import { stepPersonId, stepText } from "./text";
+import { sendAgain } from "./once";
+import { botLeftAlone, stepPersonId, stepText } from "./text";
 
 export const banHandler = defineHandler(twitchBan, async ({ config, scope, ctx, services }) => {
   const userId = stepPersonId(config.userId, scope);
   if (!userId) return { skip: `There was nobody to ${config.state}.` };
   if (userId === ctx.broadcasterId) return { skip: "You can't ban or unban yourself." };
+  const bot = config.state === "ban" ? botLeftAlone(userId) : null;
+  if (bot) return bot;
   const moderation = services.twitch(ctx.broadcasterId).moderation;
   try {
     if (config.state === "ban") {
       const reason = config.reason ? stepText(config.reason, scope, false) : "";
-      await moderation.banUser({ userId, ...(reason ? { reason } : {}) });
+      await sendAgain({ ctx, services }, () => moderation.banUser({ userId, ...(reason ? { reason } : {}) }), 400);
     } else {
-      await moderation.unbanUser(userId);
+      await sendAgain({ ctx, services }, () => moderation.unbanUser(userId), 400);
     }
   } catch (error) {
     // 400: already banned, a mod (ban) or not banned (unban).
@@ -28,8 +31,11 @@ export const moderatorHandler = defineHandler(twitchModerator, async ({ config, 
   if (!userId) return { skip: "There was nobody to change." };
   if (userId === ctx.broadcasterId) return { skip: "You're the broadcaster, not a mod." };
   const add = config.state === "add";
+  const bot = add ? null : botLeftAlone(userId);
+  if (bot) return bot;
   try {
-    await services.twitch(ctx.broadcasterId).moderation.setModerator(userId, add);
+    const { moderation } = services.twitch(ctx.broadcasterId);
+    await sendAgain({ ctx, services }, () => moderation.setModerator(userId, add), 400);
   } catch (error) {
     const status = helixStatus(error);
     // 422: a VIP (take VIP away first) or the channel is at its mod limit. 400: already a mod, banned, or not a mod.
@@ -44,6 +50,8 @@ export const suspiciousHandler = defineHandler(twitchSuspicious, async ({ config
   const userId = stepPersonId(config.userId, scope);
   if (!userId) return { skip: "There was nobody to mark." };
   if (userId === ctx.broadcasterId) return { skip: "You can't mark yourself." };
+  const bot = config.state === "clear" ? null : botLeftAlone(userId);
+  if (bot) return bot;
   const status = config.state === "monitor" ? "ACTIVE_MONITORING" : config.state === "restrict" ? "RESTRICTED" : null;
   try {
     await services.twitch(ctx.broadcasterId).moderation.setSuspiciousStatus(userId, status);
@@ -62,7 +70,8 @@ export const resolveUnbanRequestHandler = defineHandler(twitchResolveUnbanReques
   const note = config.note ? stepText(config.note, scope, ctx.test) : "";
   const approve = config.state === "approve";
   try {
-    await services.twitch(ctx.broadcasterId).moderation.resolveUnbanRequest({ requestId, approve, ...(note ? { resolutionText: note } : {}) });
+    const { moderation } = services.twitch(ctx.broadcasterId);
+    await sendAgain({ ctx, services }, () => moderation.resolveUnbanRequest({ requestId, approve, ...(note ? { resolutionText: note } : {}) }), 400, 404);
   } catch (error) {
     // 400 or 404: already answered, withdrawn, or gone.
     const status = helixStatus(error);

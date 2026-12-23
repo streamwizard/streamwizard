@@ -5,7 +5,7 @@ import { parseTemplate } from "./template-segments";
 
 /** The pill a value shows as: in the text editor and, smaller, on the cards. Red when the value isn't available. */
 export function valuePillClass(known: boolean): string {
-  return cn("mx-px rounded px-1 align-baseline", known ? "bg-primary/15 text-primary" : "bg-red-500/15 text-red-600");
+  return cn("mx-px rounded px-1 align-baseline", known ? "bg-foreground/15 text-foreground" : "bg-red-500/15 text-red-700 dark:text-red-400");
 }
 
 /** A template read-only, each {{ value }} as a pill with its label. */

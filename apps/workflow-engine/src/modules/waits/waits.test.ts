@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { twitchFollow } from "@repo/workflows/catalog/twitch";
+import { twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { StepJob } from "@repo/workflows/queues";
 import { claimTimeout, keepWaitingJob, resumeWaitingRuns } from "./waits";
@@ -19,7 +19,7 @@ const waiting: StepJob = {
   tries: 0,
   chainDepth: 0,
   test: false,
-  event: twitchFollow.sample,
+  event: { ...twitchRaid.sample, id: "the-raid" },
   outputs: {},
 };
 
@@ -74,6 +74,13 @@ describe("resuming waiting runs", () => {
     expect(await resumeWaitingRuns(h.deps, followJob)).toBe(0);
     expect(await claimTimeout(h.deps, WAIT)).toBe(false);
     expect(h.enqueued).toHaveLength(1);
+  });
+
+  test("the event that started the run doesn't end its wait when it's handled again", async () => {
+    const h = harness({ personId: "67890" });
+    await keepWaitingJob(h.store, WAIT, { ...waiting, event: twitchFollow.sample }, 300);
+    expect(await resumeWaitingRuns(h.deps, followJob)).toBe(0);
+    expect(await resumeWaitingRuns(h.deps, { ...followJob, event: { ...followJob.event, id: "the-next-follow" } })).toBe(1);
   });
 
   test("asks for the waits of the person behind the event, or of nobody when they're anonymous", async () => {

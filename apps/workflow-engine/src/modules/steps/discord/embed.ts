@@ -21,7 +21,7 @@ export function buildEmbed(config: DiscordEmbedConfig, fill: (template: string, 
   const description = fill(config.description, DISCORD_LIMITS.embedDescription);
   const authorName = fill(config.authorName, 256);
   const footer = fill(config.footer, DISCORD_LIMITS.embedFooter);
-  const fields = config.fields
+  const filled = config.fields
     .slice(0, DISCORD_LIMITS.embedFields)
     .map((field) => ({ name: fill(field.name, DISCORD_LIMITS.embedFieldName), value: fill(field.value, DISCORD_LIMITS.embedFieldValue), inline: field.inline }))
     .filter((field) => field.name !== "" || field.value !== "")
@@ -31,9 +31,14 @@ export function buildEmbed(config: DiscordEmbedConfig, fill: (template: string, 
   const thumbnail = link(fill(config.thumbnailUrl, 2048));
   const image = link(fill(config.imageUrl, 2048));
 
-  // Discord refuses an embed over 6000 characters in all; the description gives way first.
-  const others = title.length + authorName.length + footer.length + fields.reduce((n, f) => n + f.name.length + f.value.length, 0);
-  const room = Math.max(0, DISCORD_LIMITS.embedTotalCharacters - others);
+  // Discord refuses an embed over 6000 characters in all: the description gives way first, then the last fields.
+  let room = DISCORD_LIMITS.embedTotalCharacters - title.length - authorName.length - footer.length;
+  const fields = filled.filter((field) => {
+    const size = field.name.length + field.value.length;
+    if (size > room) return false;
+    room -= size;
+    return true;
+  });
   const body = cutText(description, room);
 
   const embed: DiscordEmbed = {

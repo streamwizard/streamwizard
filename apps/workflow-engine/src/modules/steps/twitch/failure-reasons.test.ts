@@ -65,8 +65,31 @@ describe("why a Twitch step failed", () => {
       ["twitch.warn", person, 400, "Twitch didn't warn them: they may be a mod, or can't be warned."],
       ["twitch.poll", poll, 400, "Twitch didn't start the poll: another one is probably still running."],
       ["twitch.prediction", poll, 400, "Twitch didn't start the prediction: another one is probably still running."],
+      ["twitch.announcement", { message: "hi" }, 400, "Twitch refused that announcement: the text may not be allowed."],
+      ["twitch.create_clip", {}, 400, "Twitch didn't make the clip: the title may not be allowed, or your category can't be clipped."],
+      ["twitch.vip", { ...person, state: "add" }, 400, "Twitch won't make them a VIP: they may be blocked or banned."],
+      ["twitch.vip", { ...person, state: "add" }, 404, "That Twitch account doesn't exist anymore."],
+      ["twitch.vip", { ...person, state: "add" }, 425, "Your channel doesn't have VIPs yet. Twitch unlocks them later."],
+      ["twitch.whisper", { ...person, message: "hi" }, 400, "Twitch wouldn't deliver it: they may not take whispers from you."],
+      ["twitch.whisper", { ...person, message: "hi" }, 403, "Twitch doesn't let your account send whispers right now."],
+      ["twitch.whisper", { ...person, message: "hi" }, 429, "Twitch's whisper limit is reached (40 new people a day). Try again tomorrow."],
+      ["twitch.start_raid", { to: "67890" }, 400, "Twitch didn't start the raid: that channel may not take raids from you, or you have too many viewers for it."],
+      ["twitch.start_raid", { to: "67890" }, 404, "That channel doesn't exist anymore."],
+      ["twitch.end_poll", {}, 400, "The poll had just ended."],
+      ["twitch.end_prediction", { action: "cancel" }, 400, "The prediction had just ended or was locked."],
     ];
     for (const [type, config, status, skip] of refusals) expect(await failWith(httpError(status), type, config)).toEqual({ skip });
+  });
+
+  test("an empty general limit makes a whisper wait: that isn't the limit of people a day", async () => {
+    const empty = httpError(429, { headers: { "ratelimit-remaining": "0", "ratelimit-reset": String(Math.ceil(Date.now() / 1000) + 5) } });
+    expect(await failWith(empty, "twitch.whisper", { ...person, message: "hi" })).toHaveProperty("retryAt");
+  });
+
+  test("what only makes sense right now isn't done a minute later", async () => {
+    for (const [type, config] of [["twitch.start_raid", { to: "67890" }], ["twitch.cancel_raid", {}], ["twitch.create_clip", {}], ["twitch.marker", {}]] as const) {
+      expect(await failWith(httpError(429), type, config)).toEqual({ skip: expect.stringContaining("in a short time") });
+    }
   });
 
   test("a 409 means two requests got in each other's way: it's tried again", async () => {

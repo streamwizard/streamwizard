@@ -10,6 +10,8 @@ import { STEP_PRODUCTS } from "@repo/workflows/catalog/types";
 import { WORKFLOW_TEMPLATES } from "@repo/workflows/templates/templates";
 import { createBlankWorkflow, createWorkflowFromTemplate } from "@/actions/workflows/manage";
 import { StepIcon } from "@/components/workflows/step-icon";
+import { StepTile } from "@/components/workflows/step-tile";
+import { answerOr } from "@/lib/answer-or";
 import { browserTimeZone } from "@/lib/workflows/time-zone";
 
 const TRIGGERS = listSteps({ kind: "trigger" });
@@ -21,7 +23,10 @@ export function NewWorkflowGallery({ atLimit, products }: { atLimit: boolean; pr
 
   function create(make: () => Promise<{ data: { workflowId: string } | null; error: string | null }>) {
     startTransition(async () => {
-      const { data, error } = await make();
+      const { data, error } = await answerOr(make(), {
+        data: null,
+        error: "StreamWizard didn't answer. Check if the new workflow is in your list before you try again.",
+      });
       if (error || !data) {
         toast.error(error ?? "Couldn't make that workflow. Try again in a minute.");
         return;
@@ -40,9 +45,7 @@ export function NewWorkflowGallery({ atLimit, products }: { atLimit: boolean; pr
             disabled={pending || atLimit}
             onClick={() => create(() => createWorkflowFromTemplate(template.slug, browserTimeZone()))}
           >
-            <div className="bg-primary/10 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
-              <StepIcon name={template.icon} className="h-5 w-5" />
-            </div>
+            <StepTile name={template.icon} />
             <div className="min-w-0">
               <p className="font-medium" data-record="true">{template.name}</p>
               <p className="text-muted-foreground text-sm" data-record="true">{template.description}</p>

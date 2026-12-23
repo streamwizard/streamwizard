@@ -18,6 +18,9 @@ const RETENTION_BATCH = 5000;
 /** Upper bound on batches per tick, so one bad day can't loop forever. */
 const RETENTION_MAX_BATCHES = 50;
 
+/** A tick's retries take a bit over a minute. */
+const MISSED_TICK_MS = 5 * 60_000;
+
 type MaintenanceDeps = {
   purgeExpiredRuns(limit: number): Promise<number>;
   pruneRevisions(): Promise<number>;
@@ -54,6 +57,11 @@ export function plannedTime(job: Pick<Job, "timestamp"> & { opts: Pick<Job["opts
   return new Date(job.opts.prevMillis ?? job.timestamp + (job.opts.delay ?? 0));
 }
 
+/** A tick from before the engine was down: a schedule that starts hours late is worse than one that is skipped. */
+export function isMissed(planned: Date, now: number = Date.now()): boolean {
+  return now - planned.getTime() > MISSED_TICK_MS;
+}
+
 export function createMaintenanceWorker(deps: MaintenanceDeps, connection: ConnectionOptions) {
   return new Worker(
     QUEUES.maintenance,
@@ -69,7 +77,8 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
           if (off > 0) console.log(`[maintenance] switched off ${off} workflow(s) over their plan limit`);
         } else if (job.name === "schedule") {
           // The minute the job was planned for, so a tick that starts a few seconds late still counts as that minute.
-          await deps.scheduleTick(plannedTime(job));
+          const planned = plannedTime(job);
+          if (!isMissed(planned)) await deps.scheduleTick(planned);
         } else if (job.name === "orphans") {
           const failed = await deps.failOrphanedRuns();
           if (failed > 0) console.warn(`[maintenance] marked ${failed} orphaned run(s) as failed`);

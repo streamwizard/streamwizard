@@ -110,6 +110,10 @@ function lookup(path: string, scope: TemplateScope, options: ResolveOptions): un
   return current;
 }
 
+/** Marks where a value turned out empty. Values can't hold it: control characters are stripped. */
+const EMPTY = "\u0000";
+const EMPTY_BEFORE_PUNCTUATION = /[ \t]*\u0000[ \t\u0000]*(?=[,.!?]+(?:\s|$))/g;
+
 /**
  * Replaces every `{{ path }}` in a template. Empty values use the token's
  * fallback, or disappear without leaving double spaces. Throws
@@ -118,9 +122,11 @@ function lookup(path: string, scope: TemplateScope, options: ResolveOptions): un
 export function resolveTemplate(template: string, scope: TemplateScope, options: ResolveOptions = {}): string {
   const maxValueLength = options.maxValueLength ?? 200;
   const maxLength = options.maxLength ?? 500;
-  const out = template.replace(TOKEN, (_match, path: string, fallback: string | undefined) => {
+  const out = template.replaceAll(EMPTY, "").replace(TOKEN, (_match, path: string, fallback: string | undefined) => {
     const text = toText(lookup(path, scope, options), path, maxValueLength);
-    return text === "" ? (fallback ?? "").trim() : text;
+    return text || (fallback ?? "").trim() || EMPTY;
   });
-  return cutText(out.replace(/[ \t]{2,}/g, " ").replace(/ +([,.!?])/g, "$1").trim(), maxLength);
+  // "Thanks {{ gifter }} !" without a gifter is "Thanks!". A space the streamer typed elsewhere stays ("type !join").
+  const tidy = out.replace(EMPTY_BEFORE_PUNCTUATION, "").replaceAll(EMPTY, "").replace(/[ \t]{2,}/g, " ");
+  return cutText(tidy.trim(), maxLength);
 }

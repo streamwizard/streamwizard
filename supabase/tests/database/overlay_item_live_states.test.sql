@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(31);
+SELECT plan(35);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000008a1', 'live-a@test.local', '{"provider":"email"}', '{}'),
@@ -38,6 +38,17 @@ SELECT is(pg_temp.op('c1', 'set_text', 'Live') #>> '{state,text}', 'Live', 'a te
 SELECT is(pg_temp.op('c1', 'set_text', 'Live 2') #>> '{state,visible}', 'false', 'and leaves the rest alone');
 SELECT cmp_ok((pg_temp.op('c1', 'show') #>> '{state,revision}')::int, '>', 5, 'every change raises the revision');
 SELECT is(pg_temp.op('c2', 'set_text', 'x') ->> 'outcome', 'wrong_type', 'a timer has no text to set');
+
+-- The same change again (a step that runs again after its answer got lost) ------
+CREATE FUNCTION pg_temp.once(p_item text, p_op text, p_change text, p_ms bigint DEFAULT NULL) RETURNS jsonb
+LANGUAGE sql AS $$
+  SELECT public.apply_overlay_item_live_op('50900000-0000-4000-8000-0000000008a1',
+    ('50900000-0000-4000-8000-0000000008' || p_item)::uuid, p_op, NULL, p_ms, p_change);
+$$;
+SELECT is(pg_temp.once('c3', 'toggle', 'run:1') #>> '{state,visible}', 'false', 'a change with an id is made');
+SELECT is(pg_temp.once('c3', 'toggle', 'run:1') #>> '{state,visible}', 'false', 'the same one again changes nothing');
+SELECT is(pg_temp.once('c3', 'toggle', 'run:2') #>> '{state,visible}', 'true', 'the next one does');
+SELECT is(pg_temp.once('c3', 'toggle', 'run:1') #>> '{state,visible}', 'true', 'and the first still counts as done');
 
 -- Timers ------------------------------------------------------------------------
 SELECT is(pg_temp.op('c1', 'timer_start') ->> 'outcome', 'wrong_type', 'a text is no timer');

@@ -5,6 +5,8 @@ import { getStep, missingProduct } from "@repo/workflows/catalog/registry";
 import { nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
+import type { NeutralEvent } from "@repo/workflows/events/types";
+import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import type { ActiveWorkflowTrigger } from "@repo/supabase/queries/workflows/triggers";
 import type { Json } from "@repo/supabase";
 import { chatRules, onlyWhileLive, triggerMatches } from "./match";
@@ -16,6 +18,9 @@ import { chatRules, onlyWhileLive, triggerMatches } from "./match";
  * per-minute cap, writes each run's summary row and queues its first step.
  * Dependencies are injected so this is tested without Redis or Supabase.
  */
+
+/** Older than this (the engine was down), an event is news to nobody. Longer than an event job's retries take. */
+const MAX_EVENT_AGE_MS = 10 * 60_000;
 
 type RunRow = {
   id: string;
@@ -56,6 +61,9 @@ type IntakeDeps = {
   /** Whether a run is still running with no step in its history yet. */
   hasNoSteps(runId: string): Promise<boolean>;
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
+  /** Tells the builder about a run ("Try it"). Best effort: must not throw. */
+  notify(userId: string, message: WorkflowRunMessage): void;
+  now?(): number;
   /** Deterministic run id: uuidv5 of the workflow and the event's job id. */
   runId(workflowId: string, eventJobId: string): string;
 };
@@ -68,10 +76,28 @@ export type IntakeResult = {
 };
 
 const AUDIENCE_MESSAGE = "Skipped: we couldn't check whether this person may use it.";
+const GONE_MESSAGE = "This version of the workflow is gone. Reload the page and try again.";
 const CHECK_MESSAGE = "Skipped: we couldn't check whether this may run now.";
+const LATE_MESSAGE = "Skipped: this happened more than 10 minutes before we could handle it.";
 const LOOP_MESSAGE = "Skipped: this looked like a loop between chat bots.";
 
+/** A message our bot sent: said in chat, or held by AutoMod before it got there. */
+function isBotMessage(event: NeutralEvent): boolean {
+  return (event.type === "stream.chat_message" || event.type === "stream.automod_hold") && event.data.user.id === STREAMWIZARD_BOT_USER_ID;
+}
+
 export function createIntake(deps: IntakeDeps) {
+  const now = deps.now ?? Date.now;
+
+  /**
+   * A run that doesn't start: one history line a minute per workflow and
+   * reason. The builder waits for a "Try it", so it always hears why.
+   */
+  async function refuse(run: RunRow, reason: string, error: string, status: "skipped" | "failed" = "skipped"): Promise<void> {
+    if (await deps.claimSkipLine(run.workflowId, reason)) await deps.startRun({ ...run, finished: { status, error } });
+    if (run.isTest) deps.notify(run.userId, { kind: "finished", runId: run.id, workflowId: run.workflowId, test: true, status: "failed", error });
+  }
+
   async function candidates(job: EventJob): Promise<ActiveWorkflowTrigger[]> {
     if (job.test) {
       if (!job.workflowId) return [];
@@ -116,7 +142,7 @@ export function createIntake(deps: IntakeDeps) {
     // The bot's are known by who sent them: its message can get here before
     // the step that sent it has stored the id. The broadcaster also types, so
     // only the messages a step sent as them count as ours.
-    if (event.type === "stream.chat_message" && (event.data.user.id === STREAMWIZARD_BOT_USER_ID || (await deps.isOwnMessage(event.data.messageId)))) {
+    if (isBotMessage(event) || (event.type === "stream.chat_message" && (await deps.isOwnMessage(event.data.messageId)))) {
       return { ...result, ignored: "own_message" };
     }
 
@@ -136,6 +162,8 @@ export function createIntake(deps: IntakeDeps) {
     const maxPerMinute = await deps.maxRunsPerMinute(job.userId);
     const eventId = eventJobId(event);
 
+    const late = now() - Date.parse(event.occurredAt) > MAX_EVENT_AGE_MS;
+
     let checkFailure: { error: unknown } | null = null;
 
     for (const trigger of triggers) {
@@ -148,14 +176,17 @@ export function createIntake(deps: IntakeDeps) {
         isTest: job.test,
         chainDepth: depth,
       };
+      if (late) {
+        await refuse(run, "too_late", LATE_MESSAGE);
+        result.skipped.push({ workflowId: trigger.workflow_id, reason: "too_late" });
+        continue;
+      }
       let allowed: boolean;
       try {
         allowed = await allowedNow(job, trigger);
       } catch (error) {
         checkFailure ??= { error };
-        if (lastAttempt && (await deps.claimSkipLine(trigger.workflow_id, "audience_unknown"))) {
-          await deps.startRun({ ...run, finished: { status: "skipped", error: event.type === "stream.chat_message" ? AUDIENCE_MESSAGE : CHECK_MESSAGE } });
-        }
+        if (lastAttempt) await refuse(run, "audience_unknown", event.type === "stream.chat_message" ? AUDIENCE_MESSAGE : CHECK_MESSAGE);
         continue;
       }
       if (!allowed) {
@@ -169,24 +200,18 @@ export function createIntake(deps: IntakeDeps) {
       const triggerNode = definition?.nodes.find((n) => getStep(n.type)?.kind === "trigger");
 
       if (!checked || (checked.ok && !triggerNode)) {
+        if (run.isTest) await refuse(run, "definition_missing", GONE_MESSAGE, "failed");
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_missing" });
         continue;
       }
 
       if (depth > MAX_CHAIN_DEPTH) {
-        if (await deps.claimSkipLine(trigger.workflow_id, "chain_too_deep")) {
-          await deps.startRun({ ...run, finished: { status: "skipped", error: LOOP_MESSAGE } });
-        }
+        await refuse(run, "chain_too_deep", LOOP_MESSAGE);
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "chain_too_deep" });
         continue;
       }
       if (!(await deps.allowRun(job.userId, maxPerMinute, run.id))) {
-        if (await deps.claimSkipLine(trigger.workflow_id, "rate_limited")) {
-          await deps.startRun({
-            ...run,
-            finished: { status: "skipped", error: `Skipped: more than ${maxPerMinute} runs started in one minute.` },
-          });
-        }
+        await refuse(run, "rate_limited", `Skipped: more than ${maxPerMinute} runs started in one minute.`);
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "rate_limited" });
         continue;
       }
@@ -194,9 +219,7 @@ export function createIntake(deps: IntakeDeps) {
       // A revision the validator refuses never runs; the history says why (one line a minute).
       if (!checked.ok || !definition || !triggerNode) {
         const problem = checked.ok ? "This workflow has no trigger." : checked.problem;
-        if (await deps.claimSkipLine(trigger.workflow_id, "definition_invalid")) {
-          await deps.startRun({ ...run, finished: { status: "failed", error: problem } });
-        }
+        await refuse(run, "definition_invalid", problem, "failed");
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_invalid" });
         continue;
       }

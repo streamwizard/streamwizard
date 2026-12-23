@@ -10,7 +10,7 @@ const [CONNECTED, LOST, BACK, LOW] = ["wf-connected", "wf-lost", "wf-back", "wf-
 type Trigger = { workflow_id: string; trigger_type: string; config: Json; version: number };
 const trigger = (workflow_id: string, trigger_type: string, config: Json = {}): Trigger => ({ workflow_id, trigger_type, config, version: 1 });
 
-function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera>; startAt?: number; claims?: Set<string>; channel?: string | null } = {}) {
+function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera>; startAt?: number; claims?: Set<string>; channel?: string | null; ended?: Map<string, number> } = {}) {
   let clock = options.startAt ?? 1_800_000_000_000;
   const triggers = options.triggers ?? [
     trigger(CONNECTED, "camera.connected"),
@@ -32,6 +32,7 @@ function setup(options: { triggers?: Trigger[]; saved?: Map<string, StoredCamera
       return true;
     },
     queue: async (job) => void jobs.push(job),
+    sessionEndedAt: async (id) => options.ended?.get(id) ?? null,
     now: () => clock,
   });
   type Second = { kbps?: number; session?: string; camera?: string; extra?: Record<string, unknown> } | null;
@@ -88,6 +89,26 @@ describe("camera watcher", () => {
     await h.run(120, null);
     await h.run(5, GOOD);
     expect(h.told()).toEqual([CONNECTED]);
+  });
+
+  test("a session that ended without us hearing it is lost too", async () => {
+    const ended = new Map<string, number>();
+    const h = setup({ triggers: [trigger(LOST, "camera.lost")], ended });
+    await h.run(5, GOOD);
+    ended.set("s1", h.clock() + 1000);
+    await h.run(14, null);
+    expect(h.told()).toEqual([]);
+    await h.run(3, null);
+    expect(h.told()).toEqual([LOST]);
+  });
+
+  test("a low bitrate that drops out and returns low is told once", async () => {
+    const h = setup({ triggers: [trigger(LOW, "camera.bitrate_low", { kbps: 1500, seconds: 5 })] });
+    for (let i = 0; i < 3; i++) {
+      await h.run(20, { kbps: 500 });
+      await h.run(3, NOTHING);
+    }
+    expect(h.told()).toEqual([LOW]);
   });
 
   test("the end of a session counts, also when it is the only sign; the end of an old session doesn't", async () => {

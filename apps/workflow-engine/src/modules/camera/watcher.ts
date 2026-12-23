@@ -38,6 +38,8 @@ type Camera = {
   /** When the video stopped, while it's gone. */
   awaySince: number | null;
   savedAt: number;
+  /** When we last asked whether its session ended. */
+  checkedAt: number;
   bitrates: BitrateSample[];
   /** Workflows that heard about this outage. */
   toldLost: Set<string>;
@@ -55,6 +57,8 @@ export type CameraWatcherDeps = {
   /** True for the first engine replica that asks: they all watch every camera. */
   claim(moment: string): Promise<boolean>;
   queue(job: EventJob, jobId: string): Promise<void>;
+  /** When this session ended (epoch ms), or null while it's open. */
+  sessionEndedAt(sessionId: string): Promise<number | null>;
   now?(): number;
 };
 
@@ -154,7 +158,7 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
       if (loading.has(key)) return;
       loading.add(key);
       try {
-        const fresh = { userId, id, name, sessionId: sample.session_id, seenAt: at, awaySince: null, savedAt: 0, bitrates: [], toldLost: new Set<string>(), toldLow: new Set<string>() };
+        const fresh = { userId, id, name, sessionId: sample.session_id, seenAt: at, awaySince: null, savedAt: 0, checkedAt: 0, bitrates: [], toldLost: new Set<string>(), toldLow: new Set<string>() };
         await meet(key, fresh);
       } finally {
         loading.delete(key);
@@ -174,13 +178,12 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
     await tellLow(camera);
   }
 
-  async function wentAway(camera: Camera): Promise<void> {
+  async function wentAway(camera: Camera, at = now()): Promise<void> {
     if (camera.awaySince !== null) return;
-    const at = now();
     camera.awaySince = at - camera.seenAt > BLIND_MS ? at : camera.seenAt;
     camera.bitrates = [];
+    // What was told about a low bitrate stays: a shaky camera that drops and returns isn't news each time.
     camera.toldLost.clear();
-    camera.toldLow.clear();
     await save(camera);
   }
 
@@ -190,16 +193,28 @@ export function createCameraWatcher(deps: CameraWatcherDeps) {
     }
   }
 
+  /** A camera we hear nothing of may have stopped without us hearing that. The session in the database knows. */
+  async function checkSilent(camera: Camera): Promise<void> {
+    const at = now();
+    if (camera.awaySince !== null || at - Math.max(camera.seenAt, camera.checkedAt) < BLIND_MS) return;
+    camera.checkedAt = at;
+    const { sessionId } = camera;
+    const endedAt = await deps.sessionEndedAt(sessionId);
+    // It can come back while we ask.
+    if (endedAt !== null && camera.sessionId === sessionId && camera.seenAt < at) await wentAway(camera, Math.max(camera.seenAt, Math.min(endedAt, at)));
+  }
+
   /** Every second: says which cameras have been gone long enough, and forgets the ones gone for good. */
   async function tick(): Promise<void> {
     const at = now();
     const away: Camera[] = [];
+    const silent: Camera[] = [];
     for (const [key, camera] of cameras) {
-      if (camera.awaySince !== null) away.push(camera);
+      (camera.awaySince === null ? silent : away).push(camera);
       if (at - (camera.awaySince ?? camera.seenAt) > FORGET_MS + BLIND_MS) cameras.delete(key);
     }
     // One streamer's failed lookup must not hold up the others.
-    const results = await Promise.allSettled(away.map(tellLost));
+    const results = await Promise.allSettled([...away.map(tellLost), ...silent.map(checkSilent)]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }

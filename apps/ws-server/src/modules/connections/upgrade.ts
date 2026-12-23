@@ -31,7 +31,7 @@ const MAX_JWT_LENGTH = 16_384;
 async function resolveToken(token: string): Promise<{ userId: string; credential: NonNullable<ConnectionData["credential"]> } | null> {
   if (SCENE_TOKEN.test(token)) {
     const { data: scene } = await getOverlaySceneBySubscriberToken(supabase, token);
-    return scene ? { userId: scene.user_id, credential: { kind: "scene", token } } : null;
+    return scene ? { userId: scene.user_id, credential: { kind: "scene", token, sceneId: scene.id } } : null;
   }
 
   if (token.length <= MAX_JWT_LENGTH && JWT.test(token)) {

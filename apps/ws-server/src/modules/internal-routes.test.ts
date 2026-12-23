@@ -48,6 +48,24 @@ describe("POST /internal/broadcast", () => {
     expect(got.map((m) => JSON.parse(m))).toEqual([{ type: "channel.follow", payload: { a: 1 } }]);
   });
 
+  test("with a scene, only a browser source of that overlay counts as delivered; everyone still gets it", async () => {
+    const got: string[] = [];
+    const socket = (name: string, credential: object) => ({ data: { channels: new Set(), credential }, send: () => got.push(name) });
+    const editor = socket("editor", { kind: "session", token: "t" });
+    const other = socket("other", { kind: "scene", token: "t", sceneId: NODE });
+    const player = socket("player", { kind: "scene", token: "t", sceneId: ID });
+    const body = { userId: "u-scenes", type: "workflow.overlay", payload: {}, sceneId: ID };
+    try {
+      rooms.set("u-scenes", { subscribers: new Set([editor, other]) } as never);
+      expect(await (await send(body)).json()).toEqual({ ok: true, delivered: false });
+      rooms.set("u-scenes", { subscribers: new Set([editor, other, player]) } as never);
+      expect(await (await send(body)).json()).toEqual({ ok: true, delivered: true });
+    } finally {
+      rooms.delete("u-scenes");
+    }
+    expect(got).toEqual(["editor", "other", "editor", "other", "player"]);
+  });
+
   test("bad JSON and bad shapes get a plain 400 that doesn't say why", async () => {
     for (const body of ["{nope", { type: "channel.follow" }, { userId: "u", type: "" }, { userId: "u".repeat(129), type: "t" }]) {
       const res = await send(body);

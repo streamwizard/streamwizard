@@ -15,6 +15,10 @@ describe("resolveTemplate", () => {
   test("an empty value uses the fallback, or disappears cleanly", () => {
     expect(resolveTemplate('Thanks {{ event.gifter | "someone" }}!', scope)).toBe("Thanks someone!");
     expect(resolveTemplate("Thanks {{ event.gifter }} !", scope)).toBe("Thanks!");
+    expect(resolveTemplate("Thanks {{ event.gifter }} for the gift", scope)).toBe("Thanks for the gift");
+    // What the streamer typed keeps its spaces, also around an empty value.
+    expect(resolveTemplate("Type !join or ?help , bienvenue !", scope)).toBe("Type !join or ?help , bienvenue !");
+    expect(resolveTemplate("Hey {{ event.gifter }} !join now", scope)).toBe("Hey !join now");
     expect(resolveTemplate("a {{ event.gifter }} b", scope)).toBe("a b");
   });
 

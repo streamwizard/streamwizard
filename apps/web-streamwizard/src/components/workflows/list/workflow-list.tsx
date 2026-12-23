@@ -20,6 +20,7 @@ import {
 import type { WorkflowListItem } from "@repo/supabase/queries/workflows/manage";
 import { getStep } from "@repo/workflows/catalog/registry";
 import { deleteWorkflow, setWorkflowEnabled } from "@/actions/workflows/manage";
+import { answerOr } from "@/lib/answer-or";
 import { relativeTime } from "@/lib/relative-time";
 import { SHARE_STATUS_TEXT, type ShareStatus } from "@/lib/workflows/share-status";
 import { StepIcon } from "@/components/workflows/step-icon";
@@ -46,7 +47,10 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
   function toggle(next: boolean) {
     setEnabled(next);
     startTransition(async () => {
-      const { error } = await setWorkflowEnabled(workflow.id, next);
+      const { error } = await answerOr(setWorkflowEnabled(workflow.id, next), {
+        success: false,
+        error: `Couldn't switch it ${next ? "on" : "off"}: StreamWizard didn't answer. Check your connection and try again.`,
+      });
       if (error) {
         setEnabled(!next);
         toast.error(error);
@@ -56,7 +60,10 @@ function WorkflowRow({ workflow, shareStatus }: { workflow: WorkflowListItem; sh
 
   function remove() {
     startTransition(async () => {
-      const { error } = await deleteWorkflow(workflow.id);
+      const { error } = await answerOr(deleteWorkflow(workflow.id), {
+        success: false,
+        error: "StreamWizard didn't answer. Refresh the page to see if it's gone before you try again.",
+      });
       if (error) toast.error(error);
       else toast.success("Workflow deleted");
       setConfirming(false);

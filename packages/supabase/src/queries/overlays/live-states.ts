@@ -11,12 +11,17 @@ export async function listOverlayLiveStates(client: DBClient, sceneId: string): 
   return overlayItemLiveStatesSchema.parse(data);
 }
 
-/** Changes one element of this user's overlays while it's on stream. Service role only; the function checks who owns it. */
-export async function applyOverlayItemLiveOp(client: DBClient, userId: string, itemId: string, change: OverlayLiveOp): Promise<OverlayLiveOpResult> {
+/**
+ * Changes one element of this user's overlays while it's on stream. Service
+ * role only; the function checks who owns it. The same `changeId` again
+ * changes nothing, so a retry can't switch an element back.
+ */
+export async function applyOverlayItemLiveOp(client: DBClient, userId: string, itemId: string, change: OverlayLiveOp, changeId?: string): Promise<OverlayLiveOpResult> {
   const { data, error } = await client.rpc("apply_overlay_item_live_op", {
     p_user_id: userId,
     p_item_id: itemId,
     p_op: change.op,
+    ...(changeId ? { p_change_id: changeId } : {}),
     ...(change.op === "set_text" && change.text !== null ? { p_text: change.text } : {}),
     ...(change.op === "timer_add" ? { p_ms: Math.round(change.ms) } : {}),
   });

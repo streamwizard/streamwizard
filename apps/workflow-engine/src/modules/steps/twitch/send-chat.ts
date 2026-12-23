@@ -31,9 +31,8 @@ export const sendChatHandler = defineHandler(twitchSendChat, async ({ config, sc
     }
     return twitchFailure(error, "Chat message");
   }
-  if (!result?.is_sent) {
-    throw new StepError(`Twitch didn't send the message${result?.drop_reason ? `: ${result.drop_reason.message}` : "."}`, false);
-  }
+  // Slow mode, followers only, the same text twice, held by AutoMod: an everyday no.
+  if (!result?.is_sent) return { skip: `Twitch didn't show the message${result?.drop_reason ? `: ${result.drop_reason.message}` : "."}` };
   // Our own message must not trigger a workflow again (loop guard). It is in
   // chat by now, so a failure here must not fail the step: a retry would send it twice.
   try {

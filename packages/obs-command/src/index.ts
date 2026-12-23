@@ -7,7 +7,13 @@ import { z } from "zod";
 
 export type ObsCommand = { request: string; params?: Record<string, unknown> };
 
-const ObsCommandResultSchema = z.object({ ok: z.boolean(), response: z.unknown().optional(), error: z.string().optional() });
+const ObsCommandResultSchema = z.object({
+  ok: z.boolean(),
+  response: z.unknown().optional(),
+  error: z.string().optional(),
+  /** OBS's own status when it refused the request; without one, no answer came and OBS may still have done it. */
+  code: z.number().optional(),
+});
 const NodeAnswerSchema = z.object({ results: z.array(ObsCommandResultSchema) });
 
 export type ObsCommandResult = z.infer<typeof ObsCommandResultSchema>;
@@ -20,6 +26,14 @@ export class ObsNotRunningError extends Error {
   }
 }
 
+/** The node doesn't allow one of the requests: an older node can know fewer of them. Nothing was sent to OBS. */
+export class ObsRequestNotAllowedError extends Error {
+  constructor() {
+    super("the node doesn't allow this OBS request");
+    this.name = "ObsRequestNotAllowedError";
+  }
+}
+
 type ResolvedInstance = {
   instanceId: string;
   apiUrl: string;
@@ -28,6 +42,9 @@ type ResolvedInstance = {
 };
 
 const REQUEST_TIMEOUT_MS = 10_000;
+
+/** The most requests the node takes in one batch. */
+export const MAX_COMMANDS = 10;
 
 // "No running instance" is not cached (negativeTtlMs 0): OBS that was just
 // started must be reachable on the next attempt, not 30s later.
@@ -66,6 +83,7 @@ async function post(resolved: ResolvedInstance, commands: ObsCommand[]): Promise
   });
   // The node knows best: unknown there, or not running.
   if (res.status === 404 || res.status === 409) throw new ObsNotRunningError();
+  if (res.status === 400) throw new ObsRequestNotAllowedError();
   if (!res.ok) throw new Error(`obs command HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
   const answer = NodeAnswerSchema.parse(await res.json());
   if (answer.results.length !== commands.length) throw new Error("obs command: the node answered for another number of commands");
@@ -74,8 +92,8 @@ async function post(resolved: ResolvedInstance, commands: ObsCommand[]): Promise
 
 /**
  * Runs a command batch against the user's running Cloud OBS. Throws
- * ObsNotRunningError when there is none, and another error when the node is
- * unreachable; per-command OBS failures come back as ok:false. A stale cache
+ * ObsNotRunningError when there is none, ObsRequestNotAllowedError when the
+ * node doesn't know a request, and another error when the node is unreachable; per-command OBS failures come back as ok:false. A stale cache
  * entry (instance moved or stopped since) gets one refresh and retry.
  */
 export async function sendObsCommands(userId: string, commands: ObsCommand[]): Promise<ObsCommandResult[]> {

@@ -68,7 +68,7 @@ export function StepNode({ data }: NodeProps<Extract<FlowNode, { type: "step" }>
         }}
         className={cn(
           "bg-card relative flex h-[76px] w-[280px] items-center gap-3 rounded-xl border px-3 text-left shadow-sm transition-colors",
-          selected && "border-primary",
+          selected && "border-foreground",
           // nodrag/nopan: the card's own drag moves the step instead of panning the canvas.
           movable && "nodrag nopan cursor-grab active:cursor-grabbing",
           moving && "opacity-40",

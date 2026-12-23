@@ -49,6 +49,10 @@ mock.module("@repo/supabase/next/admin", () => ({
   supabaseAdmin: {
     auth: {
       admin: {
+        updateUserById: async () => {
+          calls.push("ban");
+          return { error: null };
+        },
         mfa: {
           deleteFactor: async () => {
             calls.push("delete-factor");
@@ -62,12 +66,22 @@ mock.module("@repo/supabase/next/admin", () => ({
 const realAdminUsers = await import("@repo/supabase/queries/users/admin-users");
 mock.module("@repo/supabase/queries/users/admin-users", () => ({
   ...realAdminUsers,
+  getAdminUser: async () => ({ id: TARGET, roles: [], twitch: null, discord: null }),
   revokeUserSessions: async () => {
     calls.push("revoke-sessions");
     if (revokeFails) throw new Error("rpc failed");
     return 1;
   },
 }));
+
+const realBanned = await import("@repo/supabase/queries/users/banned-accounts");
+mock.module("@repo/supabase/queries/users/banned-accounts", () => ({ ...realBanned, recordPermanentBan: async () => void calls.push("record-ban") }));
+const realManage = await import("@repo/supabase/queries/workflows/manage");
+mock.module("@repo/supabase/queries/workflows/manage", () => ({ ...realManage, switchOffAllWorkflows: async (_c: unknown, userId: string) => void calls.push(`workflows-off ${userId}`) }));
+const realShared = await import("@repo/supabase/queries/workflows/shared");
+mock.module("@repo/supabase/queries/workflows/shared", () => ({ ...realShared, stopSharingAllWorkflows: async (_c: unknown, userId: string) => void calls.push(`unshared ${userId}`) }));
+const realEvents = await import("@repo/supabase/queries/platform/events");
+mock.module("@repo/supabase/queries/platform/events", () => ({ ...realEvents, logPlatformEvent: async () => {} }));
 
 const { banUserAction, deleteUserAction, removeUserTotpAction, resyncEventSubAction, setAdminRoleAction, unlinkDiscordAction } =
   await import("./users");
@@ -108,6 +122,17 @@ describe("setAdminRoleAction", () => {
     const res = await setAdminRoleAction(TARGET, true);
     expect(res.error).not.toBeNull();
     expect(calls).toContain("delete-role");
+  });
+});
+
+describe("banUserAction", () => {
+  test("switches their workflows off and takes the shared ones out of the library", async () => {
+    const res = await banUserAction(TARGET, { reason: "Spam", banDiscord: false, stopEventSub: false });
+    expect(res.error).toBeNull();
+    expect(calls).toContain("ban");
+    expect(calls).toContain(`workflows-off ${TARGET}`);
+    expect(calls).toContain(`unshared ${TARGET}`);
+    expect(calls).toContain("revoke-sessions");
   });
 });
 

@@ -19,6 +19,7 @@ import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog
 import { useLeavingLinkGuard } from "@/hooks/use-leaving-link-guard";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useWorkflowRunFeed } from "@/hooks/workflows/use-workflow-run-feed";
+import { answerOr } from "@/lib/answer-or";
 import { createHistoryRefresh } from "@/lib/workflows/history-refresh";
 import { followTestRun, NO_TEST_RUN, nextTestRun } from "@/lib/workflows/try-it-outcomes";
 import { stepIssues } from "@/lib/workflows/step-issues";
@@ -171,12 +172,15 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   async function save(wantEnabled: boolean | null, overNewer = false): Promise<boolean> {
     // What was sent becomes the saved baseline, not what the store holds when the save returns.
     const sent = { name: currentName, definition: current };
-    const { data, error, changedElsewhere: changed } = await saveWorkflow({
-      workflowId,
-      ...sent,
-      enabled: wantEnabled,
-      expectedVersion: overNewer ? null : version.current,
-    });
+    const { data, error, changedElsewhere: changed } = await answerOr(
+      saveWorkflow({
+        workflowId,
+        ...sent,
+        enabled: wantEnabled,
+        expectedVersion: overNewer ? null : version.current,
+      }),
+      { data: null, error: "Couldn't save: StreamWizard didn't answer. Your edits are still here, so check your connection and save again." },
+    );
     if (changed) {
       setChangedElsewhere({ wantEnabled });
       return false;
@@ -218,7 +222,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
         await save(true);
         return;
       }
-      const { error } = await setWorkflowEnabled(workflowId, next);
+      const { error } = await answerOr(setWorkflowEnabled(workflowId, next), {
+        success: false,
+        error: `Couldn't switch it ${next ? "on" : "off"}: StreamWizard didn't answer. Check your connection and try again.`,
+      });
       if (error) toast.error(error);
       else setEnabled(next);
     });
@@ -230,7 +237,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
   const runTest = async (values: TryItValues) => {
     testRun.current = nextTestRun(testRun.current);
     setOutcomes(testRun.current.outcomes);
-    const { error } = await tryWorkflow(workflowId, values);
+    const { error } = await answerOr(tryWorkflow(workflowId, values), {
+      success: false,
+      error: "StreamWizard didn't answer. Look in the History before you try again: it may have run.",
+    });
     if (error) toast.error(error);
     else toast.success("Running it now. Its actions are real; chat messages are tagged [test].");
   };
@@ -242,7 +252,10 @@ export function WorkflowBuilder({ workflowId, name, definition, enabled: initial
       return;
     }
     startTransition(async () => {
-      const { actions, error } = await previewTryWorkflow(workflowId, values, dirty ? current : undefined);
+      const { actions, error } = await answerOr(previewTryWorkflow(workflowId, values, dirty ? current : undefined), {
+        actions: [],
+        error: "StreamWizard didn't answer, so nothing was saved or run. Check your connection and try again.",
+      });
       if (error) toast.error(error);
       else if (tryItAsks(dirty, actions)) setConfirming({ values, actions, savesFirst: dirty });
       else await runTest(values);

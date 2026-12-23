@@ -24,7 +24,7 @@ export type StepContext = {
   seq: number;
   /** Times this step already ran in this run and was put off (`retryAt`): lets a handler give up after a few. */
   tries: number;
-  /** `${runId}:${seq}`: the same on every retry of this step. */
+  /** The same on every try of this step, also after it was put off (`retryAt`). */
   idempotencyKey: string;
   /** "Try it": chat output is tagged [test]. */
   test: boolean;
@@ -52,11 +52,12 @@ export type StepServices = {
   /** Runs requests on the streamer's own running Cloud OBS (@repo/obs-command); throws ObsNotRunningError when it isn't running. */
   obs(userId: string, commands: ObsCommand[]): Promise<ObsCommandResult[]>;
   overlay: {
-    /** A visible Workflow player in one of the user's overlays. */
-    isPlayer(userId: string, itemId: string): Promise<boolean>;
-    send(userId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery>;
+    /** The overlay a visible Workflow player is in, or null when this user has no such player. */
+    playerScene(userId: string, itemId: string): Promise<string | null>;
+    /** "delivered" only when that overlay itself is open: another one, or the editor, doesn't play it. */
+    send(userId: string, sceneId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery>;
     /** Changes an element that is on stream, for good: it also counts for an overlay that opens later. */
-    change(userId: string, itemId: string, change: OverlayLiveOp): Promise<OverlayLiveOpResult["outcome"]>;
+    change(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]>;
   };
 };
 

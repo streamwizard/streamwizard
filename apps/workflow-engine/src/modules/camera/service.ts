@@ -16,7 +16,7 @@ const CLAIM_SECONDS = 4;
 
 const StoredCameraSchema = z.object({ seenAt: z.number(), awaySince: z.number().nullable() });
 
-export function createCameraService(store: Pick<CounterStore, "get" | "set">, deps: Pick<CameraWatcherDeps, "triggers" | "channelId" | "queue">) {
+export function createCameraService(store: Pick<CounterStore, "get" | "set">, deps: Pick<CameraWatcherDeps, "triggers" | "channelId" | "queue" | "sessionEndedAt">) {
   const watcher = createCameraWatcher({
     ...deps,
     load: async (userId, cameraId) => {

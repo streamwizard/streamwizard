@@ -126,6 +126,12 @@ export async function stopSharingWorkflow(client: DBClient, userId: string, work
   if (error) throw new Error(`Couldn't stop sharing a workflow: ${error.message}`);
 }
 
+/** Takes everything an account shares out of the library and the review list. Service role. */
+export async function stopSharingAllWorkflows(client: DBClient, userId: string): Promise<void> {
+  const { error } = await client.from("shared_workflows").delete().eq("user_id", userId);
+  if (error) throw new Error(`Couldn't stop sharing workflows: ${error.message}`);
+}
+
 // Review (web-admin) --------------------------------------------------------------
 
 export type SharedForReview = {

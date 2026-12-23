@@ -17,6 +17,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { createWorkflowReward } from "@/actions/workflows/rewards";
 import { TWITCH_SCOPE_COPY, TwitchConnectButton } from "@/components/shared/twitch/twitch-scope-banner";
+import { answerOr } from "@/lib/answer-or";
 import { useBuilderOptions } from "../builder-options";
 import { OptionPicker } from "./option-picker";
 import { rewardNotice } from "./reward-notice";
@@ -42,7 +43,10 @@ function NewRewardDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
 
   const create = () =>
     startTransition(async () => {
-      const { reward, error, needsScope: missing } = await createWorkflowReward({ title, cost, prompt, inputRequired, color });
+      const { reward, error, needsScope: missing } = await answerOr(
+        createWorkflowReward({ title, cost, prompt, inputRequired, color }),
+        { reward: null, error: "StreamWizard didn't answer. Check if the reward is on your channel before you try again." },
+      );
       if (!reward) {
         if (missing) setNeedsScope(true);
         else toast.error(error ?? "Couldn't make the reward.");

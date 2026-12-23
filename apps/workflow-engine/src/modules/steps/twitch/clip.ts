@@ -1,6 +1,6 @@
 import { twitchClipFromVod, twitchCreateClip } from "@repo/workflows/catalog/twitch-live";
 import { defineHandler, StepError } from "../types";
-import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
+import { helixStatus, isCooldown, isNotAllowed, twitchFailure } from "./errors";
 import { answerLost, MAYBE_DONE } from "./once";
 import { stepText } from "./text";
 
@@ -17,6 +17,9 @@ export const createClipHandler = defineHandler(twitchCreateClip, async ({ config
   } catch (error) {
     // Helix answers 404 when the channel isn't live.
     if (helixStatus(error) === 404) return { skip: "Clips only work while you're live.", note: "clip_not_live" };
+    if (helixStatus(error) === 400) return { skip: "Twitch didn't make the clip: the title may not be allowed, or your category can't be clipped." };
+    // Not later: it would be a clip of another moment.
+    if (isCooldown(error)) return { skip: "Twitch didn't make the clip: too many clips in a short time." };
     if (isNotAllowed(error)) throw new StepError(CLIPS_OFF, false, { cause: error });
     if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Clip");

@@ -12,10 +12,11 @@ export async function deliverToPlayer(
   command: WorkflowOverlayCommand,
   done: string,
 ): Promise<StepResult> {
-  if (!(await services.overlay.isPlayer(ctx.userId, command.itemId))) {
+  const sceneId = await services.overlay.playerScene(ctx.userId, command.itemId);
+  if (!sceneId) {
     return { skip: "The Workflow player was removed or hidden. Pick a player again." };
   }
-  const delivery = await services.overlay.send(ctx.userId, command);
+  const delivery = await services.overlay.send(ctx.userId, sceneId, command);
   if (delivery === "not_open") return { skip: "Your overlay wasn't open in OBS." };
   if (delivery === "unavailable") return { skip: "Couldn't reach your overlay." };
   return { ok: true, message: done };

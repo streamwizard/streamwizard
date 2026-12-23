@@ -1,4 +1,4 @@
-import type { AxiosError } from "axios";
+import axios, { type AxiosError } from "axios";
 import { TwitchApiBaseClient } from "./base-client";
 
 export interface Subscription {
@@ -41,10 +41,16 @@ export class TwitchSubscriptionsClient extends TwitchApiBaseClient {
    * to one user, with the broadcaster's token (channel:read:subscriptions).
    */
   async getViewerSubscriptionTier(userId: string): Promise<string | null> {
-    const response = await this.clientApi().get<{ data: Pick<Subscription, "tier">[] }>("/subscriptions", {
-      params: { broadcaster_id: this.broadcaster_id, user_id: userId },
-    });
-    return response.data.data[0]?.tier ?? null;
+    try {
+      const response = await this.clientApi().get<{ data: Pick<Subscription, "tier">[] }>("/subscriptions", {
+        params: { broadcaster_id: this.broadcaster_id, user_id: userId },
+      });
+      return response.data.data[0]?.tier ?? null;
+    } catch (error) {
+      // 400: a channel that isn't Affiliate or Partner has no subscribers.
+      if (axios.isAxiosError(error) && error.response?.status === 400) return null;
+      throw error;
+    }
   }
 
   async getSubscriptionByUserId(broadcasterId: string, userId: string): Promise<Subscription> {

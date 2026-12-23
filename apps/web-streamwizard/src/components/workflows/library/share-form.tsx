@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setMakerShown, shareWorkflow, stopSharing } from "@/actions/workflows/share";
+import { answerOr } from "@/lib/answer-or";
 import type { ShareStatus } from "@/lib/workflows/share-status";
 
 type ShareFormProps = {
@@ -34,7 +35,7 @@ export function ShareForm({ workflowId, version, status, blocked, makerName, ...
 
   const run = (action: () => Promise<{ error: string | null }>, done: string, onError?: () => void) =>
     startTransition(async () => {
-      const { error } = await action();
+      const { error } = await answerOr(action(), { error: "StreamWizard didn't answer. What you typed is still here, so check your connection and try again." });
       if (error) {
         toast.error(error);
         onError?.();

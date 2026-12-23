@@ -1,3 +1,4 @@
+import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { TEST_CHAT_TAG } from "@repo/workflows/try-it-preview";
 import { readPath } from "@repo/workflows/lib/path";
 import { resolveTemplate, type TemplateScope, UnknownVariableError } from "@repo/workflows/variables/resolve";
@@ -21,6 +22,11 @@ export function stepText(template: string, scope: TemplateScope, test: boolean, 
 export function stepPersonId(template: string, scope: TemplateScope): string | null {
   const id = stepText(template, scope, false, 50);
   return /^\d{1,20}$/.test(id) ? id : null;
+}
+
+/** For steps that would shut our bot out of the channel: it posts the messages and hears the chat. */
+export function botLeftAlone(userId: string): { skip: string } | null {
+  return userId === STREAMWIZARD_BOT_USER_ID ? { skip: "That's the StreamWizard bot, so we left it alone." } : null;
 }
 
 const NAME_TOKEN = /^\{\{\s*([A-Za-z0-9_.-]+)\.name\s*\}\}$/;

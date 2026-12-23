@@ -73,10 +73,17 @@ describe("player queue", () => {
     q = enqueueCommand(q, message(1));
     expect(q.current?.seq).toBe(1);
     expect(q.waiting.map((c) => c.seq)).toEqual([2]);
-    q = advanceQueue(q);
+    q = advanceQueue(q, message(1));
     expect(q.current?.seq).toBe(2);
-    q = advanceQueue(q);
+    q = advanceQueue(q, message(2));
     expect(q.current).toBeNull();
+  });
+
+  test("a sound that says twice it's over doesn't take the next one with it", () => {
+    let q = [message(1), message(2), message(3)].reduce<PlayerQueue>((line, command) => enqueueCommand(line, command), EMPTY_PLAYER_QUEUE);
+    q = advanceQueue(advanceQueue(q, message(1)), message(1));
+    expect(q.current?.seq).toBe(2);
+    expect(q.waiting.map((c) => c.seq)).toEqual([3]);
   });
 
   test("keeps at most the queue limit waiting", () => {

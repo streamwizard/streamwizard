@@ -92,7 +92,7 @@ Files in `src/commands/` and `src/events/` are auto-discovered by `src/handlers/
 
 ### OBS instance manager (`apps/obs-instance-manager`)
 
-Runs on each OBS node, not on Dokploy. It has no database access: it asks rest-api (`/api/obs-nodes/*`) with its node key, and accepts only node tokens. It starts the image from `infra/obs-cloud-container`, one container per instance. Both images come from `obs-node-images.yml`: `edge` from staging, `latest` from production; a node changes version only when someone pulls. The Selkies version in both Dockerfiles must match. Its tests run one file per process (`scripts/test.sh`), because `mock.module()` leaks between files.
+Runs on each OBS node, not on Dokploy. It has no database access: it asks rest-api (`/api/obs-nodes/*`) with its node key, and accepts only node tokens. It starts the image from `infra/obs-cloud-container`, one container per instance. Both images come from `obs-node-images.yml`: `edge` from staging, `latest` from production; a node changes version only when someone pulls. The Selkies version in both Dockerfiles must match. A command batch for OBS (`services/obs/obs-command.ts`) has one 5 s deadline, waiting its turn included, below its callers' own timeouts: they get an answer, and a request that got none comes back as `timeout` because OBS may still have done it. Its tests run one file per process (`scripts/test.sh`), because `mock.module()` leaks between files.
 
 It does not follow this page yet in two places: environment reads are spread over the code, and routes sit in `src/routes/` with logic in `src/services/`.
 
