@@ -55,7 +55,7 @@ export function trackNodeMetrics(node: Node, host: HostMetrics, runningInstanceC
  * /stop route; the restart events record what the auto-heal did about it. */
 export type InstanceLifecycleEvent = "crash" | "stopped" | "auto_restarted" | "restart_failed";
 
-// The watchdog in services/docker/event-listener.ts recovers from these events silently —
+// The watchdog in services/docker/ recovers from these events silently —
 // this point is what makes them observable: the alert engine reads the
 // obs_instance_event measurement for crash / crash-loop / failed-restart
 // rules, so every handler that reacts to a container death must write one.

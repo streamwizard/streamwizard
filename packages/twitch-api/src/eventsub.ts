@@ -121,6 +121,12 @@ export class TwitchEventSubClient extends TwitchApiBaseClient {
     return response.data;
   }
 
+  /** Deletes every subscription for one user, whatever its status. Throws when any of them fails. */
+  async deleteAllSubscriptions(userId: string): Promise<void> {
+    const { data } = await this.getSubscriptions(userId);
+    await Promise.all(data.map((sub) => this.deleteSubscription(sub.id, userId)));
+  }
+
   /** One page of subscriptions with Twitch's totals. Filter by at most one of status, type or user_id. */
   async getSubscriptionsPage(options: SubscriptionsPageOptions = {}): Promise<SubscriptionsPage> {
     const response = await this.appApi().get("/eventsub/subscriptions", { params: options });

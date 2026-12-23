@@ -8,6 +8,7 @@
 // path does). Reads run migrateDoc, which upgrades in memory only: the new
 // shape is persisted the next time the post is saved or published.
 
+import { isRecord } from "@repo/schemas/is-record";
 import type { Doc, DocNode } from "./doc";
 
 /** Bumped whenever a stored document's shape changes. 1 is everything written before versions existed. */
@@ -22,10 +23,6 @@ const FIRST_VERSION = 1;
  * blocks (challenge-blocks.ts). Older documents are simply missing those.
  */
 const UPGRADES: Record<number, (doc: Doc) => Doc> = {};
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** The version a stored document claims. Anything unmarked or unreadable is version 1. */
 export function docVersion(input: unknown): number {

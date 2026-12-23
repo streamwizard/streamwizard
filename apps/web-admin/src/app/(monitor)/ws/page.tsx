@@ -1,32 +1,15 @@
-import {
-  queryWsConnections,
-  queryWsMessages,
-  queryWsAuthFailures,
-  queryWsDroppedMessages,
-  queryWsConnectionDuration,
-  queryWsRoomEvents,
-  queryWsActiveConnectionsEstimate,
-  queryWsTopMessageTypes,
-} from "@repo/metrics";
-import type {
-  WsConnectionPoint,
-  WsMessagePoint,
-  WsAuthFailurePoint,
-  WsMessageDropPoint,
-  WsConnectionDurationPoint,
-  WsRoomEventPoint,
-  WsTopMessageTypePoint,
-} from "@repo/metrics";
 import { WsConnectionChart } from "@/components/ws/ws-connection-chart";
 import { WsMessageChart } from "@/components/ws/ws-message-chart";
 import { WsAuthFailureChart } from "@/components/ws/ws-auth-failure-chart";
 import { WsMessageDropChart } from "@/components/ws/ws-message-drop-chart";
 import { WsConnectionDurationChart } from "@/components/ws/ws-connection-duration-chart";
 import { WsTopEventsTable } from "@/components/ws/ws-top-events-table";
+import { MetricsUnavailable } from "@/components/shared/metrics-unavailable";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { SectionHeading } from "@/components/shared/page/section-heading";
 import { StatCard } from "@/components/shared/stat-card";
 import { ChartGrid, StatGrid } from "@/components/shared/stat-grid";
+import { fetchWsMetrics } from "@/lib/ws/ws-metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -36,65 +19,51 @@ function formatDuration(ms: number): string {
   return `${(ms / 60_000).toFixed(1)}m`;
 }
 
-/** Sum of the points from the last hour, as of this request. */
-function lastHourTotal(points: { time: string; count: number }[]): number {
+const sum = (points: { count: number }[]) => points.reduce((acc, p) => acc + p.count, 0);
+
+/** Sum of the points from the last hour, as of this request. Null when they couldn't be read. */
+function lastHourTotal(points: { time: string; count: number }[] | null): number | null {
   const since = Date.now() - 3_600_000;
-  return points.filter((p) => new Date(p.time).getTime() > since).reduce((acc, p) => acc + p.count, 0);
+  return points && sum(points.filter((p) => new Date(p.time).getTime() > since));
+}
+
+/** A count that should be zero. One that couldn't be read never says "All good". */
+function ErrorCountCard({ title, count }: { title: string; count: number | null }) {
+  return (
+    <StatCard
+      title={title}
+      value={count ?? "—"}
+      description={count === null ? "Couldn't load" : count === 0 ? "All good" : "Check Errors section"}
+      className={count ? "border-destructive/50" : undefined}
+    />
+  );
 }
 
 export default async function WsDashboard() {
-  let connections: WsConnectionPoint[] = [];
-  let messages: WsMessagePoint[] = [];
-  let authFailures: WsAuthFailurePoint[] = [];
-  let droppedMessages: WsMessageDropPoint[] = [];
-  let connectionDuration: WsConnectionDurationPoint[] = [];
-  let roomEvents: WsRoomEventPoint[] = [];
-  let activeConnections: { role: string; active: number }[] = [];
-  let topMessageTypes: WsTopMessageTypePoint[] = [];
-
-  try {
-    [
-      connections,
-      messages,
-      authFailures,
-      droppedMessages,
-      connectionDuration,
-      roomEvents,
-      activeConnections,
-      topMessageTypes,
-    ] = await Promise.all([
-      queryWsConnections("24h", "1h"),
-      queryWsMessages("24h", "1h"),
-      queryWsAuthFailures("24h", "1h"),
-      queryWsDroppedMessages("24h", "1h"),
-      queryWsConnectionDuration("24h", "1h"),
-      queryWsRoomEvents("24h", "1h"),
-      queryWsActiveConnectionsEstimate(),
-      queryWsTopMessageTypes("24h"),
-    ]);
-  } catch {
-    // InfluxDB not available — show empty state
-  }
+  const metrics = await fetchWsMetrics("24h", "1h");
+  const { activeConnections, authFailures, connectionDuration, droppedMessages, roomEvents } = metrics;
 
   // Compute stat card values
-  const totalActive = activeConnections.reduce((acc, c) => acc + c.active, 0);
+  const totalActive = activeConnections && activeConnections.reduce((acc, c) => acc + c.active, 0);
 
   const authFailureCount1h = lastHourTotal(authFailures);
   const dropCount1h = lastHourTotal(droppedMessages);
+  const errorCount1h = (authFailureCount1h ?? 0) + (dropCount1h ?? 0);
 
-  const subscriberDurations = connectionDuration.filter((d) => d.role === "subscriber");
+  const subscriberDurations = (connectionDuration ?? []).filter((d) => d.role === "subscriber");
   const avgSubscriberDurationMs =
     subscriberDurations.length > 0
       ? subscriberDurations.reduce((acc, d) => acc + d.avgMs, 0) / subscriberDurations.length
       : null;
 
-  const roomsCreated = roomEvents.filter((e) => e.event === "created").reduce((acc, e) => acc + e.count, 0);
-  const roomsDeleted = roomEvents.filter((e) => e.event === "deleted").reduce((acc, e) => acc + e.count, 0);
-  const estimatedActiveRooms = Math.max(0, roomsCreated - roomsDeleted);
+  const roomCount = (event: "created" | "deleted") => sum((roomEvents ?? []).filter((e) => e.event === event));
+  const estimatedActiveRooms = roomEvents && Math.max(0, roomCount("created") - roomCount("deleted"));
 
   return (
     <div className="space-y-8">
       <PageHeader title="WebSocket" description="Connections, errors and message flow for ws-server. The health numbers load once with the page. The charts follow the header range and refresh." />
+
+      {Object.values(metrics).includes(null) && <MetricsUnavailable />}
 
       {/* Section 1: Health Summary */}
       <section className="space-y-3">
@@ -102,21 +71,11 @@ export default async function WsDashboard() {
         <StatGrid cols={5}>
           <StatCard
             title="Active connections"
-            value={totalActive}
+            value={totalActive ?? "—"}
             description="Estimated (opens − closes)"
           />
-          <StatCard
-            title="Auth failures (1h)"
-            value={authFailureCount1h}
-            description={authFailureCount1h === 0 ? "All good" : "Check Errors section"}
-            className={authFailureCount1h > 0 ? "border-destructive/50" : undefined}
-          />
-          <StatCard
-            title="Dropped messages (1h)"
-            value={dropCount1h}
-            description={dropCount1h === 0 ? "All good" : "Check Errors section"}
-            className={dropCount1h > 0 ? "border-destructive/50" : undefined}
-          />
+          <ErrorCountCard title="Auth failures (1h)" count={authFailureCount1h} />
+          <ErrorCountCard title="Dropped messages (1h)" count={dropCount1h} />
           <StatCard
             title="Subscriber duration (avg)"
             value={avgSubscriberDurationMs !== null ? formatDuration(avgSubscriberDurationMs) : "—"}
@@ -124,7 +83,7 @@ export default async function WsDashboard() {
           />
           <StatCard
             title="Active rooms"
-            value={estimatedActiveRooms}
+            value={estimatedActiveRooms ?? "—"}
             description="Estimated (created − deleted)"
           />
         </StatGrid>
@@ -134,7 +93,7 @@ export default async function WsDashboard() {
       <section className="space-y-3">
         <SectionHeading>Connection flow</SectionHeading>
         <ChartGrid>
-          <WsConnectionChart initialData={connections} />
+          <WsConnectionChart initialData={metrics.connections} />
           <WsConnectionDurationChart initialData={connectionDuration} />
         </ChartGrid>
       </section>
@@ -143,9 +102,9 @@ export default async function WsDashboard() {
       <section className="space-y-3">
         <SectionHeading>
           Errors
-          {authFailureCount1h + dropCount1h > 0 && (
+          {errorCount1h > 0 && (
             <span className="ml-2 text-destructive normal-case font-normal">
-              {authFailureCount1h + dropCount1h} in the last hour
+              {errorCount1h} in the last hour
             </span>
           )}
         </SectionHeading>
@@ -159,8 +118,8 @@ export default async function WsDashboard() {
       <section className="space-y-3">
         <SectionHeading>Message flow</SectionHeading>
         <ChartGrid>
-          <WsMessageChart initialData={messages} />
-          <WsTopEventsTable initialData={topMessageTypes} />
+          <WsMessageChart initialData={metrics.messages} />
+          <WsTopEventsTable initialData={metrics.topMessageTypes} />
         </ChartGrid>
       </section>
     </div>

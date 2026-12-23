@@ -21,3 +21,24 @@ export function getClipPageRange(pageIndex: number, pageSize: number, showingCou
 
   return { from, to };
 }
+
+/** The page number from the URL: a whole number from 1, or 1 for anything else. */
+export function parseClipPage(page?: string): number {
+  const parsed = page ? parseInt(page, 10) : 1;
+  return parsed >= 1 ? parsed : 1;
+}
+
+/** PostgREST answers PGRST103 when a page starts after the last row. */
+export function isPastLastClipPage(error: { code?: string }): boolean {
+  return error.code === "PGRST103";
+}
+
+/** The first page of the same results. */
+export function firstClipPageHref(path: string, searchParams: Record<string, string | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (value && key !== "page") params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}

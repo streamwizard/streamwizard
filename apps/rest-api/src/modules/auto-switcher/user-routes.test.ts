@@ -15,6 +15,7 @@ let updateError: { message: string } | null;
 let signedIn: { id: string } | null;
 /** An active Cloud OBS plan. */
 let hasPlan: boolean;
+let planLookupFails: boolean;
 /** Writes that find the row changed since it was read (another save in between). */
 let staleWrites: number;
 
@@ -47,8 +48,10 @@ mock.module("@repo/supabase/queries/irl/auto-switcher", () => ({
 const realSubscriptions = await import("@repo/supabase/queries/subscriptions/subscriptions");
 mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
   ...realSubscriptions,
-  getUserActiveSubscriptionId: async (_c: unknown, _userId: string, productId: string) =>
-    hasPlan && productId === "cloud_obs" ? "sub-1" : null,
+  usersWithActiveSubscription: async (_c: unknown, userIds: string[], productId: string) => {
+    if (planLookupFails) throw new Error("db down");
+    return new Set(hasPlan && productId === "cloud_obs" ? userIds : []);
+  },
 }));
 const wsServer = await import("@/lib/ws-server");
 const pushSpy = spyOn(wsServer, "postInternalBroadcast").mockImplementation(async (userId, type) => {
@@ -105,6 +108,7 @@ beforeEach(() => {
   updateError = null;
   signedIn = { id: USER };
   hasPlan = true;
+  planLookupFails = false;
 });
 
 const call = (method: string, path: string, body?: unknown) =>
@@ -268,6 +272,14 @@ describe("without an active plan", () => {
     }
     expect(updates).toEqual([]);
     expect((await call("GET", "")).status).toBe(200);
+    expect((await call("DELETE", "/hold")).status).toBe(200);
+  });
+
+  it("a plan that can't be read is a failure to retry, not a missing plan", async () => {
+    planLookupFails = true;
+    expect((await call("PUT", "/place", { place: "move" })).status).toBe(500);
+    expect((await call("PUT", "/hold", { scene_uuid: "s-irl", scene_name: "IRL" })).status).toBe(500);
+    expect(updates).toEqual([]);
     expect((await call("DELETE", "/hold")).status).toBe(200);
   });
 });

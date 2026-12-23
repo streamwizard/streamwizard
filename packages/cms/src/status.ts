@@ -21,7 +21,8 @@ const TRANSITIONS: Record<ContentStatus, Partial<Record<ContentAction, ContentSt
   draft: { publish: "published", schedule: "scheduled" },
   // "schedule" again = pick a new time.
   scheduled: { publish: "published", schedule: "scheduled", unschedule: "draft" },
-  published: { update: "published", unpublish: "draft", archive: "archived" },
+  // "schedule" plans an update, "unschedule" cancels it. The post itself stays live.
+  published: { update: "published", schedule: "published", unschedule: "published", unpublish: "draft", archive: "archived" },
   archived: { publish: "published", unarchive: "draft" },
 };
 

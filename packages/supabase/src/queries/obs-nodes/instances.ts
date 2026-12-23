@@ -317,12 +317,17 @@ export async function listRunningObsInstancesByNode(client: DBClient, nodeId: st
   return data ?? [];
 }
 
-/** Just what stopping them needs: which node to ask and which instance. */
-export async function listRunningObsInstancesByUser(
+/** A user's instances that are up or starting, with just what stopping them
+ * needs: which node to ask and which instance. Only a running one can be stopped. */
+export async function listActiveObsInstancesByUser(
   client: DBClient,
   userId: string,
-): Promise<Pick<ObsInstance, "id" | "node_id">[]> {
-  const { data, error } = await client.from("obs_instances").select("id, node_id").eq("user_id", userId).eq("status", "running");
+): Promise<Pick<ObsInstance, "id" | "node_id" | "status">[]> {
+  const { data, error } = await client
+    .from("obs_instances")
+    .select("id, node_id, status")
+    .eq("user_id", userId)
+    .in("status", ["creating", "running"]);
   if (error) throw error;
   return data ?? [];
 }

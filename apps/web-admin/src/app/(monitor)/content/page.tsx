@@ -103,6 +103,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         updatedAt: row.updated_at,
         reading: row.stats && { views: row.stats.views, finished: finishShare(row.stats) },
         publishAt: row.publish_at,
+        planned: row.planned_revision_id !== null,
         scheduleError: row.schedule_error ? scheduleFailureReason(row.schedule_error) : null,
         lateMinutes: minutesLate(row),
         unpublishedChanges: hasUnpublishedChanges(row.draft_saved_at, row.published?.snapshot_at ?? null),

@@ -1,6 +1,7 @@
 import { DEFAULT_GOOGLE_FONT_FAMILY, type GoogleFontFamily } from "../../types/base";
 import { resolvedTextWidgetFontFamily } from "../../types/widgets";
 import type { OverlayItemConfig } from "../../types/item";
+import { bool, clampInt, color, oneOf } from "../../lib/config-values";
 
 export const HYPE_TRAIN_WIDGET_TYPE = "hype_train_widget" as const;
 export type HypeTrainWidgetType = typeof HYPE_TRAIN_WIDGET_TYPE;
@@ -102,25 +103,6 @@ export function createDefaultHypeTrainWidgetConfig(): HypeTrainWidgetItemConfig 
     trainColor: "#7c5cff",
     accentColor: "#ffd166",
   };
-}
-
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function clampInt(value: unknown, { min, max }: { min: number; max: number }, fallback: number) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
 }
 
 /** Coerce persisted / partial config to a complete, safe shape. */

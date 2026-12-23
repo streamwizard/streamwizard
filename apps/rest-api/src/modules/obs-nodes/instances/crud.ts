@@ -6,6 +6,7 @@ import {
   isActiveSubscriptionOfUser,
   usersWithActiveSubscription,
 } from "@repo/supabase/queries/subscriptions/subscriptions";
+import { listBannedUserIds } from "@repo/supabase/queries/users/banned-accounts";
 import { env } from "@/env";
 import { launchSubscriptionId, unentitledInstanceIds } from "@/modules/obs-nodes/instances/cloud-obs-plan";
 import { checkInstanceCreateToken, type CreateTokenCheck } from "@/modules/obs-nodes/instances/instance-create-token";
@@ -28,14 +29,19 @@ export function countActiveInstances(nodeId: string): Promise<number> {
   return countActiveObsInstancesForNode(supabase, nodeId);
 }
 
-// Running instances on this node whose owner has lost their Cloud OBS plan.
-// The node polls this and stops them, which covers a grant that simply
-// expires (no event fires for that) and backs up the stop web-admin sends on
-// revoke. A lookup failure throws (a 500), never an empty "stop nothing" or a
-// full "stop everything" answer.
+// Running instances on this node whose owner has lost their Cloud OBS plan or
+// is banned. The node polls this and stops them, which covers a grant that
+// simply expires (no event fires for that) and an instance that was still
+// starting, and backs up the stop web-admin sends on a revoke or a ban. A
+// lookup failure throws (a 500), never an empty "stop nothing" or a full
+// "stop everything" answer.
 export async function listUnentitledInstances(nodeId: string): Promise<string[]> {
   const running = await listRunningObsInstancesByNode(supabase, nodeId);
-  return unentitledInstanceIds(running, (userIds) => usersWithActiveSubscription(supabase, userIds, "cloud_obs"));
+  return unentitledInstanceIds(
+    running,
+    (userIds) => usersWithActiveSubscription(supabase, userIds, "cloud_obs"),
+    (userIds) => listBannedUserIds(supabase, userIds),
+  );
 }
 
 /** One of the node's instances; the optional userId further narrows it. null when there is no match. */

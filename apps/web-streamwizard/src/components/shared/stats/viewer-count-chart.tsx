@@ -15,13 +15,7 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import type { ViewerCountBucket, ClipData, RawEvent } from "@/types/stream-analytics";
-import { formatOffset } from "@/lib/format";
-
-function formatNumber(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toString();
-}
+import { formatCompactNumber, formatOffset } from "@/lib/format";
 
 // Linear interpolation between the two nearest viewer-count buckets surrounding offsetSeconds.
 function interpolateViewers(buckets: ViewerCountBucket[], offsetSeconds: number): number {
@@ -167,7 +161,7 @@ export function ViewerCountChart({
               tickLine={false}
             />
             <YAxis
-              tickFormatter={formatNumber}
+              tickFormatter={formatCompactNumber}
               tick={{ fontSize: 11 }}
               axisLine={false}
               tickLine={false}

@@ -76,7 +76,7 @@ and "Starting soon", each one tap on the live rail:
   video keeps flowing (no audio-only). The preview shows the camera, with a
   "Viewers see: …" pill.
 - Both covers mute the mic. Turning the cover off restores the mute state
-  from before.
+  from before, or the last mute or unmute by hand during the cover.
 - When the stage is bypassed or missing, `CoverFrameGate` drops all video
   captured after the tap until an encoder with the stage runs. A cover with
   no stage pauses video rather than stream the camera.
@@ -102,7 +102,9 @@ Layer 2 is built on the phone (SWIRL-51), over the scoped Cloud OBS socket
   answered after 1 s, doubling to 5 s; after 10 s held, at once again.
 - Off (or Starting soon): back to the scene from before, if OBS is still on
   the scene the hold held (even if the setting changed meanwhile) and the
-  scene from before still exists; otherwise OBS stays as it is.
+  scene from before still exists; otherwise OBS stays as it is. When that
+  leaves OBS on the privacy scene, the live view and the notification say so
+  ("Pick a scene."); a way back that is still being tried says that once.
 - The cover pill says the OBS side: switching, on privacy scene, not
   confirmed, no privacy scene set, or privacy scene gone.
 

@@ -2,7 +2,7 @@
 
 import { getReplaySessionId } from "@repo/posthog";
 import { trackAction } from "@/lib/tracking/track-action";
-import { useState, useEffect, useCallback, useMemo, useRef, useTransition } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useSessionStore } from "@/stores/session-store";
@@ -12,6 +12,7 @@ import { completeOnboarding, saveOnboardingProgress } from "@/actions/user/setti
 import { SyncBroadcasterClips } from "@/actions/clips/sync";
 import { completedOnboardingSteps, ONBOARDING_STEP_IDS } from "@/lib/onboarding/setup-steps";
 import { clearOnboardingResume, readOnboardingResume, writeOnboardingResume } from "@/lib/onboarding/resume";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { useOverlayObsCheck } from "@/hooks/onboarding/use-overlay-obs-check";
 import { useOnboardingOverlay } from "@/hooks/onboarding/use-onboarding-overlay";
 import { SyncNowStep, type SyncState } from "./steps/sync-now-step";
@@ -195,7 +196,7 @@ function OnboardingWizard({ clipCount, discordStatus }: Omit<OnboardingProps, "i
   // screen; joining opens the invite in a new tab.
   const linked = discordStatus !== "not_linked";
   const joined = discordStatus === "verified";
-  const [linking, startLinking] = useTransition();
+  const [linking, startLinking] = useActionTransition();
   const [inviteOpened, setInviteOpened] = useState(false);
 
   const handleLink = useCallback(() => {

@@ -20,7 +20,7 @@ Supabase bills egress per request as well as per byte, so the cheapest query is 
 - **PostgREST returns at most 1000 rows per request (`max_rows`) and truncates silently.** A query whose result feeds a total, a leaderboard or a "latest per X" must aggregate in SQL (an RPC or a view) or page with `.range()` until a short page; never assume one `select` saw every row.
 - **Index what you filter and sort on**, in the migration that adds the query.
 - **Count with `count: "exact", head: true`**, not by fetching rows.
-- **Realtime only for internal, low-fan-out feeds of DB rows** (web-admin ticket pages, the bot's `platform_events` queue wake-up), always with a fallback poll. Anything a streamer page or overlay shows live, and anything a service already sends to ws-server (EventSub events, widget state, OBS status), comes through ws-server, never `postgres_changes`. Realtime connections and their egress add up.
+- **Realtime only for internal, low-fan-out feeds of DB rows** (web-admin ticket pages, the bot's `platform_events` queue wake-up), always with a fallback poll. One private presence channel per open post tells admins who else is in it (`lib/cms/presence/` in web-admin); it needs no fallback, and sends only when something changes, because Realtime counts a message once for everyone who gets it. Anything a streamer page or overlay shows live, and anything a service already sends to ws-server (EventSub events, widget state, OBS status), comes through ws-server, never `postgres_changes`. Realtime connections and their egress add up.
 
 ## Next.js
 

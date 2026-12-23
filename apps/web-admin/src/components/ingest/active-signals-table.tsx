@@ -14,7 +14,8 @@ import type { LiveStreamEntry } from "@/lib/monitor/ingest-live-ws";
 import { isGuid } from "@repo/schemas/ids";
 
 interface Props {
-  initialData: ActiveIngestSignal[];
+  /** Null when they couldn't be read. */
+  initialData: ActiveIngestSignal[] | null;
   /** Registry names by node id, so the Node column is not a uuid. */
   nodeNames: Record<string, string>;
 }
@@ -200,12 +201,14 @@ export function IngestStreamList({ rows, nodeNames }: { rows: IngestStreamRow[];
 export function ActiveSignalsTable({ initialData, nodeNames }: Props) {
   const { interval } = useRefreshInterval();
   const { streams } = useIngestLive();
-  const { data: raw } = useSWR<{ activeSignals?: ActiveIngestSignal[] }>("/api/metrics/ingest", fetcher, {
+  const { data: raw } = useSWR<{ activeSignals?: ActiveIngestSignal[] | null }>("/api/metrics/ingest", fetcher, {
     fallbackData: { activeSignals: initialData },
     refreshInterval: interval,
   });
 
-  const rows = mergeIngestStreams(streams, raw?.activeSignals ?? initialData);
+  const { activeSignals = initialData } = raw ?? {};
+  const rows = mergeIngestStreams(streams, activeSignals ?? []);
+  const unread = activeSignals === null && rows.length === 0;
 
   return (
     <Card>
@@ -213,13 +216,15 @@ export function ActiveSignalsTable({ initialData, nodeNames }: Props) {
         <CardTitle className="text-base">Streams</CardTitle>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-          {rows.length} active
+          {unread ? "—" : rows.length} active
         </span>
       </CardHeader>
       {/* Phone cards run edge to edge; the table keeps the card's padding. */}
       <CardContent className="px-0 sm:px-6">
         {rows.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-muted-foreground">No active streams</p>
+          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+            {unread ? "Couldn't load the streams. The next refresh tries again." : "No active streams"}
+          </p>
         ) : (
           <IngestStreamList rows={rows} nodeNames={nodeNames} />
         )}

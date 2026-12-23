@@ -1,3 +1,5 @@
+import { clamped, color } from "../../lib/config-values";
+
 /**
  * A plain shape: the building block for frames, backdrops, dividers and
  * anything else a streamer wants to draw behind or around their widgets.
@@ -70,16 +72,6 @@ export function createDefaultShapeWidgetConfig(): ShapeWidgetItemConfig {
   };
 }
 
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function clamped(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
-}
-
 /** Fills gaps and clamps a stored config, so a partial or old row still renders. */
 export function normalizeShapeWidgetConfig(raw: unknown): ShapeWidgetItemConfig {
   const d = createDefaultShapeWidgetConfig();
@@ -88,26 +80,21 @@ export function normalizeShapeWidgetConfig(raw: unknown): ShapeWidgetItemConfig 
   return {
     shape: SHAPE_WIDGET_SHAPES.includes(c.shape as ShapeWidgetShape) ? (c.shape as ShapeWidgetShape) : d.shape,
     fillColor: color(c.fillColor, d.fillColor),
-    fillOpacity: clamped(c.fillOpacity, 0, 1, d.fillOpacity),
+    fillOpacity: clamped(c.fillOpacity, { min: 0, max: 1 }, d.fillOpacity),
     strokeColor: color(c.strokeColor, d.strokeColor),
-    strokeWidth: clamped(c.strokeWidth, L.strokeWidth.min, L.strokeWidth.max, d.strokeWidth),
-    rounding: clamped(c.rounding, L.rounding.min, L.rounding.max, d.rounding),
-    lineWidth: clamped(c.lineWidth, L.lineWidth.min, L.lineWidth.max, d.lineWidth),
+    strokeWidth: clamped(c.strokeWidth, L.strokeWidth, d.strokeWidth),
+    rounding: clamped(c.rounding, L.rounding, d.rounding),
+    lineWidth: clamped(c.lineWidth, L.lineWidth, d.lineWidth),
     fillType: SHAPE_WIDGET_FILL_TYPES.includes(c.fillType as ShapeWidgetFillType)
       ? (c.fillType as ShapeWidgetFillType)
       : d.fillType,
     gradientColor: color(c.gradientColor, d.gradientColor),
-    gradientAngle: clamped(c.gradientAngle, L.gradientAngle.min, L.gradientAngle.max, d.gradientAngle),
+    gradientAngle: clamped(c.gradientAngle, L.gradientAngle, d.gradientAngle),
     strokeType: SHAPE_WIDGET_STROKE_TYPES.includes(c.strokeType as ShapeWidgetStrokeType)
       ? (c.strokeType as ShapeWidgetStrokeType)
       : d.strokeType,
     strokeGradientColor: color(c.strokeGradientColor, d.strokeGradientColor),
-    strokeGradientAngle: clamped(
-      c.strokeGradientAngle,
-      L.gradientAngle.min,
-      L.gradientAngle.max,
-      d.strokeGradientAngle
-    ),
+    strokeGradientAngle: clamped(c.strokeGradientAngle, L.gradientAngle, d.strokeGradientAngle),
     roundedEnds: typeof c.roundedEnds === "boolean" ? c.roundedEnds : d.roundedEnds,
   };
 }

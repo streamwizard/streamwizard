@@ -1,9 +1,10 @@
-import { ChannelType, DiscordAPIError, RESTJSONErrorCodes, type Client } from "discord.js";
+import { ChannelType, type Client } from "discord.js";
 import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { listOpenTicketRefs } from "@repo/supabase/queries/tickets/archive";
 import { reconcileTicketTranscript } from "@/lib/tickets/transcript/ticket-transcript";
 import { closeOrphanedTicket } from "@/lib/tickets/close/close";
+import { isUnknownChannel } from "@/lib/tickets/unknown-channel";
 
 /**
  * At startup: every open ticket's channel is walked once and whatever the
@@ -25,10 +26,15 @@ export async function reconcileOpenTickets(client: Client<true>): Promise<void> 
       try {
         const channel = await guild.channels.fetch(ref.channelId);
         if (channel?.type !== ChannelType.GuildText) continue;
-        await reconcileTicketTranscript(channel, { id: ref.ticketId, guild_id: guild.id });
+        await reconcileTicketTranscript(channel, {
+          id: ref.ticketId,
+          guild_id: guild.id,
+          opener_discord_user_id: ref.openerId,
+          category: ref.categorySlug,
+        });
       } catch (error) {
         // Only a channel Discord says is gone counts as gone: a network blip must not close tickets.
-        if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownChannel) {
+        if (isUnknownChannel(error)) {
           await closeOrphanedTicket(guild, ref.channelId).catch((closeError) =>
             reportError(closeError, "discord-bot tickets: close orphan", { ticketId: ref.ticketId }),
           );

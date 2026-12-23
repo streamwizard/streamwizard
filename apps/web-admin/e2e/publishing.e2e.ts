@@ -79,6 +79,43 @@ test("5. a scheduled post goes live by itself, and the open editor says so", asy
   await editor.update();
 });
 
+test("14. a planned update goes live as it was planned, and later changes stay in the draft", async ({ page, editor, post, reader }) => {
+  await page.clock.install();
+  await editor.open(post.editorUrl);
+  await editor.publish();
+  await editor.writeAndSave(" In the update.");
+  await editor.choosePublishing("Schedule update…");
+  await page.getByRole("dialog").getByRole("button", { name: "Schedule", exact: true }).click();
+  await expect(editor.toast("Update planned for")).toBeVisible();
+  await expect(page.getByText("An update goes live")).toBeVisible();
+
+  await editor.writeAndSave(" Written later.");
+  await expect(page.getByText("What you changed after planning it isn't in there.")).toBeVisible();
+  await expectOnSite(reader, post);
+  await reader.goto(post.siteUrl);
+  await expect(reader.getByText("In the update.")).toHaveCount(0);
+
+  await makeDue(post.id);
+  const scheduler = await startRestApi();
+  try {
+    await expect.poll(async () => (await storedPost(post.id)).planned_revision_id, { timeout: 40_000 }).toBeNull();
+  } finally {
+    await scheduler.stop();
+  }
+  await reader.goto(post.siteUrl);
+  await expect(reader.getByText("In the update.")).toBeVisible();
+  await expect(reader.getByText("Written later.")).toHaveCount(0);
+
+  await page.clock.fastForward("03:00:00");
+  await expect(page.getByText("An update goes live")).toHaveCount(0);
+  await expect(editor.body).toContainText("Written later.");
+  await expect(page.getByRole("button", { name: "Unpublished changes" })).toBeVisible();
+  await editor.writeAndSave(" And after it went live.");
+  await editor.update();
+  await reader.goto(post.siteUrl);
+  await expect(reader.getByText("And after it went live.")).toBeVisible();
+});
+
 test("9. a request that fails during Publish says so and keeps the editor", { tag: "@pr" }, async ({ editor, post, reader }) => {
   await editor.open(post.editorUrl);
   const failure = editor.toast("Couldn't reach the server.");

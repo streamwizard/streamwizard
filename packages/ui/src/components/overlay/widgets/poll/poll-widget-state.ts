@@ -63,6 +63,11 @@ export interface FetchedPoll {
   ended_at: string | null;
 }
 
+/** How long after its closing time a poll waits for the end event before Twitch is asked. */
+const END_EVENT_GRACE_MS = 5_000;
+/** With no word from Twitch at all, an overdue poll leaves the stream after this long. */
+const OVERDUE_POLL_MS = 30_000;
+
 function time(value: unknown): number | null {
   if (typeof value !== "string") return null;
   const t = Date.parse(value);
@@ -147,4 +152,23 @@ export function seedPoll(state: PollWidgetState, poll: FetchedPoll | null | unde
     // the reveal only runs for what's left of it.
     endedAt: active ? null : (time(poll.ended_at) ?? Date.now()),
   };
+}
+
+/** A closed poll keeps its result when a later read has nothing newer: the end event's count is final. */
+export function carryOverPoll(state: PollWidgetState, read: PollWidgetState): PollWidgetState {
+  const closed = state !== null && state.endedAt !== null;
+  return closed && (read === null || read.id === state.id) ? state : read;
+}
+
+/** Until a running poll should be read again because its end event may be missing. */
+export function pollRecheckIn(state: PollWidgetState, now: number): number | null {
+  if (!state || state.endedAt !== null || state.endsAt === null) return null;
+  // Past its closing time and still running after a read: Twitch's clock or ours is off.
+  return now < state.endsAt ? state.endsAt - now + END_EVENT_GRACE_MS : OVERDUE_POLL_MS;
+}
+
+/** Takes down a poll that is well past its closing time. Its last count isn't final, so no result is shown. */
+export function expirePoll(state: PollWidgetState, now: number): PollWidgetState {
+  const overdue = state !== null && state.endsAt !== null && now >= state.endsAt + OVERDUE_POLL_MS;
+  return overdue ? null : state;
 }

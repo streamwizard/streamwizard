@@ -1,6 +1,6 @@
 "use client";
 
-import { updateUserPreferences } from "@/actions/user/settings";
+import { saveUserPreferences } from "@/components/settings/save-user-preferences";
 import { useSessionStore } from "@/stores/session-store";
 import { userPreferencesSchema } from "@/schemas/user-preferences";
 import { Database } from "@repo/supabase";
@@ -36,7 +36,7 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
 
   // 2. Define a submit handler.
   function onSubmit(values: z.infer<typeof userPreferencesSchema>) {
-    toast.promise(updateUserPreferences(values), {
+    toast.promise(saveUserPreferences(values), {
       loading: "Updating preferences...",
       success: () => {
         if (values.memes_enabled !== undefined)
@@ -51,7 +51,7 @@ export function UserPreferencesForm({ UserPreferences, discordLinked }: UserPref
           setPreference("discord_live_role", values.discord_live_role);
         return "Lurk mode activated.";
       },
-      error: "Failed to update preferences. Please try again.",
+      error: (error: Error) => error.message,
     });
   }
 

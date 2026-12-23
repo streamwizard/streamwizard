@@ -3,26 +3,31 @@
 import useSWR from "swr";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@repo/ui";
 import { DataList } from "@/components/shared/data-list";
+import { ChartUnavailable } from "@/components/shared/charts/chart-kit";
 import { fetcher } from "@/lib/utils";
 import { useRefreshInterval } from "@/providers/refresh-interval-context";
 import { useTimeRange } from "@/providers/time-range-context";
 import type { HttpRouteStatPoint } from "@repo/metrics";
 
 interface Props {
-  initialData: HttpRouteStatPoint[];
+  /** Null when it couldn't be read. */
+  initialData: HttpRouteStatPoint[] | null;
 }
 
 export function HttpRouteTable({ initialData }: Props) {
   const { interval } = useRefreshInterval();
   const { range } = useTimeRange();
-  const { data: raw } = useSWR<{ routeStats: HttpRouteStatPoint[] }>(
+  const { data: raw } = useSWR<{ routeStats: HttpRouteStatPoint[] | null }>(
     `/api/metrics/http?range=${range.fluxRange}&window=${range.window}`,
     fetcher,
     { fallbackData: { routeStats: initialData }, refreshInterval: interval }
   );
 
+  const { routeStats = initialData } = raw ?? {};
+  if (routeStats === null) return <ChartUnavailable title="Top routes" />;
+
   // Busiest first: the query returns the routes in no particular order.
-  const rows = [...(raw?.routeStats ?? initialData)].sort((a, b) => b.requestCount - a.requestCount).slice(0, 20);
+  const rows = [...routeStats].sort((a, b) => b.requestCount - a.requestCount).slice(0, 20);
 
   return (
     <Card>

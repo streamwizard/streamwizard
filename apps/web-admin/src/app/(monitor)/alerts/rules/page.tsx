@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { getAlertRuleConfigs, type AlertRuleConfig } from "@repo/supabase/queries/alerts/rule-config";
+import { getAlertRuleConfigs } from "@repo/supabase/queries/alerts/rule-config";
 import { getRuleCatalog } from "@repo/alerting/rules";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { RulesEditor, type RuleView } from "@/components/alerts/rules-editor";
@@ -9,12 +9,8 @@ export const dynamic = "force-dynamic";
 type EnvName = "prod" | "staging" | "dev";
 
 export default async function AlertRulesPage() {
-  let configs: AlertRuleConfig[] = [];
-  try {
-    configs = await getAlertRuleConfigs(supabaseAdmin);
-  } catch {
-    // Table unreachable — page still renders the catalog on code defaults.
-  }
+  // No catch: an editor filled with the code defaults would save them over the real overrides.
+  const configs = await getAlertRuleConfigs(supabaseAdmin);
   const configById = new Map(configs.map((c) => [c.rule_id, c]));
 
   const rules: RuleView[] = getRuleCatalog().map((entry) => {

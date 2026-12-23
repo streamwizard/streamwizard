@@ -14,6 +14,10 @@
     "./miss-limiter": {
       "types": "./src/miss-limiter.ts",
       "default": "./src/miss-limiter.ts"
+    },
+    "./window-limit": {
+      "types": "./src/window-limit.ts",
+      "default": "./src/window-limit.ts"
     }
   },
   "scripts": {

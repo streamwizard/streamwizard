@@ -7,17 +7,21 @@ import { restartInstance } from "@/services/instances/instance-lifecycle";
 import { trackInstanceEvent } from "@/services/metrics/influx-metrics";
 import { RESTART_STAGGER_MS } from "@/utils/constants";
 import { adoptOrRemoveContainer } from "@/services/docker/adopt";
+import { getContainerExit, isNormalExit } from "@/services/docker/container-exit";
+import { waitForGpuXserver } from "@/services/docker/gpu-xserver";
 import { instanceIdFromContainerName, isInstanceContainer } from "@/utils/container-name";
 import { debug, log } from "@/utils/logger";
 import { peersFromEnv, reconcileInstanceNetworks } from "@/clients/instance-network";
+import type { Instance } from "@/types";
 
 // Boot-time reconciliation: cross-checks running OBS containers against
 // the DB so a restarted API process doesn't operate on stale state (e.g.
 // after a crash mid-create, or a container stopped/removed out-of-band).
 // Instances the DB still expects to be running are auto-resumed (see
-// restartInstance in instance-lifecycle.ts) rather than just marked error,
-// so a node reboot or manager crash doesn't strand every paying customer's
-// session until an operator notices.
+// restartInstance in instance-lifecycle.ts) rather than just marked stopped or
+// error, so a node reboot or manager crash doesn't strand every paying
+// customer's session until an operator notices. The exception is a container
+// that exited with 0: OBS was closed from the inside.
 export async function reconcileContainers(nodeId: string): Promise<void> {
   // The name filter is a substring match (it also hits this manager's own
   // obs-instance-manager container), so keep only real instance names.
@@ -47,6 +51,7 @@ export async function reconcileContainers(nodeId: string): Promise<void> {
   const orphanedContainers: string[] = [];
   const adopted = new Set<string>();
   const instanceResults: ReconcileInstanceResult[] = [];
+  let gpuXserverReady: Promise<void> | null = null;
 
   for (const container of dockerContainers) {
     if (!knownContainerIds.has(container.Id)) {
@@ -98,23 +103,20 @@ export async function reconcileContainers(nodeId: string): Promise<void> {
     if (status === "unknown") continue;
 
     try {
-      if (status === "not_found" && instance.status === "running") {
-        log("warn", "instance container missing but DB expects it running, attempting restart", {
+      const exit = status === "stopped" ? await getContainerExit(instance.container_id) : null;
+      if (instance.status === "running" && status !== "running" && exit?.exitCode !== 0) {
+        log("warn", "instance container not running but DB expects it to, attempting restart", {
           instanceId: instance.id,
+          exitCode: exit?.exitCode,
         });
-        try {
-          await restartInstance(instance);
-          log("info", "instance auto-resumed after reconcile", { instanceId: instance.id });
-          instanceResults.push({ instance_id: instance.id, action: "restarted" });
-          trackInstanceEvent(nodeId, instance.id, instance.user_id, "auto_restarted", { reason: "reconcile" });
-        } catch (e) {
-          log("error", "instance auto-resume failed, marked error", {
-            instanceId: instance.id,
-            error: (e as Error).message,
+        if (exit && !isNormalExit(exit.exitCode)) {
+          trackInstanceEvent(nodeId, instance.id, instance.user_id, "crash", {
+            exitCode: exit.exitCode,
+            reason: "reconcile",
           });
-          instanceResults.push({ instance_id: instance.id, action: "restart_failed" });
-          trackInstanceEvent(nodeId, instance.id, instance.user_id, "restart_failed", { reason: "reconcile" });
         }
+        await (gpuXserverReady ??= waitForGpuXserver());
+        instanceResults.push({ instance_id: instance.id, action: await resumeInstance(nodeId, instance) });
         await new Promise((resolve) => setTimeout(resolve, RESTART_STAGGER_MS));
       } else if (status === "not_found" && instance.status !== "error") {
         await updateInstance(instance.id, { status: "error" });
@@ -132,6 +134,7 @@ export async function reconcileContainers(nodeId: string): Promise<void> {
         broadcastLifecycle(instance.id, "stopped");
         log("info", "instance container stopped, resynced status", { instanceId: instance.id });
         instanceResults.push({ instance_id: instance.id, action: "marked_stopped" });
+        trackInstanceEvent(nodeId, instance.id, instance.user_id, "stopped", { exitCode: 0, reason: "reconcile" });
       } else {
         instanceResults.push({ instance_id: instance.id, action: "no_change" });
       }
@@ -143,6 +146,26 @@ export async function reconcileContainers(nodeId: string): Promise<void> {
   }
 
   await reportReconcile(orphanedContainers, instanceResults);
+}
+
+async function resumeInstance(nodeId: string, instance: Instance): Promise<"restarted" | "restart_failed"> {
+  try {
+    await restartInstance(instance);
+  } catch (e) {
+    log("error", "instance auto-resume failed, marking error", {
+      instanceId: instance.id,
+      error: (e as Error).message,
+    });
+    trackInstanceEvent(nodeId, instance.id, instance.user_id, "restart_failed", { reason: "reconcile" });
+    // A start refused before it began (no passwords, Twitch not connected)
+    // leaves the row as it was, which is "running" here.
+    await updateInstance(instance.id, { status: "error" });
+    broadcastLifecycle(instance.id, "error");
+    return "restart_failed";
+  }
+  log("info", "instance auto-resumed after reconcile", { instanceId: instance.id });
+  trackInstanceEvent(nodeId, instance.id, instance.user_id, "auto_restarted", { reason: "reconcile" });
+  return "restarted";
 }
 
 async function reportReconcile(

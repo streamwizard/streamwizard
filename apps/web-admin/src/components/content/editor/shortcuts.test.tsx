@@ -27,6 +27,7 @@ const { FillAltDialog } = await import("../media/fill-alt-dialog");
 
 let toasts: string[] = [];
 let described: unknown[] = [];
+let focusMode = false;
 let server = postServer();
 beforeAll(() => {
   spyOn(toast, "success").mockImplementation((words) => toasts.push(String(words)));
@@ -42,6 +43,7 @@ beforeAll(() => {
 beforeEach(() => {
   toasts = [];
   described = [];
+  focusMode = false;
   window.localStorage.clear();
 });
 afterEach(dom.unmount);
@@ -53,7 +55,7 @@ afterAll(async () => {
 const HELD = { Ctrl: "ctrlKey", "⌘": "metaKey", Alt: "altKey", "⌥": "altKey", Shift: "shiftKey", "⇧": "shiftKey" } as const;
 const NAMED: Record<string, string> = { "↑": "ArrowUp", "↓": "ArrowDown", "⌫": "Backspace", "↩": "Enter" };
 /** What a key types with Option held on a Mac, and with Shift held elsewhere. */
-const WITH_OPTION: Record<string, string> = { C: "ç", "0": "º", "2": "™", "3": "£", "4": "¢" };
+const WITH_OPTION: Record<string, string> = { C: "ç", "0": "º", "2": "™", "3": "£", "4": "¢", M: "µ" };
 const WITH_SHIFT: Record<string, string> = { "7": "&", "8": "*" };
 
 /** What a browser sends for the keys in a text like "Ctrl Shift S" or "⇧⌘S". */
@@ -98,7 +100,9 @@ const open = async () => {
       wasPublic={false}
       liveUrl={null}
       publishAt={null}
+      planned={null}
       publishedAt={null}
+      live={null}
       scheduleNotice={null}
       scheduleCheckMs={null}
       futureBody={false}
@@ -113,6 +117,8 @@ const open = async () => {
       readerCommentsOpen={false}
       beside={false}
       setBeside={() => {}}
+      focused={false}
+      setFocused={(on) => (focusMode = on)}
       replaceDraft={() => {}}
       replacing={false}
       proposals={[]}
@@ -137,6 +143,7 @@ const holds = (part: string) => () => html().includes(part);
 const DOES: Record<Exclude<ShortcutName, "submit" | "addBlock">, { first?: () => Promise<void>; then: () => boolean }> = {
   save: { then: () => toasts.some((one) => one.startsWith("Version saved")) },
   find: { then: () => dialog() === "Find and replace" },
+  focus: { then: () => focusMode },
   undo: { first: change, then: () => words() === "one two three" },
   redo: {
     first: async () => {
@@ -160,6 +167,7 @@ const DOES: Record<Exclude<ShortcutName, "submit" | "addBlock">, { first?: () =>
   orderedList: { then: holds("<ol") },
   blockquote: { then: holds("<blockquote>") },
   codeBlock: { then: holds("<pre>") },
+  comment: { then: () => dialog() === "Comments" && document.querySelector("blockquote")?.textContent === "About this text: two" },
   link: { then: () => /link/i.test(dialog() ?? "") },
   moveUp: { then: () => words() === "two one three" },
   moveDown: { then: () => words() === "one three two" },

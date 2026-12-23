@@ -1,10 +1,12 @@
 import {
+  MIN_ITEM_SIZE,
   clampScale,
   getAnchor,
   getSourceSize,
   resolveAnchoredPosition,
 } from "@repo/ui/overlay";
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
+import { clampGeometry } from "@/components/overlays/editor/overlay-item-helpers";
 
 /** What to do with the items when the scene's resolution changes. */
 export type ResolutionChangeMode = "keep" | "scale";
@@ -42,6 +44,10 @@ export function resolutionScale(from: SceneSize, to: SceneSize): number {
  * Locked items move too. Locking protects an item from editing gestures; leaving
  * it pinned to its old pixel position while everything around it rescales would
  * wreck the design rather than protect it.
+ *
+ * A widget never gets smaller than `MIN_ITEM_SIZE`, or the overlay couldn't be
+ * saved. One that stops there takes more room than the rest of the layout, so
+ * it is also kept on the canvas.
  */
 export function rescaleItemsForResolution(
   items: OverlayItem[],
@@ -59,13 +65,18 @@ export function rescaleItemsForResolution(
     const anchor = getAnchor(item);
     const position = resolveAnchoredPosition(item, from);
 
-    return {
+    const scaled = {
       ...item,
       x: Math.round(anchor.x === "left" ? position.x * scale + offsetX : item.x * scale),
       y: Math.round(anchor.y === "top" ? position.y * scale + offsetY : item.y * scale),
       w: Math.round(source.w * nextScale),
       h: Math.round(source.h * nextScale),
     };
+    if (scaled.w >= MIN_ITEM_SIZE && scaled.h >= MIN_ITEM_SIZE) return scaled;
+
+    const minScale = Math.max(MIN_ITEM_SIZE / source.w, MIN_ITEM_SIZE / source.h);
+    const smallest = { w: Math.round(source.w * minScale), h: Math.round(source.h * minScale) };
+    return { ...scaled, ...clampGeometry(scaled, smallest, to) };
   });
 }
 

@@ -1,9 +1,11 @@
 import { ClipsDisplay } from "@/components/clips/clips-display";
+import { CLIPS_LOAD_ERROR, ClipsNotice, NO_CLIPS_FOR_FILTERS } from "@/components/clips/clips-notice";
 import { ClipsPaginationBar } from "@/components/clips/clips-pagination-bar";
 import { createClient } from "@repo/supabase/next/server";
 import { reportError } from "@repo/sentry";
 import buildClipQuery from "@/lib/clips/build-clip-query";
-import { parseClipPageSize } from "@/lib/clips/clip-pagination";
+import { hasClipFilters } from "@/lib/clips/clip-filter-params";
+import { firstClipPageHref, isPastLastClipPage, parseClipPage, parseClipPageSize } from "@/lib/clips/clip-pagination";
 import { parseClipView } from "@/lib/clips/clip-view";
 import { normalizeClipsWithFolders } from "@/lib/clips/clips-with-folders";
 import { ClipSearchParams } from "@/types/pages";
@@ -29,11 +31,12 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
 
   const { data, error, count, } = await query;
   if (error) {
+    if (isPastLastClipPage(error)) redirect(firstClipPageHref("/dashboard/clips", parsedSearchParams));
     reportError(error, "clips-page: list clips");
-    return null;
+    return <ClipsNotice message={CLIPS_LOAD_ERROR} />;
   }
 
-  const pageIndex = parsedSearchParams.page ? parseInt(parsedSearchParams.page, 10) : 1;
+  const pageIndex = parseClipPage(parsedSearchParams.page);
   const pageSize = parseClipPageSize(parsedSearchParams.per_page);
   const clipView = parseClipView(parsedSearchParams.view);
   const totalCount = count ?? 0;
@@ -52,7 +55,11 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
       {totalCount > 0 && <ClipsPaginationBar {...paginationProps} placement="top" />}
       {data && data.length > 0 ? (
         <ClipsDisplay clips={normalizeClipsWithFolders(data)} view={clipView} />
-      ) : null}
+      ) : hasClipFilters(parsedSearchParams) ? (
+        <ClipsNotice message={NO_CLIPS_FOR_FILTERS} />
+      ) : (
+        <ClipsNotice message="No clips yet. They show up here after your next sync." />
+      )}
       {totalCount > 0 && <ClipsPaginationBar {...paginationProps} placement="bottom" />}
     </>
   );

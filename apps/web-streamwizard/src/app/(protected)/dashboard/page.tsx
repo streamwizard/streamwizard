@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { createClient } from "@repo/supabase/next/server";
 import {
   getLatestStreamForBroadcaster,
@@ -21,6 +20,7 @@ import { getDiscordStatus } from "@/server/discord/discord-status";
 import { discordStatusDeps } from "@/server/discord/discord-status-deps";
 import { ClipDialogProvider } from "@/providers/clip-dialog-provider";
 import { resolveBroadcasterId } from "@/lib/auth";
+import { getSessionUser } from "@/lib/session";
 import { BroadcasterProfileStrip } from "@/components/stream/broadcaster-profile-strip";
 import { StatsRow } from "@/components/stream/stats-row";
 import { RecentClipsSection } from "@/components/stream/recent-clips-section";
@@ -49,11 +49,8 @@ export const metadata = {
 
 export default async function DashboardPage() {
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.getUser();
-
-  if (error || !data.user) redirect("/login");
-
-  const broadcasterId = (await resolveBroadcasterId(supabase, data.user)) ?? "";
+  const user = await getSessionUser();
+  const broadcasterId = (await resolveBroadcasterId(supabase, user)) ?? "";
 
   const [stream, prefs] = await Promise.all([
     getLatestStreamForBroadcaster(supabase, broadcasterId),
@@ -61,8 +58,8 @@ export default async function DashboardPage() {
   ]);
 
   if (!stream?.stream_id) {
-    const progress = await loadSetupProgress(supabase, data.user.id);
-    const blocker = await setupBlockerState(supabase, data.user, progress);
+    const progress = await loadSetupProgress(supabase, user.id);
+    const blocker = await setupBlockerState(supabase, user, progress);
     return (
       <div className="flex min-h-[calc(100dvh-8rem)] flex-col items-center justify-center gap-4">
         <SetupChecklist progress={{ ...progress, hasStreamed: false }} />
@@ -79,11 +76,11 @@ export default async function DashboardPage() {
   const [profile, videoId, setup] = await Promise.all([
     getBroadcasterProfile(supabase),
     getStreamVideoId(supabase, stream.stream_id),
-    isNewAccount(data.user.created_at)
+    isNewAccount(user.created_at)
       ? hasAnyOverlayLoadedInObs(supabase).then(async (obs) => {
           if (obs.loaded) return null;
-          const progress = await loadSetupProgress(supabase, data.user.id, obs);
-          return { progress, blocker: await setupBlockerState(supabase, data.user, progress) };
+          const progress = await loadSetupProgress(supabase, user.id, obs);
+          return { progress, blocker: await setupBlockerState(supabase, user, progress) };
         })
       : null,
   ]);

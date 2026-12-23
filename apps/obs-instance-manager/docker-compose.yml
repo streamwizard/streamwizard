@@ -1,8 +1,9 @@
 services:
   # Prebuilt by .github/workflows/obs-node-images.yml on every release; nodes
   # pull it rather than building from source (see scripts/install.sh). Blank
-  # OBS_IMAGE_TAG tracks :latest (production) -- set it to sha-<short> in .env to pin a node
-  # to a specific build without editing this file.
+  # OBS_IMAGE_TAG tracks :latest (production) -- set it to sha-<short> in .env to pin the
+  # manager to a specific build without editing this file. Only this service
+  # follows OBS_IMAGE_TAG; see "Updating a node" in the README.
   api:
     image: ghcr.io/streamwizard/obs-instance-manager:${OBS_IMAGE_TAG:-latest}
     container_name: obs-instance-manager

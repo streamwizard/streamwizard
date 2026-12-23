@@ -3,6 +3,7 @@ import {
   isValidGoogleFontFamilyName,
   type GoogleFontFamily,
 } from "../../types/base";
+import { bool, color, oneOf, text } from "../../lib/config-values";
 
 /**
  * How long the stream has been live, from the stream's own start time on
@@ -58,24 +59,6 @@ export function createDefaultUptimeWidgetConfig(): UptimeWidgetItemConfig {
     align: "center",
     textShadow: true,
   };
-}
-
-const HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-function color(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-}
-
-function bool(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return options.includes(value as T) ? (value as T) : fallback;
-}
-
-function text(value: unknown, max: number, fallback: string): string {
-  return typeof value === "string" ? value.slice(0, max) : fallback;
 }
 
 /** Fills gaps and clamps a stored config, so a partial or old row still renders. */

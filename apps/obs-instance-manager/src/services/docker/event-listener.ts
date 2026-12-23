@@ -1,19 +1,24 @@
 import { docker, isApiStopping } from "@/clients/docker";
-import { getInstanceByIdAdmin, updateInstanceByContainerId } from "@/clients/streamwizard-api/instances";
-import { broadcastLifecycle } from "@/clients/streamwizard-api/events";
-import { trackInstanceEvent } from "@/services/metrics/influx-metrics";
+import { getInstanceByIdAdmin } from "@/clients/streamwizard-api/instances";
 import { attachInstance, detachInstance } from "@/services/obs/obs-event-listener";
-import { persistAndRemoveLocalConfig } from "@/services/storage/obs-config";
-import { handleGpuXserverEvent, queueIfGpuCorrelated } from "@/services/docker/gpu-recovery";
+import { handleGpuXserverEvent } from "@/services/docker/gpu-recovery";
 import { adoptOrRemoveContainer } from "@/services/docker/adopt";
-import { CONTAINER_RESTART_GRACE_MS } from "@/utils/constants";
-import { withInstanceLock } from "@/utils/instance-lock";
-import { debug, log } from "@/utils/logger";
-import type { InstanceStatus } from "@/types";
+import { handleContainerDeath } from "@/services/docker/container-death";
+import { UNKNOWN_EXIT_CODE } from "@/services/docker/container-exit";
+import { dockerEventTime } from "@/services/docker/event-time";
+import { log } from "@/utils/logger";
 import { instanceIdFromContainerName } from "@/utils/container-name";
 import { isPeer, peersFromEnv, rejoinInstanceNetworks } from "@/clients/instance-network";
 
 const EVENT_RECONNECT_DELAY_MS = 5000;
+
+const EVENT_HANDLERS = [
+  { name: "gpu-xserver recovery", handle: handleGpuXserverEvent },
+  { name: "container die", handle: handleContainerDieEvent },
+  { name: "container start", handle: handleContainerStartEvent },
+  { name: "obs scene watch", handle: handleObsSceneWatchEvent },
+  { name: "instance network rejoin", handle: handlePeerStartEvent },
+];
 
 // Live counterpart to reconcileContainers: subscribes to Docker's event
 // stream so a container that dies between reconciliation runs (crash, OOM
@@ -22,39 +27,35 @@ const EVENT_RECONNECT_DELAY_MS = 5000;
 // die/start events to auto-resume instances that crashed because of it (see
 // services/docker/gpu-recovery.ts). Reconnects on stream errors/EOF since a
 // dropped connection would otherwise silently stop all live updates.
-export function startEventListener(): void {
+//
+// `since` (ms) makes Docker replay what happened while the stream was down. It
+// includes the last event seen, so every handler must be safe to run twice.
+export function startEventListener(since = Date.now()): void {
+  let resumeFrom = since;
+  const reconnect = () => setTimeout(() => startEventListener(resumeFrom), EVENT_RECONNECT_DELAY_MS);
+
   docker.getEvents(
-    { filters: JSON.stringify({ type: ["container"], event: ["die", "start"] }) },
+    { since: since / 1000, filters: JSON.stringify({ type: ["container"], event: ["die", "start"] }) },
     (err, stream) => {
       if (err || !stream) {
         log("error", "failed to attach docker event listener, retrying", {
           error: err?.message,
           retryMs: EVENT_RECONNECT_DELAY_MS,
         });
-        setTimeout(startEventListener, EVENT_RECONNECT_DELAY_MS);
+        reconnect();
         return;
       }
 
       log("info", "docker event listener attached");
 
-      stream.on("data", (chunk: Buffer) => {
-        for (const line of chunk.toString("utf8").split("\n")) {
-          if (!line.trim()) continue;
-          handleGpuXserverEvent(line).catch((e) =>
-            debug("docker", `failed to handle gpu-xserver event: ${e?.message ?? e}`)
-          );
-          handleContainerDieEvent(line).catch((e) =>
-            debug("docker", `failed to handle container die event: ${e?.message ?? e}`)
-          );
-          handleContainerStartEvent(line).catch((e) =>
-            debug("docker", `failed to handle container start event: ${e?.message ?? e}`)
-          );
-          handleObsSceneWatchEvent(line).catch((e) =>
-            debug("docker", `failed to handle obs scene watch event: ${e?.message ?? e}`)
-          );
-          handlePeerStartEvent(line).catch((e) =>
-            log("warn", "instance networks not rejoined after peer start", { error: e?.message ?? String(e) })
-          );
+      // Docker writes one JSON event per line, but a chunk can end mid-line.
+      let unfinishedLine = "";
+      stream.setEncoding("utf8");
+      stream.on("data", (chunk: string) => {
+        const lines = (unfinishedLine + chunk).split("\n");
+        unfinishedLine = lines.pop() ?? "";
+        for (const line of lines) {
+          if (line.trim()) resumeFrom = handleEventLine(line) ?? resumeFrom;
         }
       });
 
@@ -63,15 +64,31 @@ export function startEventListener(): void {
           error: streamErr.message,
           retryMs: EVENT_RECONNECT_DELAY_MS,
         });
-        setTimeout(startEventListener, EVENT_RECONNECT_DELAY_MS);
+        reconnect();
       });
 
       stream.on("end", () => {
         log("warn", "docker event stream ended, reconnecting", { retryMs: EVENT_RECONNECT_DELAY_MS });
-        setTimeout(startEventListener, EVENT_RECONNECT_DELAY_MS);
+        reconnect();
       });
     }
   );
+}
+
+// Hands one event to every handler and returns when it happened, or null when
+// the line can't be read.
+function handleEventLine(line: string): number | null {
+  let happenedAt: number;
+  try {
+    happenedAt = dockerEventTime(JSON.parse(line));
+  } catch (e) {
+    log("error", "unreadable docker event skipped", { error: (e as Error).message });
+    return null;
+  }
+  for (const { name, handle } of EVENT_HANDLERS) {
+    handle(line).catch((e) => log("error", `${name} event handling failed`, { error: e?.message ?? String(e) }));
+  }
+  return happenedAt;
 }
 
 // Attaches/detaches the scene listener (services/obs/obs-event-listener.ts) as
@@ -137,59 +154,8 @@ export async function handleContainerDieEvent(rawLine: string): Promise<void> {
   const containerId: string | undefined = event.Actor?.ID;
   if (!containerId) return;
 
-  if (isApiStopping(containerId)) {
-    debug("docker", `skipping die-event handling for ${containerId}, an API route is already stopping it`);
-    return;
-  }
-
-  const exitCode = Number(event.Actor?.Attributes?.exitCode ?? -1);
-  // 0 = clean exit, 143 = SIGTERM (docker stop), both are normal stops.
-  const status: InstanceStatus = exitCode === 0 || exitCode === 143 ? "stopped" : "error";
-
-  const updated = await updateInstanceByContainerId(containerId, { status, container_id: null });
-  if (!updated) return;
-
-  // Out-of-band exit (crash, OOM, manual `docker stop`) -- API-initiated stops
-  // are filtered out above via isApiStopping, so this only fires for
-  // deaths the routes never see. updated is the only place user_id is in scope.
-  broadcastLifecycle(updated.id, status === "error" ? "error" : "stopped");
-
-  log("info", "instance container exited, synced status", {
-    instanceId: updated.id,
-    containerId,
-    exitCode,
-    status,
+  await handleContainerDeath(containerId, {
+    exitCode: Number(event.Actor?.Attributes?.exitCode ?? UNKNOWN_EXIT_CODE),
+    diedAt: dockerEventTime(event),
   });
-
-  // A crash right after gpu-xserver went down is queued for auto-resume (see
-  // services/docker/gpu-recovery.ts).
-  const gpuCorrelated = status === "error" && queueIfGpuCorrelated(updated);
-
-  trackInstanceEvent(updated.node_id, updated.id, updated.user_id, status === "error" ? "crash" : "stopped", {
-    exitCode,
-    reason: gpuCorrelated ? "gpu_xserver_outage" : undefined,
-  });
-
-  // Push config to S3 for containers that died out-of-band (not via the
-  // /stop route, which handles this itself). If container_id was already
-  // null the record wasn't found above, so this only runs for genuine
-  // out-of-band exits. Locked so it can't interleave with an autosave or a
-  // start; a start that ran first (auto-resume, user) already owns the dir
-  // again, so skip if the instance has a container by the time we get in.
-  // The grace period gives an out-of-band restart's start event time to re-link.
-  await new Promise((resolve) => setTimeout(resolve, CONTAINER_RESTART_GRACE_MS));
-  await withInstanceLock(updated.id, async () => {
-    const current = await getInstanceByIdAdmin(updated.id);
-    // No row: deleted during the grace period, destroyInstance already cleaned up.
-    if (!current || current.container_id) {
-      debug("docker", `skipping config push after exit for ${updated.id}, it was restarted`);
-      return;
-    }
-    await persistAndRemoveLocalConfig(updated.user_id, updated.id);
-  }).catch((e) =>
-    log("warn", "obs config push failed after out-of-band container exit", {
-      instanceId: updated.id,
-      error: (e as Error).message,
-    })
-  );
 }

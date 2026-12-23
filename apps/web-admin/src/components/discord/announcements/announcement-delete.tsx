@@ -1,6 +1,5 @@
 "use client";
 
-import { useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -16,6 +15,8 @@ import {
   Button,
 } from "@repo/ui";
 import { deleteAnnouncementAction } from "@/actions/discord/announcements";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 interface DeleteAnnouncementButtonProps {
   id: string;
@@ -29,15 +30,16 @@ interface DeleteAnnouncementButtonProps {
 }
 
 export function DeleteAnnouncementButton({ id, title, posted, disabled, onDeleting, onDeleted }: DeleteAnnouncementButtonProps) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const remove = () =>
     start(async () => {
       onDeleting?.(true);
-      const result = await deleteAnnouncementAction(id);
-      if (result.error) {
+      const result = await guardRequest(() => deleteAnnouncementAction(id));
+      if (!result || result.error) {
         onDeleting?.(false);
-        return void toast.error(result.error);
+        if (result?.error) toast.error(result.error);
+        return;
       }
       toast.success(posted ? "Deleted here and in Discord." : "Deleted.");
       onDeleted();

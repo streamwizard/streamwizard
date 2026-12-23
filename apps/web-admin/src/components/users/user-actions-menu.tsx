@@ -39,7 +39,8 @@ export function UserActionsMenu({
   user: UserRow;
   isSelf: boolean;
   isAdmin: boolean;
-  banned: boolean;
+  /** Null when that couldn't be read: then neither Ban nor Lift ban is offered. */
+  banned: boolean | null;
   /** The ban took their Discord account out of the server too. */
   discordBanned: boolean;
   hasDiscord: boolean;
@@ -76,7 +77,8 @@ export function UserActionsMenu({
               Lift ban
             </DropdownMenuItem>
           ) : (
-            canModerate && (
+            canModerate &&
+            banned === false && (
               <DropdownMenuItem className={ITEM} onSelect={() => setDialog("ban")}>
                 <Ban aria-hidden />
                 Ban
@@ -126,7 +128,7 @@ export function UserActionsMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {canModerate && !banned && (
+      {canModerate && banned === false && (
         <BanUserDialog userId={user.id} name={user.name} hasDiscord={hasDiscord} hasTwitch={hasTwitch} {...control("ban")} />
       )}
       {banned && <UnbanDialog userId={user.id} name={user.name} discordBanned={discordBanned} {...control("unban")} />}

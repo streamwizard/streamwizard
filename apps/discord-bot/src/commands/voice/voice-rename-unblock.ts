@@ -1,9 +1,9 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import type { Command } from "../../types/discord";
-import { asTempVoiceChannel, refreshVoicePanel } from "../../lib/voice/channel";
+import { applyTempPermissions, asTempVoiceChannel, refreshVoicePanel } from "../../lib/voice/channel";
 import { serialized } from "../../lib/voice/command";
 import { isServerVoiceStaff } from "../../lib/voice/rename-block";
-import { ensureLoaded, findOwnedChannel, removeRenameBlock } from "../../lib/voice/store";
+import { ensureLoaded, findOwnedChannel, getTempChannel, removeRenameBlock } from "../../lib/voice/store";
 
 export default {
   data: new SlashCommandBuilder()
@@ -31,7 +31,13 @@ export default {
     await ensureLoaded();
     const owned = findOwnedChannel(interaction.guildId, user.id);
     const channel = asTempVoiceChannel(owned ? interaction.guild.channels.cache.get(owned.channelId) : null);
-    if (channel) await serialized(channel.id, () => refreshVoicePanel(channel));
+    if (channel) {
+      await serialized(channel.id, async () => {
+        const temp = getTempChannel(channel.id);
+        if (temp) await applyTempPermissions(channel, temp, { reason: `Rename block lifted by ${interaction.user.tag} (/voice-rename-unblock)` });
+        await refreshVoicePanel(channel);
+      });
+    }
     await interaction.editReply({ content: `${user} can rename voice channels again.`, allowedMentions: { parse: [] } });
   },
 } satisfies Command;

@@ -1,4 +1,5 @@
 import type { EventMap } from "@repo/posthog/server";
+import { isRecord } from "@repo/schemas/is-record";
 
 /**
  * What the rendered overlay may report about itself, and nothing more.
@@ -26,10 +27,6 @@ const MAX_UPTIME_SECONDS = 60 * 60 * 24 * 90;
 export type TelemetryBeacon =
   | { kind: "load"; properties: Omit<EventMap["overlay_loaded"], "overlay_id"> }
   | { kind: "heartbeat"; properties: Omit<EventMap["overlay_heartbeat"], "overlay_id"> };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function count(value: unknown, max: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;

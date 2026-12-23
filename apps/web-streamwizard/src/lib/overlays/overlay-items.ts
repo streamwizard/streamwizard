@@ -3,20 +3,11 @@ import type { ClipDisplayFieldItemConfig } from "@repo/ui/components/overlay/typ
 import type { OverlayItemConfig } from "@repo/ui/components/overlay/types/item";
 import type { overlayItemSchema } from "@/schemas/overlay";
 import type { z } from "zod";
-import { isGuid } from "@repo/schemas/ids";
 
 // Helpers the overlay server actions share (items, scenes, templates, transfer).
 
 /** Sentry tag for overlay action failures. */
 export const OVERLAYS_ERROR_SCOPE = "actions/overlays";
-
-/**
- * Editor state holds not-yet-saved items under `temp-*` ids, so "has an id"
- * isn't the same as "exists in the database".
- */
-export function isPersistedOverlayItemId(id: string | undefined): boolean {
-  return !!id && !id.startsWith("temp-") && isGuid(id);
-}
 
 /** Clip-field children point at their parent by id; re-point them after an insert. */
 export function resolveClipFieldParentRefs(

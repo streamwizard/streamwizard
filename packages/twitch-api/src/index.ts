@@ -1,6 +1,7 @@
 export type { ChannelSearchResult, TwitchUser, TwitchGame, TwitchCategory } from "./search";
 export type { ClipDownloadUrl } from "./clips";
-export type { Vod, GetVodsParams } from "./vods";
+export type { Vod } from "@repo/types/helix";
+export type { GetVodsParams } from "./vods";
 export type { UpdateChannelParams, ChannelInformation } from "./channels";
 export type { TwitchBadgeSet, TwitchBadgeVersion, TwitchChannelEmote, SendChatMessageResponse } from "./chat";
 export type { TwitchCheermote, TwitchCheermoteTier } from "./bits";

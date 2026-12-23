@@ -24,8 +24,9 @@
 //!    [`ControlConfig::stats_max_age`] when its turn comes is dropped (the
 //!    auto switcher counts each sample as one poll, so a burst of old ones
 //!    would mislead it). Drops are counted ([`ControlStats`]).
-//! 3. The end (`POST /api/ingest-nodes/sessions/:id/end`), retried twice on
-//!    a transient failure.
+//! 3. The end (`POST /api/ingest-nodes/sessions/:id/end`), retried on a
+//!    transient failure for [`ControlConfig::end_retry_for`] (10 min) with
+//!    the open's backoff; in a shutdown twice ([`ending`]).
 //!
 //! A phone session also hands [`StatsBridge::start`] its command channel:
 //! from the open until the end, ws-server's commands for its
@@ -54,7 +55,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tracing::{info, warn};
 
 use crate::control::{
@@ -67,6 +68,7 @@ use crate::session::SessionClient;
 use crate::ws_report::{LiveCommand, WsReport};
 
 mod batch;
+mod ending;
 mod mapping;
 mod privacy;
 #[cfg(test)]
@@ -77,11 +79,11 @@ pub(crate) use mapping::{
 };
 pub(crate) use privacy::{PrivacyIds, PrivacyPoster};
 
-/// Backoff of authorize retries.
+/// Backoff of authorize and session end retries.
 pub(crate) const RETRY_FIRST: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(30);
-/// Attempts of a session end (and of the start-up `end-open`) on
-/// transient failures.
+/// Attempts of a session end in a shutdown (and of the start-up
+/// `end-open`) on transient failures.
 pub(crate) const END_ATTEMPTS: u32 = 3;
 
 macro_rules! control_counters {
@@ -137,7 +139,7 @@ control_counters! {
     stats_dropped,
     /// Session ends delivered.
     sessions_ended,
-    /// Session ends given up after [`END_ATTEMPTS`] or a rejection.
+    /// Session ends given up after a rejection or the last retry.
     end_failed,
     /// ws-server socket opened (the first time and every reconnect).
     ws_connects,
@@ -195,6 +197,9 @@ struct Ctx {
     stats: Arc<ControlStats>,
     health: Arc<Health>,
     max_age: Duration,
+    end_retry_for: Duration,
+    /// Turns true when [`StatsBridge::drain`] begins.
+    draining: watch::Sender<bool>,
     /// The node's stats batch.
     batch: batch::Batch,
     /// The node's ws-server socket.
@@ -233,6 +238,8 @@ impl StatsBridge {
             stats,
             health: Arc::default(),
             max_age: config.stats_max_age,
+            end_retry_for: config.end_retry_for,
+            draining: watch::Sender::new(false),
             batch: batch::Batch::new(),
         });
         let flusher = batch::spawn(&ctx, config.batch_interval);
@@ -320,6 +327,7 @@ impl StatsBridge {
     /// when the deadline passed first (the rest is abandoned). Then posts
     /// the last batch, within another `deadline`.
     pub async fn drain(&self, deadline: Duration) -> bool {
+        self.ctx.draining.send_replace(true);
         drop(lock(&self.workers).take());
         // The guard must not live across the await (Send).
         let done = lock(&self.done).take();
@@ -453,7 +461,7 @@ async fn worker(
         ctx.record(&auth, protocol, &sample);
     }
     drop(route);
-    post_end(&ctx, &auth, end).await;
+    ending::post_end(&ctx, &auth, end).await;
 }
 
 /// The open, retried on transient errors until it succeeds, is refused, or
@@ -492,37 +500,6 @@ async fn authorize(
                      affected)"
                 );
                 return None;
-            }
-        }
-    }
-}
-
-async fn post_end(ctx: &Ctx, auth: &Authorization, (last_bitrate_kbps, reason): End) {
-    let mut wait = RETRY_FIRST;
-    for attempt in 1..=END_ATTEMPTS {
-        match ctx
-            .client
-            .end_ingest_session(auth, last_bitrate_kbps, reason)
-            .await
-        {
-            Ok(()) => {
-                inc(&ctx.stats.sessions_ended);
-                ctx.health.ok(&ctx.stats);
-                return;
-            }
-            Err(e) if e.is_transient() && attempt < END_ATTEMPTS => {
-                ctx.health.trouble("session end", Some(&e));
-                tokio::time::sleep(wait).await;
-                wait *= 2;
-            }
-            Err(e) => {
-                inc(&ctx.stats.end_failed);
-                warn!(
-                    ingest_session = %auth.session_id,
-                    error = %error_chain(&e),
-                    "session end not delivered to rest-api; the session stays open there"
-                );
-                return;
             }
         }
     }

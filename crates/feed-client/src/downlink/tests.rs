@@ -7,6 +7,7 @@ use protocol::{
 use super::*;
 
 mod ingest_clock;
+mod key_change;
 mod keyframe_requests;
 mod lost_state;
 

@@ -743,6 +743,7 @@ export type Database = {
           noindex: boolean
           og_asset_id: string | null
           pinned_rank: number | null
+          planned_revision_id: string | null
           prerequisites: Json
           primary_category_id: string | null
           publish_at: string | null
@@ -791,6 +792,7 @@ export type Database = {
           noindex?: boolean
           og_asset_id?: string | null
           pinned_rank?: number | null
+          planned_revision_id?: string | null
           prerequisites?: Json
           primary_category_id?: string | null
           publish_at?: string | null
@@ -839,6 +841,7 @@ export type Database = {
           noindex?: boolean
           og_asset_id?: string | null
           pinned_rank?: number | null
+          planned_revision_id?: string | null
           prerequisites?: Json
           primary_category_id?: string | null
           publish_at?: string | null
@@ -873,6 +876,13 @@ export type Database = {
             columns: ["og_asset_id"]
             isOneToOne: false
             referencedRelation: "cms_assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cms_content_planned_revision_id_fkey"
+            columns: ["planned_revision_id"]
+            isOneToOne: false
+            referencedRelation: "cms_revisions"
             referencedColumns: ["id"]
           },
           {
@@ -1482,6 +1492,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
@@ -1495,6 +1507,8 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           parent_id?: string | null
+          quote?: string | null
+          quote_place?: Json | null
           resolved_at?: string | null
           resolved_by?: string | null
           section_id?: string | null
@@ -1508,6 +1522,8 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           parent_id?: string | null
+          quote?: string | null
+          quote_place?: Json | null
           resolved_at?: string | null
           resolved_by?: string | null
           section_id?: string | null
@@ -3276,6 +3292,7 @@ export type Database = {
           protocol: string
           remote_ip: unknown
           started_at: string
+          stream_key_prefix: string | null
           user_id: string
         }
         Insert: {
@@ -3287,6 +3304,7 @@ export type Database = {
           protocol: string
           remote_ip?: unknown
           started_at?: string
+          stream_key_prefix?: string | null
           user_id: string
         }
         Update: {
@@ -3298,6 +3316,7 @@ export type Database = {
           protocol?: string
           remote_ip?: unknown
           started_at?: string
+          stream_key_prefix?: string | null
           user_id?: string
         }
         Relationships: [
@@ -5594,6 +5613,8 @@ export type Database = {
           p_id: string
           p_mentions?: string[]
           p_parent_id?: string
+          p_quote?: string
+          p_quote_place?: Json
           p_section?: string
           p_section_id?: string
         }
@@ -5606,6 +5627,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
@@ -5675,10 +5698,16 @@ export type Database = {
         }[]
       }
       cms_content_snapshot: { Args: { p_content_id: string }; Returns: Json }
-      cms_doc_hrefs: { Args: { p_doc: Json }; Returns: string[] }
       cms_delete_asset_from_versions: {
         Args: { p_asset_id: string }
         Returns: string
+      }
+      cms_doc_links: {
+        Args: { p_doc: Json }
+        Returns: {
+          href: string
+          post_id: string
+        }[]
       }
       cms_href_path: {
         Args: { p_href: string; p_site_host: string }
@@ -5791,6 +5820,7 @@ export type Database = {
         Returns: {
           content_id: string
           lock_version: number
+          revision_id: string
         }[]
       }
       cms_duplicate: {
@@ -5808,6 +5838,8 @@ export type Database = {
           deleted_at: string | null
           id: string
           parent_id: string | null
+          quote: string | null
+          quote_place: Json | null
           resolved_at: string | null
           resolved_by: string | null
           section_id: string | null
@@ -5835,6 +5867,7 @@ export type Database = {
           p_lock_version: number
           p_outcome: string
           p_problems?: string[]
+          p_revision_id?: string
         }
         Returns: {
           content_id: string
@@ -5910,6 +5943,15 @@ export type Database = {
           p_cache_tags?: string[]
           p_source_id: string
           p_target_id: string
+        }
+        Returns: Json
+      }
+      cms_move_planned_update: {
+        Args: {
+          p_actor: string
+          p_content_id: string
+          p_expected_lock_version: number
+          p_publish_at: string
         }
         Returns: Json
       }
@@ -5989,6 +6031,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_same_version: { Args: { p_a: Json; p_b: Json }; Returns: boolean }
       cms_save_draft: {
         Args: {
           p_actor: string

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { unstable_isUnrecognizedActionError, useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -68,6 +68,18 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
   // Read-only with unsaved text: whether this browser has it. Null without any.
   const [held, setHeld] = useState<boolean | null>(null);
 
+  // The back button shows a page as it was last loaded, so after a save it would open
+  // the old text again. Leaving the post makes Next load the pages in the history anew.
+  const savedHere = useRef(false);
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      if (savedHere.current) router.refresh();
+    };
+  }, [router]);
+
   const isReadable = (theirs: TheirVersion | null | undefined) => !theirs || isReadableDraft(type, theirs.draft);
 
   const handlers: PostSavesHandlers = {
@@ -81,13 +93,15 @@ export function usePostSaves({ id, type, draft, newest, show, page, copy, readOn
       const result = await signIn.watch(kept, () => keepBothAction({ id, type, ...request }));
       return !result || isReadable(result.theirs) ? result : { ...result, theirs: null, error: NEWER, locked: "newer" as const };
     },
-    onSaved: (saved, result, moved) => {
+    onSaved: (draft, result, moved) => {
       toast.dismiss(SAVE_TOAST);
+      savedHere.current = true;
       setSavedAt(result.savedAt);
-      if (result.leftOut) onLeftOut(saved, result.leftOut);
+      if (result.leftOut) onLeftOut(draft, result.leftOut);
       if (result.removed > 0) toast.warning("Some pasted content isn't supported here and was left out when saving.");
       // Published, scheduled or taken down by someone else: show where the post is now.
-      if (moved) router.refresh();
+      // Or this was the last save, and it landed after the editor closed.
+      if (moved || left.current) router.refresh();
     },
     onVersion: setVersion,
     onMerged: (merged, theirs, chose) => {

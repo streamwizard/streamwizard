@@ -2,6 +2,7 @@ import { contentPath, isValidSlug, type ContentType } from "@repo/cms";
 import { isPlaceholderSlug } from "@/lib/cms/draft";
 
 export interface LinkablePost {
+  id: string;
   title: string;
   path: string;
   type: ContentType;
@@ -26,6 +27,7 @@ export function linkablePosts(ownId: string, options: readonly PostOption[]): Li
     .filter((option) => option.id !== ownId && option.title.trim())
     .filter(({ published, slug }) => published || (isValidSlug(slug) && !isPlaceholderSlug(slug)))
     .map((option) => ({
+      id: option.id,
       title: option.title.trim(),
       path: contentPath(option.type, option.published?.slug ?? option.slug),
       type: option.type,

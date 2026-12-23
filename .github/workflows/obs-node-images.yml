@@ -5,8 +5,9 @@ name: OBS Node Images
 #   obs-cloud-container    infra/obs-cloud-container
 #
 # Every build gets sha-<commit>, which never moves. `edge` follows staging and
-# `latest` follows production, so nodes only get released code. A node moves
-# forward when someone runs `docker compose pull` on it, never by itself.
+# `latest` follows production, so nodes only get released code. The manager on a
+# node moves forward when someone pulls it there; the OBS image is pulled every
+# time an instance is created or started.
 on:
   push:
     branches: [staging, production]

@@ -15,23 +15,23 @@ function deferred<T>() {
 function setup(claimResult: { claimed: true; userId: string } | ClipSyncSkipped) {
   const run = deferred<number>();
   const runCalls: string[] = [];
-  const reported: { context: string; extra?: Record<string, unknown> }[] = [];
+  const handedOver: { context: string; work: Promise<unknown>; extra?: Record<string, unknown> }[] = [];
   const start = createClipSyncStarter({
     claim: async () => claimResult,
     run: (userId) => {
       runCalls.push(userId);
       return run.promise;
     },
-    reportError: (_error, context, extra) => {
-      reported.push({ context, extra });
+    inBackground: (context, work, extra) => {
+      handedOver.push({ context, work, extra });
     },
   });
-  return { start, run, runCalls, reported };
+  return { start, run, runCalls, handedOver };
 }
 
 describe("createClipSyncStarter", () => {
   it("answers once the sync is claimed, without waiting for it to finish", async () => {
-    const { start, run, runCalls, reported } = setup({ claimed: true, userId: "u1" });
+    const { start, run, runCalls } = setup({ claimed: true, userId: "u1" });
 
     // The run promise is never settled before this resolves, so an awaited
     // sync would hang the test here.
@@ -40,7 +40,6 @@ describe("createClipSyncStarter", () => {
 
     run.resolve(120);
     await run.promise;
-    expect(reported).toEqual([]);
   });
 
   it("passes the cooldown answer through and starts nothing", async () => {
@@ -59,16 +58,11 @@ describe("createClipSyncStarter", () => {
     expect(runCalls).toEqual([]);
   });
 
-  it("reports a background failure instead of leaving it unhandled", async () => {
-    const { start, run, reported } = setup({ claimed: true, userId: "u1" });
+  it("hands the running sync over as background work", async () => {
+    const { start, run, handedOver } = setup({ claimed: true, userId: "u1" });
 
     expect(await start("b1")).toEqual({ started: true });
-    run.reject(new Error("helix down"));
-    // Let the catch handler run.
-    await run.promise.catch(() => {});
-    await Promise.resolve();
-
-    expect(reported).toEqual([{ context: "clips-sync.run", extra: { userId: "u1" } }]);
+    expect(handedOver).toEqual([{ context: "clips-sync.run", work: run.promise, extra: { userId: "u1" } }]);
   });
 
   it("lets a failed claim reach the caller", async () => {
@@ -77,7 +71,7 @@ describe("createClipSyncStarter", () => {
         throw new Error("no integration");
       },
       run: async () => 0,
-      reportError: () => {},
+      inBackground: () => {},
     });
 
     await expect(start("b1")).rejects.toThrow("no integration");

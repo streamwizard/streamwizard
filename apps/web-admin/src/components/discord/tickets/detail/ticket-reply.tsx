@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button, NativeSelect, NativeSelectOption, Textarea } from "@repo/ui";
 import { sendTicketReply } from "@/actions/discord/tickets";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { cn } from "@/lib/utils";
 
 const MAX = 2000;
@@ -21,7 +22,7 @@ export interface ReplyTag {
  */
 export function TicketReply({ ticketNumber, tags = [] }: { ticketNumber: number; tags?: ReplyTag[] }) {
   const [content, setContent] = useState("");
-  const [sending, startSend] = useTransition();
+  const [sending, startSend] = useActionTransition();
   const trimmed = content.trim();
 
   const send = () => {

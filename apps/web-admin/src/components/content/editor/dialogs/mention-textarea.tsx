@@ -1,10 +1,9 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
-import useSWR from "swr";
 import { Textarea } from "@repo/ui";
-import { listMentionableAdminsAction } from "@/actions/cms/people";
 import { PersonName } from "@/components/content/person-name";
+import { useMentionableAdmins } from "@/hooks/use-mentionable-admins";
 import { matchAdmins, mentionQuery } from "@/lib/cms/mentions";
 import { cn } from "@/lib/utils";
 import type { CmsMentionOption } from "@/types/cms";
@@ -20,12 +19,6 @@ const PROBLEMS: Record<NonNullable<CmsMentionOption["problem"]>, string> = {
   "shared-name": "Two admins have this name, won't be notified",
 };
 
-async function loadAdmins(): Promise<CmsMentionOption[]> {
-  const { error, admins } = await listMentionableAdminsAction();
-  if (error) throw new Error(error);
-  return admins;
-}
-
 /** A text box where "@" opens the list of admins. While it's open the box has aria-controls. */
 export function MentionTextarea({ value, onValueChange, ...props }: MentionTextareaProps) {
   const listId = useId();
@@ -39,10 +32,7 @@ export function MentionTextarea({ value, onValueChange, ...props }: MentionTexta
 
   const typed = caret === null ? null : mentionQuery(value, caret);
   // A name can also be typed out in full, so without the list nothing is lost.
-  const { data: admins = [] } = useSWR(typed ? "cms-mentionable-admins" : null, loadAdmins, {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-  });
+  const { admins } = useMentionableAdmins(typed !== null);
   const matches = typed && typed.start !== closed ? matchAdmins(admins, typed.query) : [];
   const open = matches.length > 0;
   const active = Math.min(index, matches.length - 1);

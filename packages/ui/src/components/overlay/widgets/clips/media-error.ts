@@ -1,7 +1,4 @@
-/**
- * A failed <video> reports nothing useful to the network tab — the proxy status
- * that caused it is invisible from the element. Surface what it does know.
- */
+type MediaErrorSource = Pick<HTMLVideoElement, "error" | "networkState" | "readyState" | "currentSrc" | "src">;
 
 const MEDIA_ERROR_NAMES: Record<number, string> = {
   1: "MEDIA_ERR_ABORTED",
@@ -14,7 +11,7 @@ const MEDIA_ERROR_NAMES: Record<number, string> = {
  * A failed <video> reports nothing useful to the network tab — the proxy status
  * that caused it is invisible from the element. Surface what it does know.
  */
-export function describeMediaError(el: HTMLVideoElement | null | undefined) {
+export function describeMediaError(el: MediaErrorSource | null | undefined) {
   if (!el) return { reason: "no element" };
   return {
     code: el.error?.code,

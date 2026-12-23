@@ -1,17 +1,13 @@
-import { describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 
 const TOKEN = "c".repeat(64);
 const SCENE = { id: "11111111-1111-4111-8111-111111111111", user_id: "22222222-2222-4222-8222-222222222222" };
 const ITEM_ID = "33333333-3333-4333-8333-333333333333";
 let lookups = 0;
+let sceneError: unknown;
+let itemError: unknown;
 
 mock.module("@repo/supabase/next/admin", () => ({ supabaseAdmin: {} }));
-// Spread the real exports: bun shares module mocks across test files.
-const realUserQueries = await import("@repo/supabase/queries/users/user");
-mock.module("@repo/supabase/queries/users/user", () => ({
-  ...realUserQueries,
-  getTwitchUserIdByUserIdMaybe: async () => null,
-}));
 // Spread the real exports: bun shares module mocks across test files, so a
 // mock with only these functions breaks later files that import others.
 const realOverlayQueries = await import("@repo/supabase/queries/overlays/overlays");
@@ -19,16 +15,32 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
   ...realOverlayQueries,
   getOverlaySceneBySubscriberToken: async (_client: unknown, token: string) => {
     lookups++;
-    return { data: token === TOKEN ? SCENE : null };
+    return sceneError ? { data: null, error: sceneError } : { data: token === TOKEN ? SCENE : null, error: null };
   },
-  getOverlayItemById: async (_client: unknown, itemId: string, sceneId: string) => ({
-    data: itemId === ITEM_ID && sceneId === SCENE.id ? { type: "custom_widget", config: { widget_id: "w" } } : null,
-  }),
+  getOverlayItemById: async (_client: unknown, itemId: string, sceneId: string) => {
+    if (itemError) return { data: null, error: itemError };
+    return itemId === ITEM_ID && sceneId === SCENE.id
+      ? { data: { type: "custom_widget", config: { widget_id: "w" } }, error: null }
+      : { data: null, error: { code: "PGRST116" } };
+  },
 }));
 
 const { resolveOverlayItem } = await import("./overlay-item-auth");
 
 describe("resolveOverlayItem", () => {
+  beforeEach(() => {
+    sceneError = null;
+    itemError = null;
+  });
+
+  test("a failed lookup throws instead of answering not found", async () => {
+    sceneError = { code: "57014", message: "statement timeout" };
+    await expect(resolveOverlayItem(TOKEN, ITEM_ID)).rejects.toMatchObject({ code: "57014" });
+    sceneError = null;
+    itemError = { code: "57014", message: "statement timeout" };
+    await expect(resolveOverlayItem(TOKEN, ITEM_ID)).rejects.toMatchObject({ code: "57014" });
+  });
+
   test("owner and config come from the scene behind the token", async () => {
     expect(await resolveOverlayItem(TOKEN, ITEM_ID)).toEqual({
       userId: SCENE.user_id,

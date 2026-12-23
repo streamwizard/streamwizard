@@ -100,7 +100,8 @@ internal fun PauseVolumeKeyZoom() {
     }
 }
 
-private object RealTime : MotionDurationScale {
+/** Keeps a press-and-hold as long as it says, whatever the phone's animation speed. */
+internal object RealTime : MotionDurationScale {
     override val scaleFactor = 1f
 }
 
