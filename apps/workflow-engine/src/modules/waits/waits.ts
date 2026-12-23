@@ -1,7 +1,7 @@
 import type { Json } from "@repo/supabase";
 import { eventPerson } from "@repo/workflows/events/person";
 import type { NeutralEvent } from "@repo/workflows/events/types";
-import { type EventJob, type StepJob, StepJobSchema, stepJobId } from "@repo/workflows/queues";
+import { type EventJob, eventJobId, type StepJob, StepJobSchema, stepJobId } from "@repo/workflows/queues";
 import { WaitMatchSchema, waitMatches, waitValues } from "@repo/workflows/waits/waits";
 import { z } from "zod";
 import type { CounterStore } from "@/modules/limits/rate";
@@ -108,7 +108,8 @@ export async function resumeWaitingRuns(deps: WaitDeps, job: EventJob): Promise<
     if (!match.success || !waitMatches(match.data, job.event)) continue;
     // Without its job an event can't move the run on; the wait stays free for the timeout.
     const waiting = parseStored(StepJobSchema, await deps.store.get(jobKey(wait.id)));
-    if (!waiting) continue;
+    // Nor can the event that started the run, handled again after something failed.
+    if (!waiting || eventJobId(waiting.event) === eventJobId(job.event)) continue;
     await claim(deps.store, wait.id, JSON.stringify(happenedJob(waiting, wait.id, job.event)));
     if (!(await queueClaimedEvent(deps, wait.id))) continue;
     // Closed only now: until the job is queued, a retry of this event must find the row.

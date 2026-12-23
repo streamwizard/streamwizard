@@ -88,6 +88,12 @@ export function createApp() {
     mediaPrefix: (userId) => (env.ASSET_CDN_URL ? `${env.ASSET_CDN_URL.replace(/\/$/, "")}/assets/${userId}/` : undefined),
   });
 
+  // Every run's progress goes to the streamer's room: the builder lights its
+  // cards for "Try it" runs, and an open history refreshes for real runs too.
+  function notify(userId: string, message: WorkflowRunMessage): void {
+    void broadcastToUser(userId, WORKFLOW_MESSAGE_TYPES.run, message, ws);
+  }
+
   const intake = createIntake({
     isOwnMessage: (id) => rate.isOwnMessage(id),
     chainDepthFor: (broadcasterId, chatterId, depth) => rate.chainDepthFor(broadcasterId, chatterId, depth),
@@ -105,6 +111,7 @@ export function createApp() {
     startRun: (run) => startWorkflowRun(supabase, run),
     hasNoSteps: (runId) => hasNoWorkflowRunSteps(supabase, runId),
     enqueue,
+    notify,
     runId: (workflowId, eventJobId) => Bun.randomUUIDv5(`${workflowId}:${eventJobId}`, RUN_ID_NAMESPACE),
   });
 
@@ -120,12 +127,6 @@ export function createApp() {
     const result = await applyOverlayItemLiveOp(supabase, userId, itemId, change);
     if (result.outcome === "ok") void broadcastToUser(userId, OVERLAY_LIVE_STATE_EVENT, result.state, ws);
     return result.outcome;
-  }
-
-  // Every run's progress goes to the streamer's room: the builder lights its
-  // cards for "Try it" runs, and an open history refreshes for real runs too.
-  function notify(userId: string, message: WorkflowRunMessage): void {
-    void broadcastToUser(userId, WORKFLOW_MESSAGE_TYPES.run, message, ws);
   }
 
   const executor = createExecutor({

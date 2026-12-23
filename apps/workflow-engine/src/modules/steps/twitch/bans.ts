@@ -2,12 +2,14 @@ import { twitchBan, twitchModerator, twitchResolveUnbanRequest, twitchSuspicious
 import { defineHandler } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
 import { sendAgain } from "./once";
-import { stepPersonId, stepText } from "./text";
+import { botLeftAlone, stepPersonId, stepText } from "./text";
 
 export const banHandler = defineHandler(twitchBan, async ({ config, scope, ctx, services }) => {
   const userId = stepPersonId(config.userId, scope);
   if (!userId) return { skip: `There was nobody to ${config.state}.` };
   if (userId === ctx.broadcasterId) return { skip: "You can't ban or unban yourself." };
+  const bot = config.state === "ban" ? botLeftAlone(userId) : null;
+  if (bot) return bot;
   const moderation = services.twitch(ctx.broadcasterId).moderation;
   try {
     if (config.state === "ban") {
@@ -29,6 +31,8 @@ export const moderatorHandler = defineHandler(twitchModerator, async ({ config, 
   if (!userId) return { skip: "There was nobody to change." };
   if (userId === ctx.broadcasterId) return { skip: "You're the broadcaster, not a mod." };
   const add = config.state === "add";
+  const bot = add ? null : botLeftAlone(userId);
+  if (bot) return bot;
   try {
     const { moderation } = services.twitch(ctx.broadcasterId);
     await sendAgain({ ctx, services }, () => moderation.setModerator(userId, add), 400);
@@ -46,6 +50,8 @@ export const suspiciousHandler = defineHandler(twitchSuspicious, async ({ config
   const userId = stepPersonId(config.userId, scope);
   if (!userId) return { skip: "There was nobody to mark." };
   if (userId === ctx.broadcasterId) return { skip: "You can't mark yourself." };
+  const bot = config.state === "clear" ? null : botLeftAlone(userId);
+  if (bot) return bot;
   const status = config.state === "monitor" ? "ACTIVE_MONITORING" : config.state === "restrict" ? "RESTRICTED" : null;
   try {
     await services.twitch(ctx.broadcasterId).moderation.setSuspiciousStatus(userId, status);

@@ -3,7 +3,7 @@ import type { ChatSettingsUpdate } from "@repo/twitch-api";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, isNotAllowed, twitchFailure } from "./errors";
 import { answerLost, MAYBE_DONE, sendAgain } from "./once";
-import { stepPersonId, stepText } from "./text";
+import { botLeftAlone, stepPersonId, stepText } from "./text";
 
 /** The chat settings one mode change sends. */
 export function chatModeSettings(config: { mode: string; state: "on" | "off"; slowSeconds: number; followMinutes: number; delaySeconds: "2" | "4" | "6" }): ChatSettingsUpdate {
@@ -71,6 +71,8 @@ export const warnHandler = defineHandler(twitchWarn, async ({ config, scope, ctx
   const userId = stepPersonId(config.userId, scope);
   if (!userId) return { skip: "There was nobody to warn." };
   if (userId === ctx.broadcasterId) return { skip: "You can't warn yourself." };
+  const bot = botLeftAlone(userId);
+  if (bot) return bot;
   const reason = stepText(config.reason, scope, false, 500);
   try {
     await services.twitch(ctx.broadcasterId).moderation.warnUser({ userId, reason: reason || "Please follow the chat rules." });

@@ -11,7 +11,8 @@ export function createQueues(connection: ConnectionOptions) {
   const steps = new Queue(QUEUES.steps, {
     connection,
     defaultJobOptions: {
-      attempts: 4,
+      // About 5 minutes. A step's own failure gives up sooner (runs/executor).
+      attempts: 7,
       backoff: { type: "exponential", delay: 5000 },
       removeOnComplete: { age: 3600, count: 50_000 },
       removeOnFail: { age: 7 * 24 * 3600 },
@@ -19,7 +20,7 @@ export function createQueues(connection: ConnectionOptions) {
   });
   const maintenance = new Queue(QUEUES.maintenance, {
     connection,
-    defaultJobOptions: { attempts: 2, removeOnComplete: { count: 50 }, removeOnFail: { count: 50 } },
+    defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { count: 50 }, removeOnFail: { count: 50 } },
   });
   return { events, steps, maintenance };
 }

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { cameraLost } from "@repo/workflows/catalog/camera";
+import { twitchAutoModHoldTrigger } from "@repo/workflows/catalog/twitch-automod";
 import { twitchChatMessage, twitchFollow, twitchRaid } from "@repo/workflows/catalog/twitch";
 import { readDefinition } from "@repo/workflows/definition/migrate";
+import type { WorkflowRunMessage } from "@repo/workflows/messages";
 import { type EventJob, type StepJob, stepJobId } from "@repo/workflows/queues";
 import type { NeutralEventOf } from "@repo/workflows/events/types";
 import type { Json } from "@repo/supabase";
@@ -49,6 +51,9 @@ type Opts = {
   liveFails?: boolean;
   /** Set: the revision fails the engine's check with this problem. */
   invalid?: string;
+  /** The revision isn't there anymore. */
+  gone?: boolean;
+  now?: string;
 };
 
 function harness(opts: Opts = {}) {
@@ -56,6 +61,7 @@ function harness(opts: Opts = {}) {
   const runs: { id: string; finished?: unknown }[] = [];
   let startFailures = opts.failStart ?? 0;
   const queued: { job: StepJob; jobId: string }[] = [];
+  const told: WorkflowRunMessage[] = [];
   let enqueueFailures = opts.failEnqueue ?? 0;
   const intake = createIntake({
     isOwnMessage: async () => opts.own ?? false,
@@ -99,7 +105,7 @@ function harness(opts: Opts = {}) {
       subTier: async () => null,
     }),
     passCooldown: opts.limits?.passCooldown ?? (async () => opts.cooldownOpen ?? true),
-    definition: async () => (opts.invalid ? { ok: false, problem: opts.invalid } : { ok: true, definition: raidFlow }),
+    definition: async () => (opts.gone ? null : opts.invalid ? { ok: false, problem: opts.invalid } : { ok: true, definition: raidFlow }),
     hasProduct: async () => opts.product ?? true,
     isLive: async () => {
       if (opts.liveFails) throw new Error("db blip");
@@ -119,8 +125,11 @@ function harness(opts: Opts = {}) {
       queued.push({ job, jobId: o.jobId });
     },
     runId: (wf, evt) => `${wf}|${evt}`,
+    notify: (_userId, message) => void told.push(message),
+    // The samples' own time.
+    now: () => Date.parse(opts.now ?? twitchRaid.sample.occurredAt),
   });
-  return { intake, runs, queued };
+  return { intake, runs, queued, told };
 }
 
 const raidJob: EventJob = { event: twitchRaid.sample, userId: USER, chainDepth: 0, test: false };
@@ -167,6 +176,10 @@ describe("intake", () => {
     const h = harness({ own: false });
     expect((await h.intake.handle({ ...raidJob, event: fromBot })).ignored).toBe("own_message");
     expect(h.runs).toEqual([]);
+    // Held by AutoMod before it reached chat: the answer to that would be held too, and so on.
+    const held = twitchAutoModHoldTrigger.sample as NeutralEventOf<"stream.automod_hold">;
+    const heldFromBot = { ...held, data: { ...held.data, user: fromBot.data.user } };
+    expect((await h.intake.handle({ ...raidJob, event: heldFromBot })).ignored).toBe("own_message");
     // The streamer types too, so theirs still counts.
     const fromStreamer = { ...sample, data: { ...sample.data, user: { ...sample.data.user, id: sample.broadcasterId } } };
     expect((await h.intake.handle({ ...raidJob, event: fromStreamer })).started).toHaveLength(1);
@@ -242,6 +255,30 @@ describe("intake", () => {
     const h = harness({ testChatConfig: { command: "!other" } });
     const out = await h.intake.handle({ event: twitchChatMessage.sample, userId: USER, chainDepth: 0, test: true, workflowId: WF });
     expect(out.started.length).toBe(1);
+  });
+
+  test("a test that doesn't start tells the builder why, every time", async () => {
+    const test = { ...raidJob, test: true, workflowId: WF };
+    for (const [opts, error] of [
+      [{ allow: false }, "Skipped: more than 30 runs started in one minute."],
+      [{ invalid: "This workflow needs fixing before it can run." }, "This workflow needs fixing before it can run."],
+      [{ gone: true }, "This version of the workflow is gone. Reload the page and try again."],
+    ] as const) {
+      const h = harness(opts);
+      await h.intake.handle(test);
+      await h.intake.handle(test);
+      expect(h.told).toMatchObject([1, 2].map(() => ({ kind: "finished", workflowId: WF, test: true, status: "failed", error })));
+    }
+    const real = harness({ allow: false });
+    await real.intake.handle(raidJob);
+    expect(real.told).toEqual([]);
+  });
+
+  test("an event from before the engine was down starts nothing, with one line in the history", async () => {
+    const h = harness({ now: "2026-12-17T20:10:01.000Z" });
+    expect(await h.intake.handle(raidJob)).toMatchObject({ started: [], skipped: [{ workflowId: WF, reason: "too_late" }] });
+    expect(h.runs[0]?.finished).toMatchObject({ status: "skipped", error: "Skipped: this happened more than 10 minutes before we could handle it." });
+    expect((await harness({ now: "2026-12-17T20:09:59.000Z" }).intake.handle(raidJob)).started).toHaveLength(1);
   });
 
   test("no matching workflow, nothing happens", async () => {

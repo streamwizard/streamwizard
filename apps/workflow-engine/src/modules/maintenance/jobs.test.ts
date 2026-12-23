@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { plannedTime, runRetention } from "./jobs";
+import { isMissed, plannedTime, runRetention } from "./jobs";
 
 describe("runRetention", () => {
   test("keeps deleting in batches until a short batch", async () => {
@@ -21,6 +21,12 @@ describe("runRetention", () => {
     await runRetention({ purgeExpiredRuns: async () => (calls++, 5000)});
     expect(calls).toBe(50);
   });
+});
+
+test("a schedule's minute from before the engine was down is skipped, one that is only late isn't", () => {
+  const planned = new Date("2026-12-21T20:00:00Z");
+  expect(isMissed(planned, planned.getTime() + 2 * 60_000)).toBe(false);
+  expect(isMissed(planned, planned.getTime() + 6 * 60_000)).toBe(true);
 });
 
 describe("plannedTime", () => {

@@ -1,11 +1,11 @@
 import { reportError } from "@repo/sentry";
 import { createReportThrottle, errorFingerprint } from "@repo/sentry/throttle";
 import { listActiveWorkflowEventTypes } from "@repo/supabase/queries/workflows/triggers";
-import { TtlCache } from "@repo/ttl-cache";
 import type { NeutralEvent } from "@repo/workflows/events/types";
 import { EVENT_JOB_OPTIONS, QUEUES } from "@repo/workflows/queues";
 import { SENT_CHAT_TTL_SECONDS } from "@repo/workflows/sent-chat";
 import { Queue } from "bullmq";
+import { createKnownEventTypes } from "./event-types";
 import { createWorkflowIntake, type TwitchNotificationInput } from "./intake";
 
 /**
@@ -30,7 +30,6 @@ export type LiveWorkflowIntakeOptions = {
 
 export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
   if (!options.redisUrl) return null;
-  const eventTypes = new TtlCache<string[]>({ ttlMs: 30_000, maxEntries: 20_000 });
   // A broken Redis or a schema change fails on every event: report once an hour per kind.
   const allowReport = createReportThrottle({ intervalMs: 60 * 60_000 });
   const queue = new Queue(QUEUES.events, {
@@ -39,7 +38,7 @@ export function createLiveWorkflowIntake(options: LiveWorkflowIntakeOptions) {
   });
   const intake = createWorkflowIntake({
     resolveUserId: options.resolveUserId,
-    activeEventTypes: async (userId) => (await eventTypes.fetch(userId, () => listActiveWorkflowEventTypes(options.client, userId))) ?? [],
+    activeEventTypes: createKnownEventTypes((userId) => listActiveWorkflowEventTypes(options.client, userId)),
     queue: async (job, jobId) => {
       await queue.add("event", job, { jobId });
     },
