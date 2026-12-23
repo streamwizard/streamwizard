@@ -14,6 +14,7 @@
 - Calls to obs-instance-manager's `/admin/instances/*` go through server actions in `src/actions/nodes/obs.ts` for the same reason: that service checks a node token and the admin role, not the second factor.
 - In the database, admin RLS policies use `public.is_strong_admin()`: the admin role **and** `aal2`.
 - The old `app_metadata.is_admin` JWT claim is no longer read anywhere; `user_roles` is the single source of admin truth.
+- The admin switch on `/users/[id]` writes `user_roles` through `grant_user_role` and `revoke_user_role`, which take the acting admin. The trigger on `user_roles` puts that admin on the `admin.role_granted` / `admin.role_revoked` event; a role row written straight to the database is logged without one.
 
 ## Second factor
 
