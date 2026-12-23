@@ -1,5 +1,3 @@
-export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /**
  * Runs `work` until it succeeds, waiting out one entry of `delaysMs` after
  * each failure. Throws the last error when every attempt failed. For work that
@@ -10,7 +8,7 @@ export async function retry<T>(work: () => Promise<T>, delaysMs: readonly number
     try {
       return await work();
     } catch {
-      await sleep(delay);
+      await Bun.sleep(delay);
     }
   }
   return work();

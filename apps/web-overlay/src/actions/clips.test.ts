@@ -257,6 +257,16 @@ describe("getNextOverlayClip", () => {
     expect(sequentialQueries).toEqual(["", ""]);
   });
 
+  test("a cursor value is quoted with its backslashes and quotes escaped", async () => {
+    library = makeLibrary(2);
+    const clipId = library[0]!.id;
+    const sortValue = String.raw`a\"b"c`;
+    await getNextOverlayClip(SORTED_TOKEN, NEWEST_ITEM_ID, { sort: "newest", sortValue, clipId }, []);
+
+    const quoted = String.raw`"a\\\"b\"c"`;
+    expect(sequentialQueries[0]).toBe(`created_at_twitch.lt.${quoted},and(created_at_twitch.eq.${quoted},id.lt.${clipId})`);
+  });
+
   test("only the filters of the chosen source mode apply; ids kept from another mode don't", async () => {
     const seen: Record<string, typeof clipFilters> = {};
     for (const [itemId, mode] of Object.entries(SOURCE_MODE_ITEMS)) {
