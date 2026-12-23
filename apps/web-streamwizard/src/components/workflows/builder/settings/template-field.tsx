@@ -7,7 +7,9 @@ import { AtSign } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { OptionItems, POPUP_CLASS } from "./option-picker";
-import { type MentionState, TemplateEditor, type TemplateEditorHandle } from "./template-editor";
+import { type MentionState, type OpenValue, TemplateEditor, type TemplateEditorHandle } from "./template-editor";
+import { hasValueThatCanBeEmpty } from "./template-segments";
+import { ValueFallback } from "./value-fallback";
 import { rankValues } from "./value-mention";
 
 type TemplateFieldProps = {
@@ -23,6 +25,7 @@ type TemplateFieldProps = {
  * Text with values from the event or earlier steps, shown as pills. Typing
  * "@" opens the list under it, narrowed as the streamer keeps typing, like a
  * mention in Discord; arrows move, Enter or Tab picks, Escape leaves the text.
+ * Tapping a value asks what to say when it's empty.
  */
 export function TemplateField({ id, value, placeholder, label, onChange }: TemplateFieldProps) {
   const definition = useWorkflowBuilderStore((s) => s.definition);
@@ -34,6 +37,7 @@ export function TemplateField({ id, value, placeholder, label, onChange }: Templ
   const editor = useRef<TemplateEditorHandle>(null);
   const [mention, setMention] = useState<MentionState>(null);
   const [active, setActive] = useState<string>("");
+  const [openValue, setOpenValue] = useState<OpenValue | null>(null);
 
   // The matches, grouped by the step they come from, in the order the list shows them (so the arrows follow it).
   const matches = useMemo(
@@ -92,15 +96,28 @@ export function TemplateField({ id, value, placeholder, label, onChange }: Templ
           label={label}
           labels={labels}
           onChange={onChange}
+          onOpenValue={setOpenValue}
           onMention={onMention}
           onMentionKey={onMentionKey}
         />
         <div className="flex items-start justify-between gap-2">
-          <p className="text-muted-foreground text-xs">Type @ to add a value, like a name or a count.</p>
+          <p className="text-muted-foreground text-xs">
+            {hasValueThatCanBeEmpty(value) ? "Tap a value to pick what to say when it's empty." : "Type @ to add a value, like a name or a count."}
+          </p>
           <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => editor.current?.startMention()}>
             <AtSign className="h-3.5 w-3.5" /> Insert value
           </Button>
         </div>
+        {openValue && (
+          <ValueFallback
+            value={openValue}
+            onChange={(fallback) => editor.current?.setFallback(openValue, fallback)}
+            onClose={(back) => {
+              setOpenValue(null);
+              if (back) editor.current?.leaveValue(openValue);
+            }}
+          />
+        )}
       </div>
       <PopoverContent
         className={POPUP_CLASS}

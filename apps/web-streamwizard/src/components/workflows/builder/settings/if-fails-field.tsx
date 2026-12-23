@@ -21,7 +21,7 @@ export function IfFailsField({ node }: { node: WorkflowNode }) {
       </Label>
       <OptionPicker id={id} value={node.ifFails ?? "stop"} options={OPTIONS} onChange={(next) => setIfFails(node.id, next === "go_on")} />
       <p className="text-muted-foreground text-xs" data-record="true">
-        {node.ifFails ? "Later steps that need a value from this one are skipped. The others run." : "The steps after it don't run."}
+        {node.ifFails ? "Later steps that need a value from this one are skipped, unless you picked what to say when it's empty." : "The steps after it don't run."}
       </p>
     </div>
   );

@@ -47,7 +47,7 @@ export function templatePaths(template: string): string[] {
 
 /** The paths a template has nothing to fall back on for: an empty value there leaves a hole. */
 export function pathsWithoutFallback(template: string): string[] {
-  return [...template.matchAll(TOKEN)].filter((m) => m[2] === undefined).map((m) => m[1] as string);
+  return [...template.matchAll(TOKEN)].filter((m) => !m[2]?.trim()).map((m) => m[1] as string);
 }
 
 /** A template with every value token replaced by `replace(path, fallback)`: for showing it, not for running it. */

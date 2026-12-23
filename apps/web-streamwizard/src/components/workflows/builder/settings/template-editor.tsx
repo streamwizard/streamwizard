@@ -2,7 +2,7 @@
 
 import { cn } from "@repo/ui";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
-import { parseTemplate, valueToken } from "./template-segments";
+import { canBeEmpty, parseTemplate, type TemplateSegment, valueToken } from "./template-segments";
 import { mentionAt } from "./value-mention";
 import { valuePillClass } from "./value-pill";
 
@@ -20,7 +20,14 @@ export type TemplateEditorHandle = {
   startMention(): void;
   /** Closes the list and leaves the typed "@query" as text (Escape). */
   closeMention(): void;
+  /** What the open value says when it's empty. */
+  setFallback(value: OpenValue, fallback: string): void;
+  /** Back to typing, right after that value. */
+  leaveValue(value: OpenValue): void;
 };
+
+/** A value the streamer tapped, to set what to say when it's empty. */
+export type OpenValue = { chip: HTMLElement; label: string; fallback: string };
 
 /** An open "@" mention: what's typed after the "@", and where the "@" is on screen. */
 export type MentionState = { query: string; rect: DOMRect } | null;
@@ -34,6 +41,8 @@ type TemplateEditorProps = {
   /** Value path to label. A path it doesn't know shows as a red "unknown value" chip. */
   labels: Map<string, string>;
   onChange(value: string): void;
+  /** A value was tapped. */
+  onOpenValue(value: OpenValue): void;
   /** The "@" mention opened, changed or closed. */
   onMention(state: MentionState): void;
   /** A key pressed while a mention is open. True when the list used it (arrows, Enter, Tab, Escape). */
@@ -43,21 +52,37 @@ type TemplateEditorProps = {
 const isChip = (node: Node | null | undefined): node is HTMLElement =>
   node instanceof HTMLElement && node.dataset.token !== undefined;
 
-function chip(raw: string, path: string, labels: Map<string, string>): HTMLElement {
+type ValueSegment = Extract<TemplateSegment, { type: "value" }>;
+
+/** The value a chip in the box stands for. */
+function chipValue(el: HTMLElement): ValueSegment | null {
+  const [value] = parseTemplate(el.dataset.token ?? "");
+  return value?.type === "value" ? value : null;
+}
+
+function chipText(label: string, fallback: string): string {
+  return fallback.trim() ? `${label}, or "${fallback}"` : label;
+}
+
+function chip({ raw, path, fallback }: ValueSegment, labels: Map<string, string>): HTMLElement {
   const el = document.createElement("span");
   const label = labels.get(path);
   el.dataset.token = raw;
   el.contentEditable = "false";
-  el.textContent = label ?? "unknown value";
+  el.textContent = chipText(label ?? "unknown value", fallback);
+  if (label && canBeEmpty(path)) {
+    el.role = "button";
+    el.tabIndex = 0;
+  }
   el.title = label ? path : `${path} isn't available here. Remove it and pick a value again.`;
-  el.className = cn("inline-block text-sm leading-snug select-all", valuePillClass(label !== undefined));
+  el.className = cn("inline-block text-sm leading-snug select-all", el.role && "cursor-pointer", valuePillClass(label !== undefined));
   return el;
 }
 
 function build(root: HTMLElement, value: string, labels: Map<string, string>) {
   root.replaceChildren(
     ...parseTemplate(value).map((segment) =>
-      segment.type === "text" ? document.createTextNode(segment.text) : chip(segment.raw, segment.path, labels),
+      segment.type === "text" ? document.createTextNode(segment.text) : chip(segment, labels),
     ),
   );
 }
@@ -139,7 +164,7 @@ function mentionRect({ node, start }: MentionRange): DOMRect {
 }
 
 export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorProps>(function TemplateEditor(
-  { id, value, placeholder, label, labels, onChange, onMention, onMentionKey },
+  { id, value, placeholder, label, labels, onChange, onOpenValue, onMention, onMentionKey },
   ref,
 ) {
   const root = useRef<HTMLDivElement>(null);
@@ -211,7 +236,7 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
       const el = root.current;
       if (!el) return;
       el.focus();
-      const node = chip(valueToken(path), path, labels);
+      const node = chip({ type: "value", raw: valueToken(path), path, fallback: "" }, labels);
       const at = mention.current;
       if (at && el.contains(at.node)) {
         // The pill takes the place of the typed "@query".
@@ -249,7 +274,38 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
       if (mention.current) dismissed.current = { node: mention.current.node, start: mention.current.start };
       syncMention();
     },
+    setFallback({ chip: el, label: name }, fallback) {
+      const path = chipValue(el)?.path;
+      if (!path || !root.current?.contains(el)) return;
+      el.dataset.token = valueToken(path, fallback);
+      el.textContent = chipText(name, fallback);
+      emit();
+    },
+    leaveValue({ chip: el }) {
+      if (!root.current?.contains(el)) return;
+      root.current.focus();
+      placeAfter(el);
+    },
   }));
+
+  /** Opens the tapped value. False when it isn't one, or one that is never empty. */
+  const openValue = (target: EventTarget): boolean => {
+    const el = target as HTMLElement;
+    const value = isChip(el) ? chipValue(el) : null;
+    const name = value && canBeEmpty(value.path) ? labels.get(value.path) : undefined;
+    if (!value || !name) return false;
+    onOpenValue({ chip: el, label: name, fallback: value.fallback });
+    return true;
+  };
+
+  /** Takes a value out of the box and puts the caret where it was. */
+  const removeChip = (el: HTMLElement) => {
+    const before = el.previousSibling;
+    root.current?.focus();
+    el.remove();
+    if (before) placeAfter(before);
+    emit();
+  };
 
   return (
     <div
@@ -268,20 +324,19 @@ export const TemplateEditor = forwardRef<TemplateEditorHandle, TemplateEditorPro
         syncMention();
       }}
       onBlur={() => onMentionRef.current(null)}
+      onClick={(e) => openValue(e.target)}
       onKeyDown={(e) => {
         if (mention.current && onMentionKey(e.key)) {
           e.preventDefault();
           return;
         }
+        const focused = isChip(e.target as Node) ? (e.target as HTMLElement) : null;
+        if (focused && (e.key === "Enter" || e.key === " ") && openValue(focused)) e.preventDefault();
         if (e.key !== "Backspace" && e.key !== "Delete") return;
-        const el = root.current;
-        const next = el && neighbour(el, e.key === "Backspace" ? "before" : "after");
+        const next = focused ?? (root.current && neighbour(root.current, e.key === "Backspace" ? "before" : "after"));
         if (!isChip(next)) return;
         e.preventDefault();
-        const before = next.previousSibling;
-        next.remove();
-        if (before) placeAfter(before);
-        emit();
+        removeChip(next);
       }}
       onPaste={(e) => {
         // Plain text only; typed braces stay text, pills come from the "@" list.

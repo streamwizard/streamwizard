@@ -29,7 +29,7 @@ export function botLeftAlone(userId: string): { skip: string } | null {
   return userId === STREAMWIZARD_BOT_USER_ID ? { skip: "That's the StreamWizard bot, so we left it alone." } : null;
 }
 
-const NAME_TOKEN = /^\{\{\s*([A-Za-z0-9_.-]+)\.name\s*\}\}$/;
+const NAME_TOKEN = /^\{\{\s*([A-Za-z0-9_.-]+)\.name\s*(?:\|[^}]*)?\}\}$/;
 
 /**
  * The account id next to an inserted name ("{{ event.from.name }}"), or null

@@ -51,6 +51,8 @@ describe("neededFromFailed", () => {
     expect(needs("twitch.send_chat", chat(`Clip: ${link(' | "soon"')}`))).toBeNull();
     expect(needs("twitch.send_chat", chat("Thanks {{ event.from.name }}"))).toBeNull();
     expect(needs("twitch.send_chat", chat(link()), [])).toBeNull();
+    // An empty fallback is none.
+    expect(needs("twitch.send_chat", chat(`Clip: ${link(' | " "')}`))).not.toBeNull();
     // Once with and once without: the text would still have a hole.
     expect(needs("twitch.send_chat", chat(`${link(' | "soon"')} ${link()}`))).not.toBeNull();
   });
