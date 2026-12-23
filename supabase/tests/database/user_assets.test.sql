@@ -55,9 +55,8 @@ SELECT throws_ok(
   $$INSERT INTO public.user_assets (user_id, key, file_name, mime_type, size_bytes, kind) VALUES ('50900000-0000-4000-8000-0000000008a1', 'assets/sw509/a/x.png', 'x.png', 'image/png', 1, 'image')$$,
   '42501', NULL, 'the owner cannot insert assets directly');
 SELECT throws_ok($$DELETE FROM public.user_assets$$, '42501', NULL, 'the owner cannot delete asset rows directly');
-SELECT is_empty(
-  $$WITH u AS (UPDATE public.user_storage_usage SET used_bytes = 0 RETURNING 1) SELECT * FROM u$$,
-  'the owner cannot reset their storage usage');
+SELECT throws_ok($$UPDATE public.user_storage_usage SET used_bytes = 0$$,
+  '42501', NULL, 'the owner cannot reset their storage usage');
 
 -- Another signed-in user -------------------------------------------------------
 SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000008b1","role":"authenticated","aal":"aal1"}';
