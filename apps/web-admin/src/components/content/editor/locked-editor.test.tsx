@@ -105,6 +105,7 @@ const show = (type: ContentType, change: Partial<ContentEditorProps> = {}) => {
         initial: DRAFT,
         publishedSlug: null,
         publishedAt: null,
+        live: null,
         draftSavedAt: null,
         liveUrl: null,
         publishAt: null,

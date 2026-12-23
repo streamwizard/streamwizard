@@ -58,6 +58,8 @@ const show = async ({ planned = PLANNED, laterChanges = false, notice = null }: 
       draft={emptyDraft()}
       images={{}}
       slugUse={null}
+      live={null}
+      publishedAt={null}
       linkablePosts={[]}
       siteUrl={null}
       onUnfold={() => {}}

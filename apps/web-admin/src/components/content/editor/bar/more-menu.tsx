@@ -5,6 +5,7 @@ import { Copy, History, MoreHorizontal, Save, Search, Trash2, Undo2 } from "luci
 import {
   Button,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -20,6 +21,9 @@ interface MoreMenuProps {
   readOnly: boolean;
   inTrash: boolean;
   duplicating: boolean;
+  /** Whether changes are marked in the text. Null for a post that isn't on the site. */
+  marks: boolean | null;
+  onMarks: (on: boolean) => void;
   onSaveVersion: () => void;
   onFind: () => void;
   onDuplicate: () => void;
@@ -29,7 +33,7 @@ interface MoreMenuProps {
 }
 
 /** What can be done with a post, apart from publishing it. */
-export function MoreMenu({ contentId, busy, conflict, readOnly, inTrash, duplicating, ...on }: MoreMenuProps) {
+export function MoreMenu({ contentId, busy, conflict, readOnly, inTrash, duplicating, marks, ...on }: MoreMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -52,6 +56,11 @@ export function MoreMenu({ contentId, busy, conflict, readOnly, inTrash, duplica
             Revisions
           </Link>
         </DropdownMenuItem>
+        {marks !== null && (
+          <DropdownMenuCheckboxItem className="max-md:min-h-11" checked={marks} onCheckedChange={on.onMarks}>
+            Mark changes in the text
+          </DropdownMenuCheckboxItem>
+        )}
         <DropdownMenuItem onSelect={on.onDuplicate} disabled={busy || duplicating || inTrash}>
           <Copy aria-hidden />
           Duplicate

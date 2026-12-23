@@ -52,6 +52,7 @@ const open = (change: Partial<ContentEditorProps> = {}, type: ContentType = "gui
           publishedSlug: null,
           publishedAt: null,
           planned: null,
+          live: null,
           draftSavedAt: null,
           liveUrl: null,
           publishAt: null,

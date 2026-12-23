@@ -53,6 +53,7 @@ const open = (type: ContentType, draft: Partial<ContentDraft>, change: Partial<C
         initial: { ...emptyDraft(), ...draft },
         publishedSlug: null,
         publishedAt: null,
+        live: null,
         draftSavedAt: null,
         liveUrl: null,
         publishAt: null,

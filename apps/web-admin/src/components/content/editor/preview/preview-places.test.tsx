@@ -72,7 +72,7 @@ beforeEach(async () => {
   window.HTMLElement.prototype.scrollIntoView = nothing;
   await dom.render(
     <DraftOverview
-      {...{ type: "guide", draft, images: {}, slugUse: null, linkablePosts: [], siteUrl: null }}
+      {...{ type: "guide", draft, images: {}, slugUse: null, linkablePosts: [], siteUrl: null, live: null, publishedAt: null }}
       onUnfold={unfold}
       onShowSidebar={showSidebar}
     >

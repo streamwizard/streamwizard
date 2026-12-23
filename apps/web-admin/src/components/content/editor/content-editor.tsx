@@ -6,9 +6,10 @@ import { ListCollapse, MessageSquare, PanelRight } from "lucide-react";
 import { toast } from "sonner";
 import { CONTENT_TYPES, contentPath } from "@repo/cms";
 import type { FocusPoint } from "@repo/cms/focus-point";
-import { Badge, Button, Label } from "@repo/ui";
+import { Badge, Button } from "@repo/ui";
 import { createTagAction } from "@/actions/cms/taxonomy";
 import { SignInBanner } from "@/components/shared/sign-in-banner";
+import { useDeviceSwitch } from "@/hooks/use-device-switch";
 import { useDiscardChanges } from "@/hooks/use-discard-changes";
 import { useDiscarded } from "@/hooks/use-discarded";
 import type { ReplaceDraft } from "@/hooks/use-draft-replacement";
@@ -41,6 +42,7 @@ import { plainFields, replaceInPlainFields } from "@/lib/cms/editor/replace-limi
 import type { PostStats } from "@/lib/cms/post-stats";
 import type { Review } from "@/lib/cms/review";
 import type { CmsProposal } from "@/types/cms";
+import type { LiveText } from "@/lib/cms/revisions/live-marks";
 import { hasUnpublishedChanges } from "@/lib/cms/unpublished";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { optionNames, withNewTags } from "@/lib/cms/editor/option-names";
@@ -51,6 +53,7 @@ import { BarStatus } from "./bar/bar-status";
 import { BarExtra, EditorBar } from "./bar/editor-bar";
 import { FocusButton } from "./bar/focus-button";
 import { MoreMenu } from "./bar/more-menu";
+import { BodyField } from "./body-field";
 import type { PickerOption } from "./chip-picker";
 import { ConflictBanner } from "./conflict-banner";
 import { DraftOverview, ReadingTime } from "./draft-overview";
@@ -68,7 +71,7 @@ import { TrashDialog } from "@/components/content/editor/dialogs/trash-dialog";
 import { DiscardDialog } from "../discard-dialog";
 import { isReadableDraft, readablePart } from "@/components/content/editor/blocks/readable";
 import { ReviewMenu } from "./review-menu";
-import { RichTextEditor, WorkspaceToolbar } from "./rich-text-editor";
+import { WorkspaceToolbar } from "./rich-text-editor";
 import { ScheduleBanner } from "./schedule-banner";
 import { SectionList } from "./section-list";
 import { TitleFields } from "./title-fields";
@@ -110,6 +113,8 @@ export interface ContentEditorProps {
   planned: PlannedUpdate | null;
   /** When the live copy was made. Null when the post isn't on the site. */
   publishedAt: string | null;
+  /** The text of the live copy. Null when the post isn't on the site, or when it couldn't be read. */
+  live: LiveText | null;
   /** A schedule that failed, or a post that is over its time. */
   scheduleNotice: ScheduleNotice | null;
   /** Whether readers can comment. Null when that couldn't be read. */
@@ -186,7 +191,10 @@ export function ContentEditor(props: ContentEditorProps) {
 
   // This version can't show all of it, so nothing here may be saved over it.
   const unreadable = useMemo(() => !isReadableDraft(type, mounted), [type, mounted]);
+  const [marksOn, setMarksOn] = useDeviceSwitch("cms-live-marks");
   const { readOnly, lockWith, onLocked } = useEditLock({ inTrash, newer: props.futureBody || unreadable });
+  // In the trash it isn't on the site, and what this version can't read it can't compare.
+  const live = readOnly ? null : props.live;
   // For everything someone changes here. Text that comes from elsewhere goes through setText.
   const setDraft = useEdits(setText, readOnly);
 
@@ -337,6 +345,8 @@ export function ContentEditor(props: ContentEditorProps) {
       slugUse={slugUse}
       linkablePosts={props.linkablePosts}
       siteUrl={props.siteUrl}
+      live={marksOn ? live : null}
+      publishedAt={publishedAt}
       onUnfold={unfold}
       onShowSidebar={showSidebar}
     >
@@ -442,6 +452,8 @@ export function ContentEditor(props: ContentEditorProps) {
                 readOnly={readOnly}
                 inTrash={inTrash}
                 duplicating={duplicating}
+                marks={live && marksOn}
+                onMarks={setMarksOn}
                 onSaveVersion={saveVersion}
                 onFind={openFind}
                 onDuplicate={() => duplicate(flushThen)}
@@ -514,18 +526,7 @@ export function ContentEditor(props: ContentEditorProps) {
 
             <WorkspaceToolbar onFind={openFind} />
 
-            <div className="space-y-1.5">
-              <Label>{hasSections ? "Intro" : "Body"}</Label>
-              <RichTextEditor
-                key={restoreKey}
-                initial={mounted.body}
-                onChange={setBody}
-                placeholder={hasSections ? "What will the reader have built by the end?" : "Start writing…"}
-                label={hasSections ? "Intro" : "Body"}
-                contentType={type}
-                readOnly={readOnly}
-              />
-            </div>
+            <BodyField key={restoreKey} type={type} initial={mounted.body} onChange={setBody} readOnly={readOnly} />
 
             {hasSections && (
               <div className="space-y-2">

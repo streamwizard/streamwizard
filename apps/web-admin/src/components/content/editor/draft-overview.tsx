@@ -6,11 +6,13 @@ import { useDraftOverview, type DraftOverviewInput } from "@/hooks/use-draft-ove
 import { CONTENT_TYPE_LABELS } from "@/lib/cms/content-types";
 import type { LinkablePost } from "@/lib/cms/editor/linkable-posts";
 import type { LinkTarget } from "@/lib/cms/editor/links";
+import type { LiveText } from "@/lib/cms/revisions/live-marks";
 import type { ReadinessItem } from "@repo/cms/publish/readiness";
 import { BlockMarks } from "./checks/block-marks";
 import { CheckJumps } from "./checks/check-jumps";
 import { FieldChecks } from "./checks/field-checks";
 import { EditorWorkspace } from "./editor-workspace";
+import { LiveMarks } from "./live-marks/live-marks";
 
 interface Overview {
   /** The page's headings, in order, with their links. */
@@ -45,6 +47,9 @@ export function useWordCounts(): WordCounts {
 interface DraftOverviewProps extends Omit<DraftOverviewInput, "publishing"> {
   linkablePosts: LinkablePost[];
   siteUrl: string | null;
+  /** The text on the site, to mark what differs from it. Null for no marks. */
+  live: LiveText | null;
+  publishedAt: string | null;
   /** Opens a folded guide section. */
   onUnfold: (sectionId: string) => void;
   /** Shows the sidebar when the preview has its place, or focus mode hides it. */
@@ -60,6 +65,8 @@ interface DraftOverviewProps extends Omit<DraftOverviewInput, "publishing"> {
 export function DraftOverview({
   linkablePosts,
   siteUrl,
+  live,
+  publishedAt,
   onUnfold,
   onShowSidebar,
   children,
@@ -94,7 +101,11 @@ export function DraftOverview({
         <EditorWorkspace linkTargets={linkTargets} siteUrl={siteUrl}>
           <BlockMarks />
           <CheckJumps onUnfold={onUnfold} onShowSidebar={onShowSidebar}>
-            <FieldChecks attempted={attempted}>{children}</FieldChecks>
+            <FieldChecks attempted={attempted}>
+              <LiveMarks live={live} publishedAt={publishedAt} draft={input.draft}>
+                {children}
+              </LiveMarks>
+            </FieldChecks>
           </CheckJumps>
         </EditorWorkspace>
       </WordCountsContext.Provider>
