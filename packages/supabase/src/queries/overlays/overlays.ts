@@ -245,6 +245,27 @@ export async function getOverlaySceneBySubscriberToken(client: DBClient, token: 
     .maybeSingle();
 }
 
+/** What a widget's own token is checked against: the scene's owner and its current token. */
+export const OVERLAY_SCENE_WIDGET_AUTH_COLUMNS = "id, user_id, subscriber_token" as const;
+
+/** Service role only (web-overlay's widget API): the scene a widget token names. */
+export async function getOverlaySceneWidgetAuth(client: DBClient, sceneId: string) {
+  return client.from("overlay_scenes").select(OVERLAY_SCENE_WIDGET_AUTH_COLUMNS).eq("id", sceneId).maybeSingle();
+}
+
+/**
+ * Service role only (web-overlay's widget API): the placed item a widget token
+ * names, with its scene. No row when the item is gone or sits in another scene.
+ */
+export async function getOverlayItemWidgetAuth(client: DBClient, itemId: string, sceneId: string) {
+  return client
+    .from("overlay_items")
+    .select(`id, type, scene:overlay_scenes!overlay_items_scene_id_fkey!inner(${OVERLAY_SCENE_WIDGET_AUTH_COLUMNS})`)
+    .eq("id", itemId)
+    .eq("scene_id", sceneId)
+    .maybeSingle();
+}
+
 /** ws-server re-check: which of these subscriber tokens still exist, and whose they are. */
 export async function selectSceneOwnersByTokens(client: DBClient, tokens: string[]) {
   return client.from("overlay_scenes").select("subscriber_token, user_id").in("subscriber_token", tokens);

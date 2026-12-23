@@ -53,6 +53,7 @@ export function CustomWidgetContainer({ scene, item }: OverlayWidgetProps) {
       fieldData={fieldData}
       userId={scene.user_id}
       subscriberToken={scene.subscriber_token}
+      sceneId={scene.id}
       overlayItemId={item.id}
       style={{ width: "100%", height: "100%" }}
       title="custom-widget"

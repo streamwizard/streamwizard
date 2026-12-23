@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { reportError } from "@repo/sentry";
-import { getOverlaySceneBySubscriberToken, overlayItemBelongsToScene } from "@repo/supabase/queries/overlays/overlays";
+import { overlayItemBelongsToScene } from "@repo/supabase/queries/overlays/overlays";
 import { selectWidgetInstanceStateByItem, updateWidgetInstanceState } from "@repo/supabase/queries/overlays/widgets";
 // Was a second copy of the same allowlist. Shared now so the sandboxed-iframe
 // origin can't be handled in one route and forgotten in the other.
-import { corsHeaders, isPlausibleToken, isRateLimited } from "@/lib/widget-api";
+import { corsHeaders, isRateLimited, isWidgetApiToken, resolveWidgetApiToken } from "@/lib/widget-api";
 import {
   MAX_WIDGET_STATE_BODY_BYTES,
   MAX_WIDGET_STATE_BYTES,
@@ -24,36 +24,40 @@ function unauthorized(req: NextRequest) {
 }
 
 /**
- * The token checks every request passes before any lookup: the subscriber_token
+ * The token checks every request passes before any lookup: the token's
  * format, then the per-token budget shared with the other widget API routes.
  */
 function refuseToken(req: NextRequest, token: string): NextResponse | null {
-  if (!isPlausibleToken(token)) return unauthorized(req);
+  if (!isWidgetApiToken(token)) return unauthorized(req);
   if (isRateLimited(token)) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: corsHeaders(req) });
   }
   return null;
 }
 
-/** null when the item isn't in the token's scene; throws on a failed lookup. */
+/**
+ * null when the token doesn't reach the item; throws on a failed lookup. A
+ * widget's own token reaches the one item it was made for. The overlay page's
+ * scene token reaches every item of its scene.
+ */
 async function resolveInstance(token: string, itemId: string) {
-  if (!isPlausibleToken(token)) return null;
-  // Step 1: resolve subscriber_token → scene_id
-  const { data: scene, error: sceneError } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
-  if (sceneError) throw sceneError;
-  if (!scene) return null;
+  const caller = await resolveWidgetApiToken(token);
+  if (!caller) return null;
 
-  // Step 2: confirm the item belongs to that scene
-  if (!(await overlayItemBelongsToScene(supabaseAdmin, itemId, scene.id))) return null;
+  if (caller.onlyItemId !== undefined) {
+    // Resolving the token already found this item in its scene.
+    if (caller.onlyItemId !== itemId) return null;
+  } else if (!(await overlayItemBelongsToScene(supabaseAdmin, itemId, caller.sceneId))) {
+    return null;
+  }
 
-  // Step 3: fetch the widget instance row
-  const { data: instance, error: instanceError } = await selectWidgetInstanceStateByItem(supabaseAdmin, itemId, scene.user_id);
+  const { data: instance, error: instanceError } = await selectWidgetInstanceStateByItem(supabaseAdmin, itemId, caller.userId);
   if (instanceError) throw instanceError;
   return instance ?? null;
 }
 
-// The subscriber token is a secret: header only, so it stays out of URLs,
-// logs and request bodies.
+// The token is a secret: header only, so it stays out of URLs, logs and
+// request bodies.
 function bearerToken(req: NextRequest): string | null {
   return readBearerToken(req.headers.get("authorization"));
 }
