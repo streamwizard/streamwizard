@@ -6,7 +6,7 @@ import { TwitchApi } from "@repo/twitch-api";
 import type { StreamOnlineEvent } from "@repo/schemas/eventsub/stream";
 import { streamEventsLogger } from "@repo/logger";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
-import { retry, sleep } from "@/lib/retry";
+import { retry } from "@/lib/retry";
 import { setStreamUserState } from "@/lib/user-state";
 import { logStreamOnlineFailed } from "@/lib/platform-events";
 import { bestEffort } from "@/modules/streams/best-effort";
@@ -46,7 +46,7 @@ async function waitForStream(TwitchAPI: TwitchApi, event: StreamOnlineEvent, sin
       error = lookupError;
     }
     if (attempt >= delays.length || wentOfflineSince(event.broadcaster_user_id, since)) return { stream: undefined, error };
-    await sleep(delays[attempt]!);
+    await Bun.sleep(delays[attempt]!);
   }
 }
 

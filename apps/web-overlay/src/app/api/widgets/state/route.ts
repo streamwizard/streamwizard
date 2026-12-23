@@ -91,6 +91,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  // The token comes first: the body is only read for a token in the right
+  // format that is inside its budget.
+  const token = bearerToken(req);
+  if (!token) {
+    return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400, headers: corsHeaders(req) });
+  }
+  const refused = refuseToken(req, token);
+  if (refused) return refused;
+
   const raw = await req.text();
   if (Buffer.byteLength(raw, "utf8") > MAX_WIDGET_STATE_BODY_BYTES) {
     return NextResponse.json({ error: "Body too large" }, { status: 413, headers: corsHeaders(req) });
@@ -104,10 +113,9 @@ export async function POST(req: NextRequest) {
   }
 
   const { itemId, state } = body as Record<string, unknown>;
-  const token = bearerToken(req);
 
   const parsed = widgetStateWriteSchema.safeParse({ itemId, state });
-  if (typeof token !== "string" || !parsed.success) {
+  if (!parsed.success) {
     return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400, headers: corsHeaders(req) });
   }
   if (widgetStateBytes(parsed.data.state) > MAX_WIDGET_STATE_BYTES) {
@@ -116,9 +124,6 @@ export async function POST(req: NextRequest) {
       { status: 413, headers: corsHeaders(req) }
     );
   }
-
-  const refused = refuseToken(req, token);
-  if (refused) return refused;
 
   try {
     const instance = await resolveInstance(token, parsed.data.itemId);

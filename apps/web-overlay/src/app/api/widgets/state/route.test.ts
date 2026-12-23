@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { NextRequest } from "next/server";
 
 /**
@@ -170,6 +170,28 @@ describe("POST /api/widgets/state", () => {
     const body = JSON.stringify({ itemId: ITEM_ID, state: {} });
     for (let i = 0; i < 60; i++) expect((await post(body, token)).status).toBe(200);
     expect((await post(body, token)).status).toBe(429);
+  });
+
+  test("a missing, malformed or over-limit token is answered without reading the body", async () => {
+    const spent = freshToken();
+    const body = JSON.stringify({ itemId: ITEM_ID, state: {} });
+    for (let i = 0; i < 60; i++) await post(body, spent);
+
+    const cases: [authorization: string | null, status: number][] = [
+      [null, 400],
+      ["Bearer not-a-token", 403],
+      [`Bearer ${spent}`, 429],
+    ];
+    for (const [authorization, status] of cases) {
+      const request = new NextRequest(URL_BASE, {
+        method: "POST",
+        headers: authorization ? { authorization } : {},
+        body: "x".repeat(MAX_WIDGET_STATE_BODY_BYTES + 1),
+      });
+      const read = spyOn(request, "text");
+      expect((await POST(request)).status).toBe(status);
+      expect(read).not.toHaveBeenCalled();
+    }
   });
 
   test("a failed update returns a generic message and is reported", async () => {

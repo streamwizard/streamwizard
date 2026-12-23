@@ -88,6 +88,8 @@ instanceRoutes.post("/", async (c) => {
       return c.json({ error: result.tokenCheck.error }, result.tokenCheck.status);
     case "subscription_inactive":
       return c.json({ error: "Subscription not found or inactive" }, 403);
+    case "instance_limit":
+      return c.json({ error: "Instance limit reached for this plan" }, 409);
     case "failed":
       return c.json({ error: "Could not create the instance" }, 500);
   }

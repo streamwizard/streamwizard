@@ -137,6 +137,29 @@ describe("POST /api/widgets/user-state", () => {
     expect(writes).toHaveLength(60);
   });
 
+  test("a missing, malformed or over-limit token is answered without reading the body", async () => {
+    const spent = freshToken();
+    for (let i = 0; i < 60; i++) await post({ key: "deaths", value: 1 }, spent);
+    writes = [];
+
+    const cases: [authorization: string | null, status: number][] = [
+      [null, 400],
+      ["Bearer not-a-token", 403],
+      [`Bearer ${spent}`, 429],
+    ];
+    for (const [authorization, status] of cases) {
+      const request = new NextRequest("https://overlay.test/api/widgets/user-state", {
+        method: "POST",
+        headers: authorization ? { authorization } : {},
+        body: JSON.stringify({ key: "deaths", value: 1 }),
+      });
+      const read = spyOn(request, "text");
+      expect((await POST(request)).status).toBe(status);
+      expect(read).not.toHaveBeenCalled();
+    }
+    expect(writes).toEqual([]);
+  });
+
   test("passes on a refused operation's message, and hides and reports any other failure", async () => {
     writeError = { code: "22023", message: "value is not a number" };
     const refused = await post({ op: "increment", key: "deaths", value: 1 });
