@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { JsonLd } from "@/components/public/seo/json-ld";
 import { categoryDescription } from "@/lib/cms/category-page";
 import { collectionPageSchema } from "@/lib/cms/collection-schema";
@@ -21,6 +21,7 @@ export async function categoryMetadata(props: ListPageProps): Promise<Metadata> 
 export async function CategoryPage(props: ListPageProps) {
   const found = await loadCategoryPage(props);
   if (!found) notFound();
+  if (found.moved) permanentRedirect(postListHref(found.path, found.list.page));
   const { category, list, path } = found;
   const page = {
     name: category.name,

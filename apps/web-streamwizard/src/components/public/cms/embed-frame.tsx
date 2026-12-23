@@ -1,4 +1,5 @@
 import { embedSrc, type Embed } from "@repo/cms";
+import type { PlaceAttribute } from "@/lib/cms/place-attribute";
 import { cn } from "@/lib/utils";
 
 // A YouTube video or Twitch clip/VOD as a lazy 16:9 iframe. The article
@@ -15,16 +16,20 @@ export function EmbedFrame({
   parentHost,
   title,
   className,
+  place,
 }: {
   embed: Embed;
   /** This site's hostname: Twitch embeds only play when they are told it. */
   parentHost: string;
   title?: string;
   className?: string;
+  /** Where it is in the post, in the editor's preview. */
+  place?: PlaceAttribute;
 }) {
   return (
     <div
       className={cn("not-prose aspect-video overflow-hidden rounded-xl border border-foreground/[0.08] bg-black", className)}
+      {...place}
     >
       <iframe
         src={embedSrc(embed, parentHost)}

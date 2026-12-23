@@ -22,6 +22,7 @@ import {
 import type { CmsAccountOption } from "@/types/cms";
 import { PageHeader } from "@/components/shared/page/page-header";
 import { SaveBar } from "@/components/shared/page/save-bar";
+import { addressHint } from "@/lib/cms/address-hint";
 import { PageCrumb } from "@/lib/nav/crumbs";
 import { ConfirmButton } from "./confirm-button";
 import { FormField } from "./form-field";
@@ -240,10 +241,7 @@ export function AuthorEditor({ initial }: { initial: AuthorEditorState }) {
             <FormField
               label="Slug"
               htmlFor={`${uid}-slug`}
-              hint={
-                slugProblem ??
-                `streamwizard.org/authors/${draft.slug || "…"}${draft.slug === saved.slug ? "" : ". The old address stops working."}`
-              }
+              hint={slugProblem ?? addressHint("authors", draft.slug, saved.slug)}
             >
               <Input
                 id={`${uid}-slug`}
