@@ -139,15 +139,70 @@ It returns the user's UUID, or NULL when there is no such Twitch account. Beside
 
 Then delete the auth user: **Dashboard → Authentication → Users → Delete**, or `auth.admin.deleteUser(userId)` with the service role. The ingest, Cloud OBS and remaining per-user tables cascade from `auth.users`.
 
-**Discord member without a StreamWizard account:** delete by Discord id directly:
+**Discord member without a StreamWizard account:** `delete_user_data` does nothing without a Twitch link, so run its Discord part by hand. Close any ticket they still have open, then delete their ticket attachments from R2 (2.3): the tickets block below clears the list of them.
+
+Run it as one transaction. The first statement also opts them out of activity counting, like `/privacy delete`, so it doesn't start again:
 
 ```sql
+BEGIN;
+
+-- Activity
+SELECT public.delete_discord_member_activity(guild_id, '<discord id>', true)
+FROM public.discord_guild_settings;
 DELETE FROM public.discord_daily_activity WHERE user_id = '<discord id>';
 DELETE FROM public.discord_voice_sessions WHERE user_id = '<discord id>';
 DELETE FROM public.discord_guild_members WHERE user_id = '<discord id>';
+
+-- Voice channels
 DELETE FROM public.discord_voice_owner_prefs WHERE discord_user_id = '<discord id>';
 DELETE FROM public.discord_voice_rename_blocks WHERE discord_user_id = '<discord id>';
+UPDATE public.discord_voice_rename_blocks
+SET blocked_by_discord_user_id = 'deleted', blocked_by_username = 'Deleted user'
+WHERE blocked_by_discord_user_id = '<discord id>';
+
+-- Server log: the text of their messages, and what they wrote in tickets
+UPDATE public.platform_events
+SET payload = public.strip_platform_event_text(payload, ARRAY['content', 'before', 'after'])
+WHERE event_type LIKE 'message.%'
+  AND payload->>'discord_user_id' = '<discord id>'
+  AND NOT (payload ? 'text_purged');
+UPDATE public.platform_events
+SET payload = public.strip_platform_event_text(payload, ARRAY['description', 'subject', 'contact', 'comment'])
+WHERE payload->>'discord_user_id' = '<discord id>'
+  AND payload ?| ARRAY['description', 'subject', 'contact', 'comment'];
+
+-- Tickets: anonymised, not deleted, so staff replies still make sense
+UPDATE public.discord_tickets
+SET opener_discord_user_id = 'deleted', opener_name = 'Deleted user',
+    subject = 'Removed', description = '', close_reason = NULL, feedback_comment = NULL,
+    references_message_url = NULL
+WHERE opener_discord_user_id = '<discord id>';
+UPDATE public.discord_tickets
+SET claimed_by_discord_user_id = NULL, claimed_by_name = 'Deleted user'
+WHERE claimed_by_discord_user_id = '<discord id>';
+UPDATE public.discord_tickets
+SET closed_by_discord_user_id = NULL, closed_by_name = 'Deleted user', close_reason = NULL
+WHERE closed_by_discord_user_id = '<discord id>';
+UPDATE public.discord_tickets SET close_requested_by = NULL WHERE close_requested_by = '<discord id>';
+UPDATE public.discord_tickets SET created_by_discord_user_id = NULL WHERE created_by_discord_user_id = '<discord id>';
+UPDATE public.discord_ticket_events
+SET actor_discord_id = NULL, actor_name = 'Deleted user'
+WHERE actor_discord_id = '<discord id>';
+UPDATE public.discord_ticket_events
+SET target_discord_id = NULL, target_name = 'Deleted user'
+WHERE target_discord_id = '<discord id>';
+DELETE FROM public.discord_ticket_members WHERE discord_user_id = '<discord id>';
+UPDATE public.discord_ticket_members SET added_by_discord_user_id = NULL
+WHERE added_by_discord_user_id = '<discord id>';
+UPDATE public.discord_ticket_messages
+SET author_discord_id = NULL, author_name = 'Deleted user', author_avatar_url = NULL,
+    content = '', embeds = '[]'::jsonb, attachments = '[]'::jsonb
+WHERE author_discord_id = '<discord id>';
+
+COMMIT;
 ```
+
+Apart from the opt-out, these are the statements of `delete_user_data`, by Discord id. When that function changes, change them too. What stays: the opt-out (their Discord id per server), and server log rows with their Discord id and name until the log retention removes them (1.3).
 
 ### 2.5 Verify
 
@@ -156,13 +211,15 @@ SELECT * FROM public.integrations_twitch WHERE user_id = '<uuid>'; -- expect 0 r
 SELECT * FROM auth.users WHERE id = '<uuid>'; -- expect 0 rows
 SELECT * FROM public.obs_instances WHERE user_id = '<uuid>'; -- expect 0 rows
 SELECT count(*) FROM public.discord_daily_activity WHERE user_id = '<discord id>'; -- expect 0
+SELECT count(*) FROM public.discord_tickets WHERE opener_discord_user_id = '<discord id>'; -- expect 0
+SELECT count(*) FROM public.discord_ticket_messages WHERE author_discord_id = '<discord id>'; -- expect 0
 ```
 
 Backups: production backups may retain data until rotation (see Privacy Policy — purge within **3 months** of account closure).
 
 ### 2.6 Viewers and Discord members without an account
 
-Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) and Discord members have no StreamWizard account, so self-service can't reach their data. They email us with their Twitch or Discord username. Reply within **30 days**.
+Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) and Discord members have no StreamWizard account, so the self-service in section 1 can't reach their data. A Discord member can delete their own activity counts, and stop the counting, with `/privacy delete` in the server; tickets and logged messages are not part of that. For everything else they email us with their Twitch or Discord username. Reply within **30 days**.
 
 1. Find their Twitch user id from the username (Twitch API `GET /helix/users?login=<name>`, or a stream event that names them).
 2. Find their rows across channels:
@@ -175,7 +232,7 @@ Viewers (people who chat, follow, subscribe or redeem in a streamer's channel) a
 
    Some event types name the viewer in another field (for example a gift's recipient, a raid's `from_broadcaster_user_id`); search those too when the request covers them.
 3. **Access (Art. 15):** export the rows above as JSON and send them.
-4. **Erasure (Art. 17) or objection (Art. 21):** delete those rows (`DELETE FROM public.stream_events WHERE id IN (...)`). For a Discord member, run the Discord deletes in 2.4.
+4. **Erasure (Art. 17) or objection (Art. 21):** delete those rows (`DELETE FROM public.stream_events WHERE id IN (...)`). For a Discord member, delete their ticket attachments from R2 (2.3) and then run the Discord block in 2.4. A member who hasn't opened a ticket needs it too: it also covers their activity and the server log.
 5. Record the request and reply in the support log.
 
 ---
@@ -187,7 +244,7 @@ Project: **EU region** (`eu.i.posthog.com`).
 1. Open **PostHog → Persons**.
 2. Search by **distinct_id** = Supabase `user.id`.
    - Every account that signed in, synced clips, linked Discord or had an overlay load in OBS since server-side profiles shipped has a person, holding its email (and, once the account answered the marketing email question, that answer). Deleting the account in the app removes the email from it; this step removes the person and its events.
-3. Open the person profile → **Delete person** (removes events and session recordings tied to that person per PostHog retention settings).
+3. Open the person profile → **Delete person**, and make sure the dialog is set to delete their events and session recordings too. Deleting only the person can leave both behind.
 
 **API (automation):**
 
@@ -196,9 +253,13 @@ Project: **EU region** (`eu.i.posthog.com`).
 export POSTHOG_PERSONAL_API_KEY="phx_..."
 export POSTHOG_PROJECT_ID="..."
 
-curl -X DELETE "https://eu.posthog.com/api/projects/${POSTHOG_PROJECT_ID}/persons?distinct_id=${USER_ID}" \
-  -H "Authorization: Bearer ${POSTHOG_PERSONAL_API_KEY}"
+curl --fail-with-body -X POST "https://eu.posthog.com/api/projects/${POSTHOG_PROJECT_ID}/persons/bulk_delete/" \
+  -H "Authorization: Bearer ${POSTHOG_PERSONAL_API_KEY}" \
+  -H "Content-Type: application/json" \
+  -d "{\"distinct_ids\": [\"${USER_ID}\"], \"delete_events\": true, \"delete_recordings\": true}"
 ```
+
+`delete_events` and `delete_recordings` are off unless you send them. The key needs the `person:write` scope. The answer is a 202 with `persons_found`: 0 means no person has that id and nothing was deleted. PostHog deletes in the background, and only events from before the request. `GET /api/projects/<id>/persons/deletion_status/` lists event deletions that are still pending.
 
 Document the request ticket ID and deletion timestamp in your support log.
 
@@ -238,7 +299,7 @@ Twitch ID may appear in breadcrumbs; search `twitch_user_id` if needed.
 | Cloud OBS: delete each instance on its node (2.2) | Engineering | ☐ |
 | R2: media library and ticket attachments (2.3) | Engineering | ☐ |
 | Supabase: `delete_user_data` + `auth.admin.deleteUser`, Discord tables included (2.4) | Engineering | ☐ |
-| PostHog: delete person by `distinct_id` | Engineering | ☐ |
+| PostHog: delete person by `distinct_id`, events and recordings included | Engineering | ☐ |
 | PostHog warehouse: confirm a sync ran after the deletion (3.1) | Engineering | ☐ |
 | Sentry: delete/scrub issues for `user.id` | Engineering | ☐ |
 | Confirm no active Twitch EventSub subscriptions (re-auth would fail; optional cleanup via Twitch API) | Engineering | ☐ |

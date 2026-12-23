@@ -4,6 +4,11 @@ The phone keeps an event log for every user and, only when the user turns it
 on, more diagnostics. Nothing leaves the phone until the user taps Send on a
 confirm screen, every time.
 
+> The phone part is in `mobile/android`. The **Server** and **Staff view** parts are
+> the design: `apps/rest-api` and `apps/web-admin` in this repo have no
+> live-diagnostics code, table, bucket or retention job yet, so nothing here
+> applies those limits, checks or deletions.
+
 **Event log** (`stream/EventLog.kt`, SWIRL-126): the last 5000 redacted lines
 (about 4 h live with heat lines), appended to `files/event-log.txt` and trimmed
 when the file passes 10000 lines.
@@ -31,7 +36,7 @@ and GPS route, off every time), frame traces (only with the developer switch
 background retry: a failure shows "Try again", which is a new tap. The
 answer is a reference `SWD-XXXX-XXXX` the user quotes to support.
 
-**Server** (`apps/rest-api/src/modules/live-diagnostics/`;
+**Server** (design; `apps/rest-api/src/modules/live-diagnostics/`;
 contract in `docs/live/dev/diagnostics-upload-contract.md`): Supabase auth and
 Live access, rate limit 3/hour and 10/day per user checked before the body is
 read, 25 MiB body, 64/200 MiB decompressed, a secret scan (srt URLs,
@@ -40,7 +45,7 @@ with 422. Files go to the private bucket `live-diagnostics`, a row to
 `public.live_diagnostics`; only a strong admin reads them (RLS). Kept 30
 days (hourly retention job); deleting the account deletes them.
 
-**Staff view** (web-admin, "Live diagnostics", and a tab on each user page;
+**Staff view** (design; web-admin, "Live diagnostics", and a tab on each user page;
 SWIRL-498, SWIRL-506): a bundle page `/live-diagnostics/SWD-…` with a "What
 happened" summary, a timeline (phone event log plus server events: sessions,
 feed state, auto-switcher decisions incl. failed and skipped ones,

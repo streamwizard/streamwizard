@@ -85,10 +85,10 @@ These starting values are confirmed or changed by measurement:
 
 The ingest restart question (SWIRL-128 follow-up) is decided (SWIRL-132):
 the ingest refuses sessions created before its own start (§4.3) and the
-phone requests a new session after 3 s without an answer (§6). What
+phone requests a new session after about 10 s without an answer (§6). What
 remains: the rule needs the database and node clocks in sync (§4.3), and
 a restart costs a new session, so OBS sees the stream restart (keyframe
-gate) after about 3–4 s. The OBS plugin gets a new session the same way
+gate) after about 10–11 s. The OBS plugin gets a new session the same way
 (SWIRL-172): lost after 5 s of silence, then new credentials; with the
 dev file that needs a new `plugin-test-stack.sh session` (the real
 exchange, SWIRL-146, will do it by itself).

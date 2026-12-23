@@ -10,7 +10,7 @@ the rest-api, see [Session exchange](#session-exchange-swirl-223)), and
 shows each source's feed state (live, offline, unknown key, connecting,
 connection lost, token refused). Since SWIRL-27 each
 source decodes its feed with OBS's own FFmpeg (libavcodec + libavutil;
-hardware decode with D3D11VA on Windows; libswresample to resample the
+hardware decode with D3D11VA on Windows and NVDEC on Linux; libswresample to resample the
 audio onto its stamps, SWIRL-175) and outputs video and audio to OBS; see [Decoding](#decoding-swirl-27).
 
 Linux first (the cloud OBS image), built with CMake. Windows dev builds
@@ -27,7 +27,7 @@ research note `swirl-248-obs-support-matrix`.
 
 | System | OBS | FFmpeg | Hardware decode | Built with | Tested with |
 |---|---|---|---|---|---|
-| Linux x64, Ubuntu 24.04 (the cloud image) | 32.2, from `ppa:obsproject/obs-studio` | Ubuntu's 6.1 (`libavcodec.so.60`) | none (software) | Docker `builder` stage (CMake) | ctest, `load-test.sh`, the rig OBS |
+| Linux x64, Ubuntu 24.04 (the cloud image) | 32.2, from `ppa:obsproject/obs-studio` | Ubuntu's 6.1 (`libavcodec.so.60`) | NVDEC (CUDA), only with **Decoder** on `Hardware (GPU)`; `Auto` is software | Docker `builder` stage (CMake) | ctest, `load-test.sh`, the rig OBS |
 
 **Developer test only, not supported:** Windows 10/11 x64 with the
 portable test OBS (33.0.3; D3D11VA with software fallback), built by
@@ -716,13 +716,15 @@ handling and BRB belong to the auto switcher (SWIRL-272).
   connection or a failed client flushes the decoders and keeps the
   picture; a new output key clears it. The plugin never changes a
   source's audio monitoring.
-- **Decoder** property: `Auto (hardware when available)` (default),
-  `Hardware (GPU)`, `Software (CPU)`. Windows hardware: D3D11VA, pictures
-  downloaded to NV12/P010 with `av_hwframe_transfer_data` (as OBS's media
-  source). Auto falls back to software on any hardware init or decode
-  error (logged once); Hardware has no fallback and shows the error in
-  the properties. Linux: no hardware decoder yet (Hardware shows "not
-  available on this platform").
+- **Decoder** property: `Auto` (default), `Hardware (GPU)`, `Software
+  (CPU)`. Hardware is D3D11VA on Windows and NVDEC (CUDA) on Linux
+  (SWIRL-439), pictures downloaded to NV12/P010 with
+  `av_hwframe_transfer_data` (as OBS's media source). On Linux Auto always
+  decodes in software; only Hardware uses NVDEC. On Windows Auto tries
+  hardware first and falls back to software on any hardware init or decode
+  error (logged once). Hardware has no fallback on either system: there is
+  no picture, and the properties show the error ("the hardware decoder could
+  not be opened" on a node where CUDA doesn't work).
 - Properties show the feed state (live: with the end-to-end latency,
   `Feed: live · latency 2.37 s`, or `Feed: live · latency: measuring…`
   until known; see below), the decoder error if any, a decoding
