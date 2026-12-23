@@ -292,6 +292,9 @@ export function createExecutor(deps: ExecutorDeps) {
         await log("ok", "Time ran out");
         return advance(job, nextNodeId(definition, node.id, "no"), withEmptyOutputs(job.outputs, node.id, step));
       }
+      // Logged as the wait starts: the dashboard shows it as waiting until the next step logs.
+      // Before the wait is saved, so a run that ends because this keeps failing has nothing that moves it on.
+      await log("ok", `${waitFor.seconds} s`);
       // Start waiting. The wait id is the run and step, so a retried job saves the same wait.
       const waitId = deps.waits.idFor(job.runId, job.seq);
       const personId = waitFor.who === "same" ? eventPerson(job.event)?.id : undefined;
@@ -308,8 +311,6 @@ export function createExecutor(deps: ExecutorDeps) {
       });
       const seq = job.seq + 1;
       await deps.enqueue({ ...job, seq, resume: { waitId, outcome: "timeout" } }, { jobId: stepJobId(job.runId, seq), delayMs: waitFor.seconds * 1000 });
-      // Logged as the wait starts: the dashboard shows it as waiting until the next step logs.
-      await log("ok", `${waitFor.seconds} s`);
       return { kind: "waiting" };
     }
     if (node.type === "flow.wait") {
@@ -401,7 +402,13 @@ export function createExecutor(deps: ExecutorDeps) {
     return advance(job, nextNodeId(definition, node.id, "next"), outputs);
   }
 
-  return { run };
+  /** Ends the run of a job that won't be tried again. */
+  async function giveUp(job: StepJob): Promise<void> {
+    await finish(job, "failed", "This run stopped unexpectedly.");
+    deps.counts.ran(job, "failed");
+  }
+
+  return { run, giveUp };
 }
 
 export type Executor = ReturnType<typeof createExecutor>;

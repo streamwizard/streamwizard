@@ -14,7 +14,7 @@ workflow-events worker (intake) ──► finds triggers, applies audience, cool
 workflow-steps worker (executor) ──► runs one step, logs it, queues the next (or a delayed wait)
 overlay steps ──► ws-server /internal/broadcast ──► the Workflow player in the streamer's overlay (`workflow.overlay`),
                                                     or another element (`workflow.overlay_state`, stored in `overlay_item_live_states` first)
-workflow-maintenance worker ──► daily retention purge and orphaned-run cleanup, hourly plan limits
+workflow-maintenance worker ──► daily retention purge, hourly orphaned-run cleanup and plan limits
 ```
 
 - **Runs are pinned to a version.** The run row stores the workflow version

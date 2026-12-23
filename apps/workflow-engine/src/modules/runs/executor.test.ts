@@ -312,6 +312,13 @@ describe("executor", () => {
       expect(h.waitCalls).toEqual(["keepJob", "create"]);
     });
 
+    test("a wait whose line can't be written is not saved, so a run that is given up doesn't move on later", async () => {
+      const h = harness({ definition: waitFor, failFirstLog: true });
+      expect(String(await h.executor.run(job("wf", 1), true).catch((e) => e))).toBe("Error: db blip");
+      expect(h.waitCalls).toEqual([]);
+      expect(h.queued).toEqual([]);
+    });
+
     test("the command counts for a chat message only, not when the step was changed to another event", async () => {
       const matchFor = async (event: string) => {
         const nodes = waitFor.nodes.map((n) => (n.id === "wf" ? { ...n, config: { event, who: "anyone", command: "!yes", seconds: 300 } } : n));

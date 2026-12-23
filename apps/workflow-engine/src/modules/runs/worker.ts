@@ -10,7 +10,7 @@ import type { Executor } from "./executor";
  * told when the attempt is the last one so it can close the run.
  */
 export function createStepsWorker(executor: Executor, connection: ConnectionOptions, concurrency: number) {
-  return new Worker(
+  const worker = new Worker(
     QUEUES.steps,
     async (job: Job) => {
       const started = performance.now();
@@ -29,10 +29,36 @@ export function createStepsWorker(executor: Executor, connection: ConnectionOpti
         }
         trackWorkflowJob(QUEUES.steps, outcome.kind === "finished" && outcome.status === "failed" ? "failed" : "completed", performance.now() - started);
       } catch (error) {
-        trackWorkflowJob(QUEUES.steps, "retried", performance.now() - started);
+        trackWorkflowJob(QUEUES.steps, lastAttempt ? "failed" : "retried", performance.now() - started);
         throw error;
       }
     },
     { connection, concurrency, autorun: false },
   );
+  worker.on("failed", (job, error) => void closeGivenUp(executor, job, error));
+  return worker;
+}
+
+/**
+ * Ends the run of a job that gets no more tries: they are used up, or the
+ * engine stopped twice while it worked on the job (BullMQ then fails it without
+ * calling the worker). Never throws. A run it can't close is left to the hourly
+ * clean-up (modules/maintenance).
+ */
+export async function closeGivenUp(
+  executor: Pick<Executor, "giveUp">,
+  job: Pick<Job, "id" | "data" | "finishedOn"> | undefined,
+  error: Error,
+): Promise<void> {
+  // BullMQ also says "failed" for a try that is followed by another one.
+  if (!job?.finishedOn) return;
+  const parsed = StepJobSchema.safeParse(job.data);
+  if (!parsed.success) return reportError(error, "steps.gave_up", { jobId: job.id });
+  const context = { runId: parsed.data.runId, nodeId: parsed.data.nodeId };
+  reportError(error, "steps.gave_up", context);
+  try {
+    await executor.giveUp(parsed.data);
+  } catch (closeError) {
+    reportError(closeError, "steps.close_run", context);
+  }
 }
