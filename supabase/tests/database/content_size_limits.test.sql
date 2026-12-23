@@ -14,7 +14,9 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('c5100000-0000-4000-8000-0000000000b1', 'size-b@test.local', '{"provider":"twitch"}',
    '{"provider_id":"9951000002","nickname":"size_streamer_b"}');
 INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
-  VALUES ('995100000000000001', 'c5100000-0000-4000-8000-0000000000a1', '{"sub":"995100000000000001"}', 'discord');
+  VALUES ('995100000000000001', 'c5100000-0000-4000-8000-0000000000a1', jsonb_build_object(
+    'sub', '995100000000000001', 'full_name', repeat('é', 100),
+    'avatar_url', 'https://cdn.discordapp.com/avatars/995100000000000001/' || repeat('a', 32) || '.png'), 'discord');
 INSERT INTO public.cms_authors (id, slug, name)
   VALUES ('c5100000-0000-4000-8000-0000000000c1', 'pgtap-size-author', 'Size Author');
 
@@ -86,19 +88,19 @@ SELECT throws_ok(
   $$INSERT INTO public.pending_clips (clip_id, broadcaster_id, error_message) VALUES ('size-clip', '9951000001', repeat('a', 2001))$$,
   '23514', NULL, 'a pending clip error message stops at 2000 characters');
 
--- Linked Discord account
+-- Linked Discord account: the link takes the name and avatar from the identity
 SELECT lives_ok(
-  $$SELECT public.link_discord_integration('995100000000000001', repeat('é', 100), 'https://cdn.discordapp.com/avatars/995100000000000001/' || repeat('a', 32) || '.png', NULL)$$,
+  $$SELECT public.link_discord_integration('995100000000000001')$$,
   'linking Discord with a 100-character name works');
+RESET ROLE;
 SELECT throws_ok(
-  $$SELECT public.link_discord_integration('995100000000000001', repeat('a', 101), NULL, NULL)$$,
+  $$UPDATE public.integrations_discord SET discord_username = repeat('a', 101) WHERE discord_user_id = '995100000000000001'$$,
   '23514', NULL, 'a Discord name stops at 100 characters');
 SELECT throws_ok(
-  $$SELECT public.link_discord_integration('995100000000000001', 'size_a', repeat('a', 501), NULL)$$,
+  $$UPDATE public.integrations_discord SET avatar = repeat('a', 501) WHERE discord_user_id = '995100000000000001'$$,
   '23514', NULL, 'a Discord avatar URL stops at 500 characters');
-SELECT is((SELECT char_length(discord_username) FROM public.integrations_discord), 100,
-  'the refused links left the stored name as it was');
-RESET ROLE;
+SELECT is((SELECT char_length(discord_username) FROM public.integrations_discord WHERE discord_user_id = '995100000000000001'), 100,
+  'the refused changes left the stored name as it was');
 
 -- CMS authors (staff, through the service role)
 SELECT lives_ok(
