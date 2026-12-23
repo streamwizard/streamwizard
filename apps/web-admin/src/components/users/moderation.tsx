@@ -105,9 +105,10 @@ export function BanUserDialog({
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Ban {name}?</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            They&apos;re signed out everywhere and can&apos;t sign in again until you lift it. Their data stays for 90
-            days, so lifting it in that time puts everything back. After that their account is deleted and only their
-            Twitch and Discord ids, the reason and the date are kept, so they can&apos;t sign up again.
+            They&apos;re signed out everywhere and can&apos;t sign in again until you lift it. Their Cloud OBS stops and
+            their ingest keys turn off. Their data stays for 90 days, so you can still lift it in that time. After that
+            their account is deleted and only their Twitch and Discord ids, the reason and the date are kept, so they
+            can&apos;t sign up again.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <div className="space-y-4 py-1">
@@ -248,9 +249,9 @@ export function DeleteUserDialog({
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Delete {name}&apos;s account?</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            This can&apos;t be undone. Their overlays, clips, VODs, plans and settings go, their Twitch access is revoked,
-            and their EventSub subscriptions are deleted. Ticket messages stay as &quot;Deleted user&quot;. Nothing stops
-            them signing up again: ban instead if that matters.
+            This can&apos;t be undone. Their overlays, clips, VODs, media, Cloud OBS, plans and settings go, their Twitch
+            access is revoked, and their EventSub subscriptions are deleted. Ticket messages stay as &quot;Deleted
+            user&quot;. Nothing stops them signing up again: ban instead if that matters.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <div className="space-y-4 py-1">
