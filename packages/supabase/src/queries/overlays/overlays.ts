@@ -95,6 +95,12 @@ export async function getOverlaySceneBySlug(client: DBClient, slug: string) {
   return { scene, items: items ?? [], error: null };
 }
 
+/**
+ * Creates a scene and returns the stored row. For a scene created with the
+ * owner's own client the database keeps the name part of `payload.slug` and
+ * draws the 16-character random suffix itself, so read the slug from the
+ * returned row, never from the payload.
+ */
 export async function createOverlayScene(client: DBClient, payload: OverlaySceneInsert) {
   return client.from("overlay_scenes").insert(payload).select().single();
 }
