@@ -245,7 +245,7 @@ export function AnnouncementEditor({ id, initial, state, channels, roles, bot, u
       {state.status === "failed" && state.lastError && (
         <Alert variant="destructive">
           <AlertTriangle />
-          <AlertTitle>It didn&apos;t go out</AlertTitle>
+          <AlertTitle>Posting didn&apos;t finish</AlertTitle>
           <AlertDescription>{state.lastError}</AlertDescription>
         </Alert>
       )}

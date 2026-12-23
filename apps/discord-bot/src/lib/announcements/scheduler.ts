@@ -7,12 +7,12 @@ import {
   failStalePosting,
   listDueAnnouncements,
   markAnnouncementFailed,
-  recordAnnouncementPosted,
   type DiscordAnnouncement,
 } from "@repo/supabase/queries/discord/announcements";
 import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { guildVariableValues } from "../built-message";
-import { AnnouncementError, checkAnnouncementChannel, postAnnouncement, withAnnouncementLock } from "./post";
+import { AnnouncementError, checkAnnouncementChannel, withAnnouncementLock } from "./post";
+import { AnnouncementNotSavedError, sendAnnouncement } from "./send";
 
 // Announcements staff scheduled in web-admin. Every half minute: rows whose
 // time has come are claimed one by one with a conditional UPDATE
@@ -29,7 +29,7 @@ let loop: WorkLoop | null = null;
 
 /** What went wrong, in words the admin sees on the row. */
 function describeFailure(error: unknown): string {
-  if (error instanceof AnnouncementError) return error.message;
+  if (error instanceof AnnouncementError || error instanceof AnnouncementNotSavedError) return error.message;
   const code = (error as { code?: unknown } | null)?.code;
   if (code === 50013) return "The bot is missing a permission in that channel. Check its role, then post it again.";
   if (code === 50001) return "The bot can't see that channel anymore. Pick another one, then post it again.";
@@ -58,13 +58,14 @@ async function sendDue(client: Client<true>, due: DiscordAnnouncement): Promise<
       return true;
     }
     try {
-      const { messageId } = await postAnnouncement({
+      await sendAnnouncement({
+        guildId: guild.id,
+        row,
         channel: check.channel,
         announcement,
         values: guildVariableValues(guild),
-        previousMessageId: row.channel_id === check.channel.id ? row.message_id : null,
+        fromStatus: "posting",
       });
-      await recordAnnouncementPosted(supabase, guild.id, row.id, { posted: announcement, channel_id: check.channel.id, message_id: messageId }, "posting");
       console.log(`[announcements] Posted "${announcement.title || "Untitled"}" in #${check.channel.name} (${guild.name})`);
     } catch (error) {
       reportError(error, "discord-bot announcements: scheduled send", { guildId: guild.id, announcementId: row.id });
