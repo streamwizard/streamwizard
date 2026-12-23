@@ -5,6 +5,7 @@ import { trackInstanceEvent } from "@/services/metrics/influx-metrics";
 import { attachInstance, detachInstance } from "@/services/obs/obs-event-listener";
 import { persistAndRemoveLocalConfig } from "@/services/storage/obs-config";
 import { handleGpuXserverEvent, queueIfGpuCorrelated } from "@/services/docker/gpu-recovery";
+import { dockerEventTime } from "@/services/docker/event-time";
 import { adoptOrRemoveContainer } from "@/services/docker/adopt";
 import { CONTAINER_RESTART_GRACE_MS } from "@/utils/constants";
 import { withInstanceLock } from "@/utils/instance-lock";
@@ -163,7 +164,7 @@ export async function handleContainerDieEvent(rawLine: string): Promise<void> {
 
   // A crash right after gpu-xserver went down is queued for auto-resume (see
   // services/docker/gpu-recovery.ts).
-  const gpuCorrelated = status === "error" && queueIfGpuCorrelated(updated);
+  const gpuCorrelated = status === "error" && queueIfGpuCorrelated(updated, dockerEventTime(event));
 
   trackInstanceEvent(updated.node_id, updated.id, updated.user_id, status === "error" ? "crash" : "stopped", {
     exitCode,
