@@ -3,7 +3,7 @@
 import { useCallback, useEffect } from "react";
 import { askUntilKnown } from "@/hooks/obs/ask-until-known";
 import { type TrackedState, lookUpInstance, trackedInstanceState } from "@/hooks/obs/instance-lookup";
-import type { ObsStopReason } from "@/hooks/obs/use-obs-lifecycle-notifications";
+import type { ObsStopReason } from "@/hooks/obs/lifecycle-state";
 import type { ContainerStatus } from "@/hooks/obs/use-obs-instance-session";
 
 /**
