@@ -123,11 +123,14 @@ function list(lines: readonly string[], start: number): { html: string; next: nu
       continue;
     }
     if (!line.trim()) {
-      // A blank line ends the list, unless what follows still belongs to it.
-      const following = lines.slice(i + 1).find((other) => other.trim());
+      // Blank lines end the list, unless what follows them still belongs to it.
+      let next = i + 1;
+      while (next < lines.length && !lines[next]!.trim()) next++;
+      const following = lines[next];
       const more = following !== undefined && (/^ {2}/.test(following.slice(depth)) || ITEM.test(following));
       if (!more) break;
-      items.at(-1)!.push("");
+      for (let blank = i; blank < next; blank++) items.at(-1)!.push("");
+      i = next - 1;
       continue;
     }
     if (indent < depth + 2 && startsBlock(lines, i)) break;
