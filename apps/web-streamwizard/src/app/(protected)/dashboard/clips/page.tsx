@@ -23,11 +23,14 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
     redirect("/login");
   }
 
-  let query = supabase.rpc("get_all_clips_with_folders", undefined, { count: "exact" });
+  // One channel's clips when the URL names one, the signed-in account's own clips otherwise.
+  let query = supabase.rpc(
+    "get_clips_with_folders",
+    { p_broadcaster_id: parsedSearchParams.broadcaster_id || undefined },
+    { count: "exact" },
+  );
 
   query = buildClipQuery(parsedSearchParams, query);
-
-  query = parsedSearchParams.broadcaster_id ? query.eq("broadcaster_id", parsedSearchParams.broadcaster_id) : query.eq("user_id", user.user.id);
 
   const { data, error, count, } = await query;
   if (error) {
