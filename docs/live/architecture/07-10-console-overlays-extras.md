@@ -102,7 +102,9 @@ Layer 2 is built on the phone (SWIRL-51), over the scoped Cloud OBS socket
   answered after 1 s, doubling to 5 s; after 10 s held, at once again.
 - Off (or Starting soon): back to the scene from before, if OBS is still on
   the scene the hold held (even if the setting changed meanwhile) and the
-  scene from before still exists; otherwise OBS stays as it is.
+  scene from before still exists; otherwise OBS stays as it is. When that
+  leaves OBS on the privacy scene, the live view and the notification say so
+  ("Pick a scene."); a way back that is still being tried says that once.
 - The cover pill says the OBS side: switching, on privacy scene, not
   confirmed, no privacy scene set, or privacy scene gone.
 
