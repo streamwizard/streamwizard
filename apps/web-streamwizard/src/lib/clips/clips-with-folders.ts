@@ -3,7 +3,7 @@ import type { ClipFolderRow } from "@/lib/clips/clip-folders";
 import type { ClipWithFolders } from "@/types/database";
 
 type RpcClipWithFolders =
-  | Database["public"]["Functions"]["get_all_clips_with_folders"]["Returns"][number]
+  | Database["public"]["Functions"]["get_clips_with_folders"]["Returns"][number]
   | Database["public"]["Functions"]["get_clips_by_folder"]["Returns"][number];
 
 function parseClipFoldersJson(folders: Json): ClipFolderRow[] {

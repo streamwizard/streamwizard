@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import type { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import { useRealtimeChannel, type RealtimeChannel, type RealtimeStatus } from "./use-realtime-channel";
 
 type Row<T extends keyof Database["public"]["Tables"]> = Database["public"]["Tables"][T]["Row"];
