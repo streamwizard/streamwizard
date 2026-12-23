@@ -5118,7 +5118,7 @@ export type Database = {
             referencedRelation: "integrations_twitch"
             referencedColumns: ["twitch_user_id"]
           },
-          // Hand-edited for 20261230100100_stream_events_channel_scope (a full gen-types run pulls in unrelated drift); matches what gen-types emits.
+          // Hand-edited for 20261230121100_stream_events_channel_scope (a full gen-types run pulls in unrelated drift); matches what gen-types emits.
           {
             foreignKeyName: "stream_events_stream_id_broadcaster_id_fkey"
             columns: ["stream_id", "broadcaster_id"]
