@@ -3,6 +3,7 @@ import { AudienceSchema } from "../audience/schema";
 import { DiscordEmbedSchema } from "../catalog/discord";
 import { listSteps } from "../catalog/registry";
 import type { FieldDef } from "../catalog/types";
+import { insertStep, setIfFails } from "../definition/edit";
 import type { WorkflowDefinition } from "../definition/schema";
 import { validateDefinition } from "../definition/validate";
 import { WORKFLOW_TEMPLATES } from "../templates/templates";
@@ -159,6 +160,16 @@ test("what happens when a step fails is shared and shown", () => {
   const def = oneStep("twitch.shoutout", { userId: "{{ event.from.id }}" });
   const outline = outlineOf(makeShared({ ...def, nodes: def.nodes.map((n) => (n.type === "twitch.shoutout" ? { ...n, ifFails: "go_on" as const } : n)) }));
   expect(outline[1]?.settings.at(-1)).toEqual({ label: "If this step fails", value: "Go on with the next step" });
+});
+
+test("a step that goes another way when it doesn't work is shared with both its ways", () => {
+  const def = setIfFails(oneStep("twitch.create_clip", {}), "s", "other_way");
+  const { definition } = insertStep(def, { from: "s", kind: "failed" }, "twitch.marker");
+  const [, clip] = outlineOf(makeShared(definition));
+  expect(clip?.branches.map((way) => [way.label, way.steps.map((s) => s.label)])).toEqual([
+    ["It worked", []],
+    ["It didn't work", ["Add stream marker"]],
+  ]);
 });
 
 test("the outline reads in plain words, with each way out under its step", () => {

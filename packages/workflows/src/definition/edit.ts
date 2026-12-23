@@ -1,5 +1,4 @@
 import { getStep } from "../catalog/registry";
-import type { StepDef } from "../catalog/types";
 import { cutText } from "../lib/text";
 import { branchesOf, END_STEP, isBranching, keptBranch } from "./graph";
 import { DEFINITION_SCHEMA_VERSION, type EdgeKind, STEP_LABEL_MAX, type WorkflowDefinition, type WorkflowNode } from "./schema";
@@ -8,7 +7,7 @@ import { DEFINITION_SCHEMA_VERSION, type EdgeKind, STEP_LABEL_MAX, type Workflow
  * The builder's edits, as pure functions from one definition to the next.
  * A workflow is a tree under its trigger: every step has one way in, actions
  * have one way on (`next`), branching steps one per branch (`yes`/`no`, a
- * path each and `otherwise`), and a branch stops at its last step or at End.
+ * path each and `otherwise`, `next` and `failed`), and a branch stops at its last step or at End.
  * The canvas places a "+" on every edge and under every branch tail; each "+"
  * is an `InsertPoint`.
  */
@@ -179,11 +178,17 @@ function keptTail(def: WorkflowDefinition, id: string): InsertPoint & { endId?: 
   return { from: current, kind: "next" };
 }
 
+/** Whether the step after it is its `next`, also when it goes another way if it doesn't work. */
+function hasNext(node: WorkflowNode): boolean {
+  return branchesOf(node).some((branch) => branch.kind === "next");
+}
+
 /**
  * Moves a step to another "+", keeping its id, name and settings.
  *
  * An action leaves its place (the step after it moves up, like a remove) and
- * goes in at `at` (what was there follows it, like an insert).
+ * goes in at `at` (what was there follows it, like an insert). The steps for
+ * when it doesn't work come along.
  *
  * A branching step moves with everything on its branches, and what was at the
  * new "+" goes on at the end of its kept branch (Yes, Otherwise), in place of
@@ -197,8 +202,10 @@ export function moveStep(def: WorkflowDefinition, id: string, at: InsertPoint): 
   const incoming = def.edges.find((e) => e.to === id);
   if (!node || !incoming || !canMoveStep(def, id)) return def;
   if (incoming.from === at.from && incoming.kind === at.kind) return def;
-  const branching = isBranching(node);
-  if (branching ? descendants(def, id).has(at.from) : at.from === id) return def;
+  const branching = !hasNext(node);
+  // What comes along: a branching step takes all its branches, an action only what's under "It didn't work".
+  const along = branching ? def : { ...def, edges: def.edges.filter((e) => e.from !== id || e.kind !== "next") };
+  if (descendants(along, id).has(at.from)) return def;
   if (!def.nodes.some((n) => n.id === at.from)) return def;
 
   // Take it out.
@@ -212,7 +219,7 @@ export function moveStep(def: WorkflowDefinition, id: string, at: InsertPoint): 
   const existing = edges.find((e) => e.from === at.from && e.kind === at.kind);
   edges = edges.filter((e) => e !== existing);
   edges.push({ from: at.from, to: id, kind: at.kind });
-  if (!existing) return { ...def, nodes, edges };
+  if (!existing) return branching ? { ...def, nodes, edges } : endOpenBranch({ ...def, nodes, edges }, { from: id, kind: "next" });
   if (!branching) return { ...def, nodes, edges: [...edges, { from: id, to: existing.to, kind: "next" }] };
 
   const tail = keptTail({ ...def, nodes, edges }, id);
@@ -232,7 +239,7 @@ export function stepNeighbours(def: WorkflowDefinition, id: string): { up: Inser
   if (!node || !canMoveStep(def, id)) return { up: null, down: null };
   const above = def.edges.find((e) => e.to === id)?.from;
   const aboveThat = def.edges.find((e) => e.to === above);
-  const belowId = isBranching(node) ? undefined : def.edges.find((e) => e.from === id)?.to;
+  const belowId = def.edges.find((e) => e.from === id && e.kind === "next")?.to;
   const below = def.nodes.find((n) => n.id === belowId && n.type !== END_STEP);
   return {
     up: aboveThat ? { from: aboveThat.from, kind: aboveThat.kind } : null,
@@ -250,28 +257,24 @@ export function setTrigger(def: WorkflowDefinition, type: string): WorkflowDefin
 }
 
 /**
- * Saves a step's settings. When they decide its branches ("Choose a path"),
- * the edges follow: a new path starts at a new End, and a removed path takes
- * its steps with it.
+ * Makes the edges follow a step's ways out after an edit: a new way starts at
+ * a new End, and one that is gone takes its steps with it.
  */
-export function updateStepConfig(def: WorkflowDefinition, id: string, config: Record<string, unknown>): WorkflowDefinition {
-  let next: WorkflowDefinition = { ...def, nodes: def.nodes.map((n) => (n.id === id ? { ...n, config } : n)) };
-  const node = next.nodes.find((n) => n.id === id);
-  if (!node || !isBranching(node)) return next;
-
+function syncBranches(def: WorkflowDefinition, id: string): WorkflowDefinition {
+  const node = def.nodes.find((n) => n.id === id);
+  if (!node) return def;
+  let next = def;
   const kinds = new Set(branchesOf(node).map((branch) => branch.kind));
   for (const edge of next.edges) {
     if (edge.from === id && !kinds.has(edge.kind)) next = removeSubtree(next, edge.to);
   }
-  const edges = next.edges.filter((edge) => edge.from !== id || kinds.has(edge.kind));
-  const nodes = [...next.nodes];
-  for (const kind of kinds) {
-    if (edges.some((edge) => edge.from === id && edge.kind === kind)) continue;
-    const end = makeNode({ ...next, nodes }, END_STEP);
-    nodes.push(end);
-    edges.push({ from: id, to: end.id, kind });
-  }
-  return { ...next, nodes, edges };
+  for (const kind of kinds) next = endOpenBranch(next, { from: id, kind });
+  return next;
+}
+
+/** Saves a step's settings. When they decide its branches ("Choose a path"), the edges follow. */
+export function updateStepConfig(def: WorkflowDefinition, id: string, config: Record<string, unknown>): WorkflowDefinition {
+  return syncBranches({ ...def, nodes: def.nodes.map((n) => (n.id === id ? { ...n, config } : n)) }, id);
 }
 
 /**
@@ -290,21 +293,17 @@ export function renameStep(def: WorkflowDefinition, id: string, label: string): 
   };
 }
 
-/** Whether a step can fail on its own, so the streamer picks what happens then: the ones that do something outside the workflow. */
-export function canFail(step: StepDef | undefined): boolean {
-  return step?.kind === "action" && step.provider !== "flow";
-}
+/** What a streamer can pick for when a step fails. */
+export type IfFails = "stop" | NonNullable<WorkflowNode["ifFails"]>;
 
-/** Picks what happens when a step fails: the run goes on with the next step, or stops. */
-export function setIfFails(def: WorkflowDefinition, id: string, goOn: boolean): WorkflowDefinition {
-  return {
-    ...def,
-    nodes: def.nodes.map((n) => {
-      if (n.id !== id) return n;
-      const { ifFails: _old, ...rest } = n;
-      return goOn ? { ...rest, ifFails: "go_on" } : rest;
-    }),
-  };
+/** Picks what happens when a step fails. Going another way adds a way out for it; picking something else removes that way and its steps. */
+export function setIfFails(def: WorkflowDefinition, id: string, choice: IfFails): WorkflowDefinition {
+  const nodes = def.nodes.map((n) => {
+    if (n.id !== id) return n;
+    const { ifFails: _old, ...rest } = n;
+    return choice === "stop" ? rest : { ...rest, ifFails: choice };
+  });
+  return syncBranches({ ...def, nodes }, id);
 }
 
 /** Every place a "+" goes: each edge, and under each step that has a free way out. */

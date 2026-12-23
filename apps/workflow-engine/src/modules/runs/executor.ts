@@ -7,7 +7,7 @@ import { pickRandomPath, type RandomPath, seededFraction } from "@repo/workflows
 import { globalScope } from "@repo/workflows/variables/resolve";
 import { eventPerson } from "@repo/workflows/events/person";
 import type { Json } from "@repo/supabase";
-import { END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
+import { branchesOf, END_STEP, findNode, nextNodeId } from "@repo/workflows/definition/graph";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EdgeKind, isEdgeKind } from "@repo/workflows/definition/schema";
 import { workflowTimeZone } from "@repo/workflows/definition/time-zone";
@@ -91,6 +91,9 @@ function withEmptyOutputs(outputs: StepOutputs, nodeId: string, step: StepDef): 
   const declared = step.kind === "action" ? (step.outputs ?? []) : [];
   return declared.length === 0 ? outputs : { ...outputs, [nodeId]: Object.fromEntries(declared.map((output) => [output.key, null])) };
 }
+
+/** In the history of a step that has a way out for when it doesn't work. */
+const WENT_OTHER_WAY = "The workflow went the other way.";
 
 function delayUntil(at: Date, now: number): number {
   return Math.max(0, at.getTime() - now);
@@ -196,14 +199,22 @@ export function createExecutor(deps: ExecutorDeps) {
     const timeZone = workflowTimeZone(definition);
     const scope = { event: job.event.data, steps: job.outputs, timeZone };
 
-    /** On to the next step without this one's values: the steps that need them are skipped. */
+    const otherWay = branchesOf(node).some((branch) => branch.kind === "failed");
+    /** On without this one's values, the other way when it has one: the steps that need them are skipped. */
     const advanceWithout = () =>
-      advance({ ...job, failed: [...(job.failed ?? []), node.id] }, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+      advance({ ...job, failed: [...(job.failed ?? []), node.id] }, nextNodeId(definition, node.id, otherWay ? "failed" : "next"), withEmptyOutputs(job.outputs, node.id, step));
 
-    /** The step failed: the run stops there, or goes on when the streamer picked that. */
+    /** The step didn't do its work, and that's fine: the run goes on, the other way when it has one. */
+    const skip = async (message: string, note?: OutcomeNote): Promise<StepOutcome> => {
+      await log("skipped", otherWay ? `${message} ${WENT_OTHER_WAY}` : message, note);
+      return otherWay ? advanceWithout() : advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+    };
+
+    /** The step failed: the run stops there, or goes on or another way when the streamer picked that. */
     const fail = async (message: string, { note, unexpected }: { note?: OutcomeNote; unexpected?: unknown } = {}): Promise<StepOutcome> => {
-      const goesOn = node.ifFails === "go_on";
-      await log("failed", goesOn ? `${message} The workflow went on.` : message, note);
+      const goesOn = otherWay || node.ifFails === "go_on";
+      const what = otherWay ? ` ${WENT_OTHER_WAY}` : goesOn ? " The workflow went on." : "";
+      await log("failed", `${message}${what}`, note);
       const outcome = goesOn
         ? await advanceWithout()
         : await finish(job, "failed", message);
@@ -287,25 +298,24 @@ export function createExecutor(deps: ExecutorDeps) {
     // Without this value it would do half its work: "Here's the clip:" and no link.
     const needed = neededFromFailed(definition, node, job.failed ?? []);
     if (needed) {
-      await log("skipped", `This step needs "${needed.label}" from "${needed.source}", which didn't work.`);
+      await log("skipped", `This step needs "${needed.label}" from "${needed.source}", which didn't work.${otherWay ? ` ${WENT_OTHER_WAY}` : ""}`);
       return advanceWithout();
     }
 
     // The plan is checked on save too, but it can end after that.
     const product = missingProduct(step, []);
     if (product && !(await deps.hasProduct(job.userId, product))) {
-      await log("skipped", `This step comes with ${STEP_PRODUCTS[product]}, which isn't in your plan right now.`);
-      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+      return skip(`This step comes with ${STEP_PRODUCTS[product]}, which isn't in your plan right now.`);
     }
 
     // Scopes are checked on save too, but a token can lose one after that.
     // They may have reconnected just now, so a missing one is looked up again.
     const lacksScopes = async (fresh: boolean) => missingScopesForStep(node.type, await deps.grantedScopes(job.userId, fresh)).length > 0;
     if ((await lacksScopes(false)) && (await lacksScopes(true))) {
-      await log("skipped", "Reconnect Twitch to use this step.", "reconnect_twitch");
-      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+      return skip("Reconnect Twitch to use this step.", "reconnect_twitch");
     }
 
+    // Not the other way: a test leaves it out, it didn't go wrong.
     if (job.test && step.kind === "action" && step.skippedInTest) {
       await log("skipped", step.skippedInTest);
       return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
@@ -357,8 +367,7 @@ export function createExecutor(deps: ExecutorDeps) {
     }
     await deps.stepResults.save(job.runId, job.seq, result);
     if ("skip" in result) {
-      await log("skipped", result.skip, result.note);
-      return advance(job, nextNodeId(definition, node.id, "next"), withEmptyOutputs(job.outputs, node.id, step));
+      return skip(result.skip, result.note);
     }
     await log("ok", result.message ?? step.label, undefined, result.outputs);
     const outputs = result.outputs ? { ...job.outputs, [node.id]: result.outputs } : job.outputs;

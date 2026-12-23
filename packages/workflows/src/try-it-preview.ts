@@ -152,7 +152,8 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
     }
     const config = parsed.data as Record<string, unknown>;
 
-    if (isBranching(node)) {
+    const acts = step.kind === "action" && step.provider !== "flow";
+    if (isBranching(node) && !acts) {
       const ways = possibleWays(node, config, checks);
       for (const way of ways) {
         const label = branchesOf(node).find((branch) => branch.kind === way)?.label ?? "";
@@ -160,7 +161,7 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
       }
       return;
     }
-    if (step.kind === "action" && step.provider !== "flow") {
+    if (acts) {
       const details = step.fields.flatMap((field) => {
         const value = isFieldShown(field, config, step) ? fieldText(field, config[field.key], scope, event) : null;
         return value === null ? [] : [{ label: field.label, value }];
@@ -169,6 +170,9 @@ export function previewTryIt(definition: WorkflowDefinition, trigger: TriggerDef
       actions.push({ ...base, details, ...(skipped ? { skipped } : {}), asksFirst: !skipped && step.askBeforeTest === true });
     }
     follow(nextNodeId(definition, node.id, "next"), when);
+    // A step a test leaves out counts as if it worked.
+    const failed = branchesOf(node).find((branch) => branch.kind === "failed");
+    if (failed && !(acts && step.skippedInTest)) follow(nextNodeId(definition, node.id, failed.kind), [...when, `${base.step}: ${failed.label}`]);
   }
 
   const triggerNode = definition.nodes.find((node) => node.type === trigger.type);

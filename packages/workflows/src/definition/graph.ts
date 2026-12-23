@@ -1,5 +1,5 @@
 import { getStep } from "../catalog/registry";
-import type { StepBranch } from "../catalog/types";
+import type { StepBranch, StepDef } from "../catalog/types";
 import type { EdgeKind, WorkflowDefinition, WorkflowNode } from "./schema";
 
 /** Graph helpers shared by the validator, the builder's edits and the engine's executor. */
@@ -20,27 +20,41 @@ const YES_NO: readonly StepBranch[] = [
   { kind: "yes", label: "Yes" },
   { kind: "no", label: "No" },
 ];
+const WORKED_OR_NOT: readonly StepBranch[] = [
+  { kind: "next", label: "It worked" },
+  { kind: "failed", label: "It didn't work" },
+];
+
+type BranchingNode = Pick<WorkflowNode, "type" | "config" | "ifFails">;
+
+/** Whether a step can fail on its own, so the streamer picks what happens then: the ones that do something outside the workflow. */
+export function canFail(step: StepDef | undefined): boolean {
+  return step?.kind === "action" && step.provider !== "flow";
+}
 
 /**
  * Every way out of a node, in canvas order: none for End, the step's own list
  * when it branches by its settings ("Choose a path"), Yes and No for "Only
- * if", else `next`.
+ * if", `next` and `failed` for a step that goes another way when it doesn't
+ * work, else `next`.
  */
-export function branchesOf(node: Pick<WorkflowNode, "type" | "config">): readonly StepBranch[] {
+export function branchesOf(node: BranchingNode): readonly StepBranch[] {
   if (node.type === END_STEP) return [];
   const step = getStep(node.type);
   if (step?.branches) return step.branches(node.config ?? {});
+  if (node.ifFails === "other_way" && canFail(step)) return WORKED_OR_NOT;
   return step?.kind === "condition" ? YES_NO : NEXT;
 }
 
 /** Whether a node splits the flow: then every way out needs a step, if only End. */
-export function isBranching(node: Pick<WorkflowNode, "type" | "config">): boolean {
+export function isBranching(node: BranchingNode): boolean {
   return branchesOf(node).some((branch) => branch.kind !== "next");
 }
 
 /**
  * The branch that keeps what followed when a branching step is put in, or
- * removed: Otherwise for "Choose a path", Yes for "Only if".
+ * removed: Otherwise for "Choose a path", Yes for "Only if", `next` for a
+ * step that goes another way when it doesn't work.
  */
 export function keptBranch(branches: readonly StepBranch[]): EdgeKind | undefined {
   return branches.find((branch) => branch.kind === "otherwise")?.kind ?? branches[0]?.kind;
