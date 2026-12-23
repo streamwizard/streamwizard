@@ -10,6 +10,13 @@ export const mbCount = z.number().int().min(0).max(1_000_000_000_000);
 
 export const ipv4 = z.ipv4();
 
+/** A node's tailnet address (`tailscale ip -4`): an IPv4 address inside
+ *  100.64.0.0/10, the range Tailscale assigns from. */
+export const tailnetIpv4 = z.ipv4().refine((ip) => {
+  const [first, second] = ip.split(".").map(Number);
+  return first === 100 && second !== undefined && second >= 64 && second <= 127;
+});
+
 /** Any IP address. */
 export const ipAddress = z.union([z.ipv4(), z.ipv6()]);
 
