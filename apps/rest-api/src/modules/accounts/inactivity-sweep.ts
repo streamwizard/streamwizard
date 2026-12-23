@@ -7,7 +7,7 @@ import type { DeleteAccountStatus } from "@/modules/accounts/account-deleter";
  * deletion. NOTICE_DAYS before that it gets a warning email; signing in (or
  * streaming with StreamWizard) in between clears the warning. What counts as
  * activity is defined in SQL (account_last_activity). jobs/inactive-accounts.ts
- * wires the real services.
+ * wires the real services and says when it runs.
  *
  * A warning only counts once the email provider accepted it, and the
  * NOTICE_DAYS start there. No email address, a failed send or a run that
@@ -21,9 +21,6 @@ export const NOTICE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const MAX_DELETIONS_PER_RUN = 25;
 const LIST_LIMIT = 2000;
-
-const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const FIRST_SWEEP_DELAY_MS = 5 * 60 * 1000;
 
 export function addMonths(date: Date, months: number): Date {
   const result = new Date(date);
@@ -55,9 +52,6 @@ export interface InactiveSweepResult {
 }
 
 export function createInactivitySweep(deps: InactiveAccountsDeps) {
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<InactiveSweepResult> | null = null;
-
   async function warn(account: InactiveAccount, now: Date, result: InactiveSweepResult): Promise<void> {
     // Nobody to warn, so nothing may happen to the account.
     const email = account.email?.trim();
@@ -89,80 +83,56 @@ export function createInactivitySweep(deps: InactiveAccountsDeps) {
     result.warned++;
   }
 
-  async function sweep(): Promise<InactiveSweepResult> {
-    if (inFlight) return inFlight;
-    inFlight = (async () => {
-      const result: InactiveSweepResult = { warned: 0, deleted: 0, skipped: 0, failed: 0 };
-      const now = deps.now();
-      await deps.clearStaleWarnings();
-      // Everyone whose warning is due: last active before (now + notice) - 24 months.
-      const inactiveBefore = addMonths(new Date(now.getTime() + NOTICE_DAYS * DAY_MS), -INACTIVE_MONTHS);
-      const accounts = await deps.listInactive(inactiveBefore, LIST_LIMIT);
-      let attempts = 0;
-      let capped = false;
+  /** One pass. `signal` ends it between accounts. */
+  async function sweep(signal?: AbortSignal): Promise<InactiveSweepResult> {
+    const result: InactiveSweepResult = { warned: 0, deleted: 0, skipped: 0, failed: 0 };
+    const now = deps.now();
+    await deps.clearStaleWarnings();
+    // Everyone whose warning is due: last active before (now + notice) - 24 months.
+    const inactiveBefore = addMonths(new Date(now.getTime() + NOTICE_DAYS * DAY_MS), -INACTIVE_MONTHS);
+    const accounts = await deps.listInactive(inactiveBefore, LIST_LIMIT);
+    let attempts = 0;
+    let capped = false;
 
-      for (const account of accounts) {
-        try {
-          if (!account.warnedAt || !account.deletionDueAt) {
-            await warn(account, now, result);
-            continue;
-          }
-          const noticeEnds = new Date(account.warnedAt).getTime() + NOTICE_DAYS * DAY_MS;
-          const due = Math.max(new Date(account.deletionDueAt).getTime(), noticeEnds);
-          if (due > now.getTime()) continue;
-          if (attempts >= MAX_DELETIONS_PER_RUN) {
-            capped = true;
-            continue;
-          }
-          // Counted before it runs: a deletion that fails halfway counts too.
-          attempts++;
-          const { status } = await deps.deleteAccount(account.userId, () =>
-            deps.isStillDue(account.userId, addMonths(deps.now(), -INACTIVE_MONTHS)),
-          );
-          if (status === "deleted") result.deleted++;
-          else if (status !== "not_found") {
-            // Nothing was deleted, so it doesn't use up the run's limit.
-            attempts--;
-            result.skipped++;
-          }
-        } catch (error) {
-          deps.report(error, "inactive-accounts: account", { userId: account.userId });
-          result.failed++;
+    for (const account of accounts) {
+      if (signal?.aborted) break;
+      try {
+        if (!account.warnedAt || !account.deletionDueAt) {
+          await warn(account, now, result);
+          continue;
         }
-      }
-      if (capped) {
-        deps.report(
-          new Error(`inactive-accounts: deletion cap of ${MAX_DELETIONS_PER_RUN} hit, the rest waits for the next run`),
-          "inactive-accounts: cap",
+        const noticeEnds = new Date(account.warnedAt).getTime() + NOTICE_DAYS * DAY_MS;
+        const due = Math.max(new Date(account.deletionDueAt).getTime(), noticeEnds);
+        if (due > now.getTime()) continue;
+        if (attempts >= MAX_DELETIONS_PER_RUN) {
+          capped = true;
+          continue;
+        }
+        // Counted before it runs: a deletion that fails halfway counts too.
+        attempts++;
+        const { status } = await deps.deleteAccount(account.userId, () =>
+          deps.isStillDue(account.userId, addMonths(deps.now(), -INACTIVE_MONTHS)),
         );
+        if (status === "deleted") result.deleted++;
+        else if (status !== "not_found") {
+          // Nothing was deleted, so it doesn't use up the run's limit.
+          attempts--;
+          result.skipped++;
+        }
+      } catch (error) {
+        deps.report(error, "inactive-accounts: account", { userId: account.userId });
+        result.failed++;
       }
-      return result;
-    })().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+    }
+    if (capped) {
+      deps.report(
+        new Error(`inactive-accounts: deletion cap of ${MAX_DELETIONS_PER_RUN} hit, the rest waits for the next run`),
+        "inactive-accounts: cap",
+      );
+    }
+    return result;
   }
 
-  function start(): void {
-    if (timer) return;
-    const run = () =>
-      sweep()
-        .then((r) => {
-          if (r.warned || r.deleted || r.skipped || r.failed) {
-            console.log(`[inactive-accounts] warned ${r.warned}, deleted ${r.deleted}, skipped ${r.skipped}, failed ${r.failed}`);
-          }
-        })
-        .catch((error) => deps.report(error, "inactive-accounts: sweep"));
-    setTimeout(run, FIRST_SWEEP_DELAY_MS).unref?.();
-    timer = setInterval(run, SWEEP_INTERVAL_MS);
-    timer.unref?.();
-  }
-
-  function stop(): void {
-    if (timer) clearInterval(timer);
-    timer = null;
-  }
-
-  return { sweep, start, stop };
+  return { sweep };
 }
 

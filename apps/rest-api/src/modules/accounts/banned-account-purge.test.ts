@@ -102,13 +102,15 @@ describe("banned account purge sweep", () => {
     expect(reported).toEqual(["banned-account-purge.list"]);
   });
 
-  it("shares one pass between overlapping calls", async () => {
-    let lists = 0;
-    const { purge } = harness(async () => {
-      lists++;
-      return [];
+  it("ends after the account it is on when it is stopped", async () => {
+    const stopping = new AbortController();
+    const { purge, deleted } = harness(async () => ["a", "b"], {
+      delete: () => {
+        stopping.abort();
+        return "deleted";
+      },
     });
-    await Promise.all([purge.sweep(), purge.sweep()]);
-    expect(lists).toBe(1);
+    expect(await purge.sweep(stopping.signal)).toEqual({ due: 2, deleted: 1, skipped: 0, failed: 0 });
+    expect(deleted).toEqual(["a"]);
   });
 });

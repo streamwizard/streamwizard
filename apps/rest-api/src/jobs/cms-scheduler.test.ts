@@ -423,6 +423,23 @@ describe("cms scheduler", () => {
     await Promise.all([first, second]);
     expect(claims).toBe(1);
   });
+
+  it("leaves the posts after the one it is on for the next tick when it is stopped", async () => {
+    const second = "33333333-3333-4333-8333-333333333333";
+    let stopped: Promise<void> | undefined;
+    const { scheduler, calls } = harness({
+      due: [published, { ...published, content_id: second }],
+      retries: [retry()],
+      actor: async () => {
+        stopped = scheduler.stop();
+        return { actor_twitch_username: null, actor_avatar_url: null };
+      },
+    });
+    expect(await scheduler.tick()).toEqual({ published: 1, failed: 0, retried: 0, dropped: 0 });
+    await stopped;
+    expect(calls.logged.map((event) => event.type)).toEqual(["content.published"]);
+    expect(calls.deleted).toEqual([]);
+  });
 });
 
 describe("retryDelayMs", () => {
