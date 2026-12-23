@@ -1,5 +1,5 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { mkdtemp, mkdir, rm, utimes } from "node:fs/promises";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { mkdtemp, mkdir, readdir, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -11,19 +11,27 @@ process.env.OBS_CONFIG_BASE = CONFIG_BASE;
 const bucket = new Map<string, Uint8Array>();
 const ops = { put: [] as string[], deleted: [] as string[], copy: [] as string[] };
 let failPut: ((key: string) => boolean) | null = null;
+let failList: ((prefix: string) => boolean) | null = null;
+let failGet: ((key: string) => boolean) | null = null;
+let noBody: ((key: string) => boolean) | null = null;
+let holdGet: ((key: string) => Promise<void>) | null = null;
 
 const send = async (cmd: { constructor: { name: string }; input: any }) => {
   const input = cmd.input;
   switch (cmd.constructor.name) {
     case "ListObjectsV2Command": {
+      if (failList?.(input.Prefix)) throw new Error("list failed");
       const Contents = [...bucket.keys()]
         .filter((k) => k.startsWith(input.Prefix))
         .map((Key) => ({ Key, ETag: `"${Key}"`, Size: bucket.get(Key)!.byteLength }));
       return { Contents, IsTruncated: false };
     }
     case "GetObjectCommand": {
+      if (failGet?.(input.Key)) throw new Error("get failed");
+      await holdGet?.(input.Key);
       const data = bucket.get(input.Key);
       if (!data) throw new Error("NoSuchKey");
+      if (noBody?.(input.Key)) return {};
       return { Body: { transformToWebStream: () => new Response(data).body } };
     }
     case "PutObjectCommand": {
@@ -60,6 +68,8 @@ const {
   moveObsMediaFile,
   deleteObsMediaFile,
   removeLocalConfig,
+  hasPulledConfig,
+  persistAndRemoveLocalConfig,
 } = await import("./obs-config");
 
 const USER = "user-1";
@@ -88,6 +98,10 @@ beforeEach(async () => {
   bucket.clear();
   resetOps();
   failPut = null;
+  failList = null;
+  failGet = null;
+  noBody = null;
+  holdGet = null;
   await removeLocalConfig(ID);
 });
 
@@ -246,6 +260,159 @@ describe("pullObsConfig", () => {
     expect(await Bun.file(join(cfgDir, "basic/scenes/Main.json")).text()).toBe("newer");
     expect(await Bun.file(join(cfgDir, "basic/profiles/StreamWizard/basic.ini")).text()).toBe("[Video] plan");
     expect(await Bun.file(join(cfgDir, "basic/profiles/Other/basic.ini")).exists()).toBe(false);
+  });
+});
+
+describe("starting an instance", () => {
+  test("a first start with nothing saved yet boots from the template", async () => {
+    bucket.set(`${TEMPLATE}basic/scenes/Default.json`, enc("template"));
+
+    await pullObsConfig(USER, ID);
+
+    expect(await Bun.file(join(cfgDir, "basic/scenes/Default.json")).text()).toBe("template");
+    expect(await hasPulledConfig(ID)).toBe(true);
+  });
+
+  test("folder placeholder objects in the bucket are not files", async () => {
+    bucket.set(`${TEMPLATE}basic/`, enc(""));
+    bucket.set(`${TEMPLATE}basic/scenes/`, enc(""));
+    bucket.set(`${TEMPLATE}basic/scenes/Default.json`, enc("{}"));
+
+    await pullObsConfig(USER, ID);
+    expect(await Bun.file(join(cfgDir, "basic/scenes/Default.json")).text()).toBe("{}");
+  });
+
+  test("a leftover dir with only media can't be booted from when it can't be pushed", async () => {
+    bucket.set(`${OVERLAY}global.ini`, enc("user"));
+    await writeLocal(join(mediaDir, "late.mp4"), "video");
+    failPut = () => true;
+
+    await expect(pullObsConfig(USER, ID)).rejects.toThrow("failed to sync");
+
+    failPut = null;
+    await pullObsConfig(USER, ID);
+    expect(await Bun.file(join(cfgDir, "global.ini")).text()).toBe("user");
+    expect(await Bun.file(join(mediaDir, "late.mp4")).text()).toBe("video");
+  });
+});
+
+describe("removing the local dir", () => {
+  test("also clears what an interrupted pull or removal left", async () => {
+    await writeLocal(join(cfgDir, "global.ini"), "x");
+    await writeLocal(join(CONFIG_BASE, `.pull-${ID}`, "obs-studio", "global.ini"), "x");
+    await writeLocal(join(CONFIG_BASE, `.removed-${ID}`, "obs-studio", "global.ini"), "x");
+
+    await removeLocalConfig(ID);
+    expect(await readdir(CONFIG_BASE)).toEqual([]);
+  });
+});
+
+describe("the final push after a stop", () => {
+  const sleeps: number[] = [];
+  let sleepSpy: ReturnType<typeof spyOn<typeof Bun, "sleep">>;
+
+  beforeEach(() => {
+    sleeps.length = 0;
+    sleepSpy = spyOn(Bun, "sleep").mockImplementation(async (ms) => {
+      sleeps.push(ms as number);
+    });
+  });
+  afterEach(() => sleepSpy.mockRestore());
+
+  test("keeps the dir when every attempt fails", async () => {
+    await writeLocal(join(cfgDir, "global.ini"), "newest");
+    failPut = () => true;
+
+    expect(await persistAndRemoveLocalConfig(USER, ID)).toBe(false);
+    expect(sleeps).toHaveLength(2);
+    expect(await Bun.file(join(cfgDir, "global.ini")).text()).toBe("newest");
+
+    // The next start still gets it to S3.
+    failPut = null;
+    await pullObsConfig(USER, ID);
+    expect(text(`${OVERLAY}global.ini`)).toBe("newest");
+  });
+
+  test("removes the dir once a retry got everything to S3", async () => {
+    await writeLocal(join(cfgDir, "global.ini"), "newest");
+    let attempts = 0;
+    failPut = () => ++attempts === 1;
+
+    expect(await persistAndRemoveLocalConfig(USER, ID)).toBe(true);
+    expect(text(`${OVERLAY}global.ini`)).toBe("newest");
+    expect(await readdir(CONFIG_BASE)).toEqual([]);
+  });
+});
+
+describe("a pull that fails partway", () => {
+  const SCENE = "basic/scenes/Main.json";
+  const localDirs = () => readdir(CONFIG_BASE);
+
+  beforeEach(() => {
+    bucket.set(`${TEMPLATE}${SCENE}`, enc("template"));
+    bucket.set(`${TEMPLATE}global.ini`, enc("template"));
+    bucket.set(`${OVERLAY}${SCENE}`, enc("user"));
+    bucket.set(`${OVERLAY}global.ini`, enc("user"));
+    bucket.set(`${MEDIA}intro.mp4`, enc("video"));
+  });
+
+  const failures: [string, () => void][] = [
+    ["listing the template", () => (failList = (p) => p === TEMPLATE)],
+    ["listing the saved config", () => (failList = (p) => p === OVERLAY)],
+    ["downloading one saved file", () => (failGet = (k) => k === `${OVERLAY}${SCENE}`)],
+    ["getting a saved file without its content", () => (noBody = (k) => k === `${OVERLAY}${SCENE}`)],
+    ["listing the media", () => (failList = (p) => p === MEDIA)],
+    ["downloading a media file", () => (failGet = (k) => k === `${MEDIA}intro.mp4`)],
+  ];
+
+  for (const [step, breakIt] of failures) {
+    test(`${step}: throws, leaves nothing on disk, and no later push touches the saved config`, async () => {
+      breakIt();
+      await expect(pullObsConfig(USER, ID)).rejects.toThrow();
+      expect(await localDirs()).toEqual([]);
+
+      failList = null;
+      failGet = null;
+      noBody = null;
+      await pushObsConfig(USER, ID, { deletes: false }); // autosave
+      await pushObsConfig(USER, ID); // stop
+      await pullObsConfig(USER, ID); // next start, with its leftover push
+
+      expect(ops.put).toEqual([]);
+      expect(text(`${OVERLAY}${SCENE}`)).toBe("user");
+      expect(text(`${OVERLAY}global.ini`)).toBe("user");
+      expect(await Bun.file(join(cfgDir, SCENE)).text()).toBe("user");
+    });
+  }
+
+  test("files are not visible to a push while the pull is still running", async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let reached = () => {};
+    const atOverlay = new Promise<void>((r) => (reached = r));
+    holdGet = async (key) => {
+      if (key !== `${OVERLAY}${SCENE}`) return;
+      reached();
+      await held;
+    };
+
+    const pulling = pullObsConfig(USER, ID);
+    await atOverlay;
+    await pushObsConfig(USER, ID);
+    expect(ops.put).toEqual([]);
+
+    release();
+    await pulling;
+    expect(await Bun.file(join(cfgDir, SCENE)).text()).toBe("user");
+  });
+
+  test("what a manager crash left of a half-done pull is dropped by the next one", async () => {
+    await writeLocal(join(CONFIG_BASE, `.pull-${ID}`, "obs-studio", "basic/scenes/Extra.json"), "template");
+
+    await pullObsConfig(USER, ID);
+
+    expect(await localDirs()).toEqual([ID]);
+    expect(await Bun.file(join(cfgDir, "basic/scenes/Extra.json")).exists()).toBe(false);
   });
 });
 

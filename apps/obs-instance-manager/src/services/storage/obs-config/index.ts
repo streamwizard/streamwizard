@@ -13,3 +13,4 @@ export { pullObsConfig } from "./pull";
 export { pushObsMediaFile, moveObsMediaFile, deleteObsMediaFile } from "./media-sync";
 export { injectObsWsPassword, injectStreamKey, clearStreamKey } from "./secrets";
 export { removeLocalConfig, removeS3Config } from "./cleanup";
+export { hasPulledConfig } from "./manifest";

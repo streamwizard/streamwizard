@@ -1,6 +1,6 @@
 import { mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { instanceDir } from "./paths";
+import { instanceDir, pathExists } from "./paths";
 
 // ── Sync manifest ───────────────────────────────────────────────────────────
 // Records what S3 holds for each synced file, so a push only uploads files
@@ -31,15 +31,19 @@ export function emptyManifest(): SyncManifest {
   return { version: 1, config: {}, media: {} };
 }
 
-function manifestPath(instanceId: string): string {
-  return join(instanceDir(instanceId), ".sync-manifest.json");
+const MANIFEST_FILE = ".sync-manifest.json";
+
+// Whether this instance's dir came from a pull. A dir Docker created for a
+// container started outside the API has no manifest, and only a blank config.
+export async function hasPulledConfig(instanceId: string): Promise<boolean> {
+  return pathExists(join(instanceDir(instanceId), MANIFEST_FILE));
 }
 
 // A missing or unreadable manifest (dirs from before it existed) means every
 // file is treated as changed once and nothing is deleted.
 export async function loadManifest(instanceId: string): Promise<SyncManifest> {
   try {
-    const m = JSON.parse(await Bun.file(manifestPath(instanceId)).text());
+    const m = JSON.parse(await Bun.file(join(instanceDir(instanceId), MANIFEST_FILE)).text());
     if (m?.version === 1 && m.config && m.media) return m;
   } catch {
     // no manifest yet
@@ -48,7 +52,11 @@ export async function loadManifest(instanceId: string): Promise<SyncManifest> {
 }
 
 export async function saveManifest(instanceId: string, manifest: SyncManifest): Promise<void> {
-  const path = manifestPath(instanceId);
+  await writeManifest(instanceDir(instanceId), manifest);
+}
+
+export async function writeManifest(dir: string, manifest: SyncManifest): Promise<void> {
+  const path = join(dir, MANIFEST_FILE);
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
   await Bun.write(tmp, JSON.stringify(manifest));

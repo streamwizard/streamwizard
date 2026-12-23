@@ -155,18 +155,21 @@ interface DownloadRecord {
   filter: (rel: string) => boolean;
 }
 
+// Throws if any file couldn't be fetched: a config with files missing must never
+// be booted from or pushed.
 export async function downloadPrefix(keys: string[], prefix: string, localBase: string, record: DownloadRecord): Promise<void> {
   const baseResolved = resolve(localBase) + sep;
 
   await mapLimit(keys, S3_SYNC_CONCURRENCY, async (key) => {
     const rel = key.slice(prefix.length);
-    if (!rel || rel.includes("\0")) return;
+    // A key ending in "/" is an empty placeholder some S3 tools create for a folder.
+    if (!rel || rel.endsWith("/") || rel.includes("\0")) return;
     const localPath = resolve(localBase, rel);
     if (!localPath.startsWith(baseResolved)) {
       log("warn", "skipping S3 key with path traversal", { key });
       return;
     }
-    if (!(await downloadToFile(key, localPath))) return;
+    if (!(await downloadToFile(key, localPath))) throw new Error(`S3 returned no content for ${key}`);
     if (!record.filter(rel)) return;
     const st = await lstat(localPath);
     record.entries[rel] = {

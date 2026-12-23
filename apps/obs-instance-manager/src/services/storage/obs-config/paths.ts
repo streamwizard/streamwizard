@@ -17,15 +17,33 @@ export function instanceDir(instanceId: string): string {
   return join(CONFIG_BASE, instanceId);
 }
 
+// Where a pull downloads to. It is renamed to instanceDir once every file is
+// there, so an instance dir always holds a complete config: nothing that pushes
+// or adopts ever sees the template without the user's files on top.
+export function pullDir(instanceId: string): string {
+  return join(CONFIG_BASE, `.pull-${instanceId}`);
+}
+
+// Where an instance dir goes before its files are deleted, for the same reason:
+// a removal that stops halfway must not leave a dir that looks like the user
+// deleted half their scenes.
+export function removedDir(instanceId: string): string {
+  return join(CONFIG_BASE, `.removed-${instanceId}`);
+}
+
+// Dirs inside an instance dir (or a pull dir).
+export const CONFIG_SUBDIR = "obs-studio";
+export const MEDIA_SUBDIR = "media";
+
 export function localConfigDir(instanceId: string): string {
-  return join(CONFIG_BASE, instanceId, "obs-studio");
+  return join(instanceDir(instanceId), CONFIG_SUBDIR);
 }
 
 // Exported so the media file-manager service (services/storage/media.ts) writes user
 // uploads into the exact same dir that gets bind-mounted to /home/app/media
 // and synced to S3 -- keeping one source of truth for the path.
 export function localMediaDir(instanceId: string): string {
-  return join(CONFIG_BASE, instanceId, "media");
+  return join(instanceDir(instanceId), MEDIA_SUBDIR);
 }
 
 export function s3Prefix(userId: string, instanceId: string): string {
