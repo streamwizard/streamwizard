@@ -14,8 +14,17 @@ const OTHER_TOKEN = "b".repeat(64);
 const SCENE = { id: "11111111-1111-4111-8111-111111111111", user_id: "22222222-2222-4222-8222-222222222222" };
 const ITEM_ID = "33333333-3333-4333-8333-333333333333";
 const FOREIGN_ITEM_ID = "44444444-4444-4444-8444-444444444444";
+/** One item per source mode, each with ids left in every filter from the other modes. */
+const SOURCE_MODE_ITEMS: Record<string, string> = {
+  "66666666-6666-4666-8666-666666666660": "all",
+  "66666666-6666-4666-8666-666666666661": "game",
+  "66666666-6666-4666-8666-666666666662": "folders",
+  "66666666-6666-4666-8666-666666666663": "custom",
+};
+const FOLDER_ID = "77777777-7777-4777-8777-777777777777";
 
 let clipQueries: { userId: string | null }[];
+let clipFilters: { folderClips: string[] | null; games: string[]; creators: string[] } | null;
 let clipId: string;
 let clipCounter = 0;
 let itemType: string;
@@ -34,7 +43,19 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
     data:
       itemId === ITEM_ID && sceneId === SCENE.id
         ? { id: ITEM_ID, type: itemType, config: { sort: "random", folderIds: [] } }
-        : null,
+        : SOURCE_MODE_ITEMS[itemId]
+          ? {
+              id: itemId,
+              type: "clips_widget",
+              config: {
+                sourceMode: SOURCE_MODE_ITEMS[itemId],
+                sort: "random",
+                folderIds: [FOLDER_ID],
+                gameIds: ["g1"],
+                creatorIds: ["c1"],
+              },
+            }
+          : null,
   }),
 }));
 // Spread the real exports: bun shares module mocks across test files.
@@ -47,9 +68,13 @@ mock.module("@repo/supabase/queries/clips/clips", () => ({
   createOverlayPlaylistClipQuery: () => {
     throw new Error("sequential path not used in this test");
   },
-  getClipFolderJunctions: async () => ({ data: [], error: null }),
-  pickRandomOverlayClip: async (_client: unknown, args: { p_user_id: string | null }) => {
+  getClipFolderJunctions: async () => ({ data: [{ clip_id: "FolderClip" }], error: null }),
+  pickRandomOverlayClip: async (
+    _client: unknown,
+    args: { p_user_id: string | null; p_clip_twitch_ids: string[] | null; p_game_ids: string[]; p_creator_ids: string[] },
+  ) => {
     clipQueries.push({ userId: args.p_user_id });
+    clipFilters = { folderClips: args.p_clip_twitch_ids, games: args.p_game_ids, creators: args.p_creator_ids };
     return {
       data: {
         id: "55555555-5555-4555-8555-555555555555",
@@ -93,6 +118,7 @@ const { getNextOverlayClip } = await import("./clips");
 describe("getNextOverlayClip", () => {
   beforeEach(() => {
     clipQueries = [];
+    clipFilters = null;
     itemType = "clips_widget";
     download = async () => ({ data: [{ landscape_download_url: "https://clips.example/x.mp4" }] });
     downloadCalls = 0;
@@ -143,6 +169,21 @@ describe("getNextOverlayClip", () => {
       ["ok-id", 42, "bad id!"] as never,
     );
     expect(next?.videoUrl).toBe("https://clips.example/x.mp4");
+  });
+
+  test("only the filters of the chosen source mode apply; ids kept from another mode don't", async () => {
+    const seen: Record<string, typeof clipFilters> = {};
+    for (const [itemId, mode] of Object.entries(SOURCE_MODE_ITEMS)) {
+      clipId = `Clip-${++clipCounter}`;
+      await getNextOverlayClip(TOKEN, itemId, null, []);
+      seen[mode] = clipFilters;
+    }
+    expect(seen).toEqual({
+      all: { folderClips: null, games: [], creators: [] },
+      game: { folderClips: null, games: ["g1"], creators: [] },
+      folders: { folderClips: ["FolderClip"], games: [], creators: [] },
+      custom: { folderClips: ["FolderClip"], games: ["g1"], creators: ["c1"] },
+    });
   });
 
   test("limits each scene owner to 30 calls a minute", async () => {

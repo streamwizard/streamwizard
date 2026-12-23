@@ -41,7 +41,7 @@ export const overlayImportTextSchema = z.string().min(1).max(1024 * 1024);
 
 /** The filters the editor's clip preview reads; the rest of the widget config is ignored. */
 export const previewClipsConfigSchema = clipsWidgetItemConfigSchema
-  .pick({ timeWindow: true, customDateRange: true, sort: true, minViewCount: true, isFeaturedOnly: true })
+  .pick({ sourceMode: true, timeWindow: true, customDateRange: true, sort: true, minViewCount: true, isFeaturedOnly: true })
   .extend({
     folderIds: z.array(guidSchema).max(200),
     gameIds: z.array(z.string().max(32)).max(200),
