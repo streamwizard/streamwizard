@@ -2,13 +2,15 @@
 -- (20270104100200), so an account without a Twitch link is cleared like one
 -- with: its rows, its clip folders at every depth, the linked Discord member's
 -- activity and the text of their tickets. A second run does nothing.
+-- The same step clears what they wrote from the event log and the ticket
+-- timeline, their Discord id from the settings audit, and their ingest keys.
 -- Clip folders, overlay widgets, widget instances and library entries also go
 -- with the sign-in account on their own (20270104100000).
 -- delete_user_data(twitch id) itself is covered in account_deletion.test.sql.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(31);
+SELECT plan(35);
 
 -- D signed up with Discord and has no Twitch link. T is a Twitch account.
 -- C has neither and is removed as a sign-in account only. K keeps everything.
@@ -131,6 +133,39 @@ INSERT INTO public.discord_ticket_messages (ticket_id, message_id, author_discor
   ('61300000-0000-4000-8000-0000000000d9', '9613000000000000m1', '961300000000000d1', 'delbyid_d', 'My message', now()),
   ('61300000-0000-4000-8000-0000000000d9', '9613000000000000m2', '961300000000000e9', 'delbyid_staff', 'Staff reply', now());
 
+-- The timeline of D's ticket and of a ticket another member opened, the same
+-- changes in the event log, and a settings change each.
+INSERT INTO public.discord_tickets (id, guild_id, ticket_number, channel_id, opener_discord_user_id, opener_name,
+    subject, description, category) VALUES
+  ('61300000-0000-4000-8000-0000000000e9', '9613000000000000g1', 961302, '9613000000000000c3', '961300000000000e9',
+   'delbyid_member', 'Their subject', 'Their description', 'delbyidgeneral');
+INSERT INTO public.discord_ticket_events (ticket_id, type, actor_discord_id, actor_name, detail) VALUES
+  ('61300000-0000-4000-8000-0000000000d9', 'feedback_submitted', NULL, NULL, '{"rating":4,"comment":"My comment"}'),
+  ('61300000-0000-4000-8000-0000000000d9', 'renamed', '961300000000000e9', 'delbyid_staff', '{"from":"My subject","to":"My new subject"}'),
+  ('61300000-0000-4000-8000-0000000000d9', 'priority_changed', '961300000000000e9', 'delbyid_staff', '{"from":"low","to":"high"}'),
+  ('61300000-0000-4000-8000-0000000000e9', 'feedback_submitted', NULL, NULL, '{"rating":5,"comment":"Their comment"}');
+INSERT INTO public.platform_events (event_type, subject_user_id, payload) VALUES
+  ('ticket.updated', '61300000-0000-4000-8000-0000000000d1', '{"change":"renamed","from":"My subject","to":"My new subject"}'),
+  ('ticket.updated', '61300000-0000-4000-8000-0000000000d1', '{"change":"priority_changed","from":"low","to":"high"}'),
+  ('ticket.updated', '61300000-0000-4000-8000-0000000000e1', '{"change":"renamed","from":"K subject","to":"K new subject"}');
+INSERT INTO public.discord_settings_audit (guild_id, section, changed_by, changed_by_discord_id) VALUES
+  ('9613000000000000g1', 'welcome', '61300000-0000-4000-8000-0000000000d1', '961300000000000d1'),
+  ('9613000000000000g1', 'welcome', NULL, '961300000000000e9');
+
+-- Ingest: a stream key with a session and an output key each.
+INSERT INTO public.ingest_stream_keys (id, user_id, stream_key_hash, stream_key_prefix) VALUES
+  ('61300000-0000-4000-8000-0000000000da', '61300000-0000-4000-8000-0000000000d1', repeat('6d', 32), 'delbyidd'),
+  ('61300000-0000-4000-8000-0000000000aa', '61300000-0000-4000-8000-0000000000a1', repeat('6a', 32), 'delbyidt'),
+  ('61300000-0000-4000-8000-0000000000ea', '61300000-0000-4000-8000-0000000000e1', repeat('6e', 32), 'delbyidk');
+INSERT INTO public.ingest_sessions (user_id, key_id, protocol) VALUES
+  ('61300000-0000-4000-8000-0000000000d1', '61300000-0000-4000-8000-0000000000da', 'srt'),
+  ('61300000-0000-4000-8000-0000000000a1', '61300000-0000-4000-8000-0000000000aa', 'srt'),
+  ('61300000-0000-4000-8000-0000000000e1', '61300000-0000-4000-8000-0000000000ea', 'srt');
+INSERT INTO public.ingest_output_keys (user_id, key_id, output_key) VALUES
+  ('61300000-0000-4000-8000-0000000000d1', '61300000-0000-4000-8000-0000000000da', 'delbyid-output-d'),
+  ('61300000-0000-4000-8000-0000000000a1', '61300000-0000-4000-8000-0000000000aa', 'delbyid-output-t'),
+  ('61300000-0000-4000-8000-0000000000e1', '61300000-0000-4000-8000-0000000000ea', 'delbyid-output-k');
+
 -- The tables delete_user_data_by_user_id clears, by account.
 CREATE FUNCTION pg_temp.account_rows(p_user_id uuid) RETURNS SETOF text LANGUAGE sql AS $$
   SELECT 'users' WHERE EXISTS (SELECT 1 FROM public.users WHERE id = p_user_id)
@@ -152,6 +187,9 @@ CREATE FUNCTION pg_temp.account_rows(p_user_id uuid) RETURNS SETOF text LANGUAGE
   UNION ALL SELECT 'irl_geo_track' WHERE EXISTS (SELECT 1 FROM public.irl_geo_track WHERE user_id = p_user_id)
   UNION ALL SELECT 'testimonials' WHERE EXISTS (SELECT 1 FROM public.testimonials WHERE user_id = p_user_id)
   UNION ALL SELECT 'feedback' WHERE EXISTS (SELECT 1 FROM public.feedback WHERE user_id = p_user_id)
+  UNION ALL SELECT 'ingest_stream_keys' WHERE EXISTS (SELECT 1 FROM public.ingest_stream_keys WHERE user_id = p_user_id)
+  UNION ALL SELECT 'ingest_sessions' WHERE EXISTS (SELECT 1 FROM public.ingest_sessions WHERE user_id = p_user_id)
+  UNION ALL SELECT 'ingest_output_keys' WHERE EXISTS (SELECT 1 FROM public.ingest_output_keys WHERE user_id = p_user_id)
 $$;
 -- Their overlay items, which hang on the scene.
 CREATE FUNCTION pg_temp.fixture_rows(p_ids uuid[]) RETURNS SETOF text LANGUAGE sql AS $$
@@ -171,10 +209,10 @@ $$;
 GRANT EXECUTE ON FUNCTION pg_temp.account_rows(uuid), pg_temp.fixture_rows(uuid[]), pg_temp.channel_rows(text) TO service_role;
 
 -- The fixtures are there before anything is deleted.
-SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000d1')), 16,
+SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000d1')), 19,
   'the account without Twitch starts with rows in every table it can have');
 SELECT is((SELECT count(*)::int FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000a1'))
-        + (SELECT count(*)::int FROM pg_temp.channel_rows('9613001001')), 25,
+        + (SELECT count(*)::int FROM pg_temp.channel_rows('9613001001')), 28,
   'the Twitch account starts with rows in every table it can have');
 
 -- Shape and grants ---------------------------------------------------------------
@@ -233,6 +271,25 @@ SELECT results_eq(
   $$VALUES ('Deleted user', ''), ('delbyid_staff', 'Staff reply')$$,
   'their ticket message is emptied and the staff reply stays');
 SELECT results_eq(
+  $$SELECT type, detail FROM public.discord_ticket_events
+    WHERE ticket_id = '61300000-0000-4000-8000-0000000000d9' ORDER BY type$$,
+  $$VALUES ('feedback_submitted', '{"rating":4}'::jsonb), ('priority_changed', '{"from":"low","to":"high"}'::jsonb),
+           ('renamed', '{}'::jsonb)$$,
+  'their ticket''s timeline keeps its entries, without their feedback comment or the renamed subjects');
+SELECT results_eq(
+  $$SELECT event_type, payload->>'change', payload ?| ARRAY['title', 'description', 'from', 'to'], payload->>'text_purged'
+    FROM public.platform_events
+    WHERE subject_user_id = '61300000-0000-4000-8000-0000000000d1' AND event_type IN ('feedback.submitted', 'ticket.updated')
+    ORDER BY event_type, payload->>'change'$$,
+  $$VALUES ('feedback.submitted', NULL, false, 'true'), ('ticket.updated', 'priority_changed', true, NULL),
+           ('ticket.updated', 'renamed', false, 'true')$$,
+  'the event log loses their feedback title and the renamed subjects, and keeps a priority change as it was');
+SELECT results_eq(
+  $$SELECT changed_by_discord_id FROM public.discord_settings_audit
+    WHERE guild_id = '9613000000000000g1' ORDER BY changed_by_discord_id NULLS FIRST$$,
+  $$VALUES (NULL::text), ('961300000000000e9')$$,
+  'a settings change they made stays, without their Discord id');
+SELECT results_eq(
   $$SELECT payload->>'reason', payload->>'discord_user_id', payload ? 'twitch_user_id' FROM public.platform_events
     WHERE event_type = 'user.deleted' AND subject_user_id = '61300000-0000-4000-8000-0000000000d1'$$,
   $$VALUES ('inactive', '961300000000000d1', false)$$, 'the deletion is logged with its reason');
@@ -287,13 +344,19 @@ SELECT is_empty(
 
 -- Everyone else ---------------------------------------------------------------------
 SELECT results_eq(
+  $$SELECT (SELECT detail->>'comment' FROM public.discord_ticket_events WHERE ticket_id = '61300000-0000-4000-8000-0000000000e9'),
+           (SELECT payload->>'from' FROM public.platform_events
+             WHERE event_type = 'ticket.updated' AND subject_user_id = '61300000-0000-4000-8000-0000000000e1')$$,
+  $$VALUES ('Their comment', 'K subject')$$,
+  'another member''s ticket timeline and another account''s renamed ticket keep their text');
+SELECT results_eq(
   $$SELECT (SELECT count(*) FROM pg_temp.account_rows('61300000-0000-4000-8000-0000000000e1'))::int,
            (SELECT count(*) FROM pg_temp.channel_rows('9613001002'))::int,
            (SELECT count(*) FROM public.clip_folder_junction WHERE folder_id = '61300000-0000-4000-8000-0000000000e2')::int,
            (SELECT count(*) FROM public.discord_daily_activity WHERE user_id = '961300000000000e9')::int
          + (SELECT count(*) FROM public.discord_voice_sessions WHERE user_id = '961300000000000e9')::int
          + (SELECT count(*) FROM public.discord_guild_members WHERE user_id = '961300000000000e9')::int$$,
-  $$VALUES (10, 3, 1, 3)$$,
+  $$VALUES (13, 3, 1, 3)$$,
   'the other account and the other Discord member keep everything');
 
 SELECT * FROM finish();

@@ -135,9 +135,9 @@ In the Supabase SQL editor (runs as `postgres`):
 SELECT public.delete_user_data_by_user_id('<uuid>', 'requested');
 ```
 
-It returns the user's UUID, or NULL when there is no such account or its rows are already gone. It works with or without a Twitch link. Besides the account rows, it deletes the linked Discord member's rows from `discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`, `discord_voice_owner_prefs` and `discord_voice_rename_blocks`, and anonymises their tickets and ticket messages.
+It returns the user's UUID, or NULL when there is no such account or its rows are already gone. It works with or without a Twitch link. Besides the account rows, it deletes the linked Discord member's rows from `discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`, `discord_voice_owner_prefs` and `discord_voice_rename_blocks`, and anonymises their tickets and ticket messages. It also clears what they wrote from the event log (feedback title, ticket text, the subjects of a renamed ticket) and from the timeline of their tickets (feedback comment, renamed subjects), takes their Discord id off the settings changes they made (`discord_settings_audit`), and deletes their ingest stream keys with the sessions and output keys that hang on them.
 
-Then delete the auth user: **Dashboard → Authentication → Users → Delete**, or `auth.admin.deleteUser(userId)` with the service role. The ingest, Cloud OBS and remaining per-user tables cascade from `auth.users`, and so do clip folders, overlay widgets, widget instances and widget library entries.
+Then delete the auth user: **Dashboard → Authentication → Users → Delete**, or `auth.admin.deleteUser(userId)` with the service role. The Cloud OBS and remaining per-user tables cascade from `auth.users`, and so do clip folders, overlay widgets, widget instances and widget library entries.
 
 **Discord member without a StreamWizard account:** `delete_user_data_by_user_id` needs an account, so run its Discord part by hand. Close any ticket they still have open, then delete their ticket attachments from R2 (2.3): the tickets block below clears the list of them.
 
@@ -167,11 +167,24 @@ WHERE event_type LIKE 'message.%'
   AND payload->>'discord_user_id' = '<discord id>'
   AND NOT (payload ? 'text_purged');
 UPDATE public.platform_events
-SET payload = public.strip_platform_event_text(payload, ARRAY['description', 'subject', 'contact', 'comment'])
+SET payload = public.strip_platform_event_text(payload, ARRAY['title', 'description', 'subject', 'contact', 'comment'])
 WHERE payload->>'discord_user_id' = '<discord id>'
-  AND payload ?| ARRAY['description', 'subject', 'contact', 'comment'];
+  AND payload ?| ARRAY['title', 'description', 'subject', 'contact', 'comment'];
+UPDATE public.platform_events
+SET payload = public.strip_platform_event_text(payload, ARRAY['from', 'to'])
+WHERE payload->>'discord_user_id' = '<discord id>'
+  AND event_type = 'ticket.updated'
+  AND payload->>'change' = 'renamed'
+  AND payload ?| ARRAY['from', 'to'];
 
--- Tickets: anonymised, not deleted, so staff replies still make sense
+-- Tickets: anonymised, not deleted, so staff replies still make sense.
+-- The timeline first: it finds their tickets by the opener id.
+UPDATE public.discord_ticket_events e
+SET detail = e.detail - ARRAY['comment', 'from', 'to']
+FROM public.discord_tickets t
+WHERE t.id = e.ticket_id
+  AND t.opener_discord_user_id = '<discord id>'
+  AND e.type IN ('feedback_submitted', 'renamed');
 UPDATE public.discord_tickets
 SET opener_discord_user_id = 'deleted', opener_name = 'Deleted user',
     subject = 'Removed', description = '', close_reason = NULL, feedback_comment = NULL,
@@ -198,6 +211,10 @@ UPDATE public.discord_ticket_messages
 SET author_discord_id = NULL, author_name = 'Deleted user', author_avatar_url = NULL,
     content = '', embeds = '[]'::jsonb, attachments = '[]'::jsonb
 WHERE author_discord_id = '<discord id>';
+
+-- Settings audit
+UPDATE public.discord_settings_audit SET changed_by_discord_id = NULL
+WHERE changed_by_discord_id = '<discord id>';
 
 COMMIT;
 ```

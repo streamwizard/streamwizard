@@ -8,6 +8,16 @@
 -- It returns the user id, or NULL when the account has no profile row: there
 -- is no such account, or an earlier run already cleared it.
 --
+-- It also clears, in the same step:
+--   * the title of their feedback and the old and new subject of a renamed
+--     ticket in the event log (platform_events),
+--   * their feedback comment and the subjects of renames in the timeline of
+--     the tickets they opened (discord_ticket_events.detail),
+--   * their Discord id on the settings changes they made
+--     (discord_settings_audit),
+--   * their ingest stream keys, with the sessions and output keys that hang
+--     on them, instead of leaving those to the sign-in account's cascade.
+--
 -- delete_user_data(p_twitch_user_id, ...) keeps its signature and result and
 -- now looks the account up and calls the function above.
 --
@@ -72,9 +82,18 @@ BEGIN
 
   -- Feedback and ticket events: the text they wrote goes too.
   UPDATE public.platform_events
-  SET payload = public.strip_platform_event_text(payload, ARRAY['description', 'subject', 'contact', 'comment'])
+  SET payload = public.strip_platform_event_text(payload, ARRAY['title', 'description', 'subject', 'contact', 'comment'])
   WHERE subject_user_id = v_user_id
-    AND payload ?| ARRAY['description', 'subject', 'contact', 'comment'];
+    AND payload ?| ARRAY['title', 'description', 'subject', 'contact', 'comment'];
+
+  -- A renamed ticket: 'from' and 'to' hold its old and new subject. Other
+  -- ticket updates keep theirs (a priority, a category name).
+  UPDATE public.platform_events
+  SET payload = public.strip_platform_event_text(payload, ARRAY['from', 'to'])
+  WHERE subject_user_id = v_user_id
+    AND event_type = 'ticket.updated'
+    AND payload->>'change' = 'renamed'
+    AND payload ?| ARRAY['from', 'to'];
 
   -- The integrations delete below cascades to integrations_discord; that is
   -- part of this deletion, not a separate unlink. Transaction-local.
@@ -83,6 +102,16 @@ BEGIN
   -- Discord ticket history (SW-351): anonymise rather than delete, so staff
   -- replies and the timeline still make sense.
   IF v_discord_user_id IS NOT NULL THEN
+    -- The timeline of the tickets they opened: their feedback comment and the
+    -- subjects of renames go, the rating and the entry stay. Before the
+    -- opener is anonymised below, which is what finds their tickets.
+    UPDATE public.discord_ticket_events e
+    SET detail = e.detail - ARRAY['comment', 'from', 'to']
+    FROM public.discord_tickets t
+    WHERE t.id = e.ticket_id
+      AND t.opener_discord_user_id = v_discord_user_id
+      AND e.type IN ('feedback_submitted', 'renamed');
+
     UPDATE public.discord_ticket_messages
     SET author_discord_id = NULL, author_name = 'Deleted user', author_avatar_url = NULL,
         content = '', embeds = '[]'::jsonb, attachments = '[]'::jsonb
@@ -137,6 +166,10 @@ BEGIN
     UPDATE public.discord_voice_rename_blocks
     SET blocked_by_discord_user_id = 'deleted', blocked_by_username = 'Deleted user'
     WHERE blocked_by_discord_user_id = v_discord_user_id;
+    -- Settings changes they made stay in the audit trail, without their Discord id.
+    UPDATE public.discord_settings_audit
+    SET changed_by_discord_id = NULL
+    WHERE changed_by_discord_id = v_discord_user_id;
   END IF;
 
   DELETE FROM public.clip_folder_junction WHERE user_id = v_user_id;
@@ -178,6 +211,8 @@ BEGIN
     DELETE FROM public.system_events WHERE broadcaster_id = v_twitch_user_id;
   END IF;
   DELETE FROM public.irl_geo_track WHERE user_id = v_user_id;
+  -- Their sessions and output keys go with the stream keys (ON DELETE CASCADE).
+  DELETE FROM public.ingest_stream_keys WHERE user_id = v_user_id;
   DELETE FROM public.user_state_definitions WHERE user_id = v_user_id;
   DELETE FROM public.user_states WHERE user_id = v_user_id;
   -- user_roles rows go with the account; that isn't a revoke, so no event.
