@@ -37,7 +37,7 @@ import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-swit
 import { AutoSwitcherTab } from "@/components/irl/auto-switcher/auto-switcher-tab";
 import { listOutputKeys } from "@/actions/irl/ingest-output-keys";
 import { ALERTS_SCENE_NAME, IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl } from "@/lib/obs/obs-irl";
-import { switchSceneFromButton, toggleStreamFromButton } from "@/lib/obs/obs-controls";
+import { setStreamingFromButton, switchSceneFromButton } from "@/lib/obs/obs-controls";
 import { useIngestSourceGuard } from "@/hooks/obs/use-ingest-source-guard";
 import { IngestSourceProblemDialog } from "@/components/irl/ingest-source-problem-dialog";
 
@@ -312,7 +312,7 @@ export function CloudObsContent({
               canInteract={canInteract}
               isStreaming={obs.isStreaming}
               toggling={obs.togglingStream}
-              onToggle={() => void toggleStreamFromButton(obs)}
+              onToggle={() => void setStreamingFromButton(obs)}
             />
           )}
 

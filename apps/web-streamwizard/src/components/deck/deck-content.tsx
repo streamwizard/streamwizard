@@ -23,7 +23,7 @@ import { AlertTriangle, Loader2, MonitorOff, Radio, Square, Wifi, WifiOff } from
 import { setSceneOverride } from "@/actions/irl/auto-switcher";
 import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
 import { toggleInstance } from "@/lib/obs/instance-actions";
-import { switchSceneFromButton, toggleStreamFromButton } from "@/lib/obs/obs-controls";
+import { setStreamingFromButton, switchSceneFromButton } from "@/lib/obs/obs-controls";
 import type { Scene } from "@repo/obs-web";
 import { useObsInstanceSession } from "@/hooks/obs/use-obs-instance-session";
 import { useObsReconnectOnWake } from "@/hooks/obs/use-obs-reconnect-on-wake";
@@ -424,7 +424,7 @@ export function DeckContent({
             <Button
               variant={obs.isStreaming ? "destructive" : "default"}
               disabled={!canInteract || obs.togglingStream}
-              onClick={() => void toggleStreamFromButton(obs)}
+              onClick={() => void setStreamingFromButton(obs)}
               className={cn(deckButtonClass, "w-full")}
             >
               {obs.togglingStream ? (

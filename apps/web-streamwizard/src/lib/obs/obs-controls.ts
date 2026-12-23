@@ -14,8 +14,10 @@ export async function runObsControl(failureTitle: string, run: () => Promise<voi
   }
 }
 
-export function toggleStreamFromButton(obs: Pick<Obs, "isStreaming" | "toggleStream">): Promise<void> {
-  return runObsControl(obs.isStreaming ? "Couldn't end the stream" : "Couldn't go live", obs.toggleStream);
+/** "Go live" or "End stream", whichever the button said when it was pressed. */
+export function setStreamingFromButton(obs: Pick<Obs, "isStreaming" | "setStreaming">): Promise<void> {
+  const live = !obs.isStreaming;
+  return runObsControl(live ? "Couldn't go live" : "Couldn't end the stream", () => obs.setStreaming(live));
 }
 
 export function switchSceneFromButton(obs: Pick<Obs, "switchScene">, sceneName: string): Promise<void> {
