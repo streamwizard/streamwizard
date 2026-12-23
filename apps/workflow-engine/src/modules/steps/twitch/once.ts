@@ -5,26 +5,59 @@ import { helixStatus } from "./errors";
 /**
  * Steps that must not happen twice. When the connection breaks or times out,
  * Twitch may have done the work without us hearing it. A step that can look
- * it up does so before it tries again (`sendOnce`); one that can't leaves it
- * and says so (`MAYBE_DONE`).
+ * it up does so before it tries again (`sendOnce`); one that Twitch refuses
+ * to do twice may just be sent again (`sendAgain`); any other leaves it and
+ * says so (`MAYBE_DONE`).
  */
+
+type OnceInput = Pick<StepInput<unknown>, "ctx" | "services">;
 
 /** The request never left: there's nothing to have been done. */
 const NEVER_SENT: ReadonlySet<unknown> = new Set(["ECONNREFUSED", "ConnectionRefused", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH"]);
 
-/** Whether Twitch may have done what was asked although the call failed: no answer, or a gateway that gave up on one. */
+/** Whether a failed request may have done its work: no answer, or a gateway that gave up on one. */
+export function mayHaveArrived(status: number | undefined, code: unknown): boolean {
+  return status === undefined ? !NEVER_SENT.has(code) : status === 502 || status === 504;
+}
+
+/** Whether Twitch may have done what was asked although the call failed. */
 export function answerLost(error: unknown): boolean {
   if (!isHttpClientError(error)) return false;
-  const status = helixStatus(error);
-  if (status !== undefined) return status === 502 || status === 504;
   // Getting a new login comes before the call itself.
   const url = error.config?.url;
   if (typeof url === "string" && url.startsWith("https://id.twitch.tv/")) return false;
-  return !NEVER_SENT.has(error.code);
+  return mayHaveArrived(helixStatus(error), error.code);
 }
 
-/** For a step Twitch can't be asked about afterwards. */
-export const MAYBE_DONE: StepResult = { skip: "Twitch didn't answer, so this may not have happened. We didn't try again, to keep it from happening twice." };
+/** For a step that can't be asked about afterwards. */
+export function maybeDone(who: string): StepResult {
+  return { skip: `${who} didn't answer, so this may not have happened. We didn't try again, to keep it from happening twice.` };
+}
+
+export const MAYBE_DONE = maybeDone("Twitch");
+
+/** Whether an earlier try of this step got no answer, so what it asked for may be done already. */
+export async function answerWasLost({ ctx, services }: OnceInput): Promise<boolean> {
+  return (await services.lostAnswers.get(ctx.idempotencyKey)) !== null;
+}
+
+/**
+ * Sends something that does no harm when it's sent twice, and remembers a lost
+ * answer for the next try (`answerWasLost`). `alreadyDone`: the statuses
+ * Twitch refuses a second time with. After a lost answer such a refusal means
+ * the first try worked, so it isn't an error.
+ */
+export async function sendAgain(input: OnceInput, send: () => Promise<unknown>, ...alreadyDone: number[]): Promise<void> {
+  const lost = await answerWasLost(input);
+  try {
+    await send();
+  } catch (error) {
+    const status = helixStatus(error);
+    if (lost && status !== undefined && alreadyDone.includes(status)) return;
+    if (answerLost(error)) await input.services.lostAnswers.save(input.ctx.idempotencyKey, Date.now());
+    throw error;
+  }
+}
 
 /**
  * Sends, unless an earlier try of this step whose answer got lost did get
@@ -32,7 +65,7 @@ export const MAYBE_DONE: StepResult = { skip: "Twitch didn't answer, so this may
  * a few seconds later, so what was sent has had time to show up.
  */
 export async function sendOnce<T>(
-  { ctx, services }: Pick<StepInput<unknown>, "ctx" | "services">,
+  { ctx, services }: OnceInput,
   { find, send }: { find(sentAt: number): Promise<T | null>; send(): Promise<T> },
 ): Promise<T> {
   const lostAt = await services.lostAnswers.get(ctx.idempotencyKey);

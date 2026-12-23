@@ -1,6 +1,7 @@
 import { REWARD_LIMITS, twitchRedemptionStatus, twitchRewardCreate, twitchRewardDelete, twitchRewardState, twitchRewardUpdate } from "@repo/workflows/catalog/twitch-rewards";
 import { defineHandler, StepError } from "../types";
 import { helixStatus, isNotAllowed, twitchFailure, twitchMessage } from "./errors";
+import { answerWasLost, sendAgain } from "./once";
 import { stepText } from "./text";
 
 const TITLE_MAX = REWARD_LIMITS.title;
@@ -55,7 +56,8 @@ export const redemptionStatusHandler = defineHandler(twitchRedemptionStatus, asy
   const rewardId = typeof event?.reward?.id === "string" ? event.reward.id : "";
   if (!redemptionId || !rewardId) return { skip: "There was no redemption: this only works with the redemption trigger." };
   try {
-    await services.twitch(ctx.broadcasterId).channels.setRedemptionStatus(rewardId, redemptionId, config.status === "complete" ? "FULFILLED" : "CANCELED");
+    const { channels } = services.twitch(ctx.broadcasterId);
+    await sendAgain({ ctx, services }, () => channels.setRedemptionStatus(rewardId, redemptionId, config.status === "complete" ? "FULFILLED" : "CANCELED"), 404);
   } catch (error) {
     // 404: the redemption isn't open anymore, or its reward is gone.
     if (helixStatus(error) === 404) {
@@ -101,8 +103,8 @@ export const rewardDeleteHandler = defineHandler(twitchRewardDelete, async ({ co
   const channels = services.twitch(ctx.broadcasterId).channels;
   try {
     const reward = (await channels.getCustomRewards({ onlyOurs: true })).find((r) => r.title.toLowerCase() === title.toLowerCase());
-    if (!reward) return { skip: `There's no StreamWizard reward called "${title}".` };
-    await channels.deleteCustomReward(reward.id);
+    if (reward) await sendAgain({ ctx, services }, () => channels.deleteCustomReward(reward.id), 404);
+    else if (!(await answerWasLost({ ctx, services }))) return { skip: `There's no StreamWizard reward called "${title}".` };
   } catch (error) {
     if (helixStatus(error) === 404) return { skip: "That reward was already gone." };
     return notOurs(error, "reward");

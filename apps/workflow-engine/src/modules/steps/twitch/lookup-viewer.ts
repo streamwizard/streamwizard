@@ -2,7 +2,7 @@ import { twitchLookupViewer, twitchLookupViewerByName } from "@repo/workflows/ca
 import type { StepResult, StepServices } from "../types";
 import { defineHandler } from "../types";
 import { twitchFailure } from "./errors";
-import { stepText } from "./text";
+import { stepNamedPersonId, stepText } from "./text";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -51,6 +51,8 @@ export const lookupViewerHandler = defineHandler(twitchLookupViewer, async ({ co
 });
 
 export const lookupViewerByNameHandler = defineHandler(twitchLookupViewerByName, async ({ config, scope, ctx, services }) => {
+  const knownId = stepNamedPersonId(config.name, scope);
+  if (knownId) return lookUp(knownId, ctx.broadcasterId, services);
   const login = stepText(config.name, scope, false, 200).trim().replace(/^@/, "").split(/\s+/)[0]?.toLowerCase() ?? "";
   if (!/^[a-z0-9_]{1,25}$/.test(login)) return { skip: "There was no Twitch name to look up." };
   let user: Awaited<ReturnType<ReturnType<typeof services.twitch>["search"]["lookupUserByLogin"]>>;

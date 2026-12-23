@@ -2,6 +2,7 @@ import type { AutoModCategory } from "@repo/twitch-api";
 import { AUTOMOD_CATEGORIES, BLOCKED_TERM_LIMITS, twitchAutoModLevel, twitchAutoModMessage, twitchBlockedTerm } from "@repo/workflows/catalog/twitch-automod";
 import { defineHandler } from "../types";
 import { helixStatus, twitchFailure } from "./errors";
+import { sendAgain } from "./once";
 import { stepText } from "./text";
 
 /** The body Update AutoMod Settings gets: the overall level, or every category's. */
@@ -26,7 +27,8 @@ export const autoModMessageHandler = defineHandler(twitchAutoModMessage, async (
   if (!messageId) return { skip: "There was no held message: this only works with the AutoMod trigger." };
   const allow = config.action === "allow";
   try {
-    await services.twitch(ctx.broadcasterId).moderation.resolveHeldMessage(messageId, allow);
+    const { moderation } = services.twitch(ctx.broadcasterId);
+    await sendAgain({ ctx, services }, () => moderation.resolveHeldMessage(messageId, allow), 400, 404);
   } catch (error) {
     // 400: a mod already decided, or it expired. 404: gone.
     const status = helixStatus(error);

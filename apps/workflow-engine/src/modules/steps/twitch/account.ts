@@ -1,7 +1,7 @@
 import { BIO_MAX, CHAT_COLORS, twitchBio, twitchBlockUser, twitchChatColor, twitchWhisper, WHISPER_MAX } from "@repo/workflows/catalog/twitch-account";
 import { STREAMWIZARD_BOT_USER_ID } from "@repo/twitch-api";
 import { defineHandler, StepError } from "../types";
-import { helixStatus, isLoginRefused, twitchFailure } from "./errors";
+import { helixStatus, isCooldown, isLoginRefused, isNotAllowed, twitchFailure } from "./errors";
 import { answerLost, MAYBE_DONE } from "./once";
 import { stepPersonId, stepText } from "./text";
 
@@ -17,10 +17,11 @@ export const whisperHandler = defineHandler(twitchWhisper, async ({ config, scop
     const status = helixStatus(error);
     // 401: no verified phone on the account, unless Twitch says it's the login itself.
     if (status === 401 && !isLoginRefused(error)) throw new StepError("Twitch needs a verified phone number on your account to whisper, or reconnect Twitch.", false, { cause: error });
-    // 403: they block you or don't take whispers from strangers. 404: no such user.
-    if (status === 403 || status === 404) return { skip: "Twitch wouldn't deliver it: they may not take whispers from you." };
-    // 429: mostly the 40-new-people-a-day cap, which a retry in a minute won't lift.
-    if (status === 429) return { skip: "Twitch's whisper limit is reached (40 new people a day). Try again tomorrow." };
+    // 400: they don't take whispers from strangers, or are suspended. 404: no such user.
+    if (status === 400 || status === 404) return { skip: "Twitch wouldn't deliver it: they may not take whispers from you." };
+    if (isNotAllowed(error)) return { skip: "Twitch doesn't let your account send whispers right now." };
+    // Mostly the 40-new-people-a-day cap, which a retry in a minute won't lift.
+    if (isCooldown(error)) return { skip: "Twitch's whisper limit is reached (40 new people a day). Try again tomorrow." };
     if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Whisper");
   }

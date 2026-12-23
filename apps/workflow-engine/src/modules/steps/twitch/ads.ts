@@ -11,6 +11,7 @@ export const runAdHandler = defineHandler(twitchRunAd, async ({ config, ctx, ser
     // 400: not live, or too soon after the last ad break.
     if (helixStatus(error) === 400) return { skip: "Twitch didn't run the ad: you're not live, or the last ad break was too recent." };
     if (isCooldown(error)) return { skip: "Twitch didn't run the ad: the last ad break was too recent." };
+    if (answerLost(error)) return MAYBE_DONE;
     return twitchFailure(error, "Ad");
   }
   return { ok: true, message: `Ran a ${ad.length} s ad`, outputs: { nextAdInSeconds: ad.retry_after } };

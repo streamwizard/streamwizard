@@ -1,23 +1,29 @@
 import type { HelixPredictionOutcome } from "@repo/twitch-api";
 import { twitchEndPoll, twitchEndPrediction } from "@repo/workflows/catalog/twitch-channel";
 import { defineHandler } from "../types";
-import { twitchFailure } from "./errors";
+import { helixStatus, twitchFailure } from "./errors";
+import { answerWasLost, sendAgain } from "./once";
 import { stepText } from "./text";
 
-/** The outcome a "winner" names: its number (1, 2, ...) or its name, any case. */
+/**
+ * The outcome a "winner" names: its name in any case, or its number (1, 2, ...).
+ * The name goes first, so with outcomes called "5" and "1", "1" is the one with that name.
+ */
 export function pickOutcome(outcomes: readonly HelixPredictionOutcome[], winner: string): HelixPredictionOutcome | undefined {
   const text = winner.trim();
-  if (/^\d{1,2}$/.test(text)) return outcomes[Number(text) - 1];
-  return outcomes.find((o) => o.title.toLowerCase() === text.toLowerCase());
+  const named = outcomes.find((o) => o.title.trim().toLowerCase() === text.toLowerCase());
+  return named ?? (/^\d{1,2}$/.test(text) ? outcomes[Number(text) - 1] : undefined);
 }
 
 export const endPollHandler = defineHandler(twitchEndPoll, async ({ config, ctx, services }) => {
   const polls = services.twitch(ctx.broadcasterId).polls;
   try {
     const poll = await polls.getLatestPoll();
-    if (!poll || poll.status !== "ACTIVE") return { skip: "There was no poll running." };
-    await polls.endPoll(poll.id, config.show === "results" ? "TERMINATED" : "ARCHIVED");
+    if (poll?.status === "ACTIVE") await sendAgain({ ctx, services }, () => polls.endPoll(poll.id, config.show === "results" ? "TERMINATED" : "ARCHIVED"));
+    else if (!(await answerWasLost({ ctx, services }))) return { skip: "There was no poll running." };
   } catch (error) {
+    // 400: it ended while we asked.
+    if (helixStatus(error) === 400) return { skip: "The poll had just ended." };
     return twitchFailure(error, "Poll end");
   }
   return { ok: true, message: "Ended the poll" };
@@ -27,21 +33,29 @@ export const endPredictionHandler = defineHandler(twitchEndPrediction, async ({ 
   const predictions = services.twitch(ctx.broadcasterId).predictions;
   try {
     const prediction = await predictions.getLatestPrediction();
-    if (!prediction || (prediction.status !== "ACTIVE" && prediction.status !== "LOCKED")) return { skip: "There was no prediction open." };
+    // After a lost answer, a prediction that is locked or over is what this step asked for.
+    const lost = await answerWasLost({ ctx, services });
+    const open = prediction?.status === "ACTIVE" || prediction?.status === "LOCKED";
+    if (!prediction || (!open && !lost)) return { skip: "There was no prediction open." };
+    const end = (status: "LOCKED" | "CANCELED" | "RESOLVED", winnerId?: string) =>
+      sendAgain({ ctx, services }, () => predictions.endPrediction(prediction.id, status, winnerId));
     if (config.action === "lock") {
-      if (prediction.status === "LOCKED") return { skip: "The prediction was already locked." };
-      await predictions.endPrediction(prediction.id, "LOCKED");
+      if (prediction.status === "LOCKED" && !lost) return { skip: "The prediction was already locked." };
+      if (prediction.status === "ACTIVE") await end("LOCKED");
       return { ok: true, message: "Locked the prediction" };
     }
     if (config.action === "cancel") {
-      await predictions.endPrediction(prediction.id, "CANCELED");
+      if (open) await end("CANCELED");
       return { ok: true, message: "Cancelled the prediction; points went back" };
     }
-    const winner = pickOutcome(prediction.outcomes, stepText(config.winner, scope, false, 200));
-    if (!winner) return { skip: `None of the outcomes is "${config.winner}". Use an outcome's name or its number.` };
-    await predictions.endPrediction(prediction.id, "RESOLVED", winner.id);
+    const wanted = stepText(config.winner, scope, false, 200);
+    const winner = pickOutcome(prediction.outcomes, wanted);
+    if (!winner) return { skip: `None of the outcomes is "${wanted}". Use an outcome's name or its number.` };
+    if (open) await end("RESOLVED", winner.id);
     return { ok: true, message: `Picked the winner: ${winner.title}` };
   } catch (error) {
+    // 400: it locked or ended while we asked.
+    if (helixStatus(error) === 400) return { skip: "The prediction had just ended or was locked." };
     return twitchFailure(error, "Prediction");
   }
 });

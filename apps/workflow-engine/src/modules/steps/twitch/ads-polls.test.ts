@@ -31,6 +31,15 @@ describe("ending polls and predictions", () => {
     expect(await endPollHandler.run({ config: { show: "hide" }, scope, ctx, services: none })).toEqual({ skip: "There was no poll running." });
   });
 
+  test("a winner is the outcome with that name before it's a number", async () => {
+    const scores = [{ id: "o5", title: "5" }, { id: "o1", title: "1" }] as never[];
+    expect(pickOutcome(scores, "1")).toMatchObject({ id: "o1" });
+    expect(pickOutcome(scores, "2")).toMatchObject({ id: "o1" });
+    const services = servicesWith({ predictions: { getLatestPrediction: async () => ({ id: "pr1", status: "LOCKED", outcomes: scores }) } });
+    const nobody = await endPredictionHandler.run({ config: { action: "resolve", winner: "{{ event.from.name }}" }, scope, ctx, services });
+    expect(nobody).toEqual({ skip: `None of the outcomes is "SampleViewer". Use an outcome's name or its number.` });
+  });
+
   test("the winner by name or number pays out that outcome", async () => {
     expect(pickOutcome(outcomes, "no")).toMatchObject({ id: "o2" });
     expect(pickOutcome(outcomes, "1")).toMatchObject({ id: "o1" });
