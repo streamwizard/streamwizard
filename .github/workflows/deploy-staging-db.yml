@@ -52,3 +52,26 @@ jobs:
         env:
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           INCLUDE_ALL: ${{ inputs.include_all }}
+
+  # Dokploy deploys the staging apps on a push. With the repository variable
+  # STAGING_WAITS_FOR_MIGRATION on `true`, this moves the branch staging-live
+  # once the migrations are done, so Dokploy can watch that one instead of
+  # staging: docs/dokploy-deploy.md.
+  live:
+    name: Move staging-live
+    needs: deploy
+    if: vars.STAGING_WAITS_FOR_MIGRATION == 'true' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Move the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: .github/scripts/staging-live.sh

@@ -50,6 +50,25 @@ In the build log, check the context transfer near the top:
 - ❌ Wrong (app folder): `transferring context: ~68 kB` and `.dockerignore`
   shows `2B`: the context is the app directory and `packages/` is missing.
 
+## Staging waits for its migration
+
+Production apps deploy from the branch `production`, which only moves after the
+migration. The staging apps deploy from `staging`, at the same moment as
+`deploy-staging-db.yml` starts. To let staging wait too:
+
+1. On GitHub, Settings > Secrets and variables > Actions > Variables: make
+   `STAGING_WAITS_FOR_MIGRATION` with the value `true`.
+2. Start **Deploy Staging Database Migrations** by hand on `staging`. It makes
+   the branch `staging-live`. From then on, each push to `staging` moves that
+   branch when its migrations are done, and leaves it where it is when they
+   fail.
+3. In Dokploy, change the branch of one staging app from `staging` to
+   `staging-live` (Git / Provider tab). After the next merge, check that it
+   deployed. Then change the others.
+
+To undo it, set the branch in Dokploy back to `staging` first, then remove the
+variable. Nobody pushes to `staging-live` by hand.
+
 ## Which version runs
 
 Every app's health answer names the commit its image was built from:
