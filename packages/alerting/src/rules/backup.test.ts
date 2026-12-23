@@ -1,7 +1,14 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 import type { BackupPollData } from "@repo/backups";
 import type { EnvContext } from "../types";
-import { backupRules, resetBackupRuleCache } from "./backup";
+import { NoDataError } from "./no-data";
+
+let guests: { nodename: string; vmid: number; name: string; tags: string[] }[] = [];
+// Keep every other export real: bun's module mocks are process-wide.
+const metrics = await import("@repo/metrics");
+mock.module("@repo/metrics", () => ({ ...metrics, queryLatestProxmoxGuests: async () => guests }));
+
+const { backupRules, resetBackupRuleCache } = await import("./backup");
 
 const NOW = new Date("2026-09-28T12:00:00Z");
 const nowSec = NOW.getTime() / 1000;
@@ -65,7 +72,10 @@ function ctxWith(rows: { data: unknown }[], now: Date = NOW, onRead?: () => void
 const rule = (id: string) => backupRules({}).find((r) => r.id === id)!;
 
 describe("backup rules", () => {
-  beforeEach(() => resetBackupRuleCache());
+  beforeEach(() => {
+    resetBackupRuleCache();
+    guests = [];
+  });
 
   test("stay quiet when monitoring isn't set up", async () => {
     const ctx = ctxWith([]);
@@ -79,6 +89,40 @@ describe("backup rules", () => {
     ]);
     const tighter = backupRules({ "backup.vm_stale": { warn: 8 } }).find((r) => r.id === "backup.vm_stale")!;
     expect((await tighter.evaluate(ctxWith([{ data: poll() }]))).map((b) => b.entityId)).toEqual(["108", "100"]);
+  });
+
+  test("warn about a VM in a backup job that has no backup at all", async () => {
+    const withNewVm = poll();
+    withNewVm.pve.pve1!.data!.jobs[0]!.vmids.push(120);
+    expect(await rule("backup.vm_missing").evaluate(ctxWith([{ data: withNewVm }]))).toEqual([
+      { entityId: "120", severity: "warn", message: "VM 120: No backups in PBS yet" },
+    ]);
+  });
+
+  test("don't call every VM without a backup before PBS was read", async () => {
+    const unread = poll();
+    unread.pbs = { health: { ...health, okAt: null }, data: null };
+    await expect(rule("backup.vm_missing").evaluate(ctxWith([{ data: unread }]))).rejects.toBeInstanceOf(NoDataError);
+  });
+
+  test("name our VMs that no backup job has, once switched on", async () => {
+    guests = [
+      { nodename: "pve1", vmid: 100, name: "web", tags: ["streamwizard"] },
+      { nodename: "pve1", vmid: 130, name: "forgotten", tags: ["streamwizard"] },
+      { nodename: "pve1", vmid: 131, name: "homelab", tags: [] },
+      { nodename: "pve2", vmid: 100, name: "not polled", tags: ["streamwizard"] },
+    ];
+    const notInJob = rule("backup.vm_not_in_job");
+    expect(notInJob.enabled).toBe(false);
+    expect(await notInJob.evaluate(ctxWith([{ data: poll() }]))).toEqual([
+      { entityId: "pve1:130", severity: "warn", message: "forgotten (pve1/130) is in no backup job" },
+    ]);
+
+    // Which VMs a pool holds isn't known.
+    const pool = poll();
+    pool.pve.pve1!.data!.jobs[0] = { ...pool.pve.pve1!.data!.jobs[0]!, selection: "pool", pool: "ours", vmids: [] };
+    resetBackupRuleCache();
+    expect(await notInJob.evaluate(ctxWith([{ data: pool }]))).toEqual([]);
   });
 
   test("datastore usage, PBS jobs and unreachable hosts", async () => {

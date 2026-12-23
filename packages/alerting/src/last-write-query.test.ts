@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { buildLastWriteByTagQuery } from "@repo/metrics";
+import { buildEventsubLastEventQuery, buildLastWriteByTagQuery } from "@repo/metrics";
 
 describe("buildLastWriteByTagQuery", () => {
   // Grouping by tag before dropping _value merges float and integer fields into
@@ -19,4 +19,8 @@ describe("buildLastWriteByTagQuery", () => {
     const query = buildLastWriteByTagQuery("http_request", "service", "24h");
     expect(query).toContain('union(tables: [from(bucket: "rest-api") |> range(start: -24h), from(bucket: "ingest-nodes") |> range(start: -24h)])');
   });
+});
+
+it("eventsub.silence goes by the bot's sockets, not by rest-api's webhooks", () => {
+  expect(buildEventsubLastEventQuery("30m")).toContain('r.transport == "websocket"');
 });

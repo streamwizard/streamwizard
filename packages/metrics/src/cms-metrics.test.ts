@@ -13,6 +13,7 @@ mock.module("@influxdata/influxdb-client", () => ({
 }));
 const { trackCmsEvent } = await import("./cms-metrics");
 const { trackJobRun } = await import("./job-metrics");
+const { trackIngestNodeHealth } = await import("./ingest-metrics");
 
 const VARIABLES = ["INFLUXDB_URL", "INFLUXDB_TOKEN", "INFLUXDB_ORG"] as const;
 const before = VARIABLES.map((name) => process.env[name]);
@@ -36,4 +37,11 @@ test("counts an event without saying whose or on which post, also from an app wi
 test("an app that never called initMetrics still writes none of its other metrics", () => {
   trackJobRun("anything");
   expect(written.some((point) => point.line?.startsWith("job_run"))).toBe(false);
+});
+
+test("a node's health goes to the nodes' own bucket, without a clock the node didn't have", () => {
+  written.length = 0;
+  trackIngestNodeHealth("node-1", { sessionsRefusedFull: 2, lookupFailures: 0 });
+  expect(written[0]!.bucket).toBe("ingest-nodes");
+  expect(written[0]!.line).toMatch(/^host_system,node_id=node-1 ingest_lookup_failures=0i,ingest_sessions_refused_full=2i( \d+)?$/);
 });

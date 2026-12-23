@@ -36,14 +36,12 @@ a full queue or a down socket drops them (counted, `/health` `ws_*`). The
 or the count is missing); `feed_state` moves next to it. TLS uses an
 explicit rustls config (aws-lc-rs, system roots). The backoff starts over
 only after a socket stayed up 30 s; one warning per trouble.
-InfluxDB (SWIRL-424): ws-server writes the points ingest-control used to
-write, into the `ingest-nodes` bucket. `ingest_stream`: one point per
-`ingest_stats` frame, tags `session_id`, `user_id`, `protocol`,
-`stream_key_id`. `host_system`: one point per `node_health` frame, tag
-`node_id`, fields `ingest_clock_drift_ppm_max`,
-`ingest_clock_error_ms_max`, the increases of `ingest_sessions_refused_full`
-and `ingest_lookup_failures` (the frame carries totals since start; a lower
-total means a restart) and `ws_broadcast_connected=1`. The ingest sends
+InfluxDB (SWIRL-424): ws-server writes `host_system` into the
+`ingest-nodes` bucket: one point per `node_health` frame, tag `node_id`,
+fields `ingest_clock_drift_ppm_max`, `ingest_clock_error_ms_max` and the
+increases of `ingest_sessions_refused_full` and `ingest_lookup_failures`
+(the frame carries totals since start; a lower total means a restart).
+Nothing writes `ingest_stream` for these nodes yet. The ingest sends
 `node_health` only while its dispatcher heartbeat is fresh, so a hung or
 stopped ingest writes no point and `ingest.node_silent` fires.
 Trade-off: ws-server is now the only path for `host_system`. With

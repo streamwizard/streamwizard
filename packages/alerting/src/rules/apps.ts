@@ -12,6 +12,9 @@ import {
   queryLastWriteByTag,
   queryServerOomKills,
   queryServerSnapshot,
+  queryTraefikStatusCounts,
+  sharePct,
+  statusClass,
   unplannedStops,
   type AppContainer,
   type ServerSnapshot,
@@ -22,6 +25,10 @@ import { NoDataError } from "./no-data";
 import {
   APP_CRASH_COUNT,
   APP_CRASH_WINDOW_MIN,
+  APP_ERRORS_CRIT_PCT,
+  APP_ERRORS_MIN,
+  APP_ERRORS_WARN_PCT,
+  APP_ERRORS_WINDOW,
   APP_MEMORY_BUDGET_MB,
   APP_MEMORY_CRIT_PCT,
   APP_MEMORY_WARN_PCT,
@@ -60,7 +67,11 @@ const containers = perTick(() => queryAppContainers("1h"));
 const tasks = perTick(() => queryAppTasks("5m"));
 const snapshots = perTick(() => queryAppSnapshot("5m"));
 const server = perTick(() => queryServerSnapshot("5m"));
+const statusCounts = perTick(() => queryTraefikStatusCounts("all", APP_ERRORS_WINDOW));
 const lastReports = perTick(() => queryLastWriteByTag("server_cpu", "host", "24h"));
+
+/** The websites. rest-api counts its own errors (api.5xx_rate). */
+const WEBSITES = new Set(["web-streamwizard", "web-admin", "web-overlay"]);
 
 const hasData = () => orgHasBucket(BUCKETS.webserver);
 const ageMs = (ctx: EnvContext, iso: string) => (iso ? ctx.now.getTime() - Date.parse(iso) : Infinity);
@@ -163,6 +174,18 @@ async function appMemory(ctx: EnvContext): Promise<Map<string, number>> {
   const fresh = (await snapshots(ctx)).filter((s) => ageMs(ctx, s.time) <= STALE_AFTER_MS);
   if (fresh.length === 0) throw new NoDataError("app memory on the Dokploy server");
   return new Map(fresh.flatMap((s) => (s.memBytes === null ? [] : [[s.key, s.memBytes]])));
+}
+
+/** What Traefik passed on from each app; apps without any answer are left out. */
+async function answersByApp(ctx: EnvContext): Promise<Map<string, { total: number; errors: number }>> {
+  const answers = new Map<string, { total: number; errors: number }>();
+  for (const { key, code, count } of await statusCounts(ctx)) {
+    const app = answers.get(key) ?? { total: 0, errors: 0 };
+    app.total += count;
+    if (statusClass(code) === "5xx") app.errors += count;
+    answers.set(key, app);
+  }
+  return answers;
 }
 
 /** Staging, when it is watched at all, must not page anyone. */
@@ -325,6 +348,43 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
             });
           }
           return breaches;
+        },
+      },
+      overrides,
+    ),
+    customRule(
+      {
+        id: "app.errors",
+        title: "Website answers with errors",
+        forTicks: 2,
+        envs: ["prod"],
+        warn: { default: APP_ERRORS_WARN_PCT, unit: "% of answers", direction: "above" },
+        crit: { default: APP_ERRORS_CRIT_PCT, unit: "% of answers", direction: "above" },
+        async evaluate(ctx, t) {
+          // An app without a running container is app.down's.
+          const sites = (await appsWithContainers(ctx, staging)).filter((a) => WEBSITES.has(a.app) && a.live.length > 0);
+          if (sites.length === 0) return [];
+          const answers = await answersByApp(ctx);
+          const breaches: Breach[] = [];
+          for (const a of sites) {
+            const { total, errors } = answers.get(a.key) ?? { total: 0, errors: 0 };
+            const share = sharePct(errors, total);
+            if (share === null || errors < APP_ERRORS_MIN) continue;
+            if (!(share > t.warn) && !(share > t.crit)) continue;
+            breaches.push({
+              entityId: a.key,
+              severity: capped(a.env, share > t.crit ? "crit" : "warn"),
+              value: share,
+              message: `${a.label} answered ${Math.round(errors)} of ${Math.round(total)} requests with an error (5xx) in ${APP_ERRORS_WINDOW}`,
+            });
+          }
+          return breaches;
+        },
+        // No answers at all: nobody asked, or Traefik's numbers are missing.
+        async withoutData(ctx, openEntityIds) {
+          const watched = new Set((await watchedApps(ctx, staging)).map((a) => a.key));
+          const answers = await answersByApp(ctx);
+          return openEntityIds.filter((id) => watched.has(id) && !(answers.get(id)?.total ?? 0));
         },
       },
       overrides,

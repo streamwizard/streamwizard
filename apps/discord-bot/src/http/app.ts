@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { Client } from "discord.js";
+import { Status, type Client } from "discord.js";
 import type { ServiceAuth } from "@repo/service-token";
 import { reportError } from "@repo/sentry";
 import { commit } from "@repo/sentry/commit";
@@ -34,13 +34,20 @@ export interface InternalAuthConfig {
   legacySecret?: string;
 }
 
+/** isReady() only says that the bot was connected once; a connection that
+ * drops later only shows on its shard. */
+function isConnected(client: Client): boolean {
+  return client.isReady() && client.ws.shards.every((shard) => shard.status === Status.Ready);
+}
+
 export function createInternalApp(client: Client, { auth, legacySecret }: InternalAuthConfig) {
   const app = new Hono<AppEnv>();
 
   // Liveness: answers as long as the process runs. `ready` is the gateway
-  // state and is information only. A Discord outage must not make the
-  // healthcheck fail, or Swarm would restart the bot in a loop.
-  app.get("/health", (c) => c.json({ ok: true, commit, ready: client.isReady() }));
+  // state, read by the alert engine (rule probe.discord_disconnected). A
+  // Discord outage must not make the healthcheck fail, or Swarm would restart
+  // the bot in a loop.
+  app.get("/health", (c) => c.json({ ok: true, commit, ready: isConnected(client) }));
 
   if (!auth.configured("discord-guilds") && !legacySecret) return app;
 

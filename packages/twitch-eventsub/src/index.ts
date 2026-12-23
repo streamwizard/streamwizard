@@ -1,5 +1,5 @@
 import type { EventSubSubscriptionType, WebSocketMessage, WebSocketNotificationMessage } from '@repo/types/eventsub';
-import { TwitchApi } from "@repo/twitch-api";
+import { TwitchApi, type ConduitShard } from "@repo/twitch-api";
 import { closeReason, revocationReason } from "./reasons";
 
 // While a bind keeps failing, conduit_update_failed goes out once at the start
@@ -86,6 +86,8 @@ export class TwitchEventSubReceiver {
     // Shard bind failure tracking, reset when a bind succeeds
     private conduitMissing: boolean = false;
     private lastBindFailureReportAt: number | null = null;
+    /** Checks in a row in which Twitch didn't have the shard on this socket */
+    private checksWithoutShard: number = 0;
 
     // Connection state management
     private connectionState: ConnectionState = 'disconnected';
@@ -151,6 +153,29 @@ export class TwitchEventSubReceiver {
             conduitMissing: this.conduitMissing,
             counters: { ...this.counters },
         };
+    }
+
+    /**
+     * Compares this socket with what Twitch says about its shard (undefined:
+     * the conduit doesn't have it). A shard that went to another connection,
+     * or that Twitch switched off, sends nothing here while the socket stays
+     * open and keeps getting keepalives. Seen twice in a row, that counts as a
+     * lost connection. Once can be a deploy: the new process has the shard
+     * shortly before this one stops.
+     */
+    checkShard(shard: ConduitShard | undefined, askedAt: number): void {
+        const settled = this.connectionState === 'connected' && !this.pendingWs && (this.sessionStartedAt ?? askedAt) < askedAt;
+        const session = shard?.transport.session_id;
+        const isOurs = shard?.status === 'enabled' && (!session || session === this.sessionId);
+        this.checksWithoutShard = !settled || isOurs ? 0 : this.checksWithoutShard + 1;
+        if (this.checksWithoutShard < 2) return;
+
+        this.checksWithoutShard = 0;
+        let reason = 'another connection has the shard';
+        if (!shard) reason = 'the conduit has no such shard';
+        else if (shard.status !== 'enabled') reason = `Twitch says the shard is ${shard.status}`;
+        console.warn(`⚠️ Shard ${this.shardId} sends nothing to this socket: ${reason}`);
+        this.handleConnectionLoss(null, reason);
     }
 
     /**

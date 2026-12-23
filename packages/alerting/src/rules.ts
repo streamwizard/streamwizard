@@ -5,6 +5,7 @@ import { backupRules } from "./rules/backup";
 import { cmsRules } from "./rules/cms";
 import { databaseRules } from "./rules/database";
 import { ingestRules } from "./rules/ingest";
+import { jobRules } from "./rules/jobs";
 import { obsNodeRules } from "./rules/obs-nodes";
 import { probeRules } from "./rules/probes";
 import { streamQualityRules } from "./rules/stream-quality";
@@ -36,6 +37,7 @@ export function buildRules(overrides: RuleOverrides = {}): AlertRule[] {
     ...ingestRules(overrides),
     ...apiRules(overrides),
     ...cmsRules(overrides),
+    ...jobRules(overrides),
     ...websocketRules(overrides),
     ...databaseRules(overrides),
     ...probeRules(overrides),
@@ -56,6 +58,7 @@ const RULE_GROUPS: Record<string, string> = {
   api: "HTTP / API",
   eventsub: "EventSub",
   cms: "Blog and guides",
+  job: "Background jobs",
   ws: "WebSocket",
   db: "Database",
   supabase: "Supabase platform",

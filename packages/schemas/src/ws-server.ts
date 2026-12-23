@@ -113,10 +113,25 @@ export const ingestNodeMetricsMessageSchema = z.object({
   payload: nodeBandwidthSampleSchema,
 });
 
+const counterTotal = z.number().int().nonnegative();
+
+/** Sent every 10 s while the ingest is healthy (`NodeHealthFrame` in
+ *  crates/ingest). The counters are totals since the ingest started. */
+export const ingestNodeHealthMessageSchema = z.object({
+  kind: z.literal("node_health"),
+  /** Left out while no session has a clock to compare. */
+  clock_drift_ppm_max: z.number().nonnegative().optional(),
+  clock_error_ms_max: z.number().nonnegative().optional(),
+  sessions_refused_full: counterTotal,
+  lookup_failures: counterTotal,
+});
+export type IngestNodeHealth = z.infer<typeof ingestNodeHealthMessageSchema>;
+
 export const ingestNodeMessageSchema = z.discriminatedUnion("kind", [
   botPingMessageSchema,
   ingestNodeMetricsMessageSchema,
   ingestNodeStatsMessageSchema,
+  ingestNodeHealthMessageSchema,
 ]);
 export type IngestNodeMessage = z.infer<typeof ingestNodeMessageSchema>;
 

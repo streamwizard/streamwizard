@@ -27,6 +27,9 @@ export const DB_ERROR_RATE_PCT = 5;
 export const DB_ERROR_MIN_QUERIES = 20;
 export const DISK_WARN_PCT = 85;
 export const DISK_CRIT_PCT = 95;
+/** How long the Discord bot may be without its connection. It reconnects by
+ * itself, usually within seconds. */
+export const DISCORD_DISCONNECTED_MIN = 2;
 export const SSL_WARN_DAYS = 14;
 export const SSL_CRIT_DAYS = 3;
 export const SUPABASE_DB_CPU_WARN_PCT = 80;
@@ -67,6 +70,10 @@ export const EVENTSUB_SHARDS_DEGRADED_MIN_SHARDS = 2;
 /** The CMS scheduler finishes a run every 30s. One slow run (a site that
  * doesn't answer) can take a few minutes, so this is ten missed ones. */
 export const CMS_SCHEDULER_SILENT_MIN = 5;
+/** Rounds a repeating job may miss before job.stopped warns. */
+export const JOB_MISSED_RUNS = 2;
+/** On top of that, and after every restart. Above the longest first delay (7 min) plus a slow pass. */
+export const JOB_GRACE_MIN = 30;
 /** Refreshes the site may miss before it's an alert. Each was tried for an hour. */
 export const CMS_REFRESH_MISSED_WARN = 0;
 /** How long a missed refresh stays an alert. */
@@ -122,6 +129,12 @@ export const APP_RESTART_LOOP_WINDOW_MIN = 15;
 /** Stops outside a deploy, clean exit codes too: an app that swarm keeps
  * killing for a failing healthcheck exits 0 every time. */
 export const APP_RESTART_LOOP_COUNT = 3;
+/** Share of a website's answers that may be a 5xx, over APP_ERRORS_WINDOW. */
+export const APP_ERRORS_WARN_PCT = 5;
+export const APP_ERRORS_CRIT_PCT = 25;
+/** Fewer errors than this say little on a quiet site. */
+export const APP_ERRORS_MIN = 5;
+export const APP_ERRORS_WINDOW = "5m";
 export const APP_MEMORY_WARN_PCT = 80;
 export const APP_MEMORY_CRIT_PCT = 100;
 /**

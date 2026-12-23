@@ -24,7 +24,10 @@ function wsServerHealthUrl(): string | undefined {
 const stripSlash = (url: string) => url.replace(/\/$/, "");
 
 /** A target only when its URL is configured. */
-const optionalTarget = (id: string, url: string | undefined): ProbeTarget[] => (url ? [{ id, url }] : []);
+const optionalTarget = (id: string, url: string | undefined, options: Partial<ProbeTarget> = {}): ProbeTarget[] =>
+  url ? [{ id, url, ...options }] : [];
+
+export const DISCORD_BOT_PROBE = "discord-bot";
 
 /** Every HTTP probe target for one env, before the registry's fleet nodes.
  * The web apps are probed on their /api/health routes, which answer without
@@ -36,7 +39,7 @@ export function publicTargets(alertEnv: Env): ProbeTarget[] {
     ...optionalTarget("ws-server", wsServerHealthUrl()),
     // The bots answer on their own /health; probe.fail covers them like any
     // other target.
-    ...optionalTarget("discord-bot", alertConfig.discordBotHealthUrl),
+    ...optionalTarget(DISCORD_BOT_PROBE, alertConfig.discordBotHealthUrl, { saysReady: true }),
     ...optionalTarget("obs-auto-switcher", alertConfig.obsAutoSwitcherHealthUrl),
     ...optionalTarget("streamwizard-bot", alertConfig.streamwizardBotHealthUrl),
   ];

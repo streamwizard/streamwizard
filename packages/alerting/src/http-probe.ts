@@ -14,6 +14,15 @@ export interface ProbeTarget {
   /** "manual" = a redirect is not followed and its 3xx is the result.
    * Default: follow. */
   redirect?: "manual";
+  /** The answer is JSON with a `ready` flag: is the service connected to what it depends on? */
+  saysReady?: boolean;
+}
+
+/** The `ready` flag of a health answer; undefined when it has none. */
+async function readReady(res: Response): Promise<boolean | undefined> {
+  const body: unknown = await res.json().catch(() => null);
+  const ready = typeof body === "object" && body !== null && "ready" in body ? body.ready : undefined;
+  return typeof ready === "boolean" ? ready : undefined;
 }
 
 export async function probeHttp(target: ProbeTarget, timeoutMs: number): Promise<ProbeResult> {
@@ -30,7 +39,8 @@ export async function probeHttp(target: ProbeTarget, timeoutMs: number): Promise
       : target.okBelowStatus
         ? res.status < target.okBelowStatus
         : res.ok;
-    return { id: target.id, ok, statusCode: res.status, latencyMs: performance.now() - started };
+    const ready = ok && target.saysReady ? await readReady(res) : undefined;
+    return { id: target.id, ok, ready, statusCode: res.status, latencyMs: performance.now() - started };
   } catch (err) {
     return {
       id: target.id,

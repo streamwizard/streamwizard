@@ -64,6 +64,11 @@ function fakeApi(initialShardCount: number | null, bindDelayMs: Record<string, n
   const bound: string[] = [];
   const bindSpans: { shardId: string; start: number; end: number }[] = [];
   const resizes: number[] = [];
+  // What Twitch says about each shard: the session it was last bound to,
+  // unless a test hands it to another one.
+  type Shard = { id: string; status: string; transport: { method: string; session_id: string } };
+  const shards = new Map<string, Shard>();
+  const checks = { count: 0, fail: false, answerOnce: null as Shard[] | null };
   const api = {
     eventsub: {
       getConduits: async () => ({ data: conduit ? [conduit] : [] }),
@@ -72,16 +77,24 @@ function fakeApi(initialShardCount: number | null, bindDelayMs: Record<string, n
         if (conduit) conduit.shard_count = count;
         return { data: conduit ? [conduit] : [] };
       },
-      updateShardTransport: async (_conduit: string, shardId: string) => {
+      getAllConduitShards: async () => {
+        checks.count++;
+        if (checks.fail) throw new Error("Twitch is down");
+        const answer = checks.answerOnce ?? structuredClone([...shards.values()]);
+        checks.answerOnce = null;
+        return answer;
+      },
+      updateShardTransport: async (_conduit: string, shardId: string, transport: { session_id: string }) => {
         const start = Date.now();
         if (bindDelayMs[shardId]) await Bun.sleep(bindDelayMs[shardId]);
         bindSpans.push({ shardId, start, end: Date.now() });
         bound.push(shardId);
+        shards.set(shardId, { id: shardId, status: "enabled", transport: { method: "websocket", session_id: transport.session_id } });
         return { data: [], errors: [] };
       },
     },
   } as unknown as TwitchApi;
-  return { api, bound, resizes, bindSpans };
+  return { api, bound, resizes, bindSpans, shards, checks };
 }
 
 async function waitFor(check: () => boolean, timeoutMs = 8000) {
@@ -104,11 +117,12 @@ function setup(
     conduitShards?: number | null;
     staggerMs?: number;
     heartbeatIntervalMs?: number;
+    shardCheckIntervalMs?: number;
     bindDelayMs?: Record<string, number>;
   },
 ) {
   const twitch = startFakeTwitch();
-  const { api, bound, resizes, bindSpans } = fakeApi(
+  const { api, bound, resizes, bindSpans, shards, checks } = fakeApi(
     opts.conduitShards === undefined ? opts.shardCount : opts.conduitShards,
     opts.bindDelayMs,
   );
@@ -124,6 +138,7 @@ function setup(
       twitchApi: api,
       staggerMs: opts.staggerMs ?? 0,
       heartbeatIntervalMs: opts.heartbeatIntervalMs,
+      shardCheckIntervalMs: opts.shardCheckIntervalMs,
       onLifecycleEvent: (shardId, event) => events.push({ shardId, event }),
       onHeartbeat: (snapshot) => beats.push(snapshot),
       receiverOptions: { baseReconnectDelay: 1, bindRetryDelays: [5] },
@@ -132,7 +147,8 @@ function setup(
   cleanups.push(() => twitch.stop());
   cleanups.push(() => manager.stop());
   const connected = () => events.filter((e) => e.event.type === "connected");
-  return { manager, twitch, bound, resizes, bindSpans, events, beats, connected };
+  const lost = () => events.flatMap((e) => (e.event.type === "connection_lost" ? [`${e.shardId}: ${e.event.reason}`] : []));
+  return { manager, twitch, bound, resizes, bindSpans, shards, checks, events, beats, connected, lost };
 }
 
 describe("parseShardIds", () => {
@@ -268,5 +284,53 @@ describe("ConduitShardManager", () => {
 
     expect(beats.length).toBe(count);
     expect(manager.snapshot()).toEqual([]);
+  });
+
+  describe("the check with Twitch", () => {
+    const start = async () => {
+      const t = setup({ shardCount: 2, shardCheckIntervalMs: 30 });
+      await t.manager.start();
+      await waitFor(() => t.connected().length === 2);
+      const nextChecks = async (n: number) => {
+        const from = t.checks.count;
+        await waitFor(() => t.checks.count >= from + n);
+      };
+      return { ...t, nextChecks };
+    };
+    const elsewhere = { method: "websocket", session_id: "someone-else" };
+
+    it("takes a shard back that sends its events to another connection", async () => {
+      const { manager, shards, connected, lost } = await start();
+      shards.set("1", { id: "1", status: "enabled", transport: elsewhere });
+      await waitFor(() => connected().length === 3);
+
+      expect(lost()).toEqual(["1: another connection has the shard"]);
+      expect(shards.get("1")?.transport.session_id).toBe(manager.snapshot()[1]!.sessionId!);
+    }, 15_000);
+
+    it("binds a shard again that Twitch switched off", async () => {
+      const { shards, connected, lost } = await start();
+      shards.set("0", { ...shards.get("0")!, status: "websocket_disconnected" });
+      await waitFor(() => connected().length === 3);
+
+      expect(lost()).toEqual(["0: Twitch says the shard is websocket_disconnected"]);
+      expect(shards.get("0")?.status).toBe("enabled");
+    }, 15_000);
+
+    it("leaves a shard alone that was elsewhere for one check, as during a deploy", async () => {
+      const { shards, checks, lost, nextChecks } = await start();
+      checks.answerOnce = [...shards.values()].map((shard) => ({ ...shard, transport: elsewhere }));
+      await nextChecks(4);
+
+      expect(lost()).toEqual([]);
+    });
+
+    it("keeps its connections when Twitch doesn't answer the check", async () => {
+      const { checks, lost, nextChecks } = await start();
+      checks.fail = true;
+      await nextChecks(3);
+
+      expect(lost()).toEqual([]);
+    });
   });
 });

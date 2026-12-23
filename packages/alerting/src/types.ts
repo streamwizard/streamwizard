@@ -16,6 +16,8 @@ export interface Breach {
 export interface ProbeResult {
   id: string;
   ok: boolean;
+  /** What the service says about its own connection; undefined when it doesn't say. */
+  ready?: boolean;
   statusCode?: number;
   error?: string;
   latencyMs: number;

@@ -32,6 +32,8 @@ const QUERIES = [
   "queryAppTasks",
   "queryAppSnapshot",
   "queryServerSnapshot",
+  "queryTraefikStatusCounts",
+  "queryJobStatus",
 ];
 mock.module("@repo/metrics", () => ({ ...realMetrics, ...Object.fromEntries(QUERIES.map((name) => [name, answer(name)])) }));
 const realProbes = await import("./probes");
@@ -63,7 +65,7 @@ interface World {
   obsNodes?: RegistryNode[];
   ingestNodes?: RegistryNode[];
   vmSettings?: ProxmoxVmAlertSetting[];
-  probes?: Record<string, boolean>;
+  probes?: Record<string, boolean | "ready">;
   backups?: BackupPollData;
 }
 
@@ -87,7 +89,7 @@ function contextOf(world: World): EnvContext {
       anyChannelLive: false,
       proxmoxVmAlertSettings: world.vmSettings ?? [],
     },
-    probeResults: new Map(Object.entries(world.probes ?? {}).map(([id, ok]): [string, ProbeResult] => [id, { id, ok, latencyMs: 1 }])),
+    probeResults: new Map(Object.entries(world.probes ?? {}).map(([id, state]): [string, ProbeResult] => [id, { id, ok: state !== false, ready: state === "ready" || undefined, latencyMs: 1 }])),
   } as unknown as EnvContext;
 }
 
@@ -149,6 +151,8 @@ const vm = (guests: unknown[], nodes: unknown[] = [pve()], vmSettings = optedIn)
 });
 
 const container = (over = {}) => ({ key: "prod:rest-api", app: "rest-api", env: "prod", service: "s", name: "c1", state: "running", startedAt: ago(999), finishedAt: null, exitCode: 0, oomKilled: false, restartCount: 0, health: "healthy", failingStreak: 0, lastSeen: ago(0), ...over });
+const site = container({ key: "prod:web-admin", app: "web-admin" });
+const jobStatus = (job: string, lastRunMinutesAgo: number) => ({ job, intervalMs: 3_600_000, startedAt: NOW.getTime() - 86_400_000, lastRunAt: NOW.getTime() - lastRunMinutesAgo * 60_000 });
 const otherApp = container({ key: "prod:ws-server", app: "ws-server", name: "c2" });
 const telegraf = { queryLastWriteByTag: [{ tagValue: "dokploy", lastSeen: ago(0) }] };
 const memory = (app: string) => ({ key: `prod:${app}`, app, env: "prod", service: "s", cpuPct: 1, memBytes: 1024, memTotalBytes: 1024, netRxBps: 0, netTxBps: 0, time: ago(0) });
@@ -329,6 +333,22 @@ const CASES: Case[] = [
     outOnPurpose: { "scaled to zero": { metrics: { ...telegraf, queryAppContainers: [otherApp], queryAppTasks: [{ key: "prod:rest-api", desired: 0 }] } } },
   },
   {
+    rule: "app.errors",
+    entity: "prod:web-admin",
+    missing: {
+      "Traefik counts nothing for the site": { metrics: { ...telegraf, queryAppContainers: [site] } },
+      "Telegraf is silent": {},
+    },
+    good: { metrics: { ...telegraf, queryAppContainers: [site], queryTraefikStatusCounts: [{ key: "prod:web-admin", app: "web-admin", env: "prod", code: "200", count: 40 }] } },
+  },
+  {
+    rule: "job.stopped",
+    entity: "asset-reconciler",
+    missing: { "no job reports": {} },
+    good: { metrics: { queryJobStatus: [jobStatus("asset-reconciler", 10)] } },
+    outOnPurpose: { "the job is switched off": { metrics: { queryJobStatus: [jobStatus("social-stats", 10)] } } },
+  },
+  {
     rule: "app.memory_high",
     entity: "prod:rest-api",
     missing: { "the app reports no memory": { metrics: { ...telegraf, queryAppSnapshot: [memory("ws-server")] } } },
@@ -353,11 +373,28 @@ const CASES: Case[] = [
     good: { metrics: { ...telegraf, queryAppContainers: [container()] } },
   },
   backupVmCase("backup.vm_stale", noBackupsLeft),
+  backupVmCase("backup.vm_missing"),
+  {
+    rule: "backup.vm_missing",
+    entity: "100",
+    missing: { "PBS was never read": { backups: backups([], { pbs: false }) } },
+    good: { backups: backups([{ id: "100", hoursAgo: 2 }]) },
+  },
   backupVmCase("backup.vm_failed", noBackupsLeft),
   backupVmCase("backup.verify_failed", noBackupsLeft),
   backupVmCase("backup.job_disabled"),
   // The job is on again, whatever is left of the backups.
   { rule: "backup.job_disabled", entity: "100", missing: {}, good: noBackupsLeft["its last backup is gone"] },
+  {
+    rule: "backup.vm_not_in_job",
+    entity: "pve1:100",
+    missing: {
+      "Proxmox no longer reports the VM": { ...vm([]), backups: backups([]) },
+      "the jobs of its host were never read": vm([guest()]),
+    },
+    good: { ...vm([guest()]), backups: backups([], { alsoInJob: [100] }) },
+    outOnPurpose: { "it lost its tag": { ...vm([guest({ tags: [] })]), backups: backups([]) } },
+  },
   {
     rule: "backup.datastore_usage",
     entity: "nas",
@@ -369,6 +406,13 @@ const CASES: Case[] = [
     entity: "gc:nas",
     missing: { "PBS was never read": { backups: backups([], { pbs: false }) } },
     good: { backups: backups([]) },
+  },
+  {
+    rule: "probe.discord_disconnected",
+    entity: "discord-bot",
+    missing: { "the bot doesn't answer": { probes: { "discord-bot": false } }, "its answer doesn't say": { probes: { "discord-bot": true } } },
+    good: { probes: { "discord-bot": "ready" } },
+    outOnPurpose: { "it isn't probed": {} },
   },
   {
     rule: "probe.ssl_expiry",

@@ -289,6 +289,8 @@ export function createCmsScheduler(deps: CmsSchedulerDeps) {
       }
     },
     errorContext: "cms-scheduler: tick",
+    // cms.scheduler_silent: only a run that could publish counts (reportRun).
+    hasOwnAlert: true,
   });
 
   return { ...job, tick: job.run };

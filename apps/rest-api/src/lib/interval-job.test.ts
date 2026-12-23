@@ -9,6 +9,15 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 
+// What it writes for the alert rule job.stopped.
+let points: string[] = [];
+const metrics = await import("@repo/metrics");
+mock.module("@repo/metrics", () => ({
+  ...metrics,
+  trackJobRun: (job: string) => void points.push(`run ${job}`),
+  trackJobActive: (job: string, { intervalMs }: { intervalMs: number }) => void points.push(`active ${job} ${intervalMs}`),
+}));
+
 const { createIntervalJob } = await import("@/lib/interval-job");
 
 const FIRST = 1_000;
@@ -44,6 +53,7 @@ function harness(onDone?: (result: string) => void | Promise<void>) {
 
 beforeEach(() => {
   reported = [];
+  points = [];
   jest.useFakeTimers();
 });
 afterEach(() => {
@@ -125,6 +135,40 @@ describe("interval job", () => {
     expect(reported).toEqual(["test-job.pass"]);
     await advance(EVERY);
     expect(passes).toHaveLength(2);
+  });
+
+  it("says that it is on, and counts the passes that worked", async () => {
+    const { job, passes } = harness();
+    job.start();
+    expect(points).toEqual([`active test-job ${EVERY}`]);
+    points = [];
+
+    await advance(FIRST);
+    passes[0]!.fail(new Error("db down"));
+    await flush();
+    expect(points).toEqual([]);
+    await advance(EVERY - FIRST);
+    passes[1]!.end("done");
+    await flush();
+    expect(points).toEqual(["run test-job"]);
+
+    // The next pass hangs: no more runs, but it is still on.
+    points = [];
+    await advance(metrics.JOB_ACTIVE_REPORT_MS);
+    expect(points).toEqual([`active test-job ${EVERY}`]);
+
+    points = [];
+    void job.stop();
+    await advance(metrics.JOB_ACTIVE_REPORT_MS);
+    expect(points).toEqual([]);
+  });
+
+  it("writes nothing for a job with an alert of its own", async () => {
+    const job = createIntervalJob({ name: "own", firstDelayMs: FIRST, intervalMs: EVERY, errorContext: "own.pass", pass: async () => {}, hasOwnAlert: true });
+    job.start();
+    await advance(FIRST + EVERY);
+    await job.stop();
+    expect(points).toEqual([]);
   });
 
   it("clears the first delay when it is stopped before the first pass", async () => {

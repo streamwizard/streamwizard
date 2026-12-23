@@ -68,8 +68,8 @@ export function isVmAlertRuleId(id: string): id is VmAlertRuleId {
 
 const STALE_MS = VM_STALE_SECONDS * 1000;
 
-const guestEntityId = (g: Pick<ProxmoxGuestLatest, "nodename" | "vmid">) => `${g.nodename}:${g.vmid}`;
-const guestLabel = (g: ProxmoxGuestLatest) => `${g.name || `VM ${g.vmid}`} (${g.nodename}/${g.vmid})`;
+export const guestEntityId = (g: Pick<ProxmoxGuestLatest, "nodename" | "vmid">) => `${g.nodename}:${g.vmid}`;
+export const guestLabel = (g: ProxmoxGuestLatest) => `${g.name || `VM ${g.vmid}`} (${g.nodename}/${g.vmid})`;
 const ageMs = (ctx: EnvContext, iso: string) => (iso ? ctx.now.getTime() - Date.parse(iso) : Infinity);
 const isStale = (ctx: EnvContext, iso: string) => ageMs(ctx, iso) > STALE_MS;
 /** "95 s" under two minutes, "12 min" after. */
@@ -80,7 +80,7 @@ const silentFor = (ms: number) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` :
 // An hour back, so a guest or node that went quiet is still listed (as gone)
 // for a while. After that its open alerts stay open until it reports again or
 // someone closes them.
-const guests = perTick(() => queryLatestProxmoxGuests("1h"));
+export const guests = perTick(() => queryLatestProxmoxGuests("1h"));
 const nodes = perTick(() => queryLatestProxmoxNodes("1h"));
 const storages = perTick(() => queryProxmoxStorages());
 

@@ -17,7 +17,8 @@ export {
 export { trackAutoSwitcherEvent, trackAutoSwitcherDecision, type AutoSwitcherDecision } from "./auto-switcher-metrics";
 export { trackWorkflowJob, type WorkflowJobOutcome } from "./workflow-metrics";
 export { trackBackupPoll, type BackupPollMetrics } from "./backup-metrics";
-export { trackJobRun } from "./job-metrics";
+export { JOB_ACTIVE_REPORT_MS, trackJobActive, trackJobRun } from "./job-metrics";
+export { trackIngestNodeHealth, type IngestNodeHealthPoint } from "./ingest-metrics";
 export { trackCmsEvent, type CmsEvent } from "./cms-metrics";
 
 // Query (read) exports — server-only, InfluxDB read path

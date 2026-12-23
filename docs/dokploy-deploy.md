@@ -296,7 +296,7 @@ the apps below survive that, but not a second copy that stays.
 | App | Copies | Why |
 | --- | --- | --- |
 | web-streamwizard, web-admin, web-overlay | Several | No state between requests. In-process caches and rate limits are per copy, so N copies allow N times each limit. |
-| streamwizard-bot | Several, split by shard | Each copy needs its own `EVENTSUB_SHARD_IDS` out of `EVENTSUB_SHARD_COUNT`. A Twitch conduit shard follows the newest websocket, so two copies with the same shards keep taking it from each other and one goes silent. |
+| streamwizard-bot | Several, split by shard | Each copy needs its own `EVENTSUB_SHARD_IDS` out of `EVENTSUB_SHARD_COUNT`. A Twitch conduit shard follows the newest websocket, so two copies with the same shards keep taking it from each other. The bot asks Twitch every three minutes whether its shards are still on its own sockets, and takes back one that isn't. |
 | rest-api | One | Its jobs (viewer counts, token checks, live-role sweep, backups, CMS schedule, asset reconcile) start in every copy, and the EventSub duplicate check is in memory. |
 | ws-server | One | Overlay rooms live in memory: an event that reaches one copy never reaches overlays connected to the other. |
 | discord-bot | One | Each copy would get every Discord event (activity counted twice, welcomes sent twice). Several copies need Discord sharding first. |

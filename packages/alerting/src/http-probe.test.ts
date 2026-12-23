@@ -39,6 +39,16 @@ describe("probeHttp", () => {
     expect((await probeHttp({ id: "c", url: "https://example.org/" }, 1000)).ok).toBe(false);
   });
 
+  test("a target that says whether it is ready passes that on, and stays up", async () => {
+    const bot = { id: "discord-bot", url: "http://discord-bot:3000/health", saysReady: true };
+    stubFetch(() => Response.json({ ok: true, ready: false }));
+    expect(await probeHttp(bot, 1000)).toMatchObject({ ok: true, ready: false });
+    stubFetch(() => Response.json({ ok: true, ready: true }));
+    expect(await probeHttp(bot, 1000)).toMatchObject({ ok: true, ready: true });
+    stubFetch(() => new Response("OK"));
+    expect(await probeHttp(bot, 1000)).toMatchObject({ ok: true, ready: undefined });
+  });
+
   test("a request that fails is down, with the error message", async () => {
     globalThis.fetch = (async () => {
       throw new Error("connection refused");
