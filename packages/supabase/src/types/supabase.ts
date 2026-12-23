@@ -5960,7 +5960,7 @@ export type Database = {
         }
         Returns: Json
       }
-      // Hand-edited for 20270110120000_cms_agent_role_scope (a full gen-types run pulls in unrelated drift)
+      // Hand-edited for 20270210120000_cms_agent_role_scope (a full gen-types run pulls in unrelated drift)
       cms_post_version: { Args: { p_content_id: string }; Returns: number }
       cms_publish: {
         Args: {
