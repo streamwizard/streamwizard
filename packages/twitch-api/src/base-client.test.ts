@@ -21,8 +21,10 @@ mock.module("@repo/supabase/queries/twitch/tokens", () => ({
     return { access_token: "app", expires_in: 3600, updated_at: new Date().toISOString() };
   },
   getChannelAccessToken: async () => USER_TOKEN,
-  getChannelRefreshToken: async () => REFRESH_TOKEN,
-  updateChannelAccessToken: async () => {},
+  getStoredChannelTokens: async () => ({ accessToken: USER_TOKEN, refreshToken: REFRESH_TOKEN, refreshTokenCiphertext: "c" }),
+  getNewerChannelAccessToken: async () => null,
+  storeRefreshedChannelTokens: async (_client: unknown, _channel: string, _used: unknown, grant: { access_token: string }) =>
+    grant.access_token,
   updateTwitchAppToken: async () => {},
 }));
 mock.module("@repo/metrics", () => ({ trackTwitchApiRequest: () => {}, normalizeEndpoint: (url: string) => url }));

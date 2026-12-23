@@ -1,8 +1,11 @@
+import { supabase } from "@repo/supabase";
 import {
   getChannelAccessToken,
-  getChannelRefreshToken,
+  getNewerChannelAccessToken,
+  getStoredChannelTokens,
   getTwitchAppToken,
-  updateChannelAccessToken,
+  type StoredChannelTokens,
+  storeRefreshedChannelTokens,
   updateTwitchAppToken,
 } from "@repo/supabase/queries/twitch/tokens";
 import { trackTwitchApiRequest, normalizeEndpoint } from "@repo/metrics";
@@ -294,22 +297,28 @@ export abstract class TwitchApiBaseClient {
     return refresh;
   }
 
+  /**
+   * Other processes refresh the same channel too. Whichever stores its grant
+   * first wins; this one then goes on with the stored access token, whether
+   * its own grant came too late or Twitch refused a refresh token that had
+   * just been used.
+   */
   private async doRefreshUserToken(broadcaster_id: string): Promise<string | null> {
+    let stored: StoredChannelTokens | null = null;
     try {
       // get the refresh token from the database
-      const refreshToken = await getChannelRefreshToken(broadcaster_id);
-      if (!refreshToken) {
-        throw new Error("No refresh token found for channel");
-      }
+      stored = await getStoredChannelTokens(supabase, broadcaster_id);
+      const refreshToken = stored.refreshToken;
       // refresh the token
       const response = await axios.post<RefreshTwitchTokenResponse>(
         TWITCH_TOKEN_URL,
         tokenRequestBody({ grant_type: "refresh_token", refresh_token: refreshToken }),
       );
       // update the token in the database
-      await updateChannelAccessToken(response.data, broadcaster_id);
-      return response.data.access_token;
+      return await storeRefreshedChannelTokens(supabase, broadcaster_id, stored, response.data);
     } catch (error) {
+      const newer = stored && isRefusedGrant(error) ? await newerAccessToken(broadcaster_id, stored) : null;
+      if (newer) return newer;
       console.error(`[twitch-api] user token refresh failed: ${describeError(error)}`);
       void logTokenRefreshFailure(broadcaster_id, error);
       throw error;
@@ -336,5 +345,21 @@ export abstract class TwitchApiBaseClient {
       console.error(`[twitch-api] app token refresh failed: ${describeError(error)}`);
       throw error;
     }
+  }
+}
+
+/** Twitch answers 400 or 401 to a refresh token it no longer accepts. */
+function isRefusedGrant(error: unknown): boolean {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  return status === 400 || status === 401;
+}
+
+/** The access token another process stored since `used` was read, if any. A
+ *  failed read leaves the refresh's own error as the one that is reported. */
+async function newerAccessToken(broadcasterId: string, used: StoredChannelTokens): Promise<string | null> {
+  try {
+    return await getNewerChannelAccessToken(supabase, broadcasterId, used);
+  } catch {
+    return null;
   }
 }
