@@ -13,14 +13,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - Dropped legacy app token columns from the database schema
 - IRL GPS fixes are only stored while the streamer is live. The overlay still shows the live position before going live, but nothing is saved off stream (SW-76)
+- Backend services send no traces from production, only errors. The web apps still trace 10% of requests
 
 ### Fixed
 - IRL field widgets never showed live GPS or went offline: the geo frame nests its status inside `payload`, but the consumer read it from the top level
 - Auto-bootstrap Twitch app token on fresh deploy
 - Missing `auth.users` trigger migrations
 - CI build checks and PR workflows
-- Backend services sent an extra error to Sentry for every trace and lost the trace itself. The code that hides CMS preview links in Sentry events wrote to a read-only property and crashed. It now only writes values it changed
-- Database queries reach Sentry without their filter values and row contents, in traces, breadcrumbs, errors and log lines
+- Services sent an extra error to Sentry for every sampled trace and lost the trace itself. The code that hides CMS preview links in Sentry events wrote to a read-only property and crashed. It now only writes values it changed, and an event it can't clean is dropped instead of reported as a new error
+- Requests are described to Sentry by their route and browser only
+- Traces and breadcrumbs in Sentry describe a database query by its table, operators and columns, not by its filter values and rows
 
 ## [0.1.0] - 2025-01-01
 

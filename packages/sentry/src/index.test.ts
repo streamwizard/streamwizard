@@ -201,11 +201,54 @@ describe("redactPreviewPath", () => {
     } as unknown as TransactionEvent;
     const out = options().beforeSendTransaction(event);
     expect(JSON.stringify(out)).not.toContain(TOKEN);
-    expect(out.transaction).toBe("GET /preview/[token]");
+    expect(out?.transaction).toBe("GET /preview/[token]");
   });
 
   it("masks the token in logs", () => {
     const out = scrubLog({ level: "info", message: `rendered /preview/${TOKEN}`, attributes: { url: `/preview/${TOKEN}` } });
     expect(JSON.stringify(out)).not.toContain(TOKEN);
+  });
+});
+
+describe("getSentryOptions", () => {
+  function options(env: string, service: string) {
+    const before = process.env.APP_ENV;
+    process.env.APP_ENV = env;
+    try {
+      return getSentryOptions({ dsn: "https://x@example.com/1", service });
+    } finally {
+      if (before === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = before;
+    }
+  }
+
+  const request = () => ({
+    method: "GET",
+    url: "https://ws.example.com/ws?token=QUERY",
+    query_string: "token=QUERY",
+    cookies: { session: "COOKIE" },
+    data: "BODY",
+    headers: { authorization: "Bearer HEADER", cookie: "session=COOKIE", "x-node-key": "NODEKEY", "user-agent": "Browser/1" },
+  });
+
+  it("sends the route and the browser of a request, and nothing else of it", () => {
+    const { beforeSend, beforeSendTransaction } = options("development", "ws-server");
+    const wanted = { method: "GET", url: "https://ws.example.com/ws", headers: { "User-Agent": "Browser/1" } };
+    expect(beforeSend({ message: "boom", request: request() } as unknown as ErrorEvent)?.request).toEqual(wanted);
+    expect(beforeSendTransaction({ type: "transaction", request: request() } as TransactionEvent)?.request).toEqual(wanted);
+  });
+
+  it("drops an event it can't clean instead of throwing", () => {
+    const { beforeSend, beforeSendTransaction, beforeSendLog } = options("development", "ws-server");
+    const broken = () => Object.defineProperty({}, "url", { get: () => { throw new Error("no access"); }, enumerable: true });
+    expect(beforeSend({ message: "broken event", contexts: { broken: broken() } } as unknown as ErrorEvent)).toBeNull();
+    expect(beforeSendTransaction({ type: "transaction", contexts: { broken: broken() } } as unknown as TransactionEvent)).toBeNull();
+    expect(beforeSendLog({ level: "error", message: { toString: broken } } as unknown as Log)).toBeNull();
+  });
+
+  it("traces the web apps in production, and no backend", () => {
+    expect(options("production", "web-overlay").tracesSampleRate).toBe(0.1);
+    expect(options("production", "rest-api").tracesSampleRate).toBe(0);
+    expect(options("staging", "rest-api").tracesSampleRate).toBe(1);
   });
 });

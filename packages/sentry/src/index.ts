@@ -95,7 +95,38 @@ function scrubEvent<T extends Event>(event: T): T {
     }
   }
   if (event.message) event.message = redactString(event.message);
-  return maskPreviewPaths(event);
+  return maskPreviewPaths(dropRequestSecrets(event));
+}
+
+// The SDK copies the whole request onto an event: Authorization and cookie
+// headers, node keys, and tokens in the query string. Keep only the route and
+// the browser.
+function dropRequestSecrets<T extends Event>(event: T): T {
+  if (!event.request) return event;
+  const { method, url, headers } = event.request;
+  const userAgent = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === "user-agent")?.[1];
+  event.request = {
+    ...(method && { method }),
+    ...(url && { url: url.split(/[?#]/)[0] }),
+    ...(userAgent && { headers: { "User-Agent": userAgent } }),
+  };
+  return event;
+}
+
+// When a beforeSend hook throws, the SDK drops the event and sends the crash as
+// a new error that skips beforeSend, so no limit or redaction applies to it.
+// One crash per trace used up the org's monthly quota in hours. An event that
+// can't be cleaned is dropped here instead.
+function neverThrows<E>(scrub: (event: E) => E | null): (event: E) => E | null {
+  return (event) => {
+    try {
+      return scrub(event);
+    } catch (error) {
+      // Not warn or error: those are forwarded to Sentry.
+      console.log("[sentry] dropped an event that could not be cleaned:", error instanceof Error ? error.message : "");
+      return null;
+    }
+  };
 }
 
 // CMS preview links carry their secret in the path: /preview/<token>. It can
@@ -125,10 +156,9 @@ function maskPreviewPaths<T>(value: T, depth = 0): T {
 
 // Only writes when masking changed something. Events can hold frozen objects
 // and getter-only properties (error causes, runtime objects); assigning to
-// those throws "Attempted to assign to readonly property" in strict mode, and
-// a throw inside beforeSend is captured as a new error that goes through
-// beforeSend again. Unchanged values are never written, and a property that
-// can't be written is replaced when it is configurable, else left alone.
+// those throws "Attempted to assign to readonly property" in strict mode.
+// Unchanged values are never written, and a property that can't be written is
+// replaced when it is configurable, else left alone.
 function assignMasked(target: object, key: string | number, depth: number): void {
   const holder = target as Record<string | number, unknown>;
   const current = holder[key];
@@ -215,15 +245,17 @@ export function getSentryOptions(config: SentryConfig) {
     // every event would be tagged with a release that matches no uploaded
     // source map. Undefined lets the SDK fall back to what the bundler injected.
     release: process.env.SENTRY_RELEASE || undefined,
-    tracesSampleRate: isProd ? 0.1 : 1.0,
+    // Production backends send errors only: span attributes still hold query
+    // strings, and requests to a backend carry node keys and socket tokens there.
+    tracesSampleRate: isProd ? (config.service.startsWith("web-") ? 0.1 : 0) : 1.0,
     enableLogs: true,
     sendDefaultPii: false,
     initialScope: {
       tags: { service: config.service },
     },
-    beforeSend: (event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null),
-    beforeSendTransaction: (event: TransactionEvent) => maskPreviewPaths(event),
-    beforeSendLog: (log: Log) => scrubLog(log),
+    beforeSend: neverThrows((event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null)),
+    beforeSendTransaction: neverThrows((event: TransactionEvent) => maskPreviewPaths(dropRequestSecrets(event))),
+    beforeSendLog: neverThrows((log: Log) => scrubLog(log)),
   };
 }
 
