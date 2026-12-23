@@ -56,7 +56,10 @@ const fake = Bun.serve({
   },
 });
 fakePort = fake.port!;
-afterAll(() => fake.stop(true));
+// Not awaited: on Bun 1.3.12 (CI) this promise never settles here and the hook times out.
+afterAll(() => {
+  void fake.stop(true);
+});
 
 beforeEach(() => {
   next = [];
