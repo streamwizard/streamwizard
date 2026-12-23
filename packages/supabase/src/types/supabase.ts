@@ -5185,7 +5185,8 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fk_broadcaster"
+            // Hand-edited for 20270115120600_stream_viewer_counts_fkey_name (a full gen-types run pulls in unrelated drift)
+            foreignKeyName: "stream_viewer_counts_broadcaster_id_fkey"
             columns: ["broadcaster_id"]
             isOneToOne: false
             referencedRelation: "integrations_twitch"
