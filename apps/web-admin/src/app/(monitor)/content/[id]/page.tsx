@@ -13,9 +13,11 @@ import type { ContentStatus } from "@/components/content/editor/content-editor";
 import { contentType, draftFromRow, rowHasFutureBody } from "@repo/cms/draft/draft-row";
 import { linkablePosts } from "@/lib/cms/editor/linkable-posts";
 import { withPageLinks } from "@/lib/cms/editor/page-links";
+import { plannedUpdate } from "@/lib/cms/publish/planned-update";
 import { scheduleCheckMs, scheduleNotice } from "@/lib/cms/publish/schedule-notice";
 import { publicContentUrl } from "@/lib/cms/publish/publish";
 import { postStats } from "@/lib/cms/post-stats";
+import { loadLiveText } from "@/lib/cms/revisions/live-text";
 import { reviewOf } from "@/lib/cms/review";
 import { loadCmsPeople } from "@/lib/cms/people";
 import { loadDraftImages } from "@/lib/cms/media/draft-images";
@@ -38,14 +40,16 @@ export default async function ContentEditorPage({
   if (error) throw error;
   if (!row) notFound();
 
-  const [authors, categories, tags, related, { draft: initial, images }, scheduleFailure, readerComments, proposals] =
+  const opened = loadDraftImages(withPageLinks(draftFromRow(row)));
+  const [authors, categories, tags, related, { draft: initial, images }, live, scheduleFailure, readerComments, proposals] =
     await Promise.all([
       listCmsAuthors(supabaseAdmin, true),
       listCmsCategories(supabaseAdmin),
       listCmsTags(supabaseAdmin),
       listCmsContentOptions(supabaseAdmin),
-      loadDraftImages(withPageLinks(draftFromRow(row))),
-      row.status === "scheduled" || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
+      opened,
+      loadLiveText(row, opened),
+      row.publish_at || row.schedule_error ? getCmsScheduleFailure(supabaseAdmin, row.id) : null,
       areReaderCommentsOpen(supabaseAdmin, row.id),
       listOpenCmsProposals(supabaseAdmin, row.id),
     ]);
@@ -68,8 +72,10 @@ export default async function ContentEditorPage({
       publishedSlug={row.published?.slug ?? null}
       wasPublic={row.first_published_at !== null}
       publishAt={row.publish_at}
+      planned={plannedUpdate(row)}
       liveUrl={row.published ? publicContentUrl(env.CMS_SITE_URL, contentType(row), row.published.slug) : null}
       publishedAt={row.published?.snapshot_at ?? null}
+      live={live}
       scheduleNotice={scheduleNotice(row, scheduleFailure?.data ?? null)}
       readerCommentsOpen={readerComments.error ? null : readerComments.data !== null}
       scheduleCheckMs={scheduleCheckMs(row)}

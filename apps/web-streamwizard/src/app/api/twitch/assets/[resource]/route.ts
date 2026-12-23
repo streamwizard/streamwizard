@@ -1,25 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@repo/supabase/next/server";
-import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
+import { getTwitchProfile, getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
 import { reportError } from "@repo/sentry";
+import { isEmoteSearchProvider, resolveEmoteLibrary, searchEmotes } from "@repo/twitch-assets";
 import {
-  isThirdPartyProvider,
-  liveGoals,
-  livePoll,
-  livePrediction,
-  liveAdSchedule,
-  liveCredits,
-  liveLabels,
-  liveStream,
-  resolveBadges,
-  resolveCheermotes,
-  resolveThirdPartyEmotes,
-  resolveUsers,
-  resolveChannelEmotes,
-  resolveEmoteLibrary,
-  searchEmotes,
-  isEmoteSearchProvider,
-} from "@repo/twitch-assets";
+  answerSharedResource,
+  ASSET_CACHE_CONTROL,
+  isSharedResource,
+  type ResourceAnswer,
+  type SharedResource,
+} from "@repo/twitch-assets/request";
 
 /**
  * Twitch chat assets for signed-in app surfaces (the deck's chat tab, the
@@ -29,57 +19,20 @@ import {
  * The overlay has an equivalent route, but it authorises with a scene's
  * subscriber token — a credential the deck neither has nor should mint. Same
  * resolvers underneath, same Supabase-backed asset cache; only the way the
- * caller proves who it is differs. Being same-origin, this one needs no CORS
+ * caller proves who it is differs, and the emote picker lookups are only here. Being same-origin, this one needs no CORS
  * and no per-token bucket: the session is the limit.
  *
  * The broadcaster id comes from the session's Twitch integration and never
  * from the request, so this can't be used as an open Helix proxy.
  */
 
-// Server-side TTLs are 1h–1d; this only smooths repeat calls in one page load.
-const ASSET_CACHE_CONTROL = "private, max-age=60";
-// Live numbers are never cached; see packages/twitch-assets/src/live.ts.
-const LIVE_CACHE_CONTROL = "no-store";
-// Credits for a stream that ended can't change; the handler picks this once is_live is false.
-const ENDED_CREDITS_CACHE_CONTROL = "private, max-age=300";
+type Resource = SharedResource | "emote_library" | "emote_search";
 
-type Resource =
-  | "badges"
-  | "cheermotes"
-  | "emotes"
-  | "emote_library"
-  | "emote_search"
-  | "goals"
-  | "poll"
-  | "prediction"
-  | "ads"
-  | "stream"
-  | "credits"
-  | "labels"
-  | "users";
-
-type LiveResource = "goals" | "poll" | "prediction" | "ads";
-
-const LIVE_RESOURCES = new Set<Resource>(["goals", "poll", "prediction", "ads", "stream", "credits", "labels"]);
-
-const RESOURCES = new Set<Resource>([
-  "badges",
-  "cheermotes",
-  "emotes",
-  "emote_library",
-  "emote_search",
-  "goals",
-  "poll",
-  "prediction",
-  "ads",
-  "stream",
-  "credits",
-  "labels",
-  "users",
-]);
+/** Their widget settings link into the streamer's own Creator Dashboard, so the answer carries the login. */
+const WITH_LOGIN = new Set<Resource>(["goals", "poll", "prediction", "ads"]);
 
 function isResource(value: string): value is Resource {
-  return RESOURCES.has(value as Resource);
+  return isSharedResource(value) || value === "emote_library" || value === "emote_search";
 }
 
 export async function GET(
@@ -108,51 +61,32 @@ export async function GET(
   }
 
   try {
-    const body =
-      resource === "goals" || resource === "poll" || resource === "prediction" || resource === "ads"
-        ? await handleLive(resource, supabase, broadcasterId)
-        : await handle(resource, broadcasterId, req.nextUrl.searchParams);
+    const [body, login] = await Promise.all([
+      handle(resource, broadcasterId, req.nextUrl.searchParams),
+      WITH_LOGIN.has(resource) ? twitchLogin(supabase) : null,
+    ]);
     if ("error" in body) {
-      return NextResponse.json(body, { status: body.status ?? 400 });
+      return NextResponse.json(body, { status: body.status });
     }
-    const cacheControl =
-      body.cacheControl ?? (LIVE_RESOURCES.has(resource) ? LIVE_CACHE_CONTROL : ASSET_CACHE_CONTROL);
-    return NextResponse.json(body.data, { headers: { "Cache-Control": cacheControl } });
+    return NextResponse.json(WITH_LOGIN.has(resource) ? { ...body.data, login } : body.data, {
+      headers: { "Cache-Control": body.cacheControl },
+    });
   } catch (error) {
     reportError(error, `api/twitch/assets/${resource}`);
     return NextResponse.json({ error: "Upstream failure" }, { status: 502 });
   }
 }
 
-type Handled = { data: unknown; cacheControl?: string } | { error: string; status?: number };
+async function twitchLogin(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string | null> {
+  const profile = await getTwitchProfile(supabase);
+  return profile?.twitch_username?.trim().toLowerCase() || null;
+}
 
-async function handle(
-  resource: Resource,
-  broadcasterId: string,
-  params: URLSearchParams,
-): Promise<Handled> {
+async function handle(resource: Resource, broadcasterId: string, params: URLSearchParams): Promise<ResourceAnswer> {
   switch (resource) {
-    case "badges":
-      return { data: { badges: await resolveBadges(broadcasterId) } };
-
-    case "cheermotes":
-      return { data: { cheermotes: await resolveCheermotes(broadcasterId) } };
-
-    case "emotes": {
-      const provider = params.get("provider")?.trim() ?? "";
-      // The channel's own Twitch emotes, for the emote widget's event bursts.
-      if (provider === "twitch") {
-        return { data: { emotes: await resolveChannelEmotes(broadcasterId) } };
-      }
-      if (!isThirdPartyProvider(provider)) {
-        return { error: "Unknown provider", status: 400 };
-      }
-      return { data: { emotes: await resolveThirdPartyEmotes(provider, broadcasterId) } };
-    }
-
     // The editor's emote picker: every emote group the channel has.
     case "emote_library":
-      return { data: { sections: await resolveEmoteLibrary(broadcasterId) } };
+      return { data: { sections: await resolveEmoteLibrary(broadcasterId) }, cacheControl: ASSET_CACHE_CONTROL };
 
     // The emote picker's search across all of 7TV or FFZ.
     case "emote_search": {
@@ -163,66 +97,7 @@ async function handle(
       return { data: { emotes: await searchEmotes(provider, q) }, cacheControl: "private, max-age=300" };
     }
 
-    case "goals":
-    case "poll":
-    case "prediction":
-    case "ads":
-      return handleLive(resource, null, broadcasterId);
-
-    // The uptime widget's canvas preview: is the channel live, and since when.
-    case "stream":
-      return { data: { stream: await liveStream(broadcasterId) } };
-
-    // The credits widget's canvas preview and its settings' status line.
-    case "credits": {
-      const stream = params.get("stream")?.trim() || undefined;
-      if (stream && !/^\d+$/.test(stream)) return { error: "Stream must be a numeric stream id", status: 400 };
-      const data = await liveCredits(broadcasterId, { streamId: stream, avatars: params.get("avatars") === "1" });
-      if (stream && data.missing.stream) return { error: "Stream not found", status: 404 };
-      return { data, cacheControl: data.is_live ? LIVE_CACHE_CONTROL : ENDED_CREDITS_CACHE_CONTROL };
-    }
-
-    // The label widget's canvas preview.
-    case "labels":
-      return { data: await liveLabels(broadcasterId) };
-
-    // Avatars for the hype train widget's riders. Same bounds as the overlay route.
-    case "users": {
-      const raw = (params.get("ids") ?? "").split(",").map((id) => id.trim()).filter(Boolean);
-      if (raw.length === 0) return { error: "Missing ids", status: 400 };
-      if (raw.length > 100) return { error: "At most 100 ids per request", status: 400 };
-      if (raw.some((id) => !/^\d+$/.test(id))) {
-        return { error: "Ids must be numeric Twitch user ids", status: 400 };
-      }
-      return { data: { users: await resolveUsers(raw) } };
-    }
+    default:
+      return answerSharedResource(resource, broadcasterId, params);
   }
-}
-
-/**
- * Goals, the poll, the prediction or the ad schedule, plus the streamer's login, so the widget settings can
- * link into their own Creator Dashboard.
- */
-async function handleLive(
-  resource: LiveResource,
-  supabase: Awaited<ReturnType<typeof createClient>> | null,
-  broadcasterId: string,
-): Promise<Handled> {
-  const [live, login] = await Promise.all([
-    resource === "goals"
-      ? liveGoals(broadcasterId)
-      : resource === "poll"
-        ? livePoll(broadcasterId)
-        : resource === "prediction"
-          ? livePrediction(broadcasterId)
-          : liveAdSchedule(broadcasterId),
-    supabase
-      ? supabase
-          .from("integrations_twitch")
-          .select("twitch_username")
-          .maybeSingle()
-          .then(({ data }) => data?.twitch_username?.trim().toLowerCase() || null)
-      : Promise.resolve(null),
-  ]);
-  return { data: { ...live, login } };
 }

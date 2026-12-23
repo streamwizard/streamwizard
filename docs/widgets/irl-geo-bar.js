@@ -178,8 +178,9 @@ function fetchLocation(lat, lng) {
 window.addEventListener('onEventReceived', function (e) {
   if (e.detail.listener !== 'streamwizard.geo') return;
 
-  var geo = e.detail.event;
-  if (!geo) return;
+  // { status: 'connected', payload: {...} } or { status: 'offline' }
+  if (e.detail.event.status === 'offline') return;
+  var geo = e.detail.event.payload;
 
   // Speed (m/s → display unit)
   var speedEl = document.getElementById('speed-val');

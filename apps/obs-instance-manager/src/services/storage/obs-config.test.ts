@@ -1,57 +1,24 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { mkdtemp, mkdir, rm, utimes } from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, renameSync, symlinkSync } from "node:fs";
+import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-
-const CONFIG_BASE = await mkdtemp(join(tmpdir(), "obs-config-test-"));
-process.env.OBS_CONFIG_BASE = CONFIG_BASE;
-
-// In-memory bucket behind a fake S3 client. Counts mutating calls so tests can
-// assert exactly what a push sent.
-const bucket = new Map<string, Uint8Array>();
-const ops = { put: [] as string[], deleted: [] as string[], copy: [] as string[] };
-let failPut: ((key: string) => boolean) | null = null;
-
-const send = async (cmd: { constructor: { name: string }; input: any }) => {
-  const input = cmd.input;
-  switch (cmd.constructor.name) {
-    case "ListObjectsV2Command": {
-      const Contents = [...bucket.keys()]
-        .filter((k) => k.startsWith(input.Prefix))
-        .map((Key) => ({ Key, ETag: `"${Key}"`, Size: bucket.get(Key)!.byteLength }));
-      return { Contents, IsTruncated: false };
-    }
-    case "GetObjectCommand": {
-      const data = bucket.get(input.Key);
-      if (!data) throw new Error("NoSuchKey");
-      return { Body: { transformToWebStream: () => new Response(data).body } };
-    }
-    case "PutObjectCommand": {
-      if (failPut?.(input.Key)) throw new Error("put failed");
-      bucket.set(input.Key, new Uint8Array(input.Body));
-      ops.put.push(input.Key);
-      return {};
-    }
-    case "DeleteObjectsCommand": {
-      for (const { Key } of input.Delete.Objects) {
-        bucket.delete(Key);
-        ops.deleted.push(Key);
-      }
-      return { Errors: [] };
-    }
-    case "CopyObjectCommand": {
-      const from = decodeURIComponent(input.CopySource).slice("test-bucket/".length);
-      const data = bucket.get(from);
-      if (!data) throw new Error("NoSuchKey");
-      bucket.set(input.Key, data);
-      ops.copy.push(`${from}->${input.Key}`);
-      return {};
-    }
-  }
-  throw new Error(`unexpected command ${cmd.constructor.name}`);
-};
-
-mock.module("@/clients/s3", () => ({ s3ForKey: () => ({ send }), S3_BUCKET: "test-bucket" }));
+import { join } from "node:path";
+import {
+  bucket,
+  cfgDir,
+  CONFIG_BASE,
+  enc,
+  ID,
+  MEDIA,
+  mediaDir,
+  ops,
+  OVERLAY,
+  resetOps,
+  s3,
+  text,
+  USER,
+  writeLocal,
+} from "./obs-config.test-bucket";
 
 const {
   pullObsConfig,
@@ -60,39 +27,12 @@ const {
   moveObsMediaFile,
   deleteObsMediaFile,
   removeLocalConfig,
+  persistAndRemoveLocalConfig,
 } = await import("./obs-config");
 
-const USER = "user-1";
-const ID = "inst-1";
-const OVERLAY = `obs-configs/${USER}/${ID}/`;
-const MEDIA = `obs-media/${USER}/${ID}/`;
-const TEMPLATE = "obs-templates/default/";
-const cfgDir = join(CONFIG_BASE, ID, "obs-studio");
-const mediaDir = join(CONFIG_BASE, ID, "media");
-
-const enc = (s: string) => new TextEncoder().encode(s);
-const text = (k: string) => new TextDecoder().decode(bucket.get(k));
-
-async function writeLocal(path: string, content: string) {
-  await mkdir(dirname(path), { recursive: true });
-  await Bun.write(path, content);
-}
-
-function resetOps() {
-  ops.put.length = 0;
-  ops.deleted.length = 0;
-  ops.copy.length = 0;
-}
-
+// Only a dir a pull made is ever pushed.
 beforeEach(async () => {
-  bucket.clear();
-  resetOps();
-  failPut = null;
-  await removeLocalConfig(ID);
-});
-
-afterAll(async () => {
-  await rm(CONFIG_BASE, { recursive: true, force: true });
+  await pullObsConfig(USER, ID);
 });
 
 describe("pushObsConfig", () => {
@@ -150,15 +90,37 @@ describe("pushObsConfig", () => {
   test("a failed upload throws and is retried by the next push", async () => {
     await writeLocal(join(cfgDir, "global.ini"), "a");
     await writeLocal(join(cfgDir, "user.ini"), "b");
-    failPut = (key) => key.endsWith("user.ini");
+    s3.failPut = (key) => key.endsWith("user.ini");
 
     await expect(pushObsConfig(USER, ID)).rejects.toThrow("1 file(s) failed");
     expect(ops.put).toEqual([`${OVERLAY}global.ini`]);
 
-    failPut = null;
+    s3.failPut = null;
     resetOps();
     await pushObsConfig(USER, ID);
     expect(ops.put).toEqual([`${OVERLAY}user.ini`]);
+  });
+
+  test("a folder swapped for a link during a push: nothing from behind the link is uploaded", async () => {
+    // More files than are uploaded at once, so some are opened after the swap.
+    const names = Array.from({ length: 20 }, (_, i) => `Scene ${i}.json`);
+    const outside = await mkdtemp(join(tmpdir(), "obs-config-outside-"));
+    for (const name of names) {
+      await writeLocal(join(cfgDir, "basic/scenes", name), "scene");
+      await writeLocal(join(outside, name), "not ours");
+    }
+    s3.failPut = () => {
+      if (!existsSync(join(cfgDir, "basic/moved"))) {
+        renameSync(join(cfgDir, "basic/scenes"), join(cfgDir, "basic/moved"));
+        symlinkSync(outside, join(cfgDir, "basic/scenes"));
+      }
+      return false;
+    };
+
+    await expect(pushObsConfig(USER, ID, { deletes: false })).rejects.toThrow("failed to sync");
+    expect(ops.put.length).toBeGreaterThan(0);
+    expect(ops.put.filter((key) => text(key) !== "scene")).toEqual([]);
+    await rm(outside, { recursive: true });
   });
 
   test("does nothing when the local dir is gone", async () => {
@@ -170,82 +132,51 @@ describe("pushObsConfig", () => {
   });
 });
 
-describe("pullObsConfig", () => {
-  test("seeds the manifest so the first push uploads nothing", async () => {
-    bucket.set(`${TEMPLATE}basic/scenes/Default.json`, enc("{}"));
-    bucket.set(`${TEMPLATE}basic/profiles/StreamWizard/basic.ini`, enc("[Video]"));
-    bucket.set(`${OVERLAY}basic/scenes/Main.json`, enc('{"user":1}'));
-    bucket.set(`${MEDIA}intro.mp4`, enc("video"));
-
-    await pullObsConfig(USER, ID);
-    expect(await Bun.file(join(cfgDir, "basic/profiles/StreamWizard/basic.ini")).text()).toBe("[Video]");
-    expect(await Bun.file(join(mediaDir, "intro.mp4")).text()).toBe("video");
-
-    resetOps();
-    await pushObsConfig(USER, ID);
-    expect(ops.put).toEqual([]);
-    expect(ops.deleted).toEqual([]);
-  });
-
-  test("template files go to the overlay only once changed, and are never deleted from it", async () => {
-    bucket.set(`${TEMPLATE}basic/scenes/Default.json`, enc("{}"));
-    await pullObsConfig(USER, ID);
-    resetOps();
-
-    await writeLocal(join(cfgDir, "basic/scenes/Default.json"), '{"edited":true}');
-    await pushObsConfig(USER, ID);
-    expect(ops.put).toEqual([`${OVERLAY}basic/scenes/Default.json`]);
+describe("removing the local dir", () => {
+  test("also clears what an interrupted pull or removal left", async () => {
+    await writeLocal(join(cfgDir, "global.ini"), "x");
+    await writeLocal(join(CONFIG_BASE, `.pull-${ID}`, "obs-studio", "global.ini"), "x");
+    await writeLocal(join(CONFIG_BASE, `.removed-${ID}`, "obs-studio", "global.ini"), "x");
 
     await removeLocalConfig(ID);
-    bucket.delete(`${OVERLAY}basic/scenes/Default.json`);
+    expect(await readdir(CONFIG_BASE)).toEqual([]);
+  });
+});
+
+describe("the final push after a stop", () => {
+  const sleeps: number[] = [];
+  let sleepSpy: ReturnType<typeof spyOn<typeof Bun, "sleep">>;
+
+  beforeEach(() => {
+    sleeps.length = 0;
+    sleepSpy = spyOn(Bun, "sleep").mockImplementation(async (ms) => {
+      sleeps.push(ms as number);
+    });
+  });
+  afterEach(() => sleepSpy.mockRestore());
+
+  test("keeps the dir when every attempt fails", async () => {
+    await writeLocal(join(cfgDir, "global.ini"), "newest");
+    s3.failPut = () => true;
+
+    expect(await persistAndRemoveLocalConfig(USER, ID)).toBe(false);
+    expect(sleeps).toHaveLength(2);
+    expect(await Bun.file(join(cfgDir, "global.ini")).text()).toBe("newest");
+
+    // The next start still gets it to S3.
+    s3.failPut = null;
     await pullObsConfig(USER, ID);
-    await rm(join(cfgDir, "basic/scenes/Default.json"));
-    resetOps();
-    await pushObsConfig(USER, ID);
-    expect(ops.deleted).toEqual([]);
+    expect(text(`${OVERLAY}global.ini`)).toBe("newest");
   });
 
-  test("prunes keys the policy no longer keeps instead of downloading them", async () => {
-    bucket.set(`${OVERLAY}basic/scenes/Main.json`, enc("{}"));
-    bucket.set(`${OVERLAY}logs/old.txt`, enc("log"));
-    bucket.set(`${OVERLAY}plugin_config/obs-browser/GPUCache/data_0`, enc("x"));
-    bucket.set(`${OVERLAY}basic/profiles/StreamWizard/service.json`, enc("{}"));
-    bucket.set(`${MEDIA}.upload-x.tmp`, enc("partial"));
+  test("removes the dir once a retry got everything to S3", async () => {
+    await writeLocal(join(cfgDir, "global.ini"), "newest");
+    let attempts = 0;
+    s3.failPut = () => ++attempts === 1;
 
-    await pullObsConfig(USER, ID);
-    expect(ops.deleted.sort()).toEqual(
-      [
-        `${MEDIA}.upload-x.tmp`,
-        `${OVERLAY}basic/profiles/StreamWizard/service.json`,
-        `${OVERLAY}logs/old.txt`,
-        `${OVERLAY}plugin_config/obs-browser/GPUCache/data_0`,
-      ].sort(),
-    );
-    expect(await Bun.file(join(cfgDir, "logs/old.txt")).exists()).toBe(false);
-    expect([...bucket.keys()]).toEqual([`${OVERLAY}basic/scenes/Main.json`]);
-  });
-
-  test("pushes a leftover local dir before pulling over it", async () => {
-    bucket.set(`${OVERLAY}basic/scenes/Main.json`, enc("old"));
-    await writeLocal(join(cfgDir, "basic/scenes/Main.json"), "newer");
-
-    await pullObsConfig(USER, ID);
-    expect(text(`${OVERLAY}basic/scenes/Main.json`)).toBe("newer");
-    expect(await Bun.file(join(cfgDir, "basic/scenes/Main.json")).text()).toBe("newer");
-  });
-
-  test("keeps a leftover dir it can't push, but still re-applies the template profile", async () => {
-    bucket.set(`${TEMPLATE}basic/profiles/StreamWizard/basic.ini`, enc("[Video] plan"));
-    bucket.set(`${OVERLAY}basic/scenes/Main.json`, enc("old"));
-    await writeLocal(join(cfgDir, "basic/scenes/Main.json"), "newer");
-    await writeLocal(join(cfgDir, "basic/profiles/StreamWizard/basic.ini"), "[Video] edited");
-    await writeLocal(join(cfgDir, "basic/profiles/Other/basic.ini"), "[Video] extra");
-    failPut = () => true;
-
-    await pullObsConfig(USER, ID);
-    expect(await Bun.file(join(cfgDir, "basic/scenes/Main.json")).text()).toBe("newer");
-    expect(await Bun.file(join(cfgDir, "basic/profiles/StreamWizard/basic.ini")).text()).toBe("[Video] plan");
-    expect(await Bun.file(join(cfgDir, "basic/profiles/Other/basic.ini")).exists()).toBe(false);
+    expect(await persistAndRemoveLocalConfig(USER, ID)).toBe(true);
+    expect(text(`${OVERLAY}global.ini`)).toBe("newest");
+    expect(await readdir(CONFIG_BASE)).toEqual([]);
   });
 });
 

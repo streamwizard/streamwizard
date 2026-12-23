@@ -14,13 +14,15 @@ import {
   AXIS_TICK,
   CHART_TOOLTIP_STYLE,
   ChartCard,
+  ChartUnavailable,
   LEGEND_WRAPPER_STYLE,
   rowsByTime,
   useMetricsPoll,
 } from "@/components/shared/charts/chart-kit";
 
 interface Props {
-  initialData: WsConnectionPoint[];
+  /** Null when it couldn't be read. */
+  initialData: WsConnectionPoint[] | null;
 }
 
 const ROLE_SERIES = [
@@ -29,12 +31,14 @@ const ROLE_SERIES = [
 ] as const;
 
 export function WsConnectionChart({ initialData }: Props) {
-  const { connections } = useMetricsPoll("/api/metrics/ws", {
+  const { connections = initialData } = useMetricsPoll("/api/metrics/ws", {
     connections: initialData,
   });
 
+  if (connections === null) return <ChartUnavailable title="Connections by role (opens)" />;
+
   // Only "open" events — this chart counts connections made, not churn.
-  const opens = (connections ?? initialData).filter(
+  const opens = connections.filter(
     (point) => point.event === "open",
   );
   const chartData = rowsByTime(opens, (row, point) => {

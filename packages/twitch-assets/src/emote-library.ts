@@ -1,4 +1,5 @@
-import { ASSET_TTL, getCached, setCached, singleFlight } from "./cache";
+import { ASSET_TTL, fillCache, getCached, singleFlight } from "./cache";
+import { getJson } from "./get-json";
 import { resolveChannelEmotes, resolveGlobalTwitchEmotes } from "./third-party-emotes";
 import type { ChannelEmoteMap } from "./types";
 
@@ -27,24 +28,9 @@ export interface EmoteLibrarySection {
 
 export type EmoteSearchProvider = "7tv" | "ffz";
 
-const TIMEOUT_MS = 5000;
 /** 7TV users can hold many sets; past this the rest are skipped. */
 const MAX_7TV_SETS = 8;
 const SEARCH_LIMIT = 60;
-
-async function getJson(url: string, init?: RequestInit): Promise<unknown | undefined> {
-  try {
-    const response = await fetch(url, {
-      ...init,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { accept: "application/json", ...(init?.headers ?? {}) },
-    });
-    if (!response.ok) return undefined;
-    return await response.json();
-  } catch {
-    return undefined;
-  }
-}
 
 const sevenTvUrl = (id: string) => `https://cdn.7tv.app/emote/${id}/4x.webp`;
 const bttvUrl = (id: string) => `https://cdn.betterttv.net/emote/${id}/3x`;
@@ -72,10 +58,10 @@ interface SevenTvSet {
   emotes?: { id: string; name: string }[];
 }
 
-async function sevenTvSections(broadcasterId: string): Promise<EmoteLibrarySection[]> {
+async function sevenTvSections(broadcasterId: string, onFailure: () => void): Promise<EmoteLibrarySection[]> {
   const [userRaw, globalRaw] = await Promise.all([
-    getJson(`https://7tv.io/v3/users/twitch/${broadcasterId}`),
-    getJson("https://7tv.io/v3/emote-sets/global"),
+    getJson(`https://7tv.io/v3/users/twitch/${broadcasterId}`, onFailure),
+    getJson("https://7tv.io/v3/emote-sets/global", onFailure),
   ]);
   const user = userRaw as
     | { emote_set?: SevenTvSet; user?: { emote_sets?: { id: string; name?: string }[] } }
@@ -85,7 +71,7 @@ async function sevenTvSections(broadcasterId: string): Promise<EmoteLibrarySecti
   // The active set comes with the user; the others need one call each.
   const others = (user?.user?.emote_sets ?? []).filter((s) => s.id !== activeId).slice(0, MAX_7TV_SETS - 1);
   const fetched = await Promise.all(
-    others.map((s) => getJson(`https://7tv.io/v3/emote-sets/${s.id}`) as Promise<SevenTvSet | undefined>),
+    others.map((s) => getJson(`https://7tv.io/v3/emote-sets/${s.id}`, onFailure) as Promise<SevenTvSet | undefined>),
   );
 
   const sets: { set: SevenTvSet; active: boolean }[] = [
@@ -111,10 +97,10 @@ async function sevenTvSections(broadcasterId: string): Promise<EmoteLibrarySecti
 
 // ─── BTTV ───────────────────────────────────────────────────────────────────
 
-async function bttvSections(broadcasterId: string): Promise<EmoteLibrarySection[]> {
+async function bttvSections(broadcasterId: string, onFailure: () => void): Promise<EmoteLibrarySection[]> {
   const [channelRaw, globalRaw] = await Promise.all([
-    getJson(`https://api.betterttv.net/3/cached/users/twitch/${broadcasterId}`),
-    getJson("https://api.betterttv.net/3/cached/emotes/global"),
+    getJson(`https://api.betterttv.net/3/cached/users/twitch/${broadcasterId}`, onFailure),
+    getJson("https://api.betterttv.net/3/cached/emotes/global", onFailure),
   ]);
   type Bttv = { id: string; code: string };
   const channel = channelRaw as { channelEmotes?: Bttv[]; sharedEmotes?: Bttv[] } | undefined;
@@ -130,10 +116,10 @@ async function bttvSections(broadcasterId: string): Promise<EmoteLibrarySection[
 
 type FfzSets = { sets?: Record<string, { title?: string; emoticons?: { name: string; urls?: Record<string, string> }[] }> };
 
-async function ffzSections(broadcasterId: string): Promise<EmoteLibrarySection[]> {
+async function ffzSections(broadcasterId: string, onFailure: () => void): Promise<EmoteLibrarySection[]> {
   const [roomRaw, globalRaw] = await Promise.all([
-    getJson(`https://api.frankerfacez.com/v1/room/id/${broadcasterId}`),
-    getJson("https://api.frankerfacez.com/v1/set/global"),
+    getJson(`https://api.frankerfacez.com/v1/room/id/${broadcasterId}`, onFailure),
+    getJson("https://api.frankerfacez.com/v1/set/global", onFailure),
   ]);
   const toEmotes = (raw: unknown) =>
     byCode(
@@ -151,39 +137,41 @@ async function ffzSections(broadcasterId: string): Promise<EmoteLibrarySection[]
 
 /**
  * All sections, empty ones dropped. A provider that errors just leaves its
- * sections out rather than failing the whole picker.
+ * sections out (or shows the last good library) rather than failing the whole
+ * picker, and is asked again within seconds.
  */
 export async function resolveEmoteLibrary(broadcasterId: string): Promise<EmoteLibrarySection[]> {
   const key = `emotelibrary:${broadcasterId}`;
   const cached = await getCached<EmoteLibrarySection[]>(key);
   if (cached) return cached;
 
-  return singleFlight(key, async () => {
-    const settle = async <T>(p: Promise<T>, fallback: T) => {
-      try {
-        return await p;
-      } catch {
-        return fallback;
-      }
-    };
-    const [channel, global, seventv, bttv, ffz] = await Promise.all([
-      settle(resolveChannelEmotes(broadcasterId), {} as ChannelEmoteMap),
-      settle(resolveGlobalTwitchEmotes(), {} as ChannelEmoteMap),
-      settle(sevenTvSections(broadcasterId), [] as EmoteLibrarySection[]),
-      settle(bttvSections(broadcasterId), [] as EmoteLibrarySection[]),
-      settle(ffzSections(broadcasterId), [] as EmoteLibrarySection[]),
-    ]);
-    const all: EmoteLibrarySection[] = [
-      { id: "twitch:channel", title: "Your channel", provider: "twitch", emotes: byCode(fromMap(channel)) },
-      ...seventv,
-      ...bttv,
-      ...ffz,
-      { id: "twitch:global", title: "Twitch · Global", provider: "twitch", emotes: byCode(fromMap(global)) },
-    ];
-    const sections = all.filter((s) => s.emotes.length > 0);
-    await setCached(key, sections, ASSET_TTL.emoteLibrary);
-    return sections;
-  });
+  return singleFlight(key, () =>
+    fillCache(key, ASSET_TTL.emoteLibrary, async (onFailure) => {
+      const settle = async <T>(p: Promise<T>, fallback: T) => {
+        try {
+          return await p;
+        } catch {
+          onFailure();
+          return fallback;
+        }
+      };
+      const [channel, global, seventv, bttv, ffz] = await Promise.all([
+        settle(resolveChannelEmotes(broadcasterId), {} as ChannelEmoteMap),
+        settle(resolveGlobalTwitchEmotes(), {} as ChannelEmoteMap),
+        settle(sevenTvSections(broadcasterId, onFailure), [] as EmoteLibrarySection[]),
+        settle(bttvSections(broadcasterId, onFailure), [] as EmoteLibrarySection[]),
+        settle(ffzSections(broadcasterId, onFailure), [] as EmoteLibrarySection[]),
+      ]);
+      const all: EmoteLibrarySection[] = [
+        { id: "twitch:channel", title: "Your channel", provider: "twitch", emotes: byCode(fromMap(channel)) },
+        ...seventv,
+        ...bttv,
+        ...ffz,
+        { id: "twitch:global", title: "Twitch · Global", provider: "twitch", emotes: byCode(fromMap(global)) },
+      ];
+      return all.filter((s) => s.emotes.length > 0);
+    }),
+  );
 }
 
 // ─── Search ─────────────────────────────────────────────────────────────────
@@ -193,7 +181,7 @@ const SEVEN_TV_SEARCH = `query Search($q: String!, $limit: Int) {
 }`;
 
 async function search7tv(query: string): Promise<LibraryEmote[]> {
-  const raw = (await getJson("https://7tv.io/v3/gql", {
+  const raw = (await getJson("https://7tv.io/v3/gql", undefined, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ query: SEVEN_TV_SEARCH, variables: { q: query, limit: SEARCH_LIMIT } }),

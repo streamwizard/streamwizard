@@ -11,6 +11,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./request-failure": {
+      "types": "./src/request-failure.ts",
+      "default": "./src/request-failure.ts"
+    },
     "./safe-error": {
       "types": "./src/safe-error.ts",
       "default": "./src/safe-error.ts"

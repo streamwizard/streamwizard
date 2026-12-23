@@ -38,7 +38,7 @@ const client = fakeCmsLinks(() => tables) as unknown as Parameters<typeof checkR
 const find = (id: string) => posts.find((post) => post.id === id);
 
 const deps: DuePostDeps = {
-  load: async (id) => (find(id) ? readyRow(structuredClone(find(id))) : null),
+  load: async ({ content_id }) => (find(content_id) ? readyRow(structuredClone(find(content_id))) : null),
   check: (row) => checkRow(client, row, { siteHost: "site.test" }),
   finish: async (input) => {
     finished.push(input);
@@ -61,7 +61,7 @@ const deps: DuePostDeps = {
 };
 
 const publish = (id: string, overrides: Partial<DuePostDeps> = {}) =>
-  publishDuePost({ ...deps, ...overrides }, { content_id: id, lock_version: 4 });
+  publishDuePost({ ...deps, ...overrides }, { content_id: id, lock_version: 4, revision_id: null });
 
 beforeEach(() => {
   finished = [];
@@ -76,7 +76,7 @@ afterEach(() => {
 describe("publishDuePost", () => {
   it("publishes a post that passes, at the version it checked", async () => {
     expect(await publish("a")).toMatchObject({ ok: true, error: null });
-    expect(finished).toEqual([{ contentId: "a", lockVersion: 4, outcome: "passed", problems: [] }]);
+    expect(finished).toEqual([{ contentId: "a", lockVersion: 4, revisionId: null, outcome: "passed", problems: [] }]);
   });
 
   it.each([
@@ -137,7 +137,7 @@ describe("publishDuePost", () => {
     async (broken) => {
       tables.broken = broken;
       expect(await publish("a")).toBeNull();
-      expect(finished).toEqual([{ contentId: "a", lockVersion: 4, outcome: "temporary", problems: [] }]);
+      expect(finished).toEqual([{ contentId: "a", lockVersion: 4, revisionId: null, outcome: "temporary", problems: [] }]);
       expect(find("a")).toMatchObject({ status: "scheduled" });
     },
   );

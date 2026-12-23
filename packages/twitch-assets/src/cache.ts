@@ -75,6 +75,40 @@ export async function setCached(key: string, payload: unknown, ttlMs: number): P
   if (error) console.warn("[twitch-assets] cache write failed", key, error.message);
 }
 
+/** How long an incomplete answer is kept: long enough to absorb a burst, short enough to recover fast. */
+const INCOMPLETE_TTL = 30 * SECOND;
+
+/** How long after its expiry a stored answer still beats an incomplete one. Expired rows are deleted after a day. */
+const LAST_GOOD_FOR = DAY;
+
+/**
+ * Loads `key` and caches the answer for `ttlMs`.
+ *
+ * `load` calls `onFailure` when part of the answer could not be fetched. That
+ * answer is not "nothing there", so it is never stored for the full TTL or
+ * shared with other processes: this one keeps the last good answer, or the
+ * incomplete one when there is none, for a few seconds and then asks again.
+ */
+export async function fillCache<T>(
+  key: string,
+  ttlMs: number,
+  load: (onFailure: () => void) => Promise<T>,
+): Promise<T> {
+  let failed = false;
+  const loaded = await load(() => {
+    failed = true;
+  });
+  if (!failed) {
+    await setCached(key, loaded, ttlMs);
+    return loaded;
+  }
+
+  const { data } = await selectCachedAsset(supabase, key, LAST_GOOD_FOR);
+  const answer = data ? (data.payload as T) : loaded;
+  memorySet(key, answer, Date.now() + INCOMPLETE_TTL);
+  return answer;
+}
+
 /** Cache-only read. Never touches Supabase or Helix — used by the hot path. */
 export function peekMemory<T>(key: string): T | undefined {
   return memoryGet(key) as T | undefined;

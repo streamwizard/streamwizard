@@ -1,7 +1,7 @@
 -- Searching posts: what matches, in what order, and what is left out. Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(45);
+SELECT plan(47);
 
 -- The slugs of a search's results, in order. Only this test's posts, and as the role web-admin uses.
 CREATE FUNCTION pg_temp.found(
@@ -36,7 +36,7 @@ INSERT INTO cms_content (id, type, title, slug, excerpt, body_text, updated_at) 
   ('e6790000-0000-4000-8000-000000000011', 'blog', 'Untouched draft', '', NULL, '', '2026-01-05');
 UPDATE cms_content SET deleted_at = now() WHERE slug = 'trashed';
 INSERT INTO cms_guide_sections (content_id, position, title, anchor, body_text) VALUES
-  ('e6790000-0000-4000-8000-000000000003', 0, 'First steps', 'first-steps', 'Nothing here.'),
+  ('e6790000-0000-4000-8000-000000000003', 0, 'First steps', 'first-steps', 'Nothing here, it doesn’t matter.'),
   ('e6790000-0000-4000-8000-000000000003', 1, 'Audio zebramixer', 'audio', 'Some words.' || E'\n' || 'Turn on the axolotl filter.'),
   ('e6790000-0000-4000-8000-000000000003', 2, 'Long', 'long', repeat('… ', 100) || E'\n' || repeat('before ', 30) || 'the numbat is here ' || repeat('after ', 40));
 INSERT INTO cms_content_authors (content_id, author_id)
@@ -61,6 +61,8 @@ SELECT is(pg_temp.found('hardware'), '{live-post}', 'a category');
 SELECT is(pg_temp.found('zoe quibble'), '{live-post}', 'an author');
 SELECT is(pg_temp.found('axolotl'), '{the-guide}', 'the text of a guide section');
 SELECT is(pg_temp.found('zebra'), '{the-guide}', 'the title of a guide section');
+SELECT is(pg_temp.found('doesn''t matter'), '{the-guide}', 'a straight quote finds a curly one');
+SELECT is(pg_temp.found('doesn’t matter'), '{the-guide}', 'and a curly one finds it too');
 
 -- Nothing is a wildcard ----------------------------------------------------------
 SELECT is(pg_temp.found('100%'), '{signs}', 'a percent sign');

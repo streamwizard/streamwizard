@@ -110,8 +110,9 @@ export async function getAllTwitchIntegrations(client: DBClient) {
   return data ?? [];
 }
 
+/** `data` is null without an `error` when no account has this broadcaster, so an error is always a failed read. */
 export async function getTwitchIntegrationByBroadcasterId(client: DBClient, broadcasterId: string) {
-  return client.from("integrations_twitch").select("user_id").eq("twitch_user_id", broadcasterId).single();
+  return client.from("integrations_twitch").select("user_id").eq("twitch_user_id", broadcasterId).maybeSingle();
 }
 
 export async function getDiscordIntegrationByUserId(client: DBClient, userId: string) {

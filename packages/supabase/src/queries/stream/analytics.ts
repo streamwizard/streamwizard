@@ -31,22 +31,40 @@ export async function getLatestStreamForBroadcaster(client: DBClient, broadcaste
   return data ?? null;
 }
 
-export async function getPreviousStreamForBroadcaster(
+/**
+ * A channel's past streams, newest first. broadcaster_live_status only holds
+ * the latest stream, so the history comes from vods: one row per stream, also
+ * when Twitch kept no video.
+ */
+export async function getPastStreams(
   client: DBClient,
   broadcasterId: string,
-  currentStreamId: string
-) {
-  const { data, error } = await client
-    .from("broadcaster_live_status")
-    .select("stream_id, stream_started_at, stream_ended_at")
+  { excludeStreamId, limit }: { excludeStreamId?: string; limit: number },
+): Promise<{ stream_id: string; started_at: string }[]> {
+  let query = client
+    .from("vods")
+    .select("stream_id, started_at")
     .eq("broadcaster_id", broadcasterId)
     .not("stream_id", "is", null)
-    .neq("stream_id", currentStreamId)
-    .order("stream_started_at", { ascending: false })
+    .not("started_at", "is", null);
+  if (excludeStreamId) query = query.neq("stream_id", excludeStreamId);
+
+  const { data, error } = await query.order("started_at", { ascending: false }).limit(limit);
+  if (error) reportError(error, "stream-analytics: getPastStreams");
+  return (data ?? []).flatMap(({ stream_id, started_at }) => (stream_id && started_at ? [{ stream_id, started_at }] : []));
+}
+
+/** The stream's last viewer sample: its final title and category, and how long it ran. */
+export async function getLastViewerSample(client: DBClient, streamId: string) {
+  const { data, error } = await client
+    .from("stream_viewer_counts")
+    .select("offset_seconds, title, game_name")
+    .eq("stream_id", streamId)
+    .order("offset_seconds", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (error) return null;
+  if (error) reportError(error, "stream-analytics: getLastViewerSample");
   return data ?? null;
 }
 
@@ -61,19 +79,6 @@ export async function getActivityFeedEvents(client: DBClient, streamId: string, 
     .limit(100);
 
   if (error) reportError(error, "stream-analytics: getActivityFeedEvents");
-  return data ?? [];
-}
-
-export async function getRecentStreamsForBroadcaster(client: DBClient, broadcasterId: string, limit = 6) {
-  const { data, error } = await client
-    .from("broadcaster_live_status")
-    .select("stream_id, title, category_name, stream_started_at, stream_ended_at")
-    .eq("broadcaster_id", broadcasterId)
-    .not("stream_id", "is", null)
-    .order("stream_started_at", { ascending: false })
-    .limit(limit);
-
-  if (error) reportError(error, "stream-analytics: getRecentStreamsForBroadcaster");
   return data ?? [];
 }
 

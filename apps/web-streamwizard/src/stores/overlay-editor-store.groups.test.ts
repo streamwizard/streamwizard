@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { useOverlayStore } from "./overlay-editor-store";
 import { orderedChildren, topFirstRootIds } from "@/components/overlays/editor/layers/item-groups";
-import type { OverlayItem, OverlaySceneWithItems } from "@repo/ui/components/overlay/types/item";
+import type { EditorScene } from "@/lib/overlays/scene-version";
+import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 
 /** The acceptance list on SW-236, plus nesting and naming. */
 
@@ -35,7 +36,7 @@ function makeItem(id: string, z: number, extra: Partial<OverlayItem> = {}): Over
   };
 }
 
-function makeScene(items: OverlayItem[], groups: OverlaySceneWithItems["groups"] = []): OverlaySceneWithItems {
+function makeScene(items: OverlayItem[], groups: EditorScene["groups"] = []): EditorScene {
   return {
     id: "scene-1",
     user_id: "user-1",
@@ -47,6 +48,7 @@ function makeScene(items: OverlayItem[], groups: OverlaySceneWithItems["groups"]
     is_active: true,
     created_at: "2026-10-26T00:00:00.000Z",
     updated_at: "2026-10-26T00:00:00.000Z",
+    version: "v1",
     items,
     groups,
   };

@@ -33,6 +33,11 @@ describe("imageUses", () => {
     });
   });
 
+  test("an image that is only in a planned update is in use", () => {
+    expect(uses({ places: ["planned"] })).toMatchObject([{ href: "/content/post", where: "Planned update", onlyVersions: false }]);
+    expect(usageState(uses({ places: ["planned", "version"], versions: 1 }))).toBe("used");
+  });
+
   test("links to where the image can be changed", () => {
     expect(uses({ type: "author", title: "Alex", status: "", places: ["avatar"] })).toMatchObject([
       { href: "/content/authors/post", what: "Author", where: "Avatar" },

@@ -52,6 +52,8 @@ export interface TempOverwriteInput {
   everyoneId: string;
   botId: string;
   ownerId: string;
+  /** False while voice staff block the owner from renaming: Manage Channels would let them do it in Discord itself. */
+  ownerCanRename: boolean;
   locked: boolean;
   hidden: boolean;
   bannedUserIds: readonly string[];
@@ -96,7 +98,7 @@ export function buildTempOverwrites(input: TempOverwriteInput): OverwriteData[] 
     update(id, OverwriteType.Role, (o) => ({ ...o, allow: o.allow | STAFF_PERMISSIONS, deny: o.deny & ~STAFF_PERMISSIONS }));
   }
   // Last, so a stale ban entry can never lock out the owner or the bot.
-  grant(input.ownerId, OWNER_PERMISSIONS);
+  grant(input.ownerId, input.ownerCanRename ? OWNER_PERMISSIONS : OWNER_PERMISSIONS & ~ManageChannels);
   grant(input.botId, BOT_PERMISSIONS | ((input.botExtraPermissions ?? 0n) & BOT_EXTRA_PERMISSIONS));
 
   return [...map]

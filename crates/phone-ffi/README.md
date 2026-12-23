@@ -299,7 +299,8 @@ link; a link is alive only after a probe round trip over it).
   it stays unbound (the default network), one warning goes to the log and
   the start goes on, inside the one sender start (the secret is used
   once). A later link (`nativeAddLink`) whose setup fails returns 3 and
-  fails alone; a failed rebind keeps the link's old socket. The other
+  fails alone; a failed rebind keeps the link's old socket and is tried
+  again (after 0.5 s, then up to every 8 s) until it works. The other
   links are never touched.
 - **A new `Network` for the same transport** (Wi-Fi to another access
   point): `nativeRebindLink` with the new handle. A lost network:

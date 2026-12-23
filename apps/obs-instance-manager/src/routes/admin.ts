@@ -3,6 +3,7 @@ import { getInstanceByIdAdmin } from "@/clients/streamwizard-api/instances";
 import { isAdmin } from "@/clients/streamwizard-api/users";
 import { OBS_WS_PORT_INTERNAL } from "@/clients/docker";
 import { authMiddleware } from "@/middleware/auth";
+import { noIdleTimeout } from "@/middleware/no-idle-timeout";
 import { requireAdmin } from "@/middleware/require-admin";
 import { requireScope } from "@/middleware/scope";
 import { rateLimitByUser } from "@/middleware/rate-limit";
@@ -40,7 +41,7 @@ const adminSelkies = selkiesProxy(async (id, ticket) => ((await isAdmin(ticket.u
 admin.all("/instances/:id/selkies", adminSelkies);
 admin.all("/instances/:id/selkies/*", adminSelkies);
 
-admin.use("*", authMiddleware, requireAdmin);
+admin.use("*", authMiddleware, requireAdmin, noIdleTimeout);
 
 // Mints the single-use ws-tickets the browser puts on the WS URL. Admin role
 // is enforced here (via requireAdmin) while the real credential is still in

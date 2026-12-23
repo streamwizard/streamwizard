@@ -16,6 +16,7 @@ import {
   AXIS_TICK,
   CHART_TOOLTIP_STYLE,
   ChartBody,
+  ChartUnavailable,
   LEGEND_WRAPPER_STYLE,
   chartColor,
   stackByTime,
@@ -23,7 +24,8 @@ import {
 } from "@/components/shared/charts/chart-kit";
 
 interface Props {
-  initialData: WsMessageDropPoint[];
+  /** Null when it couldn't be read. */
+  initialData: WsMessageDropPoint[] | null;
 }
 
 const REASON_COLORS: Record<string, string> = {
@@ -35,11 +37,12 @@ const seriesKeyOf = (point: Pick<WsMessageDropPoint, "role" | "reason">) =>
   `${point.role}:${point.reason}`;
 
 export function WsMessageDropChart({ initialData }: Props) {
-  const { droppedMessages } = useMetricsPoll("/api/metrics/ws", {
+  const { droppedMessages: drops = initialData } = useMetricsPoll("/api/metrics/ws", {
     droppedMessages: initialData,
   });
 
-  const drops = droppedMessages ?? initialData;
+  if (drops === null) return <ChartUnavailable title="Dropped messages" />;
+
   const chartData = stackByTime(drops, seriesKeyOf);
   const totalDrops = drops.reduce((acc, d) => acc + d.count, 0);
   const seriesKeys = [...new Set(drops.map(seriesKeyOf))];

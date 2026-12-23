@@ -14,6 +14,7 @@ import { stampDoc } from "./doc-version";
 import { isEmbedProvider, isValidEmbedId } from "./embed";
 import { isValidSlug } from "./slug";
 import { isGuid } from "@repo/schemas/ids";
+import { isRecord } from "@repo/schemas/is-record";
 
 export interface DocMark {
   type: string;
@@ -89,10 +90,6 @@ interface NodeSpec {
   plainText?: boolean;
   // Cleans the attributes. Returns null when the node is unusable.
   attrs?: (attrs: Record<string, unknown>) => Record<string, unknown> | null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function intInRange(value: unknown, min: number, max: number): number | null {
@@ -248,9 +245,12 @@ function sanitizeMarks(raw: unknown, path: string, issues: SanitizeIssue[]): Doc
     if (!MARK_TYPES.includes(mark.type)) {
       issues.push({ code: "unknown_mark", path, detail: `Unknown mark "${mark.type}" removed.` });
     } else if (mark.type === "link") {
-      const href = sanitizeHref(isRecord(mark.attrs) ? mark.attrs.href : undefined);
+      const attrs = isRecord(mark.attrs) ? mark.attrs : {};
+      const href = sanitizeHref(attrs.href);
       if (href) {
-        marks.push({ type: "link", attrs: { href } });
+        // Which links can have one is up to withPostIds, which a save goes through.
+        const postId = isGuid(attrs.postId) ? { postId: attrs.postId.toLowerCase() } : {};
+        marks.push({ type: "link", attrs: { href, ...postId } });
         seen.add("link");
       } else {
         issues.push({

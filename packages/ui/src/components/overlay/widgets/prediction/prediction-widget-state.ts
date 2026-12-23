@@ -77,6 +77,16 @@ export interface FetchedPrediction {
   winning_outcome_id: string | null;
 }
 
+/** How long after its closing time a prediction waits for the lock event before Twitch is asked. */
+const LOCK_EVENT_GRACE_MS = 5_000;
+/** With no word from Twitch at all, a prediction this far past its closing time counts as locked. */
+const OVERDUE_LOCK_MS = 30_000;
+/**
+ * A locked prediction ends whenever the streamer picks the winner, so nothing
+ * says when its end event is overdue. It is read again this often instead.
+ */
+const LOCKED_RECHECK_MS = 2 * 60_000;
+
 function time(value: unknown): number | null {
   if (typeof value !== "string") return null;
   const t = Date.parse(value);
@@ -190,4 +200,23 @@ export function seedPrediction(
     endedAt: time(prediction.ended_at) ?? Date.now(),
     winningOutcomeId,
   };
+}
+
+/** An ended prediction keeps its result when a later read has nothing newer: the end event's numbers are final. */
+export function carryOverPrediction(state: PredictionWidgetState, read: PredictionWidgetState): PredictionWidgetState {
+  const ended = state !== null && state.endedAt !== null;
+  return ended && (read === null || read.id === state.id) ? state : read;
+}
+
+/** Until an open or locked prediction should be read again because an event may be missing. */
+export function predictionRecheckIn(state: PredictionWidgetState, now: number): number | null {
+  if (!state || state.endedAt !== null) return null;
+  if (state.status === "locked" || state.locksAt === null) return LOCKED_RECHECK_MS;
+  return now < state.locksAt ? state.locksAt - now + LOCK_EVENT_GRACE_MS : OVERDUE_LOCK_MS;
+}
+
+/** Locks a prediction that is well past its closing time, as Twitch does by itself. */
+export function expirePrediction(state: PredictionWidgetState, now: number): PredictionWidgetState {
+  const overdue = state?.status === "active" && state.locksAt !== null && now >= state.locksAt + OVERDUE_LOCK_MS;
+  return overdue ? { ...state, status: "locked", locksAt: null } : state;
 }

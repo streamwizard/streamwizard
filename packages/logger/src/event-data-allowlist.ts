@@ -1,4 +1,5 @@
 import type { EventSubSubscriptionType } from "@repo/types/eventsub";
+import { isRecord } from "@repo/schemas/is-record";
 
 /**
  * Which EventSub fields a `stream_events` row keeps, per event type.
@@ -55,10 +56,6 @@ export const STREAM_EVENT_FIELDS: Partial<Record<EventSubSubscriptionType, Field
   "channel.hype_train.progress": hypeTrain,
   "channel.hype_train.end": hypeTrain,
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function pickValue(value: unknown, spec: true | FieldSpec): unknown {
   if (spec === true) return value;

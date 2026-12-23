@@ -60,6 +60,14 @@ test("find is Ctrl+H, and on a Mac the one key it can be", () => {
   expect(isShortcut(press("h", "ctrlKey"), "find", true)).toBe(false);
 });
 
+test("commenting is by the key, not by what Option makes it type on a Mac", () => {
+  const typed = { ...press("µ", "metaKey", "altKey"), keyCode: 77 };
+  expect(isShortcut(typed, "comment", true)).toBe(true);
+  expect(isShortcut(press("m", "ctrlKey", "altKey"), "comment", false)).toBe(true);
+  // AltGr counts as Ctrl and Alt, and is how a µ is typed on some keyboards.
+  expect(isShortcut({ ...press("µ", "ctrlKey", "altKey"), keyCode: 77 }, "comment", false)).toBe(false);
+});
+
 test("typing and other shortcuts are left alone", () => {
   expect(isShortcut(press("s"), "save", false)).toBe(false);
   expect(isShortcut(press("b", "ctrlKey"), "save", false)).toBe(false);

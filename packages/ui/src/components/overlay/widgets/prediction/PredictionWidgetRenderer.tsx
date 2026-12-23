@@ -15,7 +15,10 @@ import { normalizePredictionWidgetConfig } from "./prediction-widget-config";
 import {
   PREDICTION_RESET_BROWSER_EVENT,
   applyPredictionFrame,
+  carryOverPrediction,
+  expirePrediction,
   isDemoPredictionFrame,
+  predictionRecheckIn,
   seedPrediction,
   type FetchedPrediction,
   type PredictionWidgetFrame,
@@ -47,9 +50,11 @@ const PREDICTION_LIVE: LiveWidgetSpec<
 > = {
   resource: "prediction",
   parse: (body) => body.prediction ?? null,
-  hasData: (prediction) => prediction !== null,
   empty: () => null,
   seed: seedPrediction,
+  carryOver: carryOverPrediction,
+  recheckIn: predictionRecheckIn,
+  expire: expirePrediction,
   applyFrame: applyPredictionFrame,
   isDemoFrame: isDemoPredictionFrame,
   resetEvent: PREDICTION_RESET_BROWSER_EVENT,

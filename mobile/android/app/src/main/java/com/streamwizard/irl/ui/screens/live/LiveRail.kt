@@ -315,7 +315,8 @@ private fun HoldToStopButton(onStop: () -> Unit, onTapped: () -> Unit) {
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown()
-                    val hold = scope.launch {
+                    // In real time: with animations off in the phone's settings a tap would end the hold at once.
+                    val hold = scope.launch(RealTime) {
                         progress.animateTo(1f, tween(HOLD_TO_STOP_MS, easing = LinearEasing))
                         stop()
                     }

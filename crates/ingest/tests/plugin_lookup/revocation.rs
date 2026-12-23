@@ -250,10 +250,19 @@ async fn failed_rechecks_keep_the_connection() {
             .await,
         "failed re-checks counted"
     );
+    // A 404 without rest-api's `revoked` is a failed re-check too.
+    api.set_answer(pid, Answer::PlainNotFound);
+    let failed = ingest.snap().plugin_recheck_failures;
+    client
+        .pump_until(Instant::now() + 3 * RECHECK + MARGIN, |_| {
+            stats.snapshot().plugin_recheck_failures >= failed + 2
+        })
+        .await;
     assert!(client.data_for(0, down + RECHECK) > 30, "media went on");
     assert!(client.replies_after(down + RECHECK) > 1, "probes answered");
     let snap = ingest.snap();
     assert_eq!(snap.plugin_conns_ended, 0, "{snap:?}");
+    assert!(snap.plugin_recheck_failures >= failed + 2, "{snap:?}");
     drop(phone);
     ingest.stop().await;
 }

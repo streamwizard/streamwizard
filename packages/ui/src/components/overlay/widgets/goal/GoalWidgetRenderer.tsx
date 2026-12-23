@@ -13,6 +13,7 @@ import {
 import {
   GOAL_RESET_BROWSER_EVENT,
   applyGoalFrame,
+  carryOverGoals,
   isDemoGoalFrame,
   pickGoal,
   seedGoals,
@@ -53,9 +54,9 @@ const HIDE_AFTER_END_MS = 8000;
 const GOAL_LIVE: LiveWidgetSpec<{ goals?: FetchedGoal[] }, FetchedGoal[], GoalWidgetState, GoalWidgetFrame> = {
   resource: "goals",
   parse: (body) => (Array.isArray(body.goals) ? body.goals : []),
-  hasData: (goals) => goals.length > 0,
   empty: () => ({}),
   seed: seedGoals,
+  carryOver: carryOverGoals,
   applyFrame: applyGoalFrame,
   isDemoFrame: isDemoGoalFrame,
   resetEvent: GOAL_RESET_BROWSER_EVENT,

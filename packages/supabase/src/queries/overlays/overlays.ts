@@ -137,16 +137,15 @@ export async function getAllOverlayItemsByScene(client: DBClient, sceneId: strin
     .order("z_index", { ascending: true });
 }
 
-/** Embed / OBS: load scene by UUID without enforcing `user_id`; any `is_active` state */
-export async function getOverlaySceneByIdForEmbed(client: DBClient, sceneId: string) {
-  return client.from("overlay_scenes").select("*").eq("id", sceneId).maybeSingle();
-}
+/** What the overlay page needs to render a scene. It is sent to the browser, so keep it to that. */
+export const OVERLAY_SCENE_PLAYBACK_COLUMNS =
+  "id, user_id, name, slug, subscriber_token, width, height, render_mode, is_active, created_at, updated_at" as const;
 
 /** Same filters as getActiveOverlaySceneBySlug but `.maybeSingle()` — missing slug is not an error row */
 export async function getActiveOverlaySceneBySlugMaybe(client: DBClient, slug: string) {
   return client
     .from("overlay_scenes")
-    .select("*")
+    .select(OVERLAY_SCENE_PLAYBACK_COLUMNS)
     .eq("slug", slug)
     .eq("is_active", true)
     .maybeSingle();

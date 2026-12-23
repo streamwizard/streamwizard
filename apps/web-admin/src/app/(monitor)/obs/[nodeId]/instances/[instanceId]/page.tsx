@@ -174,7 +174,7 @@ export default async function InstanceDetailPage({
             instanceId={instance.id}
             apiUrl={node.api_url}
             instanceRunning={instance.status === "running"}
-            initialConfig={switcherConfig}
+            config={switcherConfig}
           />
         </TabsContent>
       </Tabs>

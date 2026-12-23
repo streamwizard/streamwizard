@@ -45,6 +45,12 @@ internal const val PRIVACY_RETRY_MAX_MS = 5_000L
 /** Added to the stream delay before going back: the plugin's own buffer and decoding (capture latency ~2.1 s at a 2 s delay). */
 internal const val PRIVACY_FEED_MARGIN_MS = 500L
 
+/** Said when privacy is off but the way back is not made yet: it goes on by itself. */
+internal const val PRIVACY_BACK_RETRYING = "OBS is still on the privacy scene, trying to switch back"
+
+/** Said when privacy is off and there is no way back: the scene from before is unknown or gone. */
+internal const val PRIVACY_NO_WAY_BACK = "OBS is still on the privacy scene. Pick a scene."
+
 /** Held this long without a switch away: the next one is answered at once again. */
 internal const val PRIVACY_CALM_MS = 10_000L
 
@@ -97,6 +103,9 @@ class PrivacyScene(
             field = v
         }
 
+    /** This way back has said that it is still trying ([PRIVACY_BACK_RETRYING]): once is enough. */
+    private var saidRetrying = false
+
     /** OBS said it does not know this scene: no more tries until privacy goes on again. */
     private var gone: String? = null
 
@@ -126,14 +135,17 @@ class PrivacyScene(
         }
         first = false
         val wentOff = !privacy && on
-        if (wentOff) restoreFrom = lastHeld
+        if (wentOff) {
+            restoreFrom = lastHeld
+            saidRetrying = false
+        }
         on = privacy
         when {
             !privacy -> {
                 scenes.setPrivacy(PrivacyObs.OFF)
                 // Back to the camera scene only once the feed shows the camera, or viewers see the cover card there.
                 if (wentOff && restoreFrom != null) delay(feedDelayMs())
-                if (up) restoreFrom?.let { restore(it, fresh = wentOff) }
+                restoreFrom?.let { if (up) restore(it, fresh = wentOff) else if (scenes.view.value.currentUuid == it) sayRetrying() }
             }
             target == null -> scenes.setPrivacy(PrivacyObs.NO_SCENE)
             target == gone -> scenes.setPrivacy(PrivacyObs.GONE)
@@ -222,14 +234,29 @@ class PrivacyScene(
             }
             val v = scenes.view.first { it.switching == null }
             val back = before
-            // Moved on already, or nothing (left) to go back to: OBS stays as it is.
-            if (v.currentUuid != from || back == null || back == from || v.scenes.none { it.uuid == back }) break
+            // Moved on already: OBS stays as it is.
+            if (v.currentUuid != from) break
+            // Nothing (left) to go back to: only the streamer can pick a scene now.
+            if (back == null || back == from || v.scenes.none { it.uuid == back }) {
+                scenes.say(PRIVACY_NO_WAY_BACK)
+                break
+            }
             val result = scenes.switchForPrivacy(back)
-            if ((result as? ObsCommandResult.Failed)?.error == ObsCommandError.UNKNOWN_SCENE) break
             if (scenes.view.value.currentUuid != from) break
+            if ((result as? ObsCommandResult.Failed)?.error == ObsCommandError.UNKNOWN_SCENE) {
+                scenes.say(PRIVACY_NO_WAY_BACK)
+                break
+            }
+            sayRetrying()
             delay(wait)
             wait = (wait * 2).coerceAtMost(PRIVACY_RETRY_MAX_MS)
         }
         restoreFrom = null
+    }
+
+    private fun sayRetrying() {
+        if (saidRetrying) return
+        saidRetrying = true
+        scenes.say(PRIVACY_BACK_RETRYING)
     }
 }

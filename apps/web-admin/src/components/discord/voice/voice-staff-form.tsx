@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
 import { saveVoiceSettingsAction } from "@/actions/discord/voice";
@@ -8,12 +8,13 @@ import type { PickerOption } from "@/lib/discord/options";
 import { MultiPicker } from "@/components/discord/pickers";
 import { SaveBar } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 /** The server's voice staff roles. A lobby can swap in its own list. */
 export function VoiceStaffForm({ initial, roles, limit }: { initial: string[]; roles: PickerOption[]; limit: number }) {
   const router = useRouter();
   const [value, setValue] = useState(initial);
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useActionTransition();
   const dirty = [...value].sort().join() !== [...initial].sort().join();
 
   const save = () =>

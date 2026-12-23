@@ -1,7 +1,7 @@
 import { supabase } from "@repo/supabase";
 import { listObsInstancesByUserOnNode, userHasInstanceOnNode } from "@repo/supabase/queries/obs-nodes/instances";
 import { isUserAdmin } from "@repo/supabase/queries/auth/roles";
-import { getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
+import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 
 export function listUserInstances(nodeId: string, userId: string) {
   // Only this node's instances for the user — a node has no business
@@ -22,9 +22,10 @@ export function getUserIsAdmin(userId: string): Promise<boolean> {
 // the plan can be revoked after the instance was created. Checked by user and
 // product, not the instance's subscription_id, which a regrant leaves stale.
 // Like the stream key, only answered for users with an instance on this node:
-// null when the user has none here.
+// null when the user has none here. A failed read throws (a 500), so the node
+// says the plan couldn't be checked instead of that there is none.
 export async function getCloudObsAccess(nodeId: string, userId: string): Promise<{ canInteract: boolean } | null> {
   if (!(await userHasInstanceOnNode(supabase, userId, nodeId))) return null;
-  const subscriptionId = await getUserActiveSubscriptionId(supabase, userId, "cloud_obs");
-  return { canInteract: subscriptionId !== null };
+  const planHolders = await usersWithActiveSubscription(supabase, [userId], "cloud_obs");
+  return { canInteract: planHolders.has(userId) };
 }

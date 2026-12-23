@@ -120,6 +120,20 @@ export function ChartCard({
   );
 }
 
+/** In place of a chart whose data couldn't be read: an empty one says there was nothing to show. */
+export function ChartUnavailable({ title }: { title: string }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ChartEmptyState message="Couldn't load this. The next refresh tries again." />
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
  * Polls a metrics endpoint on the page's refresh interval, scoped to the
  * page's selected range. `fallbackData` is the server-rendered payload, so the

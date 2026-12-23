@@ -44,14 +44,14 @@ export const takeCmsProposal = withMetrics(
   "update",
   async (
     client: DBClient,
-    input: { id: string; actorId: string; lockVersion: number; fields: Record<string, unknown>; sections: unknown[] | null },
+    input: { id: string; actorId: string; lockVersion: number; fields: Json; sections: Json },
   ) =>
     client.rpc("cms_take_proposal", {
       p_proposal_id: input.id,
       p_actor: input.actorId,
       p_expected_lock_version: input.lockVersion,
-      p_fields: input.fields as Json,
-      p_sections: input.sections as Json,
+      p_fields: input.fields,
+      p_sections: input.sections,
     }),
 );
 

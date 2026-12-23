@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -46,6 +46,8 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { MoveMenuItems, TicketRowMenu } from "@/components/discord/ticket-row-menu";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 export interface TicketTagView {
   id: string;
@@ -68,7 +70,7 @@ const EMPTY: TicketTagFormInput = { name: "", content: "", triggerKeywords: [], 
 /** Canned answers: posted with /tag, or on their own when a member's message contains a keyword. */
 export function TicketTagsManager({ items, nameMax, contentMax, keywordsMax }: TicketTagsManagerProps) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
   const [order, setOrder] = useState<string[] | null>(null);
   const [editing, setEditing] = useState<TicketTagView | "new" | null>(null);
   const [removing, setRemoving] = useState<TicketTagView | null>(null);
@@ -78,7 +80,8 @@ export function TicketTagsManager({ items, nameMax, contentMax, keywordsMax }: T
     const ids = next.map((item) => item.id);
     setOrder(ids);
     start(async () => {
-      const result = await reorderTicketTagsAction(ids);
+      const result = await guardRequest(() => reorderTicketTagsAction(ids));
+      if (!result) return setOrder(null);
       if (result.error) {
         toast.error(result.error);
         setOrder(null);

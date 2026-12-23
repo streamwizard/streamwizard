@@ -32,7 +32,7 @@ export function CheckJumps({
   children,
 }: {
   onUnfold: (sectionId: string) => void;
-  /** Shows the sidebar when the preview has its place. */
+  /** Shows the sidebar when the preview has its place, or focus mode hides it. */
   onShowSidebar: () => void;
   children: React.ReactNode;
 }) {
@@ -48,7 +48,7 @@ export function CheckJumps({
         if (tab) flushSync(() => setTab(tab));
         const holder = document.querySelector<HTMLElement>(`[data-check-field="${field}"]`);
         if (!holder) return;
-        if (tab && holder.getClientRects().length === 0) flushSync(onShowSidebar);
+        if (tab) flushSync(onShowSidebar);
         const part = (index !== undefined && holder.querySelectorAll("li")[index]) || holder;
         // The sidebar scrolls inside itself. "start" would move the text next to it too.
         showPlace(part, undefined, () => "nearest");

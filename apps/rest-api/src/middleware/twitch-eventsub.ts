@@ -1,3 +1,4 @@
+import { TtlCache } from "@repo/ttl-cache";
 import { type Context, type Next } from "hono";
 import {
   bodyMatchesMessageType,
@@ -13,17 +14,30 @@ import {
 } from "@/modules/eventsub/message"
 import type { EventSubVerificationPayload, EventSubNotificationPayload, EventSubRevocationPayload } from "@repo/types/eventsub";
 
+interface SeenMessage {
+  expiresAt: number;
+  /** Whether the first delivery was handled. Settles when its handler is done. */
+  handled: Promise<boolean>;
+}
+
 /**
- * Message ids seen in the last MAX_MESSAGE_AGE_MS, mapped to when they expire.
+ * Messages seen in the last MAX_MESSAGE_AGE_MS, by message id.
  * Twitch may deliver the same message more than once and expects a 2xx for
  * duplicates without processing them again. In memory, so it only dedupes
  * within one rest-api instance; older messages fail the timestamp check.
  * Insertion order is expiry order, so pruning stops at the first live entry.
  */
-const seenMessageIds = new Map<string, number>();
+const seenMessageIds = new Map<string, SeenMessage>();
+
+/**
+ * By when the event of a message had happened, for messages whose handling
+ * failed. Outlives the entry above, so every later delivery of that message
+ * keeps the date of the first.
+ */
+const failedMessageDates = new TtlCache<number>({ ttlMs: 24 * 60 * 60 * 1000 });
 
 function pruneSeenMessageIds(now: number) {
-  for (const [id, expiresAt] of seenMessageIds) {
+  for (const [id, { expiresAt }] of seenMessageIds) {
     if (expiresAt > now) break;
     seenMessageIds.delete(id);
   }
@@ -35,7 +49,8 @@ function pruneSeenMessageIds(now: number) {
  * Verifies that incoming requests are authentic Twitch EventSub webhooks
  * by validating required headers and verifying HMAC signatures.
  *
- * On success, attaches the parsed notification and message type to the context.
+ * On success, attaches the parsed notification, the message type and the time
+ * by which the event had happened to the context.
  * On failure, returns appropriate error responses.
  *
  * @see https://dev.twitch.tv/docs/eventsub/handling-webhook-events/
@@ -133,29 +148,40 @@ export function twitchEventSubVerification() {
     // Verification is left out: answering it twice is harmless, and a
     // duplicate must still get the challenge back or the subscription fails
     const dedupe = messageType !== MESSAGE_TYPE_VERIFICATION;
+    let settle: (handled: boolean) => void = () => {};
     if (dedupe) {
       const now = Date.now();
       pruneSeenMessageIds(now);
-      if (seenMessageIds.has(messageId)) {
-        return c.body(null, 204);
-      }
-      seenMessageIds.set(messageId, now + MAX_MESSAGE_AGE_MS);
+      // Twitch sends a message again when the answer takes too long, so the
+      // first delivery can still be running. Wait for how it ends: a 204 now
+      // would tell Twitch it's done when it may still fail
+      const seen = seenMessageIds.get(messageId);
+      if (seen) return c.body(null, (await seen.handled) ? 204 : 503);
+      const handled = new Promise<boolean>((resolve) => (settle = resolve));
+      seenMessageIds.set(messageId, { expiresAt: now + MAX_MESSAGE_AGE_MS, handled });
     }
 
     // Attach verified notification and message type to context
     c.set("twitchNotification", notification);
     c.set("twitchMessageType", messageType);
 
+    // The event is no newer than its signed timestamp, its arrival here, or an
+    // earlier delivery of the same message
+    const happenedBy = Math.min(Date.parse(timestamp), Date.now(), failedMessageDates.get(messageId) ?? Number.POSITIVE_INFINITY);
+    c.set("twitchEventHappenedBy", new Date(happenedBy));
+
     // Twitch retries a failed delivery with the same message id, so forget
     // the id when the handler failed and let the retry through
+    let handled = false;
     try {
       await next();
-    } catch (error) {
-      if (dedupe) seenMessageIds.delete(messageId);
-      throw error;
-    }
-    if (dedupe && (c.error || c.res.status >= 500)) {
-      seenMessageIds.delete(messageId);
+      handled = !c.error && c.res.status < 500;
+    } finally {
+      if (dedupe && !handled) {
+        seenMessageIds.delete(messageId);
+        failedMessageDates.set(messageId, happenedBy);
+      }
+      settle(handled);
     }
   };
 }

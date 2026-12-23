@@ -18,7 +18,7 @@ export type CmsContentSort = "updated" | "published" | "title";
 
 export interface CmsContentListFilters {
   type?: CmsContentType;
-  /** 'schedule_failed': drafts whose schedule didn't go through and nobody dealt with yet. */
+  /** 'scheduled' has the live posts with a planned update too. 'schedule_failed': the schedule didn't go through and nobody dealt with it yet. */
   status?: CmsContentStatus | "schedule_failed";
   /** Where the draft stands with the other admins: 'requested', 'changes', 'approved'. */
   reviewState?: string;
@@ -41,7 +41,9 @@ export interface CmsContentListRow {
   updated_at: string;
   /** When the content itself last changed. Null when nothing was saved since it was created. */
   draft_saved_at: string | null;
+  /** When a scheduled post, or the planned update of a live one, goes live. */
   publish_at: string | null;
+  planned_revision_id: string | null;
   first_published_at: string | null;
   deleted_at: string | null;
   schedule_error: string | null;
@@ -52,7 +54,7 @@ export interface CmsContentListRow {
 }
 
 const LIST_COLUMNS =
-  "id, type, status, review_state, reviewed_at, title, slug, updated_at, draft_saved_at, publish_at, first_published_at, deleted_at, schedule_error, published:cms_content_published(snapshot_at), stats:cms_content_stats(views, readers, finished, measured_at), credits:cms_content_authors(position, author:cms_authors(id, name))";
+  "id, type, status, review_state, reviewed_at, title, slug, updated_at, draft_saved_at, publish_at, planned_revision_id, first_published_at, deleted_at, schedule_error, published:cms_content_published(snapshot_at), stats:cms_content_stats(views, readers, finished, measured_at), credits:cms_content_authors(position, author:cms_authors(id, name))";
 
 export const listCmsContent = withMetrics(
   "cms_content",
@@ -71,6 +73,7 @@ export const listCmsContent = withMetrics(
     query = filters.trash ? query.not("deleted_at", "is", null) : query.is("deleted_at", null);
     if (filters.type) query = query.eq("type", filters.type);
     if (filters.status === "schedule_failed") query = query.not("schedule_error", "is", null);
+    else if (filters.status === "scheduled") query = query.or("status.eq.scheduled,planned_revision_id.not.is.null");
     else if (filters.status) query = query.eq("status", filters.status);
     if (filters.reviewState) query = query.eq("review_state", filters.reviewState);
     if (filters.authorId) query = query.eq("author_filter.author_id", filters.authorId);
@@ -139,7 +142,7 @@ export const getCmsContentForEditor = withMetrics("cms_content", "select", async
   client
     .from("cms_content")
     .select(
-      "*, sections:cms_guide_sections(id, position, title, anchor, body), credits:cms_content_authors(author_id, position), categories:cms_content_categories(category_id), tags:cms_content_tags(tag_id), related:cms_related_content!cms_related_content_content_id_fkey(related_id, position), published:cms_content_published(snapshot_at, slug, tag_ids), stats:cms_content_stats(views, readers, finished, read_seconds, top_links, measured_at)",
+      "*, sections:cms_guide_sections(id, position, title, anchor, body), credits:cms_content_authors(author_id, position), categories:cms_content_categories(category_id), tags:cms_content_tags(tag_id), related:cms_related_content!cms_related_content_content_id_fkey(related_id, position), published:cms_content_published(snapshot_at, slug, tag_ids), planned:cms_revisions!cms_content_planned_revision_id_fkey(created_at), stats:cms_content_stats(views, readers, finished, read_seconds, top_links, measured_at)",
     )
     .eq("id", id)
     .order("position", { referencedTable: "cms_guide_sections" })
@@ -459,46 +462,6 @@ export const listCmsContentOptions = withMetrics("cms_content", "select", async 
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
     .limit(300),
-);
-
-/** Posts of a type whose draft has this slug. Nothing keeps two drafts from sharing one. */
-export const listCmsDraftSlugHolders = withMetrics(
-  "cms_content",
-  "select",
-  async (client: DBClient, type: CmsContentType, slug: string) =>
-    client
-      .from("cms_content")
-      .select("id, title, status")
-      .eq("type", type)
-      .eq("slug", slug)
-      .is("deleted_at", null)
-      .limit(20),
-);
-
-/** The post that is live at this slug: at most one per type. */
-export const selectCmsLiveSlugHolder = withMetrics(
-  "cms_content_published",
-  "select",
-  async (client: DBClient, type: CmsContentType, slug: string) =>
-    client
-      .from("cms_content_published")
-      .select("id:content_id, title")
-      .eq("type", type)
-      .eq("slug", slug)
-      .maybeSingle(),
-);
-
-/** The post that used to live at this slug, when its old links lead to it (or will, once it is back on the site). */
-export const selectCmsRedirectSlugHolder = withMetrics(
-  "cms_slug_redirects",
-  "select",
-  async (client: DBClient, type: CmsContentType, slug: string) =>
-    client
-      .from("cms_slug_redirects")
-      .select("post:cms_content(id, title)")
-      .eq("type", type)
-      .eq("old_slug", slug)
-      .maybeSingle(),
 );
 
 /** The live author linked to an account, if any: the default byline for that admin's new posts. */

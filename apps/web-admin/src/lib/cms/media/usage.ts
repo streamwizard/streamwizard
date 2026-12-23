@@ -5,7 +5,7 @@ import { CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS } from "@/lib/cms/content-ty
 // come from cms_asset_usage, the same list that decides what may be deleted.
 
 /** In the order they are named. */
-const PLACES = ["avatar", "cover", "share_image", "text", "section", "live", "version"] as const;
+const PLACES = ["avatar", "cover", "share_image", "text", "section", "live", "planned", "version"] as const;
 type Place = (typeof PLACES)[number];
 
 interface UsageRow {
@@ -54,6 +54,8 @@ function placeName(place: Place, row: UsageRow): string {
     }
     case "live":
       return "live version";
+    case "planned":
+      return "planned update";
     case "version":
       return versionCount(row.versions);
   }

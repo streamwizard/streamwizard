@@ -290,10 +290,13 @@ by itself; only Stop ends a stream. The ingest's fake phone uses the same
 policy (`stream/SessionRecovery`, a pure class with the numbers as named
 constants):
 
-- **When:** no authentic answer for 3 s (the sender is disconnected or
-  failed, or still connecting 3 s after it started: a session created while
-  the ingest was down is never answered either) **and** a network has been
-  usable for 3 s without a change. Usable means a non-VPN network with
+- **When:** no authentic answer **and** a stable network. No answer: the
+  sender failed; or it is disconnected and 7 s have passed since its last
+  connected report, about 10 s of silence in total (§6 says why; at once if
+  it never connected); or it is still connecting 3 s after it started (a
+  session created while the ingest was down is never answered either).
+  Stable: a network has been usable for 3 s without a change. Usable means
+  a non-VPN network with
   `NET_CAPABILITY_INTERNET` + `NET_CAPABILITY_VALIDATED`
   (`net/NetworkMonitor`, a callback for all such networks that runs while
   streaming; ACCESS_NETWORK_STATE). Not the default network: with a VPN on
@@ -519,7 +522,9 @@ progress (`AudioManager` mode in call / in communication / call screening).
   ("connected · no audio: microphone failed (...), restarting · mic muted ·
   12:34"), so the line can say both. The notification is reposted at once on
   every change of either part. The screen shows the line red while anything
-  in it is a problem, and the stats count restarts per half.
+  in it is a problem, and the stats count restarts per half. The live view
+  and the dark screen show the same failures as a banner in plain words
+  ("No video", "No sound"; `troubleBanner`).
 
 Android audio (SWIRL-17, `media/audio/`):
 

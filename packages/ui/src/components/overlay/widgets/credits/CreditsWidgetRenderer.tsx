@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { creditsDataSchema, type CreditsData } from "@repo/schemas/widgets/credits";
 import { useGoogleFonts } from "../../hooks/use-google-font";
+import { fetchOk, loadWithRetry } from "../../../../lib/load-with-retry";
 import { subscribeToWsRoom } from "../../lib/ws-store";
 import type { OverlayItem, OverlayScene } from "../../types/item";
 import { normalizeCreditsWidgetConfig } from "./credits-widget-config";
@@ -41,32 +42,32 @@ interface Fetched {
 /**
  * Reads the credits. The overlay asks its own origin with the scene's
  * subscriber token; the editor asks the dashboard with the session. A failed
- * read keeps the data from the last good one.
+ * read keeps the data from the last good one, or is tried again when there is
+ * none yet.
  */
 function useFetchedCredits(isEditor: boolean, token: string | undefined, refreshKey: number, avatars: boolean): Fetched {
   const [result, setResult] = useState<Fetched>({ status: "loading", data: null, at: 0 });
+  const hasDataRef = useRef(false);
 
   useEffect(() => {
     if (!isEditor && !token) return;
-    let cancelled = false;
     const base = isEditor ? "/api/twitch/assets/credits" : "/api/twitch/credits";
     const url = avatars ? `${base}?avatars=1` : base;
     const init: RequestInit | undefined = isEditor ? undefined : { headers: { Authorization: `Bearer ${token}` } };
-    (async () => {
-      try {
-        const res = await fetch(url, init);
-        if (!res.ok) throw new Error(String(res.status));
-        const parsed = creditsDataSchema.safeParse(await res.json());
-        if (!parsed.success) throw new Error("bad credits payload");
-        if (cancelled) return;
-        setResult({ status: "ready", data: parsed.data, at: Date.now() });
-      } catch {
-        if (!cancelled) setResult((prev) => ({ status: "failed", data: prev.data, at: Date.now() }));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    const cancel = loadWithRetry(async () => creditsDataSchema.parse(await (await fetchOk(url, init)).json()), {
+      label: "credits",
+      onLoaded: (data) => {
+        hasDataRef.current = true;
+        setResult({ status: "ready", data, at: Date.now() });
+      },
+      onFailed: () => {
+        // The older data rolls now; a retry landing halfway would make the roll jump.
+        // With nothing to roll yet, the roll waits for the read that works.
+        if (hasDataRef.current) cancel();
+        setResult((prev) => ({ ...prev, status: "failed", at: hasDataRef.current ? Date.now() : prev.at }));
+      },
+    });
+    return cancel;
   }, [isEditor, token, refreshKey, avatars]);
 
   return result;
@@ -170,7 +171,8 @@ export function CreditsWidgetRenderer({ item, scene, isEditor = false }: Credits
 
   useEffect(() => {
     if (armedAt === null) return;
-    // Wait for the read this arming asked for; a failed one still settles `at`.
+    // Wait for the read this arming asked for. A failed one settles `at` too
+    // when there is older data to roll.
     if (fetched.at < armedAt) return;
     const wait = Math.max(0, armedAt + cfg.startDelaySeconds * 1000 - Date.now());
     const id = setTimeout(() => {

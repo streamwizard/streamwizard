@@ -5,9 +5,15 @@ import {
   getClipFolderJunctions,
   pickRandomOverlayClip,
 } from "@repo/supabase/queries/clips/clips";
-import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
-import { slimClipsWidgetItemConfig, type ClipsWidgetItemConfig } from "@repo/ui/overlay";
+import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
+import {
+  CLIP_SORT_OPTIONS,
+  activeClipSourceFilters,
+  slimClipsWidgetItemConfig,
+  type ClipsWidgetItemConfig,
+} from "@repo/ui/overlay";
 import { TtlCache } from "@repo/ttl-cache";
+import { createWindowLimit } from "@repo/ttl-cache/window-limit";
 import {
   buildOverlayClipQuery,
   getTimeWindowDates,
@@ -38,7 +44,7 @@ type OverlayClipForDisplay = PlaylistClip & {
   duration: number | null;
 };
 
-type NextOverlayClip = {
+type PlayableClip = {
   clip: OverlayClipForDisplay;
   /**
    * Twitch's signed MP4 URL, already minted — saves the caller a round trip.
@@ -47,6 +53,16 @@ type NextOverlayClip = {
   videoUrl: string;
   cursor: ClipCursor;
 };
+
+type NextOverlayClip =
+  | PlayableClip
+  | {
+      clip: null;
+      /** `empty`: nothing matches the filters. `failed`: nothing to play right now, so ask again. */
+      reason: "empty" | "failed";
+      /** Where to continue: past the clips that turned out to have no download. */
+      cursor: ClipCursor | null;
+    };
 
 type ClipScope =
   | { kind: "folders"; clipTwitchIds: string[] }
@@ -66,11 +82,11 @@ const folderScopeCache = new TtlCache<string[]>({ ttlMs: 60_000, negativeTtlMs: 
 async function getTwitchClipIdsInFolders(
   ownerUserId: string,
   folderIds: string[]
-): Promise<{ ok: true; ids: string[] } | { ok: false }> {
-  if (folderIds.length > MAX_FOLDERS || !folderIds.every(isUuid)) return { ok: false };
+): Promise<string[]> {
+  if (folderIds.length > MAX_FOLDERS || !folderIds.every(isUuid)) return [];
   const cacheKey = `${ownerUserId}:${[...new Set(folderIds)].sort().join(",")}`;
   const cached = folderScopeCache.get(cacheKey);
-  if (cached !== undefined) return { ok: true, ids: cached ?? [] };
+  if (cached !== undefined) return cached ?? [];
 
   const { data, error } = await getClipFolderJunctions(
     supabaseAdmin,
@@ -78,19 +94,14 @@ async function getTwitchClipIdsInFolders(
     folderIds
   );
 
-  // A DB failure here silently empties the playlist in OBS — report it,
-  // nobody watches a browser source's console.
-  if (error) {
-    reportError(error, "clips.getTwitchClipIdsInFolders");
-    return { ok: false };
-  }
+  if (error) throw error;
 
   const junctionRows = (data ?? []) as { clip_id: string }[];
 
   const ids = [...new Set(junctionRows.map((r) => r.clip_id).filter(Boolean))];
   folderScopeCache.set(cacheKey, ids.length ? ids : null);
 
-  return { ok: true, ids };
+  return ids;
 }
 
 /**
@@ -105,12 +116,12 @@ async function resolveClipScope(
 ): Promise<ClipScope> {
   if (!Array.isArray(config.folderIds)) return { kind: "empty" };
   if (config.folderIds.length > 0) {
-    const junction = await getTwitchClipIdsInFolders(sceneUserId, config.folderIds);
-    if (!junction.ok || junction.ids.length === 0) return { kind: "empty" };
-    return { kind: "folders", clipTwitchIds: junction.ids };
+    const clipTwitchIds = await getTwitchClipIdsInFolders(sceneUserId, config.folderIds);
+    if (clipTwitchIds.length === 0) return { kind: "empty" };
+    return { kind: "folders", clipTwitchIds };
   }
 
-  const twitchUserId = await getTwitchUserIdByUserIdMaybe(
+  const twitchUserId = await getTwitchUserIdByUserId(
     supabaseAdmin,
     sceneUserId
   );
@@ -159,15 +170,22 @@ function cursorFor(
         sortConfig.column
       ] ?? null)
     : null;
-  return { sortValue, clipId: row.id };
+  return { sort: config.sort, sortValue, clipId: row.id };
 }
 
-async function fetchNextSequentialClip(
+/**
+ * Rows read per lookup. One is served; the rest are there to step over clips
+ * that have no download without a query for each.
+ */
+const SEQUENTIAL_BATCH = 10;
+
+/** The next rows after `cursor`, from the top again once the rotation is through. Empty when nothing matches. */
+async function fetchNextSequentialClips(
   sceneUserId: string,
   config: ClipsWidgetItemConfig,
   scope: Exclude<ClipScope, { kind: "empty" }>,
   cursor: ClipCursor | null
-): Promise<ClipRowShape | null> {
+): Promise<ClipRowShape[]> {
   const sortConfig = CLIP_SORT_COLUMNS[config.sort];
 
   const run = async (from: ClipCursor | null) => {
@@ -190,7 +208,7 @@ async function fetchNextSequentialClip(
       );
     }
 
-    return query.limit(1);
+    return query.limit(SEQUENTIAL_BATCH);
   };
 
   // A null sort value (nullable view_count) has no expressible successor, so it
@@ -199,20 +217,14 @@ async function fetchNextSequentialClip(
   const useCursor = cursor && cursor.sortValue !== null ? cursor : null;
 
   const { data, error } = await run(useCursor);
-  if (error) {
-    reportError(error, "clips.getNextOverlayClip.sequential");
-    return null;
-  }
-  if (data?.length) return data[0] as ClipRowShape;
-  if (!useCursor) return null;
+  if (error) throw error;
+  if (data?.length) return data as ClipRowShape[];
+  if (!useCursor) return [];
 
   // End of the rotation — start over from the top.
   const { data: wrapped, error: wrapError } = await run(null);
-  if (wrapError) {
-    reportError(wrapError, "clips.getNextOverlayClip.wrap");
-    return null;
-  }
-  return (wrapped?.[0] as ClipRowShape) ?? null;
+  if (wrapError) throw wrapError;
+  return (wrapped ?? []) as ClipRowShape[];
 }
 
 async function fetchRandomClip(
@@ -220,7 +232,7 @@ async function fetchRandomClip(
   config: ClipsWidgetItemConfig,
   scope: Exclude<ClipScope, { kind: "empty" }>,
   excludeTwitchClipIds: string[]
-): Promise<ClipRowShape | null> {
+): Promise<ClipRowShape[]> {
   const { start, end } = getTimeWindowDates(
     config.timeWindow,
     config.customDateRange
@@ -239,11 +251,9 @@ async function fetchRandomClip(
     p_exclude_twitch_ids: excludeTwitchClipIds,
   });
 
-  if (error) {
-    reportError(error, "clips.getNextOverlayClip.random");
-    return null;
-  }
-  return (data as ClipRowShape | null) ?? null;
+  if (error) throw error;
+  const row = data as ClipRowShape | null;
+  return row ? [row] : [];
 }
 
 // Clips Twitch refused a download URL for (deleted, or never downloadable),
@@ -281,17 +291,7 @@ const clipsItems = new TtlCache<AuthorizedOverlayItem>({
  * freely. Per process, like the other limits in this app.
  */
 const CLIPS_PER_OWNER_LIMIT = 30;
-const ownerCalls = new TtlCache<{ count: number }>({ ttlMs: 60_000, maxEntries: 2000 });
-
-function isOwnerRateLimited(userId: string): boolean {
-  const entry = ownerCalls.get(userId);
-  if (!entry) {
-    ownerCalls.set(userId, { count: 1 });
-    return false;
-  }
-  entry.count++;
-  return entry.count > CLIPS_PER_OWNER_LIMIT;
-}
+const isOwnerRateLimited = createWindowLimit({ limit: CLIPS_PER_OWNER_LIMIT, windowMs: 60_000, maxEntries: 2000 });
 
 const MAX_EXCLUDED = 200;
 
@@ -305,6 +305,7 @@ const nextOverlayClipInputSchema = z.object({
   overlayItemId: guidSchema,
   cursor: z
     .object({
+      sort: z.enum(CLIP_SORT_OPTIONS),
       sortValue: z.union([z.null(), z.number(), z.string().max(64)]),
       clipId: guidSchema,
     })
@@ -327,92 +328,102 @@ const nextOverlayClipInputSchema = z.object({
  * Returns the signed proxy URL alongside the row: minting it needs a Twitch
  * Helix call that the caller would otherwise make as a second round trip.
  *
- * `null` means the filtered set is empty (or the lookup failed) — the widget
- * shows its empty state rather than stalling.
+ * Without a clip, `reason` says whether nothing matches the filters or the
+ * lookup failed; the widget asks again either way.
  */
 export async function getNextOverlayClip(
   subscriberToken: string,
   overlayItemId: string,
   rawCursor: ClipCursor | null,
   rawExcludeTwitchClipIds: string[]
-): Promise<NextOverlayClip | null> {
+): Promise<NextOverlayClip> {
   const parsed = nextOverlayClipInputSchema.safeParse({
     subscriberToken,
     overlayItemId,
     cursor: rawCursor,
     excludeTwitchClipIds: rawExcludeTwitchClipIds,
   });
-  if (!parsed.success) return null;
+  if (!parsed.success) return noClip("failed", null);
   const { cursor, excludeTwitchClipIds } = parsed.data;
 
   try {
     return await serveNextClip(parsed.data.subscriberToken, parsed.data.overlayItemId, cursor, excludeTwitchClipIds);
   } catch (err) {
-    // null keeps the current clip on screen; the widget asks again next transition.
     reportError(err, "clips.get-next-overlay-clip");
-    return null;
+    return noClip("failed", cursor);
   }
 }
+
+function noClip(reason: "empty" | "failed", cursor: ClipCursor | null): NextOverlayClip {
+  return { clip: null, reason, cursor };
+}
+
+/** Lookups per request. More than one only when a whole lookup held nothing but clips without a download. */
+const MAX_LOOKUPS = 3;
+/** Download URLs asked of Twitch per request; each can be a Helix call. */
+const MAX_DOWNLOAD_ATTEMPTS = 3;
 
 async function serveNextClip(
   subscriberToken: string,
   overlayItemId: string,
   cursor: ClipCursor | null,
   excludeTwitchClipIds: string[]
-): Promise<NextOverlayClip | null> {
+): Promise<NextOverlayClip> {
   // The tenant and the filters come from the overlay credential, never from
   // the caller (see resolveOverlayItem).
   const item = await clipsItems.fetch(`${subscriberToken}:${overlayItemId}`, () =>
     resolveOverlayItem(subscriberToken, overlayItemId)
   );
-  if (!item || item.type !== "clips_widget") return null;
+  if (!item || item.type !== "clips_widget") return noClip("failed", null);
 
   const sceneUserId = item.userId;
-  if (isOwnerRateLimited(sceneUserId)) return null;
-  const c = slimClipsWidgetItemConfig(item.config);
+  if (isOwnerRateLimited(sceneUserId)) return noClip("failed", cursor);
+  const config = slimClipsWidgetItemConfig(item.config);
+  const c = { ...config, ...activeClipSourceFilters(config) };
 
   const scope = await resolveClipScope(sceneUserId, c);
-  if (scope.kind === "empty") return null;
+  if (scope.kind === "empty") return noClip("empty", null);
 
-  let from = cursor;
+  // A place in another sort order means nothing after the streamer changed it.
+  let from = cursor?.sort === c.sort ? cursor : null;
   const skipped = [...excludeTwitchClipIds, ...[...deadClips.keys()].filter(isKnownDeadClip)];
+  let attempts = 0;
 
-  // Twitch refuses a download URL for clips it has deleted. Step past a few of
-  // those rather than handing the widget a null and letting it stall on the
-  // same dead clip every time it asks.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const row =
+  // Twitch refuses a download URL for clips it has deleted. Step past those,
+  // and hand back how far we got, so the next request continues from there.
+  for (let lookup = 0; lookup < MAX_LOOKUPS; lookup++) {
+    const rows =
       c.sort === "random"
         ? await fetchRandomClip(sceneUserId, c, scope, skipped)
-        : await fetchNextSequentialClip(sceneUserId, c, scope, from);
+        : await fetchNextSequentialClips(sceneUserId, c, scope, from);
 
-    if (!row) return null;
+    if (rows.length === 0) return noClip("empty", null);
 
-    const nextCursor = cursorFor(row, c);
+    for (const row of rows) {
+      const nextCursor = cursorFor(row, c);
 
-    if (isKnownDeadClip(row.twitch_clip_id)) {
-      from = nextCursor;
-      skipped.push(row.twitch_clip_id);
-      continue;
-    }
+      if (!isKnownDeadClip(row.twitch_clip_id)) {
+        if (attempts === MAX_DOWNLOAD_ATTEMPTS) return noClip("failed", from);
+        attempts++;
+        try {
+          const videoUrl = await getClipDownloadUrl(
+            row.twitch_clip_id,
+            row.broadcaster_id
+          );
+          return { clip: toDisplayClip(row), videoUrl, cursor: nextCursor };
+        } catch (err) {
+          reportError(err, "clips.getNextOverlayClip.downloadUrl", { twitch_clip_id: row.twitch_clip_id });
+          // A 429 or a Twitch outage says nothing about the clip, and the next
+          // clip would hit it too, so this one is asked for again.
+          if (!(err instanceof ClipUnavailableError)) return noClip("failed", from);
+          deadClips.set(row.twitch_clip_id, Date.now() + DEAD_CLIP_TTL_MS);
+        }
+      }
 
-    try {
-      const videoUrl = await getClipDownloadUrl(
-        row.twitch_clip_id,
-        row.broadcaster_id
-      );
-      return { clip: toDisplayClip(row), videoUrl, cursor: nextCursor };
-    } catch (err) {
-      reportError(err, "clips.getNextOverlayClip.downloadUrl", { twitch_clip_id: row.twitch_clip_id });
-      // A 429 or a Twitch outage says nothing about the clip, and the next
-      // clip would hit it too. Hand back null; the widget keeps the current
-      // clip on screen and asks again on the next transition.
-      if (!(err instanceof ClipUnavailableError)) return null;
-      deadClips.set(row.twitch_clip_id, Date.now() + DEAD_CLIP_TTL_MS);
       from = nextCursor;
       skipped.push(row.twitch_clip_id);
     }
   }
 
-  return null;
+  return noClip("failed", from);
 }

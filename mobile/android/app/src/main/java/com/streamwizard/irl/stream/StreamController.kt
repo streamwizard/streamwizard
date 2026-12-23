@@ -461,7 +461,7 @@ class StreamController(
     fun setMicMuted(muted: Boolean) {
         if (_state.value.micMuted == muted) return
         pipeline.setMicMuted(muted)
-        _state.update { it.copy(micMuted = muted) }
+        _state.update { it.withMicMuted(muted) }
         log(if (muted) "microphone muted" else "microphone unmuted")
     }
 

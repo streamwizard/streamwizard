@@ -1,11 +1,11 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@repo/ui";
 import { unblockVoiceRenameAction } from "@/actions/discord/voice";
 import { LocalTime } from "@/components/shared/local-time";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface VoiceRenameBlockView {
   discordUserId: string;
@@ -18,7 +18,7 @@ export interface VoiceRenameBlockView {
 /** Members voice staff blocked from renaming with /voice-rename-block. Lifting one here is /voice-rename-unblock. */
 export function VoiceRenameBlocks({ items }: { items: VoiceRenameBlockView[] }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const lift = (item: VoiceRenameBlockView) =>
     start(async () => {
