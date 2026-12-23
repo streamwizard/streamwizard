@@ -21,6 +21,7 @@ import { CloudObsSetupScreen } from "@/components/irl/cloud-obs/cloud-obs-setup-
 import { ObsContainerControl, ObsStreamControl } from "@/components/irl/cloud-obs/obs-container-control";
 import { ObsDesktopPreview } from "@/components/irl/obs-desktop-preview";
 import { ObsBootProgress } from "@/components/shared/obs/obs-boot-progress";
+import { ObsLoadError } from "@/components/shared/obs/obs-load-error";
 import { ObsOfflineState } from "@/components/shared/obs/obs-offline-state";
 import { ObsLifecycleBanner } from "@/components/shared/obs/obs-lifecycle-banner";
 import { ObsSourceProfiler } from "@/components/irl/obs-source-profiler";
@@ -36,6 +37,7 @@ import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-swit
 import { AutoSwitcherTab } from "@/components/irl/auto-switcher/auto-switcher-tab";
 import { listOutputKeys } from "@/actions/irl/ingest-output-keys";
 import { ALERTS_SCENE_NAME, IRL_SCENE_NAME, IRL_SOURCE_NAME, obsPullUrl } from "@/lib/obs/obs-irl";
+import { switchSceneFromButton, toggleStreamFromButton } from "@/lib/obs/obs-controls";
 import { useIngestSourceGuard } from "@/hooks/obs/use-ingest-source-guard";
 import { IngestSourceProblemDialog } from "@/components/irl/ingest-source-problem-dialog";
 
@@ -61,6 +63,8 @@ export function CloudObsContent({
     instanceId,
     apiUrl,
     containerStatus,
+    loadError,
+    retryLoad,
     obs,
     launching,
     launchError,
@@ -225,6 +229,8 @@ export function CloudObsContent({
         ingestKeys={ingestKeys}
         launching={launching}
         launchError={launchError}
+        loadError={loadError}
+        onRetryLoad={retryLoad}
         togglingContainer={togglingContainer}
         hasOpenedViewer={hasOpenedViewer}
         onKeyCreated={handleKeyCreated}
@@ -306,7 +312,7 @@ export function CloudObsContent({
               canInteract={canInteract}
               isStreaming={obs.isStreaming}
               toggling={obs.togglingStream}
-              onToggle={obs.toggleStream}
+              onToggle={() => void toggleStreamFromButton(obs)}
             />
           )}
 
@@ -320,6 +326,7 @@ export function CloudObsContent({
             apiUrl={apiUrl}
             launching={launching}
             launchError={launchError}
+            loadFailed={loadError !== null}
             togglingContainer={togglingContainer}
             onLaunch={handleLaunch}
             onToggleContainer={handleToggleContainer}
@@ -331,7 +338,9 @@ export function CloudObsContent({
           isn't, the strip would just be empty shells, so swap the whole thing
           for a single offline/booting state instead. */}
       {obs.status !== "open" ? (
-        isStopping ? (
+        loadError ? (
+          <ObsLoadError message={loadError} onRetry={retryLoad} />
+        ) : isStopping ? (
           <Card>
             <CardContent className="flex items-center justify-center gap-3 py-12">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -372,7 +381,7 @@ export function CloudObsContent({
                         key={scene.sceneName}
                         variant={isActive ? "default" : "outline"}
                         disabled={isSwitching || obs.switchingTo !== null}
-                        onClick={() => obs.switchScene(scene.sceneName)}
+                        onClick={() => void switchSceneFromButton(obs, scene.sceneName)}
                         className="relative"
                       >
                         {isActive && (

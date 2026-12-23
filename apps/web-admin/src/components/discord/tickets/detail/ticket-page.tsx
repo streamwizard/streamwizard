@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { ExternalLink, Link2Off, PanelRight } from "lucide-react";
 import { toast } from "sonner";
 import type { LinkedStreamWizardAccount } from "@repo/supabase/queries/discord/discord";
@@ -31,6 +31,7 @@ import { initialTicketState, ticketReducer, unknownMentions } from "@/components
 import { TicketStateHint } from "@/components/discord/tickets/ticket-state-hint";
 import { LocalTime } from "@/components/shared/local-time";
 import { TicketTimeline } from "@/components/discord/tickets/detail/ticket-timeline";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 /** What doesn't change while the page is open. Read once by the server page. */
 export interface TicketPageConfig {
@@ -55,7 +56,7 @@ const FALLBACK_POLL_MS = 30_000;
  */
 export function TicketPage({ snapshot, config }: { snapshot: TicketSnapshot; config: TicketPageConfig }) {
   const [state, dispatch] = useReducer(ticketReducer, snapshot, initialTicketState);
-  const [refreshing, startRefresh] = useTransition();
+  const [refreshing, startRefresh] = useActionTransition();
   const { ticket } = state;
   const isOpen = ticket.status === "open";
 
@@ -68,7 +69,7 @@ export function TicketPage({ snapshot, config }: { snapshot: TicketSnapshot; con
       }
       dispatch({ type: "snapshot", snapshot: result });
     });
-  }, [ticket.ticket_number]);
+  }, [startRefresh, ticket.ticket_number]);
 
   // Names for people a new message or event mentions: one lookup per burst.
   const pendingIds = useRef(new Set<string>());

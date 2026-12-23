@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { AppContainer, AppSnapshot, AppTasks, LastWriteByTag, ServerSnapshot } from "@repo/metrics";
 import type { EnvContext } from "../types";
+import { NoDataError } from "./no-data";
 
 let influxContainers: AppContainer[] = [];
 let influxTasks: AppTasks[] = [];
@@ -120,9 +121,9 @@ describe("app and server rules", () => {
       // The docker input reports later than the host inputs, and can stall alone.
       influxLastReports = [{ tagValue: "dokploy", lastSeen: ago(100) }];
       influxContainers = [container({ lastSeen: ago(130) }), container({ app: "ws-server", lastSeen: ago(130) })];
-      expect(await evaluate("app.down")).toEqual([]);
+      await expect(evaluate("app.down")).rejects.toBeInstanceOf(NoDataError);
       influxContainers = [container({ lastSeen: ago(900) }), container({ app: "ws-server", lastSeen: ago(900) })];
-      expect(await evaluate("app.down")).toEqual([]);
+      await expect(evaluate("app.down")).rejects.toBeInstanceOf(NoDataError);
     });
 
     test("stays quiet while one container runs, as during a start-first update", async () => {
@@ -277,8 +278,13 @@ describe("app and server rules", () => {
     });
 
     test("old numbers of a stopped app are not its current load", async () => {
-      influxSnapshots = [snapshot(2_000, { time: ago(200) })];
+      influxSnapshots = [snapshot(2_000, { time: ago(200) }), snapshot(100, { app: "ws-server" })];
       expect(await evaluate("app.memory_high")).toEqual([]);
+    });
+
+    test("can't tell anything when every number is old", async () => {
+      influxSnapshots = [snapshot(2_000, { time: ago(200) })];
+      await expect(evaluate("app.memory_high")).rejects.toBeInstanceOf(NoDataError);
     });
 
     test("thresholds can be overridden", async () => {
@@ -323,11 +329,10 @@ describe("app and server rules", () => {
       expect(await evaluate("server.mem_high")).toEqual([]);
     });
 
-    test("server CPU and memory stay quiet while Telegraf is silent", async () => {
-      influxLastReports = [{ tagValue: "dokploy", lastSeen: ago(600) }];
-      influxServer = { host: "dokploy", time: ago(600), cpuPct: 99, memUsedPct: 99 };
+    test("a number the server didn't report is no data", async () => {
+      influxServer = { host: "dokploy", time: ago(20), cpuPct: 40, memUsedPct: null };
+      await expect(evaluate("server.mem_high")).rejects.toBeInstanceOf(NoDataError);
       expect(await evaluate("server.cpu_high")).toEqual([]);
-      expect(await evaluate("server.mem_high")).toEqual([]);
     });
 
     test("server.oom_kill warns when the kernel killed something", async () => {
@@ -374,15 +379,22 @@ describe("app and server rules", () => {
     });
   });
 
-  test("while Telegraf is silent only server.telegraf_silent fires", async () => {
+  test("while Telegraf is silent only server.telegraf_silent has an answer", async () => {
     influxLastReports = [{ tagValue: "dokploy", lastSeen: ago(600) }];
     influxContainers = [stopped(60), stopped(120, { oomKilled: true }), stopped(200), container({ app: "ws-server", health: "unhealthy" })];
     influxSnapshots = [snapshot(5_000)];
     influxServer = { host: "dokploy", time: ago(600), diskUsedPct: 99 };
     influxOomKills = 3;
-    const fired: string[] = [];
-    for (const r of appRules({})) if ((await r.evaluate(ctx())).length > 0) fired.push(r.id);
-    expect(fired).toEqual(["server.telegraf_silent"]);
+    const answered: Record<string, number> = {};
+    for (const r of appRules({})) {
+      if (r.id === WATCH_STAGING_RULE_ID) continue;
+      const breaches = await r.evaluate(ctx()).catch((err) => {
+        expect(err).toBeInstanceOf(NoDataError);
+        return null;
+      });
+      if (breaches) answered[r.id] = breaches.length;
+    }
+    expect(answered).toEqual({ "server.telegraf_silent": 1 });
   });
 
   test("outside the prod org nothing is read: the bucket is not there", async () => {
@@ -418,6 +430,7 @@ describe("app and server rules", () => {
       ...["rest-api", "ws-server", "web-admin"].flatMap((app) => [stopped(60, { env: "staging", app }), stopped(200, { env: "staging", app, oomKilled: true }), stopped(400, { env: "staging", app })]),
     ];
     influxSnapshots = [snapshot(5_000, { env: "staging" })];
+    influxServer = { host: "dokploy", time: ago(20), cpuPct: 1, memUsedPct: 1, diskUsedPct: 1 };
     for (const r of appRules({})) {
       expect((await r.evaluate(ctx())).filter((b) => b.entityId.startsWith("staging:"))).toEqual([]);
     }

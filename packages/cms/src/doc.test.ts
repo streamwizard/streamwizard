@@ -89,6 +89,15 @@ describe("sanitizeDoc", () => {
     expect(issues[0]?.code).toBe("invalid_link");
   });
 
+  it("keeps the post a link goes to, when it is an id", () => {
+    const link = (postId: unknown) => doc(p(text("docs", [{ type: "link", attrs: { href: "/blog/a", postId } }])));
+    const kept = (postId: unknown) => sanitizeDoc(link(postId)).doc.content![0]!.content![0]!.marks![0]!.attrs;
+    const id = "aaaaaaaa-0000-4000-8000-00000000000b";
+    expect(kept(id)).toEqual({ href: "/blog/a", postId: id });
+    expect(kept(id.toUpperCase())).toEqual({ href: "/blog/a", postId: id });
+    for (const postId of [null, "", 7, "x", `${id} `, { id }]) expect(kept(postId)).toEqual({ href: "/blog/a" });
+  });
+
   it("keeps only the href on links", () => {
     const { doc: out } = sanitizeDoc(
       doc(p(text("docs", [{ type: "link", attrs: { href: "https://docs.streamwizard.org", onclick: "x" } }]))),

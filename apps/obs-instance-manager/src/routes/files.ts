@@ -7,6 +7,7 @@
 // shows "start the instance to manage files" and these 409.
 import { Hono } from "hono";
 import { authMiddleware } from "@/middleware/auth";
+import { noIdleTimeout } from "@/middleware/no-idle-timeout";
 import { requireScope } from "@/middleware/scope";
 import { rateLimitByUser } from "@/middleware/rate-limit";
 import { getInstanceById } from "@/clients/streamwizard-api/instances";
@@ -24,8 +25,8 @@ const files = new Hono<{ Variables: AppVariables }>();
 // per user like instance creation does.
 const uploadLimiter = new KeyedRateLimiter(30, 60_000);
 
-files.use("/:id/files", authMiddleware, requireScope("files"));
-files.use("/:id/files/*", authMiddleware, requireScope("files"));
+files.use("/:id/files", authMiddleware, requireScope("files"), noIdleTimeout);
+files.use("/:id/files/*", authMiddleware, requireScope("files"), noIdleTimeout);
 
 // Loads the instance for the caller, 404s if not owned, 409s if not running.
 // Returns the instance with storage_quota_mb defaulted for pre-migration rows.
@@ -68,10 +69,10 @@ files.get("/:id/files/download", async (c) => {
   if (!path) return c.json({ error: "Missing path" }, 400);
 
   try {
-    const { abs, name, size } = await resolveDownload(loaded.instance.id, path);
+    const { stream, name, size } = await resolveDownload(loaded.instance.id, path);
     // Defence in depth: names are already control-char-free (lexicalClean), but
     // build the header safely anyway.
-    return new Response(Bun.file(abs).stream(), {
+    return new Response(stream, {
       headers: {
         "Content-Type": "application/octet-stream",
         "Content-Length": String(size),
@@ -85,7 +86,7 @@ files.get("/:id/files/download", async (c) => {
 
 // POST /instances/:id/files  (raw body = file bytes; path in ?path= or header)
 // Bypasses the global MAX_REQUEST_BODY_BYTES cap -- see middleware/body-limit.ts. Size limits
-// are enforced while streaming in services/storage/media.ts.
+// are enforced while streaming in services/storage/media-receive.ts.
 files.post("/:id/files", rateLimitByUser(uploadLimiter, "Too many uploads, try again later"), async (c) => {
   const userId = c.get("userId") as string;
   const loaded = await loadRunning(userId, c.req.param("id"));

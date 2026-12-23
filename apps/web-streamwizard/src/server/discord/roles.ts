@@ -35,20 +35,25 @@ export function getGuildMemberRoleIds(discordUserId: string) {
   return discordApi.members.getRoleIds(discordUserId);
 }
 
+/** Takes the Verified Member role off a Discord account, where the server has one set. Throws when Discord refuses. */
+export async function removeVerifiedRole(discordUserId: string): Promise<void> {
+  const settings = await getGuildSettings(supabaseAdmin, env.DISCORD_GUILD_ID);
+  if (!settings?.verified_role_id) {
+    console.log(`[discord-roles] No verified_role_id configured for guild ${env.DISCORD_GUILD_ID}, skipping role removal.`);
+    return;
+  }
+  await removeRole(discordUserId, settings.verified_role_id);
+}
+
 /**
  * Best-effort: takes the Verified Member role off the user's linked Discord
- * account, before the link or the account goes away. Never throws: a failure
- * here must not block the unlink or the deletion, so it is reported instead.
+ * account, before the link goes away. Never throws: a failure here must not
+ * block the unlink, so it is reported instead.
  */
 export async function revokeVerifiedRole(client: SupabaseClient<Database>, userId: string): Promise<void> {
   try {
     const { data: integration } = await getDiscordIntegrationByUserId(client, userId);
-    const settings = await getGuildSettings(supabaseAdmin, env.DISCORD_GUILD_ID);
-    if (!settings?.verified_role_id) {
-      console.log(`[discord-roles] No verified_role_id configured for guild ${env.DISCORD_GUILD_ID}, skipping role removal.`);
-      return;
-    }
-    if (integration?.discord_user_id) await removeRole(integration.discord_user_id, settings.verified_role_id);
+    if (integration?.discord_user_id) await removeVerifiedRole(integration.discord_user_id);
   } catch (error) {
     reportError(error, "discord-roles.revoke-verified", { userId });
   }

@@ -149,6 +149,35 @@ test("a page that goes away leaves the text in this browser, and coming back onl
   expect(parked()).toEqual([]);
 });
 
+describe("leaving the post, which the back button would show as it was opened", () => {
+  test("loads the pages again once something was saved", async () => {
+    await open();
+    await type("one");
+    await act(() => saving.flush());
+    expect(refreshes).toBe(0);
+    await dom.unmount();
+    expect(refreshes).toBe(1);
+  });
+
+  test("does it again when the last save lands after that", async () => {
+    let land = () => {};
+    const held = new Promise<void>((resolve) => (land = resolve));
+    await open();
+    await type("one");
+    saveAction.mockImplementationOnce(async (request) => (await held, server.save(request)));
+    await dom.unmount();
+    const before = refreshes;
+    await act(async () => land());
+    expect([server.title(), refreshes]).toEqual(["one", before + 1]);
+  });
+
+  test("leaves them alone when nothing was saved", async () => {
+    await open();
+    await dom.unmount();
+    expect(refreshes).toBe(0);
+  });
+});
+
 test("a post in the trash gets no last save", async () => {
   await open();
   await type("one");

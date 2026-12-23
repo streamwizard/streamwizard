@@ -1,4 +1,5 @@
 import type { ChannelChatMessageEvent, ChannelChatNotificationEvent } from "@repo/schemas/eventsub/chat";
+import { isRecord } from "@repo/schemas/is-record";
 import { chatNoticeKind, type ChatWidgetItemConfig } from "./chat-widget-config";
 
 /**
@@ -39,10 +40,6 @@ export const CHAT_WIDGET_FRAME_TYPES = [
   "channel.chat.clear",
   "channel.chat.clear_user_messages",
 ] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function hasFragments(value: unknown): boolean {
   return isRecord(value) && Array.isArray(value.fragments);

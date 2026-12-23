@@ -100,13 +100,6 @@ struct PassphraseAnswer {
     srt_passphrase: Option<Option<SecretString>>,
 }
 
-/// `GET /sessions/:id`'s 404: only `revoked: true` is a revocation.
-#[derive(Deserialize)]
-struct NotFoundBody {
-    #[serde(default)]
-    revoked: bool,
-}
-
 #[derive(Serialize)]
 struct VersionBody<'a> {
     ingest_version: &'a str,
@@ -260,10 +253,9 @@ impl SessionClient {
 
     /// `GET /api/ingest-nodes/sessions/:id`: the SRT/SRTLA session's
     /// re-check (SWIRL-457). Its output keys (secrets, zeroized on drop)
-    /// and SRT passphrase on 200; `None` only on rest-api's 404 `{"revoked": true}` (ended, key
-    /// inactive or rotated, plan gone). Any other 404 (a rest-api without
-    /// the route, a proxy) is [`LookupError::UnexpectedStatus`], like every
-    /// other error: the caller fails open on it.
+    /// and SRT passphrase on 200; `None` only on rest-api's 404
+    /// `{"revoked": true}` (ended, key inactive or rotated, plan gone). The
+    /// caller fails open on every error ([`Self::fetch`]).
     pub(crate) async fn lookup_ingest_session(
         &self,
         id: &str,
@@ -273,26 +265,15 @@ impl SessionClient {
             .expect("base URL is checked to be a base in parse_base_url")
             .pop_if_empty()
             .extend(["api", "ingest-nodes", "sessions", id]);
-        let response = self.get(url).await?;
-        match response.status() {
-            StatusCode::OK => {
-                let body = client::read_body(response).await?;
-                let b: LookupBody = serde_json::from_slice(&body)
-                    .map_err(|e| LookupError::InvalidBody(e.into()))?;
-                Ok(Some(SessionLookup {
-                    output_keys: Zeroizing::new(b.output_keys),
-                    srt_passphrase: b.srt_passphrase,
-                }))
-            }
-            StatusCode::NOT_FOUND => {
-                let body = client::read_body(response).await?;
-                match serde_json::from_slice::<NotFoundBody>(&body) {
-                    Ok(NotFoundBody { revoked: true }) => Ok(None),
-                    _ => Err(LookupError::UnexpectedStatus(StatusCode::NOT_FOUND)),
-                }
-            }
-            _ => Err(client::status_lookup_error(&response)),
-        }
+        let Some(body) = self.fetch(url).await? else {
+            return Ok(None);
+        };
+        let b: LookupBody =
+            serde_json::from_slice(&body).map_err(|e| LookupError::InvalidBody(e.into()))?;
+        Ok(Some(SessionLookup {
+            output_keys: Zeroizing::new(b.output_keys),
+            srt_passphrase: b.srt_passphrase,
+        }))
     }
 
     /// `POST /api/ingest-nodes/sessions/:id/end`.

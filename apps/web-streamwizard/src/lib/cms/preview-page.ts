@@ -15,6 +15,15 @@ export function isFramed(headers: Pick<Headers, "get">): boolean {
   return headers.get("sec-fetch-dest") === "iframe";
 }
 
+/**
+ * Whether this is for the page in the editor's pane: the first load, or a
+ * refresh in place, which is a fetch and doesn't say it's for a frame. A
+ * preview that someone opens by itself is neither.
+ */
+export function forEditorPane(headers: Pick<Headers, "get">): boolean {
+  return isFramed(headers) || headers.get("sec-fetch-dest") === "empty";
+}
+
 type Address = Pick<URL, "origin" | "pathname" | "search" | "hash">;
 
 /** "/preview/<token>": the same for a preview and its sharing page. */

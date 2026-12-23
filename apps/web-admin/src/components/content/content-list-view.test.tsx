@@ -1,4 +1,5 @@
 import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
+import { toast } from "sonner";
 import type { ContentListFilters, ContentRow } from "@/components/content/content-list-view";
 import type { Counted } from "@/lib/cms/post-stats";
 import { installDom } from "@/lib/test-dom";
@@ -19,6 +20,7 @@ const row: ContentRow = {
   match: null,
   updatedAt: "2026-12-22T10:00:00+00:00",
   publishAt: null,
+  planned: false,
   scheduleError: null,
   lateMinutes: null,
   unpublishedChanges: false,
@@ -30,6 +32,7 @@ const show = (
   filters: Partial<ContentListFilters>,
   rows: ContentRow[] = [row],
   viewsCounted: Counted | null = null,
+  startNew?: ContentRow["type"],
 ) =>
   dom.render(
     <ContentListView
@@ -42,6 +45,7 @@ const show = (
       categories={[]}
       myAuthorId={null}
       viewsCounted={viewsCounted}
+      startNew={startNew}
     />,
   );
 const sortMenu = () => document.querySelector<HTMLSelectElement>('select[name="sort"]')!;
@@ -65,6 +69,18 @@ test("a post in the trash can be opened, and restored from the list", async () =
   await dom.click("Restore");
   expect([restore.mock.calls, router.refresh.mock.calls.length]).toEqual([[["post"]], 1]);
   restore.mockRestore();
+});
+
+test("a new post that couldn't be filled in opens, and says so", async () => {
+  const create = spyOn(await import("@/actions/cms/content"), "createContentAction");
+  create.mockImplementation(async () => ({ error: null, id: "new", note: "The template may be missing." }));
+  const warning = spyOn(toast, "warning").mockImplementation(() => 1);
+  await show({}, [], null, "blog");
+  await dom.click("BlankStart from nothing.");
+  expect(router.replace.mock.calls).toEqual([["/content/new"]]);
+  expect(warning.mock.calls.map(([words]) => words)).toEqual(["The template may be missing."]);
+  create.mockRestore();
+  warning.mockRestore();
 });
 
 test("a result shows the guide section and the text it was found in", async () => {
@@ -100,4 +116,12 @@ test("shows how often a post was read, and since when that isn't kept up", async
   await show({}, [row]);
   expect(cell()).toContain("–");
   expect(dom.text()).not.toContain("Views counted");
+});
+
+test("a live post with a planned update says so, and when", async () => {
+  await show({}, [{ ...row, status: "published", planned: true, publishAt: "2026-12-24T09:00:00+00:00" }]);
+  expect(document.body.textContent).toContain("Update planned");
+  expect(document.querySelector('time[datetime="2026-12-24T09:00:00+00:00"]')).not.toBeNull();
+  await show({}, [{ ...row, status: "published" }]);
+  expect(document.body.textContent).not.toContain("Update planned");
 });

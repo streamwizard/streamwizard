@@ -215,10 +215,10 @@ fn fix09_warning_shows_after_2s_bad_hides_after_5s_calm_and_on_a_switch() {
     feed(&mut sim, 31_000, 32_000, |_| low_rate("s1", 300.0));
     feed(&mut sim, 33_000, 49_000, |_| good("s1")); // calm from 36 s
     feed(&mut sim, 50_000, 53_000, |_| low_rate("s1", 300.0)); // low at 53 s
-    let shows = effect_times(&sim, 0, |e| {
+    let shows = effect_times(&sim, 30_000, |e| {
         matches!(e, Effect::SetWarning { visible: true, .. })
     });
-    let hides = effect_times(&sim, 0, |e| {
+    let hides = effect_times(&sim, 30_000, |e| {
         matches!(e, Effect::SetWarning { visible: false, .. })
     });
     assert_eq!((shows, hides), (vec![32_000, 51_000], vec![41_000, 53_000]));
@@ -240,7 +240,7 @@ fn fix09_a_due_switch_goes_before_the_warning() {
     feed(&mut sim, 31_000, 33_000, |_| low_rate("s1", 300.0));
     assert_eq!(switches_after(&sim, live_at), vec![(32_000, "low".into())]);
     assert_eq!(
-        count(&sim, 0, |e| matches!(e, Effect::SetWarning { .. })),
+        count(&sim, 30_000, |e| matches!(e, Effect::SetWarning { .. })),
         0
     );
 }
@@ -452,20 +452,23 @@ fn r2_03_a_working_read_ends_the_backoff_of_a_failed_read() {
     );
 }
 
+/// A show without an answer may have run: hidden once the link is good.
 #[test]
-fn r2_04_a_show_that_timed_out_leaves_the_warning_hidden() {
+fn r2_04_a_show_that_timed_out_is_hidden_again() {
     let (mut sim, live_at) = live_with(with(|c| c.warning_source = true));
     feed(&mut sim, live_at, 30_000, |_| good("s1"));
     sim.sample(31_000, low_rate("s1", 300.0));
     sim.lose_warnings = true;
-    sim.sample(32_000, low_rate("s1", 300.0)); // the show is lost
+    sim.sample(32_000, low_rate("s1", 300.0)); // the answer is lost ...
+    sim.warning = Some(live()); // ... but it ran
     sim.lose_warnings = false;
     feed(&mut sim, 33_000, 60_000, |_| good("s1"));
     assert!(!sim.engine.status(60_000).warning_shown);
-    let hides = effect_times(&sim, 0, |e| {
+    let hides = effect_times(&sim, 30_000, |e| {
         matches!(e, Effect::SetWarning { visible: false, .. })
     });
-    assert_eq!(hides, vec![], "nothing to hide");
+    assert_eq!(hides, vec![48_000], "after the 15 s timeout and 1 s");
+    assert_eq!(sim.warning, None);
 }
 
 #[test]

@@ -2,6 +2,7 @@ package com.streamwizard.irl
 
 import android.content.Context
 import android.util.Log
+import com.streamwizard.irl.auth.AccountLeft
 import com.streamwizard.irl.auth.AuthRepository
 import com.streamwizard.irl.auth.AuthState
 import com.streamwizard.irl.auth.TokenWatchdog
@@ -398,13 +399,16 @@ class AppContainer(context: Context) {
     init {
         // Clears a slot older builds used (SWIRL-400).
         appScope.launch { runCatching { secureStore.delete(LEGACY_STREAM_KEY_SLOT) } }
-        // Every sign-out (button, revoked or expired token): the next account does not send this account's key id.
+        // Every sign-out (button, revoked or expired token), not a session that only could not be read now
+        // ([AccountLeft]): the next account does not send this account's key id.
         appScope.launch {
             var previous: AuthState? = null
+            val account = AccountLeft()
             authRepository.authState.collect {
-                if (it == AuthState.SignedOut) ingestRegions.saveKeyId(null)
+                val left = account.update(it, sessionStored = secureStore.has(SecureSessionManager.SLOT))
+                if (left) ingestRegions.saveKeyId(null)
                 // Overlay URLs are credentials of this account (SWIRL-62); WebView data goes on the main thread.
-                if (signedOutNow(previous, it, overlayPrefs.state.value.isNotEmpty())) {
+                if (left && (it is AuthState.SignedIn || signedOutNow(previous, it, overlayPrefs.state.value.isNotEmpty()))) {
                     // The stream page goes first; no pipeline or WebView engine is made for it.
                     withContext(Dispatchers.Main) { forgetOverlays(overlayPrefs, stopStreamPage = { streamOverlayOwner?.onOverlays(emptyList()) }, resetLayouts = overlayLayouts::reset) }
                 }

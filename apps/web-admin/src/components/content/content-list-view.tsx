@@ -22,7 +22,7 @@ import {
   NativeSelectOption,
 } from "@repo/ui";
 import { createContentAction } from "@/actions/cms/content";
-import { ScheduleBadges } from "@/components/content/schedule-badges";
+import { StatusBadges } from "@/components/content/status-badges";
 import { PageTabs } from "@/components/shared/page/page-tabs";
 import { TicketFiltersForm } from "@/components/shared/ticket-filters-form";
 import { DataList, type DataColumn } from "@/components/shared/data-list";
@@ -39,8 +39,6 @@ import type { Counted } from "@/lib/cms/post-stats";
 import {
   REVIEW_FILTER_STATES,
   REVIEW_LABELS,
-  reviewBadge,
-  reviewLabel,
   type Review,
   type ReviewState,
 } from "@/lib/cms/review";
@@ -125,7 +123,10 @@ export interface ContentRow {
   /** Where the search found it. Null when the list isn't a search. */
   match: SearchMatchText | null;
   updatedAt: string;
+  /** When a scheduled post, or the planned update of a live one, goes live. */
   publishAt: string | null;
+  /** It is live, with an update planned. */
+  planned: boolean;
   scheduleError: string | null;
   /** How long a scheduled post is over its time, null while it isn't. */
   lateMinutes: number | null;
@@ -240,6 +241,7 @@ export function ContentListView({
       setCreating(null);
       return void toast.error(result.error ?? "Couldn't create the draft.");
     }
+    if (result.note) toast.warning(result.note, { duration: 10_000 });
     // Back goes to the list, not to the template picker it opened with.
     router[startNew ? "replace" : "push"](`/content/${result.id}`);
   };
@@ -275,28 +277,9 @@ export function ContentListView({
     {
       key: "status",
       header: "Status",
-      mobile: "badge",
-      cell: (row) => (
-        <span className="flex flex-wrap gap-1">
-          <Badge variant={row.status === "published" ? "default" : "secondary"} className="text-xs">
-            {CONTENT_STATUS_LABELS[row.status]}
-          </Badge>
-          {row.status === "scheduled" && row.publishAt && (
-            <LocalTime iso={row.publishAt} className="text-xs text-muted-foreground" />
-          )}
-          {row.review.state !== "none" && (
-            <Badge variant={reviewBadge(row.review)} className="text-xs">
-              {reviewLabel(row.review)}
-            </Badge>
-          )}
-          {row.unpublishedChanges && (
-            <Badge variant="outline" className="text-xs">
-              Unpublished changes
-            </Badge>
-          )}
-          <ScheduleBadges lateMinutes={row.lateMinutes} error={row.scheduleError} />
-        </span>
-      ),
+      // Too much to fit next to the title on a phone.
+      mobile: "field",
+      cell: (row) => <StatusBadges row={row} />,
     },
     {
       key: "authors",

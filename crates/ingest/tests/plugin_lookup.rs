@@ -61,6 +61,8 @@ fn plugin_id(n: u64) -> SessionId {
 enum Answer {
     Ok,
     NotFound,
+    /// A 404 that is not rest-api's own (a proxy, no such route).
+    PlainNotFound,
     Fail,
 }
 
@@ -202,9 +204,12 @@ impl Respond for PluginApi {
         *st.requests.entry(id.clone()).or_default() += 1;
         let delay = st.delay;
         let resp = match st.sessions.get(&id) {
-            None => ResponseTemplate::new(404),
+            None => revoked(),
             Some(e) => match e.answer {
-                Answer::NotFound => ResponseTemplate::new(404),
+                Answer::NotFound => revoked(),
+                Answer::PlainNotFound => {
+                    ResponseTemplate::new(404).set_body_string("404 page not found")
+                }
                 Answer::Fail => ResponseTemplate::new(503),
                 Answer::Ok => {
                     let mut body = serde_json::json!({

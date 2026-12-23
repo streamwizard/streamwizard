@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createAgentKey } from "@repo/cms/agent/key";
+import { withPostIds } from "@repo/cms";
 import type { EditorRow } from "@repo/cms/draft/draft-row";
 import { refusal, type CreateResult, type DraftStore } from "@/modules/cms-drafts/drafts";
 import { proposalRefusal, type ProposeResult, type StoredProposal } from "@/modules/cms-drafts/proposals";
@@ -58,6 +59,7 @@ const store: DraftStore = {
   missingImages: async (ids) => ids.filter((id) => id !== IMAGE),
   slugUse: async () => null,
   links: async () => null,
+  withPostIds: async (_type, draft) => withPostIds(draft, { "/guides/set-up-obs": { postId: POST } }),
   create: async (...call) => {
     created.push(call);
     return answer;
@@ -91,6 +93,8 @@ async function call(method: string, path: string, body?: unknown) {
   });
   return { status: response.status, headers: response.headers, body: (await response.json().catch(() => null)) as any };
 }
+/** The attributes of every link in the first paragraph. */
+const linksOf = (body: unknown) => (body as any).content[0].content.flatMap((node: any) => node.marks?.map((mark: any) => mark.attrs) ?? []);
 const blog = { type: "blog", title: "OBS 32 is out", body: "## What's new\n\nA **lot**." };
 const guide = {
   type: "guide",
@@ -138,6 +142,13 @@ describe("a new draft", () => {
       prerequisites: [{ text: "A PC" }],
     });
     expect(sections).toMatchObject([{ title: "Install", anchor: "install", body_text: "Download\nRun" }]);
+  });
+
+  test("gets the id of the post in a link to one, and none the agent wrote itself", async () => {
+    const link = (href: string) => ({ type: "text", text: "this", marks: [{ type: "link", attrs: { href, postId: SECTION } }] });
+    const content = [{ type: "paragraph", content: [link("/guides/set-up-obs"), link("/blog/other")] }];
+    expect((await call("POST", "/", { ...blog, body: { type: "doc", content } })).status).toBe(201);
+    expect(linksOf(created[0]![2].fields.body)).toEqual([{ href: "/guides/set-up-obs", postId: POST }, { href: "/blog/other" }]);
   });
 
   test("never carries a column that decides where, when or to whom it shows", async () => {
@@ -305,6 +316,19 @@ describe("a proposed change", () => {
     const image = { type: "doc", content: [{ type: "image", attrs: { assetId: POST, alt: "Shot" } }] };
     loaded = { body: image as never };
     expect((await propose({ body: { ...image, content: [...image.content, ...paragraph("More")] } })).status).toBe(201);
+  });
+
+  test("keeps the id a link in the post has, whatever the agent makes of it", async () => {
+    const text = (postId?: string) => {
+      const mark = { type: "link", attrs: { href: "/blog/news", ...(postId && { postId }) } };
+      return { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "this", marks: [mark] }] }] };
+    };
+    loaded = { body: text(POST) as never };
+    // The same text as Markdown, and with another id: nothing changed.
+    expect((await propose({ body: "[this](/blog/news)" })).body.problems[0].message).toBe("This is what the post says already.");
+    expect((await propose({ body: text(SECTION) })).status).toBe(422);
+    expect((await propose({ body: "[that](/blog/news) and [more](/blog/more)" })).status).toBe(201);
+    expect(linksOf(proposed[0]!.proposed.body)).toEqual([{ href: "/blog/news", postId: POST }, { href: "/blog/more" }]);
   });
 
   test("on an older text has to be made again", async () => {

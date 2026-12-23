@@ -3,6 +3,7 @@ package com.streamwizard.irl.auth.storage
 import io.github.jan.supabase.auth.exception.NoSessionFoundException
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.auth.user.UserSession
+import java.security.ProviderException
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
@@ -78,6 +79,46 @@ class SecureSessionManagerTest {
         // Stays logged out (nothing left to decrypt) even once the cipher works again.
         cipher.failDecrypt = false
         assertNull(manager.loadSessionOrNull())
+    }
+
+    @Test
+    fun `a Keystore that fails for a moment keeps the session`() = runTest {
+        manager.saveSession(session)
+        cipher.temporaryFailures = 2
+
+        assertEquals(session, manager.loadSession())
+        assertTrue(wiped.isEmpty())
+    }
+
+    @Test
+    fun `a Keystore that keeps failing keeps the stored session for the next start`() = runTest {
+        manager.saveSession(session)
+        cipher.temporaryFailures = Int.MAX_VALUE
+
+        try {
+            manager.loadSession()
+            fail("expected the Keystore's own error")
+        } catch (e: ProviderException) {
+            // expected
+        }
+        assertTrue(store.has(SecureSessionManager.SLOT))
+        assertTrue(wiped.isEmpty())
+
+        cipher.temporaryFailures = 0
+        assertEquals(session, manager.loadSession())
+    }
+
+    @Test
+    fun `a key that is missing only for a moment keeps the session, one that stays missing wipes it`() = runTest {
+        manager.saveSession(session)
+        cipher.temporaryFailures = 1
+        cipher.temporaryFailure = { KeyMissingException() }
+        assertEquals(session, manager.loadSession())
+
+        cipher.temporaryFailures = Int.MAX_VALUE
+        assertNoSession()
+        assertFalse(store.has(SecureSessionManager.SLOT))
+        assertEquals(listOf(SecureSessionManager.SLOT), wiped)
     }
 
     @Test

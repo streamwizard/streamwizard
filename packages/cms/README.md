@@ -21,6 +21,7 @@ have their own entry point.
   store a URL or iframe markup. `embedSrc` builds the iframe URL back.
 - `extractText`, `readingStats`: plain text for search, word count, reading
   time (225 wpm, code at half weight, 12 s per image, at least 1 min).
+- `straightQuotes` from `@repo/cms/quotes`: for searching, where a curly and a straight quote are the same.
 - `pageOutline` (and `extractToc`, `AnchorRegistry` under it): every heading of
   a page, body and guide sections together, with page-unique anchors. The
   editor stores it and the renderer calls it again, so TOC links and heading
@@ -36,14 +37,24 @@ have their own entry point.
   `profileLinks`: the stored ones the site may link to.
 - `docLinks`, `linkAddress`: the links in a body, and which post an address belongs
   to. `checkAccessibility` reads the same links.
+- `withPostIds`, `withPostPaths`, `withoutNewPostIds`, `withKnownPostIds`: the id of
+  the post in a link to one of ours. It decides where the link goes, the stored
+  address is what is left when that post isn't live. `fillPostIds` from
+  `@repo/cms/publish/fill-post-ids` looks them up for a save, server only.
+  Compare two versions with `withoutNewPostIds`, or an id alone looks like an edit.
 - The publish checks: `publishReadiness` from `@repo/cms/publish/readiness` says
   what blocks a post and what is only worth fixing, from a draft and what was
   looked up for it. Its parts (`link-check`, `slug-use`, `too-long`, `tone`) are
   next to it. Every problem has a `code` and a `place` (`@repo/cms/publish/place`):
   the field, section or block to fix. `checkRow` from `@repo/cms/publish/check-row` runs the same checks
   on a stored post and does the lookups, server only. web-admin calls it for
-  "Publish" and "Schedule", rest-api right before a scheduled post goes live. A
+  "Publish" and "Schedule", rest-api right before a scheduled post or a planned update goes live. A
   check that needs something new to look up gets it there, so every caller has it.
+  `checkPosts` next to it does many posts in the same few lookups, for the content
+  calendar; `checkRow` is that for one post.
+- `placesIn` and `blockPlace` from `@repo/cms/publish/post-place`: where each block of a
+  text is and what it starts with, for the editor and its preview. `findPlace` from
+  `@repo/cms/publish/find-place` finds one again after the text changed, or says it can't.
 - `scheduleFailureReason`: why a scheduled post didn't go live, in words for the
   editor's banner and the Discord message.
 - `markdownToDoc` from `@repo/cms/markdown/markdown-doc`: Markdown as a document, read
@@ -62,7 +73,8 @@ have their own entry point.
 - `PINNED_GUIDES`, `pinnedPlaces`: guides that pages in code and the docs link to
   by hand. Add a guide there when you link to one, so web-admin can mention it
   before someone takes the guide down; a test compares the list with the docs.
-- `transition`, `allowedActions`: the publishing state machine.
+- `transition`, `allowedActions`: the publishing state machine. Scheduling a live
+  post plans an update to it: the post stays `published`.
 - `scheduleFailureReason`: why a scheduled post didn't go live, in words, from the
   code the database stored.
 - `cmsTags`, `isCmsTag`, `tagsForChange`: cache tags for the public site and
@@ -75,7 +87,8 @@ have their own entry point.
   `@repo/cms/agent/key`, server only. `@repo/sentry` masks them by their prefix.
 - Comparing two versions: `diffDocs` from `@repo/cms/diff/diff-docs` (what
   changed, block by block), `changeNotes` and `blockName` from
-  `@repo/cms/diff/describe` (the same in words). Only web-admin needs it, so it
+  `@repo/cms/diff/describe` (the same in words), `blockPaths` from
+  `@repo/cms/diff/blocks` (where each block is in the document). Only web-admin needs it, so it
   isn't in `@repo/cms`. A new block, mark or attribute needs a name in
   `diff/attributes.ts` and a value in `__fixtures__/every-block.ts`; a test
   fails until it has both.

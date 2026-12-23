@@ -27,7 +27,7 @@ export function readProposal(
   current: ContentDraft,
   input: Proposal,
 ): { draft: ContentDraft | null; problems: TextProblem[] } {
-  const { read, problems } = textReader();
+  const { read, problems } = textReader(current);
   if (!CONTENT_TYPES[type].hasSections)
     for (const where of ["sections", "prerequisites"] as const)
       if (input[where]) problems.push({ where, message: "Only a guide has these. Leave it out." });

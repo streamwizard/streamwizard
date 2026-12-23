@@ -13,7 +13,7 @@ const paths = (options: ReturnType<typeof post>[]) => linkablePosts("me", option
 describe("linkablePosts", () => {
   it("offers a live post at its live address, whatever its draft has", () => {
     expect(linkablePosts("me", [post("a", "new-name", "old-name")])).toEqual([
-      { title: "Post a", path: "/guides/old-name", type: "guide", live: true },
+      { id: "a", title: "Post a", path: "/guides/old-name", type: "guide", live: true },
     ]);
     expect(paths([post("a", "half-", "old-name")])).toEqual(["/guides/old-name"]);
   });

@@ -46,7 +46,9 @@ export default async function MonitorLayout({ children }: { children: React.Reac
               <SidebarInset className="min-w-0">
                 <MonitorHeader envLabel={homeEnv()} />
                 <div className="min-w-0 flex-1 overflow-x-clip p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:p-6">
-                  <NavTabs notSetUp={notSetUp} />
+                  <div data-admin-menu>
+                    <NavTabs notSetUp={notSetUp} />
+                  </div>
                   {children}
                 </div>
               </SidebarInset>

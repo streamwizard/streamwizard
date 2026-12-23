@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
@@ -41,6 +41,7 @@ import {
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
 import { StatusIndicator } from "@/components/shared/status-indicator";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { useWideScreen } from "@/hooks/use-wide-screen";
 import { cn } from "@/lib/utils";
 
@@ -83,7 +84,7 @@ const sameEnvs = (a: EnvName[], b: EnvName[]) => a.length === b.length && a.ever
  */
 function useRuleForm(rule: RuleView) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
   const [error, setError] = useState<string | null>(null);
 
   const initial: RuleConfigView = rule.config ?? { enabled: rule.defaultEnabled, warn: null, crit: null, forTicks: null, envs: null };

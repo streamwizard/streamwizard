@@ -8,7 +8,7 @@ import { deleteCmsAssetAction, deleteCmsAssetFromVersionsAction } from "@/action
 import { useActionTransition } from "@/hooks/use-action-transition";
 import type { CmsMediaItem } from "@/lib/cms/media/media-items";
 import { usageLabel, usageState, type ImageUse } from "@/lib/cms/media/usage";
-import { formatBytes } from "@/lib/users/users";
+import { formatFileSize } from "@/lib/format";
 import { CmsThumbnail } from "../cms-thumbnail";
 import { ConfirmButton } from "../confirm-button";
 
@@ -64,7 +64,7 @@ export function MediaCard({ item, onEdit, onShowUses, onFocus, onReplace, onChan
         </div>
         <p className="text-xs text-muted-foreground tabular-nums">
           {item.width && item.height ? `${item.width} × ${item.height} · ` : ""}
-          {formatBytes(item.sizeBytes)}
+          {formatFileSize(item.sizeBytes)}
         </p>
         {needsAltText(item) ? (
           <p className="text-xs text-amber-700 dark:text-amber-400">Needs alt text</p>

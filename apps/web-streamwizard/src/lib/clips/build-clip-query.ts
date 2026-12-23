@@ -1,4 +1,4 @@
-import { parseClipPageSize } from "@/lib/clips/clip-pagination";
+import { parseClipPage, parseClipPageSize } from "@/lib/clips/clip-pagination";
 import { CLIP_SORT_COLUMNS, parseClipSortKey } from "@/lib/clips/clip-sort";
 import { ClipSearchParams } from "@/types/pages";
 
@@ -33,7 +33,7 @@ export default function buildClipQuery<T>(params: ClipSearchParams, query: T): T
     result = q.order("created_at_twitch", { ascending: false }) as T;
   }
 
-  const pageIndex = page ? parseInt(page, 10) : 1;
+  const pageIndex = parseClipPage(page);
   const pageSize = parseClipPageSize(params.per_page);
   const from = (pageIndex - 1) * pageSize;
   const to = from + pageSize - 1;

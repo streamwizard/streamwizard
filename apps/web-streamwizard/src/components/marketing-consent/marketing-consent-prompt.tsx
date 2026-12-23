@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Mail } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@repo/ui";
 import { saveMarketingEmailConsent } from "@/actions/user/marketing-consent";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import { MARKETING_EMAIL_WORDING } from "@/lib/marketing/consent-wording";
 
 // Asks once, above the dashboard, until the account answers. Both buttons
@@ -12,7 +13,7 @@ import { MARKETING_EMAIL_WORDING } from "@/lib/marketing/consent-wording";
 // come back either way. Nothing is pre-selected.
 export function MarketingConsentPrompt() {
   const [answered, setAnswered] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   if (answered) return null;
 

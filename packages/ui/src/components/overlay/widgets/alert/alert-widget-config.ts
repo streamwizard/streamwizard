@@ -11,6 +11,7 @@ import {
 import { DEFAULT_GOOGLE_FONT_FAMILY, type GoogleFontFamily } from "../../types/base";
 import { resolvedTextWidgetFontFamily } from "../../types/widgets";
 import type { OverlayItemConfig } from "../../types/item";
+import { oneOf } from "../../lib/config-values";
 
 // ─── Event types ────────────────────────────────────────────────────────────
 
@@ -905,12 +906,6 @@ export const ALERT_TYPOGRAPHY_LIMITS = {
   messageFontScale: { min: 0.3, max: 1 },
 } as const;
 
-const oneOf = <T extends string>(
-  options: readonly string[],
-  value: unknown,
-  fallback: T
-): T => ((options as readonly string[]).includes(value as string) ? (value as T) : fallback);
-
 /**
  * Look & feel used to live on the widget instead of per event type. Older saved
  * configs still carry it there, so each variant inherits those values as its
@@ -936,7 +931,7 @@ function variantBaseFromLegacy(
       typeof legacy.durationSeconds === "number" && Number.isFinite(legacy.durationSeconds)
         ? Math.min(60, Math.max(1, Math.round(legacy.durationSeconds)))
         : base.durationSeconds,
-    layout: oneOf(ALERT_LAYOUTS, legacy.layout, base.layout),
+    layout: oneOf(legacy.layout, ALERT_LAYOUTS, base.layout),
     animationIn: migrateAlertAnimationIn(legacy.animationIn, base.animationIn),
     animationOut: migrateAlertAnimationOut(legacy.animationOut, base.animationOut),
     fontFamily:
@@ -954,7 +949,7 @@ function variantBaseFromLegacy(
       legacy.fontWeight === 700
         ? legacy.fontWeight
         : base.fontWeight,
-    align: oneOf(["left", "center", "right"], legacy.align, base.align),
+    align: oneOf(legacy.align, ["left", "center", "right"], base.align),
     titleColor: typeof legacy.titleColor === "string" ? legacy.titleColor : base.titleColor,
     messageColor:
       typeof legacy.messageColor === "string" ? legacy.messageColor : base.messageColor,
@@ -1008,12 +1003,12 @@ function normalizeAlertVariant(
       r.durationSeconds > 0
         ? Math.min(60, Math.max(1, Math.round(r.durationSeconds)))
         : base.durationSeconds,
-    durationMode: oneOf(ALERT_DURATION_MODES, r.durationMode, base.durationMode),
+    durationMode: oneOf(r.durationMode, ALERT_DURATION_MODES, base.durationMode),
     minAmount:
       typeof r.minAmount === "number" && Number.isFinite(r.minAmount)
         ? Math.max(0, Math.round(r.minAmount))
         : base.minAmount,
-    layout: oneOf(ALERT_LAYOUTS, r.layout, base.layout),
+    layout: oneOf(r.layout, ALERT_LAYOUTS, base.layout),
     animationIn: migrateAlertAnimationIn(r.animationIn, base.animationIn),
     animationInSeconds: animationSeconds(r.animationInSeconds, base.animationInSeconds),
     animationOut: migrateAlertAnimationOut(r.animationOut, base.animationOut),
@@ -1028,8 +1023,8 @@ function normalizeAlertVariant(
     textDelaySeconds: animationSeconds(r.textDelaySeconds, base.textDelaySeconds),
     textEarlyExitSeconds: animationSeconds(r.textEarlyExitSeconds, base.textEarlyExitSeconds),
     highlightAnimation: oneOf<AlertHighlightAnimation>(
-      ALERT_HIGHLIGHT_ANIMATIONS,
       r.highlightAnimation,
+      ALERT_HIGHLIGHT_ANIMATIONS,
       base.highlightAnimation
     ),
     fontFamily:
@@ -1047,7 +1042,7 @@ function normalizeAlertVariant(
       r.fontWeight === 700
         ? r.fontWeight
         : base.fontWeight,
-    align: oneOf(["left", "center", "right"], r.align, base.align),
+    align: oneOf(r.align, ["left", "center", "right"], base.align),
     titleColor: typeof r.titleColor === "string" ? r.titleColor : base.titleColor,
     messageColor:
       typeof r.messageColor === "string" ? r.messageColor : base.messageColor,
@@ -1080,8 +1075,8 @@ function normalizeAlertCondition(
   switch (r.parameter) {
     case "amount": {
       const operator = oneOf<AlertVariationOperator>(
-        alertVariationOperators(event),
         r.operator,
+        alertVariationOperators(event),
         "at_least"
       );
       const amount = (v: unknown) =>
@@ -1093,7 +1088,7 @@ function normalizeAlertCondition(
       return { parameter: "amount", operator, value: Math.min(value, max), max: Math.max(value, max) };
     }
     case "tier":
-      return { parameter: "tier", tier: oneOf<AlertSubTier>(ALERT_SUB_TIERS, r.tier, "1000") };
+      return { parameter: "tier", tier: oneOf<AlertSubTier>(r.tier, ALERT_SUB_TIERS, "1000") };
     case "name": {
       const names = Array.isArray(r.names)
         ? [...new Set(r.names.map(normalizeAlertName).filter(Boolean))].slice(

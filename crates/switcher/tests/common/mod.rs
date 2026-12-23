@@ -114,6 +114,8 @@ pub struct State {
     pub configs: HashMap<String, Value>,
     /// Answer `GET configs` with this status instead (500: rest-api down).
     pub configs_status: Option<u16>,
+    /// The next `GET configs/:userId` calls answer with these statuses.
+    pub fail_config: Vec<u16>,
     /// The scene each user's OBS shows (uuid).
     pub scene: HashMap<String, String>,
     /// Scene uuids that do not exist.
@@ -243,7 +245,12 @@ impl Respond for FakeRest {
             return ok(json!({"configs": s.configs.values().cloned().collect::<Vec<_>>()}));
         }
         if let Some(u) = rest.strip_prefix("configs/") {
-            return match self.lock().configs.get(u) {
+            let mut s = self.lock();
+            if !s.fail_config.is_empty() {
+                let code = s.fail_config.remove(0);
+                return ResponseTemplate::new(code).set_body_json(json!({"error": "down"}));
+            }
+            return match s.configs.get(u) {
                 Some(c) => ok(c.clone()),
                 None => ResponseTemplate::new(404).set_body_json(json!({"error": "not_found"})),
             };

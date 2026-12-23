@@ -15,6 +15,7 @@
 // (challengeFromDoc), so list cards and the download box can read one column
 // without parsing the body.
 
+import { isRecord } from "@repo/schemas/is-record";
 import {
   CHALLENGE_LINK_HOSTS,
   type ChallengeCommand,
@@ -53,10 +54,6 @@ export const EMPTY_CHALLENGE_DOWNLOAD: ChallengeDownloadAttrs = {
   minecraftVersion: "",
   links: {},
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Cleans challengeDownload attrs. Half-filled values stay (the editor is a draft); invalid ones become "". */
 export function cleanChallengeDownloadAttrs(attrs: Record<string, unknown>): ChallengeDownloadAttrs {

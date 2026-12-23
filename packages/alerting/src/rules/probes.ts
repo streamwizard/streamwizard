@@ -11,6 +11,7 @@ import {
   customRule,
   probeRule,
 } from "./builders";
+import { NoDataError } from "./no-data";
 
 /** Synthetic probe rules. */
 export function probeRules(overrides: RuleOverrides): AlertRule[] {
@@ -70,6 +71,7 @@ export function probeRules(overrides: RuleOverrides): AlertRule[] {
         crit: { default: SSL_CRIT_DAYS, unit: "days", direction: "below" },
         async evaluate(ctx, t) {
           const certs = await checkSslExpiry(ctx.now);
+          if (certs.length === 0) throw new NoDataError("no certificate could be read yet");
           const breaches: Breach[] = [];
           for (const cert of certs) {
             if (cert.daysRemaining >= t.warn) continue;

@@ -3,7 +3,7 @@
 import { Check, RotateCw, X } from "lucide-react";
 import { Button, Progress } from "@repo/ui";
 import { canStop, type UploadQueue, type UploadRow as Row, type UploadState } from "@/lib/cms/media/upload-queue";
-import { formatBytes } from "@/lib/users/users";
+import { formatFileSize } from "@/lib/format";
 import { KnownImage } from "../known-image";
 
 function statusOf(state: UploadState): string {
@@ -39,7 +39,7 @@ export function UploadRow({ row, queue }: { row: Row; queue: UploadQueue }) {
           </p>
           <p className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
             {isIn && <Check aria-hidden className="size-3.5" />}
-            {statusOf(state)} · {formatBytes(file.size)}
+            {statusOf(state)} · {formatFileSize(file.size)}
           </p>
         </div>
         {(state.step === "failed" || state.step === "stopped") && (

@@ -1,5 +1,6 @@
 import { TwitchApi } from "@repo/twitch-api";
-import { ASSET_TTL, getCached, peekCached, peekMemory, setCached, singleFlight } from "./cache";
+import { ASSET_TTL, fillCache, getCached, peekCached, peekMemory, setCached, singleFlight } from "./cache";
+import { getJson } from "./get-json";
 import type { ChannelEmoteMap, ThirdPartyEmote, ThirdPartyEmoteMap, ThirdPartyProvider } from "./types";
 
 /**
@@ -12,24 +13,10 @@ import type { ChannelEmoteMap, ThirdPartyEmote, ThirdPartyEmoteMap, ThirdPartyPr
  * the allowlist doesn't grow every time an author wants a new origin.
  *
  * Each provider returns its channel emotes plus its globals, merged with
- * channel winning. A provider that errors yields an empty map rather than
- * failing the whole request — chat with missing 7TV emotes still beats no chat.
+ * channel winning. A provider that errors yields the last good map, or what did
+ * load, rather than failing the whole request — chat with missing 7TV emotes
+ * still beats no chat. That answer is kept for seconds only (see `fillCache`).
  */
-
-const TIMEOUT_MS = 5000;
-
-async function getJson(url: string): Promise<unknown | undefined> {
-  try {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { accept: "application/json" },
-    });
-    if (!response.ok) return undefined;
-    return await response.json();
-  } catch {
-    return undefined;
-  }
-}
 
 function emote(
   provider: ThirdPartyProvider,
@@ -52,10 +39,10 @@ function sevenTvEmotes(raw: unknown): SevenTvEmote[] {
   return set?.emote_set?.emotes ?? set?.emotes ?? [];
 }
 
-async function fetch7tv(broadcasterId: string): Promise<ThirdPartyEmoteMap> {
+async function fetch7tv(broadcasterId: string, onFailure: () => void): Promise<ThirdPartyEmoteMap> {
   const [globalRaw, channelRaw] = await Promise.all([
-    getJson("https://7tv.io/v3/emote-sets/global"),
-    getJson(`https://7tv.io/v3/users/twitch/${broadcasterId}`),
+    getJson("https://7tv.io/v3/emote-sets/global", onFailure),
+    getJson(`https://7tv.io/v3/users/twitch/${broadcasterId}`, onFailure),
   ]);
 
   const map: ThirdPartyEmoteMap = {};
@@ -78,10 +65,10 @@ interface BttvEmote {
   code: string;
 }
 
-async function fetchBttv(broadcasterId: string): Promise<ThirdPartyEmoteMap> {
+async function fetchBttv(broadcasterId: string, onFailure: () => void): Promise<ThirdPartyEmoteMap> {
   const [globalRaw, channelRaw] = await Promise.all([
-    getJson("https://api.betterttv.net/3/cached/emotes/global"),
-    getJson(`https://api.betterttv.net/3/cached/users/twitch/${broadcasterId}`),
+    getJson("https://api.betterttv.net/3/cached/emotes/global", onFailure),
+    getJson(`https://api.betterttv.net/3/cached/users/twitch/${broadcasterId}`, onFailure),
   ]);
 
   const channel = channelRaw as
@@ -118,10 +105,10 @@ function ffzEmotes(raw: unknown): FfzEmote[] {
   return Object.values(sets).flatMap((s) => s.emoticons ?? []);
 }
 
-async function fetchFfz(broadcasterId: string): Promise<ThirdPartyEmoteMap> {
+async function fetchFfz(broadcasterId: string, onFailure: () => void): Promise<ThirdPartyEmoteMap> {
   const [globalRaw, channelRaw] = await Promise.all([
-    getJson("https://api.frankerfacez.com/v1/set/global"),
-    getJson(`https://api.frankerfacez.com/v1/room/id/${broadcasterId}`),
+    getJson("https://api.frankerfacez.com/v1/set/global", onFailure),
+    getJson(`https://api.frankerfacez.com/v1/room/id/${broadcasterId}`, onFailure),
   ]);
 
   const map: ThirdPartyEmoteMap = {};
@@ -141,7 +128,10 @@ async function fetchFfz(broadcasterId: string): Promise<ThirdPartyEmoteMap> {
   return map;
 }
 
-const FETCHERS: Record<ThirdPartyProvider, (broadcasterId: string) => Promise<ThirdPartyEmoteMap>> = {
+const FETCHERS: Record<
+  ThirdPartyProvider,
+  (broadcasterId: string, onFailure: () => void) => Promise<ThirdPartyEmoteMap>
+> = {
   "7tv": fetch7tv,
   bttv: fetchBttv,
   ffz: fetchFfz,
@@ -164,11 +154,9 @@ export async function resolveThirdPartyEmotes(
   const cached = await getCached<ThirdPartyEmoteMap>(key);
   if (cached) return cached;
 
-  return singleFlight(key, async () => {
-    const map = await FETCHERS[provider](broadcasterId);
-    await setCached(key, map, ASSET_TTL.thirdPartyEmotes);
-    return map;
-  });
+  return singleFlight(key, () =>
+    fillCache(key, ASSET_TTL.thirdPartyEmotes, (onFailure) => FETCHERS[provider](broadcasterId, onFailure))
+  );
 }
 
 /**

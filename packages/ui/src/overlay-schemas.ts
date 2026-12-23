@@ -125,6 +125,7 @@ import {
   DEFAULT_ANCHOR_X,
   DEFAULT_ANCHOR_Y,
 } from "./components/overlay/lib/item-anchor";
+import { MIN_ITEM_SIZE } from "./components/overlay/lib/item-scale";
 
 const displayFieldLayoutSchema = z.object({
   x: z.number().min(0).max(100),
@@ -1183,8 +1184,8 @@ const overlayItemBoxFields = {
   y: z.number(),
   anchor_x: z.enum(ANCHOR_X_VALUES).default(DEFAULT_ANCHOR_X),
   anchor_y: z.enum(ANCHOR_Y_VALUES).default(DEFAULT_ANCHOR_Y),
-  w: z.number().min(50),
-  h: z.number().min(50),
+  w: z.number().min(MIN_ITEM_SIZE),
+  h: z.number().min(MIN_ITEM_SIZE),
   design_w: z.number().min(1).max(20000),
   design_h: z.number().min(1).max(20000),
   crop_top: z.number().min(0).max(20000),

@@ -1,9 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
-import { BubbleMenu } from "@tiptap/react/menus";
-import { Bold, Heading2, Heading3, Italic, Link as LinkIcon } from "lucide-react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { toast } from "sonner";
 import {
   parseEmbedUrl,
@@ -11,7 +9,7 @@ import {
   type ContentType,
   type Doc,
 } from "@repo/cms";
-import { Button, Input, Toolbar } from "@repo/ui";
+import { Button, Input } from "@repo/ui";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -42,12 +40,12 @@ import { cmsExtensions } from "@/components/content/editor/blocks/extensions";
 import { FloatingBars, focusNextBar } from "@/components/content/editor/blocks/floating-bar";
 import { LinkBar } from "@/components/content/editor/blocks/link-bar";
 import { Paste } from "@/components/content/editor/blocks/paste";
+import { QuoteMark } from "@/components/content/editor/blocks/quote-mark";
 import { ReadOnly } from "@/components/content/editor/blocks/read-only";
+import { SelectionMenu } from "@/components/content/editor/blocks/selection-menu";
 import { SlashMenu, SlashMenuList, type SlashMenuState } from "@/components/content/editor/blocks/slash-menu";
 import { TableBar } from "@/components/content/editor/blocks/table-bar";
 import { EditorToolbar } from "@/components/content/editor/toolbar/editor-toolbar";
-import { ToolButton } from "@/components/content/editor/toolbar/tool-button";
-import { CHALLENGE_BLOCK_TYPES } from "@/lib/cms/editor/challenge-nodes";
 
 // Room for the header and the toolbar that stay at the top of the screen: the
 // caret must not end up behind them. The same 7rem as in globals.css, which is
@@ -129,58 +127,6 @@ function imageNode(asset: CmsMediaItem) {
   };
 }
 
-// Kept outside the component: a new object would redraw the menu on every render.
-const ABOVE = { placement: "top" } as const;
-const BELOW = { placement: "bottom" } as const;
-
-/** Bold, italic and link right at the selection, so formatting doesn't mean a trip to the toolbar. */
-function SelectionMenu({ editor, onLink }: { editor: Editor; onLink: () => void }) {
-  const state = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      bold: e.isActive("bold"),
-      italic: e.isActive("italic"),
-      link: e.isActive("link"),
-      h2: e.isActive("heading", { level: 2 }),
-      h3: e.isActive("heading", { level: 3 }),
-      table: e.isActive("table"),
-    }),
-  });
-  const chain = () => editor.chain().focus();
-  return (
-    <BubbleMenu
-      editor={editor}
-      // Above a table is the table's own bar.
-      options={state.table ? BELOW : ABOVE}
-      shouldShow={({ editor: e, view, from, to }) =>
-        // Hidden once focus leaves the editor (a dialog opened, the writer clicked away).
-        view.hasFocus() &&
-        from !== to &&
-        !["image", "embed", "codeBlock", ...CHALLENGE_BLOCK_TYPES].some((type) => e.isActive(type))
-      }
-    >
-      <Toolbar label="Format selection" className="flex gap-0.5 rounded-lg border bg-popover p-1 shadow-md">
-        <ToolButton label="Bold" icon={Bold} active={state.bold} onClick={() => chain().toggleBold().run()} />
-        <ToolButton label="Italic" icon={Italic} active={state.italic} onClick={() => chain().toggleItalic().run()} />
-        <ToolButton label="Link" icon={LinkIcon} active={state.link} onClick={onLink} />
-        <span className="mx-0.5 my-1.5 w-px bg-border" aria-hidden />
-        <ToolButton
-          label="Heading 2"
-          icon={Heading2}
-          active={state.h2}
-          onClick={() => chain().toggleHeading({ level: 2 }).run()}
-        />
-        <ToolButton
-          label="Heading 3"
-          icon={Heading3}
-          active={state.h3}
-          onClick={() => chain().toggleHeading({ level: 3 }).run()}
-        />
-      </Toolbar>
-    </BubbleMenu>
-  );
-}
-
 /**
  * The one toolbar of a workspace, sticky above the writing column. It works
  * on whichever editor was focused last.
@@ -201,6 +147,7 @@ export const WorkspaceToolbar = memo(function WorkspaceToolbar({ onFind }: { onF
         onEmbed={() => active.open("embed")}
         onImport={() => active.open("docx")}
         onFind={onFind}
+        onComment={() => workspace.comment(active.editor)}
         className="rounded-lg border shadow-xs"
       />
     </fieldset>
@@ -278,6 +225,7 @@ const TextEditor = memo(function TextEditor({
       ...cmsExtensions(placeholder, { challenge: takesChallengeBlocks(contentType) }),
       ReadOnly,
       CheckMarks,
+      QuoteMark,
       SlashMenu.configure({ onChange: setSlash, onPick: pickBlock, blocks }),
       Paste.configure({ onImages: receiveImages, onAddImages: () => setDialog("image") }),
     ],
@@ -359,7 +307,9 @@ const TextEditor = memo(function TextEditor({
           onImport={() => setDialog("docx")}
         />
       )}
-      {floating && <SelectionMenu editor={floating} onLink={() => setDialog("link")} />}
+      {editor && !dialog && !incoming && (
+        <SelectionMenu editor={editor} readOnly={readOnly} onLink={() => setDialog("link")} />
+      )}
       {floating && <BlockInserter editor={floating} blocks={blocks} onDialog={setDialog} />}
       {editor && !readOnly && slash && <SlashMenuList editor={editor} state={slash} />}
       {editor && !readOnly && <BlockHandle editor={editor} />}

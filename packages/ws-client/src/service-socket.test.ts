@@ -123,6 +123,24 @@ describe("ServiceSocket", () => {
     expect(sockets).toHaveLength(2);
   });
 
+  test("onOpen runs for the first connection and every reconnect, not for a failed dial", async () => {
+    let opens = 0;
+    const { socket, sockets } = setup({ onOpen: () => opens++ });
+    socket.connect();
+    await flush();
+    expect(opens).toBe(0);
+    sockets[0]!.open();
+    sockets[0]!.close();
+    jest.advanceTimersByTime(1000);
+    await flush();
+    sockets[1]!.close();
+    expect(opens).toBe(1);
+    jest.advanceTimersByTime(2000);
+    await flush();
+    sockets[2]!.open();
+    expect(opens).toBe(2);
+  });
+
   test("a successful open resets the backoff", async () => {
     const { socket, sockets } = setup();
     socket.connect();

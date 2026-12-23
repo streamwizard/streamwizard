@@ -44,8 +44,8 @@ function WsStatusDot({ status }: { status: LiveStatus }) {
 const NUMBER = "text-right tabular-nums";
 
 interface Props {
-  /** Latest polled signals, so the streams list has rows before the socket speaks. */
-  initialSignals: ActiveIngestSignal[];
+  /** Latest polled signals, so the streams list has rows before the socket speaks. Null when they couldn't be read. */
+  initialSignals: ActiveIngestSignal[] | null;
   /** Registry names by node id. */
   nodeNames: Record<string, string>;
 }

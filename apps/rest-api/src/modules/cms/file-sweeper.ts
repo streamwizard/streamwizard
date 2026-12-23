@@ -1,4 +1,5 @@
 import { reportError } from "@repo/sentry";
+import { createIntervalJob } from "@/lib/interval-job";
 
 /**
  * Deletes image files the database has given up on, once an hour: first the
@@ -34,15 +35,10 @@ interface FileSweeperOptions extends FileSweeperDeps {
 }
 
 export function createFileSweeper({ name, olderThan, firstSweepDelayMs, ...deps }: FileSweeperOptions) {
-  let firstTimer: ReturnType<typeof setTimeout> | null = null;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<FileSweepResult> | null = null;
-  let stopping = false;
-
-  async function removeFiles(): Promise<FileSweepResult> {
+  async function removeFiles(signal: AbortSignal): Promise<FileSweepResult> {
     const result: FileSweepResult = { removed: 0, failed: 0 };
     for (const file of await deps.claim(olderThan, MAX_FILES_PER_SWEEP)) {
-      if (stopping) break; // the rest is for the next run
+      if (signal.aborted) break; // the rest is for the next run
       try {
         await deps.deleteObject(file.key);
         await deps.deleteRow(file.id);
@@ -56,40 +52,16 @@ export function createFileSweeper({ name, olderThan, firstSweepDelayMs, ...deps 
     return result;
   }
 
-  function sweep(): Promise<FileSweepResult> {
-    inFlight ??= removeFiles().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  }
-
-  async function run(): Promise<void> {
-    try {
-      const { removed, failed } = await sweep();
+  const job = createIntervalJob({
+    name,
+    firstDelayMs: firstSweepDelayMs,
+    intervalMs: SWEEP_INTERVAL_MS,
+    pass: removeFiles,
+    onDone: ({ removed, failed }) => {
       if (removed || failed) console.log(`[${name}] removed ${removed}, failed ${failed}`);
-    } catch (error) {
-      reportError(error, `${name}.sweep`);
-    }
-  }
+    },
+    errorContext: `${name}.sweep`,
+  });
 
-  function start(): void {
-    if (timer) return;
-    stopping = false;
-    firstTimer = setTimeout(() => void run(), firstSweepDelayMs);
-    firstTimer.unref?.();
-    timer = setInterval(() => void run(), SWEEP_INTERVAL_MS);
-    timer.unref?.();
-  }
-
-  /** Stops the timers and waits for the file a run is working on. */
-  async function stop(): Promise<void> {
-    stopping = true;
-    if (firstTimer) clearTimeout(firstTimer);
-    if (timer) clearInterval(timer);
-    firstTimer = null;
-    timer = null;
-    await inFlight?.catch(() => null); // run() reports it
-  }
-
-  return { sweep, start, stop };
+  return { ...job, sweep: job.run };
 }

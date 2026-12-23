@@ -40,7 +40,7 @@ export const everyMark: DocMark[] = [
   { type: "italic" },
   { type: "strike" },
   { type: "code" },
-  { type: "link", attrs: { href: "https://obsproject.com/" } },
+  { type: "link", attrs: { href: "/guides/set-up-obs#audio", postId: "7d1f0b52-6a3e-4c89-9b0d-52c1a8e4f702" } },
 ];
 
 export function everyBlock(): DocNode[] {

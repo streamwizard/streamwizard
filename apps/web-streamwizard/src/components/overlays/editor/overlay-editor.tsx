@@ -29,8 +29,6 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { saveAllOverlayItems } from "@/actions/overlays/items";
-import { updateOverlayScene } from "@/actions/overlays/scenes";
 import type { Widget } from "@/types/widgets";
 import {
   getCachedWidget,
@@ -38,12 +36,10 @@ import {
 } from "@/components/overlays/widgets/custom/widget-cache";
 import { DemoDeck } from "@/components/shared/demo/demo-deck";
 import { overlayUrl } from "@/lib/overlays/overlay-url";
+import { saveOpenOverlay } from "@/lib/overlays/save-open-overlay";
+import type { EditorScene } from "@/lib/overlays/scene-version";
 import { isLegacySlug } from "@repo/supabase/overlay-slug";
 import { asCustomWidgetConfig } from "@repo/ui/components/overlay/types/item";
-import type {
-  OverlayItemConfig,
-  OverlaySceneWithItems,
-} from "@repo/ui/components/overlay/types/item";
 import { EditorCanvas } from "@/components/overlays/editor/canvas/editor-canvas";
 import { EditorLayers } from "@/components/overlays/editor/layers/editor-layers";
 import { EditorInspector } from "@/components/overlays/editor/inspector/editor-inspector";
@@ -61,7 +57,7 @@ import { ResolutionDialog } from "./resolution-dialog";
 import { CanvasViewPopover } from "@/components/overlays/editor/canvas/canvas-view-popover";
 
 interface OverlayEditorProps {
-  initialScene: OverlaySceneWithItems;
+  initialScene: EditorScene;
   clipFolders: Database["public"]["Tables"]["clip_folders"]["Row"][];
   /** Widget rows for the scene's custom widgets, fetched with the page. */
   initialWidgets: Widget[];
@@ -85,6 +81,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
   const {
     scene,
     isDirty,
+    pendingSave,
     zoom,
     setScene,
     setZoom,
@@ -100,8 +97,6 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
     setSnapToItems,
     addItem,
     addCustomWidget,
-    markClean,
-    setSelectedItems,
     history,
     undo,
     redo,
@@ -120,7 +115,6 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
     runningSimulatorIds,
     setRunningSimulatorIds,
   } = useOverlayStore();
-  const [isSaving, setIsSaving] = useState(false);
   const router = useRouter();
 
   // The canvas wants the width. Tuck the app sidebar away while the editor is
@@ -202,92 +196,11 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
   const seededSceneId = useRef<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasPaneRef = useRef<HTMLDivElement>(null);
-  /** What the scene row holds, so a save only writes the size when it changed. */
-  const persistedSizeRef = useRef({
-    width: initialScene.width,
-    height: initialScene.height,
-  });
   useEffect(() => {
     if (seededSceneId.current === initialScene.id) return;
     seededSceneId.current = initialScene.id;
     setScene(initialScene);
   }, [initialScene, setScene]);
-
-  const handleSave = useCallback(async () => {
-    if (!scene) return;
-    setIsSaving(true);
-
-    const items = scene.items.map((item) => ({
-      temp_id: item.id,
-      id: item.id.startsWith("temp-") ? undefined : item.id,
-      scene_id: scene.id,
-      type: item.type,
-      x: item.x,
-      y: item.y,
-      anchor_x: item.anchor_x,
-      anchor_y: item.anchor_y,
-      w: item.w,
-      h: item.h,
-      design_w: item.design_w,
-      design_h: item.design_h,
-      crop_top: item.crop_top,
-      crop_right: item.crop_right,
-      crop_bottom: item.crop_bottom,
-      crop_left: item.crop_left,
-      z_index: item.z_index,
-      rotation: item.rotation,
-      flip_h: item.flip_h,
-      flip_v: item.flip_v,
-      opacity: item.opacity,
-      is_visible: item.is_visible,
-      is_locked: item.is_locked,
-      label: item.label,
-      group_id: item.group_id ?? null,
-      config: item.config as OverlayItemConfig,
-    }));
-
-    // The resolution lives on the scene row, not the items, and is only written
-    // here -- changing it in the editor leaves the live overlay alone until save.
-    const sizeChanged =
-      scene.width !== persistedSizeRef.current.width ||
-      scene.height !== persistedSizeRef.current.height;
-
-    if (sizeChanged) {
-      const { error: sizeError } = await updateOverlayScene({
-        id: scene.id,
-        width: scene.width,
-        height: scene.height,
-      });
-      if (sizeError) {
-        toast.error(sizeError);
-        setIsSaving(false);
-        return;
-      }
-      persistedSizeRef.current = { width: scene.width, height: scene.height };
-    }
-
-    const { success, error, data, idMap } = await saveAllOverlayItems(scene.id, items, scene.groups ?? []);
-
-    if (success) {
-      toast.success("Overlay saved");
-      markClean();
-      if (data) {
-        // Newly inserted items trade their temp-N id for a DB one; point the
-        // selection at the new ids first so setScene keeps the inspector open
-        // on whatever the streamer was configuring.
-        setSelectedItems(
-          useOverlayStore
-            .getState()
-            .selectedItemIds.map((id) => idMap[id] ?? id)
-        );
-        setScene(data, { idMap });
-      }
-    } else {
-      toast.error(error ?? "Failed to save");
-    }
-
-    setIsSaving(false);
-  }, [scene, markClean, setScene, setSelectedItems]);
 
   /**
    * Zoom to a level with the scene centred in the pane. Measured at call time
@@ -323,7 +236,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
 
       if (mod && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        handleSave();
+        void saveOpenOverlay();
         return;
       }
 
@@ -480,7 +393,6 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
-    handleSave,
     fitToScreen,
     resetView,
     activeTool,
@@ -752,11 +664,11 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
 
           <Button
             size="sm"
-            onClick={handleSave}
-            disabled={isSaving || !isDirty}
+            onClick={() => void saveOpenOverlay()}
+            disabled={pendingSave !== null || !isDirty}
           >
             <Save className="mr-2 h-3 w-3" />
-            {isSaving ? "Saving..." : isDirty ? "Save" : "Saved"}
+            {pendingSave ? "Saving..." : isDirty ? "Save" : "Saved"}
           </Button>
         </div>
       </div>
@@ -839,7 +751,10 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
-      <UnsavedChangesDialog {...unsavedDialogProps} />
+      <UnsavedChangesDialog
+        {...unsavedDialogProps}
+        description="Your overlay stays the way you last saved it. We keep these changes in this browser and offer them back when you open it again."
+      />
 
       <RestoreDraftDialog {...draftPrompt} />
 

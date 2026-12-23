@@ -25,7 +25,8 @@ export function UserHeader({
   user: AdminUserDetail;
   /** The admin looking at the page is this user. */
   isSelf: boolean;
-  banned: boolean;
+  /** Null when that couldn't be read. */
+  banned: boolean | null;
   discordBanned: boolean;
 }) {
   const name = userDisplayName(user);

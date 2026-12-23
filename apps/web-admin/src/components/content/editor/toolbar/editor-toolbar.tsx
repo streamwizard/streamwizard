@@ -13,6 +13,7 @@ import {
   List,
   ListOrdered,
   Megaphone,
+  MessageSquarePlus,
   Minus,
   Quote,
   Redo,
@@ -108,6 +109,7 @@ export function EditorToolbar({
   onEmbed,
   onImport,
   onFind,
+  onComment,
   className,
 }: {
   editor: Editor;
@@ -118,6 +120,7 @@ export function EditorToolbar({
   onEmbed: () => void;
   onImport: () => void;
   onFind?: () => void;
+  onComment?: () => void;
   className?: string;
 }) {
   // First in the row there, or undoing a slip means scrolling past everything else.
@@ -223,6 +226,7 @@ export function EditorToolbar({
         disabled={!state.canLink}
         onClick={onLink}
       />
+      {onComment && <ToolButton label="Comment on this" shortcut="comment" icon={MessageSquarePlus} onClick={onComment} />}
       {DIVIDER}
       <ToolButton
         label="Bulleted list"

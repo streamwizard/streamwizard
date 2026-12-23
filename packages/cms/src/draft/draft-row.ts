@@ -8,17 +8,45 @@ import type { ContentDraft, Difficulty } from "./content-draft";
 
 export type EditorRow = NonNullable<Awaited<ReturnType<typeof getCmsContentForEditor>>["data"]>;
 
+/** The part of a row a draft is read from. */
+export type DraftRow = Pick<
+  EditorRow,
+  | "title"
+  | "slug"
+  | "excerpt"
+  | "summary"
+  | "cover_asset_id"
+  | "body"
+  | "seo_title"
+  | "seo_description"
+  | "og_asset_id"
+  | "canonical_url"
+  | "noindex"
+  | "primary_category_id"
+  | "is_featured"
+  | "pinned_rank"
+  | "comments_enabled"
+  | "difficulty"
+  | "estimated_minutes"
+  | "prerequisites"
+  | "sections"
+  | "credits"
+  | "categories"
+  | "tags"
+  | "related"
+>;
+
 const asDoc = (value: unknown): Doc => migrateDoc(value).doc;
 
 /**
  * A body written by a newer deploy than this one. The editor would save it
  * back at this deploy's version and quietly drop whatever it couldn't read.
  */
-export function rowHasFutureBody(row: EditorRow): boolean {
+export function rowHasFutureBody(row: DraftRow): boolean {
   return [row, ...row.sections].some((part) => isFutureDoc(part.body));
 }
 
-export function draftFromRow(row: EditorRow): ContentDraft {
+export function draftFromRow(row: DraftRow): ContentDraft {
   const prerequisites = Array.isArray(row.prerequisites) ? row.prerequisites : [];
   return {
     title: row.title,
@@ -51,6 +79,6 @@ export function draftFromRow(row: EditorRow): ContentDraft {
   };
 }
 
-export function contentType(row: EditorRow): ContentType {
+export function contentType(row: Pick<EditorRow, "type">): ContentType {
   return asContentType(row.type);
 }

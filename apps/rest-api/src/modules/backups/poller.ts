@@ -4,6 +4,7 @@ import { trackBackupPoll } from "@repo/metrics";
 import { reportError } from "@repo/sentry";
 import { supabase, type Json } from "@repo/supabase";
 import { claimBackupPoll, saveBackupPollState } from "@repo/supabase/queries/platform/backups";
+import { createIntervalJob } from "@/lib/interval-job";
 import { backupConfig, type BackupConfig } from "@/modules/backups/config";
 import { fetchPbs, fetchPve, type SourceResult } from "@/modules/backups/sources";
 import { invalidateBackupCache } from "@/modules/backups/cache";
@@ -56,9 +57,7 @@ export function nextHealth(prev: SourceHealth | undefined, nowIso: string, outco
 
 export function createBackupPoller(deps: BackupPollerDeps) {
   const now = deps.now ?? (() => new Date());
-  let timer: ReturnType<typeof setInterval> | null = null;
   let soonTimer: ReturnType<typeof setTimeout> | null = null;
-  let inFlight: Promise<PollResult> | null = null;
 
   async function runPoll(force: boolean): Promise<PollResult> {
     // Slightly under the interval, so replica timer drift can't skip a round.
@@ -111,45 +110,34 @@ export function createBackupPoller(deps: BackupPollerDeps) {
     return { polled: true, data };
   }
 
-  /** One pass. `force` lowers the claim window for on-demand polls. */
-  function poll(opts: { force?: boolean } = {}): Promise<PollResult> {
-    if (inFlight) return inFlight;
-    inFlight = runPoll(Boolean(opts.force)).finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  }
+  const job = createIntervalJob<PollResult, boolean>({
+    name: "backup-poller",
+    firstDelayMs: FIRST_POLL_DELAY_MS,
+    intervalMs: deps.intervalSeconds * 1000,
+    pass: (_signal, force = false) => runPoll(force),
+    errorContext: "backup-poller: poll",
+  });
 
-  const run = (force: boolean) =>
-    poll({ force }).catch((error) => {
-      reportError(error, "backup-poller: poll");
-    });
+  /** One pass. `force` lowers the claim window for on-demand polls. */
+  const poll = (opts: { force?: boolean } = {}): Promise<PollResult> => job.run(opts.force);
 
   /** Debounced on-demand poll, for "a webhook just arrived". */
   function pollSoon(delayMs = 60_000): void {
     if (soonTimer) return;
     soonTimer = setTimeout(() => {
       soonTimer = null;
-      void run(true);
+      void job.runAndReport(true);
     }, delayMs);
     soonTimer.unref?.();
   }
 
-  function start(): void {
-    if (timer) return;
-    setTimeout(() => void run(false), FIRST_POLL_DELAY_MS).unref?.();
-    timer = setInterval(() => void run(false), deps.intervalSeconds * 1000);
-    timer.unref?.();
-  }
-
-  function stop(): void {
-    if (timer) clearInterval(timer);
+  async function stop(): Promise<void> {
     if (soonTimer) clearTimeout(soonTimer);
-    timer = null;
     soonTimer = null;
+    await job.stop();
   }
 
-  return { poll, pollSoon, start, stop };
+  return { ...job, poll, pollSoon, stop };
 }
 
 export type BackupPoller = ReturnType<typeof createBackupPoller>;

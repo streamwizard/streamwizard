@@ -130,8 +130,9 @@ const GONE = { error: "That one doesn't exist anymore. Reload the page." };
 describe("categories and tags", () => {
   /** Every change, with the function it calls, the cache tags it makes stale and how. */
   const changes: [string, () => Promise<{ error: string | null }>, unknown, string, string[], string][] = [
-    ["renaming a category", () => saveCategoryAction(SOURCE, CATEGORY_INPUT), { id: SOURCE, refresh_id: 7 }, "cms_save_category", ["cms:taxonomy", `cms:category:${SOURCE}`], "stale"],
-    ["a new category", () => saveCategoryAction(null, CATEGORY_INPUT), { id: SOURCE, refresh_id: 7 }, "cms_save_category", ["cms:taxonomy"], "stale"],
+    ["renaming a category", () => saveCategoryAction(SOURCE, CATEGORY_INPUT), { id: SOURCE, refresh_id: 7, mode: "stale" }, "cms_save_category", ["cms:taxonomy", `cms:category:${SOURCE}`], "stale"],
+    ["moving a category", () => saveCategoryAction(SOURCE, CATEGORY_INPUT), { id: SOURCE, refresh_id: 7, mode: "immediate" }, "cms_save_category", ["cms:taxonomy", `cms:category:${SOURCE}`], "immediate"],
+    ["a new category", () => saveCategoryAction(null, CATEGORY_INPUT), { id: SOURCE, refresh_id: 7, mode: "immediate" }, "cms_save_category", ["cms:taxonomy"], "immediate"],
     ["deleting a category", () => deleteCategoryAction(SOURCE), 7, "cms_delete_category", ["cms:taxonomy", `cms:category:${SOURCE}`, "cms:list:all"], "immediate"],
     ["renaming a tag", () => saveTagAction(SOURCE, { name: "Alerts", slug: "" }), { id: SOURCE, refresh_id: 7 }, "cms_save_tag", ["cms:taxonomy", `cms:tag:${SOURCE}`], "stale"],
     ["a new tag", () => saveTagAction(null, { name: "Alerts", slug: "" }), { id: SOURCE, refresh_id: 7 }, "cms_save_tag", ["cms:taxonomy"], "stale"],

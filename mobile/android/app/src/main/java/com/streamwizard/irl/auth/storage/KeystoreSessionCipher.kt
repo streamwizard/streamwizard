@@ -1,9 +1,11 @@
 package com.streamwizard.irl.auth.storage
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -36,15 +38,21 @@ class KeystoreSessionCipher(
             blob[0] != FORMAT_VERSION ||
             blob[1].toInt() != GCM_IV_BYTES
         ) {
-            throw GeneralSecurityException("Unsupported or truncated blob")
+            throw UnreadableBlobException("Unsupported or truncated blob")
         }
         // Never create a key on the decrypt path: a missing key means the data is unrecoverable.
-        val key = existingKey() ?: throw GeneralSecurityException("Keystore key missing")
+        val key = existingKey() ?: throw KeyMissingException()
         val iv = blob.copyOfRange(HEADER_BYTES, HEADER_BYTES + GCM_IV_BYTES)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BYTES * 8, iv))
-        cipher.updateAAD(associatedData)
-        return cipher.doFinal(blob, HEADER_BYTES + GCM_IV_BYTES, blob.size - HEADER_BYTES - GCM_IV_BYTES)
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BYTES * 8, iv))
+            cipher.updateAAD(associatedData)
+            return cipher.doFinal(blob, HEADER_BYTES + GCM_IV_BYTES, blob.size - HEADER_BYTES - GCM_IV_BYTES)
+        } catch (e: AEADBadTagException) {
+            throw UnreadableBlobException("Wrong key, slot or data", e)
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            throw UnreadableBlobException("Keystore key invalidated", e)
+        }
     }
 
     /** Removes the Keystore key. Anything encrypted with it becomes unreadable. */
@@ -61,8 +69,8 @@ class KeystoreSessionCipher(
         val existing = try {
             existingKey()
         } catch (e: GeneralSecurityException) {
-            // Unusable entry (e.g. invalidated): drop it and start over with a new key.
-            keyStore().deleteEntry(keyAlias)
+            // Unusable entry (e.g. invalidated): a new key replaces it. Not deleted first: when the
+            // Keystore only fails for a moment, the old key still reads what is stored.
             null
         }
         existing ?: generateKey()

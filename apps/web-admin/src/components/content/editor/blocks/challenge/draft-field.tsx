@@ -1,14 +1,12 @@
 "use client";
 
-import { useState, type ChangeEvent, type ComponentProps, type KeyboardEvent } from "react";
+import type { ChangeEvent, ComponentProps, KeyboardEvent } from "react";
 import { Input, Textarea } from "@/components/content/editor/lockable";
+import { useHandedText } from "@/hooks/use-handed-text";
 import { cn } from "@/lib/utils";
 
-// Text fields inside a block's node view. The block's attrs reach the view a
-// microtask after updateAttributes, too late for a field bound straight to
-// them (React would put the old value back and the caret would jump). So each
-// field keeps what's typed, hands it over on every change, and takes the
-// block's value again only when it changed from outside (undo, an import).
+// Text fields inside a block's node view. Each keeps what's typed and hands it
+// over on every change (useHandedText says why it doesn't show the block's value).
 
 interface DraftOptions {
   value: string;
@@ -18,25 +16,16 @@ interface DraftOptions {
 }
 
 function useDraft<E extends HTMLInputElement | HTMLTextAreaElement>({ value, onValueChange, lazy }: DraftOptions) {
-  const [draft, setDraft] = useState(value);
-  const [known, setKnown] = useState(value);
-  if (value !== known) {
-    setKnown(value);
-    setDraft(value);
-  }
-  const hand = (next: string) => {
-    setKnown(next);
-    onValueChange(next);
-  };
+  const { text, setText, hand } = useHandedText(value, onValueChange);
   return {
-    value: draft,
+    value: text,
     onChange: (event: ChangeEvent<E>) => {
-      setDraft(event.target.value);
+      setText(event.target.value);
       if (!lazy) hand(event.target.value);
     },
     onBlur: () => {
-      const trimmed = draft.trim();
-      setDraft(trimmed);
+      const trimmed = text.trim();
+      setText(trimmed);
       if (trimmed !== value) hand(trimmed);
     },
     // Enter never reaches the editor (the node view stops it); here it just

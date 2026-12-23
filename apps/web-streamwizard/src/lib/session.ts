@@ -1,3 +1,4 @@
+import { isAuthOutage } from "@repo/supabase/auth/auth-outage";
 import { createClient } from "@repo/supabase/next/server";
 import { getUserPreferences } from "@repo/supabase/queries/users/user";
 import type { User } from "@supabase/supabase-js";
@@ -30,10 +31,13 @@ const defaultPreferences: SessionPreferences = {
 /**
  * The signed-in user, or a redirect to /login. Wrapped in React's cache() so the
  * (protected) layout and the dashboard layout share one auth call per request.
+ * Throws when Supabase Auth didn't answer: that says nothing about the session,
+ * so it's the error screen and not the login page.
  */
 export const getSessionUser = cache(async (): Promise<User> => {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getUser();
+  if (isAuthOutage(error)) throw error;
   if (error || !data.user) redirect("/login");
   return data.user;
 });

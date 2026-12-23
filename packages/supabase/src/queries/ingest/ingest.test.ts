@@ -8,6 +8,7 @@ process.env.TOKEN_ENCRYPTION_KEY ??= randomBytes(32).toString("hex");
 
 const { encryptToken } = await import("../../crypto");
 const { getOutputKeysForKey, getStreamKeyOwner, hashStreamKey, setIngestKeysActiveForUser } = await import("./ingest");
+const { endOpenIngestSessionsForNode, getValidIngestSession } = await import("./node-sessions");
 
 /**
  * An ingest key only opens a session while its owner holds a plan that may
@@ -63,6 +64,10 @@ function fakeClient(tables: Record<string, Row[]>) {
           filters.push((row) => values.includes(valueOf(row, column)));
           return chain;
         },
+        is: (column: string, value: null) => {
+          filters.push((row) => valueOf(row, column) === value);
+          return chain;
+        },
         or: (expr: string) => {
           filters.push((row) => expr.split(",").some((term) => orTermMatches(row, term)));
           return chain;
@@ -113,7 +118,16 @@ function subscription(overrides: Row = {}): Row {
 let keys: Row[];
 
 beforeEach(() => {
-  keys = [{ id: "key-1", user_id: "u1", label: "Camera 1", stream_key_hash: hashStreamKey("sk-live"), is_active: true }];
+  keys = [
+    {
+      id: "key-1",
+      user_id: "u1",
+      label: "Camera 1",
+      stream_key_hash: hashStreamKey("sk-live"),
+      stream_key_prefix: "sk-live",
+      is_active: true,
+    },
+  ];
 });
 
 describe("hashStreamKey", () => {
@@ -135,7 +149,12 @@ describe("getStreamKeyOwner", () => {
 
   test("an active key whose owner has an active plan opens", async () => {
     const client = fakeClient({ ingest_stream_keys: keys, user_subscriptions: [subscription()] });
-    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toEqual({ user_id: "u1", key_id: "key-1", label: "Camera 1" });
+    expect(await getStreamKeyOwner(client, "sk-live", "cloud_obs")).toEqual({
+      user_id: "u1",
+      key_id: "key-1",
+      label: "Camera 1",
+      key_prefix: "sk-live",
+    });
   });
 
   test("a trialing plan with a period still running opens", async () => {
@@ -242,5 +261,93 @@ describe("getOutputKeysForKey", () => {
       data: [{ output_key: "out-encrypted" }, { output_key: "out-plain" }],
       error: null,
     });
+  });
+});
+
+describe("getValidIngestSession", () => {
+  /** A running session on node-1 opened with the current key of an owner with a plan. */
+  function tables(session: Row = {}, key: Row = {}, subscriptions: Row[] = [subscription()]) {
+    return {
+      ingest_sessions: [
+        {
+          id: "session-1",
+          user_id: "u1",
+          key_id: "key-1",
+          node_id: "node-1",
+          ended_at: null,
+          stream_key_prefix: "aaaaaaaa",
+          ingest_stream_keys: { is_active: true, stream_key_prefix: "aaaaaaaa", ...key },
+          ...session,
+        },
+      ],
+      user_subscriptions: subscriptions,
+    };
+  }
+  const check = (rows: Record<string, Row[]>, sessionId = "session-1", nodeId = "node-1") =>
+    getValidIngestSession(fakeClient(rows), sessionId, nodeId, "cloud_obs");
+
+  test("an open session on the current key is valid", async () => {
+    expect(await check(tables())).toEqual({ user_id: "u1", key_id: "key-1" });
+  });
+
+  test("a key rotated since the session opened ends its validity", async () => {
+    expect(await check(tables({}, { stream_key_prefix: "bbbbbbbb" }))).toBeNull();
+  });
+
+  test("a session opened before the prefix was stored stays valid", async () => {
+    expect(await check(tables({ stream_key_prefix: null }))).not.toBeNull();
+  });
+
+  test("a deactivated key is not valid, also for a session without a stored prefix", async () => {
+    expect(await check(tables({}, { is_active: false }))).toBeNull();
+    expect(await check(tables({ stream_key_prefix: null }, { is_active: false }))).toBeNull();
+  });
+
+  test("an ended session is not valid", async () => {
+    expect(await check(tables({ ended_at: inDays(-1) }))).toBeNull();
+  });
+
+  test("a missing session (its key was deleted) and another node's are not valid", async () => {
+    expect(await check(tables(), "session-2")).toBeNull();
+    expect(await check(tables(), "session-1", "node-2")).toBeNull();
+  });
+
+  test("an owner whose plan ended is not valid", async () => {
+    expect(await check(tables({}, {}, []))).toBeNull();
+    expect(await check(tables({}, {}, [subscription({ status: "canceled" })]))).toBeNull();
+  });
+
+  test("a failed query throws instead of answering that the session is not valid", async () => {
+    for (const table of ["ingest_sessions", "user_subscriptions"]) {
+      await expect(
+        getValidIngestSession(failingOn(table, tables()), "session-1", "node-1", "cloud_obs"),
+      ).rejects.toMatchObject({ message: "connection refused" });
+    }
+  });
+});
+
+describe("endOpenIngestSessionsForNode", () => {
+  const sessions = () => [
+    { id: "open-1", user_id: "u1", node_id: "node-1", ended_at: null as string | null },
+    { id: "open-2", user_id: "u2", node_id: "node-1", ended_at: null },
+    { id: "ended", user_id: "u1", node_id: "node-1", ended_at: "2026-11-02T10:00:00.000Z" },
+    { id: "other-node", user_id: "u1", node_id: "node-2", ended_at: null },
+  ];
+
+  test("ends that node's open sessions and leaves the rest alone", async () => {
+    const rows = sessions();
+    const ended = await endOpenIngestSessionsForNode(fakeClient({ ingest_sessions: rows }), "node-1");
+    expect(ended.map((s) => [s.id, s.user_id])).toEqual([
+      ["open-1", "u1"],
+      ["open-2", "u2"],
+    ]);
+    expect(rows.slice(0, 2).every((row) => row.ended_at !== null)).toBe(true);
+    expect(rows.slice(2).map((row) => row.ended_at)).toEqual(["2026-11-02T10:00:00.000Z", null]);
+  });
+
+  test("throws on a database error", async () => {
+    await expect(
+      endOpenIngestSessionsForNode(failingOn("ingest_sessions", { ingest_sessions: sessions() }), "node-1"),
+    ).rejects.toMatchObject({ message: "connection refused" });
   });
 });

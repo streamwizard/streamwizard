@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import type { EnvContext } from "../types";
+import { NoDataError } from "./no-data";
 
 let lastScrape: string | null = null;
+let cpuSeries: { time: string; value: number }[] = [];
 // Keep every other export real: bun's module mocks are process-wide, and
 // other test files import @repo/metrics too.
 const realMetrics = await import("@repo/metrics");
 mock.module("@repo/metrics", () => ({
   ...realMetrics,
   querySupabaseLastScrape: async () => lastScrape,
+  querySupabaseDbCpuPct: async () => cpuSeries,
+  querySupabaseDbConnections: async () => [],
+  querySupabaseMaxConnections: async () => 60,
+  querySupabaseDeadlocks: async () => null,
 }));
 
 const { databaseRules } = await import("./database");
@@ -38,5 +44,21 @@ describe("supabase.scrape_silent", () => {
   test("stays quiet while scrapes are recent", async () => {
     lastScrape = minutesAgo(2);
     expect(await scrapeSilent().evaluate(ctx())).toEqual([]);
+  });
+});
+
+describe("Supabase platform thresholds", () => {
+  const evaluate = (id: string) => databaseRules({}).find((r) => r.id === id)!.evaluate(ctx());
+
+  test("a series that stopped is no data, not a good reading", async () => {
+    cpuSeries = [];
+    for (const id of ["supabase.db_cpu", "supabase.connections", "supabase.deadlocks"]) {
+      await expect(evaluate(id)).rejects.toBeInstanceOf(NoDataError);
+    }
+  });
+
+  test("compares the newest reading", async () => {
+    cpuSeries = [{ time: minutesAgo(5), value: 99 }, { time: minutesAgo(1), value: 1 }];
+    expect(await evaluate("supabase.db_cpu")).toEqual([]);
   });
 });
