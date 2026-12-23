@@ -1,5 +1,5 @@
--- Size limits on stored content (20270107120000) and the number of rows one
--- owner can hold (20270107120100): custom widgets, clip folders, pending
+-- Size limits on stored content (20270207120000) and the number of rows one
+-- owner can hold (20270207120100): custom widgets, clip folders, pending
 -- clips, the linked Discord account, CMS authors and chat command rows.
 -- Run: supabase test db --local
 BEGIN;
