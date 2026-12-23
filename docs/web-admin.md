@@ -11,7 +11,7 @@
 - A refused **server action** gets a short plain-text answer instead: 401 signed out, 403 for a missing second factor or no admin role, 503 when Supabase didn't answer. Next's action caller throws that text, and `signInProblemOf()` (`src/lib/auth/sign-in-problem.ts`) says which one it was. The content editor then shows a banner with a sign-in link in a new tab (it ends on `/signed-in`), keeps the text in the browser, and saves again when its tab gets focus or within 30 seconds.
 - When Supabase Auth or the role lookup **doesn't answer**, nobody gets in, but nobody is signed out either: pages answer 503 "Can't check your sign-in right now" on the same address.
 - Every server action re-checks through `src/lib/auth/admin-context.ts` (`requireAdmin()`, `requireAdminContext()`, `tryAdminContext()`), built on `assertAdmin()` (`src/lib/auth/assert-admin.ts`): actions are their own POST endpoints, the layout guard doesn't cover them. It applies the same rule and refuses with `Not signed in` / `Not authorized` / `Verification required`, or "Can't check your sign-in right now" when Supabase didn't answer.
-- Calls to obs-instance-manager's `/admin/instances/*` go through server actions in `src/actions/nodes/obs.ts` for the same reason: that service checks the JWT and the role, not the second factor.
+- Calls to obs-instance-manager's `/admin/instances/*` go through server actions in `src/actions/nodes/obs.ts` for the same reason: that service checks a node token and the admin role, not the second factor.
 - In the database, admin RLS policies use `public.is_strong_admin()`: the admin role **and** `aal2`.
 - The old `app_metadata.is_admin` JWT claim is no longer read anywhere; `user_roles` is the single source of admin truth.
 
@@ -107,9 +107,9 @@ The sidebar has six groups and 24 items (`src/lib/nav/nav-config.ts`). Sub-pages
 
 Base URL is always the node's `api_url`, resolved server-side (never from the query string: the URL gets tokens/tickets attached).
 
-REST (Supabase JWT in `Authorization: Bearer`, verified against Supabase JWKS on the node; admin routes additionally check the role via rest-api `GET /api/obs-nodes/users/:userId/is-admin`):
+REST calls carry a node token in `Authorization: Bearer`, never the admin's Supabase session (the node refuses that). web-admin signs one per call (`signAdminNodeToken` in `src/actions/nodes/obs.ts`, `@repo/node-token`): valid for 60 seconds, on one node, for one scope and, where it applies, one instance, with `role: "admin"`. The node verifies it with the public keys rest-api gives it. Admin routes additionally check the role via rest-api `GET /api/obs-nodes/users/:userId/is-admin`. The calls:
 
-- `GET /health`: node health badges / fleet table / alert probes
+- `GET /health` (no token): node health badges / fleet table / alert probes
 - `POST /instances`: create instance (from node detail)
 - `POST /admin/instances/:id/start|stop`, `DELETE /admin/instances/:id`
 - `POST /admin/ws-ticket`, `POST /admin/instances/:id/ws-ticket`: mint single-use ~30s WS tickets
@@ -125,11 +125,11 @@ Framed page (ticket in the URL fragment, `#token=`, never sent to a server):
 - The node's page carries a relay that pairs with `/obs-desktop` over `postMessage` (only for origins in the node's `PANEL_ORIGIN`) and passes mute, volume and Actual size through. Copy and paste is Selkies' own (Ctrl+C / Ctrl+V in the frame). When the viewer session dies (2 minutes offline, or the 12-hour cap) it tells the popup, which mints a new ticket and loads a new frame. Against a node without the relay the popup shows the frame without controls; Reconnect still works. Protocol: OIM's `docs/PANEL_INTEGRATION.md`.
 - `frame-src` in `src/lib/csp.ts` allows `https://*.streamwizard.org` for this.
 
-**CORS and framing**: start/stop/remove, ticket mints and the viewer's readiness probe are browser-side fetches from the web-admin origin. The node's `PANEL_ORIGIN` must list the admin origin, for CORS and so the viewer relay pairs with it.
+**CORS and framing**: create, start, stop and remove run in server actions. The browser itself mints tickets (`mintAdminNodeTokenAction` gives it the token), probes whether the viewer is ready and opens the WebSockets, from the web-admin origin. The node's `PANEL_ORIGIN` must list the admin origin, for CORS and so the viewer relay pairs with it.
 
 ## Auto Switcher editing
 
-Config is **per user** (`obs_auto_switcher_configs`, one row per user), not per instance: the instance page edits its *owner's* row. Admin actions (`src/actions/nodes/auto-switcher.ts`) use the service-role client after `assertAdmin()`, then push the row through ws-server `POST /internal/broadcast` so the engine reacts in ~1s. Without `WS_SERVER_URL` and a ws-server credential (`WS_SERVICE_SIGNING_JWK`) the push is skipped and the engine's 60s DB reconcile picks the change up instead.
+Config is **per user** (`obs_auto_switcher_configs`, one row per user), not per instance: the instance page edits its *owner's* row. Admin actions (`src/actions/nodes/auto-switcher.ts`) use the service-role client after `assertAdmin()`, then push the row through ws-server `POST /internal/broadcast` so the engine reacts in ~1s. Without `WS_SERVER_URL` and a ws-server credential (`WS_SERVICE_SIGNING_JWK`) the push is skipped and the engine picks the change up at its next full read, every 5 minutes.
 
 Scene pickers populate only while the instance's OBS is running (obsws session); the form saves fine without it: scenes are stored by uuid, names are display-only.
 
@@ -151,7 +151,8 @@ An id that a save filled in isn't an edit. It gives no *Unpublished changes*, no
 | `SUPABASE_URL`, `SUPABASE_PUBLIC_KEY`, `SUPABASE_SECRET_KEY` | yes | auth + service-role |
 | `STREAMWIZARD_API_URL` | yes | embedded in node install commands (`/obs`, `/ingest`) |
 | `TOKEN_ENCRYPTION_KEY` | yes | encrypt/decrypt OBS WS passwords: **must be byte-identical to web-streamwizard's** |
-| `WS_SERVER_URL`, `WS_SERVICE_SIGNING_JWK` | no | ~1s auto-switcher config pushes (fallback: 60s reconcile), socket revokes, and the live monitor on `/ws/live`, `/ws/rooms`, `/ws/topology` and `/ingest` (web-admin signs a 60-second `monitor` token per dial; ws-server needs this app's public key in `WS_SERVICE_JWKS`) |
+| `NODE_TOKEN_SIGNING_JWK` | for Cloud OBS | web-admin's own private key for node tokens (see `packages/node-token/README.md`); its public half goes in rest-api's `NODE_TOKEN_PUBLIC_JWKS`. The app starts without it, but every OBS node call that needs a token fails with "Couldn't authorize this request.": create, start, stop, remove, OBS desktop and live metrics |
+| `WS_SERVER_URL`, `WS_SERVICE_SIGNING_JWK` | no | ~1s auto-switcher config pushes (without them the engine reads the change within 5 minutes), socket revokes, and the live monitor on `/ws/live`, `/ws/rooms`, `/ws/topology` and `/ingest` (web-admin signs a 60-second `monitor` token per dial; ws-server needs this app's public key in `WS_SERVICE_JWKS`) |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ASSETS_BUCKET`, `NEXT_PUBLIC_CDN_URL` | no | banner image uploads in the Discord message builder (`discord-banners/` prefix) and Content section images (`cms/` prefix, presigned PUT from the browser: the bucket's CORS must allow this app's origin). Without them banners use theme images only and Media can't upload. The bot needs the same `NEXT_PUBLIC_CDN_URL`: it only attaches uploads that start with it |
 | `CMS_SITE_URL`, `CMS_REVALIDATE_SECRET` | no | `CMS_SITE_URL` is web-streamwizard's origin: preview links point there, and Content section changes refresh its cached pages (`POST {url}/api/revalidate`, secret shared with web-streamwizard). Without the secret saves still land and the site catches up within the hour; without the URL there are no preview links. A refresh the site doesn't confirm goes into `cms_revalidate_queue` (publishing, unpublishing, the trash, replacing an image, setting its focus point, and every change to a category, tag, author or alt text put theirs there in the same transaction, and web-admin deletes it once confirmed; a save that changes nothing has none); rest-api retries it (same two vars there). Posts that go on, change on or come off the site (the trash included) are pinged to IndexNow by the site, on production only, except the ones marked noindex |
 | `CMS_ADMIN_URL` (on web-streamwizard) | no | The admin's origin. Lets `/preview/[token]` be framed by it (CSP `frame-ancestors`, those routes only) for the editor's side-by-side preview, and is the only origin those pages exchange messages with. Unset: previews can't be framed, everything else is unchanged |
