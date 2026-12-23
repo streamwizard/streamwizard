@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(105);
+SELECT plan(115);
 
 CREATE FUNCTION pg_temp.u(n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
   SELECT ('a7080000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -276,6 +276,24 @@ SELECT ok(
   AND NOT has_function_privilege('authenticated', 'public.moderate_reader_comment(uuid, text, text, timestamptz, uuid)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.moderate_reader_comment(uuid, text, text, timestamptz, uuid)', 'EXECUTE'),
   'and only web-admin''s server can decide');
+
+-- Deleting your own comment while it is reported -------------------------------------------------------------
+SELECT is(pg_temp.post(1, 31, 5), 'visible', 'reader 1 is known now: their comment shows right away');
+SELECT is(pg_temp.report(2, 31) || ' / ' || pg_temp.counts(), 'reported / 0 waiting, 1 reported', 'someone reports it');
+SELECT is(pg_temp.remove(1, 31) || ' / ' || pg_temp.counts(), 'true / 0 waiting, 0 reported', 'its writer deletes it before an admin read it, and the report goes with it');
+SELECT is(pg_temp.post(1, 32, 5), 'waiting', 'so their next one waits for an admin');
+SELECT is(pg_temp.moderate(32, 'approve', 'waiting') || ' ' || pg_temp.post(1, 33, 5), 'done visible', 'who approves it, and they are known again');
+SELECT is(pg_temp.report(2, 33) || ' ' || pg_temp.moderate(33, 'approve', 'visible'), 'reported done', 'an admin keeps a comment that was reported');
+SELECT pg_temp.wait(1, '1 day');
+SELECT is(pg_temp.remove(1, 33) || ' ' || pg_temp.post(1, 34, 5), 'true visible', 'deleting that one costs its writer nothing');
+SELECT is(pg_temp.report(2, 34) || ' ' || pg_temp.remove(3, 34) || ' ' || pg_temp.post(1, 35, 5), 'reported false visible',
+  'nor does someone else trying to delete their reported comment');
+-- Reader 6 wasn't locked by anything above.
+INSERT INTO public.reader_commenters (user_id) VALUES (pg_temp.u(6));
+SELECT is(pg_temp.locked(6) || ' ' || pg_temp.remove(6, 34) || ' ' || pg_temp.locked(6), 'false false true', 'deleting locks the person who asks, like posting');
+SET LOCAL ROLE anon;
+SELECT throws_ok($$SELECT public.delete_own_reader_comment(pg_temp.c(34))$$, '42501', NULL, 'a visitor still can''t call it');
+RESET ROLE;
 
 SELECT * FROM finish();
 ROLLBACK;
