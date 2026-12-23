@@ -1,7 +1,7 @@
 -- Admin rights in SQL need the admin role *and* a TOTP-verified (aal2)
 -- session whose code was entered in the last 12 hours: is_strong_admin() and
 -- the admin policies built on it (20261028130000, 20261029160000,
--- 20261028130100, 20270109100000).
+-- 20261028130100, 20270209100000).
 -- Run: supabase test db --local
 -- Everything happens inside one transaction that is rolled back.
 BEGIN;
