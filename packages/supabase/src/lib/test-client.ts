@@ -8,8 +8,17 @@ type TableName = keyof Database["public"]["Tables"];
  * In-memory client for query tests: it applies the filters, updates and
  * deletes a query asks for to `tables`, so a test can check which rows a query
  * reaches. Only the calls listed here exist; anything else throws. `select()`
- * keeps every column, and `order()` keeps the order of the array.
+ * keeps every column, and `order()` keeps the order of the array. `eq()` on
+ * `relation.column` reads the row's embedded `relation` object, like a filter
+ * on an `!inner` embed.
  */
+function read(row: TestRow, column: string): unknown {
+  const [relation, embedded] = column.split(".");
+  if (embedded === undefined) return row[column];
+  const related = row[relation!];
+  return related && typeof related === "object" ? (related as TestRow)[embedded] : undefined;
+}
+
 export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>): SupabaseClient<Database> {
   const from = (table: TableName) => {
     const filters: ((row: TestRow) => boolean)[] = [];
@@ -39,7 +48,7 @@ export function createTestClient(tables: Partial<Record<TableName, TestRow[]>>):
         remove = true;
         return query;
       },
-      eq: (column: string, value: unknown) => where((row) => row[column] === value),
+      eq: (column: string, value: unknown) => where((row) => read(row, column) === value),
       neq: (column: string, value: unknown) => where((row) => row[column] !== value),
       is: (column: string, value: null) => where((row) => row[column] === value),
       in: (column: string, values: unknown[]) => where((row) => values.includes(row[column])),
