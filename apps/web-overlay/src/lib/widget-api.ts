@@ -3,7 +3,12 @@ import "server-only";
 import type { NextRequest } from "next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
-import { getOverlaySceneBySubscriberToken } from "@repo/supabase/queries/overlays/overlays";
+import {
+  getOverlayItemWidgetAuth,
+  getOverlaySceneBySubscriberToken,
+  getOverlaySceneWidgetAuth,
+} from "@repo/supabase/queries/overlays/overlays";
+import { isWidgetSessionTokenOf, parseWidgetSessionToken } from "@repo/schemas/widgets/session-token";
 import { createWindowLimit } from "@repo/ttl-cache/window-limit";
 import { env } from "@/lib/env";
 import { readBearerToken } from "@repo/service-token/bearer";
@@ -11,8 +16,13 @@ import { overlayTokenSchema } from "@/schemas/overlay-token";
 
 /**
  * Shared plumbing for the API routes overlay widgets call from inside their
- * iframe: CORS, bearer-token extraction, and turning a subscriber token into
- * the channel it belongs to.
+ * iframe: CORS, bearer-token extraction, and turning a token into the channel
+ * it belongs to.
+ *
+ * Two tokens reach these routes. A custom widget's script holds a widget
+ * token (`@repo/schemas/widgets/session-token`): derived from the scene token
+ * for the one item the widget is, good for these routes only. The overlay page
+ * itself, and its built-in widgets, hold the scene's subscriber token.
  */
 
 /**
@@ -24,10 +34,10 @@ import { overlayTokenSchema } from "@/schemas/overlay-token";
  *
  * Safe because these routes carry no ambient authority: no cookies, and no
  * `Access-Control-Allow-Credentials`, so a browser will not attach one. Each is
- * authorised by the subscriber token in the Authorization header, which also
- * scopes the answer to a single channel. Anyone able to send `Origin: null`
- * still needs that token, and once they have it the browser was never what was
- * stopping them.
+ * authorised by the token in the Authorization header, which also scopes the
+ * answer to a single channel. Anyone able to send `Origin: null` still needs
+ * that token, and once they have it the browser was never what was stopping
+ * them.
  */
 const OPAQUE_ORIGIN = "null";
 
@@ -73,27 +83,75 @@ export function isPlausibleToken(token: unknown): token is string {
 }
 
 /**
- * subscriber_token → the scene's Twitch channel id.
- *
- * This is the only place a broadcaster id may come from. Accepting one from the
- * request would turn every overlay into an open Helix proxy for any channel on
- * Twitch, so the parameter simply does not exist in the API.
+ * A token in one of the two formats the widget API takes: a widget token or a
+ * scene's subscriber token. Routes answer 403 for anything else before it
+ * reaches the rate limiter or the database.
  */
-/**
- * subscriber_token → the scene owner's user id.
- *
- * Same lookup as broadcasterIdForToken without the Twitch hop, for the routes
- * that key on our own user id rather than a Helix one. As above, the id may
- * only ever come from the token — never from the request. Null means no such
- * token; both lookups throw when they fail, so a widget is told to try again
- * rather than that it isn't allowed.
- */
-export async function userIdForToken(token: string): Promise<string | null> {
-  const { data: scene, error } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
-  if (error) throw error;
-  return scene?.user_id ?? null;
+export function isWidgetApiToken(token: unknown): token is string {
+  return isPlausibleToken(token) || parseWidgetSessionToken(token) !== null;
 }
 
+/** Who a widget API token speaks for. */
+export interface WidgetApiCaller {
+  sceneId: string;
+  /** The scene owner: the only tenant a route may read or write. */
+  userId: string;
+  /**
+   * A widget token names the one placed item whose state it reaches; null is a
+   * widget that isn't placed yet, with no item state at all. Left out for the
+   * scene's own token, which reaches every item of its scene.
+   */
+  onlyItemId?: string | null;
+}
+
+/** A custom widget is the only item that runs with a token of its own. */
+const WIDGET_ITEM_TYPE = "custom_widget";
+
+/**
+ * token → the scene it belongs to and what it reaches there. Null means no
+ * such token: a format we don't know, a scene or item that is gone, or a widget
+ * token that doesn't match the scene's current token (the overlay URL was
+ * reset). Throws when a lookup fails, so a widget is told to try again rather
+ * than that it isn't allowed.
+ */
+export async function resolveWidgetApiToken(token: string): Promise<WidgetApiCaller | null> {
+  const widget = parseWidgetSessionToken(token);
+  if (!widget) {
+    if (!isPlausibleToken(token)) return null;
+    const { data: scene, error } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
+    if (error) throw error;
+    return scene ? { sceneId: scene.id, userId: scene.user_id } : null;
+  }
+
+  if (widget.itemId === null) {
+    const { data: scene, error } = await getOverlaySceneWidgetAuth(supabaseAdmin, widget.sceneId);
+    if (error) throw error;
+    if (!scene || !(await isWidgetSessionTokenOf(widget, scene.subscriber_token))) return null;
+    return { sceneId: scene.id, userId: scene.user_id, onlyItemId: null };
+  }
+
+  // One lookup: the item, in the scene the token names, with that scene.
+  const { data: item, error } = await getOverlayItemWidgetAuth(supabaseAdmin, widget.itemId, widget.sceneId);
+  if (error) throw error;
+  if (!item || item.type !== WIDGET_ITEM_TYPE) return null;
+  if (!(await isWidgetSessionTokenOf(widget, item.scene.subscriber_token))) return null;
+  return { sceneId: item.scene.id, userId: item.scene.user_id, onlyItemId: item.id };
+}
+
+/**
+ * token → the scene owner's user id.
+ *
+ * This and broadcasterIdForToken are the only places an owner or broadcaster
+ * id may come from. Accepting one from the request would turn every overlay
+ * into an open Helix proxy for any channel on Twitch, so the parameter simply
+ * does not exist in the API. Null means no such token; both throw when a
+ * lookup fails.
+ */
+export async function userIdForToken(token: string): Promise<string | null> {
+  return (await resolveWidgetApiToken(token))?.userId ?? null;
+}
+
+/** token → the scene's Twitch channel id. */
 export async function broadcasterIdForToken(token: string): Promise<string | null> {
   const userId = await userIdForToken(token);
   if (!userId) return null;
@@ -111,7 +169,7 @@ export async function broadcasterIdForToken(token: string): Promise<string | nul
  *
  * Bounded: it used to be a plain Map keyed by whatever token string arrived,
  * unauthenticated, so junk tokens grew it without limit. Now only tokens in
- * the real format are counted (callers check isPlausibleToken first), and the
+ * a real format are counted (callers check isWidgetApiToken first), and the
  * cache evicts its oldest entries past maxEntries.
  */
 const RATE_LIMIT = 60;
@@ -120,7 +178,7 @@ const RATE_WINDOW_MS = 60_000;
 const tokenLimited = createWindowLimit({ limit: RATE_LIMIT, windowMs: RATE_WINDOW_MS, maxEntries: 5000 });
 
 export function isRateLimited(token: string): boolean {
-  if (!isPlausibleToken(token)) return true;
+  if (!isWidgetApiToken(token)) return true;
   return tokenLimited(token);
 }
 

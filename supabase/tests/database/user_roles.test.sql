@@ -4,7 +4,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(14);
+SELECT plan(15);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('50900000-0000-4000-8000-0000000001a1', 'sw509-roles-admin@test.local', '{"provider":"email"}', '{}'),
@@ -26,7 +26,10 @@ SELECT throws_ok($$DELETE FROM public.user_roles WHERE user_id = '50900000-0000-
   '42501', NULL, 'a user cannot remove an admin');
 
 -- Admin with a strong session ------------------------------------------------
-SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000001a1","role":"authenticated","aal":"aal2"}';
+SELECT set_config('request.jwt.claims', format(
+  '{"sub":"50900000-0000-4000-8000-0000000001a1","role":"authenticated","aal":"aal2","amr":[{"method":"totp","timestamp":%s}]}',
+  floor(extract(epoch FROM now()))), true);
+SELECT ok(public.is_strong_admin(), 'the session is a strong admin session');
 
 SELECT ok(public.check_user_role('admin'), 'check_user_role finds the caller''s own role');
 SELECT results_eq($$SELECT role FROM public.user_roles WHERE user_id = '50900000-0000-4000-8000-0000000001a1'$$,

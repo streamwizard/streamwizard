@@ -27,9 +27,9 @@ interface ClipDownloadURLData {
 }
 
 export async function getClipDownloadUrl(clipId: string, userId: string): Promise<returnObject<ClipDownloadURLData>> {
-  // Service role: the lookup falls back to clips of other channels (filed in
-  // the user's folders), which the user's own client can no longer read. It
-  // reads only broadcaster_id.
+  // Service role: besides the user's own clips, the lookup answers for clips
+  // of other channels the user filed in their folders, which the user's own
+  // client can't read. It returns only broadcaster_id.
   const supabase = createAdminClient();
 
   try {
@@ -37,7 +37,7 @@ export async function getClipDownloadUrl(clipId: string, userId: string): Promis
 
     if (!broadcasterId) {
       return {
-        message: `Clip not found for clipId=${clipId}`,
+        message: "Couldn't find that clip. Clips from other channels need to be in one of your folders first.",
         success: false,
       };
     }

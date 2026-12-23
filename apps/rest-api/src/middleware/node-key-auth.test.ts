@@ -1,27 +1,32 @@
 import { describe, expect, it } from "bun:test";
 import { createHash } from "crypto";
 import { Hono } from "hono";
-import { TtlCache } from "@repo/ttl-cache";
-import { createNodeKeyAuth } from "@/middleware/node-key-auth";
+import { createNodeKeyAuth, createNodeKeyCache } from "@/middleware/node-key-auth";
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 function setup(known: Record<string, string>) {
   const seen: string[] = [];
-  const cache = new TtlCache<string>({ ttlMs: 60_000, negativeTtlMs: 5_000 });
+  const clock = { now: 1_000_000 };
+  const failures: Error[] = [];
+  const cache = createNodeKeyCache(() => clock.now);
   const auth = createNodeKeyAuth({
     cache,
     lookup: async (keyHash) => {
       seen.push(keyHash);
+      const failure = failures.shift();
+      if (failure) throw failure;
       return known[keyHash] ?? null;
     },
     varName: "nodeId",
   });
   const app = new Hono();
   app.get("/me", auth(), (c) => c.json({ nodeId: c.get("nodeId") }));
+  // The real app answers an unhandled error the same way (error-handler.ts).
+  app.onError((_err, c) => c.json({ error: "Internal server error" }, 500));
   const call = (authorization?: string) =>
     app.request("/me", authorization === undefined ? undefined : { headers: { Authorization: authorization } });
-  return { call, seen, cache };
+  return { call, seen, cache, clock, failures, known };
 }
 
 describe("createNodeKeyAuth", () => {
@@ -75,5 +80,44 @@ describe("createNodeKeyAuth", () => {
     expect((await call("Bearer good-key")).status).toBe(200);
     expect(seen).toHaveLength(1);
     expect(cache.stats().hits).toBe(1);
+  });
+
+  it("refuses a key within a minute of its node being removed or no longer linked", async () => {
+    const { call, seen, clock, known } = setup({ [hash("good-key")]: "node-1" });
+    expect((await call("Bearer good-key")).status).toBe(200);
+
+    // The lookup knows keys of linked nodes only, so from here it answers null.
+    delete known[hash("good-key")];
+
+    clock.now += 59_999;
+    expect((await call("Bearer good-key")).status).toBe(200);
+    expect(seen).toHaveLength(1);
+
+    clock.now += 1;
+    expect((await call("Bearer good-key")).status).toBe(401);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("lets a node in within seconds of its key being issued", async () => {
+    const { call, clock, known } = setup({});
+    expect((await call("Bearer new-key")).status).toBe(401);
+
+    known[hash("new-key")] = "node-2";
+    clock.now += 4_999;
+    expect((await call("Bearer new-key")).status).toBe(401);
+    clock.now += 1;
+    expect((await call("Bearer new-key")).status).toBe(200);
+  });
+
+  it("answers a failed lookup as a server error, never as a wrong key, and looks again", async () => {
+    const { call, seen, failures } = setup({ [hash("good-key")]: "node-1" });
+    failures.push(new Error("read failed"));
+
+    const failed = await call("Bearer good-key");
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toEqual({ error: "Internal server error" });
+
+    expect((await call("Bearer good-key")).status).toBe(200);
+    expect(seen).toHaveLength(2);
   });
 });

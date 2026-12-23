@@ -13,9 +13,9 @@ import {
   bearerToken,
   broadcasterIdForToken,
   corsHeaders,
-  isPlausibleToken,
   isRateLimited,
   isUsersLookupLimited,
+  isWidgetApiToken,
   takeUsersHelixBudget,
 } from "@/lib/widget-api";
 
@@ -66,7 +66,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/twitch/[reso
     return NextResponse.json({ error: "Missing token" }, { status: 401, headers });
   }
 
-  if (!isPlausibleToken(token)) {
+  if (!isWidgetApiToken(token)) {
     return NextResponse.json({ error: "Not found or unauthorized" }, { status: 403, headers });
   }
   if (isRateLimited(token)) {

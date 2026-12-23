@@ -1537,12 +1537,13 @@ export type Database = {
             referencedRelation: "cms_content"
             referencedColumns: ["id"]
           },
+          // Hand-edited for 20270211120200_cms_comment_reply_same_post (a full gen-types run pulls in unrelated drift)
           {
             foreignKeyName: "cms_comments_parent_id_fkey"
-            columns: ["parent_id"]
+            columns: ["parent_id", "content_id"]
             isOneToOne: false
             referencedRelation: "cms_comments"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "content_id"]
           },
           {
             foreignKeyName: "cms_comments_section_id_fkey"
@@ -2688,6 +2689,8 @@ export type Database = {
           closed_by_name: string | null
           opener_name: string | null
           transcript_message_count: number | null
+          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at: string | null
           transcript_purged_at: string | null
           transcript_saved_at: string | null
           category: string
@@ -2730,6 +2733,8 @@ export type Database = {
           closed_by_name?: string | null
           opener_name?: string | null
           transcript_message_count?: number | null
+          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at?: string | null
           transcript_purged_at?: string | null
           transcript_saved_at?: string | null
           category: string
@@ -2772,6 +2777,8 @@ export type Database = {
           closed_by_name?: string | null
           opener_name?: string | null
           transcript_message_count?: number | null
+          // Hand-edited for 20270205100000_discord_ticket_files_purged_at (a full gen-types run pulls in unrelated drift)
+          transcript_files_purged_at?: string | null
           transcript_purged_at?: string | null
           transcript_saved_at?: string | null
           category?: string
@@ -5190,7 +5197,8 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fk_broadcaster"
+            // Hand-edited for 20270215120600_stream_viewer_counts_fkey_name (a full gen-types run pulls in unrelated drift)
+            foreignKeyName: "stream_viewer_counts_broadcaster_id_fkey"
             columns: ["broadcaster_id"]
             isOneToOne: false
             referencedRelation: "integrations_twitch"
@@ -5683,18 +5691,7 @@ export type Database = {
           versions: number
         }[]
       }
-      cms_claim_due_scheduled: {
-        Args: { p_limit?: number }
-        Returns: {
-          content_id: string
-          detail: string
-          error: string
-          ok: boolean
-          result: Json
-          retry_at: string
-          scheduled_by: string
-        }[]
-      }
+      // Hand-edited for 20270211120000_cms_drop_single_step_scheduler: cms_claim_due_scheduled is gone (a full gen-types run pulls in unrelated drift)
       cms_claim_unfinished_uploads: {
         Args: { p_limit: number; p_older_than: string }
         Returns: {
@@ -5806,8 +5803,9 @@ export type Database = {
           user_id: string
         }[]
       }
+      // Hand-edited for 20270211100000_reader_comment_decision_names_the_comment (a full gen-types run pulls in unrelated drift)
       moderate_reader_comment: {
-        Args: { p_action: string; p_actor: string; p_expected: string; p_id: string }
+        Args: { p_action: string; p_actor: string; p_expected: string; p_id: string; p_posted_at: string }
         Returns: string
       }
       post_reader_comment: { Args: { p_body: string; p_content_id: string; p_id: string }; Returns: string }
@@ -5960,6 +5958,8 @@ export type Database = {
         }
         Returns: Json
       }
+      // Hand-edited for 20270210120000_cms_agent_role_scope (a full gen-types run pulls in unrelated drift)
+      cms_post_version: { Args: { p_content_id: string }; Returns: number }
       cms_publish: {
         Args: {
           p_actor: string
@@ -6169,6 +6169,16 @@ export type Database = {
         }
         Returns: Json
       }
+      // Hand-edited for 20270213120000_user_asset_quota_on_confirm (a full gen-types run pulls in unrelated drift)
+      confirm_user_asset: {
+        Args: {
+          p_user_id: string
+          p_id: string
+          p_quota_bytes: number
+          p_reservation_cutoff: string
+        }
+        Returns: string
+      }
       reserve_user_asset: {
         Args: {
           p_user_id: string
@@ -6290,6 +6300,11 @@ export type Database = {
       }
       delete_user_data: {
         Args: { p_actor_user_id?: string; p_reason?: string; p_twitch_user_id: string }
+        Returns: string
+      }
+      // Hand-edited for 20270204100200_delete_user_data_by_user_id (a full gen-types run pulls in unrelated drift)
+      delete_user_data_by_user_id: {
+        Args: { p_actor_user_id?: string; p_reason?: string; p_user_id: string }
         Returns: string
       }
       overlay_widget_source_snapshot: {
@@ -6414,6 +6429,8 @@ export type Database = {
       }
       get_stream_data: { Args: { p_video_id: string }; Returns: Json }
       get_user_twitch_ids: { Args: never; Returns: string[] }
+      // Hand-edited for 20270208120000_role_change_actor (a full gen-types run pulls in unrelated drift)
+      grant_user_role: { Args: { p_actor: string; p_role: string; p_user_id: string }; Returns: string }
       increment_daily_activity: {
         Args: {
           p_date: string
@@ -6451,6 +6468,8 @@ export type Database = {
         Returns: number
       }
       release_platform_event_locks: { Args: never; Returns: number }
+      // Hand-edited for 20270208120000_role_change_actor (a full gen-types run pulls in unrelated drift)
+      revoke_user_role: { Args: { p_actor: string; p_role_id: string }; Returns: undefined }
       remove_clip_from_folder: {
         Args: { p_clip_id: string; p_folder_id: string }
         Returns: undefined
