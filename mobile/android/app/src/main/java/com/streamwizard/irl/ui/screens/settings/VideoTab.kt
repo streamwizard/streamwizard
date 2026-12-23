@@ -8,6 +8,7 @@ import com.streamwizard.irl.settings.VideoFormat
 import com.streamwizard.irl.settings.VideoFrameRate
 import com.streamwizard.irl.settings.VideoOptionSupport
 import com.streamwizard.irl.settings.VideoResolution
+import com.streamwizard.irl.stream.RecordingProblem
 import com.streamwizard.irl.ui.screens.lensName
 import java.util.Locale
 
@@ -122,16 +123,17 @@ internal fun VideoAdvanced(state: SettingsState, onMaxBitrate: (Int) -> Unit, on
     }
 }
 
-/** Under the Video tab's camera options (SWIRL-122). */
+/** Under the Video tab's camera options (SWIRL-122); [problem]: what is wrong with the latest stream's recording. */
 @Composable
-internal fun RecordingGroup(recordOnPhone: Boolean, onRecordOnPhone: (Boolean) -> Unit) {
+internal fun RecordingGroup(recordOnPhone: Boolean, onRecordOnPhone: (Boolean) -> Unit, problem: RecordingProblem? = null) {
     SettingsGroup("Recording") {
         SettingsSwitchRow(
             "Record on the phone",
             recordOnPhone,
             onRecordOnPhone,
             supporting = "Saves each stream as MP4 in Movies/StreamWizard, in 10-minute parts, also while the connection drops. " +
-                "Needs 10 minutes of free space plus 1 GB and stops when storage runs low.",
+                "Needs 10 minutes of free space plus 1 GB and stops when storage runs low." +
+                problem?.takeIf { recordOnPhone }?.let { "\nLatest stream: ${it.title}. ${it.body}" }.orEmpty(),
         )
     }
 }

@@ -4,6 +4,7 @@ import android.os.PowerManager
 import com.streamwizard.irl.net.LimitState
 import com.streamwizard.irl.net.LinkKind
 import com.streamwizard.irl.stream.PartHealth
+import com.streamwizard.irl.stream.RecordingProblem
 import com.streamwizard.irl.stream.RecoveryState
 import com.streamwizard.irl.stream.StreamPhase
 import com.streamwizard.irl.stream.StreamState
@@ -141,9 +142,10 @@ private fun noSoundBanner(audio: PartHealth): TroubleBanner? = when (audio) {
  * warning (the stream may stop soon, SWIRL-124), then all links down, then no sound, then one link
  * that is down (one that never answered yet is still coming up, not lost), then the other power
  * warnings, then a VPN that blocks bonding (SWIRL-210), then the mic choice notice
- * ([micNotice], `MicNotice`: the chosen mic is not connected, SWIRL-341); null when all is well.
+ * ([micNotice], `MicNotice`: the chosen mic is not connected, SWIRL-341), then a problem with the
+ * phone [recording]; null when all is well.
  */
-fun troubleBanner(state: StreamState, micNotice: String? = null): TroubleBanner? {
+fun troubleBanner(state: StreamState, micNotice: String? = null, recording: RecordingProblem? = null): TroubleBanner? {
     if (state.phase != StreamPhase.STREAMING) return null
     // Plain words per state; the raw error ([StreamState.recoveryMessage]) stays in the event log (SWIRL-371).
     when (state.recovery) {
@@ -163,6 +165,7 @@ fun troubleBanner(state: StreamState, micNotice: String? = null): TroubleBanner?
         return power
             ?: (if (state.vpnBlocksBonding) VPN_BANNER else null)
             ?: micNotice?.let { TroubleBanner("Microphone", it) }
+            ?: recording?.let { TroubleBanner(it.title, it.body) }
     }
     return TroubleBanner("${down.first().kind.displayName()} connection lost", "Streaming on ${up.joinToString(" and ")} only.")
 }

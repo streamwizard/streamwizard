@@ -8,6 +8,7 @@ import com.streamwizard.irl.net.SenderStats
 import com.streamwizard.irl.stream.MediaHealth
 import com.streamwizard.irl.stream.PartHealth
 import com.streamwizard.irl.stream.PowerWarning
+import com.streamwizard.irl.stream.RecordingProblem
 import com.streamwizard.irl.stream.RecoveryState
 import com.streamwizard.irl.stream.StreamPhase
 import com.streamwizard.irl.stream.StreamState
@@ -211,5 +212,16 @@ class LiveFormatTest {
             troubleBanner(taken),
         )
         assertNull("no mic in this stream", troubleBanner(noSound.copy(media = MediaHealth(audio = PartHealth.Off))))
+    }
+
+    @Test
+    fun `a phone recording problem shows while nothing else is wrong`() {
+        val problem = RecordingProblem("Phone recording stopped", "The storage was too slow. The stream goes on.")
+        val stopped = TroubleBanner(problem.title, problem.body)
+        assertEquals(stopped, troubleBanner(live(wifi, cell), recording = problem))
+        assertEquals(NoticeTone.WARN, stopped.tone)
+        assertEquals("Microphone", troubleBanner(live(wifi, cell), "Phone mic in use", problem)?.title)
+        assertEquals("No video", troubleBanner(live(wifi, cell).copy(media = MediaHealth(video = failed())), recording = problem)?.title)
+        assertNull("only while streaming", troubleBanner(StreamState(), recording = problem))
     }
 }

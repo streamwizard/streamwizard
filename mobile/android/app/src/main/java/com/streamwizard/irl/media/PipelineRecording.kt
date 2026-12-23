@@ -109,6 +109,7 @@ internal class PipelineRecording(
                 firstPart = part,
                 partUs = mp4?.partUs,
                 nextPart = parts::incrementAndGet,
+                onPartFailed = mp4?.onPartFailed ?: {},
             )
         } catch (e: IllegalStateException) {
             setError(e.message)

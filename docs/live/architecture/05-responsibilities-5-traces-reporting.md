@@ -103,7 +103,9 @@
     `Movies/StreamWizard/`. Android 10+: MediaStore videos
     (`stream/RecordingStore.kt`, no permission), inserted pending
     (`IS_PENDING`, not in the gallery), written through their file
-    descriptor, published when the part closes complete, deleted when not.
+    descriptor, published when the part closes complete, deleted when not. A
+    complete part the gallery does not take is remembered (`PartPublisher`)
+    and published at the next start instead.
     Android 8-9: the app's own Movies folder. A new part starts at the
     first keyframe after 10 minutes (`Mp4Parts.kt`; the audio captured
     after the cut is written again at the new part's start) and at a video
@@ -117,7 +119,12 @@
     stop (SWIRL-124, `PowerGuard`) ends it. Same rules as above with one
     copy: start only with 10 minutes at the maximum bitrate plus 1 GB
     free, end when free space falls under 1 GB; the debug switch wins when
-    both are on. Notes also go to the event log. The live view's camera
+    both are on. Notes also go to the event log. A recording that does not
+    start, stops early or loses a part is a banner in the live view (after
+    every stream problem) and a line under the setting, until the next
+    stream starts (`stream/RecordingProblem.kt`). A video restart without an
+    encoder only pauses it: the next restart that works goes on in the next
+    part. The live view's camera
     button takes the encoder's next `CONFIG` + `KEY` (`KeyframeGrab`, no
     keyframe asked for, one comes every 2 s), decodes it once on a worker
     thread (`KeyframeJpeg`: MediaCodec to YUV, `YuvImage` to JPEG) and
