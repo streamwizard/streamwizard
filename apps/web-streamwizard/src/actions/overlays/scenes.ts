@@ -174,6 +174,8 @@ export async function deleteOverlayScene(sceneId: string) {
   return { success: true, error: null };
 }
 
+const DUPLICATE_FAILED = "Couldn't duplicate the overlay. Try again?";
+
 export async function duplicateOverlayScene(sceneId: string) {
   const ctx = await tryAuthContext();
   if (!ctx) return { data: null, error: "Unauthorized" };
@@ -184,8 +186,14 @@ export async function duplicateOverlayScene(sceneId: string) {
 
   const { data: original, error: fetchError } = await getOverlaySceneRow(supabase, id, user.id);
 
-  if (fetchError) return { data: null, error: toActionError(fetchError, OVERLAYS_ERROR_SCOPE, "Couldn't duplicate the overlay. Try again?") };
+  if (fetchError) return { data: null, error: toActionError(fetchError, OVERLAYS_ERROR_SCOPE, DUPLICATE_FAILED) };
   if (!original) return { data: null, error: "Not found" };
+
+  // Read everything before creating the copy, so a failed read creates nothing.
+  const [{ data: originalItems, error: itemsFetchErr }, { data: originalGroups, error: groupsFetchErr }] =
+    await Promise.all([getAllOverlayItemsByScene(supabase, id), getOverlayItemGroups(supabase, id)]);
+  const readError = itemsFetchErr ?? groupsFetchErr;
+  if (readError) return { data: null, error: toActionError(readError, OVERLAYS_ERROR_SCOPE, DUPLICATE_FAILED) };
 
   const { data: newScene, error: createError } = await createSceneRow(supabase, {
     user_id: user.id,
@@ -193,20 +201,23 @@ export async function duplicateOverlayScene(sceneId: string) {
     slug: generateSlug(original.name + " copy"),
     width: original.width,
     height: original.height,
+    render_mode: original.render_mode,
   });
 
-  if (createError) return { data: null, error: toActionError(createError, OVERLAYS_ERROR_SCOPE, "Couldn't duplicate the overlay. Try again?") };
-  if (!newScene) return { data: null, error: "Couldn't duplicate the overlay. Try again?" };
+  if (createError) return { data: null, error: toActionError(createError, OVERLAYS_ERROR_SCOPE, DUPLICATE_FAILED) };
+  if (!newScene) return { data: null, error: DUPLICATE_FAILED };
 
-  const { data: originalItems, error: itemsFetchErr } = await getAllOverlayItemsByScene(supabase, id);
-  // Items failing to load means the duplicate is created empty — report it,
-  // the user has no way to tell this apart from a scene that had no items.
-  if (itemsFetchErr) reportError(itemsFetchErr, OVERLAYS_ERROR_SCOPE);
+  // A copy missing some of its widgets looks finished in the list, so every
+  // failure below takes the new scene away again.
+  const abort = async (error: unknown) => {
+    const message = toActionError(error ?? new Error("Duplicate wrote no rows"), OVERLAYS_ERROR_SCOPE, DUPLICATE_FAILED);
+    const { error: cleanupError } = await deleteSceneRow(supabase, newScene.id, user.id);
+    if (cleanupError) reportError(cleanupError, OVERLAYS_ERROR_SCOPE, { overlayId: newScene.id });
+    return { data: null, error: message };
+  };
 
   // Groups first: the copied items point at them. Fresh ids, same tree, and
   // sanitizeGroups hands them back parents first so each parent row exists.
-  const { data: originalGroups, error: groupsFetchErr } = await getOverlayItemGroups(supabase, id);
-  if (groupsFetchErr) reportError(groupsFetchErr, OVERLAYS_ERROR_SCOPE);
   const { groups: groupsToCopy } = sanitizeGroups(
     (originalItems ?? []).map((row) => overlayItemFromDbRow(row)),
     originalGroups ?? [],
@@ -222,9 +233,7 @@ export async function duplicateOverlayScene(sceneId: string) {
         label: g.label,
       })),
     );
-    if (groupErr) {
-      return { data: null, error: toActionError(groupErr, OVERLAYS_ERROR_SCOPE, "Couldn't duplicate the overlay. Try again?") };
-    }
+    if (groupErr) return abort(groupErr);
   }
   const copyGroupId = (groupId: string | null) =>
     groupId ? (groupIdMap.get(groupId) ?? null) : null;
@@ -243,10 +252,7 @@ export async function duplicateOverlayScene(sceneId: string) {
       })),
     );
 
-    if (rootErr) return { data: null, error: toActionError(rootErr, OVERLAYS_ERROR_SCOPE, "Couldn't duplicate the overlay. Try again?") };
-    if (!insertedRoots || insertedRoots.length !== roots.length) {
-      return { data: null, error: "Couldn't duplicate the overlay. Try again?" };
-    }
+    if (rootErr || insertedRoots?.length !== roots.length) return abort(rootErr);
 
     roots.forEach((row, idx) => {
       oldIdToNew.set(row.id, insertedRoots[idx]!.id);
@@ -268,9 +274,7 @@ export async function duplicateOverlayScene(sceneId: string) {
 
       if (childRows.length > 0) {
         const { error: childErr } = await insertOverlayItems(supabase, childRows);
-        if (childErr) {
-          return { data: null, error: toActionError(childErr, OVERLAYS_ERROR_SCOPE, "Couldn't duplicate the overlay. Try again?") };
-        }
+        if (childErr) return abort(childErr);
       }
     }
   }
