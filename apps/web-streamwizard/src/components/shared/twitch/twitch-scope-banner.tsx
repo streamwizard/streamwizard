@@ -1,9 +1,9 @@
 "use client";
 
-import { useTransition } from "react";
 import { KeyRound } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle, Button } from "@repo/ui";
 import { authorizeTwitchFeature } from "@/actions/auth/authorize-twitch";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import type { TwitchScopeFeature } from "@repo/schemas/twitch-scopes";
 
 /** What each feature set is for, in the words the banner and the alert box use. */
@@ -46,7 +46,7 @@ export function TwitchConnectButton({
   size?: "sm" | "default";
   className?: string;
 }) {
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
   return (
     <Button
       size={size}
