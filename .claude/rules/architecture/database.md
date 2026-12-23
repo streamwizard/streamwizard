@@ -3,7 +3,9 @@ paths:
   - "packages/supabase/**"
   - "supabase/**"
   - ".github/workflows/*db*.yml"
+  - ".github/workflows/deploy-*.yml"
   - ".github/scripts/check-migrations.sh"
+  - ".github/scripts/release-*.sh"
 ---
 
 # Database (Supabase)
@@ -49,7 +51,7 @@ Shared packages other than `@repo/supabase` take a `SupabaseClient<Database>` ar
 
 - Migrations live in `supabase/migrations/`. Use a timestamp newer than the latest one on `staging`, and unique, because every worktree shares one local DB. While the newest migration on `staging` is dated ahead of today, `supabase migration new` picks a name that sorts before it: rename the file to a later timestamp.
 - **Locally:** apply with `supabase migration up --local`. Ask before `supabase db reset --local`.
-- **Staging and production are migrated by CI, never by hand.** Merging to `staging` runs `.github/workflows/deploy-staging-db.yml`; merging to `main` runs `deploy-prod-db.yml` (dry run first, behind the `production` environment). Both run on every push to their branch and do nothing when no migration is pending; `deploy-prod.yml` only ships a commit once Build Check and the migration run for that same commit are green. Never run `supabase db push` against a remote project, and don't tell the user to.
+- **Staging and production are migrated by CI, never by hand.** Merging to `staging` runs `.github/workflows/deploy-staging-db.yml`; merging to `main` runs `deploy-prod.yml`, which does everything for that one commit in a fixed order: build the images, migrate (dry run first, behind the `production` environment), merge into `production`. A red step stops the ones after it. Both run on every push to their branch and change nothing when no migration is pending. `deploy-prod.yml` refuses to run from any branch but `main`. Never run `supabase db push` against a remote project, and don't tell the user to.
 - **Out-of-order migrations:** both workflows refuse a migration older than the remote's latest one. If that is intended (branches merged out of timestamp order), re-run the workflow manually with `include_all` on.
 - **Database hotfixes** (a migration production needs before the next release; maintainers only) go to `main` first and to `staging` after that, as the same file. One number has to fit both branches: newer than the newest migration on `main`, older than the oldest one `staging` still has to release. In practice that is `main`'s newest number plus a minute, not today's date. `check-migrations.sh` checks it and names the range.
   1. Branch off `main`, add the migration, open the PR to `main`. Production runs it with the merge.

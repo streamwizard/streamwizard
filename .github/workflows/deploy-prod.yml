@@ -1,108 +1,150 @@
 name: Deploy to Production
 
+# The only way from main to production, one commit at a time:
+#
+#   only-main -> build -> release: migrations, then the merge into production
+#
+# Every job needs the one before it. A red build means no migration, and a
+# failed migration means no merge, so the old apps keep the old database.
+#
+# No `paths:` filter: GitHub only looks at the first files of a very large push
+# when it matches one, and a commit without a migration has to reach production
+# too. With nothing pending, the migration step changes nothing.
+#
+# This runs on main itself (not after another workflow, which would run on the
+# default branch), so the `production` environment can be limited to main.
 on:
-  workflow_run:
-    workflows: ["Build Check", "Deploy Production Database Migrations"]
-    types:
-      - completed
+  push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      include_all:
+        description: "Also apply out-of-order (past-dated) migrations — needed once after merging feature branches out of timestamp order. Leave off for normal deploys."
+        type: boolean
+        default: false
+
+# One release at a time. GitHub keeps the newest waiting run and drops the ones
+# before it; that run holds their commits too. Per branch, so a run started on
+# another branch by mistake can't take the place of one on main.
+concurrency:
+  group: deploy-prod-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions: {}
 
-# Both upstream workflows trigger this one; run them one at a time so two
-# green completions can't race to open or merge the same deploy PR.
-concurrency:
-  group: deploy-prod
-  cancel-in-progress: false
-
 jobs:
-  deploy:
+  # The Run button starts on staging, the default branch: choose main there.
+  only-main:
+    name: Only from main
     runs-on: ubuntu-latest
+    steps:
+      - name: Stop unless this run is from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Production is released from main only. Start this workflow again and choose the branch main."
+          exit 1
+
+  build:
+    name: Build ${{ matrix.app.name }}
+    needs: only-main
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        app:
+          - name: rest-api
+            dockerfile: apps/rest-api/Dockerfile
+          - name: streamwizard-bot
+            dockerfile: apps/streamwizard-bot/Dockerfile
+          - name: ws-server
+            dockerfile: apps/ws-server/Dockerfile
+          - name: web-streamwizard
+            dockerfile: apps/web-streamwizard/Dockerfile
+          - name: web-overlay
+            dockerfile: apps/web-overlay/Dockerfile
+          - name: web-admin
+            dockerfile: apps/web-admin/Dockerfile
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build ${{ matrix.app.name }}
+        run: |
+          docker build --build-arg DOPPLER_TOKEN=${{ secrets.DOPPLER_TOKEN }} -f ${{ matrix.app.dockerfile }} .
+
+  # Migration and merge share one job, so nothing can come between them and an
+  # approval on the environment covers both.
+  release:
+    name: Migrate & merge into production
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
     permissions:
       actions: read
-    # Only promote runs that came from this repo's own main: a push, or a
-    # manual dispatch (which needs write access). A run from a fork can carry
-    # head_branch "main" too, so the branches filter above is not enough.
-    if: >-
-      ${{
-        github.event.workflow_run.conclusion == 'success' &&
-        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
-        github.event.workflow_run.head_repository.full_name == github.repository
-      }}
+      contents: read
     steps:
-      # This job runs once per completed upstream workflow. Merge only when the
-      # latest run of *both* upstreams for this exact commit is green, so app
-      # code never ships before its own database migrations. A run for another
-      # commit doesn't count. If the other upstream is still running or hasn't
-      # started, this run ends early and its completion triggers a fresh
-      # evaluation.
-      - name: Require Build Check and DB migrations both green
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          ready=true
-          for wf in build-check.yml deploy-prod-db.yml; do
-            conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --branch main --commit "$SHA" --limit 20 \
-              --json status,conclusion,event \
-              --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")][0] | select(.status == "completed") | .conclusion')
-            echo "$wf for ${SHA:0:8}: ${conclusion:-no completed run}"
-            [ "$conclusion" = "success" ] || ready=false
-          done
-          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # production is protected by a ruleset: changes only through a merge-
-      # commit PR, which the repo owner may merge without review. The Actions
-      # token can do neither, so the PR is opened and merged with the owner's
-      # fine-grained token (PROD_DEPLOY_TOKEN: this repo only, contents +
-      # pull requests read/write).
+      - name: Is this still the newest commit?
+        id: ready
+        env:
+          GH_TOKEN: ${{ secrets.PROD_DEPLOY_TOKEN }}
+          ACTIONS_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: .github/scripts/release-ready.sh
+
+      - name: Install Doppler CLI
+        if: steps.ready.outputs.newest == 'true'
+        uses: dopplerhq/cli-action@4819d808ab99e5cde19a0637a16536a4038fad73 # v4
+
+      - name: Install Supabase CLI
+        if: steps.ready.outputs.newest == 'true'
+        uses: supabase/setup-cli@46f7f98c7f948ad727d22c1e67fab04c223a0520 # v3.0.0
+        with:
+          version: 2.104.0
+
+      # Same rules as the staging workflow: a plain `db push` refuses local
+      # migrations older than production's latest applied version, which is
+      # also what catches a corrupt history table. Only pass include_all when a
+      # past-dated migration is known and intended.
+      - name: Resolve push flags
+        run: |
+          FLAGS="--yes"
+          if [ "$INCLUDE_ALL" = "true" ]; then
+            FLAGS="$FLAGS --include-all"
+          fi
+          echo "FLAGS=$FLAGS" >> "$GITHUB_ENV"
+        env:
+          INCLUDE_ALL: ${{ inputs.include_all }}
+
+      # Lists exactly what would be applied and fails on out-of-order or
+      # unknown remote versions before anything touches production.
+      - name: Dry run against Production Supabase
+        if: steps.ready.outputs.newest == 'true'
+        run: |
+          doppler run --command="supabase db push --db-url \$SUPABASE_DB_URL --dry-run $FLAGS"
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+
+      - name: Push Migrations to Production Supabase
+        if: steps.ready.outputs.newest == 'true'
+        run: |
+          doppler run --command="supabase db push --db-url \$SUPABASE_DB_URL $FLAGS"
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+
       - name: Merge main into production through a PR
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.ready.outputs.newest == 'true'
         env:
           GH_TOKEN: ${{ secrets.PROD_DEPLOY_TOKEN }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::PROD_DEPLOY_TOKEN secret is not set"
-            exit 1
-          fi
-
-          # Ship only the commit the upstream run verified. If main has moved
-          # on, the newer commit's own runs will trigger the deploy.
-          main_sha=$(gh api "repos/$REPO/commits/main" --jq '.sha')
-          if [ "$main_sha" != "$SHA" ]; then
-            echo "main is at ${main_sha:0:8}, not the verified ${SHA:0:8}; leaving it to the newer run"
-            exit 0
-          fi
-
-          ahead=$(gh api "repos/$REPO/compare/production...main" --jq '.ahead_by')
-          if [ "$ahead" = "0" ]; then
-            echo "production already contains main, nothing to deploy"
-            exit 0
-          fi
-
-          pr=$(gh pr list --repo "$REPO" --base production --head main --state open --json number --jq '.[0].number // empty')
-          if [ -z "$pr" ]; then
-            url=$(gh pr create --repo "$REPO" --base production --head main \
-              --title "Deploy: main → production" \
-              --body "Automated deploy after Build Check and production database migrations passed on main (\`${SHA:0:8}\`).")
-            pr=${url##*/}
-          fi
-
-          # Merge commit only: a squash would make production diverge from main.
-          # GitHub computes mergeability a moment after the PR opens, so an
-          # immediate merge can be refused once; retry briefly.
-          # --match-head-commit refuses the merge if main moved after the check.
-          for attempt in 1 2 3 4 5; do
-            if gh pr merge "$pr" --repo "$REPO" --merge --admin --match-head-commit "$SHA"; then
-              echo "merged #$pr into production"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::error::could not merge #$pr into production"
-          exit 1
+          SHA: ${{ github.sha }}
+        run: .github/scripts/release-merge.sh

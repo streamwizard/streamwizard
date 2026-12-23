@@ -1,7 +1,7 @@
 name: Deploy Staging Database Migrations
 
 # Runs on every push to staging, with no `paths:` filter, for the same reason
-# as deploy-prod-db.yml. With nothing pending, `db push` changes nothing.
+# as deploy-prod.yml. With nothing pending, `db push` changes nothing.
 on:
   push:
     branches:

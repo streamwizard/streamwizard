@@ -1,0 +1,30 @@
+name: CI Scripts Check
+
+# Tests the scripts in .github/scripts that decide what is checked and what is
+# released. Called by ci.yml. Needs no secrets and calls no outside service.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint & test the scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: shellcheck
+        run: shellcheck .github/scripts/*.sh
+
+      - name: Tests
+        run: |
+          status=0
+          for test in .github/scripts/*.test.sh; do
+            echo "== $test"
+            bash "$test" || status=1
+          done
+          exit "$status"

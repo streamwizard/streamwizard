@@ -1,7 +1,7 @@
 name: DB Check
 
 # Catches database problems on the PR, before deploy-staging-db.yml or
-# deploy-prod-db.yml runs on merge. Needs no secrets and never touches a
+# deploy-prod.yml runs on merge. Needs no secrets and never touches a
 # remote database.
 on:
   workflow_call:
