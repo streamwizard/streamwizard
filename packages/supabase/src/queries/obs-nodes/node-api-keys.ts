@@ -38,24 +38,26 @@ export async function insertNodeApiKey(
 
 /** Returns the node_id for the given rest-api key hash, or null if not found.
  *  Used by obsNodeAuth middleware on every authenticated node request. Scoped to
- *  type='rest_api' so an obs_command key can never authenticate as a node. */
+ *  type='rest_api' so an obs_command key can never authenticate as a node.
+ *  Throws on a failed read: null is cached and answered as a wrong key. */
 export async function lookupNodeByApiKeyHash(
   client: DBClient,
   keyHash: string,
 ): Promise<string | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("obs_node_api_keys")
     .select("node_id")
     .eq("key_hash", keyHash)
     .eq("type", "rest_api")
     .maybeSingle();
+  if (error) throw error;
   return data?.node_id ?? null;
 }
 
 /** The node's obs_command key hash, handed to the node via GET /api/obs-nodes/me
- *  so it can validate the switcher's Bearer without ever holding the plaintext. */
+ *  so it can validate the switcher's Bearer without ever holding the plaintext. Throws on a failed read. */
 export async function getNodeCommandKeyHash(client: DBClient, nodeId: string): Promise<string | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("obs_node_api_keys")
     .select("key_hash")
     .eq("node_id", nodeId)
@@ -63,13 +65,14 @@ export async function getNodeCommandKeyHash(client: DBClient, nodeId: string): P
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw error;
   return data?.key_hash ?? null;
 }
 
 /** The node's obs_command key in encrypted form, read by the obs-auto-switcher
- *  (service role) and decrypted to the Bearer it sends to the node's /obs route. */
+ *  (service role) and decrypted to the Bearer it sends to the node's /obs route. Throws on a failed read. */
 export async function getNodeCommandKeyEncrypted(client: DBClient, nodeId: string): Promise<EncryptedNodeKey | null> {
-  const { data } = await client
+  const { data, error } = await client
     .from("obs_node_api_keys")
     .select("key_ciphertext, key_iv, key_tag")
     .eq("node_id", nodeId)
@@ -77,6 +80,7 @@ export async function getNodeCommandKeyEncrypted(client: DBClient, nodeId: strin
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw error;
   if (!data?.key_ciphertext || !data.key_iv || !data.key_tag) return null;
   return { key_ciphertext: data.key_ciphertext, key_iv: data.key_iv, key_tag: data.key_tag };
 }
