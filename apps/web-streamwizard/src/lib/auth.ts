@@ -1,4 +1,5 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { isSessionCookie } from "@repo/supabase/auth/session-cookies";
 import { createClient } from "@repo/supabase/next/server";
 import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
 import { cookies } from "next/headers";
@@ -59,8 +60,6 @@ export async function tryAuthContext(): Promise<AuthContext | null> {
  * and the cookie is gone by the next render.
  */
 export async function hasSessionCookie(): Promise<boolean> {
-  // @supabase/ssr writes sb-<project-ref>-auth-token, splitting it into
-  // .0/.1 chunks when the session outgrows the 4KB cookie limit.
   const cookieStore = await cookies();
-  return cookieStore.getAll().some((cookie) => /^sb-.+-auth-token(\.\d+)?$/.test(cookie.name));
+  return cookieStore.getAll().some((cookie) => isSessionCookie(cookie.name));
 }
