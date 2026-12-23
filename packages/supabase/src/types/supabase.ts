@@ -5678,18 +5678,7 @@ export type Database = {
           versions: number
         }[]
       }
-      cms_claim_due_scheduled: {
-        Args: { p_limit?: number }
-        Returns: {
-          content_id: string
-          detail: string
-          error: string
-          ok: boolean
-          result: Json
-          retry_at: string
-          scheduled_by: string
-        }[]
-      }
+      // Hand-edited for 20270111120000_cms_drop_single_step_scheduler: cms_claim_due_scheduled is gone (a full gen-types run pulls in unrelated drift)
       cms_claim_unfinished_uploads: {
         Args: { p_limit: number; p_older_than: string }
         Returns: {
