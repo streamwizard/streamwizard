@@ -93,6 +93,7 @@ Every web-streamwizard server action except `login()` / `logout()` starts with `
 - **Credentials travel in headers** (`Authorization: Bearer`), never in a URL, so they stay out of proxy logs, `Referer` and Sentry. Two exceptions: WebSocket upgrades from a browser (no headers possible) send `?token=` and should use a short-lived token there, and CMS preview links carry their token in the path, which `@repo/sentry` redacts.
 - **Compare secrets in constant time:** hash both sides with SHA-256, then `timingSafeEqual`, so neither the value nor its length leaks. Never `===`. rest-api's `secretsMatch` (`lib/secret-compare.ts`) is the reference; rest-api, web-streamwizard and discord-bot each keep a copy today (ws-server holds no shared secrets). Don't write another one: move the helper into a shared package when you need it elsewhere.
 - **The ws-server monitor feed is sanitized**: names masked, messages and GPS redacted, token fields dropped.
+- **A refreshed Twitch grant is stored only over the tokens it was read from** (`storeRefreshedChannelTokens` in `queries/twitch/tokens.ts`, a conditional update on the stored refresh token). Every service refreshes on its own, so when two do it at once the row keeps the first grant and the other goes on with the stored access token. A new writer of `integrations_twitch` tokens other than a sign-in uses the same helper.
 
 ## Rules for new code
 
