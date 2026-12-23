@@ -751,7 +751,10 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
-      <UnsavedChangesDialog {...unsavedDialogProps} />
+      <UnsavedChangesDialog
+        {...unsavedDialogProps}
+        description="Your overlay stays the way you last saved it. We keep these changes in this browser and offer them back when you open it again."
+      />
 
       <RestoreDraftDialog {...draftPrompt} />
 
