@@ -20,6 +20,7 @@
     "@repo/ttl-cache": "workspace:*",
     "@repo/supabase": "workspace:*",
     "@repo/types": "workspace:*",
+    "@repo/work-loop": "workspace:*",
     "@sentry/bun": "^10.78.2",
     "discord.js": "^14.28.1",
     "hono": "^4.13.27",

@@ -1,5 +1,6 @@
 import type { EventSubSubscription } from "@repo/twitch-api";
 import type { NeededEventSubscription } from "@repo/twitch-eventsub/subscriptions";
+import { isHttpClientError } from "@repo/sentry/safe-error";
 
 // Pure. One channel's EventSub subscriptions on Twitch set against the list
 // web-streamwizard creates at login (buildNeededEventSubscriptions). Same
@@ -92,4 +93,13 @@ export function diffUserSubscriptions(
   const counts: Record<UserSubscriptionState, number> = { ok: 0, missing: 0, failed: 0, extra: 0 };
   for (const row of rows) counts[row.state]++;
   return { rows, counts, missing, failedIds };
+}
+
+/**
+ * What a failed Helix call shows the admin: the status Twitch answered with,
+ * never the text of its answer. The error itself goes to Sentry.
+ */
+export function helixFailureMessage(error: unknown): string {
+  const status = isHttpClientError(error) ? error.response?.status : undefined;
+  return typeof status === "number" ? `Twitch answered ${status}` : "No answer from Twitch";
 }
