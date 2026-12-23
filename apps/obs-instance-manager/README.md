@@ -229,6 +229,10 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 
 Each instance container is on its own bridge network, `<OBS_NETWORK>-<instanceId>`, so one instance cannot reach another's ports. The manager and the `OBS_SHARED_CONTAINERS` join every instance network. They rejoin at boot, and again whenever one of them is restarted.
 
+### Saved OBS config
+
+An instance's config and media live in S3 and are copied to `OBS_CONFIG_BASE/<instanceId>` while it runs. A pull downloads the plan template and then the user's files to `.pull-<instanceId>`, and renames that to `<instanceId>` only when everything is there. So `<instanceId>` always holds a complete config, and only that dir is ever pushed back (every 5 minutes, at a stop, after a crash, and before the next pull if it was left behind). A dir is renamed to `.removed-<instanceId>` before it is deleted. Both dot dirs are safe to delete when no start or stop is running.
+
 ## API reference
 
 All `/instances`, `/metrics` and `/admin` REST routes require `Authorization: Bearer <node token>`. A node token is a 60-second Ed25519 JWT that web-admin or web-streamwizard signs for one call: `aud` is this node's id, `scope` is the one action it allows (`instances:control`, `files`, `ws-ticket`, `admin:instances`, ...) and `iid` names the instance on any route with an `:id`. The node verifies it with the public keys it gets from `GET /api/obs-nodes/me` (one key set per environment, so a new node needs no extra config). Each key carries `svc` (`web-admin`, `web-streamwizard` or `rest-api`), and a token is refused when its role or scope is not one that signer may issue (`src/services/auth/node-token-policy.ts`): only web-admin signs admin tokens, rest-api only `instances:control`. A token for another node, another scope or another instance is refused (`401`/`403`). `/admin` routes also need `role: "admin"` in the token and the admin role in `user_roles`.
@@ -256,7 +260,7 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 
 - **Auth:** required
 - **Body:** `{ "resolution"?: string }`, defaults to `"1920x1080"`.
-- **Behavior:** loads this node's config (`NODE_ID`), checks `max_instances` and `total_vram_mb` capacity, creates and starts the Docker container on its own `obs-net-<instanceId>` network (no host ports published), and persists the instance row.
+- **Behavior:** loads this node's config (`NODE_ID`), checks `max_instances` and `total_vram_mb` capacity, creates and starts the Docker container on its own `obs-net-<instanceId>` network (no host ports published), and persists the instance row. When the saved OBS config can't be loaded, no container is created: the row is marked `error` and the call answers `500`. The instance can be started later.
 - **Response:** `201` with the full instance row. `409` if the node is at capacity or VRAM would be exceeded.
 
 ### `GET /instances/:id/obsws`
@@ -279,8 +283,8 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 ### `POST /instances/:id/start`
 
 - **Auth:** required
-- **Behavior:** starts the container and sets `status` to `running`.
-- **Response:** the updated instance row. `404` if not found/owned.
+- **Behavior:** pulls the saved OBS config, creates and starts the container and sets `status` to `running`. A start never falls back to a blank config: when the saved one can't be loaded, the row is marked `error` and nothing boots.
+- **Response:** the updated instance row. `404` if not found/owned, `409` while another operation on the instance runs, `500` when the start failed.
 
 ### `POST /instances/:id/stop`
 
@@ -291,8 +295,8 @@ WebSocket upgrades (obs-websocket, the admin metrics stream) can't send headers,
 ### `DELETE /instances/:id`
 
 - **Auth:** required
-- **Behavior:** stops (ignoring errors) and force-removes the container, then deletes the instance row.
-- **Response:** `{ "success": true }`. `404` if not found/owned.
+- **Behavior:** stops and force-removes the container, removes the local config and the instance's S3 folders, then deletes the instance row. If Docker can't remove the container the row stays, so the delete can be repeated.
+- **Response:** `{ "success": true }`. `404` if not found/owned, `500` if the container is still there.
 
 ### `GET /metrics/snapshot`
 
