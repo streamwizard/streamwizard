@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { meshTargets, publicTargets } from "./probes";
+import { fleetTargets, meshTargets, publicTargets } from "./probes";
+import type { RegistryNode } from "./types";
 
 const VARS = [
   "STREAMWIZARD_API_URL",
@@ -92,5 +93,41 @@ describe("meshTargets", () => {
       { id: "mesh:dashboard", url: "https://mesh.example.org/" },
       { id: "mesh:mcp", url: "https://mesh.example.org/api/mcp", expectStatus: 401 },
     ]);
+  });
+});
+
+const fleetNode = (name: string, fields: Partial<RegistryNode>): RegistryNode => ({
+  id: name,
+  name,
+  status: "linked",
+  maintenance: false,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  ...fields,
+});
+
+describe("fleetTargets", () => {
+  test("linked nodes are probed on /health without following redirects", () => {
+    expect(
+      fleetTargets({
+        obsNodes: [fleetNode("gpu-1", { apiUrl: "http://100.64.0.10:3000/" })],
+        ingestNodes: [fleetNode("ingest-1", { tailscaleIp: "100.64.0.20" })],
+      }),
+    ).toEqual([
+      { id: "obs-node:gpu-1", url: "http://100.64.0.10:3000/health", redirect: "manual" },
+      { id: "ingest-node:ingest-1", url: "http://100.64.0.20:8090/health", redirect: "manual" },
+    ]);
+  });
+
+  test("nodes that are not linked, in maintenance or without an address are skipped", () => {
+    expect(
+      fleetTargets({
+        obsNodes: [
+          fleetNode("pending", { status: "pending", apiUrl: "http://100.64.0.11:3000" }),
+          fleetNode("maintenance", { maintenance: true, apiUrl: "http://100.64.0.12:3000" }),
+          fleetNode("no-address", { apiUrl: null }),
+        ],
+        ingestNodes: [fleetNode("no-ip", { tailscaleIp: null })],
+      }),
+    ).toEqual([]);
   });
 });

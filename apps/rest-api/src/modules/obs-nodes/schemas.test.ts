@@ -86,11 +86,19 @@ describe("node bodies", () => {
     expect(claimObsNodeSchema.safeParse({ ...body, ram_total_mb: "64000" }).success).toBe(false);
   });
 
-  test("PATCH /me needs an IPv4 address", () => {
+  test("PATCH /me needs a tailnet IPv4 address (100.64.0.0/10)", () => {
     expect(patchNodeMeSchema.parse({ tailscale_ip: "100.64.0.7" })).toEqual({ tailscale_ip: "100.64.0.7" });
-    for (const ip of ["", "example.com", "100.64.0.7:3000/x", "x".repeat(70)]) {
+    for (const ip of ["100.64.0.0", "100.100.20.3", "100.127.255.255"]) {
+      expect(patchNodeMeSchema.safeParse({ tailscale_ip: ip }).success).toBe(true);
+    }
+    for (const ip of ["", "example.com", "100.64.0.7:3000/x", "x".repeat(70), "fd7a:115c:a1e0::1"]) {
       expect(patchNodeMeSchema.safeParse({ tailscale_ip: ip }).success).toBe(false);
     }
+    // IPv4, but outside the tailnet range.
+    for (const ip of ["100.63.255.255", "100.128.0.0", "10.0.0.5", "192.168.1.10", "127.0.0.1", "169.254.169.254", "203.0.113.4", "0.0.0.0"]) {
+      expect(patchNodeMeSchema.safeParse({ tailscale_ip: ip }).success).toBe(false);
+    }
+    expect(patchNodeMeSchema.safeParse({}).success).toBe(false);
   });
 
   test("reconcile: every action the node reports passes, an unknown one doesn't", () => {
