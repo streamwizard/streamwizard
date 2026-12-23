@@ -131,15 +131,6 @@ export async function getOverlayItems(client: DBClient, sceneId: string) {
   return client.from("overlay_items").select("*").eq("scene_id", sceneId);
 }
 
-export async function getActiveOverlaySceneBySlug(client: DBClient, slug: string) {
-  return client
-    .from("overlay_scenes")
-    .select("*")
-    .eq("slug", slug)
-    .eq("is_active", true)
-    .single();
-}
-
 export async function getOverlaySceneRow(client: DBClient, id: string, userId: string) {
   return client
     .from("overlay_scenes")
@@ -204,7 +195,7 @@ export async function getOverlayItemsForPlayback(
 export const OVERLAY_SCENE_PLAYBACK_COLUMNS =
   "id, user_id, name, slug, subscriber_token, width, height, render_mode, is_active, created_at, updated_at" as const;
 
-/** Same filters as getActiveOverlaySceneBySlug but `.maybeSingle()` — missing slug is not an error row */
+/** The active scene with this slug, or null: an unknown slug is not an error. */
 export async function getActiveOverlaySceneBySlugMaybe(client: DBClient, slug: string) {
   return client
     .from("overlay_scenes")
