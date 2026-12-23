@@ -284,6 +284,8 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | `OBS_IMAGE_TAG` | Read by `docker-compose.yml`, not the app. The tag of the manager image: blank is `:latest`, `sha-<short>` pins one build. It does not change the OBS image |
 | `OBS_INSTANCE_IMAGE` | Full name of the image instances run (default `ghcr.io/streamwizard/obs-cloud-container:latest`), pulled every time an instance is created or started |
 | `OBS_INSTANCE_PIDS_LIMIT` | Most processes and threads one instance may have at a time (Docker's `PidsLimit`), a whole number above 0. Applies to containers created after the manager starts with it set. Default: not set, which leaves Docker's default of no limit |
+| `OBS_SETTINGS_LIMIT_MB` | Room for one instance's settings folder (OBS and browser storage), on top of its media quota (default `2048`). See [Disk space](#disk-space) |
+| `OBS_DISK_RESERVE_MB` | Free space the node keeps. Below it, instances over their limit are stopped (default `10240`) |
 | `CADVISOR_URL` | Base URL of the cAdvisor instance used for container CPU/RAM metrics (default `http://localhost:8080`) |
 | `OBS_NETWORK` | Base name of the Docker networks: each instance gets its own bridge network `<OBS_NETWORK>-<instanceId>`, joined by this manager, so instances cannot reach each other. The manager also stays on `<OBS_NETWORK>` itself (default `obs-net`) |
 | `OBS_SHARED_CONTAINERS` | Comma-separated containers joined to every instance network, so the OBS plugin can reach them (e.g. `net,ingest`). Default empty |
@@ -310,6 +312,15 @@ Each instance container is on its own bridge network, `<OBS_NETWORK>-<instanceId
 An instance's config and media live in S3 and are copied to `OBS_CONFIG_BASE/<instanceId>` while it runs. A pull downloads the plan template and then the user's files to `.pull-<instanceId>`, and renames that to `<instanceId>` only when everything is there. So `<instanceId>` always holds a complete config, and only that dir is ever pushed back (every 5 minutes, at a stop, after a crash, and before the next pull if it was left behind). A dir is renamed to `.removed-<instanceId>` before it is deleted. Both dot dirs are safe to delete when no start or stop is running.
 
 A pull also writes `.sync-manifest.json`. A dir with an `obs-studio/` but no readable manifest came from something else: a start that was cut off, or a blank dir Docker made for a container started by hand. It is never pushed or booted from. An autosave skips it with a warning, and the next start or stop moves it to `.set-aside-<instanceId>`, without the stream key. Only the newest one is kept, until the instance is deleted. Nothing reads it: look there by hand if a user misses changes, and copy files back into the instance's S3 folder while it is stopped.
+
+### Disk space
+
+Every instance on a node writes to the same disk. An instance may use its media quota (`storage_quota_mb`) plus `OBS_SETTINGS_LIMIT_MB`. The manager checks this, not the file system (`src/services/storage/disk-check.ts`):
+
+- **Every 15 seconds** it reads the free space. Below `OBS_DISK_RESERVE_MB`, or with fewer than 5% of the inodes free, it measures the instance folders and stops the ones over their limit, the biggest excess first, until enough space comes back. A stop saves the config to S3 and deletes the folder. The other instances keep running.
+- **Every 5 minutes** it measures them anyway and logs a warning for each one over its limit. An instance over its limit on a node with enough space is not stopped.
+
+A stop writes an `obs_instance_event` point `stopped` with reason `disk_limit`. When the disk is short and nobody is over the limit, nothing is stopped: the `obs.disk_full` alert is the signal to clean up. Set the reserve with room for what instances write between two checks.
 
 ## API reference
 

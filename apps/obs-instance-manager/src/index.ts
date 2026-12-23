@@ -9,6 +9,7 @@ import { startSceneListenerSync } from "@/services/obs/obs-event-listener";
 import { startMetricsPersistence } from "@/services/metrics/metrics-persist";
 import { loadCommandKeyHash, startCommandKeyRefresh } from "@/services/auth/command-key";
 import { startConfigAutosave } from "@/services/storage/config-autosave";
+import { startDiskCheck } from "@/services/storage/disk-check";
 import { startPlanSweep } from "@/services/instances/plan-sweep";
 import { HTTP_IDLE_TIMEOUT_SECONDS, OBS_MEDIA_MAX_FILE_BYTES } from "@/utils/constants";
 import { NODE_ID } from "@/utils/node";
@@ -53,6 +54,7 @@ startCommandKeyRefresh();
 
 startConfigAutosave();
 startPlanSweep();
+startDiskCheck();
 
 const server = Bun.serve({
   port,
