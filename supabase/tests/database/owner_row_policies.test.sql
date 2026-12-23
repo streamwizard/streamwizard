@@ -61,9 +61,9 @@ SELECT results_eq('SELECT discord_username FROM public.integrations_discord',
   ARRAY['sw514-a'], 'a user reads their own Discord link only');
 SELECT throws_ok($$UPDATE public.integrations_discord SET discord_username = 'x'$$,
   '42501', NULL, 'a user cannot edit a Discord link directly');
-SELECT throws_ok(
-  $$DELETE FROM public.integrations_discord WHERE user_id = '51400000-0000-4000-8000-0000000002b1'$$,
-  '42501', NULL, 'a user cannot remove another user''s Discord link');
+SELECT is_empty(
+  $$WITH d AS (DELETE FROM public.integrations_discord WHERE user_id = '51400000-0000-4000-8000-0000000002b1' RETURNING 1) SELECT * FROM d$$,
+  'a user cannot remove another user''s Discord link');
 SELECT results_eq('SELECT id FROM public.user_assets',
   ARRAY['51400000-0000-4000-8000-0000000002a2'::uuid], 'a user reads their own assets only');
 SELECT results_eq('SELECT used_bytes FROM public.user_storage_usage',
@@ -137,9 +137,9 @@ SELECT is_empty(
   $$WITH d AS (DELETE FROM public.user_state_definitions WHERE user_id = '51400000-0000-4000-8000-0000000002b1' RETURNING 1) SELECT * FROM d$$,
   'a user cannot delete another user''s state definition');
 
-SELECT throws_ok(
-  $$DELETE FROM public.integrations_discord WHERE user_id = '51400000-0000-4000-8000-0000000002a1'$$,
-  '42501', NULL, 'a user cannot delete their own Discord link directly');
+SELECT results_eq(
+  $$WITH d AS (DELETE FROM public.integrations_discord RETURNING discord_username) SELECT * FROM d$$,
+  ARRAY['sw514-a'], 'a delete without a filter removes the caller''s own Discord link only');
 
 -- User B, who holds the admin role -----------------------------------------------
 SET LOCAL "request.jwt.claims" TO '{"sub":"51400000-0000-4000-8000-0000000002b1","role":"authenticated","aal":"aal2"}';

@@ -14,7 +14,8 @@ CREATE TEMP TABLE limit_exceptions (name text PRIMARY KEY, reason text NOT NULL)
 INSERT INTO limit_exceptions VALUES
   ('workflow_plan_limits', 'only an admin can write it'),
   ('workflow_templates', 'only an admin can write it'),
-  ('commands.channel_id', 'its policy takes the caller''s own channel id only');
+  ('commands.channel_id', 'its policy takes the caller''s own channel id only'),
+  ('pending_clips.broadcaster_id', 'its policy takes the caller''s own channel id only');
 
 -- Tables with an INSERT or UPDATE policy for authenticated and a grant to go with it.
 CREATE TEMP VIEW user_tables AS

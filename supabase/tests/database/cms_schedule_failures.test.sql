@@ -145,7 +145,9 @@ RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT lives_ok($$SELECT f.* FROM cms_due_scheduled(1) d, cms_finish_scheduled(d.content_id, d.lock_version, 'passed') f$$, 'the scheduler can do both');
 RESET ROLE;
-SELECT hasnt_function('public', 'cms_claim_due_scheduled', 'and the single-step function is gone');
+SELECT ok(NOT has_function_privilege('anon', 'public.cms_claim_due_scheduled(integer)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.cms_claim_due_scheduled(integer)', 'EXECUTE'),
+  'the previous release''s single-step function is for the scheduler only');
 
 SELECT * FROM finish();
 ROLLBACK;

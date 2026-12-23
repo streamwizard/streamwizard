@@ -6568,6 +6568,18 @@ export type Database = {
           versions: number
         }[]
       }
+      cms_claim_due_scheduled: {
+        Args: { p_limit?: number }
+        Returns: {
+          content_id: string
+          detail: string
+          error: string
+          ok: boolean
+          result: Json
+          retry_at: string
+          scheduled_by: string
+        }[]
+      }
       cms_claim_revalidations: {
         Args: { p_lease_seconds: number; p_limit: number }
         Returns: {

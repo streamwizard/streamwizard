@@ -1,4 +1,5 @@
--- Integration rows are written by the server only (20270219120000), and
+-- Integration rows are written by the server (20270219120000), apart from the
+-- two own-row writes the previous release makes (20270222100400), and
 -- link_discord_integration stores the name and picture of the caller's own
 -- Discord identity (20270219120100).
 -- Run: supabase test db --local
@@ -23,18 +24,24 @@ INSERT INTO auth.identities (provider_id, user_id, identity_data, provider) VALU
    '{"sub":"971900000000000202","full_name":"discord_b"}', 'discord');
 
 -- Grants and policies ---------------------------------------------------------------
-SELECT ok(NOT has_table_privilege('authenticated', 'public.' || t, 'INSERT, UPDATE, DELETE')
-    AND NOT has_any_column_privilege('authenticated', 'public.' || t, 'INSERT, UPDATE'),
-  'authenticated cannot write ' || t)
-  FROM unnest(ARRAY['integrations', 'integrations_twitch', 'integrations_discord']) AS t;
+SELECT ok(NOT has_table_privilege('authenticated', 'public.integrations', 'INSERT, UPDATE, DELETE')
+    AND NOT has_any_column_privilege('authenticated', 'public.integrations', 'INSERT, UPDATE'),
+  'authenticated cannot write integrations');
+SELECT ok(NOT has_table_privilege('authenticated', 'public.integrations_twitch', 'INSERT, UPDATE, DELETE')
+    AND NOT has_any_column_privilege('authenticated', 'public.integrations_twitch', 'INSERT'),
+  'authenticated can only update some columns of integrations_twitch');
+SELECT ok(NOT has_table_privilege('authenticated', 'public.integrations_discord', 'INSERT, UPDATE')
+    AND NOT has_any_column_privilege('authenticated', 'public.integrations_discord', 'INSERT, UPDATE'),
+  'authenticated can only delete from integrations_discord');
 SELECT ok(NOT has_table_privilege('anon', 'public.' || t, 'SELECT, INSERT, UPDATE, DELETE')
     AND NOT has_any_column_privilege('anon', 'public.' || t, 'SELECT, INSERT, UPDATE'),
   'anon holds nothing on ' || t)
   FROM unnest(ARRAY['integrations', 'integrations_twitch', 'integrations_discord']) AS t;
-SELECT is_empty($$SELECT tablename || '.' || policyname FROM pg_policies
+SELECT results_eq($$SELECT tablename || ': ' || cmd COLLATE "default" FROM pg_policies
     WHERE schemaname = 'public' AND tablename IN ('integrations', 'integrations_twitch', 'integrations_discord')
-      AND cmd <> 'SELECT'$$,
-  'the three integration tables have read policies only');
+      AND cmd <> 'SELECT' ORDER BY 1$$,
+  ARRAY['integrations_discord: DELETE', 'integrations_twitch: UPDATE'],
+  'the only write policies on the three integration tables are the previous release''s');
 SELECT ok(has_table_privilege('service_role', 'public.' || t, 'INSERT')
     AND has_table_privilege('service_role', 'public.' || t, 'UPDATE')
     AND has_table_privilege('service_role', 'public.' || t, 'DELETE'),
@@ -55,10 +62,10 @@ SELECT results_eq('SELECT twitch_user_id FROM public.integrations_twitch',
   ARRAY['9719000201'], 'a user still reads their own Twitch integration');
 SELECT results_eq('SELECT user_id FROM public.integrations',
   ARRAY['71900000-0000-4000-8000-0000000002a1'::uuid], 'a user still reads their own integrations row');
-SELECT throws_ok($$UPDATE public.integrations_twitch SET access_token_ciphertext = 'x'$$,
-  '42501', NULL, 'a user cannot write the token columns');
-SELECT throws_ok($$UPDATE public.integrations_twitch SET scopes_synced_at = now()$$,
-  '42501', NULL, 'a user cannot write the scope columns');
+SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_username = 'renamed'$$,
+  '42501', NULL, 'a user cannot rename their Twitch integration');
+SELECT throws_ok($$DELETE FROM public.integrations_twitch$$,
+  '42501', NULL, 'a user cannot delete their Twitch integration');
 SELECT throws_ok($$UPDATE public.integrations SET updated_at = now()$$,
   '42501', NULL, 'a user cannot update their integrations row');
 SELECT throws_ok($$DELETE FROM public.integrations$$,
@@ -86,8 +93,9 @@ SELECT throws_ok($$SELECT public.link_discord_integration('971900000000000202', 
 
 SELECT throws_ok($$UPDATE public.integrations_discord SET discord_username = 'renamed'$$,
   '42501', NULL, 'a user cannot update their Discord integration');
-SELECT throws_ok($$DELETE FROM public.integrations_discord$$,
-  '42501', NULL, 'a user cannot delete their Discord integration directly');
+SELECT throws_ok($$INSERT INTO public.integrations_discord (user_id, discord_user_id, discord_username)
+    VALUES ('71900000-0000-4000-8000-0000000002a1', '971900000000000299', 'planted')$$,
+  '42501', NULL, 'a user cannot add a Discord integration directly');
 SELECT results_eq('SELECT count(*)::int FROM public.integrations_discord', ARRAY[1],
   'a user still reads their own Discord integration');
 RESET ROLE;
