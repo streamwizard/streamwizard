@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button } from "@repo/ui";
 import { saveCommandRoles } from "@/actions/discord/permissions";
 import type { PickerOption } from "@/lib/discord/options";
 import { MultiPicker } from "@/components/discord/pickers";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 export interface CommandView {
   name: string;
@@ -59,7 +60,7 @@ export function CommandPermissionList({ commands, roles }: { commands: CommandVi
 function CommandPermissionRow({ command, roles }: { command: CommandView; roles: PickerOption[] }) {
   const router = useRouter();
   const [roleIds, setRoleIds] = useState(command.roleIds);
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useActionTransition();
 
   const sorted = (ids: string[]) => JSON.stringify([...ids].sort());
   const dirty = sorted(roleIds) !== sorted(command.roleIds);

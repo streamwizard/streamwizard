@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useTransition } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Archive, Clock, DatabaseBackup, HardDrive, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
@@ -18,6 +17,7 @@ import { useRefreshInterval } from "@/providers/refresh-interval-context";
 import { cn, fetcher } from "@/lib/utils";
 import { BANNER_BORDER, SIZE_HELP, STATUS_DISPLAY, formatAge, formatApprox, formatBytes, relative } from "@/lib/backups/backup-format";
 import { HelpLabel, When } from "@/components/shared/hint-popover";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 const VERIFICATION_LABEL = { ok: "Verified", failed: "Failed", pending: "Pending", none: "Not verified" } as const;
 
@@ -75,7 +75,7 @@ export function BackupDashboard({
     fallbackData: initial,
     refreshInterval: interval,
   });
-  const [refreshing, startRefresh] = useTransition();
+  const [refreshing, startRefresh] = useActionTransition();
 
   const onRefresh = () =>
     startRefresh(async () => {

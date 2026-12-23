@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,7 +66,7 @@ export function GrantDialog({
   const [status, setStatus] = useState<"active" | "trialing">("active");
   const [expiresAt, setExpiresAt] = useState("");
   const [note, setNote] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
 
   const plans = products.find((p) => p.id === productId)?.plans ?? [];
 
@@ -184,7 +185,7 @@ export function EditDialog({ subscription, onUpdated }: { subscription: Subscrip
   const [status, setStatus] = useState<"active" | "trialing" | "past_due">(subscription.status as "active" | "trialing" | "past_due");
   const [expiresAt, setExpiresAt] = useState(() => planEndDay(subscription.current_period_end));
   const [note, setNote] = useState(subscription.grant_note ?? "");
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
 
   const handleSubmit = () => {
     startTransition(async () => {
@@ -275,7 +276,7 @@ export function RevokeDialog({
   onRevoked: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
 
   const revoke = (event: React.MouseEvent) => {
     // Stay open until the action answers, so a failure isn't hidden behind a closed dialog.

@@ -1,6 +1,5 @@
 "use client";
 
-import { useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -16,6 +15,8 @@ import {
   Button,
 } from "@repo/ui";
 import { deleteBuiltMessageAction } from "@/actions/discord/messages";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 interface DeleteBuiltMessageButtonProps {
   id: string;
@@ -29,15 +30,16 @@ interface DeleteBuiltMessageButtonProps {
 }
 
 export function DeleteBuiltMessageButton({ id, name, published, disabled, onDeleting, onDeleted }: DeleteBuiltMessageButtonProps) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useActionTransition();
 
   const remove = () =>
     start(async () => {
       onDeleting?.(true);
-      const result = await deleteBuiltMessageAction(id);
-      if (result.error) {
+      const result = await guardRequest(() => deleteBuiltMessageAction(id));
+      if (!result || result.error) {
         onDeleting?.(false);
-        return void toast.error(result.error);
+        if (result?.error) toast.error(result.error);
+        return;
       }
       toast.success(published ? "Deleted here and in Discord." : "Deleted.");
       onDeleted();

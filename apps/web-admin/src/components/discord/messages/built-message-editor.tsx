@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ import { uploadBanner } from "@/lib/discord/messages/banner-upload-client";
 import type { PickerOption } from "@/lib/discord/options";
 import { DeleteBuiltMessageButton } from "@/components/discord/messages/built-message-delete";
 import { Picker } from "@/components/discord/pickers";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 const CREATE = "__create__";
 
@@ -54,7 +55,7 @@ export function BuiltMessageEditor({ id, initial, published, channels, themes, b
   const router = useRouter();
   const [draft, setDraft] = useState(initial);
   const [channelError, setChannelError] = useState<string | null>(null);
-  const [publishing, startPublish] = useTransition();
+  const [publishing, startPublish] = useActionTransition();
 
   const name = draft.name.trim();
   // Set while a delete runs, so a late autosave doesn't complain the message is gone.
