@@ -1,7 +1,7 @@
 -- Comments on a draft and its review state. Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(43);
+SELECT plan(47);
 
 INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
   ('a7000000-0000-4000-8000-000000000001', 'cms-comments-1@example.com', '{"provider":"email"}', '{}'),
@@ -68,6 +68,14 @@ SELECT pg_temp.write(9, 1), pg_temp.write(10, 2, 9);
 SELECT throws_ok($$DELETE FROM cms_comments WHERE id = pg_temp.c(9)$$, '23503', NULL, 'a plain delete can''t take replies along');
 SELECT throws_ok($$UPDATE cms_comments SET body = '' WHERE id = pg_temp.c(9)$$, '23514', NULL, 'a comment that isn''t deleted has text');
 SELECT throws_ok($$UPDATE cms_comments SET deleted_at = now() WHERE id = pg_temp.c(9)$$, '23514', NULL, 'a deleted one keeps none');
+INSERT INTO cms_comments (id, content_id, body) VALUES (pg_temp.c(11), pg_temp.e(2), 'On the other post');
+SELECT throws_ok($$INSERT INTO cms_comments (id, content_id, parent_id, body) VALUES (pg_temp.c(12), pg_temp.e(1), pg_temp.c(11), 'Reply')$$,
+  '23503', NULL, 'a reply is on the post of the comment it answers');
+SELECT throws_ok($$SELECT cms_add_comment(pg_temp.c(12), pg_temp.e(1), pg_temp.u(1), 'Reply', p_parent_id => pg_temp.c(11))$$,
+  '23503', NULL, 'also when the editor adds it');
+SELECT throws_ok($$UPDATE cms_comments SET content_id = pg_temp.e(2) WHERE id = pg_temp.c(10)$$, '23503', NULL, 'and can''t move to another post without it');
+SELECT lives_ok($$SELECT cms_add_comment(pg_temp.c(12), pg_temp.e(1), pg_temp.u(1), 'Reply', p_parent_id => pg_temp.c(9))$$, 'a reply on the same post is added as before');
+DELETE FROM cms_comments WHERE id = pg_temp.c(11);
 SELECT lives_ok($$DELETE FROM cms_content WHERE id = pg_temp.e(1)$$, 'deleting a post still works');
 SELECT is(pg_temp.left_over(), '{}'::text[], 'and takes all its comments');
 
