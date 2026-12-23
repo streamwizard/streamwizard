@@ -29,8 +29,8 @@ SELECT results_eq(
 
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"a5100000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}';
-SELECT throws_ok($$UPDATE public.ingest_sessions SET stream_key_prefix = 'bbbbbbbb'$$,
-  '42501', NULL, 'the owner cannot change which key a session was opened with');
+SELECT is_empty($$UPDATE public.ingest_sessions SET stream_key_prefix = 'bbbbbbbb' RETURNING id$$,
+  'the owner cannot change which key a session was opened with');
 SET LOCAL "request.jwt.claims" TO '{"sub":"a5100000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal1"}';
 SELECT is_empty('SELECT stream_key_prefix FROM public.ingest_sessions', 'another user cannot read it');
 RESET ROLE;
