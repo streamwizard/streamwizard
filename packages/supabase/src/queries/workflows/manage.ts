@@ -99,6 +99,12 @@ export async function setWorkflowEnabled(client: DBClient, userId: string, workf
   return data.length > 0;
 }
 
+/** Switches every workflow of an account off, for when the account is banned. Service role. */
+export async function switchOffAllWorkflows(client: DBClient, userId: string): Promise<void> {
+  const { error } = await client.from("workflows").update({ enabled: false }).eq("user_id", userId).eq("enabled", true);
+  if (error) throw new Error(`Couldn't switch workflows off: ${error.message}`);
+}
+
 /** Deletes a workflow with its versions, trigger and history (cascade). Returns false when it isn't the user's. */
 export async function deleteWorkflow(client: DBClient, userId: string, workflowId: string): Promise<boolean> {
   const { data, error } = await client.from("workflows").delete().eq("id", workflowId).eq("user_id", userId).select("id");

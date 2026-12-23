@@ -11,6 +11,8 @@ import { countActiveObsInstances, getAdminUser, revokeUserSessions } from "@repo
 import { recordPermanentBan, removePermanentBan } from "@repo/supabase/queries/users/banned-accounts";
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
+import { switchOffAllWorkflows } from "@repo/supabase/queries/workflows/manage";
+import { stopSharingAllWorkflows } from "@repo/supabase/queries/workflows/shared";
 import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
 import { deleteDiscordIntegration, deleteUserData, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
 import { TwitchApi } from "@repo/twitch-api";
@@ -332,6 +334,13 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
   } catch (e) {
     reportError(e, "users.ban-record", { userId });
     warnings.push("Couldn't record the ban for the 90-day cleanup. Ban them again to retry.");
+  }
+
+  try {
+    await Promise.all([switchOffAllWorkflows(supabaseAdmin, userId), stopSharingAllWorkflows(supabaseAdmin, userId)]);
+  } catch (e) {
+    reportError(e, "users.ban-workflows", { userId });
+    warnings.push("Couldn't switch their workflows off. Ban them again to retry.");
   }
 
   // Dashboard sockets ride the session; end them with it.
