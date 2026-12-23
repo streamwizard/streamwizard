@@ -1,6 +1,6 @@
 import { reportError } from "@repo/sentry";
 import { setIngestKeysActiveForUser } from "@repo/supabase/queries/ingest/ingest";
-import { listRunningObsInstancesByUser } from "@repo/supabase/queries/obs-nodes/instances";
+import { listActiveObsInstancesByUser } from "@repo/supabase/queries/obs-nodes/instances";
 import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { toggleInstanceAdminAction } from "@/actions/nodes/obs";
 import type { AdminContext } from "@/lib/auth/admin-context";
@@ -18,6 +18,10 @@ type AdminClient = AdminContext["adminClient"];
 export const CLOUD_OBS_PRODUCT_ID = "cloud_obs";
 
 const UNKNOWN = "Couldn't check their plan, so their Cloud OBS and ingest keys are as they were. Check their instances on the OBS page.";
+const STILL_RUNNING = "Couldn't stop their Cloud OBS. Stop it on the OBS page.";
+// A starting instance can't be stopped. The node's plan sweep (every 5 minutes) does it once it runs.
+const STILL_STARTING =
+  "A Cloud OBS instance is still starting. It gets stopped a few minutes after it comes up. Check the OBS page to be sure.";
 const KEYS_STILL_OFF = "Their ingest keys are still off. Edit their Cloud OBS plan and save it to try again.";
 
 /**
@@ -48,26 +52,30 @@ export async function applyCloudObsPlan(client: AdminClient, userId: string): Pr
  * the keys on again.
  */
 export async function suspendCloudObs(client: AdminClient, userId: string): Promise<string[]> {
-  const [stopped, keysOff] = await Promise.all([stopRunningInstances(client, userId), setIngestKeys(client, userId, false)]);
+  const [obsWarnings, keysOff] = await Promise.all([stopRunningInstances(client, userId), setIngestKeys(client, userId, false)]);
   return [
-    ...(stopped ? [] : ["Couldn't stop their Cloud OBS. Stop it on the OBS page."]),
+    ...obsWarnings,
     ...(keysOff ? [] : ["Couldn't turn their ingest keys off."]),
   ];
 }
 
-/** False when an instance may still be running. */
-async function stopRunningInstances(client: AdminClient, userId: string): Promise<boolean> {
+/** Returns a warning for what may still be running, or come up later. */
+async function stopRunningInstances(client: AdminClient, userId: string): Promise<string[]> {
   try {
-    const running = await listRunningObsInstancesByUser(client, userId);
+    const active = await listActiveObsInstancesByUser(client, userId);
+    const running = active.filter((instance) => instance.status === "running");
     const errors = await Promise.all(
       running.map(async (instance) => (await toggleInstanceAdminAction(instance.node_id, instance.id, "stop")).error),
     );
     const failed = errors.filter((error) => error !== null);
     for (const error of failed) reportError(new Error(error), "cloud-obs-access.stop-instances", { userId });
-    return failed.length === 0;
+    return [
+      ...(failed.length > 0 ? [STILL_RUNNING] : []),
+      ...(active.length > running.length ? [STILL_STARTING] : []),
+    ];
   } catch (e) {
     reportError(e, "cloud-obs-access.stop-instances", { userId });
-    return false;
+    return [STILL_RUNNING];
   }
 }
 

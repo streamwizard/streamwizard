@@ -13,6 +13,7 @@ let auth: UserAuthState | null;
 let broken: Set<"plan" | "keys" | "list" | "stop">;
 let keyChanges: boolean[];
 let stops: string[];
+let instances: { id: string; node_id: string; status: string }[];
 
 const fail = (what: string) => {
   throw new Error(`${what} failed`);
@@ -33,7 +34,7 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
 const realObsNodes = await import("@repo/supabase/queries/obs-nodes/instances");
 mock.module("@repo/supabase/queries/obs-nodes/instances", () => ({
   ...realObsNodes,
-  listRunningObsInstancesByUser: async () => (broken.has("list") ? fail("list") : [{ id: "inst-1", node_id: "node-1" }]),
+  listActiveObsInstancesByUser: async () => (broken.has("list") ? fail("list") : instances),
 }));
 const realIngest = await import("@repo/supabase/queries/ingest/ingest");
 mock.module("@repo/supabase/queries/ingest/ingest", () => ({
@@ -60,6 +61,7 @@ beforeEach(() => {
   broken = new Set();
   keyChanges = [];
   stops = [];
+  instances = [{ id: "inst-1", node_id: "node-1", status: "running" }];
 });
 
 afterAll(() => mock.restore());
@@ -102,6 +104,13 @@ describe("applyCloudObsPlan", () => {
 });
 
 describe("suspendCloudObs", () => {
+  test("warns about an instance that is still starting, and stops the running one", async () => {
+    instances.push({ id: "inst-2", node_id: "node-1", status: "creating" });
+    expect(await suspendCloudObs(client, USER)).toEqual([expect.stringContaining("still starting")]);
+    expect(stops).toEqual(["inst-1"]);
+    expect(keyChanges).toEqual([false]);
+  });
+
   test("says so when a container or the keys couldn't be stopped, and still does the other", async () => {
     broken = new Set(["stop"]);
     expect(await suspendCloudObs(client, USER)).toEqual([expect.stringContaining("OBS page")]);

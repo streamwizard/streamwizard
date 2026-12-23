@@ -114,7 +114,7 @@ mock.module("@repo/supabase/queries/subscriptions/subscriptions", () => ({
 const realObsNodes = await import("@repo/supabase/queries/obs-nodes/instances");
 mock.module("@repo/supabase/queries/obs-nodes/instances", () => ({
   ...realObsNodes,
-  listRunningObsInstancesByUser: async () => [{ id: "inst-1", node_id: "node-1" }],
+  listActiveObsInstancesByUser: async () => [{ id: "inst-1", node_id: "node-1", status: "running" }],
   updateObsInstancesByUser: async (_client: unknown, _userId: string, fields: unknown) => {
     if (write("instances", fields).error) throw new Error("instances failed");
   },
