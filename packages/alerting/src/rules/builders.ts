@@ -19,6 +19,7 @@ import {
   type Measurement,
 } from "@repo/metrics";
 import type { AlertRule, Breach, Env, EnvContext, RuleKnob, RuleOverrides, Severity } from "../types";
+import { NoDataError } from "./no-data";
 
 /** Rule constructors shared by every rule group: they apply admin overrides,
  *  attach catalog metadata, and turn a fetch+compare into an AlertRule. */
@@ -227,15 +228,15 @@ export function perTick<T>(read: () => Promise<T>): (ctx: EnvContext) => Promise
   };
 }
 
-/** Latest value of a Supabase platform series as a single "supabase" entity;
- * empty when Telegraf hasn't written the series recently. */
+/** Latest value of a Supabase platform series as a single "supabase" entity. */
 export async function supabaseLatest(
   query: (fluxRange: string, window: string) => Promise<PlatformPoint[]>,
   ctx: EnvContext,
 ): Promise<ThresholdSample[]> {
   const series = await query("15m", "5m");
   const latest = series.at(-1);
-  return latest === undefined ? [] : [{ entityId: "supabase", value: latest.value }];
+  if (latest === undefined) throw new NoDataError("Supabase platform metrics");
+  return [{ entityId: "supabase", value: latest.value }];
 }
 
 export async function obsNodeField(

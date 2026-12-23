@@ -15,6 +15,7 @@ import { queryLatestObsNodeFields, queryLatestHostSystemFields } from "@repo/met
 import { buildRules } from "./rules";
 import { appEntityLabel } from "./rules/apps";
 import { proxmoxGuestName } from "./rules/proxmox";
+import { NoDataError } from "./rules/no-data";
 import { runProbes } from "./probes";
 import { applyDelivery, computeTransitions } from "./state";
 import { dispatchNotifications, resolveRoute, type EnvRoute } from "./notify";
@@ -392,9 +393,9 @@ async function evaluateEnv(
   probeResults.set(tick.supabaseProbe.id, tick.supabaseProbe);
   const ctx: EnvContext = { env: alertEnv, now, supabase: supabaseAdmin, registry, probeResults };
 
-  // Rules this pass can't answer. They stay out of the state machine, so
-  // their alerts keep the state they had. Who is live changes by the minute,
-  // so rules about that don't run on an older snapshot.
+  // Rules this pass can't answer: their alerts keep the state they had. Who
+  // is live changes by the minute, so rules about that don't run on an older
+  // snapshot.
   const unknownRuleIds = new Set<string>();
   const evaluatedRules = activeRules.filter((rule) => {
     if (tick.supabaseHealthy || !rule.needsFreshSnapshot) return true;
@@ -414,8 +415,9 @@ async function evaluateEnv(
     if (result.status === "fulfilled") {
       if (result.value.length > 0) breachesByRule.set(rule.id, result.value);
     } else {
-      ruleErrors++;
       unknownRuleIds.add(rule.id);
+      if (result.reason instanceof NoDataError) return;
+      ruleErrors++;
       if (shouldReportError(alertEnv, rule.id, result.reason, now.getTime())) {
         Sentry.captureException(result.reason, { tags: { alertRule: rule.id, alertEnv } });
       }
@@ -425,8 +427,7 @@ async function evaluateEnv(
   // Node-down dedup: needs both this tick's breaches and prev firing state.
   suppressRedundantNodeProbes(breachesByRule, tick.prev, registry);
 
-  const knownRules = rules.filter((r) => !unknownRuleIds.has(r.id));
-  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, knownRules, now);
+  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now, unknownRuleIds);
   const { upserts, notifications } = transitions;
 
   // Mirror before dispatch: if the process dies mid-dispatch, the next tick's

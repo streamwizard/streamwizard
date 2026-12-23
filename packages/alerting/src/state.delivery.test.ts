@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   applyDelivery,
   computeTransitions,
-  MAX_RESENDS_PER_PASS,
+  MAX_LATE_MESSAGES_PER_PASS,
   NOTIFY_RETRY_INTERVAL_MS,
   RENOTIFY_INTERVAL_MS,
 } from "./state";
@@ -17,7 +17,7 @@ const START = Date.parse("2026-07-05T12:00:00Z");
 
 const rule: AlertRule = { id: "r", title: "Rule", forTicks: 1, evaluate: async () => [] };
 
-type PassInput = { breach?: Severity; delivers?: boolean; silencedUntil?: string | null };
+type PassInput = { breach?: Severity; delivers?: boolean; silencedUntil?: string | null; unknown?: boolean };
 
 /** One rule and one entity over several passes, saving rows like the engine does. */
 function simulate(forTicks = 1) {
@@ -31,12 +31,12 @@ function simulate(forTicks = 1) {
     advance(ms: number) {
       now += ms;
     },
-    pass({ breach, delivers = true, silencedUntil }: PassInput) {
+    pass({ breach, delivers = true, silencedUntil, unknown = false }: PassInput) {
       if (row && silencedUntil !== undefined) row = { ...row, silenced_until: silencedUntil };
       const breaches = new Map(
         breach ? [["r", [{ entityId: "node-1", severity: breach, message: "CPU high" }]]] : [],
       );
-      const result = computeTransitions("prod", row ? [row] : [], breaches, [simRule], new Date(now));
+      const result = computeTransitions("prod", row ? [row] : [], breaches, [simRule], new Date(now), new Set(unknown ? ["r"] : []));
       const failed = delivers ? [] : result.notifications.map((n) => ({ ruleId: n.ruleId, entityId: n.entityId }));
       const { states, events } = applyDelivery(result, failed);
       const saved = states[0];
@@ -122,11 +122,13 @@ describe("an alert whose message reached no channel", () => {
 
   // With a full interval between passes everything is due again on each one.
   test.each([
-    { delivers: true, betweenPasses: TICK_MS },
-    { delivers: false, betweenPasses: NOTIFY_RETRY_INTERVAL_MS },
-  ])("a pass sends only a few failed messages again, longest waiting first %p", ({ delivers, betweenPasses }) => {
+    { owed: "failed", delivers: true, betweenPasses: TICK_MS },
+    { owed: "failed", delivers: false, betweenPasses: NOTIFY_RETRY_INTERVAL_MS },
+    { owed: "unannounced", delivers: true, betweenPasses: TICK_MS },
+    { owed: "unannounced", delivers: false, betweenPasses: NOTIFY_RETRY_INTERVAL_MS },
+  ])("a pass sends only a few late messages, longest waiting first %p", ({ owed, delivers, betweenPasses }) => {
     const passes = [1, 2].map((n) => new Date(START + NOTIFY_RETRY_INTERVAL_MS + n * betweenPasses));
-    const count = MAX_RESENDS_PER_PASS + 1;
+    const count = MAX_LATE_MESSAGES_PER_PASS + 1;
     let rows: AlertState[] = Array.from({ length: count }, (_, i) => ({
       id: `s${i}`,
       rule_id: "r",
@@ -136,9 +138,9 @@ describe("an alert whose message reached no channel", () => {
       severity: "warn",
       consecutive_breaches: 4,
       first_fired_at: new Date(START).toISOString(),
-      last_notified_at: new Date(START).toISOString(),
+      last_notified_at: owed === "failed" ? new Date(START).toISOString() : null,
       silenced_until: null,
-      notify_failed: true,
+      notify_failed: owed === "failed",
       last_value: null,
       message: "CPU high",
       updated_at: new Date(START).toISOString(),
@@ -154,9 +156,50 @@ describe("an alert whose message reached no channel", () => {
       return result.notifications.map((n) => n.entityId);
     });
 
-    expect(sentPerPass[0]).toHaveLength(MAX_RESENDS_PER_PASS);
-    expect(sentPerPass[1]).toHaveLength(delivers ? 1 : MAX_RESENDS_PER_PASS);
+    expect(sentPerPass[0]).toHaveLength(MAX_LATE_MESSAGES_PER_PASS);
+    expect(sentPerPass[1]).toHaveLength(delivers ? 1 : MAX_LATE_MESSAGES_PER_PASS);
     expect(new Set(sentPerPass.flat()).size).toBe(count);
+  });
+});
+
+describe("while the rule of an alert can't be checked", () => {
+  test("the alert stays as it was", () => {
+    const sim = simulate();
+    sim.pass({ breach: "crit" });
+    const before = sim.row();
+    sim.advance(RENOTIFY_INTERVAL_MS);
+    expect(sim.pass({ unknown: true })).toEqual({ sent: [], events: [] });
+    expect(sim.row()).toEqual(before);
+  });
+
+  test("a failed message is still sent again, with what is known of the alert", () => {
+    const sim = simulate();
+    sim.pass({ breach: "crit", delivers: false });
+    expect(sim.pass({ unknown: true }).sent).toHaveLength(0);
+    sim.advance(NOTIFY_RETRY_INTERVAL_MS);
+    const { sent, events } = sim.pass({ unknown: true });
+    expect(sent).toEqual([
+      expect.objectContaining({ kind: "renotified", severity: "crit", message: "CPU high", resend: true }),
+    ]);
+    expect(events).toEqual(["renotified"]);
+    expect(sim.row()).toMatchObject({ status: "firing", severity: "crit", notify_failed: false });
+  });
+
+  test("a failed resolved message is still sent again", () => {
+    const sim = simulate();
+    sim.pass({ breach: "crit" });
+    sim.pass({ delivers: false });
+    sim.advance(NOTIFY_RETRY_INTERVAL_MS);
+    expect(sim.pass({ unknown: true }).sent).toEqual([expect.objectContaining({ kind: "resolved", severity: "crit" })]);
+    expect(sim.row()).toMatchObject({ status: "ok", notify_failed: false });
+  });
+
+  test("an alert that started while silenced is still announced", () => {
+    const sim = simulate(2);
+    sim.pass({ breach: "warn" });
+    sim.pass({ breach: "warn", silencedUntil: new Date(sim.now() + 60 * 60_000).toISOString() });
+    expect(sim.pass({ unknown: true, silencedUntil: null }).events).toEqual(["renotified"]);
+    expect(sim.pass({ unknown: true }).sent).toHaveLength(0);
   });
 });
 

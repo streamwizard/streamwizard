@@ -16,9 +16,10 @@ export const RENOTIFY_INTERVAL_MS = 30 * 60 * 1000;
 /** Wait between two attempts at a message that reached no channel. */
 export const NOTIFY_RETRY_INTERVAL_MS = 60 * 1000;
 
-/** Failed messages sent again per pass. A channel that is down can take its
- * full timeout for each one, and a pass has to finish. The rest stay due. */
-export const MAX_RESENDS_PER_PASS = 3;
+/** Late messages per pass: failed ones sent again, and alerts announced after
+ * their silence ended. A channel that is down can take its full timeout for
+ * each one, and a pass has to finish. The rest stay due. */
+export const MAX_LATE_MESSAGES_PER_PASS = 3;
 
 export interface TransitionResult {
   upserts: AlertStateUpsert[];
@@ -50,17 +51,26 @@ function isSilenced(state: AlertState | undefined, now: Date): boolean {
   return !!state?.silenced_until && new Date(state.silenced_until) > now;
 }
 
-/** Keys of the failed messages to send again this pass, longest waiting first. */
-function pickResends(prev: AlertState[], rules: AlertRule[], now: Date): Set<string> {
+/** Keys of the alerts whose late message goes out this pass, longest waiting
+ * first. */
+function pickLateMessages(prev: AlertState[], rules: AlertRule[], now: Date): Set<string> {
   const ruleIds = new Set(rules.map((r) => r.id));
-  const lastTry = (s: AlertState) => (s.last_notified_at ? new Date(s.last_notified_at).getTime() : 0);
+  const isUnannouncedAlert = (s: AlertState) => s.status === "firing" && !s.notify_failed && isUnannounced(s);
+  const waitingSince = (s: AlertState) => {
+    const since = isUnannouncedAlert(s) ? s.first_fired_at : s.last_notified_at;
+    return since ? new Date(since).getTime() : 0;
+  };
   return new Set(
     prev
-      .filter((s) => (s.status === "firing" && s.notify_failed) || owesResolved(s))
       .filter((s) => ruleIds.has(s.rule_id) && !isSilenced(s, now))
-      .filter((s) => now.getTime() - lastTry(s) >= NOTIFY_RETRY_INTERVAL_MS)
-      .sort((a, b) => lastTry(a) - lastTry(b))
-      .slice(0, MAX_RESENDS_PER_PASS)
+      .filter(
+        (s) =>
+          isUnannouncedAlert(s) ||
+          (((s.status === "firing" && s.notify_failed) || owesResolved(s)) &&
+            now.getTime() - waitingSince(s) >= NOTIFY_RETRY_INTERVAL_MS),
+      )
+      .sort((a, b) => waitingSince(a) - waitingSince(b))
+      .slice(0, MAX_LATE_MESSAGES_PER_PASS)
       .map((s) => stateKey(s.rule_id, s.entity_id)),
   );
 }
@@ -97,14 +107,26 @@ function resolvedNotification(rule: AlertRule, existing: AlertState, env: Env): 
   };
 }
 
-/** Leave rules that could not be evaluated out of `rules`: a rule without
- * breaches resolves its firing alerts. */
+/** What is known of a firing alert whose rule can't be checked right now. */
+function lastKnownBreach(rule: AlertRule, firing: AlertState): Breach {
+  return {
+    entityId: firing.entity_id,
+    severity: (firing.severity as Severity | null) ?? "warn",
+    value: firing.last_value ?? undefined,
+    message: firing.message ?? rule.title,
+  };
+}
+
+/** A rule without breaches resolves its firing alerts, so rules that could not
+ * be checked go in `unknownRuleIds`: their alerts keep the state they had, and
+ * only messages still owed about them are sent. */
 export function computeTransitions(
   env: Env,
   prev: AlertState[],
   breachesByRule: Map<string, Breach[]>,
   rules: AlertRule[],
   now: Date,
+  unknownRuleIds: ReadonlySet<string> = new Set(),
 ): TransitionResult {
   const upserts: AlertStateUpsert[] = [];
   const events: AlertEventInsert[] = [];
@@ -112,9 +134,10 @@ export function computeTransitions(
 
   const prevByKey = new Map(prev.map((s) => [stateKey(s.rule_id, s.entity_id), s]));
   const nowIso = now.toISOString();
-  const resendKeys = pickResends(prev, rules, now);
+  const lateKeys = pickLateMessages(prev, rules, now);
 
   for (const rule of rules) {
+    const unknown = unknownRuleIds.has(rule.id);
     const breaches = breachesByRule.get(rule.id) ?? [];
     const breachByEntity = new Map(breaches.map((b) => [b.entityId, b]));
 
@@ -126,10 +149,12 @@ export function computeTransitions(
     }
 
     for (const entityId of entityIds) {
-      const breach = breachByEntity.get(entityId);
       const existing = prevByKey.get(stateKey(rule.id, entityId));
       const silenced = isSilenced(existing, now);
-      const resendDue = resendKeys.has(stateKey(rule.id, entityId));
+      const lateDue = lateKeys.has(stateKey(rule.id, entityId));
+      if (unknown && !lateDue) continue;
+      const breach =
+        unknown && existing?.status === "firing" ? lastKnownBreach(rule, existing) : breachByEntity.get(entityId);
 
       if (breach) {
         const wasFiring = existing?.status === "firing";
@@ -137,12 +162,13 @@ export function computeTransitions(
         const shouldFire = !wasFiring && consecutive >= rule.forTicks;
         const escalated = wasFiring && existing?.severity === "warn" && breach.severity === "crit";
         const owed = existing?.notify_failed === true;
-        const resend = wasFiring && resendDue && !escalated;
+        const resend = wasFiring && owed && lateDue && !escalated;
         const renotifyDue =
           wasFiring &&
           !owed &&
-          (isUnannounced(existing) ||
+          (lateDue ||
             (breach.severity === "crit" &&
+              !isUnannounced(existing) &&
               !!existing.last_notified_at &&
               now.getTime() - new Date(existing.last_notified_at).getTime() >= RENOTIFY_INTERVAL_MS));
 
@@ -218,7 +244,7 @@ export function computeTransitions(
           if (!silenced) notifications.push(resolvedNotification(rule, existing, env));
         } else if (owesResolved(existing) && silenced) {
           upserts.push(okRow(existing, env));
-        } else if (owesResolved(existing) && resendDue) {
+        } else if (owesResolved(existing) && lateDue) {
           upserts.push(okRow(existing, env, { last_notified_at: nowIso }));
           notifications.push({ ...resolvedNotification(rule, existing, env), resend: true });
         } else if (existing.consecutive_breaches > 0) {
