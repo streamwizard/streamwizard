@@ -1,3 +1,4 @@
+import { reportError } from "@repo/sentry";
 import type { ServerWebSocket } from "bun";
 import type { ConnectionData } from "@/types/connections";
 
@@ -23,5 +24,31 @@ export function broadcastToConsumers(userId: string, type: string, payload: unkn
     const filter = ws.data.consumerTypes;
     if (filter && filter.size > 0 && !filter.has(type)) continue;
     ws.send(msg);
+  }
+}
+
+/** A deploy or a lost connection leaves the old socket open this long at most. */
+const OVERLAP_MS = 3 * 60_000;
+const reportedServices = new Set<string>();
+
+/**
+ * Reports a service that is connected twice: two auto switchers would both
+ * switch the same scenes. One in test mode doesn't count. Each case is
+ * reported once, until only one is left.
+ */
+export function reportDoubleConsumers(now = Date.now()): void {
+  const counts = new Map<string, number>();
+  for (const { data } of consumers) {
+    if (data.dryRun || now - data.connectedAt < OVERLAP_MS) continue;
+    const source = data.source ?? "unknown";
+    counts.set(source, (counts.get(source) ?? 0) + 1);
+  }
+  for (const source of reportedServices) {
+    if ((counts.get(source) ?? 0) < 2) reportedServices.delete(source);
+  }
+  for (const [source, count] of counts) {
+    if (count < 2 || reportedServices.has(source)) continue;
+    reportedServices.add(source);
+    reportError(new Error("A service that may run only once is connected more than once"), "consumers.double", { source, count });
   }
 }

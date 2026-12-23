@@ -5,6 +5,12 @@ use serde_json::json;
 use crate::bounded;
 use crate::common::*;
 
+/// The `/health` answer, as the Docker healthcheck reads it.
+fn health(s: &Stack) -> serde_json::Value {
+    let body = switcher::health::probe(s.health, Duration::from_secs(1)).unwrap();
+    serde_json::from_str(&body).unwrap()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn goes_live_with_a_guarded_switch_a_report_and_a_status() {
     bounded(async {
@@ -44,16 +50,13 @@ async fn goes_live_with_a_guarded_switch_a_report_and_a_status() {
             dials.iter().any(|d| d.contains("role=consumer"))
                 && dials.iter().any(|d| d == "role=bot")
         );
-        let h = switcher::health::probe(s.health, Duration::from_secs(1)).unwrap();
-        let h: serde_json::Value = serde_json::from_str(&h).unwrap();
+        assert!(!dials.iter().any(|d| d.contains("dry_run")), "{dials:?}");
+        let h = health(&s);
         assert_eq!(
-            (
-                h["feed"].as_str(),
-                h["users"].as_u64(),
-                h["dry_run"].as_bool()
-            ),
-            (Some("up"), Some(1), Some(false))
+            (h["feed"].as_str(), h["users"].as_u64()),
+            (Some("up"), Some(1))
         );
+        assert_eq!((&h["status"], &h["dry_run"]), (&json!("ok"), &json!(false)));
         assert!(
             h["command_delay_ms"]["last"].as_u64().unwrap() < 1_000,
             "{h}"
@@ -92,6 +95,15 @@ async fn dry_run_decides_but_sends_nothing_that_changes() {
     bounded(async {
         let s = stack(1, true).await;
         s.ready().await;
+        // Test mode shows in /health and at ws-server.
+        let h = health(&s);
+        assert_eq!(
+            (&h["status"], &h["dry_run"]),
+            (&json!("dry_run"), &json!(true))
+        );
+        let dials = s.ws.dials.lock().unwrap().clone();
+        let mut feeds = dials.iter().filter(|d| d.contains("role=consumer"));
+        assert!(feeds.all(|d| d.contains("dry_run=1")), "{dials:?}");
         let u = user(1);
         s.feed(1, 3_000, good).await;
         s.feed(1, 2_000, down).await;

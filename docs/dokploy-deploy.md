@@ -32,14 +32,15 @@ Examples:
 | App              | Docker File                          |
 | ---------------- | ------------------------------------ |
 | discord-bot      | `apps/discord-bot/Dockerfile`        |
+| obs-auto-switcher | `infra/docker/switcher/Dockerfile` ([how to change over](./auto-switcher-changeover.md)) |
 | rest-api         | `apps/rest-api/Dockerfile`           |
 | streamwizard-bot | `apps/streamwizard-bot/Dockerfile`   |
 | ws-server        | `apps/ws-server/Dockerfile`          |
 | web-overlay      | `apps/web-overlay/Dockerfile`        |
 | web-streamwizard | `apps/web-streamwizard/Dockerfile`   |
 
-The Dockerfile path is relative to the context root, so it keeps the
-`apps/<app-name>/` prefix even though the context is `.`.
+The Dockerfile path is relative to the context root, so it keeps its folders
+(`apps/<app-name>/`) even though the context is `.`.
 
 ## How to confirm the context is correct
 
@@ -153,7 +154,7 @@ the apps below survive that, but not a second copy that stays.
 | rest-api | One | Its jobs (viewer counts, token checks, live-role sweep, backups, CMS schedule, asset reconcile) start in every copy, and the EventSub duplicate check is in memory. |
 | ws-server | One | Overlay rooms live in memory: an event that reaches one copy never reaches overlays connected to the other. |
 | discord-bot | One | Each copy would get every Discord event (activity counted twice, welcomes sent twice). Several copies need Discord sharding first. |
-| obs-auto-switcher | One | Streaks and overrides live in memory; two copies would race conflicting scene switches. |
+| obs-auto-switcher | One | Its timers live in memory; two copies would both switch the same scenes. ws-server reports two that both act (`consumers.double`); a second one in test mode is fine. |
 | alert-worker | One | A database lock stops two passes from overlapping, but two copies tick twice as often, so rules with `forTicks` fire sooner than set. |
 | workflow-engine | Any number | Every job is claimed by one of them. They share one Redis. |
 

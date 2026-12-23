@@ -164,12 +164,12 @@ describe("subscriber token in the Authorization header", () => {
   });
 });
 
-describe("monitor upgrades", () => {
+describe("monitor and consumer upgrades", () => {
   const signing = new Map<ServiceName, string>();
   const keys: ServiceJwk[] = [];
 
   beforeAll(async () => {
-    for (const svc of ["web-admin", "rest-api"] as ServiceName[]) {
+    for (const svc of ["web-admin", "rest-api", "obs-auto-switcher"] as ServiceName[]) {
       const { privateKey, publicKey } = await generateKeyPair("EdDSA", { crv: "Ed25519", extractable: true });
       const pub = await exportJWK(publicKey);
       const kid = await calculateJwkThumbprint(pub);
@@ -227,6 +227,14 @@ describe("monitor upgrades", () => {
     const res = await handleUpgrade(new Request("http://ws.local/ws?role=monitor"), server);
     expect(res?.status).toBe(401);
     expect(upgraded).toBeNull();
+  });
+
+  test("an auto switcher in test mode is marked as such", async () => {
+    const headers = { authorization: `Bearer ${await token("obs-auto-switcher", "consumer")}` };
+    for (const [query, dryRun] of [["", false], ["&dry_run=1", true]] as const) {
+      expect(await handleUpgrade(new Request(`http://ws.local/ws?role=consumer&types=a${query}`, { headers }), server)).toBeUndefined();
+      expect(upgraded?.data).toMatchObject({ role: "consumer", source: "obs-auto-switcher", dryRun });
+    }
   });
 
   test("without service keys the monitor is not configured", async () => {

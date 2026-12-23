@@ -211,6 +211,14 @@ What building `crates/switcher` settled:
   in `streamwizard.auto_switcher_status_dry_run` (ws-server routes any
   event type of a bot broadcast; the status card ignores it). Reads stay
   real: they seed its scene, and tell it when OBS is not running.
+  `/health` then says `"status": "dry_run"` (still a 200: the container is
+  fine), and `ok` only when it switches for real.
+- **One switcher** (SW-814): two that both act would switch the same scenes.
+  The feed socket says `dry_run=1` in test mode (an older ws-server ignores
+  it), and ws-server reports to Sentry (`consumers.double`) when two of the
+  same service without it stay connected for more than 3 minutes; the admin
+  app's topology page shows how many are connected. Changing over from the old
+  switcher: `docs/auto-switcher-changeover.md`.
 - **Command delay:** from the decision (the read right before the set) to
   the set's answer, per switch, in the log (`scene switch answered`,
   `delay_ms`; a refused or lost set also logs `scene switch failed` with the
