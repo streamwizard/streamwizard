@@ -190,8 +190,19 @@ export function overridesFromSnapshot(snapshot: TickSnapshot): RuleOverrides {
 // after a deploy mid-outage, alerts may re-fire once. Acceptable.
 const stateMirror = new Map<Env, Map<string, AlertState>>();
 
+// The last good snapshot. When one fails, the pass keeps watching the nodes
+// and VMs from this one, with the admin's rule settings and channels.
+let lastSnapshot: TickSnapshot | null = null;
+
 // Last snapshot summary logged, so a tick only logs when it changes.
 let lastSnapshotLine: string | null = null;
+
+/** Tests only: forget what earlier passes left behind. */
+export function resetEngineState(): void {
+  stateMirror.clear();
+  lastSnapshot = null;
+  lastSnapshotLine = null;
+}
 
 function mirrorKey(row: { rule_id: string; entity_id?: string | null }): string {
   return `${row.rule_id} ${row.entity_id ?? ""}`;
@@ -381,19 +392,30 @@ async function evaluateEnv(
   probeResults.set(tick.supabaseProbe.id, tick.supabaseProbe);
   const ctx: EnvContext = { env: alertEnv, now, supabase: supabaseAdmin, registry, probeResults };
 
+  // Rules this pass can't answer. They stay out of the state machine, so
+  // their alerts keep the state they had. Who is live changes by the minute,
+  // so rules about that don't run on an older snapshot.
+  const unknownRuleIds = new Set<string>();
+  const evaluatedRules = activeRules.filter((rule) => {
+    if (tick.supabaseHealthy || !rule.needsFreshSnapshot) return true;
+    unknownRuleIds.add(rule.id);
+    return false;
+  });
+
   // One broken query must never kill the whole tick.
   const evaluations = await Promise.allSettled(
-    activeRules.map((rule: AlertRule) => withTimeout(rule.evaluate(ctx), RULE_TIMEOUT_MS, `rule ${rule.id}`)),
+    evaluatedRules.map((rule: AlertRule) => withTimeout(rule.evaluate(ctx), RULE_TIMEOUT_MS, `rule ${rule.id}`)),
   );
   const breachesByRule = new Map<string, Breach[]>();
   let ruleErrors = 0;
   evaluations.forEach((result, i) => {
-    const rule = activeRules[i];
+    const rule = evaluatedRules[i];
     if (!rule) return;
     if (result.status === "fulfilled") {
       if (result.value.length > 0) breachesByRule.set(rule.id, result.value);
     } else {
       ruleErrors++;
+      unknownRuleIds.add(rule.id);
       if (shouldReportError(alertEnv, rule.id, result.reason, now.getTime())) {
         Sentry.captureException(result.reason, { tags: { alertRule: rule.id, alertEnv } });
       }
@@ -403,7 +425,8 @@ async function evaluateEnv(
   // Node-down dedup: needs both this tick's breaches and prev firing state.
   suppressRedundantNodeProbes(breachesByRule, tick.prev, registry);
 
-  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now);
+  const knownRules = rules.filter((r) => !unknownRuleIds.has(r.id));
+  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, knownRules, now);
   const { upserts, notifications } = transitions;
 
   // Mirror before dispatch: if the process dies mid-dispatch, the next tick's
@@ -441,7 +464,7 @@ async function evaluateEnv(
 
   return {
     env: alertEnv,
-    rulesEvaluated: activeRules.length,
+    rulesEvaluated: evaluatedRules.length,
     ruleErrors,
     breaches: [...breachesByRule.values()].reduce((sum, b) => sum + b.length, 0),
     fired: notifications.filter((n) => n.kind === "fired").length,
@@ -492,11 +515,15 @@ export async function runEvaluationPass(): Promise<TickSummary> {
     }
   }
 
-  // Fail open on any snapshot failure: empty registry, code-default
-  // overrides, env-default notification route, mirror state — and run the
-  // pass anyway. A Supabase outage must never silence alerting.
-  const registry: Registry = snapshot
-    ? registryFromSnapshot(snapshot)
+  // Fail open on any snapshot failure: run the pass anyway, on the last good
+  // snapshot and the mirrored state. Without one (the worker started during
+  // the outage) that means an empty registry, code-default overrides and the
+  // env-default notification route. A Supabase outage must never silence
+  // alerting.
+  if (snapshot) lastSnapshot = snapshot;
+  const known = snapshot ?? lastSnapshot;
+  const registry: Registry = known
+    ? registryFromSnapshot(known)
     : {
         obsNodes: [],
         ingestNodes: [],
@@ -505,8 +532,8 @@ export async function runEvaluationPass(): Promise<TickSummary> {
         anyChannelLive: false,
         proxmoxVmAlertSettings: [],
       };
-  const overrides: RuleOverrides = snapshot ? overridesFromSnapshot(snapshot) : {};
-  const notifyRoute = resolveRoute(alertEnv, snapshot?.notification_config ?? null);
+  const overrides: RuleOverrides = known ? overridesFromSnapshot(known) : {};
+  const notifyRoute = resolveRoute(alertEnv, known?.notification_config ?? null);
   const prev: AlertState[] = snapshot
     ? (snapshot.alert_states as AlertState[])
     : [...(stateMirror.get(alertEnv)?.values() ?? [])];

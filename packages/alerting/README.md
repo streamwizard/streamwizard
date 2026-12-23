@@ -22,6 +22,8 @@ Put it in the file in `src/rules/` that fits, with a test next to it. Rules get 
 
 ## When something goes wrong
 
+- **A rule can't be checked** (a query fails or takes too long): its alerts stay as they were. Only a check that ran can resolve an alert.
+- **The database can't be reached:** the run goes on with the nodes, rule settings and channels it read last. Rules that need to know who is live wait until it is back.
 - **A message reached no channel:** it is sent again after a minute, until one channel gets it. That goes for a new alert, a worse one and a resolved one.
 - **An alert starts while it is silenced:** you get the message when the silence ends, if it is still going on.
 

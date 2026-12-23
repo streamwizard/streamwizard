@@ -106,6 +106,9 @@ export interface AlertRule {
   /** false = admin disabled via alert_rule_config; skipped at evaluation but
    * kept in the state machine so a firing alert resolves cleanly. */
   enabled?: boolean;
+  /** The rule asks who is live right now, so it only runs on a snapshot from
+   * this very pass, not on the last good one. */
+  needsFreshSnapshot?: boolean;
   meta?: RuleMeta;
   evaluate(ctx: EnvContext): Promise<Breach[]>;
 }

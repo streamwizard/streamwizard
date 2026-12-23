@@ -189,6 +189,7 @@ export function customRule(
     crit?: RuleKnob;
     /** Code default for enabled; an alert_rule_config row still wins. */
     enabled?: boolean;
+    needsFreshSnapshot?: boolean;
     evaluate: (ctx: EnvContext, t: { warn: number; crit: number }) => Promise<Breach[]>;
   },
   overrides: RuleOverrides,
@@ -204,6 +205,7 @@ export function customRule(
     envs: o.envs ?? opts.envs,
     forTicks: o.forTicks ?? opts.forTicks,
     enabled: o.enabled ?? opts.enabled ?? true,
+    needsFreshSnapshot: opts.needsFreshSnapshot,
     meta: { warn: opts.warn, crit: opts.crit, defaultForTicks: opts.forTicks, defaultEnvs: opts.envs, defaultEnabled: opts.enabled ?? true },
     evaluate: (ctx) => opts.evaluate(ctx, t),
   };

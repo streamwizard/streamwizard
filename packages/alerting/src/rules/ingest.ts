@@ -100,6 +100,7 @@ export function ingestRules(overrides: RuleOverrides): AlertRule[] {
         title: "Ingest stream stalled",
         forTicks: 2,
         envs: ["prod", "staging"],
+        needsFreshSnapshot: true,
         async evaluate(ctx) {
           if (ctx.registry.liveIngestSessions.length === 0) return [];
           const activity = await queryIngestStreamActivity("2m");
