@@ -12,7 +12,7 @@ ws-server on the node's own `role=ingest-node` socket
 | What | Call | When |
 |---|---|---|
 | open | rest-api `POST /api/ingest-nodes/sessions`: `{protocol: "srt"\|"srtla", stream_key, remote_ip?}` or `{protocol: "swl", live_session_id: <wire id, 16 hex>, remote_ip?}` → 201 `{session_id, user_id, output_keys}` | SRT/SRTLA connect; a phone session's first authentic packet (again after 5 s of silence) |
-| end | rest-api `POST /api/ingest-nodes/sessions/:id/end` `{last_bitrate_kbps, reason?}` (SWIRL-485; rest-api passes `reason` on in `streamwizard.ingest_session_ended`) | sender gone, phone stopped or silent 5 s; transient failures retried for 10 min |
+| end | rest-api `POST /api/ingest-nodes/sessions/:id/end` `{last_bitrate_kbps, reason?}` (SWIRL-485; rest-api passes `reason` on in `streamwizard.ingest_session_ended`) | sender gone, phone stopped or silent 5 s |
 | privacy scene | rest-api `POST /api/ingest-nodes/sessions/:id/privacy-scene` `{scene_uuid}` → 200; 4xx final, 5xx retried for 30 s (§17.8) | `CMD_PRIVACY` on from the phone (SWIRL-441) |
 | rows | rest-api `POST /api/ingest-nodes/session-stats` `{rows}` (the `ingest_session_stats` columns) | one batch per node every 30 s and at shutdown |
 | live stats | ws-server `/ws?role=ingest-node`, frame `{kind: "ingest_stats", session_id: <ingest_sessions id>, protocol, stats, feed_state?, at}` | every 1 s per open session; a phone session also sends the same frame as `kind: "ingest_stats_now"` at once when `feed_state` changes (SWIRL-485, below); `ping` every 10 s, no `pong` by the next one redials |
