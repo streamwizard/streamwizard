@@ -1,11 +1,13 @@
 import "server-only";
 import type { Json } from "@repo/supabase/types/supabase";
+import type { WorkflowOrigin } from "@repo/posthog/server";
 import { reportError } from "@repo/sentry";
 import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
 import { countWorkflows } from "@repo/supabase/queries/workflows/manage";
 import { saveWorkflowVersion, WorkflowOnLimitError } from "@repo/supabase/queries/workflows/workflows";
 import { broadcastToUser } from "@repo/ws-client";
 import { nodesMissingScopes } from "@repo/workflows/catalog/scopes";
+import { usedStepTypes } from "@repo/workflows/definition/graph";
 import { usedOverlayItems } from "@repo/workflows/definition/overlay-items";
 import { DEFINITION_SCHEMA_VERSION } from "@repo/workflows/definition/schema";
 import { type ValidationIssue, validateDefinition } from "@repo/workflows/definition/validate";
@@ -13,6 +15,7 @@ import { WORKFLOW_MESSAGE_TYPES, type WorkflowTestMessage } from "@repo/workflow
 import { ActionError } from "@/lib/action-error";
 import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { track } from "@/lib/tracking/track";
 import { loadStepProducts, loadWorkflowLimits } from "@/lib/workflows/limits";
 import { eventProvider } from "@repo/workflows/events/types";
 import { waitTopics } from "@repo/workflows/waits/waits";
@@ -83,7 +86,8 @@ export function blockedReason(check: WorkflowCheck): string | null {
 export async function persistWorkflow(
   ctx: AuthContext,
   input: {
-    workflowId: string | null;
+    /** The workflow to save, or where a new one comes from. */
+    target: { workflowId: string } | WorkflowOrigin;
     name: string;
     definition: unknown;
     /** Null leaves On/Off as it is. */
@@ -93,9 +97,12 @@ export async function persistWorkflow(
   },
 ): Promise<SavedWorkflow> {
   const { result, check, limits } = await checkWorkflow(ctx, input.definition);
-  if (input.workflowId === null) {
-    const count = await countWorkflows(ctx.supabase, ctx.user.id);
+  const existingId = "workflowId" in input.target ? input.target.workflowId : null;
+  let count = 0;
+  if (existingId === null) {
+    count = await countWorkflows(ctx.supabase, ctx.user.id);
     if (count >= limits.max_workflows) {
+      await track("workflow_limit_hit", { limit: "workflows" }, ctx.user);
       throw new ActionError(`You have ${count} of ${limits.max_workflows} workflows. Delete one to make room for a new one.`);
     }
   }
@@ -104,7 +111,7 @@ export async function persistWorkflow(
   }
 
   const { workflowId, version, enabled } = await saveWorkflowVersion(ctx.supabase, {
-    workflowId: input.workflowId,
+    workflowId: existingId,
     name: input.name,
     enabled: blockedReason(check) === null ? input.enabled : false,
     expectedVersion: input.expectedVersion,
@@ -118,16 +125,40 @@ export async function persistWorkflow(
     },
     listensTo: waitTopics(result.definition),
     overlayItemIds: usedOverlayItems(result.definition),
-  }).catch((error) => {
-    throw error instanceof WorkflowOnLimitError ? new ActionError(onLimitMessage(limits.max_workflows)) : error;
+  }).catch(async (error) => {
+    throw error instanceof WorkflowOnLimitError ? await onLimitRefusal(ctx, limits.max_workflows) : error;
   });
   await notifyWorkflowChanged(ctx.user.id, workflowId);
+
+  const trigger = result.trigger.type;
+  if ("source" in input.target) {
+    await track("workflow_created", { workflow_id: workflowId, trigger, workflow_count: count + 1, workflow_limit: limits.max_workflows, ...input.target }, ctx.user);
+  } else {
+    await track(
+      "workflow_saved",
+      {
+        workflow_id: workflowId,
+        trigger,
+        step_types: usedStepTypes(result.definition),
+        step_count: check.stepCount,
+        finished: check.issues.length === 0,
+        enabled,
+      },
+      ctx.user,
+    );
+    // Switching on with unsaved edits saves them in one go, so the switch is counted here.
+    if (input.enabled !== null && input.enabled === enabled) {
+      await track("workflow_enabled_toggled", { workflow_id: workflowId, enabled }, ctx.user);
+    }
+    if (check.stepCount > limits.max_steps_per_workflow) await track("workflow_limit_hit", { limit: "steps" }, ctx.user);
+  }
   return { ...check, workflowId, enabled, version };
 }
 
-/** Switching on one more than the plan allows, after a downgrade. */
-export function onLimitMessage(max: number): string {
-  return `Your plan allows ${max} ${max === 1 ? "workflow" : "workflows"} at a time. Switch another one off first.`;
+/** What to throw when switching on one more than the plan allows, after a downgrade. */
+export async function onLimitRefusal(ctx: AuthContext, max: number): Promise<ActionError> {
+  await track("workflow_limit_hit", { limit: "enabled_workflows" }, ctx.user);
+  return new ActionError(`Your plan allows ${max} ${max === 1 ? "workflow" : "workflows"} at a time. Switch another one off first.`);
 }
 
 /**

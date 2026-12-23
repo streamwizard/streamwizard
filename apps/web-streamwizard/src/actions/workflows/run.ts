@@ -14,6 +14,7 @@ import { applySampleValues, type TryItValues, TryItValuesSchema } from "@repo/wo
 import { type PreviewAction, previewTryIt, typedPeople, withTwitchUser } from "@repo/workflows/try-it-preview";
 import { ActionError, toActionError } from "@/lib/action-error";
 import { type AuthContext, tryAuthContext } from "@/lib/auth";
+import { track } from "@/lib/tracking/track";
 import { checkWorkflow, requestTestRun } from "@/lib/workflows/persist";
 
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
@@ -122,6 +123,7 @@ export async function tryWorkflow(workflowId: string, testValues: unknown = {}):
   try {
     const { event } = await testRun(ctx, await savedDefinition(ctx, args.id), args.values);
     await requestTestRun(ctx.user.id, { workflowId: args.id, event, source: "try_it" });
+    await track("workflow_tested", { workflow_id: args.id, source: "try_it" }, ctx.user);
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.try", "Couldn't start the test. Try again in a minute.") };
@@ -161,6 +163,7 @@ export async function replayWorkflowRun(runId: string): Promise<{ success: boole
     const run = await pastRun(ctx, runId);
     const event = { ...run.event, id: dashboardEventId("replay"), occurredAt: new Date().toISOString() };
     await requestTestRun(ctx.user.id, { workflowId: run.workflowId, event, source: "replay" });
+    await track("workflow_tested", { workflow_id: run.workflowId, source: "replay" }, ctx.user);
     return { success: true, error: null };
   } catch (error) {
     return { success: false, error: toActionError(error, "workflows.replay", "Couldn't replay that event. Try again in a minute.") };

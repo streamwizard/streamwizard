@@ -3,7 +3,7 @@ import { TtlCache } from "@repo/ttl-cache";
 import type { AppEvent, EventMap } from "./event-map";
 
 export { isInternalEmail } from "./internal";
-export type { AppEvent, EventMap, SetupBlockerAnswer, SignupChannel, SignupSourceProps } from "./event-map";
+export type { AppEvent, EventMap, SetupBlockerAnswer, SignupChannel, SignupSourceProps, WorkflowOrigin } from "./event-map";
 
 interface TrackingConfig {
   // Which app sent the event ("web-streamwizard", "discord-bot", ...). Lands on

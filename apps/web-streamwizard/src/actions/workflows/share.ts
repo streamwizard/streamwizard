@@ -9,6 +9,7 @@ import type { Json } from "@repo/supabase/types/supabase";
 import { copyShared, makeShared } from "@repo/workflows/library/shared-content";
 import { ActionError, toActionError, zodErrorMessage } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
+import { track } from "@/lib/tracking/track";
 import { clearLibraryCache, loadSharedContent } from "@/lib/workflows/library";
 import { firstPlayerId, ownTimeZone, SIGNED_OUT } from "@/lib/workflows/new-workflow";
 import { checkWorkflow, persistWorkflow } from "@/lib/workflows/persist";
@@ -42,6 +43,7 @@ export async function shareWorkflow(input: ShareWorkflowInput): Promise<Result> 
     const content = makeShared(result.definition) as unknown as Json;
     const sent = await submitSharedWorkflow(supabaseAdmin, { userId: ctx.user.id, workflowId, version, name, description, content, showMaker });
     if (!sent) throw new ActionError(changed);
+    await track("workflow_shared", { workflow_id: workflowId }, ctx.user);
     clearLibraryCache();
     showChanges(workflowId);
     return DONE;
@@ -76,6 +78,7 @@ export async function stopSharing(workflowId: string): Promise<Result> {
 
   try {
     await stopSharingWorkflow(supabaseAdmin, ctx.user.id, parsed.data);
+    await track("workflow_unshared", { workflow_id: parsed.data }, ctx.user);
     clearLibraryCache();
     showChanges(parsed.data);
     return DONE;
@@ -94,7 +97,7 @@ export async function createWorkflowFromShared(slug: string, timeZone: string): 
     const [shared, overlayPlayerId] = await Promise.all([parsed.success ? loadSharedContent(parsed.data) : null, firstPlayerId(ctx)]);
     if (!shared) throw new ActionError("That workflow isn't in the library anymore.");
     const saved = await persistWorkflow(ctx, {
-      workflowId: null,
+      target: { source: "library", shared_workflow_id: shared.id },
       name: shared.name,
       definition: copyShared(shared.content, { timeZone: ownTimeZone(timeZone), overlayPlayerId }),
       enabled: false,

@@ -84,8 +84,8 @@ export async function loadLibraryPage(slug: string): Promise<LibraryPage | null>
 }
 
 /** The workflow itself, for making a copy: straight from the database, so one that was just taken down can't be copied. */
-export async function loadSharedContent(slug: string): Promise<{ name: string; content: SharedContent } | null> {
+export async function loadSharedContent(slug: string): Promise<{ id: string; name: string; content: SharedContent } | null> {
   const row = await getLibraryWorkflow(supabaseAdmin, slug);
   const content = row && readContent(row);
-  return row && content ? { name: row.name, content } : null;
+  return row && content ? { id: row.id, name: row.name, content } : null;
 }

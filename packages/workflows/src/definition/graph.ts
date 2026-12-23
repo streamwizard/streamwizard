@@ -64,3 +64,9 @@ export function keptBranch(branches: readonly StepBranch[]): EdgeKind | undefine
 export function isCountedStep(node: WorkflowNode, triggerId: string | null): boolean {
   return node.id !== triggerId && node.type !== END_STEP;
 }
+
+/** The step types in it, each once and sorted, without the trigger and End. Only types from the catalog. */
+export function usedStepTypes(def: WorkflowDefinition): string[] {
+  const types = def.nodes.map((node) => node.type).filter((type) => type !== END_STEP && (getStep(type)?.kind ?? "trigger") !== "trigger");
+  return [...new Set(types)].sort();
+}
