@@ -14,7 +14,7 @@ import {
 import { Separator } from "@repo/ui";
 import { Slider } from "@repo/ui";
 import { Switch } from "@repo/ui";
-import { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import { X } from "lucide-react";
 import { InspectorSection } from "@/components/shared/inspector-section";
 import {

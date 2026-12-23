@@ -4,14 +4,14 @@ import { guidSchema } from "@repo/schemas/ids";
 import { randomUUID } from "crypto";
 import { track } from "@/lib/tracking/track";
 import { tryAuthContext } from "@/lib/auth";
-import { getCloudObsAccess, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access";
+import { getCloudObsAccess, instanceLimitReached, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
 import { missingTwitchScopes } from "@repo/schemas/twitch-scopes";
 import { signNodeToken } from "@repo/node-token";
 import { reportError } from "@repo/sentry";
 import { getProductAccess, getUserActiveSubscriptionId } from "@repo/supabase/queries/subscriptions/subscriptions";
-import { type NodeObsInstance, type ObsInstance, getInstanceNodeApiUrl, getUserRunningInstance, getUserLatestInstance, pickAvailableNode } from "@repo/supabase/queries/obs-nodes/instances";
+import { type NodeObsInstance, type ObsInstance, countObsInstancesForUser, getInstanceNodeApiUrl, getUserRunningInstance, getUserLatestInstance, pickAvailableNode } from "@repo/supabase/queries/obs-nodes/instances";
 import { getInstanceObsWsPasswordFields } from "@repo/supabase/queries/obs-nodes/instance-details";
 import { launchInstanceOptionsSchema } from "@/schemas/obs";
 
@@ -108,11 +108,12 @@ export async function launchMyInstanceAction(options: { resolution?: string; tem
 
   const adminClient = createAdminClient();
 
-  const [node, subscriptionId, twitchScopes, access] = await Promise.all([
+  const [node, subscriptionId, twitchScopes, access, instanceCount] = await Promise.all([
     pickAvailableNode(adminClient),
     getUserActiveSubscriptionId(adminClient, userId, "cloud_obs"),
     getTwitchScopes(supabase),
     getProductAccess(supabase, "cloud_obs"),
+    countObsInstancesForUser(adminClient, userId),
   ]);
 
   if (!node?.api_url) {
@@ -124,6 +125,12 @@ export async function launchMyInstanceAction(options: { resolution?: string; tem
   if (!subscriptionId || !access.canInteract) {
     await track("cloud_obs_launch_failed", { reason: "no_subscription" }, ctx.user);
     return { data: null, error: "No active Cloud OBS subscription found." };
+  }
+  // The plan says how many instances its owner may have. The database refuses
+  // one too many as well; checking here gives the user a sentence they can act on.
+  if (instanceLimitReached(access.plan, instanceCount)) {
+    await track("cloud_obs_launch_failed", { reason: "instance_limit" }, ctx.user);
+    return { data: null, error: "You already have a Cloud OBS container. Start it from your dashboard." };
   }
   // The instance goes live with the user's Twitch stream key, which the node
   // fetches through rest-api. Without the scope that fetch returns nothing and
