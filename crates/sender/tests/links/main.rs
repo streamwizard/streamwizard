@@ -17,6 +17,7 @@ use protocol::{
 };
 use sender::{LinkConfig, NoCallbacks, Outcome, Sender, SenderConfig, SocketSetup, State, clock};
 use zeroize::Zeroizing;
+mod blocked;
 mod link_changes;
 mod power;
 mod scheduling;

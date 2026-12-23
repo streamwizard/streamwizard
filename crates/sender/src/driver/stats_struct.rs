@@ -51,7 +51,8 @@ stats! {
     /// dropped (SWIRL-493; these count in `datagrams_sent` too, as the
     /// kernel took them).
     datagrams_filtered,
-    /// `send_to` errors (no network, buffer full); the datagram is lost.
+    /// Datagrams the socket did not take (no network, send buffer full);
+    /// for a full buffer `DATA` goes again, on another link if one is alive.
     send_errors,
     /// First `DATA` sends.
     data_sent,

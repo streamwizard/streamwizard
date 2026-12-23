@@ -150,6 +150,10 @@ pub type SendFilter = Box<dyn FnMut(&DatagramInfo) -> bool + Send>;
 /// and the fake phone; the app sets none.
 pub type RecvFilter = Box<dyn FnMut() -> bool + Send>;
 
+/// Whether the send buffer of this link's socket counts as full now (`true`:
+/// the socket takes nothing), by link id. For tests; the app sets none.
+pub type SocketFull = Box<dyn FnMut(u8) -> bool + Send>;
+
 /// Settings of one [`Sender`].
 pub struct SenderConfig {
     pub session_id: u64,
@@ -211,6 +215,7 @@ pub struct SenderConfig {
     pub clock: fn() -> u64,
     pub filter: Option<SendFilter>,
     pub recv_filter: Option<RecvFilter>,
+    pub full: Option<SocketFull>,
     /// Per-frame timing trace ([`crate::frame_trace`]); `None` (default)
     /// is off. A file that cannot be created leaves it off
     /// ([`Sender::frame_trace_error`]); streaming is not affected.
@@ -256,6 +261,7 @@ impl SenderConfig {
             clock: crate::clock::now_us,
             filter: None,
             recv_filter: None,
+            full: None,
             frame_trace: None,
             stall: StallConfig::default(),
             power: PowerConfig::default(),
@@ -285,6 +291,7 @@ impl fmt::Debug for SenderConfig {
             .field("pacing", &self.pacing)
             .field("filter", &self.filter.is_some())
             .field("recv_filter", &self.recv_filter.is_some())
+            .field("full", &self.full.is_some())
             .field("frame_trace", &self.frame_trace)
             .field("stall", &self.stall)
             .field("power", &self.power)

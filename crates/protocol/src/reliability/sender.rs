@@ -174,6 +174,14 @@ impl Sender {
         self.resend.extend(seqs);
     }
 
+    /// The socket did not take the packet just handed out for `seq` (its
+    /// buffer is full): queues it again, as if it was NACKed.
+    pub fn requeue(&mut self, seq: u32) {
+        if self.buffer.requeue(seq) {
+            self.resend.push_back(seq);
+        }
+    }
+
     /// A feed whose video chain a NACK showed broken (SWIRL-182): the
     /// phone no longer holds the start of the gap, so the receiver cannot
     /// decode until the next keyframe. Ask that feed's encoder for one now.

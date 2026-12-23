@@ -132,6 +132,17 @@
   another link's traffic. A link just added is not alive until its first
   round trip. A single link behaves as before: any authentic datagram
   counts. No wire change.
+- **A link that takes nothing (SW-843).** One thread sends for every link
+  and never waits for a socket (`MSG_DONTWAIT`). When a link's send buffer
+  is full (a Wi-Fi going out of range), the link is *blocked*: the refused
+  `DATA` is sealed again and goes first on another link, without waiting
+  for a `NACK`, and the scheduler treats the link as dead. Every 10 ms the
+  phone asks the kernel whether the socket takes datagrams again (it does
+  once half of the buffer is free); then the link is used as before. Probes
+  are still tried on it, so a link that stays blocked fails its round trips
+  and is dead after the link timeout. When every link that could carry
+  `DATA` is blocked, it waits in the pacer queue and gets old there by the
+  usual rule. Refused datagrams count in `send_errors`.
 - **Per-link loss** is counted on the phone: the share of the originals
   sent on that link alone that were NACKed (SWIRL-36; see below).
 - **Per-link estimation (SWIRL-36, built).** Step 2 of 3 (after the

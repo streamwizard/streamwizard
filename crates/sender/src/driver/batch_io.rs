@@ -1,8 +1,14 @@
 //! One `sendmmsg` per link per wake (SWIRL-373): the datagrams the pacer
 //! hands out in one wake go to the kernel in one syscall instead of one
 //! `sendto` each. Linux and Android only; elsewhere, and for any datagram
-//! `sendmmsg` refuses, plain `send_to`, so every datagram still gets its own
+//! `sendmmsg` refuses, one send per datagram, so each still gets its own
 //! result.
+//!
+//! No send waits for room in the socket's send buffer (`MSG_DONTWAIT`, on
+//! Linux and Android): one thread serves every link, so a full one must not
+//! hold up the others. The datagram and the rest of its batch then fail with
+//! `WouldBlock`. The flag is per call: the receive thread reads the same
+//! socket and does wait.
 //!
 //! No UDP GSO (`UDP_SEGMENT`): it needs equal sizes except the last, and a
 //! wake mixes full fragments with a frame's short last one, audio and
@@ -35,8 +41,42 @@ pub(super) fn send_batch(
         bufs,
         out,
         |rest| sendmmsg(socket, remote, rest),
-        |b| socket.send_to(b, remote).map(drop),
+        |b| send_one(socket, remote, b),
     )
+}
+
+/// Sends one datagram.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub(super) fn send_one(socket: &UdpSocket, remote: SocketAddr, buf: &[u8]) -> io::Result<()> {
+    sendmmsg(socket, remote, &[buf]).map(drop)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+pub(super) fn send_one(socket: &UdpSocket, remote: SocketAddr, buf: &[u8]) -> io::Result<()> {
+    socket.send_to(buf, remote).map(drop)
+}
+
+/// Whether the socket takes a datagram now. The kernel says so again once
+/// half of the send buffer is free.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub(super) fn writable(socket: &UdpSocket) -> bool {
+    use std::os::fd::AsRawFd;
+
+    let mut p = libc::pollfd {
+        fd: socket.as_raw_fd(),
+        events: libc::POLLOUT,
+        revents: 0,
+    };
+    // SAFETY: `p` is one valid pollfd that outlives the call, and its fd is
+    // open as long as `socket`; a timeout of 0 returns at once.
+    let rc = unsafe { libc::poll(&mut p, 1, 0) };
+    // An error state counts too: the next send reports it.
+    rc > 0
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+pub(super) fn writable(_: &UdpSocket) -> bool {
+    true
 }
 
 /// [`send_batch`] with the syscalls as closures (tests). `many` sends a
@@ -44,8 +84,10 @@ pub(super) fn send_batch(
 /// first datagram goes alone through `one`, which reports its own error,
 /// as before batching. After a partial send the rest is tried again; after
 /// `one` failed too (a dead link) the rest go one by one, so a dead link
-/// costs one syscall per datagram, as before. Returns the syscalls: each
-/// call of `one`, and of `many` unless it is unsupported here.
+/// costs one syscall per datagram, as before; but with a full send buffer
+/// (`WouldBlock`) the rest fail the same without a try. Returns the
+/// syscalls: each call of `one`, and of `many` unless it is unsupported
+/// here.
 fn send_with(
     bufs: &[&[u8]],
     out: &mut Vec<io::Result<()>>,
@@ -68,9 +110,18 @@ fn send_with(
         if n == 0 {
             calls += 1;
             let r = one(rest[0]);
+            let full = matches!(&r, Err(e) if e.kind() == io::ErrorKind::WouldBlock);
             alone |= r.is_err();
             out.push(r);
             i += 1;
+            if full {
+                out.extend(
+                    bufs[i..]
+                        .iter()
+                        .map(|_| Err(io::ErrorKind::WouldBlock.into())),
+                );
+                return calls;
+            }
         } else {
             out.extend((0..n).map(|_| Ok(())));
             i += n;
@@ -104,7 +155,14 @@ fn sendmmsg(socket: &UdpSocket, remote: SocketAddr, bufs: &[&[u8]]) -> io::Resul
     // SAFETY: `msgs` points at `len` headers whose name and iovecs borrow
     // `addr`, `iov` and `bufs`, all alive until the call returns; the
     // kernel only reads them (and writes `msg_len`).
-    let rc = unsafe { libc::sendmmsg(socket.as_raw_fd(), msgs.as_mut_ptr(), len, 0) };
+    let rc = unsafe {
+        libc::sendmmsg(
+            socket.as_raw_fd(),
+            msgs.as_mut_ptr(),
+            len,
+            libc::MSG_DONTWAIT,
+        )
+    };
     if rc < 0 {
         return Err(io::Error::last_os_error());
     }
@@ -208,6 +266,29 @@ mod tests {
         assert_eq!(ok, [true, true, true, false, true]);
     }
 
+    /// A full send buffer: the rest is not tried.
+    #[test]
+    fn full_buffer_ends_the_batch() {
+        let data = bufs();
+        let refs: Vec<&[u8]> = data.iter().map(Vec::as_slice).collect();
+        let mut out = Vec::new();
+        let mut sizes = vec![2].into_iter();
+        let syscalls = send_with(
+            &refs,
+            &mut out,
+            |_| sizes.next().ok_or(io::ErrorKind::WouldBlock.into()),
+            |_| Err(io::ErrorKind::WouldBlock.into()),
+        );
+        assert_eq!(syscalls, 3);
+        let ok: Vec<bool> = out.iter().map(Result::is_ok).collect();
+        assert_eq!(ok, [true, true, false, false, false]);
+        assert!(
+            out[2..]
+                .iter()
+                .all(|r| r.as_ref().unwrap_err().kind() == io::ErrorKind::WouldBlock)
+        );
+    }
+
     /// Without `sendmmsg` (not Linux/Android) only the `send_to`s count.
     #[test]
     fn unsupported_sendmmsg_is_no_syscall() {
@@ -263,6 +344,7 @@ mod tests {
                 send_batch(&tx, remote, chunk, &mut out);
             }
             assert!(out.iter().all(Result::is_ok), "{ip}");
+            assert!(writable(&tx), "{ip}");
             let mut buf = [0u8; 2048];
             for want in &data {
                 let n = rx.recv(&mut buf).unwrap();

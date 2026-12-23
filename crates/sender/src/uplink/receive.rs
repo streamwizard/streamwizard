@@ -319,10 +319,14 @@ impl Uplink {
 
     /// When a `DATA` datagram waits for the pacer: the time to send it
     /// (sender clock), its token coalesced with the next few
-    /// ([`Pacer::batch_send_us`]). `None` when no `DATA` waits.
+    /// ([`Pacer::batch_send_us`]). `None` when no `DATA` waits, or it waits
+    /// for a blocked link ([`Self::link_writable`]).
     pub fn next_send_us(&self) -> Option<u64> {
         if !self.ready.is_empty() {
             return Some(0);
+        }
+        if self.held {
+            return None;
         }
         let media = self.current.is_some() || (!self.waiting.is_empty() && !self.start_blocked());
         // Coalesced: a few tokens per wake (SWIRL-373).
@@ -357,13 +361,12 @@ impl Uplink {
 
     pub(super) fn next_media_timeout(&self) -> Option<u64> {
         let timers = self.sender.next_timeout();
-        let Some(send) = self.next_send_us() else {
-            return timers;
-        };
+        let send = self.next_send_us();
         if timers == Some(0) && self.resend_pending() {
-            // `Some(0)` is the queued retransmits: they wait for a token.
-            return Some(send);
+            // `Some(0)` is the queued retransmits: they wait for a token (or
+            // a blocked link).
+            return send;
         }
-        Some(timers.map_or(send, |t| t.min(send)))
+        [timers, send].into_iter().flatten().min()
     }
 }

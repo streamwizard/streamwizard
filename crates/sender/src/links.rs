@@ -67,6 +67,9 @@ impl LinkSet {
     pub fn insert(&mut self, slot: u8) {
         self.0 |= 1 << slot;
     }
+    pub fn remove(&mut self, slot: u8) {
+        self.0 &= !(1 << slot);
+    }
     pub fn is_empty(self) -> bool {
         self.0 == 0
     }
