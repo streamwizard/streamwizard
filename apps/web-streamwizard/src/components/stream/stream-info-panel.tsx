@@ -9,6 +9,7 @@ import { Button, Input } from "@repo/ui";
 import { updateChannelInfo } from "@/actions/twitch/channels";
 import { LookupTwitchGame } from "@/actions/twitch/search";
 import TwitchCategorySearch from "@/components/shared/twitch/twitch-category-search";
+import { changedChannelInfo } from "@/lib/twitch/changed-channel-info";
 
 interface StreamInfoPanelProps {
   currentTitle: string | null;
@@ -22,6 +23,8 @@ export function StreamInfoPanel({
   currentGameId,
 }: StreamInfoPanelProps) {
   const [editing, setEditing] = useState(false);
+  // What the form opened with, to tell which fields were changed in it.
+  const [opened, setOpened] = useState({ title: "", gameId: "" });
   const [title, setTitle] = useState(currentTitle ?? "");
   const [gameId, setGameId] = useState(currentGameId ?? "");
   const [gameName, setGameName] = useState(currentCategory ?? "");
@@ -42,22 +45,34 @@ export function StreamInfoPanel({
     });
   }, [gameId]);
 
-  function handleCancel() {
+  function resetToCurrent() {
     setTitle(currentTitle ?? "");
     setGameId(currentGameId ?? "");
     setGameName(currentCategory ?? "");
+  }
+
+  function handleEdit() {
+    resetToCurrent();
+    setOpened({ title: currentTitle ?? "", gameId: currentGameId ?? "" });
+    setEditing(true);
+  }
+
+  function handleCancel() {
+    resetToCurrent();
     setEditing(false);
   }
 
   function handleSave() {
+    const changes = changedChannelInfo(opened, { title, gameId });
+    if (Object.keys(changes).length === 0) {
+      setEditing(false);
+      return;
+    }
     startTransition(async () => {
       try {
         // The broadcaster is derived from the session server-side; passing an
         // id from here would only be a suggestion the action ignores.
-        const result = await updateChannelInfo({
-          title: title || undefined,
-          gameId: gameId || undefined,
-        });
+        const result = await updateChannelInfo(changes);
         if (!result.ok) {
           toast.error(result.error ?? "Couldn't update channel. Try again.");
           return;
@@ -80,7 +95,7 @@ export function StreamInfoPanel({
           <span className="text-xs font-medium text-muted-foreground">Stream info</span>
           {!editing && (
             <button
-              onClick={() => setEditing(true)}
+              onClick={handleEdit}
               className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-xs text-muted-foreground transition-colors hover:border-white/[0.15] hover:text-foreground cursor-pointer"
               aria-label="Edit stream info"
             >
