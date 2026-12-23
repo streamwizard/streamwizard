@@ -19,6 +19,7 @@ import {
 import { downloadPrefix, pruneKeys, splitByPolicy } from "./sync";
 import { pushObsConfig } from "./push";
 import { removeLocalConfig } from "./cleanup";
+import { setAsideUnpulledConfig } from "./set-aside";
 
 // Replaces the local basic/profiles/ with the template's. Wipes first, so if
 // S3 is down the instance boots without a profile (OBS creates a default)
@@ -46,6 +47,8 @@ async function applyTemplateProfile(instanceId: string, template: string): Promi
 // instance dir, and the caller must not start the container. OBS would boot on
 // template files, and the next push would save those as the user's config.
 export async function pullObsConfig(userId: string, instanceId: string, template = DEFAULT_TEMPLATE): Promise<void> {
+  await setAsideUnpulledConfig(instanceId);
+
   // A dir left behind by a crash or a failed final push holds changes S3 may
   // not have. Push it first so pulling doesn't clobber it with older state; if
   // S3 can't take it, start from it as-is rather than lose it.

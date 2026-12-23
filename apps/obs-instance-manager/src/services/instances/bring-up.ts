@@ -12,7 +12,6 @@ import {
   injectObsWsPassword,
   injectStreamKey,
   pullObsConfig,
-  removeLocalConfig,
 } from "@/services/storage/obs-config";
 import { syncPlugins } from "@/services/storage/plugins";
 import { issuePluginTokenOrNull } from "@/services/instances/plugin-token";
@@ -34,7 +33,7 @@ export interface BringUpOptions {
   // OBS template for the base layer; undefined means the default one.
   template: string | undefined;
   // A container that holds this instance's name but can't be adopted.
-  staleContainer?: { id: string; running: boolean } | null;
+  staleContainer?: { id: string } | null;
 }
 
 // Marks the instance running against a container that already exists for it.
@@ -72,12 +71,10 @@ export async function bringUpInstance(instance: Instance, opts: BringUpOptions):
   let containerId: string | null = null;
   try {
     if (opts.staleContainer) {
-      // Clear it so createContainer below doesn't fail on the name.
+      // Clear it so createContainer below doesn't fail on the name. If it ran on
+      // a blank dir, the pull below sets that aside.
       log("warn", "removing stale container before start", { instanceId, containerId: opts.staleContainer.id });
       await removeContainer(opts.staleContainer.id);
-      // Still running means it runs on the blank dir Docker made for it. The
-      // pull below would push that over the saved config as a leftover.
-      if (opts.staleContainer.running) await removeLocalConfig(instanceId);
     }
 
     const secrets = await opts.loadSecrets();

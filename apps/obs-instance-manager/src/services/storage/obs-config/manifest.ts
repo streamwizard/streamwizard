@@ -1,12 +1,16 @@
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { instanceDir, pathExists } from "./paths";
+import { instanceDir } from "./paths";
 
 // ── Sync manifest ───────────────────────────────────────────────────────────
 // Records what S3 holds for each synced file, so a push only uploads files
 // that changed and deletes keys for files that are gone. It lives in the
 // instance dir but outside both bind mounts (obs-studio/ and media/), so the
 // container can't tamper with it, and removeLocalConfig takes it with it.
+//
+// Only a finished pull creates it, everything else just updates it. So it also
+// says that the dir holds the user's whole config: without one, the config in
+// it is never pushed or booted from (see set-aside.ts).
 //
 // source "template": the file came from the plan template and the user's
 // overlay prefix doesn't hold it -- it's only uploaded once its content
@@ -33,22 +37,24 @@ export function emptyManifest(): SyncManifest {
 
 const MANIFEST_FILE = ".sync-manifest.json";
 
-// Whether this instance's dir came from a pull. A dir Docker created for a
-// container started outside the API has no manifest, and only a blank config.
+// Whether this instance's dir came from a finished pull.
 export async function hasPulledConfig(instanceId: string): Promise<boolean> {
-  return pathExists(join(instanceDir(instanceId), MANIFEST_FILE));
+  return (await loadManifest(instanceId)) !== null;
 }
 
-// A missing or unreadable manifest (dirs from before it existed) means every
-// file is treated as changed once and nothing is deleted.
-export async function loadManifest(instanceId: string): Promise<SyncManifest> {
+// Null when there is none, or none that can be read.
+export async function loadManifest(instanceId: string): Promise<SyncManifest | null> {
+  const raw = await readFile(join(instanceDir(instanceId), MANIFEST_FILE), "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  });
+  if (raw === null) return null;
   try {
-    const m = JSON.parse(await Bun.file(join(instanceDir(instanceId), MANIFEST_FILE)).text());
-    if (m?.version === 1 && m.config && m.media) return m;
+    const m = JSON.parse(raw);
+    return m?.version === 1 && m.config && m.media ? m : null;
   } catch {
-    // no manifest yet
+    return null;
   }
-  return emptyManifest();
 }
 
 export async function saveManifest(instanceId: string, manifest: SyncManifest): Promise<void> {
@@ -59,7 +65,7 @@ export async function writeManifest(dir: string, manifest: SyncManifest): Promis
   const path = join(dir, MANIFEST_FILE);
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
-  await Bun.write(tmp, JSON.stringify(manifest));
+  await writeFile(tmp, JSON.stringify(manifest));
   await rename(tmp, path);
 }
 

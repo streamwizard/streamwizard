@@ -78,6 +78,7 @@ describe("pullObsConfig", () => {
 
   test("pushes a leftover local dir before pulling over it", async () => {
     bucket.set(`${OVERLAY}basic/scenes/Main.json`, enc("old"));
+    await pullObsConfig(USER, ID);
     await writeLocal(join(cfgDir, "basic/scenes/Main.json"), "newer");
 
     await pullObsConfig(USER, ID);
@@ -88,6 +89,7 @@ describe("pullObsConfig", () => {
   test("keeps a leftover dir it can't push, but still re-applies the template profile", async () => {
     bucket.set(`${TEMPLATE}basic/profiles/StreamWizard/basic.ini`, enc("[Video] plan"));
     bucket.set(`${OVERLAY}basic/scenes/Main.json`, enc("old"));
+    await pullObsConfig(USER, ID);
     await writeLocal(join(cfgDir, "basic/scenes/Main.json"), "newer");
     await writeLocal(join(cfgDir, "basic/profiles/StreamWizard/basic.ini"), "[Video] edited");
     await writeLocal(join(cfgDir, "basic/profiles/Other/basic.ini"), "[Video] extra");

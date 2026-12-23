@@ -31,6 +31,11 @@ export function removedDir(instanceId: string): string {
   return join(CONFIG_BASE, `.removed-${instanceId}`);
 }
 
+// Where a config dir that no pull finished is kept (see set-aside.ts).
+export function setAsideDir(instanceId: string): string {
+  return join(CONFIG_BASE, `.set-aside-${instanceId}`);
+}
+
 // Dirs inside an instance dir (or a pull dir).
 export const CONFIG_SUBDIR = "obs-studio";
 export const MEDIA_SUBDIR = "media";

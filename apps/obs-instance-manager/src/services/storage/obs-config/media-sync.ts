@@ -13,14 +13,20 @@ function trackMediaFile(manifest: SyncManifest, relPath: string, file: Contained
   manifest.media[relPath] = { size: file.size, mtimeMs: file.mtimeMs, hash: "", source: "overlay" };
 }
 
+// Never creates a manifest: only a pull does (see manifest.ts).
+async function updateManifest(instanceId: string, change: (manifest: SyncManifest) => void): Promise<void> {
+  const manifest = await loadManifest(instanceId);
+  if (!manifest) return;
+  change(manifest);
+  await saveManifest(instanceId, manifest);
+}
+
 export async function pushObsMediaFile(userId: string, instanceId: string, relPath: string): Promise<void> {
   if (!isSyncedMediaPath(relPath)) return;
   const file = await openContained(localMediaDir(instanceId), relPath);
   try {
     await uploadFile(`${s3MediaPrefix(userId, instanceId)}${relPath}`, file);
-    const manifest = await loadManifest(instanceId);
-    trackMediaFile(manifest, relPath, file);
-    await saveManifest(instanceId, manifest);
+    await updateManifest(instanceId, (manifest) => trackMediaFile(manifest, relPath, file));
   } finally {
     await file.close();
   }
@@ -43,10 +49,10 @@ export async function moveObsMediaFile(userId: string, instanceId: string, fromR
     }
     await deleteKeys([`${prefix}${fromRel}`]);
 
-    const manifest = await loadManifest(instanceId);
-    delete manifest.media[fromRel];
-    trackMediaFile(manifest, toRel, file);
-    await saveManifest(instanceId, manifest);
+    await updateManifest(instanceId, (manifest) => {
+      delete manifest.media[fromRel];
+      trackMediaFile(manifest, toRel, file);
+    });
   } finally {
     await file.close();
   }
@@ -61,10 +67,8 @@ export async function deleteObsMediaFile(userId: string, instanceId: string, rel
   const deleted = await deleteKeys([key]);
   if (deleted.length === 0) throw new Error(`S3 refused to delete ${key}`);
 
-  const manifest = await loadManifest(instanceId);
-  if (manifest.media[relPath]) {
+  await updateManifest(instanceId, (manifest) => {
     delete manifest.media[relPath];
-    await saveManifest(instanceId, manifest);
-  }
+  });
   debug("s3", `deleted media object ${key}`);
 }

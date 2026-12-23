@@ -102,6 +102,7 @@ mock.module("@/services/storage/obs-config", () => ({
   pullObsConfig: async () => {},
   pushObsConfig: async () => {},
   persistAndRemoveLocalConfig: async () => true,
+  eraseLocalConfig: async () => {},
   removeLocalConfig: async () => {},
   hasPulledConfig: async () => true,
   removeS3Config: async () => {},

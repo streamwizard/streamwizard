@@ -30,6 +30,11 @@ const {
   persistAndRemoveLocalConfig,
 } = await import("./obs-config");
 
+// Only a dir a pull made is ever pushed.
+beforeEach(async () => {
+  await pullObsConfig(USER, ID);
+});
+
 describe("pushObsConfig", () => {
   test("uploads only synced paths, and nothing the second time", async () => {
     await writeLocal(join(cfgDir, "basic/scenes/Main.json"), "{}");

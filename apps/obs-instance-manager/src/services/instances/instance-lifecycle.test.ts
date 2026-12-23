@@ -22,11 +22,11 @@ let pullError: Error | null = null;
 let pulledConfig = true;
 let failStatus: string | null = null;
 let statusAtPull: unknown;
+let containersGoneAtPull: string[] = [];
 const calls = {
   createContainer: 0,
   startContainer: 0,
   removeContainer: [] as string[],
-  removeLocalConfig: 0,
   clearStreamKey: 0,
   pullObsConfig: 0,
   injectObsWsPassword: 0,
@@ -81,12 +81,10 @@ mock.module("@/services/storage/obs-config", () => ({
   pullObsConfig: async () => {
     calls.pullObsConfig++;
     statusAtPull = calls.updates.at(-1)?.status;
+    containersGoneAtPull = [...calls.removeContainer];
     if (pullError) throw pullError;
   },
   hasPulledConfig: async () => pulledConfig,
-  removeLocalConfig: async () => {
-    calls.removeLocalConfig++;
-  },
   injectObsWsPassword: async () => {
     calls.injectObsWsPassword++;
   },
@@ -158,7 +156,6 @@ beforeEach(() => {
   pullError = null;
   pulledConfig = true;
   failStatus = null;
-  calls.removeLocalConfig = 0;
   calls.clearStreamKey = 0;
   streamKeyError = null;
   secrets = { obs_ws_password: "obs-pw", vnc_password: "vnc-pw" };
@@ -232,12 +229,12 @@ test("a failed start removes its container and clears the stream key, also when 
   expect(calls.lifecycle).toEqual(["starting", "error"]);
 });
 
-test("a running container nobody linked, on a dir no pull made: replaced, with its blank config", async () => {
+test("a running container nobody linked, on a dir no pull made: replaced before the pull", async () => {
   existing = { id: "blank-container", running: true };
   pulledConfig = false;
   const updated = await restartInstance({ ...instance, container_id: null });
   expect(calls.removeContainer).toEqual(["blank-container"]);
-  expect(calls.removeLocalConfig).toBe(1);
+  expect(containersGoneAtPull).toEqual(["blank-container"]);
   expect(updated).toMatchObject({ container_id: "new-container", status: "running" });
 });
 
