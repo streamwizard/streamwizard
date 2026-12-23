@@ -33,7 +33,9 @@
 //! while `/health` would answer 200: the heartbeat age is read at each
 //! send, so a hung dispatcher or a stopped process sends none, and
 //! ws-server's missing `host_system` points fire `ingest.node_silent`. The
-//! first one dials the socket at start, before any session.
+//! first one dials the socket at start, before any session. rest-api takes
+//! the node's first token request as "ready for streams" (SW-829), so
+//! nothing may dial before the listeners are up.
 //!
 //! Inbound ([`inbound`], SWIRL-426): besides `pong`, ws-server sends
 //! `{"kind":"reset_latency","session_id":"<ingest_sessions id>"}` (the

@@ -62,3 +62,37 @@ async fn socket_reconnects_with_a_fresh_token() {
     assert_eq!(control.count(OPEN), 1, "the session stays open");
     ingest.stop().await;
 }
+
+/// SW-829: rest-api takes the node's first token request as "ready for
+/// streams", so a node asks for none before it serves, and for one at once
+/// when it does, without any session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_first_token_request_comes_when_the_node_serves() {
+    let mock = MockServer::start().await;
+    let control = ControlPlane::mount(&mock, Options::default()).await;
+    let config = ingest::ServerConfig {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        output_dir: test_dir("bridge-ready"),
+        trace_dir: None,
+        srt_output: None,
+        plugin_listen: None,
+        ..Default::default()
+    };
+    let client = ingest::session::SessionClient::new(&mock.uri(), NODE_KEY).unwrap();
+    let server = ingest::Server::bind(config, client).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(control.count(TOKEN), 0, "bound, but nothing is served yet");
+
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let running = tokio::spawn(server.run(async move {
+        let _ = stopped.await;
+    }));
+    assert!(
+        wait_for(Duration::from_secs(5), || control.count(NODE_HEALTH) >= 1).await,
+        "{:?}",
+        control.all()
+    );
+    assert_eq!((control.count(TOKEN), control.count(OPEN)), (1, 0));
+    stop.send(()).unwrap();
+    running.await.unwrap().unwrap();
+}

@@ -81,7 +81,7 @@ pub(crate) use privacy::{PrivacyIds, PrivacyPoster};
 
 /// Backoff of authorize and session end retries.
 pub(crate) const RETRY_FIRST: Duration = Duration::from_secs(1);
-const RETRY_MAX: Duration = Duration::from_secs(30);
+pub(crate) const RETRY_MAX: Duration = Duration::from_secs(30);
 /// Attempts of a session end in a shutdown (and of the start-up
 /// `end-open`) on transient failures.
 pub(crate) const END_ATTEMPTS: u32 = 3;

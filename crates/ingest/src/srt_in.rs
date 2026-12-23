@@ -29,7 +29,10 @@
 //!   wrong key and charge the refused-key budget);
 //!   any error (refused, unreachable, timeout, 5xx) closes the sender, as
 //!   ingest-media does: a control-plane outage fails closed for new
-//!   senders. `remote_ip` is the peer address of the SRT connection: behind
+//!   senders. While rest-api does not answer, a sender whose stream key it
+//!   approved a short time ago gets in on that approval, and its session is
+//!   opened once rest-api answers (SW-829, `srt_in/approvals.rs`,
+//!   `srt_in/late_open.rs`). `remote_ip` is the peer address of the SRT connection: behind
 //!   `srtla_rec` that is `srtla_rec`'s address, as for ingest-media; behind
 //!   the built-in front the group's REG1 creator address (design §5.3),
 //!   which the refused-key budget counts too. The answer's
@@ -171,7 +174,7 @@
 //!
 //! Secrets: the stream key goes from the socket's `streamid` (zeroized
 //! after use) into a `SecretString` for the authorize and the passphrase
-//! lookup only; the passphrase cache keys on its SHA-256. Passphrases live
+//! lookup only; the passphrase cache and the approvals key on its SHA-256. Passphrases live
 //! in `SecretString`s (libsrt copies the bytes for the socket). Logs and
 //! errors never carry a key or a passphrase, not even a prefix: a session
 //! is named by its number and the sender's address.
@@ -209,9 +212,11 @@ use crate::srt_out::{
 use crate::srtla_front::{FrontGroup, SrtlaFront};
 use crate::stats_bridge::{StatsBridge, average_kbps, srt_stats};
 use crate::ts::TimestampMode;
+mod approvals;
 mod av_sync;
 mod conn;
 mod input;
+mod late_open;
 mod passphrase;
 mod pending_source;
 mod recheck;
@@ -442,6 +447,8 @@ struct Shared {
     refused: Mutex<InvalidLimiter>,
     /// SRT passphrases per stream key (SWIRL-502).
     passphrases: passphrase::Passphrases,
+    /// Stream keys rest-api approved a short time ago (SW-829).
+    approvals: approvals::Approvals,
     /// Authorizations in flight per source (SWIRL-508).
     pending_sources: pending_source::PendingSources,
     threads: Mutex<Vec<JoinHandle<()>>>,

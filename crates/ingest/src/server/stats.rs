@@ -233,6 +233,10 @@ counters! {
     /// SRT input: rest-api unreachable, slow or failing (timeout,
     /// 5xx); the sender is closed (fail closed).
     srt_in_auth_failed,
+    /// SRT input: the same, but rest-api approved the stream key a short
+    /// time ago; the sender is accepted and its session opened later
+    /// (SW-829).
+    srt_in_remembered,
     /// SRT input sessions started (authorized) and ended.
     srt_in_sessions,
     srt_in_sessions_ended,

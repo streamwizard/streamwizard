@@ -101,8 +101,26 @@
     refused (400, 401, 403, bad answer; a 403 or 429 charges the source's
     budget: rest-api answers 429 only to a key it does not know, once it
     saw too many of those from the node, SW-806)
-    or rest-api unreachable, slow (the session client's 5 s) or failing, which fails closed for new senders. Running sessions never
-    call it again, so an outage does not touch them.
+    or rest-api does not answer: it is unreachable, slow (the session
+    client's 5 s) or failing, or a proxy answers in its place. That fails
+    closed for a new sender. A running session goes on: its 60 s re-check
+    ends it only on rest-api's own `revoked`.
+  - *Reconnects during a rest-api outage* (SW-829, `srt_in/approvals.rs`):
+    a sender that rest-api approved a short time ago gets in when rest-api
+    does not answer (counter `srt_in_remembered`). The ingest remembers per
+    stream key (SHA-256, never the key) the account, the output keys and
+    the passphrase of rest-api's last yes: an open, or a re-check. In
+    memory only, 4,096 keys at most, gone when the ingest restarts.
+    **The window:** 10 minutes after that yes, or after the last re-check
+    without an answer while a stream ran on the key; never more than 2
+    hours after the yes. A refusal (an open, a passphrase lookup, a
+    re-check's `revoked`) ends it at once. Turning a key off
+    takes effect with rest-api's next answer, or when the window ends. The
+    ingest asks for the open again (1 s doubling to 30 s,
+    `srt_in/late_open.rs`); a refusal then ends the stream, a yes is
+    followed by a re-check at once. Until that yes the stream has no
+    `ingest_sessions` row: no stats, no live status, and the auto switcher
+    does not see it. OBS gets it as usual.
   - *Passphrase* (SWIRL-502): optional per stream key
     (`ingest_stream_keys.srt_passphrase`, 10–79 printable ASCII, libsrt's
     limit; set in the web app: generated 32 characters, or own with at
@@ -487,7 +505,7 @@
     `srt_in_auth_refused`,
     `srt_in_rejected_passphrase`,
     `srt_in_rejected_per_key`,
-    `srt_in_auth_failed`, `srt_in_sessions`, `srt_in_sessions_ended`,
+    `srt_in_auth_failed`, `srt_in_remembered`, `srt_in_sessions`, `srt_in_sessions_ended`,
     `srt_in_messages`, `srt_in_bytes`, `srt_in_gate_starts`,
     `srt_in_gate_fallbacks`; SWIRL-186: `srt_in_remux_sessions`,
     `srt_in_relay_fallbacks`, `srt_in_remux_late_dropped`,

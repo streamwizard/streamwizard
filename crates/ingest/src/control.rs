@@ -429,6 +429,26 @@ impl ControlError {
         }
     }
 
+    /// rest-api did not judge the request: it can't be reached, it failed, or
+    /// something in front of it answered (a proxy's 404 or 502).
+    pub fn is_unanswered(&self) -> bool {
+        matches!(
+            self,
+            ControlError::Request(_) | ControlError::UnexpectedStatus(_)
+        )
+    }
+
+    /// rest-api said no to this node, this request or this stream key.
+    pub fn is_refusal(&self) -> bool {
+        matches!(
+            self,
+            ControlError::Unauthorized
+                | ControlError::Refused
+                | ControlError::RateLimited
+                | ControlError::BadRequest
+        )
+    }
+
     /// The stream key was wrong: the sender's doing. rest-api answers 429
     /// instead of 403 once the node had too many wrong keys, and never to a
     /// key it knows.
