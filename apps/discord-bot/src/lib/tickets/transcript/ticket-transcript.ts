@@ -10,6 +10,7 @@ import {
   stampTicketTranscript,
   type ArchivedMessage,
 } from "@repo/supabase/queries/tickets/archive";
+import { ticketFilesPrefix } from "@repo/supabase/queries/tickets/purged-files";
 import { reportError } from "@repo/sentry";
 import { env } from "@/lib/env";
 import { displayNameOf } from "@/lib/server-log/refs";
@@ -94,7 +95,8 @@ async function copyImage(ticket: TicketRef, attachment: Attachment) {
 
   // Random segment: the bucket is served publicly, so keys mustn't be guessable.
   const safeName = attachment.name.replace(/[^\w.-]/g, "_").slice(-80);
-  const key = `discord-tickets/${ticket.guild_id}/${ticket.id}/${randomUUID()}-${safeName}`;
+  // In the ticket's own folder: rest-api deletes that folder once the transcript is purged.
+  const key = `${ticketFilesPrefix(ticket.guild_id, ticket.id)}${randomUUID()}-${safeName}`;
   await storage.putObject(key, body, attachment.contentType ?? "application/octet-stream");
   return { key, url: `${env.NEXT_PUBLIC_CDN_URL.replace(/\/$/, "")}/${key}` };
 }

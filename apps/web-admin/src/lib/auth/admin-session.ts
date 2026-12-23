@@ -23,7 +23,7 @@ export type AdminSession = {
   claims: JwtPayload;
   /** Verified TOTP factors (Supabase allows at most one). */
   totpFactors: Factor[];
-  /** `aal2`: TOTP verified this session. */
+  /** `aal2`, and the TOTP code was entered recently (isStrongSession). */
   strong: boolean;
 };
 
@@ -41,10 +41,12 @@ export type AdminSessionResult =
  *
  * 1. Signed in, and `user_roles` says `admin` (service-role lookup).
  * 2. The session is strong: the admin completed a TOTP challenge after the
- *    Twitch redirect (`aal2`). Twitch alone is one factor and is not enough.
+ *    Twitch redirect (`aal2`), less than STRONG_SESSION_MAX_AGE_MS ago. Twitch
+ *    alone is one factor and is not enough.
  *
  * When (2) fails the caller is told where to send the user: `/auth/verify`
- * if they already have a TOTP factor to prove, `/auth/setup` if they have none.
+ * if they already have a TOTP factor to prove (also when the last code is
+ * too old: a new one renews the session), `/auth/setup` if they have none.
  * Layouts redirect; server actions throw (see assert-admin.ts).
  */
 // "Auth session missing!" is a logged-out visit, not a failure; logging it as a

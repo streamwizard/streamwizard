@@ -7,23 +7,29 @@ const FACTOR = "cccccccc-0000-4000-8000-000000000003";
 let calls: string[] = [];
 let dbCalls = 0;
 let revokeFails = false;
+/** Session revokes that work before they start failing. */
+let revokesBeforeFailing = 0;
 let roleRow: { id: string } | null = null;
+let factors: { id: string }[] = [];
+let listFactorsFails = false;
+let deleteFactorFails = false;
 
 const userRoles = {
   select: () => userRoles,
   eq: () => userRoles,
   maybeSingle: async () => ({ data: roleRow, error: null }),
-  insert: () => {
-    calls.push("insert-role");
-    return { select: () => ({ single: async () => ({ data: { id: "role-1" }, error: null }) }) };
-  },
-  delete: () => ({
-    eq: async () => {
-      calls.push("delete-role");
-      return { error: null };
-    },
-  }),
 };
+
+// Role writes go through the database functions that take the acting admin.
+async function roleRpc(name: string) {
+  dbCalls++;
+  if (name === "grant_user_role") {
+    calls.push("insert-role");
+    return { data: "role-1", error: null };
+  }
+  calls.push("delete-role");
+  return { data: null, error: null };
+}
 
 // Spread the real exports: bun shares module mocks across test files.
 const realAssertAdmin = await import("@/lib/auth/assert-admin");
@@ -47,13 +53,19 @@ mock.module("@repo/supabase/next/admin", () => ({
       dbCalls++;
       return userRoles;
     },
+    rpc: roleRpc,
   }),
   supabaseAdmin: {
     auth: {
       admin: {
         mfa: {
-          deleteFactor: async () => {
-            calls.push("delete-factor");
+          listFactors: async () => {
+            calls.push("list-factors");
+            return listFactorsFails ? { data: null, error: new Error("auth failed") } : { data: { factors }, error: null };
+          },
+          deleteFactor: async ({ id }: { id: string }) => {
+            if (deleteFactorFails) return { error: new Error("auth failed") };
+            calls.push(id === FACTOR ? "delete-factor" : `delete-factor:${id}`);
             return { error: null };
           },
         },
@@ -66,7 +78,7 @@ mock.module("@repo/supabase/queries/users/admin-users", () => ({
   ...realAdminUsers,
   revokeUserSessions: async () => {
     calls.push("revoke-sessions");
-    if (revokeFails) throw new Error("rpc failed");
+    if (revokeFails && revokesBeforeFailing-- <= 0) throw new Error("rpc failed");
     return 1;
   },
 }));
@@ -78,7 +90,11 @@ beforeEach(() => {
   calls = [];
   dbCalls = 0;
   revokeFails = false;
+  revokesBeforeFailing = 0;
   roleRow = null;
+  factors = [];
+  listFactorsFails = false;
+  deleteFactorFails = false;
 });
 
 describe("removeUserTotpAction", () => {
@@ -102,14 +118,60 @@ describe("setAdminRoleAction", () => {
   test("ends the grantee's sessions when the role is granted", async () => {
     const res = await setAdminRoleAction(TARGET, true);
     expect(res.error).toBeNull();
-    expect(calls).toEqual(["insert-role", "revoke-sockets", "revoke-sessions"]);
+    expect(calls).toEqual(["revoke-sockets", "revoke-sessions", "list-factors", "insert-role", "revoke-sockets", "revoke-sessions"]);
   });
 
-  test("takes the role back when sessions can't be ended", async () => {
+  test("removes every authenticator the account already had, between two session ends and before the grant", async () => {
+    factors = [{ id: "factor-a" }, { id: "factor-b" }];
+    const res = await setAdminRoleAction(TARGET, true);
+    expect(res.error).toBeNull();
+    expect(calls).toEqual([
+      "revoke-sockets",
+      "revoke-sessions",
+      "list-factors",
+      "delete-factor:factor-a",
+      "delete-factor:factor-b",
+      "insert-role",
+      "revoke-sockets",
+      "revoke-sessions",
+    ]);
+  });
+
+  test("grants nothing and keeps the authenticators when sessions can't be ended first", async () => {
     revokeFails = true;
+    factors = [{ id: "factor-a" }];
+    const res = await setAdminRoleAction(TARGET, true);
+    expect(res.error).toContain("not granted");
+    expect(calls).toEqual(["revoke-sockets", "revoke-sessions"]);
+  });
+
+  test("grants nothing when the authenticators can't be read or removed", async () => {
+    listFactorsFails = true;
+    expect((await setAdminRoleAction(TARGET, true)).error).toContain("not granted");
+    expect(calls).not.toContain("insert-role");
+
+    calls = [];
+    listFactorsFails = false;
+    deleteFactorFails = true;
+    factors = [{ id: "factor-a" }];
+    expect((await setAdminRoleAction(TARGET, true)).error).toContain("not granted");
+    expect(calls).not.toContain("insert-role");
+  });
+
+  test("takes the role back when sessions can't be ended after the grant", async () => {
+    revokeFails = true;
+    revokesBeforeFailing = 1;
     const res = await setAdminRoleAction(TARGET, true);
     expect(res.error).not.toBeNull();
-    expect(calls).toContain("delete-role");
+    expect(calls.indexOf("delete-role")).toBeGreaterThan(calls.indexOf("insert-role"));
+  });
+
+  test("leaves the authenticator of someone who is already an admin", async () => {
+    roleRow = { id: "role-1" };
+    factors = [{ id: "factor-a" }];
+    const res = await setAdminRoleAction(TARGET, true);
+    expect(res.error).toBeNull();
+    expect(calls).toEqual(["revoke-sockets", "revoke-sessions"]);
   });
 });
 

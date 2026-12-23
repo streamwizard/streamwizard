@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { randomBytes } from "crypto";
 import { Hono } from "hono";
 
@@ -40,6 +40,8 @@ mock.module("@repo/supabase/queries/ingest/nodes", () => ({
 mock.module("@/lib/tailscale", () => ({ mintTailscaleAuthKey: async () => null }));
 
 const { claimIngestNode } = await import("./claim");
+const { unsetNodeInfluxTokens } = await import("@/lib/node-influx");
+const mockedEnv = (await import("@/env")).env as Record<string, unknown>;
 const { ingestNodeRoutes } = await import("@/modules/ingest-nodes/routes");
 const app = new Hono().route("/", ingestNodeRoutes);
 
@@ -128,5 +130,56 @@ describe("claimIngestNode", () => {
     lookupRow = { id: NODE_ID, name: "Ingest 1", status: "expired" };
     expect(await claimIngestNode({ token: "claim-token" })).toEqual({ ok: false, reason: "expired" });
     expect(insertedKeyFields).toBeNull();
+  });
+});
+
+describe("metrics settings in an ingest node claim", () => {
+  const INFLUX = {
+    INFLUXDB_URL: "http://influx.test",
+    INFLUXDB_ORG: "org-test",
+    INFLUXDB_TOKEN: "rest-api-metrics-token-must-not-leave-rest-api",
+    INFLUXDB_OBS_NODE_TOKEN: "obs-node-metrics-token",
+    INFLUXDB_INGEST_NODE_TOKEN: "ingest-node-metrics-token",
+  };
+  const set = (values: Partial<typeof INFLUX>) => Object.assign(mockedEnv, values);
+  const claimBody = async () => {
+    const res = await app.request("/claim", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: "claim-token" }),
+    });
+    expect(res.status).toBe(200);
+    return res.text();
+  };
+
+  afterEach(() => {
+    for (const key of Object.keys(INFLUX)) delete mockedEnv[key];
+  });
+
+  it("hands the node the ingest node token and no other", async () => {
+    set(INFLUX);
+    const raw = await claimBody();
+    expect(JSON.parse(raw)).toMatchObject({
+      influxdb_url: "http://influx.test",
+      influxdb_org: "org-test",
+      influxdb_token: "ingest-node-metrics-token",
+    });
+    expect(raw).not.toContain(INFLUX.INFLUXDB_TOKEN);
+    expect(raw).not.toContain(INFLUX.INFLUXDB_OBS_NODE_TOKEN);
+    expect(unsetNodeInfluxTokens()).toEqual([]);
+  });
+
+  it("leaves the metrics settings out when there is no ingest node token", async () => {
+    set({ ...INFLUX, INFLUXDB_INGEST_NODE_TOKEN: undefined });
+    const raw = await claimBody();
+    const body = JSON.parse(raw) as Record<string, unknown>;
+    for (const key of ["influxdb_url", "influxdb_org", "influxdb_token"]) expect(body).not.toHaveProperty(key);
+    expect(raw).not.toContain(INFLUX.INFLUXDB_TOKEN);
+    expect(raw).not.toContain(INFLUX.INFLUXDB_OBS_NODE_TOKEN);
+    expect(unsetNodeInfluxTokens()).toEqual(["INFLUXDB_INGEST_NODE_TOKEN"]);
+  });
+
+  it("reports no missing node token when InfluxDB itself is not set up", () => {
+    expect(unsetNodeInfluxTokens()).toEqual([]);
   });
 });

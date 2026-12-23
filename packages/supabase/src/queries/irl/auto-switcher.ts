@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
+import { fetchAllPages } from "../../lib/fetch-all-pages";
 import { withMetrics } from "../../lib/with-metrics";
 
 type DBClient = SupabaseClient<Database>;
@@ -78,12 +79,17 @@ export const updateSceneOverride = withMetrics(
   ) => client.from(TABLE).update(override).eq("user_id", userId).select().maybeSingle(),
 );
 
-/** Every streamer with the switcher turned on — the engine's reconcile pass. */
-export const selectEnabledAutoSwitcherConfigs = withMetrics(
-  TABLE,
-  "select",
-  async (client: DBClient) => client.from(TABLE).select("*").eq("enabled", true),
-);
+/**
+ * Every streamer with the switcher turned on — the engine's reconcile pass.
+ * Read in pages: the engine switches off whoever is missing from this list,
+ * so it must never stop at max_rows. Throws when a page fails.
+ */
+export const selectEnabledAutoSwitcherConfigs = withMetrics(TABLE, "select", async (client: DBClient) => {
+  const rows = await fetchAllPages((from, to) =>
+    client.from(TABLE).select("*").eq("enabled", true).order("user_id").range(from, to),
+  );
+  return { data: rows, error: null };
+});
 
 /**
  * Clears a manual override without reading the row back. The engine only cares

@@ -53,7 +53,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
   2. Validate input with Zod (schemas in `src/schemas/`).
   3. Call a `@repo/supabase/queries/*` function.
   4. Return a plain `{ data, error }` or `{ success, error }`. Do not throw to the client.
-- Broadcaster ids come from `resolveBroadcasterId` (Twitch identity data). Never trust `user_metadata`, which the user can edit.
+- Broadcaster ids come from `resolveBroadcasterId`: the account's own `integrations_twitch` row, the same row the channel policies check. Never take one from the session's user object: `user_metadata` is editable by the user, and a Twitch identity on the account is not always its channel.
 - Pages and layouts are server components; editors, modals and forms are `"use client"`.
 
 ### Admin (`apps/web-admin`)
