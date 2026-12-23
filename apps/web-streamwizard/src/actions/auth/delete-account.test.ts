@@ -12,13 +12,13 @@ const redirect = mock((path: string): never => {
   throw new Error(`redirect:${path}`);
 });
 
-const realNavigation = await import("next/navigation");
+const realNavigation = { ...(await import("next/navigation")) };
 mock.module("next/navigation", () => ({ ...realNavigation, redirect }));
-const realSentry = await import("@repo/sentry");
+const realSentry = { ...(await import("@repo/sentry")) };
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
-const realAdmin = await import("@repo/supabase/next/admin");
+const realAdmin = { ...(await import("@repo/supabase/next/admin")) };
 mock.module("@repo/supabase/next/admin", () => ({ ...realAdmin, createAdminClient: () => ({}), supabaseAdmin: {} }));
-const realDeletion = await import("@repo/supabase/queries/accounts/deletion");
+const realDeletion = { ...(await import("@repo/supabase/queries/accounts/deletion")) };
 mock.module("@repo/supabase/queries/accounts/deletion", () => ({
   ...realDeletion,
   createAccountDeleter: (given: AccountDeleterDeps) => {
@@ -45,7 +45,14 @@ beforeEach(() => {
   track.mockClear();
 });
 
-afterAll(() => mock.restore());
+// Bun keeps a replaced module for the rest of the run.
+afterAll(() => {
+  mock.restore();
+  mock.module("next/navigation", () => realNavigation);
+  mock.module("@repo/sentry", () => realSentry);
+  mock.module("@repo/supabase/next/admin", () => realAdmin);
+  mock.module("@repo/supabase/queries/accounts/deletion", () => realDeletion);
+});
 
 describe("deleteAccount", () => {
   test("deletes the signed-in user's own account and says goodbye", async () => {
