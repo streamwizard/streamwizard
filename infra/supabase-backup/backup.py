@@ -18,6 +18,10 @@ BACKUP_DIR = Path(os.environ.get("BACKUP_DIR", "/backups"))
 SCHEDULE_TIME = os.environ.get("SCHEDULE_TIME", "01:00")
 STATUS_FILE = BACKUP_DIR / ".backup_status.json"
 
+# Ping address of a check at healthchecks.io or a service like it. Optional.
+PING_URL = os.environ.get("HEALTHCHECKS_PING_URL", "")
+NO_MONITOR = "No outside monitor is set, so nobody hears it when this machine stops. See the README."
+
 # What the certificate of the database server is checked against.
 CA_FILE = os.environ.get("PGSSLROOTCERT", str(Path(__file__).with_name("supabase-ca.crt")))
 
@@ -30,14 +34,18 @@ MAX_DESCRIPTION = 4096  # Discord refuses a longer embed description.
 
 
 def write_status(success: bool, message: str, size_mb: float = 0, warning: str = ""):
-    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    STATUS_FILE.write_text(json.dumps({
-        "success": success,
-        "message": message,
-        "warning": warning,
-        "size_mb": size_mb,
-        "timestamp": datetime.now().isoformat(),
-    }))
+    """Best effort: the folder can be what is broken, and the other reports still have to go out."""
+    try:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        STATUS_FILE.write_text(json.dumps({
+            "success": success,
+            "message": message,
+            "warning": warning,
+            "size_mb": size_mb,
+            "timestamp": datetime.now().isoformat(),
+        }))
+    except OSError as e:
+        print(f"[{datetime.now()}] Could not write the status file: {e}")
 
 
 def send_discord(title: str, message: str, color: int):
@@ -57,6 +65,21 @@ def send_discord(title: str, message: str, color: int):
     except requests.RequestException as e:
         # The error text holds the webhook URL, so only its type is logged.
         print(f"[{datetime.now()}] Could not send the Discord notification: {type(e).__name__}")
+
+
+def ping_monitor(suffix: str = ""):
+    """Tells the outside monitor that today's backup is done, or with /fail that
+    it isn't. The monitor also alerts when no ping comes, so this never raises."""
+    if not PING_URL:
+        return
+    for wait in (10, 60, 0):
+        try:
+            requests.post(PING_URL + suffix, timeout=10).raise_for_status()
+            return
+        except requests.RequestException as e:
+            # The error text holds the address, which is a key, so only its type is logged.
+            print(f"[{datetime.now()}] Could not reach the outside monitor: {type(e).__name__}")
+            time.sleep(wait)
 
 
 def prune_backups():
@@ -192,6 +215,7 @@ def run_backup():
         print(f"[{datetime.now()}] Backup failed: {e}")
         write_status(False, str(e))
         send_discord("❌ Supabase Backup Failed", f"**Error:** {e}", RED)
+        ping_monitor("/fail")
         return
 
     # From here on the backup is safe on disk.
@@ -217,9 +241,11 @@ def run_backup():
         f"**Encrypted:** AES-256\n"
         f"**Retention:** {KEEP_DAILY}d daily / {KEEP_WEEKLY}w weekly / {KEEP_MONTHLY}m monthly\n"
         f"**Pruned:** {len(removed)} backup(s) — {remaining} total kept"
-        + (f"\n**Warning:** {warning}" if warning else ""),
+        + (f"\n**Warning:** {warning}" if warning else "")
+        + ("" if PING_URL else f"\n{NO_MONITOR}"),
         YELLOW if warning else GREEN,
     )
+    ping_monitor()
 
 
 schedule.every().day.at(SCHEDULE_TIME).do(run_backup)
@@ -227,6 +253,8 @@ schedule.every().day.at(SCHEDULE_TIME).do(run_backup)
 if __name__ == "__main__":
     print(f"Backup scheduler started — running daily at {SCHEDULE_TIME}")
     print(f"Retention: {KEEP_DAILY} daily / {KEEP_WEEKLY} weekly / {KEEP_MONTHLY} monthly")
+    if not PING_URL:
+        print(NO_MONITOR)
     while True:
         schedule.run_pending()
         time.sleep(60)
