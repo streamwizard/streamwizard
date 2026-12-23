@@ -42,7 +42,7 @@
   id; not a slow rest-api, a full negative cache or the SRT input) and
   `lookup_failures` (`lookup_errors`: rest-api lookups and re-checks of
   phone sessions and plugin connections without a usable answer; not
-  404s, expired sessions or 429s) for the rules `ingest.clock_drift`
+  rest-api's own 404s, expired sessions or 429s) for the rules `ingest.clock_drift`
   (warn 200, crit 450 ppm), `ingest.clock_error` (warn 100, crit 500 ms),
   `ingest.sessions_refused_full` (warn > 20 in 5 min) and
   `ingest.lookup_failures` (warn > 5, crit > 30 in 5 min) in streamwizard

@@ -285,12 +285,14 @@
     (down, timeout, 5xx) is retried (1, 2, 4 … 30 s) while the session
     lives and is never cancelled half way (an answer may have opened a row
     that needs its end); a rejection (400, 401, 403, 429) is logged once
-    and that report is given up. The end is tried 3 times. The ws-server
+    and that report is given up. The end is retried the same way for 10 min
+    (`END_RETRY_FOR`): until it arrives the session looks live at rest-api
+    and the switcher is not told. The ws-server
     socket is one per node with its own bounded queue; frames are dropped
     while it is down (it redials with a fresh token, §5.4). The node warns
     once when rest-api gets slow or unreachable and says at info when it
-    answers again. On shutdown the server waits up to 6 s for the ends and
-    posts the last batch. Counters (`Server::control_stats`, `/health`):
+    answers again. On shutdown a waiting end is sent at once and gets 3 tries;
+    the server waits up to 6 s for the ends and posts the last batch. Counters (`Server::control_stats`, `/health`):
     `reports_started`, `sessions_authorized`, `authorize_failed`,
     `authorize_refused`, `stats_sent` / `stats_failed` (batch rows),
     `stats_dropped`, `sessions_ended`, `end_failed`, `ws_connects`,

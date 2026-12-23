@@ -4,6 +4,7 @@ use crate::session::SessionId;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
+mod ending;
 mod privacy;
 
 fn counters(scale: u64) -> SwlCounters {

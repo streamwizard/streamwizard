@@ -252,8 +252,7 @@ impl Respond for LookupResponder {
                 }
                 ResponseTemplate::new(200).set_body_json(body)
             }
-            None => ResponseTemplate::new(404)
-                .set_body_json(serde_json::json!({ "error": "Session not found" })),
+            None => revoked(),
         }
     }
 }
