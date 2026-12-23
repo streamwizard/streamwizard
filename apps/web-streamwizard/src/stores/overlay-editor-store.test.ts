@@ -250,3 +250,13 @@ test("a preset id the widget does not have adds nothing", () => {
   useOverlayStore.getState().addItem("label_widget", "label_widget:nope");
   expect(useOverlayStore.getState().scene!.items).toHaveLength(before);
 });
+
+test("copies of copies keep a label that can be saved", () => {
+  useOverlayStore.getState().selectItem("a");
+  for (let i = 0; i < 20; i++) useOverlayStore.getState().duplicateSelectedItems();
+
+  const labels = useOverlayStore.getState().scene!.items.map((i) => i.label);
+  expect(labels).toHaveLength(21);
+  expect(Math.max(...labels.map((label) => label.length))).toBeLessThanOrEqual(100);
+  expect(labels.slice(1).every((label) => label.startsWith("Text") && label.endsWith(" (Copy)"))).toBe(true);
+});

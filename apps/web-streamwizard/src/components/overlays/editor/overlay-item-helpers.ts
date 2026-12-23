@@ -1,4 +1,5 @@
 import {
+  MIN_ITEM_SIZE,
   clampCrop,
   getCropInsets,
   getDesignSize,
@@ -14,8 +15,6 @@ import type { OverlayItem, OverlaySceneWithItems } from "@repo/ui/components/ove
 import { asClipDisplayFieldConfig } from "@repo/ui/components/overlay/types/clips";
 
 /** Pure geometry/item helpers behind the overlay editor store. No store access. */
-
-export const MIN_ITEM_SIZE = 50;
 
 /**
  * Id for an item that isn't saved yet. Random rather than a counter: a counter
@@ -209,6 +208,15 @@ export function cascadeIds(scene: OverlaySceneWithItems, id: string): Set<string
   return ids;
 }
 
+/** The longest label a widget or group can be saved with. */
+export const MAX_LABEL_LENGTH = 100;
+const COPY_SUFFIX = " (Copy)";
+
+/** The label of a copy. A long label gives way to the suffix, so copies of copies still fit. */
+export function copyLabel(label: string): string {
+  return label.slice(0, MAX_LABEL_LENGTH - COPY_SUFFIX.length) + COPY_SUFFIX;
+}
+
 /** Build duplicate items (parent + synced children) for a root item. */
 export function buildDuplicate(
   scene: OverlaySceneWithItems,
@@ -227,7 +235,7 @@ export function buildDuplicate(
     id: newParentId,
     ...fromAbsoluteGeometry(original, { x: position.x + 20, y: position.y + 20 }, scene),
     z_index: maxZ + 1,
-    label: original.label + " (Copy)",
+    label: copyLabel(original.label),
   };
 
   const newItems: OverlayItem[] = [duplicateParent];

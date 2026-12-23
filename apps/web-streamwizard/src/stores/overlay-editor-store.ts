@@ -39,11 +39,11 @@ import {
   type MatchDimension,
 } from "@/components/overlays/editor/canvas/selection-layout";
 import {
-  MIN_ITEM_SIZE,
   applyLayerOrder,
   buildDuplicate,
   cascadeIds,
   clampGeometry,
+  copyLabel,
   fromAbsoluteGeometry,
   nextTempId,
   pinToSceneEdge,
@@ -123,8 +123,6 @@ const HISTORY_LIMIT = 50;
 const NUDGE_HISTORY_COALESCE_MS = 400;
 const CONFIG_HISTORY_COALESCE_MS = 400;
 const CONFIG_DIFF_MAX_DEPTH = 4;
-
-export { MIN_ITEM_SIZE };
 
 /** What a plain left-drag on the canvas does: select drags widgets, hand drags the view. */
 export type EditorTool = "select" | "hand";
@@ -443,7 +441,7 @@ function duplicateNodes(
     topGroupIds,
     groups,
     () => crypto.randomUUID(),
-    (g) => `${g.label} (Copy)`.slice(0, 100)
+    (g) => copyLabel(g.label)
   );
 
   let items = scene.items;

@@ -1,6 +1,5 @@
-import { clampCrop, clampScale, type CropInsets } from "@repo/ui/overlay";
+import { MIN_ITEM_SIZE, clampCrop, clampScale, type CropInsets } from "@repo/ui/overlay";
 import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
-import { MIN_ITEM_SIZE } from "@/components/overlays/editor/overlay-item-helpers";
 
 /**
  * Pure resize/crop maths for canvas drags. Everything here works off the

@@ -144,3 +144,20 @@ test("a bottom-right pinned item is still bottom-right when the scene goes portr
   expect(position.x + scaled!.w).toBe(1080);
   expect(position.y + scaled!.h).toBe(1920);
 });
+
+test("a widget that would get smaller than the minimum stops there, in proportion and on the canvas", () => {
+  // 480x64 at two thirds would be 320x43; 50px is the smallest a widget can be saved at.
+  const hdReady = { width: 1280, height: 720 };
+  const [inCorner, pinned] = rescaleItemsForResolution(
+    [
+      makeItem({ x: 1440, y: 1016, w: 480, h: 64 }),
+      { ...makeItem({ x: 0, y: 0, w: 480, h: 64 }), anchor_x: "right", anchor_y: "bottom" },
+    ],
+    hd,
+    hdReady
+  );
+  for (const item of [inCorner!, pinned!]) {
+    expect({ w: item.w, h: item.h }).toEqual({ w: 375, h: 50 });
+    expect(resolveAnchoredPosition(item, hdReady)).toEqual({ x: 905, y: 670 });
+  }
+});
