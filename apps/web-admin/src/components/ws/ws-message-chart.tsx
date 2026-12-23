@@ -14,6 +14,7 @@ import {
   AXIS_TICK,
   CHART_TOOLTIP_STYLE,
   ChartCard,
+  ChartUnavailable,
   LEGEND_WRAPPER_STYLE,
   chartColor,
   stackByTime,
@@ -21,18 +22,20 @@ import {
 } from "@/components/shared/charts/chart-kit";
 
 interface Props {
-  initialData: WsMessagePoint[];
+  /** Null when it couldn't be read. */
+  initialData: WsMessagePoint[] | null;
 }
 
 const seriesKeyOf = (point: Pick<WsMessagePoint, "role" | "messageType">) =>
   `${point.role}:${point.messageType}`;
 
 export function WsMessageChart({ initialData }: Props) {
-  const { messages } = useMetricsPoll("/api/metrics/ws", {
+  const { messages: points = initialData } = useMetricsPoll("/api/metrics/ws", {
     messages: initialData,
   });
 
-  const points = messages ?? initialData;
+  if (points === null) return <ChartUnavailable title="Messages by role and type" />;
+
   const chartData = stackByTime(points, seriesKeyOf);
   const seriesKeys = [...new Set(points.map(seriesKeyOf))];
 
