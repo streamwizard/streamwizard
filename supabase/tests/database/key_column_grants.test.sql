@@ -1,4 +1,4 @@
--- Key tables (20270116100000): a signed-in session reads the columns that
+-- Key tables (20270216100000): a signed-in session reads the columns that
 -- describe a key; the key columns are for the service role.
 -- Run: supabase test db --local
 BEGIN;

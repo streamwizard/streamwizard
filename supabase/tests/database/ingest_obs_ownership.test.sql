@@ -24,7 +24,7 @@ SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000006a1","role":"authenticated","aal":"aal1"}';
 
 -- The columns that describe a key; the key itself is for the service role
--- (20270116100000, key_column_grants.test.sql).
+-- (20270216100000, key_column_grants.test.sql).
 SELECT results_eq('SELECT id FROM public.ingest_stream_keys',
   ARRAY['50900000-0000-4000-8000-0000000006a2'::uuid], 'the owner reads their ingest key''s row');
 SELECT results_eq('SELECT id FROM public.ingest_output_keys',
