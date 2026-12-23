@@ -4,7 +4,7 @@ Part of the StreamWizard rulebook; this page has no `paths:` list, so Claude Cod
 
 ## Branches
 
-- **Branch off `staging`.** PRs always target `staging`; never `main` or `production`. Maintainers promote `staging` to `main`; once Build Check and the prod DB migration pass on `main`, CI merges it into `production`, which Dokploy deploys.
+- **Branch off `staging`.** PRs always target `staging`; never `main` or `production`. Maintainers promote `staging` to `main`; `deploy-prod.yml` then builds the images, migrates the production database and merges `main` into `production`, which Dokploy deploys.
 - **Name branches** `<type>/<jira-key>-<short-slug>` when there is a ticket (`fix/sw-494-service-tokens`), `<type>/<slug>` when there isn't. Types: `feat`, `fix`, `chore`, `refactor`, `docs`, `perf`, `ci`. Security fixes use `fix/`. Agent-generated branch names (`claude/...`) are renamed before the PR.
 - **Side fixes get their own worktree** off `staging` (`git worktree add ../sw-<slug> -b fix/<slug> origin/staging`), so they don't mix with the branch you're on. All worktrees share one local DB, so keep migration timestamps unique.
 

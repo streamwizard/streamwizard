@@ -11,6 +11,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./commit": {
+      "types": "./src/commit.ts",
+      "default": "./src/commit.ts"
+    },
     "./request-failure": {
       "types": "./src/request-failure.ts",
       "default": "./src/request-failure.ts"

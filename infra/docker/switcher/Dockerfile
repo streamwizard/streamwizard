@@ -34,6 +34,14 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cargo build --release --locked ${CARGO_JOBS:+--jobs "$CARGO_JOBS"} -p switcher --bin switcher \
     && install -m 0755 target/release/switcher /usr/local/bin/switcher
 
+# --- commit ----------------------------------------------------------------
+# The commit this was built from, for /health. The brackets make .git optional.
+FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS commit
+WORKDIR /src
+COPY .gi[t] ./.git/
+COPY scripts/docker/source-commit.sh /usr/local/bin/
+RUN source-commit.sh > /commit
+
 # --- runtime ---------------------------------------------------------------
 FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 
@@ -46,6 +54,7 @@ RUN useradd --system --uid 10002 --user-group --no-create-home --shell /usr/sbin
 RUN mkdir /feed && chown switcher:switcher /feed
 
 COPY --from=build /usr/local/bin/switcher /usr/local/bin/switcher
+COPY --from=commit /commit /commit
 
 USER switcher
 ENV RUST_LOG=info

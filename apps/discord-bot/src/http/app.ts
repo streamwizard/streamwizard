@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Client } from "discord.js";
 import type { ServiceAuth } from "@repo/service-token";
 import { reportError } from "@repo/sentry";
+import { commit } from "@repo/sentry/commit";
 import { serviceTokenAuth } from "./middleware/service-auth";
 import { resolveGuild } from "./middleware/guild";
 import { announcementRoutes } from "./routes/announcements";
@@ -39,7 +40,7 @@ export function createInternalApp(client: Client, { auth, legacySecret }: Intern
   // Liveness: answers as long as the process runs. `ready` is the gateway
   // state and is information only. A Discord outage must not make the
   // healthcheck fail, or Swarm would restart the bot in a loop.
-  app.get("/health", (c) => c.json({ ok: true, ready: client.isReady() }));
+  app.get("/health", (c) => c.json({ ok: true, commit, ready: client.isReady() }));
 
   if (!auth.configured("discord-guilds") && !legacySecret) return app;
 

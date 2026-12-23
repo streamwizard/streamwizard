@@ -3,6 +3,7 @@ process.on("uncaughtException", (err) => { reportFatal(err, "streamwizard-bot");
 process.on("unhandledRejection", (reason) => { Sentry.captureException(reason); });
 import { configureTracking, flushTracking } from "@repo/posthog/server";
 import { flushSentry, reportError, reportFatal } from "@repo/sentry";
+import { commit } from "@repo/sentry/commit";
 import { supabase } from "@repo/supabase";
 import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { describeError, toSafeError } from "@repo/sentry/safe-error";
@@ -72,7 +73,7 @@ async function main() {
       fetch(req) {
         const url = new URL(req.url);
         if (url.pathname === "/health") {
-          return Response.json({ ok: true, shards: shards.getShardIds() });
+          return Response.json({ ok: true, commit, shards: shards.getShardIds() });
         }
         return new Response("Not Found", { status: 404 });
       },

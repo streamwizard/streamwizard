@@ -42,5 +42,6 @@ For the team that runs [streamwizard.org](https://streamwizard.org).
 |---|---|
 | [Admin app](./web-admin.md) | How the internal dashboard works |
 | [Deploying](./dokploy-deploy.md) | Settings each app needs in Dokploy |
+| [Going back](./going-back.md) | What to do after a bad release: the apps, the database, who decides |
 | [Support tickets](./support-tickets-manual.md) | The Discord ticket system, for the support team |
 | [Privacy requests](./compliance-workflows.md) | What to do when someone asks for their data |

@@ -175,9 +175,9 @@ fn send_one(
 
 /// libsrt drops what is unsent or undelivered when a live socket closes:
 /// at a session end (the last of the stream, SWIRL-137) wait until the
-/// caller has ACKed it, then its receive latency. Bounded by that latency
-/// plus [`FLUSH_SLACK`], at most [`FLUSH_MAX`]; nothing when the caller
-/// is gone.
+/// caller has ACKed it, then its receive latency and [`PLAYOUT_SLACK`].
+/// Bounded by that latency plus [`FLUSH_SLACK`], at most [`FLUSH_MAX`];
+/// nothing when the caller is gone.
 fn flush_before_close(socket: &SrtSocket) {
     let Ok(settings) = socket.settings() else {
         return;
@@ -193,9 +193,14 @@ fn flush_before_close(socket: &SrtSocket) {
             Err(_) => return,
         }
     }
-    std::thread::sleep(latency.min(until.saturating_duration_since(Instant::now())));
+    let playout = latency + PLAYOUT_SLACK;
+    std::thread::sleep(playout.min(until.saturating_duration_since(Instant::now())));
 }
 
+/// How much later than its latency a caller may still hand the last message
+/// to its reader. Its clock starts when it handled the handshake: late on a
+/// busy machine, by 40 ms in a test, and by as much for every message after.
+const PLAYOUT_SLACK: Duration = Duration::from_millis(250);
 const FLUSH_SLACK: Duration = Duration::from_millis(500);
 const FLUSH_MAX: Duration = Duration::from_secs(3);
 

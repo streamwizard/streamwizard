@@ -1,12 +1,13 @@
-//! `GET /health` on `SWITCHER_HEALTH_LISTEN`: 200 with the feed state, the
-//! number of users, the last sample's age, bad frames and the command
-//! delay (last and maximum, decision to answer); 503 until configs were
-//! loaded once. Plain HTTP without auth: keep it on loopback or a private
-//! network. Counters only: no user ids, keys or tokens.
+//! `GET /health` on `SWITCHER_HEALTH_LISTEN`: 200 with the commit it was
+//! built from, the feed state, the number of users, the last sample's age,
+//! bad frames and the command delay (last and maximum, decision to answer);
+//! 503 until configs were loaded once. Plain HTTP without auth: keep it on
+//! loopback or a private network. Counters only: no user ids, keys or tokens.
 
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
 use std::net::SocketAddr;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -24,6 +25,7 @@ const REASONS_MAX: usize = 32;
 #[derive(Debug, Default)]
 pub struct Health {
     pub dry_run: bool,
+    pub commit: String,
     pub feed_up: AtomicBool,
     pub configs_loaded: AtomicBool,
     pub users: AtomicU64,
@@ -40,6 +42,7 @@ impl Health {
     pub fn new(dry_run: bool) -> Self {
         Self {
             dry_run,
+            commit: read_commit(Path::new("/commit")),
             ..Self::default()
         }
     }
@@ -70,6 +73,7 @@ impl Health {
         let delay = |a: &AtomicU64| (switches > 0).then(|| a.load(Ordering::Relaxed));
         let body = json!({
             "status": if loaded { "ok" } else { "configs_not_loaded" },
+            "commit": self.commit,
             "dry_run": self.dry_run,
             "feed": if self.feed_up.load(Ordering::Relaxed) { "up" } else { "down" },
             "users": self.users.load(Ordering::Relaxed),
@@ -88,6 +92,16 @@ impl Health {
         };
         (status, body.to_string())
     }
+}
+
+/// The commit the image build wrote to `path` (`scripts/docker/source-commit.sh`),
+/// or "unknown", as outside an image.
+fn read_commit(path: &Path) -> String {
+    std::fs::read_to_string(path)
+        .map(|s| s.trim().to_owned())
+        .ok()
+        .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .unwrap_or_else(|| "unknown".to_owned())
 }
 
 /// Answers `/health` until the task is dropped.
@@ -154,5 +168,25 @@ pub fn probe(addr: SocketAddr, timeout: Duration) -> Result<String, String> {
             "{} {body}",
             reply.lines().next().unwrap_or_default()
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_commit_of_the_image() {
+        let sha = "1664447f51b22c31f81abf33b41f85c77529b886";
+        let file = std::env::temp_dir().join(format!("switcher-commit-{}", std::process::id()));
+        std::fs::write(&file, format!("{sha}\n")).unwrap();
+        assert_eq!(read_commit(&file), sha);
+        std::fs::write(&file, "unknown\n").unwrap();
+        assert_eq!(read_commit(&file), "unknown");
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(read_commit(&file), "unknown");
+
+        let (_, body) = Health::new(true).report(0);
+        assert!(body.contains(r#""commit":"unknown""#), "{body}");
     }
 }

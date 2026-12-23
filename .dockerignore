@@ -1,5 +1,7 @@
-# Git
+# Git. Only what tells which commit this is (scripts/docker/source-commit.sh).
 .git
+!.git/HEAD
+!.git/refs/heads
 .gitignore
 
 # Docs

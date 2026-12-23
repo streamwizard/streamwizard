@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { sentry } from "@sentry/hono/bun";
 import { createConsoleLogsIntegration, createSupabaseIntegration, getSentryOptions } from "@repo/sentry";
+import { commit } from "@repo/sentry/commit";
 import { metricsMiddleware } from "@repo/metrics";
 import { cors } from "hono/cors";
 import { Sentry } from "@/sentry";
@@ -40,6 +41,7 @@ export function createApp(): Hono {
   app.get("/health", (c) =>
     c.json({
       ok: true,
+      commit,
       caches: { nodeAuth: obsNodeAuthCacheStats(), ingestNodeAuth: ingestNodeAuthCacheStats() },
     }),
   );

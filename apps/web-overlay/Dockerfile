@@ -4,7 +4,19 @@
 # - Docker Context Path: .
 
 # ============================================
-# Stage 1: Build
+# Stage 1: Source
+# ============================================
+# A stage of its own, so a commit that changes nothing in the build context
+# leaves the install below cached: only /commit differs.
+FROM oven/bun:1.4.2 AS source
+
+WORKDIR /app
+
+COPY . .
+RUN sh scripts/docker/source-commit.sh > /commit && rm -rf .git
+
+# ============================================
+# Stage 2: Build
 # ============================================
 # Copy the whole monorepo and install with the frozen lockfile. Copying the
 # full repo (instead of enumerating every workspace package.json) keeps this
@@ -13,7 +25,7 @@ FROM oven/bun:1.4.2 AS builder
 
 WORKDIR /app
 
-COPY . .
+COPY --from=source /app .
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 
@@ -32,9 +44,9 @@ ENV SKIP_ENV_VALIDATION=true
 ARG DOPPLER_TOKEN
 # Stamps every Sentry event with the build it came from, and pins the source
 # maps uploaded by withSentryConfig to that same release. Dokploy must pass
-# this as a build arg (the git SHA); .git is dockerignored, so nothing here can
-# derive it. Unset is harmless — events simply carry no release. Needed in both
-# stages: the builder uploads maps under it, the runner tags server events.
+# this as a build arg (the git SHA). Unset is harmless — events simply carry no
+# release. Needed in both stages: the builder uploads maps under it, the runner
+# tags server events.
 ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
 
@@ -52,7 +64,7 @@ RUN --mount=type=secret,id=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY \
     doppler run --token "$DOPPLER_TOKEN" -- bun run build
 
 # ============================================
-# Stage 2: Runner
+# Stage 3: Runner
 # ============================================
 FROM oven/bun:1.4.2 AS runner
 
@@ -76,6 +88,9 @@ RUN apt-get update && apt-get install -y apt-transport-https ca-certificates cur
 COPY --from=builder --chown=bun:bun /app/apps/web-overlay/public ./apps/web-overlay/public
 COPY --from=builder --chown=bun:bun /app/apps/web-overlay/.next/standalone ./
 COPY --from=builder --chown=bun:bun /app/apps/web-overlay/.next/static ./apps/web-overlay/.next/static
+
+# The commit the health answer names (@repo/sentry/commit).
+COPY --from=source /commit /commit
 
 USER bun
 

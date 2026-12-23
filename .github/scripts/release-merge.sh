@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Last step of a release (deploy-prod.yml): merges main into production, which
+# Dokploy deploys.
+#
+# production is protected by a ruleset: changes only through a merge-commit PR,
+# which the repo owner may merge without review. The Actions token can do
+# neither, so the PR is opened and merged with the owner's fine-grained token
+# (PROD_DEPLOY_TOKEN: this repo only, contents + pull requests read/write).
+#
+# Env: GH_TOKEN (PROD_DEPLOY_TOKEN), REPO, SHA (the commit that was built and
+# migrated).
+set -euo pipefail
+
+# Ship only that commit. If main moved on during the migration, the newer
+# commit's own run builds, migrates and merges.
+main_sha=$(gh api "repos/$REPO/commits/main" --jq '.sha')
+if [ "$main_sha" != "$SHA" ]; then
+  echo "::notice::main moved to ${main_sha:0:8} in the meantime. The run for that commit does the merge."
+  exit 0
+fi
+
+ahead=$(gh api "repos/$REPO/compare/production...main" --jq '.ahead_by')
+if [ "$ahead" = "0" ]; then
+  echo "production already contains main, nothing to deploy"
+  exit 0
+fi
+
+pr=$(gh pr list --repo "$REPO" --base production --head main --state open --json number --jq '.[0].number // empty')
+if [ -z "$pr" ]; then
+  url=$(gh pr create --repo "$REPO" --base production --head main \
+    --title "Deploy: main → production" \
+    --body "Automated deploy after the image builds and the production migrations passed on main (\`${SHA:0:8}\`).")
+  pr=${url##*/}
+fi
+
+# Merge commit only: a squash would make production diverge from main. GitHub
+# computes mergeability a moment after the PR opens, so an immediate merge can
+# be refused once; retry briefly. --match-head-commit refuses the merge if main
+# moved after the check.
+for _ in 1 2 3 4 5; do
+  if gh pr merge "$pr" --repo "$REPO" --merge --admin --match-head-commit "$SHA"; then
+    echo "merged #$pr into production"
+    exit 0
+  fi
+  sleep "${RETRY_SECONDS:-10}"
+done
+echo "::error::Could not merge #$pr into production. The migrations are done, so merge that PR by hand or run this job again."
+exit 1

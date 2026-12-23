@@ -1,3 +1,4 @@
+import { commit } from "@repo/sentry/commit";
 import { broadcastRoutes } from "@/modules/broadcast/routes";
 import { handleUpgrade } from "@/modules/connections/upgrade";
 import { websocketHandlers } from "@/modules/connections/socket";
@@ -14,7 +15,7 @@ type BunServer = import("bun").Server<ConnectionData>;
  * WebSocket upgrade.
  */
 function handleHttpRoute(req: Request, pathname: string): Promise<Response> | Response | null {
-  if (pathname === "/health") return Response.json({ ok: true });
+  if (pathname === "/health") return Response.json({ ok: true, commit });
   return broadcastRoutes(req, pathname) ?? revokeRoutes(req, pathname) ?? ingestRoutes(req, pathname);
 }
 

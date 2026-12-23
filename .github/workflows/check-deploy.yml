@@ -1,0 +1,43 @@
+name: Check Deploy
+
+# Dokploy builds and starts the apps after a push to production. A build that
+# fails there leaves the old version running, so this waits until the apps say
+# they run the new commit, and names the ones that don't.
+#
+# Dokploy builds one app after another, so this can take most of an hour. A newer
+# push takes over: its check covers this one too.
+#
+# To check staging, start it by hand on that branch.
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+
+concurrency:
+  group: check-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Every app runs the new version
+    runs-on: ubuntu-latest
+    environment: deploy-check
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Wait for the new version
+        run: .github/scripts/check-deployed.sh
+        env:
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          # Optional: docs/dokploy-deploy.md.
+          PRODUCTION_HEALTH_URLS: ${{ secrets.PRODUCTION_HEALTH_URLS }}
+          STAGING_HEALTH_URLS: ${{ secrets.STAGING_HEALTH_URLS }}

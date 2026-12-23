@@ -443,7 +443,7 @@ fn held_lead_reaches_the_caller_at_a_session_end() {
     counters.set_close_reason(CloseReason::StreamEnded);
     drop(tx);
     let start = Instant::now();
-    let (ended, took, got) = std::thread::scope(|scope| {
+    let (ended, took, got, last) = std::thread::scope(|scope| {
         let (caller, counters, stats) = (&caller, &counters, &stats);
         let sender = scope.spawn(move || {
             let r = send_loop(
@@ -466,17 +466,25 @@ fn held_lead_reaches_the_caller_at_a_session_end() {
                 Err(e) => panic!("caller: {e}"),
             }
         }
+        let last = start.elapsed();
         let (r, took) = sender.join().unwrap();
-        (r, took, got)
+        (r, took, got, last)
     });
-    eprintln!("session end -> caller thread done: {took:?}");
+    eprintln!("session end -> last message {last:?}, caller thread done: {took:?}");
     assert_eq!(ended, ("stream ended", u64::from(n)));
     assert_eq!(
         got,
         (0..n).collect::<Vec<_>>(),
         "every held message, in order"
     );
-    // The lead (400 ms), the ACKs and the caller's latency (120 ms).
+    // The lead (400 ms), the ACKs, the caller's latency (120 ms) and the
+    // slack.
     assert!(took < Duration::from_millis(1500), "{took:?}");
+    // A caller on a busy machine hands the last message out later than its
+    // latency: the connection must still be open then.
+    assert!(
+        took >= last + Duration::from_millis(100),
+        "{last:?}, {took:?}"
+    );
     drop((sock, reg));
 }

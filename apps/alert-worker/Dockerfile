@@ -4,7 +4,19 @@
 # - Docker Context Path: .
 
 # ============================================
-# Stage 1: Dependencies
+# Stage 1: Source
+# ============================================
+# A stage of its own, so a commit that changes nothing in the build context
+# leaves the install below cached: only /commit differs.
+FROM oven/bun:1.3.12 AS source
+
+WORKDIR /app
+
+COPY . .
+RUN sh scripts/docker/source-commit.sh > /commit && rm -rf .git
+
+# ============================================
+# Stage 2: Dependencies
 # ============================================
 # Copy the whole monorepo and install with the frozen lockfile. Copying the
 # full repo (instead of enumerating every workspace package.json) keeps this
@@ -16,12 +28,12 @@ FROM oven/bun:1.3.12 AS deps
 
 WORKDIR /app
 
-COPY . .
+COPY --from=source /app .
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 
 # ============================================
-# Stage 2: Runner
+# Stage 3: Runner
 # ============================================
 FROM oven/bun:1.3.12 AS runner
 
@@ -54,11 +66,13 @@ WORKDIR /app/apps/alert-worker
 
 # Stamps every Sentry event with the build it came from, so an issue can be
 # tied to a deploy and source maps resolve against the right bundle. Dokploy
-# must pass this as a build arg (the git SHA); .git is dockerignored, so
-# nothing here can derive it on its own. Unset is harmless — events simply
-# carry no release, which is the behaviour before this existed.
+# must pass this as a build arg (the git SHA). Unset is harmless — events
+# simply carry no release, which is the behaviour before this existed.
 ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=$SENTRY_RELEASE
+
+# The commit the health answer names (@repo/sentry/commit).
+COPY --from=source /commit /commit
 
 USER bun
 

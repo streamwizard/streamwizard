@@ -65,9 +65,19 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 ## Pre-commit and CI
 
 - **A fast pre-commit hook (lefthook)** runs format and lint on staged files, and the migration check when `supabase/` changed. It must stay under a few seconds; heavy checks belong in CI.
-- **`ci.yml` runs on every PR** to `staging` or `main`. It works out which areas the PR touches (`.github/scripts/changed-areas.sh`) and calls the matching workflow: `pr-check.yml` for code (types, tests, and Biome, dependency-cruiser, knip and `check:dupes` once they are set up), `db-check.yml` for the database, `cms-e2e.yml` for the browser tests of the CMS (all of them run every night), `docs-check.yml` for the docs, `backup-check.yml` for the database backup script, `rust-check.yml`, `android-check.yml` and `obs-plugin-check.yml` for StreamWizard Live. It also scans the PR's commits for secrets with gitleaks. A PR that fails a check doesn't merge.
+- **`ci.yml` runs on every PR** to `staging` or `main`. It works out which areas the PR touches (`.github/scripts/changed-areas.sh`) and calls the matching workflow: `pr-check.yml` for code (types, tests, and Biome, dependency-cruiser, knip and `check:dupes` once they are set up), `db-check.yml` for the database, `cms-e2e.yml` for the browser tests of the CMS (all of them run every night), `docs-check.yml` for the docs, `backup-check.yml` for the database backup script, `scripts-check.yml` for the workflows and the scripts in `.github/scripts` (shellcheck and their `*.test.sh`), `rust-check.yml`, `android-check.yml` and `obs-plugin-check.yml` for StreamWizard Live. It also scans the PR's commits for secrets with gitleaks. A PR that fails a check doesn't merge.
 - **`ci-ok` is the only status check to require in GitHub.** It always reports, and counts a check that didn't need to run as fine. Never require a workflow that has a `paths:` filter: when the filter skips it, the PR waits forever. A new check gets a job in `ci.yml` and a place in the `needs` list of `ci-ok`.
 - **Caches come from `staging`.** GitHub lets a PR read the caches of its base branch, not those of other PRs, so `warm-caches.yml` runs the Rust and Android checks on `staging` when their dependencies change. A new slow check that downloads or compiles dependencies joins it.
+- **A secret in a workflow comes from a GitHub environment**, never from the repository's own list, so only the branches of that environment can use it. A new workflow that needs one goes in the environment it belongs to:
+
+  | Environment | Branches | Approval | Secrets |
+  |---|---|---|---|
+  | `production` | `main` | the owner | `PROD_DEPLOY_TOKEN`, `DOPPLER_TOKEN`, `BACKUP_*` ([going-back.md](../../../docs/going-back.md)) |
+  | `production-build` | `main` | no | `DOPPLER_TOKEN` of a config with only what `next build` reads |
+  | `node-images` | `staging`, `production` | no | `GHCR_PUSH_TOKEN` |
+  | `deploy-check` | `staging`, `production` | no | `PRODUCTION_HEALTH_URLS`, `STAGING_HEALTH_URLS` (both optional) |
+  | `staging` | `staging` | no | `DOPPLER_TOKEN` |
+
 - **A gitleaks false positive** gets a `gitleaks:allow` comment on the line; a whole class of them goes in `.github/gitleaks.toml`. A real hit means the secret is already public: rotate it first, then clean up.
 - **Ratchet, never loosen.** Checks that start with existing violations (dupes threshold, knip, dependency-cruiser) record a baseline. A PR may lower it, never raise it.
 
