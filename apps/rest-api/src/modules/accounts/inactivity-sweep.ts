@@ -1,5 +1,5 @@
 import type { InactiveAccount } from "@repo/supabase/queries/users/inactive-accounts";
-import type { DeleteAccountStatus } from "@/modules/accounts/account-deleter";
+import type { DeleteAccountStatus } from "@repo/supabase/queries/accounts/deletion";
 
 /**
  * Storage limitation (GDPR Art. 5(1)(e)): an account with no activity for
