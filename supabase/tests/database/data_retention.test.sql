@@ -1,11 +1,11 @@
--- Data retention (20261222143000, extended in 20261222181000): purge_data_past_retention deletes or trims
+-- Data retention (20261222143000, extended in 20261222181000 and 20270225120000): purge_data_past_retention deletes or trims
 -- what is past its period and keeps everything newer. Each table gets one row
 -- just inside and one just past its period. Pending platform events stay.
 -- stream_events has its own file (stream_events_retention.test.sql).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(30);
+SELECT plan(31);
 
 -- Access and schedule ------------------------------------------------------------
 SELECT ok(NOT has_function_privilege('anon', 'public.purge_data_past_retention(integer)', 'EXECUTE'), 'anon cannot run the purge');
@@ -69,6 +69,10 @@ INSERT INTO public.backup_events (dedupe_key, event_type, occurred_at, severity,
 INSERT INTO public.discord_settings_audit (guild_id, section, changed_by_discord_id, created_at) VALUES
   ('952000000000000001', 'welcome', 'past', now() - interval '1 year 1 day'),
   ('952000000000000001', 'welcome', 'inside', now() - interval '1 year' + interval '1 day');
+
+INSERT INTO public.admin_actions (actor_user_id, action, result, created_at) VALUES
+  ('52000000-0000-4000-8000-0000000000a1', 'swtest.past', 'done', now() - interval '1 year 1 day'),
+  ('52000000-0000-4000-8000-0000000000a1', 'swtest.inside', 'done', now() - interval '1 year' + interval '1 day');
 
 INSERT INTO public.feedback (user_id, category, priority, title, description, created_at)
 SELECT '52000000-0000-4000-8000-0000000000a1', c, p, t, 'Retention test feedback', d
@@ -151,6 +155,8 @@ SELECT results_eq($$SELECT title FROM public.backup_events WHERE source = 'swtes
 -- 1 year -------------------------------------------------------------------------
 SELECT results_eq($$SELECT changed_by_discord_id FROM public.discord_settings_audit WHERE guild_id = '952000000000000001'$$,
   ARRAY['inside'], 'discord_settings_audit: 1 year');
+SELECT results_eq($$SELECT action FROM public.admin_actions WHERE action LIKE 'swtest.%'$$,
+  ARRAY['swtest.inside'], 'admin_actions: 1 year');
 SELECT results_eq($$SELECT title FROM public.feedback WHERE title LIKE 'swtest%'$$,
   ARRAY['swtest inside'], 'feedback: 1 year');
 SELECT results_eq($$SELECT right(user_id::text, 2) FROM public.obs_beta_feedback WHERE user_id::text LIKE '52000000-%' ORDER BY user_id$$,
@@ -165,7 +171,7 @@ SELECT is_empty($$SELECT table_name || '.' || column_name FROM information_schem
   WHERE table_schema = 'public' AND is_nullable = 'YES' AND (table_name, column_name) IN (
     ('stream_events', 'created_at'), ('twitch_asset_cache', 'expires_at'), ('system_events', 'created_at'),
     ('platform_events', 'created_at'), ('alert_events', 'created_at'), ('backup_events', 'received_at'),
-    ('discord_settings_audit', 'created_at'), ('feedback', 'created_at'), ('obs_beta_feedback', 'updated_at'),
+    ('discord_settings_audit', 'created_at'), ('admin_actions', 'created_at'), ('feedback', 'created_at'), ('obs_beta_feedback', 'updated_at'),
     ('ingest_sessions', 'started_at'), ('ingest_session_stats', 'recorded_at'))$$,
   'the dates the purge counts from are required, so no row is kept for lack of one');
 

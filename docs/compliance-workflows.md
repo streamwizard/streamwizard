@@ -39,6 +39,8 @@ The steps:
 
 Comments on the blog and guides (`reader_comments`), the reports someone made and their posting limits go with the account in step 6, visible, waiting or hidden. The Discord message about a waiting or reported comment names the post only, not the reader or the text, so nothing is left there.
 
+The admin log (`admin_actions`) isn't touched. It says which admin did what in web-admin, for which account and when, for a year (1.3), so that a reset authenticator, a ban or an opened Cloud OBS can still be looked up when the account is gone (accountability and security, GDPR Art. 5(2) and 32). Of the account it holds the UUID and nothing else: no name, email address, password or typed text. The activity log (`platform_events`, with the `user.deleted` event) still ties that UUID to a Twitch account until its own rows go (1.3). The user's data export has the rows about them (`admin_actions` in the JSON), without the admin's id.
+
 Steps 1 to 5, 8 and 9 are best-effort. One that fails is tried twice more within a few seconds (a node gets one more try) and then reported to Sentry as `accounts.delete: <step>`; web-admin also shows the admin which ones failed, including when a later step stops the deletion. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
 
 A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 6 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase, and delete the PostHog person by hand (section 3), because step 9 didn't run. Leftovers are swept: rest-api's hourly asset reconciler removes media with no row a week after its upload at the earliest (see 2.3 for what it leaves alone), and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`). A node that was down removes the container and the local config itself, a day after it is back.
@@ -82,6 +84,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | `alert_events` | 90 days | when it was created |
 | `backup_events` | 90 days | when it was received |
 | `discord_settings_audit` | 1 year | when it was created |
+| `admin_actions` | 1 year | when it was created |
 | `feedback` | 1 year | when it was sent |
 | `obs_beta_feedback` | 1 year | when it was sent, or a draft's last change |
 | `setup_blocker_responses.details` (cleared, the row stays) | 1 year | when it was answered |

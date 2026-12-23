@@ -33,8 +33,8 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
   { path: "/pricing", lastModified: "2026-09-07" },
   { path: "/about", lastModified: "2026-09-07" },
   { path: "/contact", lastModified: "2026-09-07" },
-  { path: "/privacy-policy", lastModified: "2026-12-22" },
-  { path: "/data-deletion", lastModified: "2026-12-22" },
+  { path: "/privacy-policy", lastModified: "2026-12-23" },
+  { path: "/data-deletion", lastModified: "2026-12-23" },
   { path: "/terms-of-service", lastModified: "2026-05-26" },
 ];
 

@@ -138,6 +138,11 @@ export function DataDeletionContent() {
           </li>
           <li>Server logs: deleted after 30 days.</li>
           <li>
+            Our admin log, with what our team did with your account: deleted
+            after 1 year. Only your account&apos;s internal ID is in it, not
+            your name or email address.
+          </li>
+          <li>
             Clips of your channel that another streamer saved in their own
             folders stay in those folders, no longer linked to your account.
           </li>

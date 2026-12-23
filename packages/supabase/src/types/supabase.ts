@@ -53,6 +53,36 @@ export type Database = {
           },
         ]
       }
+      admin_actions: {
+        Row: {
+          action: string
+          actor_user_id: string
+          created_at: string
+          id: number
+          result: string
+          subject_user_id: string | null
+          target: string | null
+        }
+        Insert: {
+          action: string
+          actor_user_id: string
+          created_at?: string
+          id?: never
+          result: string
+          subject_user_id?: string | null
+          target?: string | null
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string
+          created_at?: string
+          id?: never
+          result?: string
+          subject_user_id?: string | null
+          target?: string | null
+        }
+        Relationships: []
+      }
       alert_events: {
         Row: {
           created_at: string
