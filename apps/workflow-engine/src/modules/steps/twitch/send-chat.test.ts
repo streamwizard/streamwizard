@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sendChatHandler } from "./send-chat";
-import { BROADCASTER, ctx, scope, servicesWith } from "./test-kit";
+import { BROADCASTER, ctx, httpError, scope, servicesWith } from "./test-kit";
 
 function chat() {
   const sent: string[] = [];
@@ -35,4 +35,11 @@ describe("send chat message", () => {
     const dropped = servicesWith({ chat: { sendMessage: async () => ({ data: [{ message_id: "", is_sent: false, drop_reason }] }) } });
     expect(await sendChatHandler.run({ config, scope, ctx, services: dropped })).toEqual({ skip: "Twitch didn't show the message: This room is in slow mode." });
   });
+});
+
+test("a bot Twitch refuses isn't blamed on the streamer's login alone", async () => {
+  const services = servicesWith({ chat: { sendMessage: async () => Promise.reject(httpError(401)) } });
+  const say = (sendAs: "bot" | "broadcaster") => sendChatHandler.run({ config: { message: "Hi", sendAs }, scope, ctx, services });
+  await expect(say("bot")).rejects.toMatchObject({ retryable: false, userMessage: expect.stringContaining("StreamWizard bot"), note: "reconnect_twitch" });
+  await expect(say("broadcaster")).rejects.toMatchObject({ retryable: false, userMessage: expect.not.stringContaining("bot") });
 });
