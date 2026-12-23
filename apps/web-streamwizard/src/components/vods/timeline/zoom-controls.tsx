@@ -1,7 +1,7 @@
 "use client";
 
 import { ZoomIn, ZoomOut } from "lucide-react";
-import { Button } from "@repo/ui";
+import { IconButton } from "@repo/ui";
 import { useVideoPlayerStore } from "@/stores/video-dialog-store";
 
 interface ZoomControlsProps {
@@ -23,12 +23,12 @@ export function ZoomControls({ clipCenterPoint, currentTime }: ZoomControlsProps
     <div className="flex items-center justify-end gap-2 mb-2">
       <span className="hidden text-xs text-muted-foreground sm:inline">Shift + scroll to zoom</span>
       <span className="text-xs text-muted-foreground">Zoom: {zoomLevel.toFixed(1)}x</span>
-      <Button variant="outline" size="icon" className="h-6 w-6" onClick={() => zoomOut(centerPoint)} disabled={zoomLevel <= 1}>
+      <IconButton label="Zoom out" variant="outline" className="size-6 md:size-6" onClick={() => zoomOut(centerPoint)} disabled={zoomLevel <= 1}>
         <ZoomOut className="h-3 w-3" />
-      </Button>
-      <Button variant="outline" size="icon" className="h-6 w-6" onClick={() => zoomIn(centerPoint)} disabled={zoomLevel >= 20}>
+      </IconButton>
+      <IconButton label="Zoom in" variant="outline" className="size-6 md:size-6" onClick={() => zoomIn(centerPoint)} disabled={zoomLevel >= 20}>
         <ZoomIn className="h-3 w-3" />
-      </Button>
+      </IconButton>
     </div>
   );
 }

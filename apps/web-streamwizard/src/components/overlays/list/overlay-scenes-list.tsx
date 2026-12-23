@@ -595,7 +595,7 @@ export function OverlayScenesList({
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Actions for ${scene.name}`}>
                         <MoreVertical className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -635,6 +635,7 @@ export function OverlayScenesList({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Switch
+                      aria-label={`${scene.name} is active`}
                       checked={scene.is_active}
                       onCheckedChange={(checked) =>
                         handleToggleActive(scene.id, checked)

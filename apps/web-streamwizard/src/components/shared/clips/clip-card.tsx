@@ -100,6 +100,7 @@ export function ClipCardActions({ clip }: { clip: ClipWithFolders }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
+          aria-label={`Actions for ${clip.title}`}
           className="h-8 w-8 p-0"
           onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}

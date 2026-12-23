@@ -52,6 +52,7 @@ export function IrlFieldWidgetSettings({ item, updateItem }: OverlayInspectorApp
           </p>
         </div>
         <Switch
+          aria-label="Mock data"
           checked={cfg.mockData}
           onCheckedChange={(v) => patchConfig({ mockData: v })}
         />

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { TwitchVideo } from "@/types/twitch-video";
 import { parseDuration } from "@/lib/twitch/twitch-video";
-import { Button } from "@repo/ui";
+import { Button, IconButton } from "@repo/ui";
 import { Badge } from "@repo/ui";
 import { Input } from "@repo/ui";
 import { Label } from "@repo/ui";
@@ -181,11 +181,11 @@ export function VodDetailClient({ video }: VodDetailClientProps) {
       {/* Page Header */}
       <div className="flex items-start justify-between gap-4 p-4 pb-2 shrink-0 flex-wrap">
         <div className="flex items-center gap-3 min-w-0">
-          <Button variant="ghost" size="icon" asChild>
+          <IconButton label="Back to your VODs" variant="ghost" className="size-9 md:size-9" asChild>
             <Link href="/dashboard/vods">
               <ArrowLeft className="h-4 w-4" />
             </Link>
-          </Button>
+          </IconButton>
           <div className="min-w-0">
             <h1 className="text-xl font-semibold line-clamp-1">{video.title}</h1>
             <div className="flex items-center gap-2 mt-1 text-sm text-muted-foreground">
@@ -226,12 +226,24 @@ export function VodDetailClient({ video }: VodDetailClientProps) {
 
           {/* Custom Controls */}
           <div className="flex items-center gap-2 mt-4">
-            <Button variant="outline" size="icon" onClick={togglePlay} disabled={!isPlayerReady}>
+            <IconButton
+              label={isPlaying ? "Pause" : "Play"}
+              variant="outline"
+              className="size-9 md:size-9"
+              onClick={togglePlay}
+              disabled={!isPlayerReady}
+            >
               {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-            </Button>
-            <Button variant="outline" size="icon" onClick={toggleMute} disabled={!isPlayerReady}>
+            </IconButton>
+            <IconButton
+              label={isMuted ? "Unmute" : "Mute"}
+              variant="outline"
+              className="size-9 md:size-9"
+              onClick={toggleMute}
+              disabled={!isPlayerReady}
+            >
               {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            </Button>
+            </IconButton>
             {isCreatingClip && (
               <Button variant="outline" size="sm" onClick={seekToClipStart} disabled={!isPlayerReady} title="Jump to clip start">
                 <SkipBack className="h-4 w-4 mr-1" />

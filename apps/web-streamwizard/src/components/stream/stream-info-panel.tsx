@@ -162,6 +162,7 @@ export function StreamInfoPanel({
               <Button
                 size="sm"
                 variant="outline"
+                aria-label="Cancel"
                 className="border-white/[0.08] hover:border-white/[0.15]"
                 onClick={handleCancel}
                 disabled={isPending}

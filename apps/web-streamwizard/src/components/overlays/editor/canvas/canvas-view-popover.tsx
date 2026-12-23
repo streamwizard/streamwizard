@@ -79,6 +79,7 @@ export function CanvasViewPopover() {
           <div className="flex items-center justify-between gap-2">
             <Label className="text-xs">Grid</Label>
             <Switch
+              aria-label="Grid"
               checked={grid.visible}
               onCheckedChange={(visible) => setGrid({ visible })}
             />
@@ -149,6 +150,7 @@ export function CanvasViewPopover() {
               To widgets, left and right
             </Label>
             <Switch
+              aria-label="Snap to widgets, left and right"
               checked={snapToItems.x}
               onCheckedChange={(x) => setSnapToItems({ x })}
             />
@@ -158,6 +160,7 @@ export function CanvasViewPopover() {
               To widgets, top and bottom
             </Label>
             <Switch
+              aria-label="Snap to widgets, top and bottom"
               checked={snapToItems.y}
               onCheckedChange={(y) => setSnapToItems({ y })}
             />
@@ -166,7 +169,7 @@ export function CanvasViewPopover() {
             <Label className="text-xs font-normal text-muted-foreground">
               To the grid
             </Label>
-            <Switch checked={grid.snap} onCheckedChange={(snap) => setGrid({ snap })} />
+            <Switch aria-label="Snap to the grid" checked={grid.snap} onCheckedChange={(snap) => setGrid({ snap })} />
           </div>
           <p className="text-[11px] text-muted-foreground leading-snug">
             Hold Alt while dragging to flip whichever is on, for that drag only.
@@ -178,7 +181,7 @@ export function CanvasViewPopover() {
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <Label className="text-xs">Rulers</Label>
-            <Switch checked={rulersVisible} onCheckedChange={setRulersVisible} />
+            <Switch aria-label="Rulers" checked={rulersVisible} onCheckedChange={setRulersVisible} />
           </div>
           <div className="flex items-center justify-between gap-2">
             <Label
@@ -189,6 +192,7 @@ export function CanvasViewPopover() {
               Follow the cursor
             </Label>
             <Switch
+              aria-label="Rulers follow the cursor"
               checked={rulerCursorVisible}
               disabled={!rulersVisible}
               onCheckedChange={setRulerCursorVisible}

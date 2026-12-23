@@ -27,6 +27,8 @@ function IconButton({
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
+            // Stays a button for the stylesheet: the tooltip would put its own slot name on it.
+            data-slot="button"
             size="icon"
             aria-label={label}
             aria-keyshortcuts={shortcut?.aria}

@@ -645,6 +645,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
               variant="ghost"
               size="icon"
               className="h-7 w-7"
+              aria-label="Zoom out"
               onClick={() => setZoom(zoom - 0.1)}
             >
               <ZoomOut className="h-3 w-3" />
@@ -662,6 +663,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
               variant="ghost"
               size="icon"
               className="h-7 w-7"
+              aria-label="Zoom in"
               onClick={() => setZoom(zoom + 0.1)}
             >
               <ZoomIn className="h-3 w-3" />

@@ -114,6 +114,7 @@ export function ClipsWidgetConfigPanel({
                       {gameId}
                       <button
                         type="button"
+                        aria-label={`Remove game ${gameId}`}
                         onClick={() =>
                           onUpdate({
                             gameIds: config.gameIds.filter(
@@ -159,6 +160,7 @@ export function ClipsWidgetConfigPanel({
                       {creatorId}
                       <button
                         type="button"
+                        aria-label={`Remove creator ${creatorId}`}
                         onClick={() =>
                           onUpdate({
                             creatorIds: config.creatorIds.filter(
@@ -207,6 +209,7 @@ export function ClipsWidgetConfigPanel({
               </p>
             </div>
             <Switch
+              aria-label="Muted"
               checked={config.clipMuted}
               onCheckedChange={(checked) => onUpdate({ clipMuted: checked })}
             />
@@ -388,6 +391,7 @@ export function ClipsWidgetConfigPanel({
           <div className="flex items-center justify-between">
             <Label className="text-xs">Featured Only</Label>
             <Switch
+              aria-label="Featured Only"
               checked={config.isFeaturedOnly}
               onCheckedChange={(checked) =>
                 onUpdate({ isFeaturedOnly: checked })

@@ -2,7 +2,7 @@
 
 import { toast } from "sonner";
 import { Copy, KeyRound } from "lucide-react";
-import { Badge, Button, Input } from "@repo/ui";
+import { Badge, IconButton, Input } from "@repo/ui";
 
 type IngestKeyFieldsProps = {
   /** Public ingest host. Without it only the stream ID row is shown. */
@@ -24,10 +24,10 @@ function FieldRow({ label, value, copyable = true }: { label: string; value: str
       <Badge variant="secondary" className="w-24 justify-center">
         {label}
       </Badge>
-      <Input readOnly value={value} className="font-mono text-xs" />
-      <Button size="icon" variant="ghost" disabled={!copyable} onClick={() => copy(value, label)}>
+      <Input readOnly aria-label={label} value={value} className="font-mono text-xs" />
+      <IconButton label={`Copy ${label}`} variant="ghost" disabled={!copyable} onClick={() => copy(value, label)}>
         <Copy className="h-4 w-4" />
-      </Button>
+      </IconButton>
     </div>
   );
 }

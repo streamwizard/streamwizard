@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload, X, FileIcon, Pencil, Trash2, Loader2 } from "lucide-react";
-import { Button, Progress } from "@repo/ui";
+import { IconButton, Progress } from "@repo/ui";
 import { cn } from "@repo/ui";
 import { toast } from "sonner";
 import {
@@ -213,12 +213,12 @@ export function ObsFileUploader({ apiUrl, instanceId, isRunning }: Props) {
                 <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onRename(file)}>
+                <IconButton label={`Rename ${file.path}`} variant="ghost" className="md:size-7" onClick={() => onRename(file)}>
                   <Pencil className="h-3.5 w-3.5" />
-                </Button>
-                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onDelete(file)}>
+                </IconButton>
+                <IconButton label={`Delete ${file.path}`} variant="ghost" className="md:size-7" onClick={() => onDelete(file)}>
                   <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                </IconButton>
               </div>
             </div>
           ))}
