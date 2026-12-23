@@ -16,7 +16,7 @@ export interface FoundNode {
   pos: number;
 }
 
-function nodeAtPath(doc: PMNode, path: readonly number[]): FoundNode | null {
+export function nodeAtPath(doc: PMNode, path: readonly number[]): FoundNode | null {
   let node = doc;
   // Where the content of `node` starts.
   let start = 0;

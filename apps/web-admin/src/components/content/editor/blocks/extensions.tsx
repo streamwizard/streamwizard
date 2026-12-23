@@ -3,18 +3,14 @@
 import { useId, useRef, useState } from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
 import { TableKit } from "@tiptap/extension-table";
 import { AlignCenter, AlignLeft, AlignRight, Film, Info, Lightbulb, Trash2, TriangleAlert, X } from "lucide-react";
 import {
   CALLOUT_VARIANTS,
-  MAX_HEADING_LEVEL,
   MAX_IMAGE_SIZE,
-  MIN_HEADING_LEVEL,
   MIN_IMAGE_SIZE,
   sanitizeDoc,
-  sanitizeHref,
   type CalloutVariant,
   type ImageAlign,
 } from "@repo/cms";
@@ -38,6 +34,7 @@ import { BlockKeys } from "@/components/content/editor/blocks/block-keys";
 import { escapeToText } from "@/components/content/editor/blocks/floating-bar";
 import { HeadingAnchor } from "@/components/content/editor/blocks/heading-anchor";
 import { challengeExtensions } from "@/components/content/editor/blocks/challenge/challenge-extensions";
+import { typingExtensions } from "@/components/content/editor/blocks/typing-extensions";
 import { OwnClipboard } from "@/components/content/editor/blocks/own-clipboard";
 import { focusText } from "@/components/content/editor/toolbar/focus-text";
 
@@ -65,11 +62,6 @@ function parseJsonAttrs(json: string | null): Record<string, unknown> {
     return {};
   }
 }
-
-const ALLOWED_LEVELS = Array.from(
-  { length: MAX_HEADING_LEVEL - MIN_HEADING_LEVEL + 1 },
-  (_, i) => MIN_HEADING_LEVEL + i,
-) as (2 | 3 | 4)[];
 
 const SIZE_PRESETS = [
   { label: "S", size: 33, name: "Small" },
@@ -547,17 +539,7 @@ export const CODE_LANGUAGES = [
 /** The schema of one editor. `challenge`: a challenge's body, which also takes the challenge blocks. */
 export function cmsExtensions(placeholder: string, { challenge = false }: { challenge?: boolean } = {}) {
   return [
-    StarterKit.configure({
-      heading: { levels: ALLOWED_LEVELS },
-      underline: false,
-      link: {
-        openOnClick: false,
-        autolink: true,
-        defaultProtocol: "https",
-        isAllowedUri: (url) => sanitizeHref(url) !== null,
-        HTMLAttributes: { rel: "noopener", target: null },
-      },
-    }),
+    ...typingExtensions,
     TableKit.configure({ table: { resizable: false } }),
     Placeholder.configure({ placeholder }),
     CharacterCount,

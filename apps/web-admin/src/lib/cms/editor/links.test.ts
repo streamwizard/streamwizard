@@ -54,3 +54,8 @@ test("an address is told apart from words to search for", () => {
 test("a search finds pages by any of their words", () => {
   expect(matchTargets(TARGETS, "guide OBS").map((target) => target.label)).toEqual(["OBS setup guide"]);
 });
+
+test("a heading with a curly quote is found with a straight one", () => {
+  const targets = [{ label: "Why it doesn’t work", href: "#why", hint: "On this page" }];
+  expect(matchTargets(targets, "doesn't")).toEqual(targets);
+});

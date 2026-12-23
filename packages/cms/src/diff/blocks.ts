@@ -129,6 +129,14 @@ export function listBlocks(nodes: DocNode[]): Block[] {
   return out;
 }
 
+/** Where each block of listBlocks is in the document, as child indexes from the root. */
+export function blockPaths(nodes: DocNode[], parent: number[] = []): number[][] {
+  return nodes.flatMap((node, index) => {
+    const path = [...parent, index];
+    return isContainer(node) ? blockPaths(node.content!, path) : [path];
+  });
+}
+
 /** The text of a block and everything in it. */
 export function blockText(block: Block): string {
   return [...block.runs.map((run) => run.text), ...block.children.map(blockText)].join(" ").trim();

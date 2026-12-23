@@ -19,6 +19,7 @@ const row: ContentRow = {
   match: null,
   updatedAt: "2026-12-22T10:00:00+00:00",
   publishAt: null,
+  planned: false,
   scheduleError: null,
   lateMinutes: null,
   unpublishedChanges: false,
@@ -100,4 +101,12 @@ test("shows how often a post was read, and since when that isn't kept up", async
   await show({}, [row]);
   expect(cell()).toContain("–");
   expect(dom.text()).not.toContain("Views counted");
+});
+
+test("a live post with a planned update says so, and when", async () => {
+  await show({}, [{ ...row, status: "published", planned: true, publishAt: "2026-12-24T09:00:00+00:00" }]);
+  expect(document.body.textContent).toContain("Update planned");
+  expect(document.querySelector('time[datetime="2026-12-24T09:00:00+00:00"]')).not.toBeNull();
+  await show({}, [{ ...row, status: "published" }]);
+  expect(document.body.textContent).not.toContain("Update planned");
 });

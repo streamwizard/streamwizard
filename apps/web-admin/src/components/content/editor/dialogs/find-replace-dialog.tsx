@@ -14,18 +14,14 @@ import {
 } from "@/components/shared/responsive-dialog";
 import { FormField } from "@/components/content/form-field";
 import { useEditorWorkspace } from "@/components/content/editor/editor-workspace";
+import { findPattern } from "@/lib/cms/editor/find-pattern";
 import { overLimitAfter, type PlainField } from "@/lib/cms/editor/replace-limits";
 
 // Find and replace across the whole post: the plain fields (title, summary,
 // SEO text, section titles) and every rich text editor. Text in an editor is
 // replaced through the editor itself, so formatting stays and Ctrl+Z undoes
 // it there. A match has to sit inside one run of formatting: half bold, half
-// not, it isn't found.
-
-function patternFor(find: string, matchCase: boolean): RegExp | null {
-  if (!find) return null;
-  return new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), matchCase ? "g" : "gi");
-}
+// not, it isn't found. The replacement goes in as it was typed, also its quotes.
 
 function editorRanges(editor: Editor, pattern: RegExp): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = [];
@@ -55,7 +51,7 @@ export const FindReplaceDialog = memo(function FindReplaceDialog({
   const [find, setFind] = useState("");
   const [replacement, setReplacement] = useState("");
   const [matchCase, setMatchCase] = useState(false);
-  const pattern = patternFor(find, matchCase);
+  const pattern = findPattern(find, matchCase);
   const editors = workspace?.editors ?? [];
 
   const places = useMemo(() => {

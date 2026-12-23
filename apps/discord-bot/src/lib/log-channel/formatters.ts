@@ -13,7 +13,6 @@ import {
   codeList,
   describeLines,
   discordDate,
-  discordDateTime,
   discordDay,
   discordMention,
   discordUser,
@@ -31,6 +30,7 @@ import {
   withMember,
   type Formatter,
 } from "./embed-kit";
+import { scheduledText, scheduleFailedText, unscheduledText } from "./schedule-text";
 import { SERVER_FORMATTERS } from "./server-formatters";
 
 export { formatSettingValue } from "./embed-kit";
@@ -197,6 +197,8 @@ function contentTitle(payload: ContentPayload): string {
   const url = httpsUrl(payload.url);
   return url ? `[${escapeMarkdown(title).replace(/[[\]]/g, "")}](${url})` : bold(title, "Untitled");
 }
+
+const contentName = (payload: ContentPayload) => `${contentKind(payload)} ${contentTitle(payload)}`;
 
 function contentFields(payload: ContentPayload): APIEmbedField[] {
   return [...field("Slug", code(payload.slug)), ...byField("By", payload)];
@@ -526,7 +528,7 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
           ? `Small fix to the ${contentKind(payload)} ${contentTitle(payload)}. The "Updated" date stays the same.`
           : `The ${contentKind(payload)} ${contentTitle(payload)} was updated on the site.`,
       )
-      .addFields(contentFields(payload)),
+      .addFields([...contentFields(payload), ...field("How", payload.scheduled ? "Scheduled" : null)]),
 
   "content.unpublished": (payload, event) =>
     withActor(base(event, "content.unpublished"), payload)
@@ -568,21 +570,17 @@ const PLATFORM_FORMATTERS: { [T in PlatformOnly]: Formatter<T> } = {
 
   "content.scheduled": (payload, event) =>
     withActor(base(event, "content.scheduled"), payload)
-      .setDescription(
-        `The ${contentKind(payload)} ${contentTitle(payload)} goes live ${discordDateTime(payload.publish_at, "later")}.`,
-      )
+      .setDescription(scheduledText(contentName(payload), payload))
       .addFields(contentFields(payload)),
 
   "content.unscheduled": (payload, event) =>
     withActor(base(event, "content.unscheduled"), payload)
-      .setDescription(`The ${contentKind(payload)} ${contentTitle(payload)} is no longer scheduled. It's a draft again.`)
+      .setDescription(unscheduledText(contentName(payload), payload))
       .addFields(contentFields(payload)),
 
   "content.schedule_failed": (payload, event) =>
     withActor(base(event, "content.schedule_failed"), payload)
-      .setDescription(
-        `The ${contentKind(payload)} ${contentTitle(payload)} didn't go live at ${discordDateTime(payload.publish_at, "its time")}. It's a draft again.`,
-      )
+      .setDescription(scheduleFailedText(contentName(payload), payload))
       .addFields([...field("Why", plain(payload.error), false), ...contentFields(payload)]),
 
   // The mentions and the button are in message.ts: neither is part of the embed.

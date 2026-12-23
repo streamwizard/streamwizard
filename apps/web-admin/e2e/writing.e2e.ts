@@ -153,3 +153,27 @@ test("8. a new version goes live while writing", async ({ page, editor, post }) 
     await server.stop();
   }
 });
+
+// ProseMirror reads what a browser typed from the page itself, which the tests of these rules can't show.
+test("typing Markdown and quotes, and taking it back", async ({ page, post, editor }) => {
+  await editor.open(post.editorUrl);
+  await editor.body.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(`\n## Why it doesn't work\nSay "hi" in **chat** or [clip it](/pricing), not !title "it's"`);
+
+  await expect(editor.body.getByRole("heading", { level: 2 })).toHaveText("Why it doesn’t work");
+  await expect(editor.body.locator("strong")).toHaveText("chat");
+  await expect(editor.body.getByRole("link", { name: "clip it" })).toHaveAttribute("href", "/pricing");
+  await expect(editor.body).toContainText(`Say “hi” in chat or clip it, not !title "it's"`);
+  await editor.untilSaved("Say “hi” in ");
+
+  await page.keyboard.type(" don'");
+  await expect(editor.body).toContainText(" don’");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("t");
+  await expect(editor.body).toContainText(` don't`);
+  await page.keyboard.type(" **x**");
+  await expect(editor.body.locator("strong")).toHaveText(["chat", "x"]);
+  await page.keyboard.press("Control+z");
+  await editor.untilSaved(" don't **x**");
+});

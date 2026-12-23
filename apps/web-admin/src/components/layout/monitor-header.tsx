@@ -40,7 +40,7 @@ export function MonitorHeader({ envLabel }: { envLabel: string }) {
   const parent = pageCrumbs.length > 0 ? trail.slice(0, -1).reverse().find((crumb) => crumb.href) : undefined;
 
   return (
-    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/75">
+    <header data-admin-menu className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/75">
       {/* The bottom bar's "More" opens the menu on phones. */}
       <SidebarTrigger className="-ml-1 hidden md:inline-flex" />
       <Separator orientation="vertical" className="mr-1 hidden !h-4 md:block" />

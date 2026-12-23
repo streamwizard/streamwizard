@@ -119,9 +119,9 @@ export async function revisionTexts(id: string): Promise<string[]> {
   return revisions.map(({ data: revision }) => JSON.stringify(revision?.snapshot));
 }
 
-/** As if the time of a scheduled post came a minute ago. Not a shared query: no app may do this. */
+/** As if the time of a scheduled post, or of a planned update, came a minute ago. Not a shared query: no app may do this. */
 export async function makeDue(id: string) {
   const publishAt = new Date(Date.now() - 60_000).toISOString();
-  const { error } = await database().from("cms_content").update({ publish_at: publishAt }).eq("id", id).eq("status", "scheduled");
+  const { error } = await database().from("cms_content").update({ publish_at: publishAt }).eq("id", id).not("publish_at", "is", null);
   if (error) throw error;
 }

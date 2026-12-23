@@ -124,7 +124,7 @@ function FakeEditor({
       <button onClick={() => discard.setOpen(true)}>Open dialog</button>
       <button onClick={() => setBeside(true)}>Preview</button>
       {beside && <p data-preview>{saving.version}</p>}
-      <DiscardDialog {...discard} />
+      <DiscardDialog {...discard} planned={false} />
     </>
   );
 }

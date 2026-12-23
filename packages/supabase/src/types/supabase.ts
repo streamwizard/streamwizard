@@ -743,6 +743,7 @@ export type Database = {
           noindex: boolean
           og_asset_id: string | null
           pinned_rank: number | null
+          planned_revision_id: string | null
           prerequisites: Json
           primary_category_id: string | null
           publish_at: string | null
@@ -791,6 +792,7 @@ export type Database = {
           noindex?: boolean
           og_asset_id?: string | null
           pinned_rank?: number | null
+          planned_revision_id?: string | null
           prerequisites?: Json
           primary_category_id?: string | null
           publish_at?: string | null
@@ -839,6 +841,7 @@ export type Database = {
           noindex?: boolean
           og_asset_id?: string | null
           pinned_rank?: number | null
+          planned_revision_id?: string | null
           prerequisites?: Json
           primary_category_id?: string | null
           publish_at?: string | null
@@ -873,6 +876,13 @@ export type Database = {
             columns: ["og_asset_id"]
             isOneToOne: false
             referencedRelation: "cms_assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cms_content_planned_revision_id_fkey"
+            columns: ["planned_revision_id"]
+            isOneToOne: false
+            referencedRelation: "cms_revisions"
             referencedColumns: ["id"]
           },
           {
@@ -5791,6 +5801,7 @@ export type Database = {
         Returns: {
           content_id: string
           lock_version: number
+          revision_id: string
         }[]
       }
       cms_duplicate: {
@@ -5835,6 +5846,7 @@ export type Database = {
           p_lock_version: number
           p_outcome: string
           p_problems?: string[]
+          p_revision_id?: string
         }
         Returns: {
           content_id: string
@@ -5910,6 +5922,15 @@ export type Database = {
           p_cache_tags?: string[]
           p_source_id: string
           p_target_id: string
+        }
+        Returns: Json
+      }
+      cms_move_planned_update: {
+        Args: {
+          p_actor: string
+          p_content_id: string
+          p_expected_lock_version: number
+          p_publish_at: string
         }
         Returns: Json
       }

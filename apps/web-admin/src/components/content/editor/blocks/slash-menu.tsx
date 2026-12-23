@@ -6,7 +6,7 @@ import { flip, shift, size, type Middleware } from "@floating-ui/dom";
 import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
 import Suggestion, { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
-import { BLOCKS, type BlockId, type BlockOption, type BlockSection } from "@/lib/cms/editor/blocks";
+import { BLOCK_MARKDOWN, BLOCKS, type BlockId, type BlockOption, type BlockSection } from "@/lib/cms/editor/blocks";
 import { opensSlashMenu, slashSections } from "@/lib/cms/editor/slash-query";
 import { SHORTCUTS } from "@/lib/cms/shortcuts";
 import { unavailableIn } from "@/components/content/editor/blocks/block-inserter";
@@ -216,12 +216,20 @@ export function SlashMenuList({ editor, state }: { editor: Editor; state: SlashM
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => pick(block)}
                     className={cn(
-                      "flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left",
+                      "flex w-full items-start justify-between gap-2 rounded-md px-2 py-1.5 text-left",
                       block === active && "bg-muted",
                     )}
                   >
-                    <span className="text-sm">{block.label}</span>
-                    <span className="text-xs text-muted-foreground">{block.hint}</span>
+                    <span className="flex flex-col">
+                      <span className="text-sm">{block.label}</span>
+                      <span className="text-xs text-muted-foreground">{block.hint}</span>
+                    </span>
+                    {/* A screen reader would read out every sign of it, on every option. */}
+                    {BLOCK_MARKDOWN[block.id] && (
+                      <span aria-hidden className="shrink-0 font-mono text-xs leading-5 text-muted-foreground">
+                        {BLOCK_MARKDOWN[block.id]}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

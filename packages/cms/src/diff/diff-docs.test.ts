@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { Doc, DocNode } from "../doc";
 import { cell, heading, image, list, paragraph as p, table, text } from "../__fixtures__/every-block";
-import type { Block } from "./blocks";
+import { blockPaths, blockText, listBlocks, type Block } from "./blocks";
 import { blockDetails, blockName, changeNotes } from "./describe";
 import { diffDocs, type BlockChange } from "./diff-docs";
 import { diffPlainText, type TextPart, type TextRun } from "./text";
@@ -186,4 +186,13 @@ describe("long documents", () => {
     const { user, system } = process.cpuUsage(started);
     expect((user + system) / 1_000).toBeLessThan(4_000);
   }, 60_000);
+});
+
+it("finds each listed block back in the document", () => {
+  const nodes = [p("One"), list("bulletList", "Two", [p("Three"), list("orderedList", "Four")]), table(["Five", "Six"]), image()];
+  const paths = blockPaths(nodes);
+  expect(paths).toEqual([[0], [1, 0, 0], [1, 1, 0], [1, 1, 1, 0, 0], [2, 0], [3]]);
+  const at = (path: number[]) => path.reduce<DocNode>((node, index) => node.content![index]!, { type: "doc", content: nodes });
+  expect(paths.map((path) => at(path).type)).toEqual(listBlocks(nodes).map((block) => block.type));
+  expect(listBlocks(nodes).map(blockText)).toEqual(["One", "Two", "Three", "Four", "Five Six", ""]);
 });

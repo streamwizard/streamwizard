@@ -9,7 +9,7 @@ import { loadDraftImages } from "@/lib/cms/media/draft-images";
 import { draftWriter } from "@/lib/cms/revisions/draft-writer";
 import { loadVersion } from "@/lib/cms/revisions/load-version";
 import { loadImages, loadNames } from "@/lib/cms/revisions/names";
-import { LIVE_VERSION, type RevisionKind } from "@/lib/cms/revisions/revision-kinds";
+import { LIVE_VERSION, PLANNED_VERSION, type RevisionKind } from "@/lib/cms/revisions/revision-kinds";
 import { isGuid } from "@repo/schemas/ids";
 
 export const dynamic = "force-dynamic";
@@ -17,14 +17,15 @@ export const dynamic = "force-dynamic";
 
 export default async function RevisionComparePage({ params }: { params: Promise<{ id: string; revisionId: string }> }) {
   const { id, revisionId } = await params;
-  if (!isGuid(id) || (revisionId !== LIVE_VERSION && !isGuid(revisionId))) notFound();
+  const named = revisionId === LIVE_VERSION || revisionId === PLANNED_VERSION;
+  if (!isGuid(id) || (!named && !isGuid(revisionId))) notFound();
   const loaded = await loadVersion(id, revisionId);
-  // Taken off the site in the meantime: the versions are still there.
-  if (!loaded) return revisionId === LIVE_VERSION ? redirect(`/content/${id}/revisions`) : notFound();
+  // Taken off the site in the meantime, or the update isn't planned anymore: the versions are still there.
+  if (!loaded) return named ? redirect(`/content/${id}/revisions`) : notFound();
 
-  const { row, draft, revision, version, live } = loaded;
+  const { row, draft, revision, version, live, planned } = loaded;
   const diff = compareContent(version.draft, draft, version.otherColumns);
-  const writer = draftWriter(row);
+  const writer = planned ? planned.created_by : draftWriter(row);
   const [personOf, names, images, parts] = await Promise.all([
     loadCmsPeople([revision.created_by, writer]),
     loadNames(diff),
@@ -39,7 +40,9 @@ export default async function RevisionComparePage({ params }: { params: Promise<
       lockVersion={row.lock_version}
       lock={editLock({ inTrash: row.deleted_at !== null, newer: rowHasFutureBody(row), conflict: false })}
       live={live}
-      goesLiveAt={row.status === "scheduled" ? row.publish_at : null}
+      planned={planned !== null}
+      hasPlanned={row.planned_revision_id !== null}
+      goesLiveAt={planned || row.status === "scheduled" ? row.publish_at : null}
       revision={{
         id: revision.id,
         kind: revision.kind as RevisionKind,
