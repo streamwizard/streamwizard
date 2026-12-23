@@ -1,6 +1,7 @@
 //! Tokens the Rust code signs pass `@repo/service-token`'s own verifier
 //! (the one ws-server and rest-api run), for the scopes `consumer`, `bot`
-//! and `auto-switcher`, and a token of one scope fails as another.
+//! and `auto-switcher`, and a token of one scope fails as another. The same
+//! for the environment: a staging token passes on staging only.
 //!
 //! Needs `bun` and this repository's `node_modules` (`bun install`). Without
 //! them the test says so and passes. `STREAMWIZARD_REPO=<path>` checks
@@ -21,12 +22,17 @@ const { createServiceTokenVerifier } = await import(process.env.SW_INDEX);
 const keys = { keys: [JSON.parse(process.env.SW_PUBLIC)] };
 const wsServer = createServiceTokenVerifier(keys, "ws-server");
 const restApi = createServiceTokenVerifier(keys, "rest-api");
+delete process.env.APP_ENV;
+process.env.NODE_ENV = "staging";
 for (const [scope, token] of JSON.parse(process.env.SW_TOKENS)) {
   const verify = scope === "auto-switcher" ? restApi : wsServer;
   const r = await verify(token, scope);
   if (r.service !== "obs-auto-switcher") throw new Error(`${scope}: service ${r.service}`);
   const other = scope === "bot" ? "consumer" : "bot";
   if (await wsServer(token, other).then(() => true, () => false)) throw new Error(`${scope} passed as ${other}`);
+  process.env.NODE_ENV = "production";
+  if (await verify(token, scope).then(() => true, () => false)) throw new Error(`${scope} of staging passed in production`);
+  process.env.NODE_ENV = "staging";
 }
 console.log("VERIFIED");
 "#;
@@ -64,7 +70,7 @@ fn rust_tokens_pass_the_typescript_verifier() {
         );
         return;
     }
-    let signer = Signer::from_jwk(JWK).unwrap();
+    let signer = Signer::from_jwk(JWK).unwrap().for_environment("staging");
     let tokens: Vec<_> = [Scope::Consumer, Scope::Bot, Scope::AutoSwitcher]
         .iter()
         .map(|s| json!([s.as_str(), signer.sign(*s).unwrap().as_str()]))

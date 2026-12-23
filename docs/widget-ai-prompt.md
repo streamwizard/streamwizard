@@ -221,6 +221,8 @@ Badges and avatars also arrive pre-resolved on most events (`badges[].url`, `use
 
 ## Event listener strings
 
+Always write a listener string out in full (`listener === 'channel.moderate'`), never build it from parts. On stream, `automod.*`, `user.*`, `channel.moderate`, `channel.warning.*`, `channel.suspicious_user.*`, `channel.unban_request.*`, `channel.shield_mode.*` and `channel.chat.user_message_*` only reach a widget whose code has that exact name in it.
+
 `automod.message.hold`, `automod.message.hold/2`, `automod.message.update`, `automod.message.update/2`, `automod.settings.update`, `automod.terms.update`,
 `channel.channel_points_automatic_reward_redemption.add`, `channel.channel_points_automatic_reward_redemption.add/2`, `channel.channel_points_custom_reward.add`, `channel.channel_points_custom_reward.update`, `channel.channel_points_custom_reward.remove`, `channel.channel_points_custom_reward_redemption.add`, `channel.channel_points_custom_reward_redemption.update`, `channel.channel_points_custom_reward_power_up.redemption.add`,
 `channel.bits.use`, `channel.update`, `channel.follow`, `channel.ad_break.begin`, `channel.subscribe`, `channel.subscription.end`, `channel.subscription.gift`, `channel.subscription.message`, `channel.cheer`, `channel.raid`, `channel.ban`, `channel.unban`, `channel.unban_request.create`, `channel.unban_request.resolve`,

@@ -6568,6 +6568,18 @@ export type Database = {
           versions: number
         }[]
       }
+      cms_claim_due_scheduled: {
+        Args: { p_limit?: number }
+        Returns: {
+          content_id: string
+          detail: string
+          error: string
+          ok: boolean
+          result: Json
+          retry_at: string
+          scheduled_by: string
+        }[]
+      }
       cms_claim_revalidations: {
         Args: { p_lease_seconds: number; p_limit: number }
         Returns: {
@@ -7318,6 +7330,10 @@ export type Database = {
           user_id: string
           warned_at: string
         }[]
+      }
+      list_live_auth_sessions: {
+        Args: { p_session_ids: string[] }
+        Returns: string[]
       }
       list_overlay_live_states: {
         Args: { p_scene_id: string }

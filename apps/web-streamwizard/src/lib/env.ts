@@ -1,6 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
-import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk"
+import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk"
 import { serverActionsKeySchema } from "@repo/schemas/server-actions-key"
 
 // Derive NEXT_PUBLIC_ vars from their non-prefixed Doppler counterparts so they
@@ -89,9 +89,9 @@ export const env = createEnv({
     // boots without it; node calls fail with a clear error until it is set.
     NODE_TOKEN_SIGNING_JWK: z.string().min(1).optional(),
     // Ed25519 private JWK that signs this app's ws-server tokens (broadcasts,
-    // socket revokes; @repo/service-token reads it). Secret. Optional: without
-    // it those calls are skipped as unconfigured; a malformed one stops boot.
-    WS_SERVICE_SIGNING_JWK: z.string().min(1).refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR).optional(),
+    // socket revokes; @repo/service-token reads it). Secret. Required in
+    // production; elsewhere those calls are skipped without it.
+    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
     // web-admin's origin, allowed to frame the CMS draft previews (src/proxy.ts).
     CMS_ADMIN_URL: z.url().optional(),
     // Comma-separated extra hosts allowed to reach the dev server and its HMR

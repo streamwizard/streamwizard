@@ -41,7 +41,14 @@ export function trackWsMessage(role: "subscriber" | "bot" | "consumer", messageT
 
 export function trackWsAuthFailure(
   role: "subscriber" | "bot" | "consumer" | "unknown",
-  reason: "rate_limited" | "invalid_token" | "missing_token" | "invalid_role" | "invalid_bot_key" | "upgrade_failed",
+  reason:
+    | "rate_limited"
+    | "too_many_connections"
+    | "invalid_token"
+    | "missing_token"
+    | "invalid_role"
+    | "invalid_bot_key"
+    | "upgrade_failed",
 ): void {
   pushPoint(
     new Point("ws_auth_failure")

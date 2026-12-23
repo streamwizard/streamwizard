@@ -1,8 +1,12 @@
 import { supabase } from "@repo/supabase";
-import { getOverlaySceneBySubscriberToken } from "@repo/supabase/queries/overlays/overlays";
+import { getOverlayRoom } from "@repo/supabase/queries/overlays/overlays";
+import { isGuid } from "@repo/schemas/ids";
 import { trackWsAuthFailure } from "@repo/metrics";
-import { isRateLimited } from "@/middleware/rate-limit";
+import { clientAddress } from "@repo/client-address";
+import { isRateLimited, recordBadToken } from "@/middleware/rate-limit";
 import { authorizeService, serviceAuthConfigured } from "@/middleware/service-auth";
+import { overlaySocket } from "@/modules/rooms/overlay-events";
+import { isRoomFull } from "@/modules/rooms/rooms";
 import type { ConnectionData } from "@/types/connections";
 import { parseUpgradeQuery } from "./schemas";
 
@@ -21,31 +25,37 @@ let nextConnId = 1;
  * and anything of neither shape costs none: subscriber_token is always 32
  * random bytes as lowercase hex, a JWT is three base64url segments.
  *
- * The kind and token are kept on the socket so modules/revoke can re-check them
- * after a key reset, a scene delete or an account deletion.
+ * The kind, the token and a JWT's sign-in session are kept on the socket so
+ * modules/revoke can re-check them after a key reset, a scene delete, signing
+ * out or an account deletion.
  */
 const SCENE_TOKEN = /^[0-9a-f]{64}$/;
 const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 const MAX_JWT_LENGTH = 16_384;
 
-async function resolveToken(token: string): Promise<{ userId: string; credential: NonNullable<ConnectionData["credential"]> } | null> {
+/** The sign-in session of a JWT that Supabase has just accepted. It outlives the JWT: a renewed one has the same. */
+function sessionIdOf(jwt: string): string | undefined {
+  const { session_id: id } = JSON.parse(Buffer.from(jwt.split(".")[1]!, "base64url").toString()) as { session_id?: unknown };
+  return isGuid(id) ? id : undefined;
+}
+
+type Subscriber = Required<Pick<ConnectionData, "userId" | "credential">> & Pick<ConnectionData, "overlay">;
+
+async function resolveToken(token: string): Promise<Subscriber | null> {
   if (SCENE_TOKEN.test(token)) {
-    const { data: scene } = await getOverlaySceneBySubscriberToken(supabase, token);
-    return scene ? { userId: scene.user_id, credential: { kind: "scene", token, sceneId: scene.id } } : null;
+    const { data: room } = await getOverlayRoom(supabase, token);
+    if (!room) return null;
+    return { userId: room.user_id, credential: { kind: "scene", token, sceneId: room.id }, overlay: await overlaySocket(room) };
   }
 
   if (token.length <= MAX_JWT_LENGTH && JWT.test(token)) {
     const {
       data: { user },
     } = await supabase.auth.getUser(token);
-    return user ? { userId: user.id, credential: { kind: "session", token } } : null;
+    return user ? { userId: user.id, credential: { kind: "session", token, sessionId: sessionIdOf(token) } } : null;
   }
 
   return null;
-}
-
-function clientIp(req: Request): string {
-  return req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "unknown";
 }
 
 /** Every role ends the same way: upgrade, or report why it couldn't. */
@@ -158,7 +168,8 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
   }
 
   // --- Subscriber ---
-  if (isRateLimited("subscriber", clientIp(req))) {
+  const address = clientAddress(req.headers, server.requestIP(req)?.address);
+  if (isRateLimited(address)) {
     trackWsAuthFailure("subscriber", "rate_limited");
     return new Response("Too Many Requests", { status: 429 });
   }
@@ -169,20 +180,28 @@ export async function handleUpgrade(req: Request, server: BunServer): Promise<Re
   const bearer = /^Bearer +(\S+)$/i.exec(req.headers.get("authorization") ?? "");
   const subscriberToken = bearer?.[1] ?? token;
   if (!subscriberToken) {
+    recordBadToken(address);
     trackWsAuthFailure("subscriber", "missing_token");
     return new Response("Unauthorized: missing token", { status: 401 });
   }
 
   const subscriber = await resolveToken(subscriberToken);
   if (!subscriber) {
+    recordBadToken(address);
     trackWsAuthFailure("subscriber", "invalid_token");
     return new Response("Unauthorized: invalid token", { status: 401 });
   }
 
+  // Nothing between this and the upgrade may wait: upgrade() opens the socket
+  // right away, so dials that come in together are counted one by one.
+  if (isRoomFull(subscriber.userId, subscriber.credential.sceneId)) {
+    trackWsAuthFailure("subscriber", "too_many_connections");
+    return new Response("Too Many Connections", { status: 429 });
+  }
+
   return upgradeOrFail(server, req, "subscriber", {
     role: "subscriber",
-    userId: subscriber.userId,
     channels,
-    credential: subscriber.credential,
+    ...subscriber,
   });
 }

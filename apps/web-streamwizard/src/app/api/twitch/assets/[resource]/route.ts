@@ -10,6 +10,7 @@ import {
   type ResourceAnswer,
   type SharedResource,
 } from "@repo/twitch-assets/request";
+import { isAssetRequestLimited, isUsersLookupLimited, takeSharedLookup } from "@/lib/twitch/lookup-limits";
 
 /**
  * Twitch chat assets for signed-in app surfaces (the deck's chat tab, the
@@ -19,8 +20,8 @@ import {
  * The overlay has an equivalent route, but it authorises with a scene's
  * subscriber token — a credential the deck neither has nor should mint. Same
  * resolvers underneath, same Supabase-backed asset cache; only the way the
- * caller proves who it is differs, and the emote picker lookups are only here. Being same-origin, this one needs no CORS
- * and no per-token bucket: the session is the limit.
+ * caller proves who it is differs, and the emote picker lookups are only here. Being same-origin, this one needs no CORS.
+ * Its limits count per user (lib/twitch/lookup-limits).
  *
  * The broadcaster id comes from the session's Twitch integration and never
  * from the request, so this can't be used as an open Helix proxy.
@@ -55,6 +56,8 @@ export async function GET(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (isAssetRequestLimited(user.id)) return rateLimited();
+
   const broadcasterId = await getTwitchUserIdByUserIdMaybe(supabase, user.id);
   if (!broadcasterId) {
     return NextResponse.json({ error: "No Twitch integration" }, { status: 403 });
@@ -62,7 +65,7 @@ export async function GET(
 
   try {
     const [body, login] = await Promise.all([
-      handle(resource, broadcasterId, req.nextUrl.searchParams),
+      handle(resource, broadcasterId, user.id, req.nextUrl.searchParams),
       WITH_LOGIN.has(resource) ? twitchLogin(supabase) : null,
     ]);
     if ("error" in body) {
@@ -77,12 +80,20 @@ export async function GET(
   }
 }
 
+const rateLimited = () =>
+  NextResponse.json({ error: "Rate limited" }, { status: 429, headers: { "Retry-After": "60" } });
+
 async function twitchLogin(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string | null> {
   const profile = await getTwitchProfile(supabase);
   return profile?.twitch_username?.trim().toLowerCase() || null;
 }
 
-async function handle(resource: Resource, broadcasterId: string, params: URLSearchParams): Promise<ResourceAnswer> {
+async function handle(
+  resource: Resource,
+  broadcasterId: string,
+  userId: string,
+  params: URLSearchParams,
+): Promise<ResourceAnswer> {
   switch (resource) {
     // The editor's emote picker: every emote group the channel has.
     case "emote_library":
@@ -98,6 +109,8 @@ async function handle(resource: Resource, broadcasterId: string, params: URLSear
     }
 
     default:
-      return answerSharedResource(resource, broadcasterId, params);
+      return answerSharedResource(resource, broadcasterId, params, {
+        usersLimit: { isLimited: () => isUsersLookupLimited(userId), allowFetch: takeSharedLookup },
+      });
   }
 }

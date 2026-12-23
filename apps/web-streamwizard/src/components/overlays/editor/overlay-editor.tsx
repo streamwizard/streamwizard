@@ -2,7 +2,8 @@
 
 import { trackAction } from "@/lib/tracking/track-action";
 import { Button, Separator, SidebarTrigger, useSidebar } from "@repo/ui";
-import { EditorAudioProvider, EditorPreviewValuesProvider, normalizeLabelWidgetConfig } from "@repo/ui/overlay";
+import { EditorAudioProvider, EditorPreviewValuesProvider, joinOverlayRoomsWith, normalizeLabelWidgetConfig } from "@repo/ui/overlay";
+import { supabase } from "@repo/supabase/next/client";
 import { useEditorStateData } from "@/components/shared/demo/editor-state-data";
 import type { Database } from "@repo/supabase/types/supabase";
 import { useDemoFire } from "@/hooks/overlays/use-demo-fire";
@@ -27,7 +28,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Widget } from "@/types/widgets";
 import {
@@ -58,6 +59,12 @@ import { centerPan, computeFitZoom } from "@/components/overlays/editor/canvas/c
 import { ResolutionDialog } from "./resolution-dialog";
 import { CanvasViewPopover } from "@/components/overlays/editor/canvas/canvas-view-popover";
 
+/** The signed-in streamer's token, renewed when it has to be. */
+async function sessionToken(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? "";
+}
+
 interface OverlayEditorProps {
   initialScene: EditorScene;
   clipFolders: Database["public"]["Tables"]["clip_folders"]["Row"][];
@@ -81,6 +88,9 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
   // Before first render, so the canvas never has to fetch what the page already
   // loaded.
   useState(() => primeWidgetCache(initialWidgets));
+
+  // A layout effect, so it is set before the widgets on the canvas subscribe.
+  useLayoutEffect(() => joinOverlayRoomsWith(sessionToken), []);
 
   const {
     scene,

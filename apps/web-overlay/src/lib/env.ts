@@ -1,6 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod"
-import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk"
+import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk"
 import { serverActionsKeySchema } from "@repo/schemas/server-actions-key"
 
 // Derive NEXT_PUBLIC_ vars from their non-prefixed Doppler counterparts so they
@@ -62,9 +62,9 @@ export const env = createEnv({
     // Comma-separated account ids that objected; nothing is sent for them.
     POSTHOG_OPT_OUT_USER_IDS: z.string().optional(),
     // Ed25519 private JWK this app signs its ws-server broadcasts with
-    // (@repo/service-token reads it). Secret. Optional: without it broadcasts
-    // are skipped as unconfigured; a malformed one stops boot.
-    WS_SERVICE_SIGNING_JWK: z.string().min(1).refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR).optional(),
+    // (@repo/service-token reads it). Secret. Required in production;
+    // elsewhere broadcasts are skipped without it.
+    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
     // Comma-separated extra hosts allowed to reach the dev server and its HMR
     // websocket (next.config.ts allowedDevOrigins), e.g. a LAN address for
     // testing from another device. Dev only; 127.0.0.1 is always allowed.

@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@repo/schemas": "workspace:*",
+    "@repo/sentry": "workspace:*",
     "@repo/service-token": "workspace:*",
     "zod": "^4.4.3"
   },

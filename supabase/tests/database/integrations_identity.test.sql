@@ -1,5 +1,5 @@
 -- The Twitch and Discord ids on an account can only come from the provider:
--- integrations_twitch grants (20261028130300, 20270219120000), the signup
+-- integrations_twitch grants (20261028130300, 20270222100400), the signup
 -- conflict event (20261028130300), link_discord_integration's identity check
 -- (20261028130400).
 -- Run: supabase test db --local
@@ -31,8 +31,13 @@ SELECT results_eq($$SELECT payload->>'existing_user_id' FROM public.platform_eve
   ARRAY['50900000-0000-4000-8000-0000000002a1'], 'the conflict is logged with the account that holds the id');
 
 -- Column grants on integrations_twitch -------------------------------------------
-SELECT ok(NOT has_any_column_privilege('authenticated', 'public.integrations_twitch', 'UPDATE'),
-  'authenticated may not update any Twitch integration column');
+SELECT results_eq($$SELECT a.attname::text COLLATE "default" FROM pg_attribute a
+    WHERE a.attrelid = 'public.integrations_twitch'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+      AND has_column_privilege('authenticated', a.attrelid, a.attnum, 'UPDATE') ORDER BY 1$$,
+  ARRAY['access_token_ciphertext', 'access_token_iv', 'access_token_tag',
+        'refresh_token_ciphertext', 'refresh_token_iv', 'refresh_token_tag',
+        'scopes_synced_at', 'twitch_scopes'],
+  'authenticated may update the token and scope columns only');
 SELECT ok(NOT has_column_privilege('authenticated', 'public.integrations_twitch', 'twitch_user_id', 'UPDATE'),
   'authenticated may not update twitch_user_id');
 SELECT ok(NOT has_column_privilege('authenticated', 'public.integrations_twitch', 'user_id', 'UPDATE'),
@@ -45,12 +50,14 @@ SET LOCAL "request.jwt.claims" TO '{"sub":"50900000-0000-4000-8000-0000000002b1"
 
 SELECT results_eq('SELECT twitch_user_id FROM public.integrations_twitch',
   ARRAY['9509000202'], 'a user reads only their own Twitch integration');
-SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_scopes = ARRAY['clips:edit']$$,
-  '42501', NULL, 'the owner cannot change the scopes the server stored');
+SELECT results_eq($$WITH u AS (UPDATE public.integrations_twitch SET twitch_scopes = ARRAY['clips:edit'] RETURNING twitch_user_id)
+    SELECT twitch_user_id FROM u$$,
+  ARRAY['9509000202'], 'an update without a filter reaches the caller''s own row only');
 SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_user_id = '9509000299'$$,
   '42501', NULL, 'the owner cannot point their account at another channel');
-SELECT throws_ok($$UPDATE public.integrations_twitch SET twitch_scopes = '{}' WHERE user_id = '50900000-0000-4000-8000-0000000002a1'$$,
-  '42501', NULL, 'a user cannot touch another user''s Twitch integration');
+SELECT is_empty($$WITH u AS (UPDATE public.integrations_twitch SET twitch_scopes = '{}'
+      WHERE user_id = '50900000-0000-4000-8000-0000000002a1' RETURNING 1) SELECT * FROM u$$,
+  'a user cannot touch another user''s Twitch integration');
 
 -- link_discord_integration ---------------------------------------------------------
 SELECT throws_ok($$SELECT public.link_discord_integration('950900000000000201', 'not_mine', NULL, NULL)$$,

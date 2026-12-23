@@ -26,14 +26,22 @@ interface Entry<V> {
   /** `null` is a cached negative result, not an absent entry. */
   value: V | null;
   expiresAt: number;
+  /** Counts toward `maxBytes`. 0 when the cache has no such limit. */
+  bytes: number;
 }
 
-export interface TtlCacheOptions {
+export interface TtlCacheOptions<V = unknown> {
   /** How long a successful lookup stays warm. */
   ttlMs: number;
   /** How long a `null` lookup stays warm. Defaults to `ttlMs`. */
   negativeTtlMs?: number;
   maxEntries?: number;
+  /**
+   * A limit on memory, for values that differ a lot in size: all keys and values
+   * together stay under `max`. `of` says how big a value is. A value that is
+   * bigger than `max` by itself is not kept.
+   */
+  bytes?: { max: number; of: (value: V) => number };
   /** Injectable clock. Tests advance this instead of sleeping. */
   now?: () => number;
 }
@@ -46,15 +54,18 @@ export class TtlCache<V> {
   private readonly ttlMs: number;
   private readonly negativeTtlMs: number;
   private readonly maxEntries: number;
+  private readonly byteLimit: TtlCacheOptions<V>["bytes"];
   private readonly now: () => number;
+  private totalBytes = 0;
 
   private hits = 0;
   private misses = 0;
 
-  constructor(options: TtlCacheOptions) {
+  constructor(options: TtlCacheOptions<V>) {
     this.ttlMs = options.ttlMs;
     this.negativeTtlMs = options.negativeTtlMs ?? options.ttlMs;
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
+    this.byteLimit = options.bytes;
     this.now = options.now ?? Date.now;
   }
 
@@ -69,7 +80,7 @@ export class TtlCache<V> {
       return undefined;
     }
     if (hit.expiresAt <= this.now()) {
-      this.entries.delete(key);
+      this.delete(key);
       this.misses++;
       return undefined;
     }
@@ -82,27 +93,38 @@ export class TtlCache<V> {
    * absolute `expiresAt` (a row's own expiry from the database, say).
    */
   set(key: string, value: V | null, options: { ttlMs?: number; expiresAt?: number } = {}): void {
-    if (this.entries.size >= this.maxEntries && !this.entries.has(key)) {
-      const oldest = this.entries.keys().next();
-      if (!oldest.done) this.entries.delete(oldest.value);
+    const bytes = this.byteLimit ? key.length + (value === null ? 0 : this.byteLimit.of(value)) : 0;
+    if (this.byteLimit) {
+      this.delete(key);
+      if (bytes > this.byteLimit.max) return;
+      while (this.totalBytes + bytes > this.byteLimit.max) this.deleteOldest();
     }
+    if (this.entries.size >= this.maxEntries && !this.entries.has(key)) this.deleteOldest();
     const ttl = options.ttlMs ?? (value === null ? this.negativeTtlMs : this.ttlMs);
-    this.entries.set(key, { value, expiresAt: options.expiresAt ?? this.now() + ttl });
+    this.entries.set(key, { value, expiresAt: options.expiresAt ?? this.now() + ttl, bytes });
+    this.totalBytes += bytes;
+  }
+
+  private deleteOldest(): void {
+    const oldest = this.entries.keys().next();
+    if (!oldest.done) this.delete(oldest.value);
   }
 
   delete(key: string): void {
+    this.totalBytes -= this.entries.get(key)?.bytes ?? 0;
     this.entries.delete(key);
   }
 
   /** Drops every entry whose key matches, e.g. all commands of one guild. */
   deleteWhere(predicate: (key: string) => boolean): void {
     for (const key of this.entries.keys()) {
-      if (predicate(key)) this.entries.delete(key);
+      if (predicate(key)) this.delete(key);
     }
   }
 
   clear(): void {
     this.entries.clear();
+    this.totalBytes = 0;
   }
 
   /**
@@ -134,10 +156,11 @@ export class TtlCache<V> {
   }
 
   /** For the periodic hit-rate log — see how the caches are actually doing. */
-  stats(): { size: number; hits: number; misses: number; hitRate: number } {
+  stats(): { size: number; bytes?: number; hits: number; misses: number; hitRate: number } {
     const total = this.hits + this.misses;
     return {
       size: this.entries.size,
+      ...(this.byteLimit && { bytes: this.totalBytes }),
       hits: this.hits,
       misses: this.misses,
       hitRate: total === 0 ? 0 : this.hits / total,

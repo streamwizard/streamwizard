@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk"
+import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk"
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "staging", "production"]).default("development"),
@@ -30,13 +30,9 @@ const schema = z.object({
   // Internal
   WS_SERVER_URL: z.string().url(),
   // Ed25519 private JWK this service signs its ws-server tokens with
-  // (@repo/service-token reads it). Secret. Optional: without it every
-  // ws-server call is skipped as unconfigured; a malformed one stops boot.
-  WS_SERVICE_SIGNING_JWK: z
-    .string()
-    .min(1)
-    .refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR)
-    .optional(),
+  // (@repo/service-token reads it). Secret. Required in production; elsewhere
+  // the bot runs without it, but no live event reaches an overlay.
+  WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
 
   // Workflows: the engine's Redis (BullMQ). Unset: no events go to workflows.
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),

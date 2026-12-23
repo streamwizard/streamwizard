@@ -34,7 +34,7 @@ export function CategoryPicker({ value, onChange, disabled }: CategoryPickerProp
   const [query, setQuery] = useState("");
   // Results carry the term they belong to, so a stale set is simply not shown
   // rather than needing to be cleared on every keystroke.
-  const [results, setResults] = useState<{ term: string; items: TwitchCategory[] }>({
+  const [results, setResults] = useState<{ term: string; items: TwitchCategory[]; error?: string }>({
     term: "",
     items: [],
   });
@@ -51,6 +51,7 @@ export function CategoryPicker({ value, onChange, disabled }: CategoryPickerProp
       try {
         const found = await searchTwitchCategories(term, 12);
         if (requestRef.current !== requestId) return;
+        if (found && "error" in found) return setResults({ term, items: [], error: found.error });
         // Twitch ranks loosely; an exact name match belongs first.
         const lowered = term.toLowerCase();
         const items = [...(found ?? [])].sort((a, b) => {
@@ -157,7 +158,7 @@ export function CategoryPicker({ value, onChange, disabled }: CategoryPickerProp
           </p>
         ) : results.items.length === 0 ? (
           <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-            Nothing matched &ldquo;{term}&rdquo;.
+            {results.error ?? <>Nothing matched &ldquo;{term}&rdquo;.</>}
           </p>
         ) : (
           results.items.map((category) => (

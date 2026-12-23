@@ -1,5 +1,7 @@
 // The lists on the Reader comments page. Pure.
 
+import { pageParam } from "@/lib/page-param";
+
 export const READER_COMMENT_VIEWS = ["waiting", "reported", "visible", "hidden", "blocked"] as const;
 export type ReaderCommentView = (typeof READER_COMMENT_VIEWS)[number];
 
@@ -29,8 +31,7 @@ export function readerCommentsPlace(params: { view?: string | string[]; page?: s
   page: number;
 } {
   const view = READER_COMMENT_VIEWS.find((known) => known === params.view) ?? "waiting";
-  const page = typeof params.page === "string" && /^[1-9]\d{0,4}$/.test(params.page) ? Number(params.page) : 1;
-  return { view, page };
+  return { view, page: pageParam(params.page) };
 }
 
 export function readerCommentsHref(view: ReaderCommentView, page = 1): string {

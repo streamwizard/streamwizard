@@ -112,7 +112,7 @@ for a real channel point redemption. Those two test the bot → engine path.
 | `TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_KEY_ID` | Only while the key is being changed, see [`@repo/supabase`](../../packages/supabase/README.md) |
 | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | Twitch app credentials |
 | `WS_SERVER_URL` | ws-server, for overlay steps, test-run progress and the control feed; optional (off without it) |
-| `WS_SERVICE_SIGNING_JWK` | The engine's own ws-server service key (scopes `broadcast`, `consumer`); optional (off without it) |
+| `WS_SERVICE_SIGNING_JWK` | The engine's own ws-server service key (scopes `broadcast`, `consumer`). Required in production; elsewhere those parts are off without it |
 | `WORKER_CONCURRENCY` | Jobs per queue per process (default 20) |
 | `INFLUXDB_URL`, `INFLUXDB_TOKEN`, `INFLUXDB_ORG` | Metrics (bucket `workflow-engine`), optional |
 | `POSTHOG_KEY`, `POSTHOG_HOST`, `POSTHOG_OPT_OUT_USER_IDS` | Run counts to PostHog, optional; only sent when `NODE_ENV` (or `APP_ENV`) is `staging` or `production` |

@@ -107,6 +107,7 @@ export {
   type IrlConnectionStatus,
 } from "./components/overlay/widgets/irl/use-irl-geo-data";
 export {
+  joinOverlayRoomsWith,
   subscribeToWsRoom,
   subscribeToWsRoomWith,
   wsStatusFromMessage,

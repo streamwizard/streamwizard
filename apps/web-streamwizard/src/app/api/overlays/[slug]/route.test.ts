@@ -10,7 +10,7 @@ let lookups: string[];
 
 /** Answers the scene lookup for the two slugs above; every scene is empty. */
 const admin = {
-  from: (table: string) => {
+  from: () => {
     let slug = "";
     const query = {
       select: () => query,
@@ -23,7 +23,8 @@ const admin = {
         const found = slug === SLUG || slug === LEGACY;
         return { data: found ? { id: "s1", name: "Main", slug, width: 1920, height: 1080 } : null, error: null };
       },
-      order: async () => ({ data: table === "overlay_items" ? [] : null, error: null }),
+      order: () => query,
+      limit: async () => ({ data: [], error: null }),
     };
     return query;
   },

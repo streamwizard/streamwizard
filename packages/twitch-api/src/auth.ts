@@ -1,6 +1,6 @@
 import axios from "axios";
 import { getChannelAccessToken } from "@repo/supabase/queries/twitch/tokens";
-import { TwitchApiBaseClient } from "./base-client";
+import { REQUEST_TIMEOUT_MS, TwitchApiBaseClient } from "./base-client";
 
 const VALIDATE_URL = "https://id.twitch.tv/oauth2/validate";
 
@@ -21,6 +21,7 @@ export interface TwitchTokenValidation {
 export async function validateTwitchToken(accessToken: string): Promise<TwitchTokenValidation> {
   const response = await axios.get<TwitchTokenValidation>(VALIDATE_URL, {
     headers: { Authorization: `OAuth ${accessToken}` },
+    timeout: REQUEST_TIMEOUT_MS,
   });
   return { ...response.data, scopes: response.data.scopes ?? [] };
 }

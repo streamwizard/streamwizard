@@ -13,6 +13,8 @@ let rpcs: { name: string; args: unknown }[];
 let deleted: string[];
 let refreshed: string[];
 let reported: string[];
+let pending: { id: string }[];
+let sourcesRead: number;
 
 const fakeClient = {
   rpc: async (name: string, args: unknown) => {
@@ -20,6 +22,18 @@ const fakeClient = {
     return answer;
   },
   from: () => ({
+    select: (_columns: string, options?: { head?: boolean }) => {
+      const query = {
+        eq: () => (options?.head ? Promise.resolve({ count: pending.length, error: answer.error }) : query),
+        order: () => query,
+        range: async (from: number, to: number) => {
+          const data = pending.slice(from, to + 1);
+          sourcesRead += data.length;
+          return { data, error: answer.error };
+        },
+      };
+      return query;
+    },
     delete: () => ({
       eq: async (_column: string, id: string) => {
         deleted.push(id);
@@ -43,7 +57,7 @@ mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (_: unknown, ta
 const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: (path: string) => void refreshed.push(path) }));
 
-const { approveLibraryEntry, rejectLibraryEntry } = await import("./widget-library");
+const { approveLibraryEntry, getPendingLibraryEntries, rejectLibraryEntry } = await import("./widget-library");
 
 beforeEach(() => {
   isAdmin = true;
@@ -52,6 +66,21 @@ beforeEach(() => {
   deleted = [];
   refreshed = [];
   reported = [];
+  pending = [];
+  sourcesRead = 0;
+});
+
+test("the review reads one page of submissions and says how many wait", async () => {
+  pending = Array.from({ length: 14 }, (_, i) => ({ id: `entry-${i}` }));
+  const first = await getPendingLibraryEntries({ page: 1 });
+  expect(first.data?.entries.map((entry) => entry.id)).toEqual(pending.slice(0, 6).map((entry) => entry.id));
+  expect(first.data?.waiting).toBe(14);
+  expect(sourcesRead).toBe(6);
+
+  expect((await getPendingLibraryEntries({ page: 3 })).data?.entries).toHaveLength(2);
+  expect(await getPendingLibraryEntries({ page: 0 })).toMatchObject({ data: null });
+  isAdmin = false;
+  expect(await getPendingLibraryEntries({ page: 1 })).toEqual({ data: null, error: "Forbidden" });
 });
 
 test("someone who isn't an admin gets nowhere", async () => {

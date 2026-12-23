@@ -11,7 +11,8 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data) VALUES
 INSERT INTO public.overlay_scenes (id, user_id, name, slug) VALUES
   ('50900000-0000-4000-8000-0000000004a2', '50900000-0000-4000-8000-0000000004a1', 'Mine', 'sw509-cols-aaaaaaaaaaaaaaaa');
 INSERT INTO public.overlay_widgets (id, user_id, name) VALUES
-  ('50900000-0000-4000-8000-0000000004a5', '50900000-0000-4000-8000-0000000004a1', 'Mine');
+  ('50900000-0000-4000-8000-0000000004a5', '50900000-0000-4000-8000-0000000004a1', 'Mine'),
+  ('50900000-0000-4000-8000-0000000004a7', '50900000-0000-4000-8000-0000000004a1', 'Mine too');
 INSERT INTO public.overlay_widget_library_entries (id, widget_id, user_id, title, is_approved) VALUES
   ('50900000-0000-4000-8000-0000000004a6', '50900000-0000-4000-8000-0000000004a5', '50900000-0000-4000-8000-0000000004a1', 'Approved', true);
 
@@ -59,7 +60,7 @@ SELECT throws_ok(
   '42501', NULL, 'an owner cannot seed their own likes');
 SELECT lives_ok(
   $$INSERT INTO public.overlay_widget_library_entries (widget_id, user_id, title)
-    VALUES ('50900000-0000-4000-8000-0000000004a5', '50900000-0000-4000-8000-0000000004a1', 'Pending')$$,
+    VALUES ('50900000-0000-4000-8000-0000000004a7', '50900000-0000-4000-8000-0000000004a1', 'Pending')$$,
   'an owner publishes with the content columns');
 SELECT results_eq($$SELECT is_approved FROM public.overlay_widget_library_entries WHERE title = 'Pending'$$,
   ARRAY[false], 'a new entry waits for moderation');

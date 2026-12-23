@@ -1,10 +1,11 @@
--- SW-542 (20261222162000): the widget library reviews and installs the source
--- snapshot taken at submission, listings point at the author's own widget, and
+-- The widget library reviews and installs the source snapshot taken at
+-- submission (20261222162000) and again when the author publishes again
+-- (20270222100300), listings point at the author's own widget, and
 -- an install counts once per user.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(15);
+SELECT plan(19);
 
 -- Fixtures -----------------------------------------------------------------------------
 
@@ -62,12 +63,37 @@ UPDATE public.overlay_widget_library_entries SET is_approved = true WHERE id = '
 SELECT is((SELECT source->>'html' FROM public.overlay_widget_library_entries WHERE id = '54200000-0000-4000-8000-0000000000a3'),
   '<script>v2</script>', 're-approval publishes the re-submitted snapshot');
 
+-- Publishing a widget again writes its one entry again, often with the same
+-- title, description and tags (20270222100300).
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claims" TO '{"sub":"54200000-0000-4000-8000-0000000000a1","role":"authenticated","aal":"aal1"}';
+UPDATE public.overlay_widget_library_entries SET title = title, tags = tags WHERE id = '54200000-0000-4000-8000-0000000000a3';
+RESET ROLE;
+SELECT ok((SELECT is_approved FROM public.overlay_widget_library_entries WHERE id = '54200000-0000-4000-8000-0000000000a3'),
+  'the same listing for an unchanged widget leaves the entry approved');
+SET LOCAL ROLE authenticated;
+UPDATE public.overlay_widgets SET html = '<script>v3</script>' WHERE id = '54200000-0000-4000-8000-0000000000a2';
+RESET ROLE;
+UPDATE public.overlay_widget_library_entries SET likes = likes + 1 WHERE id = '54200000-0000-4000-8000-0000000000a3';
+SELECT ok((SELECT is_approved AND source->>'html' = '<script>v2</script>'
+    FROM public.overlay_widget_library_entries WHERE id = '54200000-0000-4000-8000-0000000000a3'),
+  'server code that touches the entry publishes nothing new');
+SET LOCAL ROLE authenticated;
+UPDATE public.overlay_widget_library_entries SET title = title, tags = tags WHERE id = '54200000-0000-4000-8000-0000000000a3';
+RESET ROLE;
+SELECT ok((SELECT NOT is_approved AND source->>'html' = '<script>v3</script>'
+    FROM public.overlay_widget_library_entries WHERE id = '54200000-0000-4000-8000-0000000000a3'),
+  'the same listing for a changed widget goes back to review with the new code');
+UPDATE public.overlay_widget_library_entries SET is_approved = true WHERE id = '54200000-0000-4000-8000-0000000000a3';
+SELECT is((SELECT source->>'html' FROM public.overlay_widget_library_entries WHERE id = '54200000-0000-4000-8000-0000000000a3'),
+  '<script>v3</script>', 'and approving it publishes that code');
+
 -- Widget library: another user installs -------------------------------------------------
 
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claims" TO '{"sub":"54200000-0000-4000-8000-0000000000b1","role":"authenticated","aal":"aal1"}';
 SELECT is((SELECT source->>'html' FROM public.overlay_widget_library_entries WHERE id = '54200000-0000-4000-8000-0000000000a3'),
-  '<script>v2</script>', 'another user reads the approved snapshot');
+  '<script>v3</script>', 'another user reads the approved snapshot');
 SELECT is_empty($$WITH u AS (UPDATE public.overlay_widget_library_entries SET title = 'Taken over' RETURNING 1) SELECT * FROM u$$,
   'another user cannot edit the listing');
 SELECT lives_ok($$SELECT public.increment_widget_installs('54200000-0000-4000-8000-0000000000a3')$$, 'an install is counted');

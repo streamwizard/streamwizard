@@ -29,6 +29,9 @@ const PII_PATTERNS: RegExp[] = [
   /client_id=[^\s&"']+/gi,           // OAuth client id in a URL or query string
   /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, // Authorization header values
   /eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*/g, // raw JWTs
+  // Credentials in a query string: /ws?token=, an OAuth callback's code and
+  // state, a signed storage link. A span also holds the query without its "?".
+  /(?<=(?:^|[?&])(?:[\w-]*(?:token|key|secret|password|signature)|code|state|sig)=)[^\s&"'#]+/gi,
 ];
 
 function redactString(value: string): string {
@@ -98,7 +101,58 @@ function scrubEvent<T extends Event>(event: T): T {
   }
   if (event.message) event.message = redactString(event.message);
   if (event.extra) event.extra = stripIdentityKeys(event.extra);
-  return maskLinksAndKeys(event);
+  return maskEvent(event);
+}
+
+// sdkProcessingMetadata holds the live SDK client and scopes. The SDK deletes
+// it before it sends the event, so it is left alone.
+function maskEvent<T extends Event>(event: T): T {
+  dropRequestSecrets(event);
+  for (const key of Object.keys(event)) {
+    if (key !== "sdkProcessingMetadata") assignMasked(event, key, 0);
+  }
+  return event;
+}
+
+// The SDK copies the whole request onto an event: Authorization and cookie
+// headers, node keys, and tokens in the query string. Keep only the route and
+// the browser.
+function dropRequestSecrets(event: Event): void {
+  if (!event.request) return;
+  const { method, url, headers } = event.request;
+  const userAgent = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === "user-agent")?.[1];
+  event.request = {
+    ...(method && { method }),
+    ...(url && { url: url.split(/[?#]/)[0] }),
+    ...(userAgent && { headers: { "User-Agent": userAgent } }),
+  };
+}
+
+// The SDK also writes every request and response header on the span of that
+// request, as `http.request.header.<name>`, and hides only the names it knows.
+// The browser is in `user_agent.original` as well.
+const HEADER_ATTRIBUTE = /^http\.(?:request|response)\.header\./;
+
+function dropHeaderAttributes(fields: object): void {
+  for (const key of Object.keys(fields)) {
+    if (HEADER_ATTRIBUTE.test(key)) delete (fields as Record<string, unknown>)[key];
+  }
+}
+
+// When a beforeSend hook throws, the SDK drops the event and sends the crash as
+// a new error that skips beforeSend, so no limit or redaction applies to it.
+// One crash per trace used up the org's monthly quota in hours. An event that
+// can't be cleaned is dropped here instead.
+function neverThrows<E>(scrub: (event: E) => E | null): (event: E) => E | null {
+  return (event) => {
+    try {
+      return scrub(event);
+    } catch (error) {
+      // Not warn or error: those are forwarded to Sentry.
+      console.log("[sentry] dropped an event that could not be cleaned:", error instanceof Error ? error.message : "");
+      return null;
+    }
+  };
 }
 
 // CMS preview links carry their secret in the path: /preview/<token>. It can
@@ -119,13 +173,14 @@ function redactLinksAndKeys(value: string): string {
   return masked.includes("swcms_") ? masked.replace(AGENT_KEY, "$1_[key]") : masked;
 }
 
-function maskLinksAndKeys<T>(value: T, depth = 0): T {
-  if (typeof value === "string") return redactLinksAndKeys(value) as T;
+function maskSecrets<T>(value: T, depth = 0): T {
+  if (typeof value === "string") return redactLinksAndKeys(redactString(value)) as T;
   if (depth > 12 || value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) assignMasked(value, i, depth);
     return value;
   }
+  dropHeaderAttributes(value);
   for (const key of restQueryAttributes(value)) (value as Record<string, unknown>)[key] = "[filters]";
   for (const key of Object.keys(value)) assignMasked(value, key, depth);
   return value;
@@ -133,14 +188,13 @@ function maskLinksAndKeys<T>(value: T, depth = 0): T {
 
 // Only writes when masking changed something. Events can hold frozen objects
 // and getter-only properties (error causes, runtime objects); assigning to
-// those throws "Attempted to assign to readonly property" in strict mode, and
-// a throw inside beforeSend is captured as a new error that goes through
-// beforeSend again. Unchanged values are never written, and a property that
-// can't be written is replaced when it is configurable, else left alone.
+// those throws "Attempted to assign to readonly property" in strict mode.
+// Unchanged values are never written, and a property that can't be written is
+// replaced when it is configurable, else left alone.
 function assignMasked(target: object, key: string | number, depth: number): void {
   const holder = target as Record<string | number, unknown>;
   const current = holder[key];
-  const next = maskLinksAndKeys(current, depth + 1);
+  const next = maskSecrets(current, depth + 1);
   if (next === current) return;
   try {
     holder[key] = next;
@@ -158,11 +212,12 @@ function assignMasked(target: object, key: string | number, depth: number): void
 // for three weeks (ALERT-WORKER-1, Aug–Sep 2026). This is the safety net for
 // the next loop nobody has written a limit for yet: per process, the same
 // error goes through at most `perKey` times a day, and all errors together at
-// most `total` times a day. The window is a day, not an hour, because the
-// whole org gets ~167 errors a day on the free plan: 20 a day from one stuck
-// loop in prod and staging is ~1.2k a month, 10 an hour would be ~14k. Code
-// that already throttles its own reports (the alert engine, the EventSub
-// receiver) stays under both.
+// most `total` times a day. Repeats that are dropped don't count toward the
+// total, so a stuck loop leaves room for a new error. The window is a day, not
+// an hour, because the whole org gets ~167 errors a day on the free plan: 20 a
+// day from one stuck loop in prod and staging is ~1.2k a month, 10 an hour
+// would be ~14k. Code that already throttles its own reports (the alert engine,
+// the EventSub receiver) stays under both.
 export interface ErrorLimiterOptions {
   perKey: number;
   total: number;
@@ -195,13 +250,15 @@ export function createErrorLimiter(options: ErrorLimiterOptions): (event: Event)
       warned.clear();
     }
     const key = errorLimitKey(event);
-    const keyCount = (perKey.get(key) ?? 0) + 1;
-    perKey.set(key, keyCount);
-    total++;
-    if (keyCount <= options.perKey && total <= options.total) return true;
+    const sent = perKey.get(key) ?? 0;
+    if (sent < options.perKey && total < options.total) {
+      perKey.set(key, sent + 1);
+      total++;
+      return true;
+    }
 
     // One line per key per window, so the log itself can't become the flood.
-    const reason = keyCount > options.perKey ? key : "all errors";
+    const reason = sent >= options.perKey ? key : "all errors";
     if (!warned.has(reason)) {
       warned.add(reason);
       console.warn(`[sentry] dropping "${reason}" until the daily error budget resets`);
@@ -223,15 +280,18 @@ export function getSentryOptions(config: SentryConfig) {
     // every event would be tagged with a release that matches no uploaded
     // source map. Undefined lets the SDK fall back to what the bundler injected.
     release: process.env.SENTRY_RELEASE || undefined,
-    tracesSampleRate: isProd ? 0.1 : 1.0,
+    // Production sends errors and logs, no traces: span attributes still hold
+    // addresses with overlay slugs. Undefined, not 0: with 0 the SDK still
+    // follows a caller that sampled its own trace.
+    tracesSampleRate: isProd ? undefined : 1.0,
     enableLogs: true,
     sendDefaultPii: false,
     initialScope: {
       tags: { service: config.service },
     },
-    beforeSend: (event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null),
-    beforeSendTransaction: (event: TransactionEvent) => maskLinksAndKeys(event),
-    beforeSendLog: (log: Log) => scrubLog(log, config.service),
+    beforeSend: neverThrows((event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null)),
+    beforeSendTransaction: neverThrows((event: TransactionEvent) => maskEvent(event)),
+    beforeSendLog: neverThrows((log: Log) => scrubLog(log, config.service)),
   };
 }
 

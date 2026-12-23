@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { subscribeToWsRoomWith, wsStatusFromMessage, type WsRoomOptions, type WsRoomStatus } from "./lib/ws-store";
+import { overlayRoom, subscribeToWsRoomWith, wsStatusFromMessage, type WsRoomOptions, type WsRoomStatus } from "./lib/ws-store";
 import { useIrlGeoContext } from "./hooks/use-irl-geo-context";
 import { useEditorAudioMuted } from "./hooks/use-editor-audio";
 import { useOverlayWsUrl } from "./hooks/use-overlay-ws-url";
@@ -230,11 +230,7 @@ export const CustomWidgetIframe = forwardRef<CustomWidgetIframeHandle, CustomWid
     const wsUrl = useOverlayWsUrl();
     useEffect(() => {
       if (!wsUrl) return;
-      const opts: WsRoomOptions | null =
-        wsRoom ??
-        (subscriberToken
-          ? { roomKey: subscriberToken, wsUrl, getToken: () => subscriberToken }
-          : null);
+      const opts: WsRoomOptions | null = wsRoom ?? (subscriberToken ? overlayRoom(subscriberToken, wsUrl) : null);
       if (!opts) {
         onWsStatusRef.current?.("disconnected");
         return;

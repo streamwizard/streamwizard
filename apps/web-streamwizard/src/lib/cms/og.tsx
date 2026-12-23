@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { CONTENT_TYPES, asContentType, type ContentType } from "@repo/cms";
 import { OG_SIZE, renderOgImage } from "@/lib/seo/og-image";
+import { refuseShareImage } from "@/lib/seo/share-image-limit";
 import { cmsImageUrl } from "./images";
 import { findAuthor } from "./author-page";
 import { findCategory } from "./category-page";
@@ -16,6 +17,8 @@ import { splitTitle } from "./split-title";
 // sharing page, is drawn by the same code.
 
 export async function renderContentOgImage(type: ContentType, slug: string) {
+  const refusal = await refuseShareImage();
+  if (refusal) return refusal;
   const row = await getPublishedPost(type, slug);
   return row ? drawShareCard(row) : nothingHere();
 }
@@ -23,6 +26,8 @@ export async function renderContentOgImage(type: ContentType, slug: string) {
 const LISTS_POSTS = "Posts and guides on StreamWizard";
 
 export async function renderAuthorOgImage(slug: string) {
+  const refusal = await refuseShareImage();
+  if (refusal) return refusal;
   const author = findAuthor(await getPublicTaxonomy(), slug);
   if (!author) return nothingHere();
   return renderOgImage({
@@ -33,6 +38,8 @@ export async function renderAuthorOgImage(slug: string) {
 }
 
 export async function renderCategoryOgImage(slug: string) {
+  const refusal = await refuseShareImage();
+  if (refusal) return refusal;
   const category = findCategory(await getPublicTaxonomy(), slug);
   if (!category) return nothingHere();
   return renderOgImage({

@@ -2,6 +2,7 @@ import { Sentry } from "./sentry";
 process.on("uncaughtException", (err) => { reportFatal(err, "ws-server"); });
 process.on("unhandledRejection", (reason) => { Sentry.captureException(reason); });
 import { env } from "@/lib/env";
+import { MAX_REQUEST_BYTES } from "@/lib/limits";
 import { flushSentry, reportFatal } from "@repo/sentry";
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { fetch, websocket } from "@/app";
@@ -12,7 +13,7 @@ import type { ConnectionData } from "@/types/connections";
 
 initMetrics(BUCKETS.wsServer);
 
-const server = Bun.serve<ConnectionData>({ port: env.PORT, fetch, websocket });
+const server = Bun.serve<ConnectionData>({ port: env.PORT, maxRequestBodySize: MAX_REQUEST_BYTES, fetch, websocket });
 
 startKeepalive();
 startMonitorSnapshots();

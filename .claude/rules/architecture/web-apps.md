@@ -32,6 +32,7 @@ All three use the Next.js App Router (Next 16, which differs from older docs: re
   - cached proxies of public third-party data for its own UI (`/api/fonts/google-catalog`)
   - on-demand revalidation, even when another service (web-admin, rest-api) calls it, because only this app can clear its own cache; authenticate it with a shared secret or service token
   - Next-only work: generated files like `llms.txt`
+  - the browser's error reports on their way to Sentry (`sentry-tunnel/route.ts`, reached as `/monitoring`)
 - **A server action is a public POST endpoint.** Anyone can call it with any arguments. Every action checks auth itself as its first step, and validates input with Zod. Never rely on the button being hidden.
   - web-streamwizard: `getAuthContext()` / `tryAuthContext()` (`src/lib/auth.ts`).
   - web-admin: `requireAdmin()`, `requireAdminContext()` (gives `{ userId, adminClient }`) or `tryAdminContext()` (returns `null`) from `src/lib/auth/admin-context.ts`, all built on `assertAdmin()` (`src/lib/auth/assert-admin.ts`). CMS and Discord actions use the section wrappers `requireCmsAdmin()` / `parseCmsInput` (`lib/cms/action.ts`) and `requireDiscordAdmin()` / `parseInput` / `parseId` (`lib/discord/action.ts`).
@@ -82,6 +83,7 @@ An overlay stays open in OBS for hours with nobody there to refresh it:
 Every new `page.tsx` exports metadata: `export const metadata: Metadata` for static pages, `generateMetadata()` for dynamic ones (`params` is a Promise in Next 16; await it). Copy follows `docs/tone_of_voice.md`.
 
 - **When `generateMetadata` and the page need the same record, load it once:** call one loader wrapped in React `cache()` (or an `unstable_cache` loader for public content) from both. Never call an uncached query or Helix helper twice per request.
+- **Every `unstable_cache` entry is a file on the server's disk, a stored `null` too.** A key that comes from the address gets an entry only when a cached list says it exists. Look up the rest without storing anything: `getPublishedPost()` in `lib/cms/public.ts` is the example. Don't throw inside the callback for "not found": Next then keeps serving the copy it had.
 
 **Public pages** (web-streamwizard `(public)`):
 
@@ -90,7 +92,7 @@ Every new `page.tsx` exports metadata: `export const metadata: Metadata` for sta
 - **`title`: the page name only.** The root layout template adds ` – StreamWizard`; don't repeat the brand.
 - **`description`:** one or two plain sentences, about 150 characters, saying what the page gives the streamer.
 - **`alternates: { canonical: absoluteUrl("/path") }`** from `@/lib/seo/seo`.
-- **Never set your own `openGraph` or `twitter` block.** It replaces the root one and drops the segment's `opengraph-image.tsx`. Next copies the page's title and description into the share cards by itself. For a custom share image, add an `opengraph-image.tsx` in that route segment built with `renderOgImage()` from `@/lib/seo/og-image` (title lines mirror the page's `<h1>`, subline is the first sentence of its description), plus a `twitter-image.tsx` that re-exports it: `export { default, alt, size, contentType } from "./opengraph-image";`
+- **Never set your own `openGraph` or `twitter` block.** It replaces the root one and drops the segment's `opengraph-image.tsx`. Next copies the page's title and description into the share cards by itself. For a custom share image, add an `opengraph-image.tsx` in that route segment built with `renderOgImage()` from `@/lib/seo/og-image` (title lines mirror the page's `<h1>`, subline is the first sentence of its description), plus a `twitter-image.tsx` that re-exports it: `export { default, alt, size, contentType } from "./opengraph-image";` An image that is drawn per request (a `[slug]` route) starts with `refuseShareImage()` from `@/lib/seo/share-image-limit`.
 - **Structured data** through `<JsonLd schema={...} />` (`@/components/public/seo/json-ld`) with the builders in `@/lib/seo/seo` (`breadcrumbSchema`, `faqPageSchema`, `softwareApplicationSchema`, ...). Don't write JSON-LD by hand.
 - **Add the path to `PUBLIC_ROUTES` in `lib/seo/seo.ts`.** That allowlist feeds the sitemap and `/llms.txt`; a page not on it is not in the sitemap. Bump its `lastModified` when the page copy changes.
 - **Pages that must stay out of search** (roadmap, goodbye, error pages): `robots: { index: false }` and leave them off `PUBLIC_ROUTES`.
@@ -162,5 +164,6 @@ Adding a widget:
 2. `apps/web-streamwizard`: settings panel plus an entry in `src/components/overlays/registry/overlay-widget-registry.tsx`.
 3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS` (`src/components/overlay/live-overlay-canvas.tsx`). Static widgets need nothing here.
 4. Twitch-backed data goes in `@repo/twitch-assets`; per-user widget state in `@repo/user-state`.
+5. The live events it listens to go in `OVERLAY_WIDGET_EVENTS` (`@repo/schemas/widgets/overlay-events`). ws-server sends an overlay link only the events its widgets use, so an event missing there works in the editor, which joins as the signed-in streamer, and never arrives on stream. A test in `@repo/ui` compares the list with the widgets' code.
 
 The editor scales the whole scene. Renderers use `zoom` only for hit-testing and handles, never for their own scale transform.

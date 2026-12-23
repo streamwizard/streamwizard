@@ -56,7 +56,9 @@ export default function TwitchCategorySearch({
   const search = async (searchTerm: string) => {
     try {
       const data = await searchTwitchCategories(searchTerm);
-      if (data) {
+      if (data && "error" in data) {
+        toast.error(data.error);
+      } else if (data) {
         const match = data.find((category) => category.name.toLowerCase() === searchTerm.toLowerCase());
         const newResults: SearchResult[] = data.map((category) =>
           match && category.name.toLowerCase() === searchTerm.toLowerCase() ? { ...category, exactMatch: true } : category

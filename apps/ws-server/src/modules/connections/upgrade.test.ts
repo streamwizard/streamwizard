@@ -18,6 +18,8 @@ const calls = { getUser: 0, sceneLookup: 0 };
 
 // The only tokens the Supabase stand-ins accept.
 const GOOD_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJnb29kIn0.Z29vZA";
+const SESSION_ID = "5e550000-0000-4000-8000-000000000001";
+const SESSION_JWT = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ sub: "good", session_id: SESSION_ID })).toString("base64url")}.Z29vZA`;
 const GOOD_SCENE = "b".repeat(64);
 
 mock.module("@repo/supabase", () => ({
@@ -25,17 +27,17 @@ mock.module("@repo/supabase", () => ({
     auth: {
       getUser: (token: string) => {
         calls.getUser++;
-        return Promise.resolve({ data: { user: token === GOOD_JWT ? { id: "user-jwt" } : null } });
+        return Promise.resolve({ data: { user: token === GOOD_JWT || token === SESSION_JWT ? { id: "user-jwt" } : null } });
       },
     },
   },
 }));
 mock.module("@repo/supabase/queries/overlays/overlays", () => ({
-  getOverlaySceneBySubscriberToken: (_db: unknown, token: string) => {
+  getOverlayRoom: (_db: unknown, token: string) => {
     calls.sceneLookup++;
-    return Promise.resolve({ data: token === GOOD_SCENE ? { user_id: "user-scene" } : null });
+    return Promise.resolve({ data: token === GOOD_SCENE ? { id: "scene", user_id: "user-scene", items: [] } : null });
   },
-  selectSceneOwnersByTokens: () => Promise.resolve({ data: [] }),
+  selectOverlayRooms: () => Promise.resolve({ data: [] }),
 }));
 
 // The real verifier with test keys. Swappable, so a test can stand in for an
@@ -119,6 +121,11 @@ describe("subscriber token in the Authorization header", () => {
   test("a JWT in the header upgrades without ?token=", async () => {
     expect(await subscribe("hdr-jwt", `Bearer ${GOOD_JWT}`)).toBeUndefined();
     expect(upgraded?.data).toMatchObject({ role: "subscriber", userId: "user-jwt", credential: { kind: "session" } });
+  });
+
+  test("the sign-in session of a JWT is kept, so signing out can end the socket", async () => {
+    expect(await subscribe("hdr-session", `Bearer ${SESSION_JWT}`)).toBeUndefined();
+    expect(upgraded?.data).toMatchObject({ credential: { kind: "session", sessionId: SESSION_ID } });
   });
 
   test("a scene token in the header upgrades", async () => {

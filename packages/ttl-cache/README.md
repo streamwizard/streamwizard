@@ -21,6 +21,9 @@ roles.clear();                                       // everything
 - `null` is a cached negative result (its own `negativeTtlMs`); `undefined` from `get()` means
   "not cached".
 - Eviction is oldest-insertion-first at `maxEntries` (default 5000).
+- Values that differ a lot in size (files, stylesheets) also get a limit in bytes:
+  `bytes: { max: 35 * 1024 * 1024, of: (file) => file.byteLength }`. Keys count too, and a value
+  bigger than `max` is not kept.
 - `set(key, value, { ttlMs })` or `{ expiresAt }` overrides the TTL for one entry.
 - `now` is injectable for tests.
 

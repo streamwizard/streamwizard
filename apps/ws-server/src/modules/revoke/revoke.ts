@@ -1,8 +1,10 @@
 import { supabase } from "@repo/supabase";
-import { selectSceneOwnersByTokens } from "@repo/supabase/queries/overlays/overlays";
+import { listLiveAuthSessions } from "@repo/supabase/queries/auth/sessions";
+import { selectOverlayRooms } from "@repo/supabase/queries/overlays/overlays";
 import { reportError } from "@repo/sentry";
 import type { RevokeRequest } from "@repo/schemas/ws-server";
 import type { ServerWebSocket } from "bun";
+import { overlaySocket, type OverlayRoom } from "@/modules/rooms/overlay-events";
 import type { ConnectionData } from "@/types/connections";
 
 /**
@@ -16,8 +18,9 @@ import type { ConnectionData } from "@/types/connections";
  *
  * - POST /internal/revoke (routes.ts), called by the apps right after
  *   a key reset, scene delete, ban or account deletion.
- * - A backstop sweep (jobs.ts) that re-checks every scene token once a
- *   minute, in one query, for whatever the explicit calls missed.
+ * - A round over every socket once a minute (jobs.ts): scene tokens, for
+ *   whatever the explicit calls missed, and the sign-in sessions of dashboard
+ *   sockets, which is how signing out ends them.
  */
 
 export const REVOKED_CLOSE_CODE = 4001;
@@ -48,38 +51,55 @@ function close(ws: ServerWebSocket<ConnectionData>): void {
   ws.close(REVOKED_CLOSE_CODE, "credential revoked");
 }
 
-const TOKEN_CHUNK = 100;
+/** Tokens or sessions per query. The API returns 1000 rows at most, so a bigger question could lose some. */
+const LOOKUP_CHUNK = 100;
 
 /**
  * Closes scene-token sockets whose token no longer exists or now belongs to
- * someone else. One query per 100 distinct tokens. Returns how many closed.
+ * someone else, and gives the others the events of the widgets their overlay
+ * has now. One query per 100 distinct tokens. Returns how many closed.
  */
-async function closeStaleSceneSockets(sockets: ServerWebSocket<ConnectionData>[]): Promise<number> {
+async function checkSceneSockets(sockets: ServerWebSocket<ConnectionData>[]): Promise<number> {
   const scene = sockets.filter((ws) => ws.data.credential?.kind === "scene");
   if (scene.length === 0) return 0;
 
   const tokens = [...new Set(scene.map((ws) => ws.data.credential!.token))];
-  const owners = new Map<string, string>();
-  for (let i = 0; i < tokens.length; i += TOKEN_CHUNK) {
-    const { data, error } = await selectSceneOwnersByTokens(supabase, tokens.slice(i, i + TOKEN_CHUNK));
+  const overlays = new Map<string, OverlayRoom>();
+  for (let i = 0; i < tokens.length; i += LOOKUP_CHUNK) {
+    const { data, error } = await selectOverlayRooms(supabase, tokens.slice(i, i + LOOKUP_CHUNK));
     // A failed lookup must not look like "every token is gone".
     if (error) throw error;
-    for (const row of data ?? []) owners.set(row.subscriber_token, row.user_id);
+    for (const overlay of data ?? []) overlays.set(overlay.subscriber_token, overlay);
   }
 
-  let closed = 0;
+  const kept: [ServerWebSocket<ConnectionData>, OverlayRoom][] = [];
   for (const ws of scene) {
-    if (owners.get(ws.data.credential!.token) !== ws.data.userId) {
-      close(ws);
-      closed++;
-    }
+    const overlay = overlays.get(ws.data.credential!.token);
+    if (overlay?.user_id === ws.data.userId) kept.push([ws, overlay]);
+    else close(ws);
   }
-  return closed;
+  for (const [ws, overlay] of kept) ws.data.overlay = await overlaySocket(overlay, ws.data.overlay);
+  return scene.length - kept.length;
+}
+
+/** Closes dashboard sockets whose user signed out of the session they were opened with. Returns how many closed. */
+async function closeSignedOutSockets(sockets: ServerWebSocket<ConnectionData>[]): Promise<number> {
+  const dashboard = sockets.filter((ws) => ws.data.credential?.sessionId);
+  if (dashboard.length === 0) return 0;
+
+  const ids = [...new Set(dashboard.map((ws) => ws.data.credential!.sessionId!))];
+  const live = new Set<string>();
+  for (let i = 0; i < ids.length; i += LOOKUP_CHUNK) {
+    for (const id of await listLiveAuthSessions(supabase, ids.slice(i, i + LOOKUP_CHUNK))) live.add(id);
+  }
+  const signedOut = dashboard.filter((ws) => !live.has(ws.data.credential!.sessionId!));
+  for (const ws of signedOut) close(ws);
+  return signedOut.length;
 }
 
 export async function revokeUser(userId: string, scope: RevokeScope): Promise<number> {
   const sockets = [...(socketsByUser.get(userId) ?? [])];
-  if (scope === "scene") return closeStaleSceneSockets(sockets);
+  if (scope === "scene") return checkSceneSockets(sockets);
 
   let closed = 0;
   for (const ws of sockets) {
@@ -91,12 +111,16 @@ export async function revokeUser(userId: string, scope: RevokeScope): Promise<nu
   return closed;
 }
 
-/** Backstop: re-check every scene-token socket on the server. */
-export async function sweepSceneCredentials(): Promise<number> {
-  try {
-    return await closeStaleSceneSockets([...socketsByUser.values()].flatMap((set) => [...set]));
-  } catch (error) {
-    reportError(error, "ws-server.revoke-sweep");
-    return 0;
+/** The minute's round over every socket. A check that fails closes nothing, and the other one still runs. */
+export async function sweepCredentials(): Promise<number> {
+  const sockets = [...socketsByUser.values()].flatMap((set) => [...set]);
+  let closed = 0;
+  for (const check of [checkSceneSockets, closeSignedOutSockets]) {
+    try {
+      closed += await check(sockets);
+    } catch (error) {
+      reportError(error, "ws-server.revoke-sweep");
+    }
   }
+  return closed;
 }

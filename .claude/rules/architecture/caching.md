@@ -29,11 +29,12 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 ## Using `TtlCache`
 
 - **`TtlCache<V>({ ttlMs, negativeTtlMs?, maxEntries?, now? })`**: bounded (oldest entry evicted first, default 5000), lazy expiry (no timers to leak).
+- **Values that differ a lot in size** (files, stylesheets, anything a visitor chooses) also get `bytes: { max, of }`: a count says nothing about memory then. Refuse a single value that is too big before you store it (`@repo/fonts` is the example).
 - **Read-through:** `cache.fetch(key, loader)` collapses concurrent misses into one `loader()` call. A `null` result is cached for `negativeTtlMs` (pass `0` to not cache misses); a thrown error is never cached.
 - **When `fetch()` doesn't fit** (the TTL comes from the loaded value, or in-flight lookups need a cap), use `get()` and `set(key, value, { expiresAt })` and keep a local `inFlight` `Map<string, Promise<...>>` next to the cache that deletes its entry in `finally`. Never re-implement the expiry or eviction itself.
 - **`get()` returns `undefined` for "not cached" and `null` for a cached miss.** When the cache can hold `null` (negative results) or a falsy value (`0`, `""`), check `!== undefined`. A truthiness check is fine for `TtlCache<true>` sets and for caches that only ever store objects.
 - **Cooldowns:** `set(key, true, { ttlMs })` or `{ expiresAt }`; "still cooling down" is `get(key) !== undefined`.
-- **Fixed-window counters** (rate limits, lookup budgets): `createWindowLimit` (`@repo/ttl-cache/window-limit`) counts every call. `MissLimiter` (`@repo/ttl-cache/miss-limiter`) counts only failed lookups.
+- **Fixed-window counters** (rate limits, lookup budgets): `createWindowLimit` (`@repo/ttl-cache/window-limit`) counts every call. `MissLimiter` (`@repo/ttl-cache/miss-limiter`) counts only failed lookups. Lookups a user can repeat on the shared Twitch app token need both a limit per user and one for all users together, because every service spends the same 800 requests a minute (`apps/web-streamwizard/src/lib/twitch/lookup-limits.ts`).
 - **Clocks:** pass `now` when the surrounding code has an injectable clock, so tests can advance it. Otherwise the default `Date.now` follows `setSystemTime` in `bun test`.
 - **Not a cache:** state that must be iterated or never expires (rooms, socket registries, a live-node list, a full mirror of a table kept current by a reconcile loop or pushes) stays a plain `Map`. Give it a size cap if its keys come from outside. Per-key lookups of DB config (a guild's ticket config, voice settings) are a cache and use `TtlCache`.
 - Caches are per process. Several replicas each hold their own copy, so N replicas allow N times any limit.

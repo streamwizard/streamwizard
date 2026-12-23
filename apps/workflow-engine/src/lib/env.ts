@@ -1,4 +1,4 @@
-import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk"
+import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk"
 import { z } from "zod"
 
 const schema = z.object({
@@ -28,10 +28,11 @@ const schema = z.object({
 
   // ws-server: overlay commands and Try it progress go out through
   // /internal/broadcast; Try it requests and "workflow changed" pushes come in
-  // on a consumer socket. Without both, overlay steps are skipped and Try it is off.
+  // on a consumer socket. Without both, overlay steps are skipped and Try it is off;
+  // production doesn't start without the key.
   WS_SERVER_URL: z.url({ protocol: /^(wss?|https?)$/ }).optional(),
   // Ed25519 private JWK with svc "workflow-engine" (@repo/service-token reads it). Secret.
-  WS_SERVICE_SIGNING_JWK: z.string().min(1).refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR).optional(),
+  WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
 
   // The media CDN (R2) the dashboard's media library serves from. Set: a
   // workflow's pictures must be the owner's own files there, or it won't run.

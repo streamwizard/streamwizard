@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { cmsTags } from "@repo/cms";
 import { reportError } from "@repo/sentry";
@@ -19,7 +20,6 @@ const HOUR = 3600;
 const CACHE = { tags: [cmsTags.all, cmsTags.workflows], revalidate: HOUR };
 
 const cachedList = unstable_cache(() => listLibraryWorkflows(supabaseAdmin), ["workflow-library"], CACHE);
-const cachedOne = unstable_cache((slug: string) => getLibraryWorkflow(supabaseAdmin, slug), ["workflow-library-one"], CACHE);
 
 /** After something left the library or a maker's name was switched on or off: nobody gets the old copy again. */
 export function clearLibraryCache(): void {
@@ -78,10 +78,16 @@ export async function loadLibrary(): Promise<LibraryCard[]> {
   });
 }
 
-export async function loadLibraryPage(slug: string): Promise<LibraryPage | null> {
-  const row = await cachedOne(slug);
+/**
+ * One workflow, or null. The list has the newest ones complete. Any other
+ * address is looked up each time and gets no cache entry of its own: that is a
+ * file on disk, also for an address that doesn't exist.
+ */
+export const loadLibraryPage = cache(async (slug: string): Promise<LibraryPage | null> => {
+  const listed = (await cachedList()).find((row) => row.slug === slug);
+  const row = listed ?? (await getLibraryWorkflow(supabaseAdmin, slug));
   return row && toPage(row);
-}
+});
 
 /** The workflow itself, for making a copy: straight from the database, so one that was just taken down can't be copied. */
 export async function loadSharedContent(slug: string): Promise<{ id: string; name: string; content: SharedContent } | null> {

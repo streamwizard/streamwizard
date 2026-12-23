@@ -41,7 +41,9 @@ addEventListener('onWidgetLoad', (e) => {
 
 Every live event. `detail.listener` names the event, `detail.event` is the
 payload. The full catalog with exact payload shapes lives in the
-[event reference](/widgets/api/events).
+[event reference](/widgets/api/events). Moderation events, like AutoMod holds,
+only arrive when your code
+[has their full name in it](/widgets/api/events#events-you-have-to-name).
 
 ```js
 addEventListener('onEventReceived', (e) => {

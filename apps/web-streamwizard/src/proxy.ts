@@ -4,12 +4,15 @@ import { logCrawlerVisit } from "@/lib/seo/crawler-log";
 import { adminOrigin } from "@/lib/cms/admin-origin";
 import { buildCsp } from "@/lib/csp";
 import { env } from "@/lib/env";
+import { forwardToPostHog, isPostHogPath } from "@/lib/tracking/posthog-forward";
 
 // Crawler-facing files with no session to refresh and no page to protect.
 // They reach the proxy only so a crawler fetching them can be recorded.
 const CRAWLER_FILES = new Set(["/robots.txt", "/sitemap.xml", "/llms.txt"]);
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (isPostHogPath(request.nextUrl.pathname)) return forwardToPostHog(request);
+
   // Handed to waitUntil, so the response does not wait for PostHog.
   const crawlerLog = logCrawlerVisit(request);
   if (crawlerLog) event.waitUntil(crawlerLog);
@@ -18,6 +21,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // to refresh, and a refreshed cookie on the response would stop a CDN from
   // caching it.
   if (request.nextUrl.pathname.startsWith("/api/fonts/")) return NextResponse.next();
+  // Browser errors on their way to Sentry (app/sentry-tunnel): no session needed.
+  if (request.nextUrl.pathname === "/monitoring") return NextResponse.next();
 
   // Per-request nonce'd CSP. The header must be on the *request* before
   // updateSession builds its pass-through response (Next reads the nonce from
@@ -56,13 +61,13 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 
 // txt/xml are listed so static files skip updateSession: they have no session
 // to refresh. The three crawler-facing ones are matched again by name below,
-// and leave through the early return above. /ingest is the PostHog reverse
-// proxy (see next.config.ts rewrites): pure pass-through traffic with nothing to
-// refresh either, and it fires on every page.
+// and leave through the early return above. So is /ingest, which leaves for
+// PostHog on the first line, script files included.
 export const config = {
   matcher: [
-    "/((?!_next|ingest/|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest|txt|xml)).*)",
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest|txt|xml)).*)",
     "/(api|trpc)(.*)",
+    "/ingest/:path*",
     "/robots.txt",
     "/sitemap.xml",
     "/llms.txt",

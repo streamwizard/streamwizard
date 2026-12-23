@@ -78,7 +78,9 @@ export default function TwitchSearchBar({
     }
 
     const data = await searchTwitchChannels(searchTerm, 10);
-    if (data) {
+    if (data && "error" in data) {
+      toast.error(data.error);
+    } else if (data) {
       setResults(data);
 
       const match = data.find((channel: ChannelSearchResult) => channel.display_name.toLowerCase() === searchTerm.toLowerCase());

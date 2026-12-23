@@ -3,17 +3,24 @@ import { TwitchApi } from "@repo/twitch-api";
 import { describeError } from "@repo/sentry/safe-error";
 import type { ChannelSearchResult, TwitchCategory, TwitchUser, TwitchGame } from "@repo/twitch-api";
 import { tryAuthContext } from "@/lib/auth";
+import { refuseLookup } from "@/lib/twitch/lookup-limits";
 import { twitchIdSchema } from "@/schemas/ids";
 import { twitchLoginSchema, twitchSearchSchema } from "@/schemas/twitch";
 
-// Search and lookups run on the app token; the signed-in check keeps them
-// from being an open Helix proxy.
+// Search and lookups run on the app token, which every service shares. The
+// signed-in check keeps them from being an open Helix proxy, and refuseLookup
+// leaves the others enough of the token's budget.
 
-export async function searchTwitchChannels(value: string, first: number = 10): Promise<ChannelSearchResult[] | null> {
+/** The results, null when the search failed, or what to tell a user who searched too often. */
+export type TwitchSearchAnswer<T> = T[] | { error: string } | null;
+
+export async function searchTwitchChannels(value: string, first: number = 10): Promise<TwitchSearchAnswer<ChannelSearchResult>> {
   const ctx = await tryAuthContext();
   if (!ctx) return null;
   const parsed = twitchSearchSchema.safeParse({ query: value, first });
   if (!parsed.success) return null;
+  const refusal = refuseLookup(ctx.user.id);
+  if (refusal) return { error: refusal };
 
   try {
     const api = new TwitchApi(ctx.broadcasterId);
@@ -24,13 +31,13 @@ export async function searchTwitchChannels(value: string, first: number = 10): P
   }
 }
 
-// Category search is public data, so it runs on the signed-in user's own
-// Twitch token. Never on a caller-named broadcaster's.
-export async function searchTwitchCategories(query: string, first: number = 10): Promise<TwitchCategory[] | null> {
+export async function searchTwitchCategories(query: string, first: number = 10): Promise<TwitchSearchAnswer<TwitchCategory>> {
   const ctx = await tryAuthContext();
   if (!ctx) return null;
   const parsed = twitchSearchSchema.safeParse({ query, first });
   if (!parsed.success) return null;
+  const refusal = refuseLookup(ctx.user.id);
+  if (refusal) return { error: refusal };
 
   try {
     const api = new TwitchApi(ctx.broadcasterId);
@@ -45,7 +52,7 @@ export async function LookupTwitchUser(user_id: string): Promise<TwitchUser | un
   const ctx = await tryAuthContext();
   if (!ctx) return undefined;
   const parsed = twitchIdSchema.safeParse(user_id);
-  if (!parsed.success) return undefined;
+  if (!parsed.success || refuseLookup(ctx.user.id)) return undefined;
 
   try {
     const api = new TwitchApi(ctx.broadcasterId);
@@ -60,7 +67,7 @@ export async function LookupTwitchGame(game_id: string): Promise<TwitchGame | un
   const ctx = await tryAuthContext();
   if (!ctx) return undefined;
   const parsed = twitchIdSchema.safeParse(game_id);
-  if (!parsed.success) return undefined;
+  if (!parsed.success || refuseLookup(ctx.user.id)) return undefined;
 
   try {
     const api = new TwitchApi(ctx.broadcasterId);
@@ -77,6 +84,8 @@ export async function lookupTwitchViewer(login: string): Promise<{ data: { id: s
   if (!ctx) return { data: null, error: "Your session ran out. Refresh the page and sign in again." };
   const parsed = twitchLoginSchema.safeParse(login);
   if (!parsed.success) return { data: null, error: "That isn't a Twitch name." };
+  const refusal = refuseLookup(ctx.user.id);
+  if (refusal) return { data: null, error: refusal };
 
   try {
     const user = await new TwitchApi(ctx.broadcasterId).search.lookupUserByLogin(parsed.data);

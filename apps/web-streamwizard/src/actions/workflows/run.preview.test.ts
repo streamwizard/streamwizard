@@ -1,4 +1,5 @@
-import { beforeEach, expect, mock, test } from "bun:test";
+import { beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { TwitchApi } from "@repo/twitch-api";
 import { definitionWithTrigger, insertStep } from "@repo/workflows/definition/edit";
 
 // The builder sends its unsaved edits to be previewed. These pin that the
@@ -37,8 +38,10 @@ const realLimits = await import("@/lib/workflows/limits");
 mock.module("@/lib/workflows/limits", () => ({ ...realLimits, loadStepProducts: async () => [], loadWorkflowLimits: async () => ({ max_steps_per_workflow: 20, allowed_step_types: null }) }));
 
 const { previewTryWorkflow } = await import("./run");
+const { resetLookupLimits } = await import("@/lib/twitch/lookup-limits");
 
 beforeEach(() => {
+  resetLookupLimits();
   savedReads = 0;
   saves = 0;
 });
@@ -63,4 +66,14 @@ test("unfinished or unreadable edits are refused with what is wrong", async () =
   expect(await previewTryWorkflow(WORKFLOW, {}, { nodes: "nope" })).toMatchObject({ actions: [], error: expect.stringContaining("couldn't be read") });
   expect(await previewTryWorkflow(WORKFLOW, {}, null)).toMatchObject({ actions: [] });
   expect(savedReads).toBe(0);
+});
+
+test("a typed Twitch name counts as a lookup of the user", async () => {
+  const client = Object.getPrototypeOf(new TwitchApi(null).search) as TwitchApi["search"];
+  const lookup = spyOn(client, "lookupUserByLogin").mockResolvedValue({ id: "5", login: "raider", display_name: "Raider" } as never);
+  const preview = () => previewTryWorkflow(WORKFLOW, { "from.name": "Raider" });
+  for (let n = 1; n <= 60; n++) expect((await preview()).error).toBeNull();
+  expect((await preview()).error).toContain("a lot of searching");
+  expect(lookup).toHaveBeenCalledTimes(60);
+  lookup.mockRestore();
 });

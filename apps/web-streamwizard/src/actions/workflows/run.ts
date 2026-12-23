@@ -15,6 +15,7 @@ import { type PreviewAction, previewTryIt, typedPeople, withTwitchUser } from "@
 import { ActionError, toActionError } from "@/lib/action-error";
 import { type AuthContext, tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
+import { countLookup } from "@/lib/twitch/lookup-limits";
 import { checkWorkflow, requestTestRun } from "@/lib/workflows/persist";
 
 const SIGNED_OUT = "Your session ran out. Refresh the page and sign in again.";
@@ -30,9 +31,10 @@ function streamerRef(ctx: { broadcasterId: string; user: { user_metadata?: Recor
 const TWITCH_LOGIN = /^[a-z0-9_]{1,25}$/;
 
 /** A typed name as the real Twitch account, so a test shouts out, clips and greets that channel. */
-async function twitchAccount(name: string): Promise<{ id: string; login: string; name: string }> {
+async function twitchAccount(userId: string, name: string): Promise<{ id: string; login: string; name: string }> {
   const login = name.toLowerCase().replace(/\s+/g, "");
   if (!TWITCH_LOGIN.test(login)) throw new ActionError(`"${name}" isn't a Twitch username.`);
+  countLookup(userId);
   const user = await new TwitchApi().search.lookupUserByLogin(login);
   if (!user) throw new ActionError(`There's no Twitch account called ${name}.`);
   return { id: user.id, login: user.login, name: user.display_name };
@@ -66,7 +68,7 @@ async function testRun(ctx: AuthContext, definition: WorkflowDefinition, values:
   if (!edited.ok) throw new ActionError(edited.message);
   let event = edited.event;
   for (const person of typedPeople(trigger, values)) {
-    event = withTwitchUser(event, person.prefix, await twitchAccount(person.name));
+    event = withTwitchUser(event, person.prefix, await twitchAccount(ctx.user.id, person.name));
   }
   return { trigger, event };
 }

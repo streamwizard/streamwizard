@@ -1,5 +1,6 @@
 import { reportError } from "@repo/sentry";
 import { trackWsConnection, trackWsRoomEvent } from "@repo/metrics";
+import { MAX_MESSAGE_BYTES, MAX_UNSENT_BYTES } from "@/lib/limits";
 import { rooms } from "@/modules/rooms/rooms";
 import { monitors, broadcastToMonitors, broadcastSnapshot, addBotSocket, removeBotSocket } from "@/modules/monitor/broadcast";
 import { addConsumer, removeConsumer } from "@/modules/consumers/consumers";
@@ -24,6 +25,10 @@ function handleMessage(ws: ServerWebSocket<ConnectionData>, raw: string | Buffer
 }
 
 export const websocketHandlers = {
+  maxPayloadLength: MAX_MESSAGE_BYTES,
+  backpressureLimit: MAX_UNSENT_BYTES,
+  closeOnBackpressureLimit: true,
+
   open(ws: ServerWebSocket<ConnectionData>): void {
     const { role, userId } = ws.data;
 

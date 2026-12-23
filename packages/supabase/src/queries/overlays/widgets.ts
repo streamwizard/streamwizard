@@ -70,6 +70,11 @@ export async function selectOverlayWidgetRuntime(client: DBClient, id: string, u
   return client.from("overlay_widgets").select(OVERLAY_WIDGET_RUNTIME_COLUMNS).eq("id", id).eq("user_id", userId).single();
 }
 
+/** Everything a widget's author wrote that can name an event. */
+export async function selectOverlayWidgetCode(client: DBClient, userId: string, ids: string[]) {
+  return client.from("overlay_widgets").select("html, js, fields").eq("user_id", userId).in("id", ids);
+}
+
 export async function selectOverlayWidgetsByIds(client: DBClient, userId: string, ids: string[]) {
   return client.from("overlay_widgets").select("*").eq("user_id", userId).in("id", ids);
 }
@@ -159,6 +164,30 @@ export async function selectApprovedLibraryEntry(client: DBClient, entryId: stri
     .single();
 }
 
+/** The author's entry for a widget: there is one per widget, and with older ones around the newest counts. */
+export async function selectOwnLibraryEntry(client: DBClient, widgetId: string, userId: string) {
+  return client
+    .from("overlay_widget_library_entries")
+    .select("id")
+    .eq("widget_id", widgetId)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+}
+
+/**
+ * Submits a listed widget again, as its author. The database sends the entry
+ * back to review with a new copy of the widget when anything changed.
+ */
+export async function resubmitLibraryEntry(
+  client: DBClient,
+  entryId: string,
+  listing: { title: string; description: string; tags: string[] },
+) {
+  return client.from("overlay_widget_library_entries").update(listing).eq("id", entryId);
+}
+
 export async function insertLibraryEntry(
   client: DBClient,
   entry: { widget_id: string; user_id: string; title: string; description: string; tags: string[] },
@@ -170,12 +199,26 @@ export async function insertLibraryEntry(
 
 // ── Library moderation (service role, web-admin) ─────────────────────────────
 
-export async function selectPendingLibraryEntries(client: DBClient) {
+/** Entries on one page of the review: each comes with its full source, up to 4 MB. */
+export const LIBRARY_REVIEW_PAGE_SIZE = 6;
+
+/** One page of the submissions waiting for review, oldest first. Pages start at 1. */
+export async function selectPendingLibraryEntries(client: DBClient, page: number) {
+  const from = (page - 1) * LIBRARY_REVIEW_PAGE_SIZE;
   return client
     .from("overlay_widget_library_entries")
     .select(LIBRARY_ENTRY_REVIEW_COLUMNS)
     .eq("is_approved", false)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .range(from, from + LIBRARY_REVIEW_PAGE_SIZE - 1);
+}
+
+export async function countPendingLibraryEntries(client: DBClient) {
+  return client
+    .from("overlay_widget_library_entries")
+    .select("id", { count: "exact", head: true })
+    .eq("is_approved", false);
 }
 
 /**

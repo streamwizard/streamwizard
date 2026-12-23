@@ -10,6 +10,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@repo/client-address": "workspace:*",
     "@repo/metrics": "workspace:*",
     "@repo/schemas": "workspace:*",
     "@repo/sentry": "workspace:*",

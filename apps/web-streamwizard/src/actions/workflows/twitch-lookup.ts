@@ -5,11 +5,12 @@ import { TtlCache } from "@repo/ttl-cache";
 import { z } from "zod";
 import { toActionError } from "@/lib/action-error";
 import { tryAuthContext } from "@/lib/auth";
+import { countLookup } from "@/lib/twitch/lookup-limits";
 
 /**
  * Twitch look-ups for the workflow builder: is this a real channel, which
  * category is meant. App token only (public data), cached a few minutes so
- * typing doesn't hammer Helix.
+ * typing doesn't hammer Helix. What isn't cached counts as a lookup of the user.
  */
 
 export type TwitchChannelMatch = { id: string; login: string; name: string; image: string };
@@ -31,15 +32,18 @@ function toChannel(user: { id: string; login: string; display_name: string; prof
  * Twitch's search matches. `exact` says whether the name itself is an account.
  */
 export async function findTwitchChannels(query: unknown): Promise<{ exact: boolean; matches: TwitchChannelMatch[]; error: string | null }> {
-  if (!(await tryAuthContext())) return { exact: false, matches: [], error: "Your session ran out. Refresh the page." };
+  const ctx = await tryAuthContext();
+  if (!ctx) return { exact: false, matches: [], error: "Your session ran out. Refresh the page." };
   const parsed = querySchema.safeParse(query);
   if (!parsed.success) return { exact: false, matches: [], error: null };
   const login = parsed.data.replace(/^@/, "").toLowerCase();
   try {
     const matches = (await channelCache.fetch(login, async () => {
+      const isLogin = /^[a-z0-9_]{1,25}$/.test(login);
+      countLookup(ctx.user.id, isLogin ? 2 : 1);
       const api = new TwitchApi();
       const [exact, search] = await Promise.all([
-        /^[a-z0-9_]{1,25}$/.test(login) ? api.search.lookupUserByLogin(login) : Promise.resolve(undefined),
+        isLogin ? api.search.lookupUserByLogin(login) : Promise.resolve(undefined),
         api.search.searchChannels(login, 5),
       ]);
       const found = search.map((c) => toChannel({ id: c.id, login: c.broadcaster_login, display_name: c.display_name, thumbnail_url: c.thumbnail_url }));
@@ -53,11 +57,13 @@ export async function findTwitchChannels(query: unknown): Promise<{ exact: boole
 
 /** The account behind a Twitch user id, or null when there is none. */
 export async function getTwitchChannel(userId: unknown): Promise<TwitchChannelMatch | null> {
-  if (!(await tryAuthContext())) return null;
+  const ctx = await tryAuthContext();
+  if (!ctx) return null;
   const parsed = userIdSchema.safeParse(userId);
   if (!parsed.success) return null;
   try {
     const [match] = (await channelCache.fetch(`id:${parsed.data}`, async () => {
+      countLookup(ctx.user.id);
       const user = await new TwitchApi().search.lookupUser(parsed.data);
       return user ? [toChannel(user)] : [];
     })) ?? [];
@@ -69,15 +75,17 @@ export async function getTwitchChannel(userId: unknown): Promise<TwitchChannelMa
 
 /** Twitch categories for a typed name, the exact one first. `exact` says whether the name is one. */
 export async function findTwitchCategories(query: unknown): Promise<{ exact: boolean; matches: TwitchCategoryMatch[]; error: string | null }> {
-  if (!(await tryAuthContext())) return { exact: false, matches: [], error: "Your session ran out. Refresh the page." };
+  const ctx = await tryAuthContext();
+  if (!ctx) return { exact: false, matches: [], error: "Your session ran out. Refresh the page." };
   const parsed = querySchema.safeParse(query);
   if (!parsed.success) return { exact: false, matches: [], error: null };
   const name = parsed.data.toLowerCase();
   try {
     const found =
-      (await categoryCache.fetch(name, async () =>
-        (await new TwitchApi().search.searchCategories(parsed.data, 8)).map((c) => ({ id: c.id, name: c.name, image: c.box_art_url })),
-      )) ?? [];
+      (await categoryCache.fetch(name, async () => {
+        countLookup(ctx.user.id);
+        return (await new TwitchApi().search.searchCategories(parsed.data, 8)).map((c) => ({ id: c.id, name: c.name, image: c.box_art_url }));
+      })) ?? [];
     const exact = found.find((c) => c.name.toLowerCase() === name);
     const matches = exact ? [exact, ...found.filter((c) => c !== exact)] : found;
     return { exact: Boolean(exact), matches: matches.slice(0, 5), error: null };

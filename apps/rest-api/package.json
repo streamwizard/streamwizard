@@ -14,6 +14,7 @@
     "@aws-sdk/client-sts": "^3.750.0",
     "@repo/backups": "workspace:*",
     "@repo/cms": "workspace:*",
+    "@repo/client-address": "workspace:*",
     "@repo/discord-api": "workspace:*",
     "@repo/logger": "workspace:*",
     "@repo/metrics": "workspace:*",

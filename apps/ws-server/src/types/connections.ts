@@ -1,3 +1,4 @@
+import type { OverlayEvents } from "@repo/schemas/widgets/overlay-events";
 import type { CONNECTION_ROLES } from "@/modules/connections/schemas";
 
 export interface ConnectionData {
@@ -26,7 +27,13 @@ export interface ConnectionData {
   /**
    * Subscriber only: the credential the upgrade was authorised with,
    * so it can be re-checked later (see revoke.ts). "scene" is an overlay's
-   * subscriber_token (with that overlay's id), "session" a dashboard user's Supabase JWT.
+   * subscriber_token (with that overlay's id), "session" a dashboard user's
+   * Supabase JWT (with the id of the sign-in session it belongs to).
    */
-  credential?: { kind: "scene" | "session"; token: string; sceneId?: string };
+  credential?: { kind: "scene" | "session"; token: string; sceneId?: string; sessionId?: string };
+  /**
+   * Overlay links only: the events that overlay's widgets use, and the elements
+   * that was worked out from (see modules/rooms/overlay-events.ts).
+   */
+  overlay?: { events: OverlayEvents; elements?: string };
 }

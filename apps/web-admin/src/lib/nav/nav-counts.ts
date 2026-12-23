@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { countFiringAlertStates } from "@repo/supabase/queries/alerts/alerts";
+import { countPendingLibraryEntries } from "@repo/supabase/queries/overlays/widgets";
 import { countReaderCommentsToReview } from "@repo/supabase/queries/reader-comments/admin";
 import { getOpenTicketCounts } from "@repo/supabase/queries/tickets/tickets";
 import { countSharedForReview } from "@repo/supabase/queries/workflows/shared";
@@ -14,10 +15,7 @@ export async function countTicketsAwaitingStaff(): Promise<number> {
 }
 
 export async function countPendingWidgets(): Promise<number> {
-  const { count, error } = await supabaseAdmin
-    .from("overlay_widget_library_entries")
-    .select("id", { count: "exact", head: true })
-    .eq("is_approved", false);
+  const { count, error } = await countPendingLibraryEntries(supabaseAdmin);
   if (error) throw error;
   return count ?? 0;
 }

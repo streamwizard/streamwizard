@@ -6,35 +6,51 @@ import type { ConnectionData } from "@/types/connections";
  * Sockets used to be checked only at upgrade: resetting an overlay key or
  * deleting a scene left sockets opened with the old subscriber_token in the
  * room, still receiving events. revoke.ts tracks them and closes the ones
- * whose credential no longer maps to the same user.
+ * whose credential no longer maps to the same user, or whose user signed out.
  */
 
 const USER = "user-1";
 let liveTokens: Map<string, string>;
 let queries: string[][];
+/** The element types in each overlay; none unless a test says so. */
+let elements: Map<string, string[]>;
+let liveSessions: string[] | Error;
+let sessionQueries: string[][];
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
 // Mocks are process-wide in bun test, so keep every export auth.ts links against.
 mock.module("@repo/supabase/queries/overlays/overlays", () => ({
-  getOverlaySceneBySubscriberToken: async () => ({ data: null }),
-  selectSceneOwnersByTokens: async (_client: unknown, tokens: string[]) => {
+  getOverlayRoom: async () => ({ data: null }),
+  selectOverlayRooms: async (_client: unknown, tokens: string[]) => {
     queries.push(tokens);
+    const items = (t: string) => (elements.get(t) ?? []).map((type) => ({ type, widget_id: null }));
     return {
-      data: tokens.filter((t) => liveTokens.has(t)).map((t) => ({ subscriber_token: t, user_id: liveTokens.get(t)! })),
+      data: tokens
+        .filter((t) => liveTokens.has(t))
+        .map((t) => ({ id: `scene-${t}`, subscriber_token: t, user_id: liveTokens.get(t)!, items: items(t) })),
       error: null,
     };
   },
 }));
+mock.module("@repo/supabase/queries/auth/sessions", () => ({
+  listLiveAuthSessions: async (_client: unknown, ids: string[]) => {
+    sessionQueries.push(ids);
+    if (liveSessions instanceof Error) throw liveSessions;
+    // As the API does: 1000 rows at most, without saying there were more.
+    return ids.filter((id) => (liveSessions as string[]).includes(id)).slice(0, 1000);
+  },
+}));
 
-const { revokeUser, sweepSceneCredentials, trackCredentialSocket, untrackCredentialSocket, REVOKED_CLOSE_CODE } =
+const { revokeUser, sweepCredentials, trackCredentialSocket, untrackCredentialSocket, REVOKED_CLOSE_CODE } =
   await import("./revoke");
+const { shouldReceive } = await import("@/modules/rooms/rooms");
 
 type FakeSocket = ServerWebSocket<ConnectionData> & { closedWith: number | null };
 
-function socket(kind: "scene" | "session", token: string, userId = USER): FakeSocket {
+function socket(kind: "scene" | "session", token: string, userId = USER, sessionId?: string): FakeSocket {
   const ws = {
-    data: { role: "subscriber", userId, channels: new Set(), connectedAt: 0, connId: token, credential: { kind, token } },
+    data: { role: "subscriber", userId, channels: new Set(), connectedAt: 0, connId: token, credential: { kind, token, sessionId } },
     closedWith: null as number | null,
     close(code: number) {
       ws.closedWith = code;
@@ -55,6 +71,9 @@ describe("ws credential revocation", () => {
     for (const ws of opened.splice(0)) untrackCredentialSocket(ws);
     liveTokens = new Map();
     queries = [];
+    elements = new Map();
+    liveSessions = [];
+    sessionQueries = [];
   });
 
   test("after a key reset, only sockets on the old key are closed", async () => {
@@ -94,20 +113,62 @@ describe("ws credential revocation", () => {
     const deleted = open(socket("scene", "b-deleted-scene", "user-b"));
     const other = open(socket("session", "jwt", "user-c"));
 
-    expect(await sweepSceneCredentials()).toBe(1);
+    expect(await sweepCredentials()).toBe(1);
     expect(queries).toHaveLength(1);
     expect(deleted.closedWith).toBe(REVOKED_CLOSE_CODE);
     expect(live.closedWith).toBeNull();
     expect(other.closedWith).toBeNull();
   });
 
+  test("signing out closes the dashboard sockets of that sign-in, not those on another device", async () => {
+    liveSessions = ["phone"];
+    const tabs = [open(socket("session", "jwt-1", USER, "laptop")), open(socket("session", "jwt-2", USER, "laptop"))];
+    const phone = open(socket("session", "jwt-3", USER, "phone"));
+
+    expect(await sweepCredentials()).toBe(2);
+    expect(tabs.map((ws) => ws.closedWith)).toEqual([REVOKED_CLOSE_CODE, REVOKED_CLOSE_CODE]);
+    expect(phone.closedWith).toBeNull();
+    expect(sessionQueries).toEqual([["laptop", "phone"]]);
+  });
+
+  test("more dashboards than one answer can hold all stay open", async () => {
+    liveSessions = Array.from({ length: 1200 }, (_, i) => `session-${i}`);
+    const dashboards = liveSessions.map((id) => open(socket("session", `jwt-${id}`, USER, id)));
+    expect(await sweepCredentials()).toBe(0);
+    expect(dashboards.every((ws) => ws.closedWith === null)).toBe(true);
+  });
+
+  test("when the sign-ins can't be looked up, dashboard sockets stay and overlays are still checked", async () => {
+    liveSessions = new Error("db down");
+    const dashboard = open(socket("session", "jwt", USER, "laptop"));
+    const deleted = open(socket("scene", "deleted-scene"));
+
+    expect(await sweepCredentials()).toBe(1);
+    expect(dashboard.closedWith).toBeNull();
+    expect(deleted.closedWith).toBe(REVOKED_CLOSE_CODE);
+  });
+
+  test("an overlay that is open gets the events of a widget added since", async () => {
+    liveTokens.set("key", USER);
+    elements.set("key", ["text_widget"]);
+    const ws = open(socket("scene", "key"));
+    await sweepCredentials();
+    expect(shouldReceive(ws, "channel.chat.message")).toBe(false);
+
+    elements.set("key", ["text_widget", "chat_widget"]);
+    await sweepCredentials();
+    expect(shouldReceive(ws, "channel.chat.message")).toBe(true);
+    expect(shouldReceive(ws, "automod.message.hold")).toBe(false);
+    expect(ws.closedWith).toBeNull();
+  });
+
   test("a failed lookup closes nothing", async () => {
     const ws = open(socket("scene", "key"));
     mock.module("@repo/supabase/queries/overlays/overlays", () => ({
-      getOverlaySceneBySubscriberToken: async () => ({ data: null }),
-      selectSceneOwnersByTokens: async () => ({ data: null, error: new Error("db down") }),
+      getOverlayRoom: async () => ({ data: null }),
+      selectOverlayRooms: async () => ({ data: null, error: new Error("db down") }),
     }));
-    expect(await sweepSceneCredentials()).toBe(0);
+    expect(await sweepCredentials()).toBe(0);
     expect(ws.closedWith).toBeNull();
   });
 });

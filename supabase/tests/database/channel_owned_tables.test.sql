@@ -1,8 +1,10 @@
 -- Tables keyed by a Twitch channel (vods, stream_viewer_counts, stream_labels,
 -- system_events, commands, pending_clips): a signed-in user reads and writes
--- the rows of their own channel only, and the policies look the caller's
--- channel up once per statement (20270114100000). pending_clips is for the
--- service role only.
+-- the rows of their own channel only, and the policies of every channel-keyed
+-- table look the caller's channel up once per statement (20270114100000,
+-- 20270222100000). A user adds to pending_clips and finds only its id and
+-- channel (20270222100400); who reads stream_events is tested in
+-- stream_events_channel_scope.test.sql.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -58,22 +60,20 @@ SELECT col_is_unique('public', 'integrations_twitch', ARRAY['user_id'],
 SELECT is_empty(
   $$SELECT tablename || ': ' || policyname FROM pg_policies
     WHERE schemaname = 'public'
-      AND tablename IN ('vods', 'stream_viewer_counts', 'stream_labels', 'system_events', 'commands', 'pending_clips')
       AND (coalesce(qual, '') ~ 'user_owns_channel' OR coalesce(with_check, '') ~ 'user_owns_channel')$$,
-  'no policy on these tables checks ownership with a function call per row');
+  'no policy checks ownership of a channel with a function call per row');
 SELECT is_empty(
   $$SELECT tablename || ': ' || policyname FROM pg_policies
     WHERE schemaname = 'public'
-      AND tablename IN ('vods', 'stream_viewer_counts', 'stream_labels', 'system_events', 'commands', 'pending_clips')
       AND regexp_replace(coalesce(qual, '') || ' ' || coalesce(with_check, ''),
             '\( SELECT (public\.)?jwt_broadcaster_id\(\) AS jwt_broadcaster_id\)', '', 'g') ~ 'jwt_broadcaster_id'$$,
-  'every channel lookup in these policies runs once per statement');
+  'every channel lookup in a policy runs once per statement');
 SELECT results_eq(
   $$SELECT count(*)::int FROM pg_policies
     WHERE schemaname = 'public'
-      AND tablename IN ('vods', 'stream_viewer_counts', 'stream_labels', 'system_events', 'commands', 'pending_clips')
+      AND tablename IN ('vods', 'stream_viewer_counts', 'stream_labels', 'stream_events', 'system_events', 'commands', 'pending_clips')
       AND (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ '\( SELECT (public\.)?jwt_broadcaster_id\(\)'$$,
-  ARRAY[8], 'the eight channel policies compare the column with the caller''s channel');
+  ARRAY[11], 'the eleven channel policies compare the column with the caller''s channel');
 
 -- Owner of channel A -------------------------------------------------------------
 SET LOCAL ROLE authenticated;
@@ -87,7 +87,7 @@ SELECT results_eq($$SELECT latest_follower ->> 'name' FROM public.stream_labels$
   ARRAY['follows-a'], 'the owner reads their channel''s stream labels only');
 SELECT results_eq($$SELECT event_type FROM public.system_events WHERE event_type LIKE 'sw514.%'$$,
   ARRAY['sw514.for-a'], 'the owner reads their channel''s system events, not other channels'' or channel-less ones');
-SELECT throws_ok('SELECT 1 FROM public.pending_clips', '42501', NULL, 'the owner reads no pending clips');
+SELECT results_eq('SELECT broadcaster_id FROM public.pending_clips', ARRAY['9514000001'], 'the owner finds their channel''s pending clips only');
 SELECT results_eq($$SELECT id FROM public.commands$$,
   ARRAY['51400000-0000-4000-8000-0000000001a4'::uuid], 'the owner reads their channel''s commands only');
 
@@ -113,9 +113,9 @@ SELECT is_empty(
   $$WITH d AS (DELETE FROM public.commands WHERE id = '51400000-0000-4000-8000-0000000001b4' RETURNING 1) SELECT * FROM d$$,
   'the owner cannot delete another channel''s command');
 
-SELECT throws_ok(
+SELECT lives_ok(
   $$INSERT INTO public.pending_clips (clip_id, broadcaster_id) VALUES ('sw514-pending-a2', '9514000001')$$,
-  '42501', NULL, 'the owner cannot queue a pending clip');
+  'the owner queues a pending clip for their channel');
 SELECT throws_ok(
   $$INSERT INTO public.pending_clips (clip_id, broadcaster_id) VALUES ('sw514-pending-planted', '9514000002')$$,
   '42501', NULL, 'the owner cannot queue a pending clip for another channel');
@@ -131,7 +131,7 @@ SELECT results_eq($$SELECT latest_follower ->> 'name' FROM public.stream_labels$
   ARRAY['follows-b'], 'another channel''s owner reads only their own stream labels');
 SELECT results_eq($$SELECT event_type FROM public.system_events WHERE event_type LIKE 'sw514.%'$$,
   ARRAY['sw514.for-b'], 'another channel''s owner reads only their own system events');
-SELECT throws_ok('SELECT 1 FROM public.pending_clips', '42501', NULL, 'another channel''s owner reads no pending clips');
+SELECT results_eq('SELECT broadcaster_id FROM public.pending_clips', ARRAY['9514000002'], 'another channel''s owner finds only their own pending clips');
 SELECT results_eq($$SELECT id FROM public.commands$$,
   ARRAY['51400000-0000-4000-8000-0000000001b4'::uuid], 'another channel''s owner reads only their own commands');
 
@@ -142,7 +142,7 @@ SELECT is_empty('SELECT 1 FROM public.vods', 'a user without a channel reads no 
 SELECT is_empty('SELECT 1 FROM public.stream_viewer_counts', 'a user without a channel reads no viewer counts');
 SELECT is_empty('SELECT 1 FROM public.stream_labels', 'a user without a channel reads no stream labels');
 SELECT is_empty('SELECT 1 FROM public.system_events', 'a user without a channel reads no system events, channel-less ones included');
-SELECT throws_ok('SELECT 1 FROM public.pending_clips', '42501', NULL, 'a user without a channel reads no pending clips');
+SELECT is_empty('SELECT 1 FROM public.pending_clips', 'a user without a channel finds no pending clips');
 SELECT is_empty('SELECT 1 FROM public.commands', 'a user without a channel reads no commands');
 SELECT throws_ok(
   $$INSERT INTO public.commands (channel_id, default_command_id) VALUES ('9514000001', '51400000-0000-4000-8000-0000000001d1')$$,

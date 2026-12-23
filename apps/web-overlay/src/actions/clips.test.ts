@@ -28,6 +28,9 @@ const SOURCE_MODE_ITEMS: Record<string, string> = {
   "66666666-6666-4666-8666-666666666663": "custom",
 };
 const FOLDER_ID = "77777777-7777-4777-8777-777777777777";
+/** Items with 1 MB of settings. They aren't clip widgets, so each call is one lookup and nothing else. */
+const bigItemId = (n: number) => `12121212-1212-4212-8212-${String(n).padStart(12, "0")}`;
+let itemLookups: string[] = [];
 
 let clipQueries: { userId: string | null }[];
 let clipFilters: { folderClips: string[] | null; games: string[]; creators: string[] } | null;
@@ -50,6 +53,10 @@ mock.module("@repo/supabase/queries/overlays/overlays", () => ({
     data: token === TOKEN ? SCENE : token === SORTED_TOKEN ? SORTED_SCENE : null,
   }),
   getOverlayItemById: async (_client: unknown, itemId: string, sceneId: string) => {
+    itemLookups.push(itemId);
+    if (itemId.startsWith("12121212")) {
+      return { data: { id: itemId, type: "text_widget", config: { text: "a".repeat(1024 * 1024) } } };
+    }
     const sourceMode = SOURCE_MODE_ITEMS[itemId];
     if (sceneId === SCENE.id && sourceMode) {
       const config = { sourceMode, sort: "random", folderIds: [FOLDER_ID], gameIds: ["g1"], creatorIds: ["c1"] };
@@ -280,6 +287,20 @@ describe("getNextOverlayClip", () => {
       folders: { folderClips: ["FolderClip"], games: [], creators: [] },
       custom: { folderClips: ["FolderClip"], games: ["g1"], creators: ["c1"] },
     });
+  });
+
+  test("the items remembered between calls stay under a total size", async () => {
+    const ask = (n: number) => getNextOverlayClip(TOKEN, bigItemId(n), null, []);
+    await ask(0);
+    itemLookups = [];
+    await ask(0);
+    expect(itemLookups).toEqual([]);
+
+    for (let n = 1; n <= 40; n++) await ask(n);
+    itemLookups = [];
+    await ask(40);
+    await ask(0);
+    expect(itemLookups).toEqual([bigItemId(0)]);
   });
 
   test("limits each scene owner to 30 calls a minute", async () => {

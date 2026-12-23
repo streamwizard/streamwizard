@@ -86,22 +86,6 @@ const nextConfig = {
       },
     ];
   },
-  async rewrites() {
-    return [
-      {
-        source: "/ingest/static/:path*",
-        destination: "https://eu-assets.i.posthog.com/static/:path*",
-      },
-      {
-        source: "/ingest/array/:path*",
-        destination: "https://eu-assets.i.posthog.com/array/:path*",
-      },
-      {
-        source: "/ingest/:path*",
-        destination: "https://eu.i.posthog.com/:path*",
-      },
-    ];
-  },
   transpilePackages: ["@t3-oss/env-nextjs", "@t3-oss/env-core"],
   env: {
     NEXT_PUBLIC_SUPABASE_URL: process.env.SUPABASE_URL ?? "",
@@ -124,6 +108,9 @@ const nextConfig = {
       process.env.NEXT_PUBLIC_ASSET_CDN_URL ?? process.env.ASSET_CDN_URL ?? process.env.NEXT_PUBLIC_CDN_URL ?? "",
   },
   images: {
+    // 512 MB; the images nobody asked for lately go first. Without a number
+    // Next takes half of the free disk.
+    maximumDiskCacheSize: 512 * 1024 * 1024,
     remotePatterns: [
       {
         protocol: "https",

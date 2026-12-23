@@ -1,6 +1,6 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
-import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk";
+import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk";
 import { serverActionsKeySchema } from "@repo/schemas/server-actions-key";
 import { snowflakeSchema } from "@repo/schemas/ids";
 
@@ -96,7 +96,7 @@ export const env = createEnv({
     TOKEN_ENCRYPTION_KEYS: z.string().min(1).optional(),
     TOKEN_ENCRYPTION_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
     // Auto-switcher config pushes and socket revokes ride ws-server's
-    // /internal/* routes, signed with WS_SERVICE_SIGNING_JWK. Optional —
+    // /internal/* routes, signed with WS_SERVICE_SIGNING_JWK. Optional:
     // without it saves still land in the DB and the engine's 5-minute re-read
     // picks them up. The same key signs the live monitor's 60-second socket
     // tokens (actions/ws/monitor-token.ts); the browser dials NEXT_PUBLIC_WS_SERVER_URL,
@@ -104,9 +104,9 @@ export const env = createEnv({
     WS_SERVER_URL: z.string().min(1).optional(),
     // Ed25519 private JWK this app signs its service tokens with, for
     // ws-server, rest-api /internal/* and the discord-bot API
-    // (@repo/service-token reads it). Secret. Optional: without it those calls
-    // are skipped as unconfigured; a malformed one stops boot.
-    WS_SERVICE_SIGNING_JWK: z.string().min(1).refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR).optional(),
+    // (@repo/service-token reads it). Secret. Required in production;
+    // elsewhere those calls are skipped without it.
+    WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
     // Old bearer secret for rest-api's /internal/backups (the /backups page).
     // While set it is sent instead of a service token; delete it to switch to
     // tokens, then it goes away (SW-494).

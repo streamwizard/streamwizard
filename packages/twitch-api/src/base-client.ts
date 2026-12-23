@@ -26,7 +26,7 @@ type RefreshTwitchTokenResponse = {
 };
 
 /** Twitch answers within a second or two. Without a limit a call that hangs keeps its caller waiting for good. */
-const REQUEST_TIMEOUT_MS = 15_000;
+export const REQUEST_TIMEOUT_MS = 15_000;
 
 /** How long another process gets to store the login it just renewed. */
 const STORE_WAIT_MS = 1_000;
