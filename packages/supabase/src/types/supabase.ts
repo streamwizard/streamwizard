@@ -3292,6 +3292,7 @@ export type Database = {
           protocol: string
           remote_ip: unknown
           started_at: string
+          stream_key_prefix: string | null
           user_id: string
         }
         Insert: {
@@ -3303,6 +3304,7 @@ export type Database = {
           protocol: string
           remote_ip?: unknown
           started_at?: string
+          stream_key_prefix?: string | null
           user_id: string
         }
         Update: {
@@ -3314,6 +3316,7 @@ export type Database = {
           protocol?: string
           remote_ip?: unknown
           started_at?: string
+          stream_key_prefix?: string | null
           user_id?: string
         }
         Relationships: [

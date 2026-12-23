@@ -141,7 +141,14 @@ export const EXPORT_TABLES: ExportSpec[] = [
     owner: "user",
     columns: "id, key_id, label, is_active, created_at, last_used_at",
   },
-  { key: "ingest_sessions", table: "ingest_sessions", column: "user_id", owner: "user" },
+  {
+    key: "ingest_sessions",
+    table: "ingest_sessions",
+    column: "user_id",
+    owner: "user",
+    // Without stream_key_prefix, like the keys above.
+    columns: "id, user_id, key_id, node_id, protocol, remote_ip, started_at, ended_at, last_bitrate_kbps",
+  },
   { key: "ingest_session_stats", table: "ingest_session_stats", column: "user_id", owner: "user" },
 
   // Discord: live notifications for the user's channel
