@@ -9,6 +9,7 @@ import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { createApp } from "@/app";
 import { backgroundWork } from "@/lib/background-work";
+import { unsetNodeInfluxTokens } from "@/lib/node-influx";
 import { kidsWithoutSigner } from "@/lib/node-token-jwks";
 import { createShutdown } from "@/lib/shutdown";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
@@ -109,6 +110,10 @@ if (!inactiveAccounts && env.INACTIVE_ACCOUNT_DELETION_ENABLED === "true") {
   console.warn("[inactive-accounts] off: set POSTHOG_PROJECT_ID and POSTHOG_MESSAGING_API_KEY to send the warnings");
 }
 console.log(`[metrics] ${isMetricsEnabled() ? "active — sending to " + env.INFLUXDB_URL : "disabled — set INFLUXDB_* env vars to enable"}`);
+const unsetNodeTokens = unsetNodeInfluxTokens();
+if (unsetNodeTokens.length > 0) {
+  console.warn(`[metrics] ${unsetNodeTokens.join(" and ")} not set: nodes claimed now get no metrics settings`);
+}
 
 // Without a signal handler the container is killed outright on deploy, and
 // running work and queued Sentry events die with it.

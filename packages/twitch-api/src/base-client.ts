@@ -24,6 +24,21 @@ type RefreshTwitchTokenResponse = {
   token_type: string;
 };
 
+const TWITCH_TOKEN_URL = "https://id.twitch.tv/oauth2/token";
+
+/**
+ * The form body of a token request: the client id and secret plus the grant's
+ * own fields. Token requests carry everything in the body, so the URL is the
+ * same for every request and holds no credential.
+ */
+function tokenRequestBody(grant: Record<string, string>): URLSearchParams {
+  return new URLSearchParams({
+    client_id: process.env.TWITCH_CLIENT_ID ?? "",
+    client_secret: process.env.TWITCH_CLIENT_SECRET ?? "",
+    ...grant,
+  });
+}
+
 type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; __rateLimitRetried?: boolean };
 type Headers = Record<string, unknown>;
 
@@ -295,14 +310,10 @@ export abstract class TwitchApiBaseClient {
       stored = await getStoredChannelTokens(supabase, broadcaster_id);
       const refreshToken = stored.refreshToken;
       // refresh the token
-      const response = await axios.post<RefreshTwitchTokenResponse>("https://id.twitch.tv/oauth2/token", null, {
-        params: {
-          client_id: process.env.TWITCH_CLIENT_ID,
-          client_secret: process.env.TWITCH_CLIENT_SECRET,
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-        },
-      });
+      const response = await axios.post<RefreshTwitchTokenResponse>(
+        TWITCH_TOKEN_URL,
+        tokenRequestBody({ grant_type: "refresh_token", refresh_token: refreshToken }),
+      );
       // update the token in the database
       return await storeRefreshedChannelTokens(supabase, broadcaster_id, stored, response.data);
     } catch (error) {
@@ -325,13 +336,7 @@ export abstract class TwitchApiBaseClient {
 
   private async doRefreshAppToken(): Promise<string | null> {
     try {
-      const response = await axios.post("https://id.twitch.tv/oauth2/token", null, {
-        params: {
-          client_id: process.env.TWITCH_CLIENT_ID,
-          client_secret: process.env.TWITCH_CLIENT_SECRET,
-          grant_type: "client_credentials",
-        },
-      });
+      const response = await axios.post(TWITCH_TOKEN_URL, tokenRequestBody({ grant_type: "client_credentials" }));
 
       await updateTwitchAppToken(response.data.access_token, response.data.expires_in);
 
