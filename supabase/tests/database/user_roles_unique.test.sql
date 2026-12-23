@@ -1,4 +1,4 @@
--- A user holds a role once (20261230160100).
+-- A user holds a role once (20261231180100).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;

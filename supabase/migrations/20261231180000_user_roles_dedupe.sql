@@ -1,4 +1,4 @@
--- A user holds a role once. 20261230160100_user_roles_user_id_role_key.sql
+-- A user holds a role once. 20261231180100_user_roles_user_id_role_key.sql
 -- adds the unique index; this removes any second copy of the same
 -- (user_id, role) first, keeping the oldest row, so the index can be built.
 --
