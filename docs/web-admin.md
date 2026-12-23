@@ -33,6 +33,8 @@ Passkeys were removed in SW-483. They are a Supabase beta, and GoTrue lets any s
 
 TOTP enroll + verify must be on in every environment (local `supabase/config.toml`, staging and prod in the dashboard under Authentication → Multi-Factor). Passkeys must be off (Authentication → Passkeys).
 
+**New admin**: *Make admin* on the user's page ends their sessions and removes any authenticator the account already had, then grants the role and ends their sessions once more. Their first sign-in as an admin lands on `/auth/setup`. If a step before the grant fails, nothing is granted.
+
 **Lost phone**: another admin removes the authenticator on the user's page (`/users/<id>`, Authentication card), or in the Supabase dashboard, Authentication → Users → the admin → delete their TOTP factor. Their next Twitch sign-in lands on `/auth/setup`.
 
 ## Navigation

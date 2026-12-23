@@ -70,7 +70,10 @@ mock.module("@repo/supabase/next/admin", () => ({
     auth: {
       admin: {
         updateUserById: (_id: string, fields: { ban_duration: string }) => answer(`ban_duration ${fields.ban_duration}`),
-        mfa: { deleteFactor: () => answer("delete factor") },
+        mfa: {
+          listFactors: async () => ({ data: { factors: [] }, error: null }),
+          deleteFactor: () => answer("delete factor"),
+        },
       },
     },
   },
@@ -86,7 +89,7 @@ spyOn(bans, "recordPermanentBan").mockImplementation((_client, ban) => step(`rec
 spyOn(bans, "removePermanentBan").mockImplementation(() => step("clear ban record"));
 const roles = await import("@repo/supabase/queries/auth/roles");
 spyOn(roles, "getAdminRoleId").mockImplementation(async () => adminRoleId);
-spyOn(roles, "grantAdminRole").mockImplementation(() => step("grant role").then(() => "role-new"));
+const grantRole = spyOn(roles, "grantAdminRole").mockImplementation(() => step("grant role").then(() => "role-new"));
 spyOn(roles, "deleteUserRole").mockImplementation((_client, roleId) => step(`delete role ${roleId}`));
 const events = await import("@repo/supabase/queries/platform/events");
 spyOn(events, "logPlatformEvent").mockImplementation(async () => {});
@@ -268,9 +271,23 @@ describe("setAdminRoleAction and removeUserTotpAction", () => {
   });
 
   test("says the role is still there when neither the sessions nor the role could be undone", async () => {
-    broken = new Set(["end sessions", "delete role role-new"]);
+    // Their sessions end before the grant, and can't be ended after it.
+    broken = new Set(["delete role role-new"]);
+    grantRole.mockImplementationOnce(async () => {
+      await step("grant role");
+      broken.add("end sessions");
+      return "role-new";
+    });
     const res = await setAdminRoleAction(TARGET, true);
     expect(res.error).toContain("They're an admin now");
+    expect(calls).toEqual(["end sessions", "grant role", "end sessions", "delete role role-new"]);
+  });
+
+  test("grants nothing when their sessions can't be ended first", async () => {
+    broken = new Set(["end sessions"]);
+    const res = await setAdminRoleAction(TARGET, true);
+    expect(res.error).toContain("not granted");
+    expect(calls).toEqual(["end sessions"]);
   });
 
   test("granting a role that is already there still ends their old sessions", async () => {
