@@ -1,10 +1,12 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { DiscordActionResult } from "@/lib/discord/action";
 import { SaveBar } from "@/components/discord/setting-row";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 // The category page edits three things (the form, staff and limits, the
 // opening message), each stored by its own server action. They share one save
@@ -61,7 +63,7 @@ export function TicketCategorySave({ children }: { children: React.ReactNode }) 
   const router = useRouter();
   const [store] = useState(createStore);
   const dirty = useSyncExternalStore(store.subscribe, store.isDirty, () => false);
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useActionTransition();
   const context = useMemo(() => ({ store, saving }), [store, saving]);
 
   const changed = () => [...store.parts.values()].filter((part) => part.dirty);
@@ -78,7 +80,9 @@ export function TicketCategorySave({ children }: { children: React.ReactNode }) 
           toast.error(`${part.label} not saved`, { description: part.blocked });
           continue;
         }
-        const result = await part.save();
+        const result = await guardRequest(part.save);
+        // No answer for this one, so don't send the rest after it.
+        if (!result) break;
         if (result.error) {
           toast.error(`${part.label} not saved`, { description: result.error });
           continue;

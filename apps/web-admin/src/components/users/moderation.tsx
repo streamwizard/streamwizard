@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { X } from "lucide-react";
@@ -35,6 +35,7 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@/components/shared/responsive-dialog";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 // Ban, lift ban and delete are opened from the Actions menu in the user header,
 // so they take `open` from outside and draw no trigger of their own.
@@ -98,7 +99,7 @@ export function BanUserDialog({
   const [reason, setReason] = useState("");
   const [banDiscord, setBanDiscord] = useState(true);
   const [stopEventSub, setStopEventSub] = useState(true);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const submit = () => {
     startTransition(async () => {
@@ -174,7 +175,7 @@ export function UnbanDialog({
 }: Controlled & { userId: string; name: string; discordBanned: boolean }) {
   const router = useRouter();
   const [unbanDiscord, setUnbanDiscord] = useState(true);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const submit = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -236,7 +237,7 @@ export function DeleteUserDialog({
   const router = useRouter();
   const [confirmation, setConfirmation] = useState("");
   const [banDiscord, setBanDiscord] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const submit = () => {
     startTransition(async () => {
@@ -314,7 +315,7 @@ export function RemoveFactorButton({
   label: string;
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const remove = (event: React.MouseEvent) => {
     event.preventDefault();
