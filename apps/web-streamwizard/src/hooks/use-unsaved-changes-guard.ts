@@ -6,9 +6,10 @@ import type { UnsavedChangesDialogProps } from "@/components/shared/unsaved-chan
 /**
  * Warns before unsaved work is thrown away.
  *
- * Covers the browser half itself — closing the tab, a reload, the browser's own
- * Back — by registering `beforeunload` while there is something to lose. That
- * prompt is the browser's, so it can't be styled or reworded.
+ * Covers the browser half itself (closing the tab, a reload, going to another
+ * site) by registering `beforeunload` while there is something to lose. That
+ * prompt is the browser's, so it can't be styled or reworded. Back to another
+ * page of the app doesn't unload anything: `useBackGuard` catches that.
  *
  * In-app navigation gets the real dialog: Next's client router can't be
  * intercepted, so hand the navigation to `requestLeave` and render

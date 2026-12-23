@@ -7,8 +7,8 @@ import { leavingLink } from "@/lib/leaving-link";
 /**
  * Sends every link that leaves the page through `requestLeave` (from
  * `useUnsavedChangesGuard`) while there is unsaved work, wherever the link is:
- * the page itself, the sidebar, the user menu. The browser's Back button
- * between two pages of the app is no link and isn't caught.
+ * the page itself, the sidebar, the user menu. The browser's Back button is no
+ * link: that's `useBackGuard`.
  */
 export function useLeavingLinkGuard(isDirty: boolean, requestLeave: (action: () => void) => void): void {
   const router = useRouter();
