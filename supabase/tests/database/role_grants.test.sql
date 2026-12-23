@@ -22,7 +22,7 @@ SELECT is_empty($$SELECT c.relname FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace
       AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('anon', c.oid, 'USAGE, SELECT, UPDATE') ELSE false END$$,
   'anon holds no privilege on sequences');
--- 20261230170000: the same for signed-in users; the server keeps them.
+-- 20261231190000: the same for signed-in users; the server keeps them.
 SELECT is_empty($$SELECT c.relname FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace
       AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('authenticated', c.oid, 'USAGE, SELECT, UPDATE') ELSE false END$$,
