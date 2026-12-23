@@ -334,8 +334,10 @@ export function fakeGuild(id: string): FakeGuild {
         },
         messages: {
           // One page holds everything, and anything before it is empty.
-          fetch: async ({ before }: { before?: string } = {}) =>
-            new Collection(before ? [] : [...fake.history].reverse().map((message) => [message.id, message])),
+          fetch: async ({ before }: { before?: string } = {}) => {
+            if (fake.deleted) throw discordError(10003, "Unknown Channel");
+            return new Collection(before ? [] : [...fake.history].reverse().map((message) => [message.id, message]));
+          },
         },
       } as unknown as TextChannel,
     };
