@@ -37,6 +37,7 @@ import {
   primeWidgetCache,
 } from "@/components/overlays/widgets/custom/widget-cache";
 import { DemoDeck } from "@/components/shared/demo/demo-deck";
+import { answerOr } from "@/lib/answer-or";
 import { overlayUrl } from "@/lib/overlays/overlay-url";
 import { isLegacySlug } from "@repo/supabase/overlay-slug";
 import { asCustomWidgetConfig } from "@repo/ui/components/overlay/types/item";
@@ -72,6 +73,8 @@ interface OverlayEditorProps {
   /** The overlay's type, which decides what the widget list offers. */
   renderMode: OverlayRenderMode;
 }
+
+const SAVE_UNANSWERED = "Couldn't save: StreamWizard didn't answer. Your changes are still here, so check your connection and save again.";
 
 /**
  * Radix renders dialogs, sheets, menus and popovers into a portal on `body`, so
@@ -258,11 +261,10 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
       scene.height !== persistedSizeRef.current.height;
 
     if (sizeChanged) {
-      const { error: sizeError } = await updateOverlayScene({
-        id: scene.id,
-        width: scene.width,
-        height: scene.height,
-      });
+      const { error: sizeError } = await answerOr(
+        updateOverlayScene({ id: scene.id, width: scene.width, height: scene.height }),
+        { data: null, error: SAVE_UNANSWERED }
+      );
       if (sizeError) {
         toast.error(sizeError);
         setIsSaving(false);
@@ -271,11 +273,9 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, chang
       persistedSizeRef.current = { width: scene.width, height: scene.height };
     }
 
-    const { success, error, data, idMap } = await saveAllOverlayItems(
-      scene.id,
-      items,
-      scene.groups ?? [],
-      useOverlayStore.getState().savedIds
+    const { success, error, data, idMap } = await answerOr(
+      saveAllOverlayItems(scene.id, items, scene.groups ?? [], useOverlayStore.getState().savedIds),
+      { success: false, error: SAVE_UNANSWERED, data: null, idMap: {} }
     );
 
     if (success) {
