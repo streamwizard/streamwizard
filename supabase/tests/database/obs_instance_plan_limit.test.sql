@@ -1,5 +1,5 @@
 -- A new Cloud OBS instance is held to max_instances of the plan it is launched
--- under (20261230110000).
+-- under (20261230122000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
