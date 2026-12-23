@@ -377,7 +377,7 @@ export function ClipsWidgetConfigPanel({
               value={config.minViewCount}
               onChange={(e) =>
                 onUpdate({
-                  minViewCount: Math.max(0, Number(e.target.value)),
+                  minViewCount: Math.max(0, Math.floor(Number(e.target.value))),
                 })
               }
               className="h-8 text-sm"

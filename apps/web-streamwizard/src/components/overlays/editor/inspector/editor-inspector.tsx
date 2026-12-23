@@ -38,6 +38,7 @@ import { getOverlayWidgetDefinition, isRootLayerType } from "@/components/overla
 import { AnchorPicker } from "@/components/overlays/editor/inspector/anchor-picker";
 import { InspectorHint } from "@/components/overlays/editor/inspector/inspector-hint";
 import { InspectorSection } from "@/components/shared/inspector-section";
+import { LabelField } from "@/components/overlays/editor/inspector/label-field";
 import { NumberField } from "@/components/overlays/editor/inspector/number-field";
 import { MIN_DISTRIBUTE_ITEMS } from "@/components/overlays/editor/canvas/selection-layout";
 import { selectedGroupId } from "@/components/overlays/editor/layers/item-groups";
@@ -368,12 +369,11 @@ function SelectedItemInspector({
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label className="text-xs">Label</Label>
-            <Input
-              ref={labelInputRef}
-              value={item.label}
+            <LabelField
+              label={item.label}
+              inputRef={labelInputRef}
               onFocus={() => pushHistory()}
-              onChange={(e) => handleUpdate({ label: e.target.value })}
-              className="h-8 text-sm"
+              onChange={(label) => handleUpdate({ label })}
             />
           </div>
 

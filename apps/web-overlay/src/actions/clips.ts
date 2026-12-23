@@ -6,7 +6,7 @@ import {
   pickRandomOverlayClip,
 } from "@repo/supabase/queries/clips/clips";
 import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
-import { slimClipsWidgetItemConfig, type ClipsWidgetItemConfig } from "@repo/ui/overlay";
+import { activeClipSourceFilters, slimClipsWidgetItemConfig, type ClipsWidgetItemConfig } from "@repo/ui/overlay";
 import { TtlCache } from "@repo/ttl-cache";
 import {
   buildOverlayClipQuery,
@@ -369,7 +369,8 @@ async function serveNextClip(
 
   const sceneUserId = item.userId;
   if (isOwnerRateLimited(sceneUserId)) return null;
-  const c = slimClipsWidgetItemConfig(item.config);
+  const config = slimClipsWidgetItemConfig(item.config);
+  const c = { ...config, ...activeClipSourceFilters(config) };
 
   const scope = await resolveClipScope(sceneUserId, c);
   if (scope.kind === "empty") return null;

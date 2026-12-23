@@ -89,7 +89,8 @@ Keep anything that has to stay readable away from the edges.
 ## Saving
 
 Nothing saves on its own. **Ctrl+S** or the **Save** button writes your changes,
-and the button tells you whether there's anything to write.
+and the button tells you whether there's anything to write. You can keep editing
+while a save runs. Whatever you change in the meantime goes with the next save.
 
 If you close the tab with unsaved work, your browser warns you. Navigating
 inside StreamWizard gets a proper dialog instead.
@@ -97,11 +98,18 @@ inside StreamWizard gets a proper dialog instead.
 ### Picking up where you left off
 
 Your in-progress changes are kept in your browser as you work, so if the tab
-crashes you aren't starting again. Next time you open that overlay you'll be
-asked whether to restore them.
+crashes or you leave the editor you aren't starting again. Next time you open
+that overlay you'll be asked whether to restore them. Every tab keeps its own.
 
 It always asks rather than restoring silently, so a draft left in one tab can't
 quietly overwrite work you saved in another. Restoring still needs a save.
+
+### The same overlay open in two places
+
+If you saved the overlay in another tab or on another computer after opening it
+here, saving here stops and tells you. Reload to get the newer version. Your
+changes aren't gone: after the reload you're asked whether to restore them, and
+restoring and saving replaces the newer version.
 
 ## Changing the canvas size
 
