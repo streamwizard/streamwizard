@@ -55,10 +55,6 @@ const pick = (place: PostPlace, over?: object) => receive({ kind: "preview:pick"
 const shown = () => receive({ kind: "preview:shown", shows: { page: "draft", lockVersion: 1 } });
 /** The place the preview was told last. */
 const pointed = () => page().postMessage.mock.calls.at(-1)?.[0].place;
-const until = async (done: () => boolean) => {
-  for (let tries = 0; !done() && tries < 200; tries++) await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
-  expect(done()).toBe(true);
-};
 
 /** Where the cursor is: which text, and what is before and after it in its block. */
 const cursor = () => {
@@ -149,21 +145,21 @@ describe("the preview hears where the cursor is", () => {
 
   test("once for each block, at the exact address of the site", async () => {
     await putCursor(1, 1);
-    await until(() => pointed() !== undefined);
+    await dom.until(() => pointed() !== undefined);
     expect(page().postMessage.mock.calls).toEqual([[{ kind: "preview:point", place: LINK }, SITE]]);
     await putCursor(1, 5);
     await putCursor(0, 1);
-    await until(() => pointed()?.section === undefined);
+    await dom.until(() => pointed()?.section === undefined);
     expect(page().postMessage.mock.calls.map(([message]) => message.place)).toEqual([LINK, FIRST]);
   });
 
   test("in the title of the post or a section too, and not from elsewhere on the page", async () => {
     await act(async () => document.querySelector<HTMLElement>("[data-outline-section]")!.focus());
-    await until(() => pointed()?.kind === "section");
+    await dom.until(() => pointed()?.kind === "section");
     expect(pointed()).toEqual({ kind: "section", section: 0, start: "Go live" });
     await act(async () => dom.button("Elsewhere").focus());
     await act(async () => document.querySelector<HTMLElement>("textarea")!.focus());
-    await until(() => pointed()?.kind === "field");
+    await dom.until(() => pointed()?.kind === "field");
     expect(pointed()).toEqual({ kind: "field", field: "title" });
     expect(page().postMessage).toHaveBeenCalledTimes(2);
   });
@@ -172,7 +168,7 @@ describe("the preview hears where the cursor is", () => {
     await shown();
     expect(pointed()).toBeNull();
     await putCursor(1, 1);
-    await until(() => pointed() !== null);
+    await dom.until(() => pointed() !== null);
     await act(async () => void view(1).commands.insertContentAt(1, "Now: "));
     await shown();
     expect(pointed()).toEqual({ ...LINK, start: "Now: Paste the link from your dashboard." } as never);

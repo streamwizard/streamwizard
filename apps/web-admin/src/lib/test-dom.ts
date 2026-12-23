@@ -62,6 +62,11 @@ export async function installDom() {
     text,
     button,
     click: (name: string) => act(async () => button(name).click()),
+    /** Goes on once this is true, however slow the machine is. */
+    async until(done: () => boolean) {
+      for (let tries = 0; tries < 400 && !done(); tries++) await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+      if (!done()) throw new Error(`still waiting, showing: ${text()}`);
+    },
     async unmount() {
       await act(async () => root?.unmount());
       root = null;

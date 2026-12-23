@@ -137,7 +137,7 @@ test("Escape leaves it on, and so do the keys in a menu or a dialog", async () =
   await toggle(dialog.querySelector("input")!);
   expect(on()).toBe(true);
   await press("Escape", {}, dialog.querySelector("input")!);
-  expect(document.querySelector("[role=dialog]")).toBeNull();
+  await dom.until(() => document.querySelector("[role=dialog]") === null);
   expect(on()).toBe(true);
 });
 
@@ -164,9 +164,8 @@ test("someone who was in the settings goes on in the text", async () => {
 test("an open preview is hidden, not closed or loaded again", async () => {
   await open();
   await dom.click("Preview next to the editor");
-  await act(wait);
+  await dom.until(() => document.querySelector("iframe") !== null);
   const page = document.querySelector("iframe");
-  expect(page).not.toBeNull();
   await toggle();
   expect(side().className).toContain("invisible");
   expect(dom.button("Preview next to the editor").getAttribute("aria-pressed")).toBe("false");
@@ -180,21 +179,20 @@ test("an open preview is hidden, not closed or loaded again", async () => {
 
 test("a check about the text leaves it on, one about a setting turns it off", async () => {
   await open({ initial: { ...GUIDE, sections: [section(1), section(2, "Text", "")] } });
-  const jump = async (words: string) => {
+  const focus = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent;
+  const jump = async (words: string, to: string) => {
     await dom.click("Publish");
-    const checks = [...document.querySelectorAll<HTMLElement>("[role=dialog] [data-check-jump]")];
-    await act(async () => {
-      checks.find((check) => check.textContent!.includes(words))!.click();
-      await wait();
-    });
+    const check = () =>
+      [...document.querySelectorAll<HTMLElement>("[role=dialog] [data-check-jump]")].find((one) => one.textContent!.includes(words));
+    await dom.until(() => check() !== undefined);
+    await act(async () => check()!.click());
+    await dom.until(() => focus() === to);
   };
   await toggle(document.body);
-  await jump("title");
+  await jump("title", "Section 2 title");
   expect(on()).toBe(true);
-  expect(document.activeElement?.getAttribute("aria-label")).toBe("Section 2 title");
-  await jump("author");
+  await jump("author", "Add authors");
   expect(on()).toBe(false);
-  expect(document.activeElement?.textContent).toBe("Add authors");
 });
 
 test("a post in the trash says so in the bar", async () => {
@@ -213,9 +211,9 @@ test("a save that is refused over the sign-in says so in the bar, next to the sa
   signedOut = true;
   await act(async () => void editorAt(0).commands.insertContent("More. "));
   await press("s", { ctrlKey: true });
-  const bar = document.querySelector("[data-focused]")!.textContent;
-  expect(bar).toContain("You're signed out.");
-  expect(bar).toContain("Couldn't save");
+  const bar = () => document.querySelector("[data-focused]")!.textContent;
+  await dom.until(() => bar().includes("You're signed out."));
+  expect(bar()).toContain("Couldn't save");
 });
 
 test("a conflict says so in the bar", async () => {
@@ -225,6 +223,6 @@ test("a conflict says so in the bar", async () => {
   server.someoneSaves(change("Something else."));
   await act(async () => void editorAt(0).commands.insertContent("More. "));
   await press("s", { ctrlKey: true });
-  expect(document.querySelector("[data-focused]")!.textContent).toContain("changed somewhere else too");
+  await dom.until(() => document.querySelector("[data-focused]")!.textContent.includes("changed somewhere else too"));
   expect(on()).toBe(true);
 });
