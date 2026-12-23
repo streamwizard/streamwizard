@@ -7,7 +7,10 @@ process.on("unhandledRejection", (reason) => {
 });
 
 import { BUCKETS, initMetrics } from "@repo/metrics";
-import { flushSentry, reportFatal } from "@repo/sentry";
+import { configureTracking, flushTracking } from "@repo/posthog/server";
+import { flushSentry, reportError, reportFatal } from "@repo/sentry";
+import { supabase } from "@repo/supabase";
+import { isAnalyticsOptedOut } from "@repo/supabase/queries/users/analytics-opt-outs";
 import { createApp } from "@/app";
 import { env } from "@/lib/env";
 
@@ -16,6 +19,11 @@ import { env } from "@/lib/env";
 
 async function main() {
   initMetrics(BUCKETS.workflowEngine);
+  configureTracking({
+    app: "workflow-engine",
+    onError: (error) => reportError(error, "workflow-engine: posthog"),
+    isOptedOut: (userId) => isAnalyticsOptedOut(supabase, userId),
+  });
   const app = createApp();
   await app.start();
   const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
@@ -28,6 +36,7 @@ async function main() {
     console.log("[workflow-engine] shutting down");
     server.stop();
     await app.stop();
+    await flushTracking();
     await flushSentry();
     process.exit(0);
   };

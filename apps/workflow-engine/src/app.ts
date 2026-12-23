@@ -28,6 +28,7 @@ import { createCameraService } from "@/modules/camera/service";
 import { createSessionEndLookup } from "@/modules/camera/session-end";
 import { createControl } from "@/modules/control/control";
 import { createControlSocket } from "@/modules/control/socket";
+import { createRunCounts } from "@/modules/counts/counts";
 import { createDefinitionCache } from "@/modules/definitions/cache";
 import { healthRoutes } from "@/modules/health/routes";
 import { createIntake } from "@/modules/intake/intake";
@@ -59,6 +60,7 @@ export function createApp() {
   const stepResults = createStepResults(redis);
   const cache = createDefinitionCache(supabase);
   const limits = createPlanLimits(supabase);
+  const counts = createRunCounts();
   const twitch = (broadcasterId: string) => new TwitchApi(broadcasterId);
   const ws = { wsServerUrl: env.WS_SERVER_URL };
   const allowOverlayReport = createReportThrottle({ intervalMs: 60 * 60_000 });
@@ -117,6 +119,7 @@ export function createApp() {
     hasNoSteps: (runId) => hasNoWorkflowRunSteps(supabase, runId),
     enqueue,
     notify,
+    counts,
     runId: (workflowId, eventJobId) => Bun.randomUUIDv5(`${workflowId}:${eventJobId}`, RUN_ID_NAMESPACE),
   });
 
@@ -157,6 +160,7 @@ export function createApp() {
     grantedScopes,
     hasProduct,
     notify,
+    counts,
     services: {
       twitch,
       rememberSentMessage: (id, broadcasterId, depth, chatterId) => rate.rememberSentMessage(id, broadcasterId, depth, chatterId),
@@ -226,6 +230,7 @@ export function createApp() {
       // run() resolves only when the worker closes.
       void worker.run();
     }
+    counts.start();
     camera.start();
     controlSocket?.connect();
   }
@@ -235,6 +240,7 @@ export function createApp() {
     camera.stop();
     // close() waits for the jobs in progress to finish.
     await Promise.all(workers.map((w) => w.close()));
+    await counts.flush(true);
     await Promise.all([queues.events.close(), queues.steps.close(), queues.maintenance.close()]);
     redis.close();
   }

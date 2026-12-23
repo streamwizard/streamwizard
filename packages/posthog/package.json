@@ -15,6 +15,10 @@
       "types": "./src/server.ts",
       "default": "./src/server.ts"
     },
+    "./event-counter": {
+      "types": "./src/event-counter.ts",
+      "default": "./src/event-counter.ts"
+    },
     "./messaging": {
       "types": "./src/messaging.ts",
       "default": "./src/messaging.ts"

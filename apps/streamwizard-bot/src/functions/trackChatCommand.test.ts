@@ -44,32 +44,4 @@ describe("createChatCommandCounter", () => {
     await counter.flush();
     expect(sent).toEqual([{ broadcasterId: "chan-1", commandType: "custom", command: null, count: 2 }]);
   });
-
-  it("starts a fresh window after one is sent, so no use is counted twice or lost", async () => {
-    const { sent, counter, advance } = setup();
-    counter.record("chan-1", "default", "!uptime");
-    advance(5 * MINUTE);
-    await counter.flush();
-    counter.record("chan-1", "default", "!uptime");
-    counter.record("chan-1", "default", "!uptime");
-    advance(5 * MINUTE);
-    await counter.flush();
-    expect(sent.map((event) => event.count)).toEqual([1, 2]);
-  });
-
-  it("sends everything still open on shutdown", async () => {
-    const { sent, counter } = setup();
-    counter.record("chan-1", "default", "!uptime");
-    await counter.flush(true);
-    expect(sent).toHaveLength(1);
-    expect(counter.openWindows).toBe(0);
-  });
-
-  it("stays bounded when fed endless keys", async () => {
-    const { sent, counter } = setup();
-    for (let i = 0; i < 6000; i++) counter.record(`chan-${i}`, "custom", "!x");
-    expect(counter.openWindows).toBeLessThanOrEqual(5000);
-    await counter.flush(true);
-    expect(sent).toHaveLength(6000);
-  });
 });

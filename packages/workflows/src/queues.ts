@@ -50,6 +50,8 @@ export const StepJobSchema = z.object({
   userId: uuid,
   /** The revision the run started on; edits apply from the next trigger. */
   version: z.number().int().min(1),
+  /** The type of the trigger that started the run ("twitch.raid"). */
+  trigger: z.string().min(1).max(100),
   nodeId: z.string().min(1).max(40),
   /** 1 for the first step after the trigger; also goes up when a step runs again later (a Twitch cooldown). */
   seq: z.number().int().min(1).max(MAX_RUN_JOBS),

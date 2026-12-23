@@ -24,6 +24,7 @@ describe("queues", () => {
       workflowId: userId,
       userId,
       version: 1,
+      trigger: "twitch.raid",
       nodeId: "n1",
       seq: 1,
       chainDepth: 0,

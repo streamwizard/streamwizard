@@ -39,6 +39,7 @@ export function job(nodeId: string, seq = 1, viewers = 42, stepsTaken = seq - 1)
     workflowId: IDS.workflow,
     userId: IDS.user,
     version: 1,
+    trigger: "twitch.raid",
     nodeId,
     seq,
     stepsTaken,
@@ -72,6 +73,8 @@ export function harness(
   } = {},
 ) {
   const notified: string[] = [];
+  /** What analytics counted: "ran succeeded", "step flow.noop ok". */
+  const counted: string[] = [];
   let failedOnce = false;
   const waits: unknown[] = [];
   /** What the wait step did, in order. */
@@ -115,6 +118,11 @@ export function harness(
     notify: (_userId, message) => {
       notified.push(message.kind);
     },
+    counts: {
+      ran: (_run, outcome) => void counted.push(`ran ${outcome}`),
+      step: (_run, type, outcome) => void counted.push(`step ${type} ${outcome}`),
+      skipped: () => {},
+    },
     services: {
       ...servicesWith({}),
       twitch: () => {
@@ -123,7 +131,7 @@ export function harness(
     },
     now: () => Date.parse("2026-12-17T20:00:00Z"),
   });
-  return { executor, logs, finished, queued, notified, waits, waitCalls };
+  return { executor, logs, finished, queued, notified, counted, waits, waitCalls };
 }
 
 /** Kept results as the engine keeps them, in memory. */

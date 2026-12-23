@@ -19,6 +19,7 @@ import type { WorkflowRunInfo } from "@repo/supabase/queries/workflows/workflows
 import type { WorkflowRunStatus, WorkflowStepOutcome } from "@repo/supabase/queries/workflows/runs";
 import type { BoundHandler, StepOutputValues, StepResult, StepServices } from "@/modules/steps/types";
 import { StepError } from "@/modules/steps/types";
+import type { RunCounts } from "@/modules/counts/counts";
 import type { StepResults } from "./step-results";
 import type { OutcomeNote } from "@repo/workflows/outcome-notes";
 import { type StepRunDetail, stepRunDetail } from "@repo/workflows/run-detail";
@@ -30,6 +31,9 @@ import { type StepRunDetail, stepRunDetail } from "@repo/workflows/run-detail";
  * run. Everything outside is injected, so the flow is tested without Redis,
  * Supabase or Twitch.
  */
+
+/** How a run that started can end. Runs that never start are the intake's. */
+type RunEnd = Exclude<WorkflowRunStatus, "running" | "skipped">;
 
 type ExecutorDeps = {
   workflow(workflowId: string): Promise<WorkflowRunInfo | null>;
@@ -58,7 +62,7 @@ type ExecutorDeps = {
     /** The values it gave later steps and its explanation code (`@repo/workflows/run-detail`). */
     detail: StepRunDetail | null;
   }): Promise<void>;
-  finishRun(runId: string, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<void>;
+  finishRun(runId: string, status: RunEnd, error: string | null): Promise<void>;
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
   /** The scopes on the owner's Twitch token (null: recorded before scopes were tracked). */
   grantedScopes(userId: string, fresh?: boolean): Promise<readonly string[] | null>;
@@ -66,6 +70,8 @@ type ExecutorDeps = {
   hasProduct(userId: string, product: string): Promise<boolean>;
   /** Live progress for the builder ("Try it") and history. Best effort: must not throw. */
   notify(userId: string, message: WorkflowRunMessage): void;
+  /** Product analytics: how runs and steps ended. */
+  counts: RunCounts;
   services: StepServices;
   now?: () => number;
 };
@@ -77,7 +83,7 @@ export type StepOutcome = { unexpected?: unknown } & (
   | { kind: "waiting" }
   | {
       kind: "finished";
-      status: Exclude<WorkflowRunStatus, "running">;
+      status: RunEnd;
       error: string | null;
     }
 );
@@ -125,13 +131,13 @@ function historyText(text: string | null): string | null {
 export function createExecutor(deps: ExecutorDeps) {
   const now = deps.now ?? Date.now;
 
-  async function closeRun(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, fullError: string | null): Promise<void> {
+  async function closeRun(job: StepJob, status: RunEnd, fullError: string | null): Promise<void> {
     const error = historyText(fullError);
     await deps.finishRun(job.runId, status, error);
     deps.notify(job.userId, { kind: "finished", runId: job.runId, workflowId: job.workflowId, test: job.test, status, error });
   }
 
-  async function finish(job: StepJob, status: Exclude<WorkflowRunStatus, "running">, error: string | null): Promise<StepOutcome> {
+  async function finish(job: StepJob, status: RunEnd, error: string | null): Promise<StepOutcome> {
     await closeRun(job, status, error);
     return { kind: "finished", status, error };
   }
@@ -156,11 +162,31 @@ export function createExecutor(deps: ExecutorDeps) {
   }
 
   /**
+   * Runs one job and counts it once that worked, so a retry doesn't count
+   * twice. A step that is put off, or still waits, counts when it is done.
+   */
+  async function run(job: StepJob, lastAttempt: boolean, attempt = 1): Promise<StepOutcome> {
+    const logged: { type: string; outcome: WorkflowStepOutcome }[] = [];
+    const outcome = await runStep(job, lastAttempt, attempt, (type, result) => logged.push({ type, outcome: result }));
+    if (outcome.kind === "waiting") return outcome;
+    for (const step of logged) {
+      if (step.type !== END_STEP && step.outcome !== "rescheduled") deps.counts.step(job, step.type, step.outcome);
+    }
+    if (outcome.kind === "finished") deps.counts.ran(job, outcome.status);
+    return outcome;
+  }
+
+  /**
    * Runs the step in `job`. `lastAttempt` says whether BullMQ will retry if
    * this throws: on the last attempt the step counts as failed instead. A step's
    * own failure does that sooner (HANDLER_ATTEMPTS).
    */
-  async function run(job: StepJob, lastAttempt: boolean, attempt = 1): Promise<StepOutcome> {
+  async function runStep(
+    job: StepJob,
+    lastAttempt: boolean,
+    attempt: number,
+    onLogged: (stepType: string, outcome: WorkflowStepOutcome) => void,
+  ): Promise<StepOutcome> {
     const workflow = await deps.workflow(job.workflowId);
     if (!workflow) return finish(job, "cancelled", "This workflow was deleted.");
     if (!workflow.enabled && !job.test) return finish(job, "cancelled", "This workflow was switched off.");
@@ -184,6 +210,7 @@ export function createExecutor(deps: ExecutorDeps) {
       const message = historyText(fullMessage);
       const detail = stepRunDetail(outputs, note);
       await deps.logStep({ runId: job.runId, seq: job.seq, nodeId: node.id, stepType: node.type, outcome, message, detail });
+      onLogged(node.type, outcome);
       deps.notify(job.userId, {
         kind: "step",
         runId: job.runId,

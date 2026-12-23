@@ -15,6 +15,7 @@
     "@repo/discord-message": "workspace:*",
     "@repo/metrics": "workspace:*",
     "@repo/obs-command": "workspace:*",
+    "@repo/posthog": "workspace:*",
     "@repo/schemas": "workspace:*",
     "@repo/sentry": "workspace:*",
     "@repo/service-token": "workspace:*",

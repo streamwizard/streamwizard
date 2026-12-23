@@ -3,6 +3,7 @@ import { type AudienceLookups, checkAudience } from "@repo/workflows/audience/ch
 import type { Cooldown } from "@repo/workflows/audience/schema";
 import { getStep, missingProduct } from "@repo/workflows/catalog/registry";
 import { nextNodeId } from "@repo/workflows/definition/graph";
+import type { RunCounts, SkippedRunReason } from "@/modules/counts/counts";
 import type { CheckedDefinition } from "@/modules/definitions/checked";
 import { type EventJob, eventJobId, MAX_CHAIN_DEPTH, type StepJob, stepJobId } from "@repo/workflows/queues";
 import type { NeutralEvent } from "@repo/workflows/events/types";
@@ -63,6 +64,8 @@ type IntakeDeps = {
   enqueue(job: StepJob, opts: { jobId: string; delayMs: number }): Promise<void>;
   /** Tells the builder about a run ("Try it"). Best effort: must not throw. */
   notify(userId: string, message: WorkflowRunMessage): void;
+  /** Product analytics: runs that didn't start, and ones without a step. */
+  counts: Pick<RunCounts, "ran" | "skipped">;
   now?(): number;
   /** Deterministic run id: uuidv5 of the workflow and the event's job id. */
   runId(workflowId: string, eventJobId: string): string;
@@ -165,6 +168,8 @@ export function createIntake(deps: IntakeDeps) {
     const late = now() - Date.parse(event.occurredAt) > MAX_EVENT_AGE_MS;
 
     let checkFailure: { error: unknown } | null = null;
+    const missed: { trigger: ActiveWorkflowTrigger; reason: SkippedRunReason }[] = [];
+    const counted = (trigger: ActiveWorkflowTrigger) => ({ userId: job.userId, workflowId: trigger.workflow_id, trigger: trigger.trigger_type, test: job.test });
 
     for (const trigger of triggers) {
       const run: RunRow = {
@@ -179,6 +184,7 @@ export function createIntake(deps: IntakeDeps) {
       if (late) {
         await refuse(run, "too_late", LATE_MESSAGE);
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "too_late" });
+        missed.push({ trigger, reason: "too_late" });
         continue;
       }
       let allowed: boolean;
@@ -186,6 +192,7 @@ export function createIntake(deps: IntakeDeps) {
         allowed = await allowedNow(job, trigger);
       } catch (error) {
         checkFailure ??= { error };
+        missed.push({ trigger, reason: "check_failed" });
         if (lastAttempt) await refuse(run, "audience_unknown", event.type === "stream.chat_message" ? AUDIENCE_MESSAGE : CHECK_MESSAGE);
         continue;
       }
@@ -208,11 +215,13 @@ export function createIntake(deps: IntakeDeps) {
       if (depth > MAX_CHAIN_DEPTH) {
         await refuse(run, "chain_too_deep", LOOP_MESSAGE);
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "chain_too_deep" });
+        missed.push({ trigger, reason: "chain_too_deep" });
         continue;
       }
       if (!(await deps.allowRun(job.userId, maxPerMinute, run.id))) {
         await refuse(run, "rate_limited", `Skipped: more than ${maxPerMinute} runs started in one minute.`);
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "rate_limited" });
+        missed.push({ trigger, reason: "rate_limited" });
         continue;
       }
 
@@ -221,6 +230,7 @@ export function createIntake(deps: IntakeDeps) {
         const problem = checked.ok ? "This workflow has no trigger." : checked.problem;
         await refuse(run, "definition_invalid", problem, "failed");
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "definition_invalid" });
+        missed.push({ trigger, reason: "definition_invalid" });
         continue;
       }
       const first = nextNodeId(definition, triggerNode.id, "next");
@@ -233,13 +243,16 @@ export function createIntake(deps: IntakeDeps) {
         result.skipped.push({ workflowId: trigger.workflow_id, reason: "duplicate" });
         continue;
       }
-      if (first !== null) {
+      if (first === null) {
+        deps.counts.ran(counted(trigger), "succeeded");
+      } else {
         await deps.enqueue(
           {
             runId: run.id,
             workflowId: run.workflowId,
             userId: run.userId,
             version: run.version,
+            trigger: trigger.trigger_type,
             nodeId: first,
             seq: 1,
             stepsTaken: 0,
@@ -254,6 +267,8 @@ export function createIntake(deps: IntakeDeps) {
       }
       result.started.push(run.id);
     }
+    // An event that is tried again comes past here again, and counts then.
+    if (!checkFailure || lastAttempt) for (const { trigger, reason } of missed) deps.counts.skipped(counted(trigger), reason);
     if (checkFailure) throw checkFailure.error;
     return result;
   }
