@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import { track } from "@/lib/tracking/track";
 import { tryAuthContext } from "@/lib/auth";
 import { getCloudObsAccess, instanceLimitReached, NO_CLOUD_OBS_PLAN } from "@/lib/obs/cloud-obs-access";
+import { nodeAnswers } from "@/lib/obs/node-answers";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { getTwitchScopes } from "@repo/supabase/queries/twitch/scopes";
 import { missingTwitchScopes } from "@repo/schemas/twitch-scopes";
@@ -92,7 +93,7 @@ export async function getMyLatestInstanceAction(): Promise<{ data: NodeObsInstan
 }
 
 /**
- * Picks an available linked node and provisions a new OBS instance for the
+ * Picks a node that is up and has room, and provisions a new OBS instance for the
  * calling user. Returns the new instance, node API URL, and OBS WS password.
  */
 export async function launchMyInstanceAction(options: { resolution?: string; template?: string } = {}): Promise<{
@@ -108,18 +109,13 @@ export async function launchMyInstanceAction(options: { resolution?: string; tem
 
   const adminClient = createAdminClient();
 
-  const [node, subscriptionId, twitchScopes, access, instanceCount] = await Promise.all([
-    pickAvailableNode(adminClient),
+  const [subscriptionId, twitchScopes, access, instanceCount] = await Promise.all([
     getUserActiveSubscriptionId(adminClient, userId, "cloud_obs"),
     getTwitchScopes(supabase),
     getProductAccess(supabase, "cloud_obs"),
     countObsInstancesForUser(adminClient, userId),
   ]);
 
-  if (!node?.api_url) {
-    await track("cloud_obs_launch_failed", { reason: "no_capacity" }, ctx.user);
-    return { data: null, error: "No Cloud OBS capacity is available right now. Please try again later." };
-  }
   // Same rule as the page gate: an expired grant or a past_due plan is
   // read-only, so it can't start a new instance.
   if (!subscriptionId || !access.canInteract) {
@@ -138,6 +134,12 @@ export async function launchMyInstanceAction(options: { resolution?: string; tem
   if (missingTwitchScopes(twitchScopes, "cloud_obs").length > 0) {
     await track("cloud_obs_launch_failed", { reason: "missing_twitch_scope" }, ctx.user);
     return { data: null, error: "Connect Twitch first so your cloud OBS can stream with your key." };
+  }
+
+  const node = await pickAvailableNode(adminClient, nodeAnswers);
+  if (!node) {
+    await track("cloud_obs_launch_failed", { reason: "no_capacity" }, ctx.user);
+    return { data: null, error: "Every Cloud OBS server is full or offline right now. Try again in a few minutes." };
   }
 
   // Sent to the node in plaintext (it has to write it into OBS anyway).

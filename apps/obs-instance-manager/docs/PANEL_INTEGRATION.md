@@ -268,9 +268,13 @@ boot. A node can reach what those node-scoped endpoints expose, nothing else.
 
 ## Node and instance settings
 
-`obs_nodes.max_encoder_sessions` is `8` for consumer (GeForce) GPU nodes, the
-concurrent-NVENC-session cap the driver enforces regardless of VRAM headroom,
-and `null` (unlimited) for Quadro/RTX-A nodes, which have no such cap.
+`obs_nodes.max_encoder_sessions` starts at `8`, the concurrent-NVENC-session cap
+the driver enforces on consumer (GeForce) cards regardless of VRAM headroom. Set
+it to `null` (unlimited) by hand for Quadro/RTX-A nodes, which have no such cap.
+
+A new instance goes to the oldest linked node with room that answers `/health`
+at that moment. `obs_nodes.maintenance = true` keeps new instances off a node;
+the ones on it keep running.
 
 `obs_instances.vnc_password_*` is, despite the name, the Selkies viewer's
 basic-auth password. rest-api generates and encrypts it when the node creates
