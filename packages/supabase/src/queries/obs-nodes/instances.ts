@@ -58,10 +58,13 @@ export async function getUserLatestInstance(client: DBClient, userId: string): P
   return data;
 }
 
-/** Returns the first linked node that still has instance capacity, or null. */
-export async function pickAvailableNode(
-  client: DBClient,
-): Promise<Pick<ObsNode, "id" | "api_url" | "max_instances"> | null> {
+/** A node an instance can be placed on: linked, with the address callers reach it at. */
+export type AvailableObsNode = Pick<ObsNode, "id" | "max_instances"> & { api_url: string };
+
+/** Returns the first linked node that has an address and still has instance
+ *  capacity, or null. A linked node has no address until it reports its
+ *  tailnet IP (see updateNodeTailscaleIp), so it is skipped until then. */
+export async function pickAvailableNode(client: DBClient): Promise<AvailableObsNode | null> {
   const { data: nodes } = await client
     .from("obs_nodes")
     .select("id, api_url, max_instances")
@@ -70,12 +73,14 @@ export async function pickAvailableNode(
   if (!nodes?.length) return null;
 
   for (const node of nodes) {
+    const apiUrl = node.api_url?.trim();
+    if (!apiUrl) continue;
     const { count } = await client
       .from("obs_instances")
       .select("id", { count: "exact", head: true })
       .eq("node_id", node.id)
       .in("status", ["creating", "running"]);
-    if ((count ?? 0) < node.max_instances) return node;
+    if ((count ?? 0) < node.max_instances) return { id: node.id, max_instances: node.max_instances, api_url: apiUrl };
   }
   return null;
 }
