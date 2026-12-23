@@ -5,18 +5,18 @@ import { supabase as supabaseAdmin } from "@repo/supabase";
 import {
   fetchAlertTickSnapshot,
   persistAlertTick,
-  type AlertEventInsert,
   type AlertState,
   type AlertStateUpsert,
 } from "@repo/supabase/queries/alerts/alerts";
 import { alertConfig } from "./config";
+import { shouldReportError } from "./error-reports";
 import { homeEnv } from "./home-env";
 import { queryLatestObsNodeFields, queryLatestHostSystemFields } from "@repo/metrics";
 import { buildRules } from "./rules";
 import { appEntityLabel } from "./rules/apps";
 import { proxmoxGuestName } from "./rules/proxmox";
 import { runProbes } from "./probes";
-import { computeTransitions } from "./state";
+import { applyDelivery, computeTransitions } from "./state";
 import { dispatchNotifications, resolveRoute, type EnvRoute } from "./notify";
 import type {
   AlertNotification,
@@ -221,21 +221,6 @@ function updateMirror(alertEnv: Env, upserts: AlertStateUpsert[], now: Date): vo
   stateMirror.set(alertEnv, envMirror);
 }
 
-// A rule that throws on every 15s tick would otherwise send ~5,760 identical
-// events a day — ALERT-WORKER-1 burned the whole Sentry error quota that way.
-// Report a rule's failure when its message changes, then at most hourly.
-const RULE_ERROR_REPORT_INTERVAL_MS = 60 * 60_000;
-const lastRuleErrorReport = new Map<string, { message: string; at: number }>();
-
-export function shouldReportRuleError(alertEnv: Env, ruleId: string, err: unknown, now: number): boolean {
-  const key = `${alertEnv} ${ruleId}`;
-  const message = err instanceof Error ? err.message : String(err);
-  const last = lastRuleErrorReport.get(key);
-  if (last && last.message === message && now - last.at < RULE_ERROR_REPORT_INTERVAL_MS) return false;
-  lastRuleErrorReport.set(key, { message, at: now });
-  return true;
-}
-
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return Promise.race([
     promise,
@@ -409,7 +394,7 @@ async function evaluateEnv(
       if (result.value.length > 0) breachesByRule.set(rule.id, result.value);
     } else {
       ruleErrors++;
-      if (shouldReportRuleError(alertEnv, rule.id, result.reason, now.getTime())) {
+      if (shouldReportError(alertEnv, rule.id, result.reason, now.getTime())) {
         Sentry.captureException(result.reason, { tags: { alertRule: rule.id, alertEnv } });
       }
     }
@@ -418,7 +403,8 @@ async function evaluateEnv(
   // Node-down dedup: needs both this tick's breaches and prev firing state.
   suppressRedundantNodeProbes(breachesByRule, tick.prev, registry);
 
-  const { upserts, events, notifications } = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now);
+  const transitions = computeTransitions(alertEnv, tick.prev, breachesByRule, rules, now);
+  const { upserts, notifications } = transitions;
 
   // Mirror before dispatch: if the process dies mid-dispatch, the next tick's
   // fallback state already counts this tick's transitions, which is what
@@ -429,23 +415,11 @@ async function evaluateEnv(
 
   const { failed } = await dispatchNotifications(notifications, notifyRoute);
 
-  // Fold notify-failed flags into this tick's own rows so the persist RPC is
-  // the pass's only write. The failed (ruleId, entityId) pairs came out of
-  // `upserts` via computeTransitions, so the lookup cannot miss.
-  const failedKeys = new Set(failed.map((f) => `${f.ruleId} ${f.entityId}`));
-  const stateRows = upserts.map((u) =>
-    failedKeys.has(`${u.rule_id} ${u.entity_id ?? ""}`) ? { ...u, notify_failed: true } : u,
-  );
-  const eventRows: AlertEventInsert[] = [
-    ...events,
-    ...failed.map((f) => ({
-      rule_id: f.ruleId,
-      env: alertEnv,
-      entity_id: f.entityId,
-      event_type: "notify_failed" as const,
-      message: "Notification not delivered: all channels failed or none configured",
-    })),
-  ];
+  // Folded into this tick's own rows, so the persist RPC is the pass's only
+  // write. The mirror needs the outcome too: during an outage it is what the
+  // next pass reads.
+  const { states: stateRows, events: eventRows } = applyDelivery(transitions, failed);
+  updateMirror(alertEnv, stateRows, now);
 
   // One write round trip: state upsert + history events + lock release.
   // Skipped when the snapshot failed (nothing acquired, nothing reachable —

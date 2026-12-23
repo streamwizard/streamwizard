@@ -20,6 +20,11 @@ The rules that decide when something is wrong with StreamWizard, and the code th
 
 Put it in the file in `src/rules/` that fits, with a test next to it. Rules get their data handed to them, so you can test one without a database.
 
+## When something goes wrong
+
+- **A message reached no channel:** it is sent again after a minute, until one channel gets it. That goes for a new alert, a worse one and a resolved one.
+- **An alert starts while it is silenced:** you get the message when the silence ends, if it is still going on.
+
 ## Settings
 
 | Variable | What it is |

@@ -154,4 +154,6 @@ export interface AlertNotification {
   message: string;
   /** When the alert first started firing (for "firing since" rendering). */
   firedAt?: string | null;
+  /** The previous attempt reached no channel; this is the same message again. */
+  resend?: boolean;
 }
