@@ -2,7 +2,7 @@ import "server-only";
 
 import type { NextRequest } from "next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import { getTwitchUserIdByUserIdMaybe } from "@repo/supabase/queries/users/user";
+import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
 import { getOverlaySceneBySubscriberToken } from "@repo/supabase/queries/overlays/overlays";
 import { TtlCache } from "@repo/ttl-cache";
 import { env } from "@/lib/env";
@@ -84,17 +84,20 @@ export function isPlausibleToken(token: unknown): token is string {
  *
  * Same lookup as broadcasterIdForToken without the Twitch hop, for the routes
  * that key on our own user id rather than a Helix one. As above, the id may
- * only ever come from the token — never from the request.
+ * only ever come from the token — never from the request. Null means no such
+ * token; both lookups throw when they fail, so a widget is told to try again
+ * rather than that it isn't allowed.
  */
 export async function userIdForToken(token: string): Promise<string | null> {
-  const { data: scene } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
+  const { data: scene, error } = await getOverlaySceneBySubscriberToken(supabaseAdmin, token);
+  if (error) throw error;
   return scene?.user_id ?? null;
 }
 
 export async function broadcasterIdForToken(token: string): Promise<string | null> {
   const userId = await userIdForToken(token);
   if (!userId) return null;
-  return getTwitchUserIdByUserIdMaybe(supabaseAdmin, userId);
+  return getTwitchUserIdByUserId(supabaseAdmin, userId);
 }
 
 /**
