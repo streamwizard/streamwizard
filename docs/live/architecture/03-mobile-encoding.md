@@ -290,10 +290,13 @@ by itself; only Stop ends a stream. The ingest's fake phone uses the same
 policy (`stream/SessionRecovery`, a pure class with the numbers as named
 constants):
 
-- **When:** no authentic answer for 3 s (the sender is disconnected or
-  failed, or still connecting 3 s after it started: a session created while
-  the ingest was down is never answered either) **and** a network has been
-  usable for 3 s without a change. Usable means a non-VPN network with
+- **When:** no authentic answer **and** a stable network. No answer: the
+  sender failed; or it is disconnected and 7 s have passed since its last
+  connected report, about 10 s of silence in total (§6 says why; at once if
+  it never connected); or it is still connecting 3 s after it started (a
+  session created while the ingest was down is never answered either).
+  Stable: a network has been usable for 3 s without a change. Usable means
+  a non-VPN network with
   `NET_CAPABILITY_INTERNET` + `NET_CAPABILITY_VALIDATED`
   (`net/NetworkMonitor`, a callback for all such networks that runs while
   streaming; ACCESS_NETWORK_STATE). Not the default network: with a VPN on

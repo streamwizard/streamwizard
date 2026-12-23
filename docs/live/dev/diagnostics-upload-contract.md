@@ -4,6 +4,8 @@ The phone app (StreamWizard Live) sends a diagnostics bundle to the rest-api
 only when the user taps Send on the confirm screen. One request per tap, no
 background retry.
 
+The rest-api side of this contract is not in this repo yet.
+
 ## Request
 
 `POST /api/live/diagnostics`
