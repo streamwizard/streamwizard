@@ -33,6 +33,8 @@ let reported: string[];
 let livePosts: unknown[];
 let vodWriteFails: boolean;
 let workflowStarts: unknown[];
+let pending: Map<string, unknown>;
+let keepFails: boolean;
 
 mock.module("@repo/sentry", () => ({
   reportError: (_error: unknown, context: string) => {
@@ -59,6 +61,21 @@ mock.module("@repo/supabase/queries/stream/live-status", () => ({
   upsertBroadcasterLiveStatus: async (_client: unknown, row: Record<string, unknown>) => {
     liveStatusUpserts.push(row);
   },
+  keepPendingOnline: async (_client: unknown, broadcaster: { id: string }, kept: unknown) => {
+    if (keepFails) throw new Error("live status write failed");
+    pending.set(broadcaster.id, kept);
+  },
+  takePendingOnline: async (_client: unknown, broadcasterId: string, streamId: string) => {
+    const mine = (pending.get(broadcasterId) as { id: string } | undefined)?.id === streamId;
+    return mine && pending.delete(broadcasterId);
+  },
+  listPendingOnline: async () => [...pending.values()],
+  dropPendingOnline: async (_client: unknown, broadcasterId: string) => void pending.delete(broadcasterId),
+}));
+const realBroadcasterError = await import("@repo/supabase/queries/users/broadcaster-error");
+mock.module("@repo/supabase/queries/users/broadcaster-error", () => ({
+  ...realBroadcasterError,
+  reportBroadcasterError: (_client: unknown, _error: unknown, context: string) => void reported.push(context),
 }));
 mock.module("@repo/logger", () => ({
   streamEventsLogger: { logTwitchEvent: async () => {} },
@@ -123,6 +140,8 @@ beforeEach(() => {
   livePosts = [];
   vodWriteFails = false;
   workflowStarts = [];
+  pending = new Map();
+  keepFails = false;
 });
 
 // Each lookup takes the next queued answer; the last one repeats.
@@ -140,6 +159,7 @@ const event = {
   id: "s1",
   type: "live",
   broadcaster_user_id: "b1",
+  broadcaster_user_login: "streamer",
   broadcaster_user_name: "Streamer",
   started_at: stream.started_at,
 } as never;
@@ -243,5 +263,46 @@ describe("handleStreamOnline", () => {
     expect(pollerStarts).toHaveLength(0);
     expect(failures).toEqual([["b1", "ended_before_tracked", "s1", 0]]);
     expect(livePosts).toHaveLength(0);
+  });
+
+  it("keeps the event while Twitch doesn't list the stream yet, and only then", async () => {
+    streamResults = [undefined];
+    const api = twitchApi() as unknown as { streams: { getStream(): Promise<Stream | undefined> } };
+    const during: unknown[] = [];
+    const getStream = api.streams.getStream;
+    api.streams.getStream = async () => {
+      during.push(pending.get("b1"));
+      return getStream();
+    };
+    await handleStreamOnline(event, api as never, noWait);
+    expect(during).toEqual(Array(noWait.length + 1).fill(event));
+    expect(pending.size).toBe(0);
+  });
+
+  it("handles a stream once when the old and the new process both have it", async () => {
+    await Promise.all([handleStreamOnline(event, twitchApi(), noWait), handleStreamOnline(event, twitchApi(), noWait)]);
+    expect(workflowStarts).toEqual([stream]);
+    expect(livePosts).toEqual([stream]);
+  });
+
+  it("picks up a stream from before a restart", async () => {
+    const { resumePendingOnline } = await import("@/modules/eventsub/resume-online");
+    pending.set("b1", event);
+    await resumePendingOnline((kept) => handleStreamOnline(kept, twitchApi(), noWait));
+    expect(workflowStarts).toEqual([stream]);
+    expect(pending.size).toBe(0);
+
+    // One that ended meanwhile was dropped, or Twitch no longer lists it.
+    pending.set("b1", event);
+    streamResults = [undefined];
+    await resumePendingOnline((kept) => handleStreamOnline(kept, twitchApi(), noWait));
+    expect(workflowStarts).toEqual([stream]);
+  });
+
+  it("goes on when the event can't be kept", async () => {
+    keepFails = true;
+    await handleStreamOnline(event, twitchApi());
+    expect(workflowStarts).toEqual([stream]);
+    expect(reported).toEqual(["pending-online.keep"]);
   });
 });

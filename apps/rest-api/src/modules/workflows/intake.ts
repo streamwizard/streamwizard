@@ -28,6 +28,8 @@ const head = (id: string, broadcasterId: string) => ({ provider: "twitch" as con
 export function streamWentLive(stream: { id: string; user_id: string; title: string; game_name: string; started_at: string }): Promise<void> {
   const event: NeutralEvent = {
     ...head(`online-${stream.id}`, stream.user_id),
+    // Not now: after a restart this can be late, and the engine starts nothing for what is long past.
+    occurredAt: new Date(stream.started_at).toISOString(),
     type: "stream.online",
     data: { streamId: stream.id, title: stream.title, category: stream.game_name, startedAt: stream.started_at },
   };

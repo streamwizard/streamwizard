@@ -12,6 +12,7 @@ import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 import { setStreamUserState } from "@/lib/user-state";
 import { findVideoIdForStream } from "@/modules/streams/stream-video";
 import { markStreamOffline } from "@/modules/streams/offline-marker";
+import { dropOnline } from "@/modules/streams/pending-online";
 import { endGoLive } from "@/modules/discord-live/posts";
 import { revokeLiveRole } from "@/modules/discord-live/role";
 import { streamWentOffline } from "@/modules/workflows/intake";
@@ -19,6 +20,9 @@ import { streamWentOffline } from "@/modules/workflows/intake";
 export const handleStreamOffline = async (event: StreamOfflineEvent, TwitchAPI: TwitchApi) => {
   // First, so a stream.online still waiting on Helix sees it and backs off.
   markStreamOffline(event.broadcaster_user_id);
+
+  // The same for one that a restart would pick up again.
+  await dropOnline(event.broadcaster_user_id);
 
   // Stop polling viewer counts for this broadcaster
   viewerCountPoller.stopPolling(event.broadcaster_user_id);

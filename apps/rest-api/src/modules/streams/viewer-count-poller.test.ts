@@ -66,7 +66,9 @@ mock.module("@repo/supabase/queries/clips/clips", () => ({
     upserts.push(rows);
   },
 }));
+const realLiveStatus = await import("@repo/supabase/queries/stream/live-status");
 mock.module("@repo/supabase/queries/stream/live-status", () => ({
+  ...realLiveStatus,
   getLiveBroadcasters: async () => liveRows,
   upsertBroadcasterLiveStatus: async () => {},
 }));

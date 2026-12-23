@@ -341,6 +341,8 @@ export type Database = {
           created_at: string
           id: string
           is_live: boolean
+          pending_online_at: string | null
+          pending_online_event: Json | null
           stream_ended_at: string | null
           stream_id: string | null
           stream_started_at: string | null
@@ -355,6 +357,8 @@ export type Database = {
           created_at?: string
           id?: string
           is_live?: boolean
+          pending_online_at?: string | null
+          pending_online_event?: Json | null
           stream_ended_at?: string | null
           stream_id?: string | null
           stream_started_at?: string | null
@@ -369,6 +373,8 @@ export type Database = {
           created_at?: string
           id?: string
           is_live?: boolean
+          pending_online_at?: string | null
+          pending_online_event?: Json | null
           stream_ended_at?: string | null
           stream_id?: string | null
           stream_started_at?: string | null
