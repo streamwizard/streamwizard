@@ -75,6 +75,10 @@ export function createApp(): Hono {
   // 6. Brute force protection (after auth, before routes)
   app.use("*", securityMiddleware.bruteForceProtection());
 
+  // 7. Body size, before any route reads one. After the brute force check,
+  // which needs the address of the untouched request.
+  app.use("*", securityMiddleware.limitBody());
+
   // Anything a route or middleware throws: generic JSON 500 with the request id.
   app.onError(createApiErrorHandler());
 

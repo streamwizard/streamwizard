@@ -9,6 +9,7 @@
 // Core security middleware
 export { enforceHttps } from '@/middleware/security/https';
 export { bruteForceProtection } from '@/middleware/security/brute-force';
+export { limitBody } from '@/middleware/security/body-limit';
 export { securityHeaders } from '@/middleware/security/headers';
 
 // Utilities
@@ -18,6 +19,7 @@ export type { SecurityEventMetadata } from '@/middleware/security/utils';
 // Import for the securityMiddleware object
 import { enforceHttps } from '@/middleware/security/https';
 import { bruteForceProtection } from '@/middleware/security/brute-force';
+import { limitBody } from '@/middleware/security/body-limit';
 import { securityHeaders } from '@/middleware/security/headers';
 import { requestId } from '@/middleware/security/utils';
 
@@ -38,6 +40,7 @@ import { requestId } from '@/middleware/security/utils';
 export const securityMiddleware = {
   enforceHttps,
   bruteForceProtection,
+  limitBody,
   securityHeaders,
   requestId
 };
