@@ -49,7 +49,7 @@ Every caller proves who it is with its own credential, scoped to what it may do.
 | OBS browser source → web-overlay `/api/*` | the scene's `subscriber_token` in `Authorization: Bearer` | `lib/widget-api.ts` + `getOverlaySceneBySubscriberToken` |
 | Our services → ws-server (`bot`, `consumer`, `/internal/*`) | 60-second Ed25519 service token, one scope per token, audience `ws-server` | `@repo/service-token` (`createServiceAuth`); ws-server holds only public keys (`WS_SERVICE_JWKS`) and checks `SERVICE_POLICY` |
 | Node install script → rest-api `/api/{obs,ingest}-nodes/claim` | one-time claim token (32 random bytes, only its SHA-256 stored, expires) | `modules/*/claim.ts`, atomic `consume*ClaimToken` |
-| Ingest / OBS node → rest-api | per-node API key from the one-time claim; only its SHA-256 hash is stored | `middleware/node-key-auth.ts` (shared), wrapped by `middleware/ingest-node-auth.ts` and `middleware/obs-node-auth.ts` |
+| Ingest / OBS node → rest-api | per-node API key from the one-time claim; only its SHA-256 hash is stored. The key counts only while its node is `linked`, and each rest-api process looks it up again after a minute (`createNodeKeyCache`) | `middleware/node-key-auth.ts` (shared), wrapped by `middleware/ingest-node-auth.ts` and `middleware/obs-node-auth.ts` |
 | Ingest node → ws-server (`ingest-node`) | 60-second service token rest-api signs before each dial, node id in the token | ws-server upgrade |
 | Admin browser → ws-server (`monitor`) | 60-second service token (scope `monitor`) that web-admin signs in `mintMonitorTokenAction` after `requireAdmin()`, minted before each dial; sent as `?token=` because browsers can't set WebSocket headers | `modules/connections/upgrade.ts`, `SERVICE_POLICY` (web-admin only) |
 | Browser or web-admin → OBS node | 60-second node token: one node, one scope, one instance | minted by a server action after ownership + plan checks; the node verifies with the public JWKS from `GET /api/obs-nodes/me`. One Ed25519 key per signer (web-admin, web-streamwizard, rest-api) per environment; each public key names its signer in `svc`, and `verifyNodeToken` accepts from it only what that signer may sign (`packages/node-token/src/policy.ts`) |
@@ -75,7 +75,7 @@ Every web-streamwizard server action except `login()` / `logout()` starts with `
 1. The install script claims the node (`POST /api/ingest-nodes/claim`) with a one-time claim token and gets the node's API key.
 2. With that key the node opens and ends sessions and posts stats on rest-api. rest-api registers each session with ws-server (`/internal/ingest-sessions`, scope `ingest-sessions`).
 3. Before every WebSocket dial the node asks `POST /api/ingest-nodes/me/ws-token` for a fresh token and connects with `role=ingest-node`. It only ever sends session ids; ws-server looks up the user and stream key itself, so a node can't send stats into someone else's room.
-4. Deleting a node in web-admin closes its socket (`/internal/ingest-nodes/:id/revoke`), and rest-api stops signing tokens for it.
+4. Deleting a node in web-admin closes its socket (`/internal/ingest-nodes/:id/revoke`), and rest-api stops signing tokens for it. Its API key stops working on rest-api within a minute.
 
 ## Cloud OBS nodes
 
