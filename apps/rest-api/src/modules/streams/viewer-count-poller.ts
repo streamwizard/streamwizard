@@ -2,12 +2,13 @@ import { reportError } from "@repo/sentry";
 import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import { upsertClips } from "@repo/supabase/queries/clips/clips";
-import { getLiveBroadcasters } from "@repo/supabase/queries/stream/live-status";
+import { getLiveBroadcasters, markBroadcasterOffline } from "@repo/supabase/queries/stream/live-status";
 import { getVodVideoIdByStreamId, setVodVideoId } from "@repo/supabase/queries/stream/vods";
 import { getTwitchIntegrationByBroadcasterId, getUserPreferencesByUserId } from "@repo/supabase/queries/users/user";
 import { insertViewerCount } from "@repo/supabase/queries/stream/viewer-counts";
 import { TwitchApi } from "@repo/twitch-api";
 import { formatClipsForDB } from "@/modules/streams/clip-sync";
+import { finishStream } from "@/modules/streams/finish-stream";
 import { findVideoIdForStream } from "@/modules/streams/stream-video";
 
 /**
@@ -49,6 +50,8 @@ type PollerState = {
   /** Bumped on every start; a tick carrying an older value must not write. */
   generation: number;
   consecutiveMisses: number;
+  /** When the current run of misses began; the best end time we have when stream.offline never came. */
+  missingSince: Date | null;
   /** End of the last successful clip pull; null until the first one lands. */
   lastClipPullAt: Date | null;
   /**
@@ -63,6 +66,8 @@ type PollerState = {
 /**
  * ViewerCountPoller manages periodic polling of viewer counts for active streams.
  * It starts polling when a stream goes online and stops when it goes offline.
+ * When Twitch no longer lists the stream but stream.offline never came, or
+ * couldn't clear the live row, the poller ends the stream itself.
  *
  * Each tick also pulls the clips made since the previous tick and upserts
  * them, so the dashboard and clip widgets see new clips while live. There is no
@@ -115,6 +120,7 @@ class ViewerCountPoller {
       streamId,
       generation,
       consecutiveMisses: 0,
+      missingSince: null,
       lastClipPullAt: null,
       videoId,
       videoLookupsLeft: MAX_VIDEO_ID_LOOKUPS,
@@ -193,18 +199,21 @@ class ViewerCountPoller {
 
     try {
       const twitchApi = new TwitchApi(broadcasterId);
-      const stream = await twitchApi.streams.getStream({ type: "live" });
+      // The app token: live streams are public, and a streamer whose own token
+      // needs a new sign-in must still be seen going offline.
+      const stream = await twitchApi.streams.getStreamWithAppToken(broadcasterId);
 
       if (!this.current(broadcasterId, generation)) return;
 
       if (!stream) {
         state.consecutiveMisses++;
+        state.missingSince ??= new Date();
         if (state.consecutiveMisses >= MAX_CONSECUTIVE_STREAM_MISSES) {
           console.log(
             `[ViewerCountPoller] Stream not found for ${broadcasterId} ` +
-              `${state.consecutiveMisses} times in a row, stopping polling`,
+              `${state.consecutiveMisses} times in a row, ending the stream`,
           );
-          this.stopPolling(broadcasterId);
+          await this.endStream(broadcasterId, generation, state.missingSince, twitchApi);
         } else {
           console.log(
             `[ViewerCountPoller] Stream not found for ${broadcasterId} ` +
@@ -219,13 +228,14 @@ class ViewerCountPoller {
         // stream need its own start call; nothing to record for the old one.
         console.log(
           `[ViewerCountPoller] Stream id changed for ${broadcasterId} ` +
-            `(${streamId} -> ${stream.id}), stopping polling`,
+            `(${streamId} -> ${stream.id}), ending the old stream`,
         );
-        this.stopPolling(broadcasterId);
+        await this.endStream(broadcasterId, generation, state.missingSince ?? new Date(), twitchApi);
         return;
       }
 
       state.consecutiveMisses = 0;
+      state.missingSince = null;
 
       // Calculate offset from stream start
       const streamStartedAt = new Date(stream.started_at);
@@ -266,6 +276,25 @@ class ViewerCountPoller {
     } catch (error) {
       reportBroadcasterError(supabase, error, "viewer-count-poller.record", broadcasterId, { streamId });
     }
+  }
+
+  /**
+   * Does what stream.offline would have done for a stream that is over. When
+   * the live row can't be cleared this throws with the poller still running,
+   * so the next round tries again. A row that was cleared already, or that
+   * names a newer stream, needs nothing more than the poller stopping.
+   */
+  private async endStream(broadcasterId: string, generation: number, endedAt: Date, twitchApi: TwitchApi): Promise<void> {
+    const state = this.current(broadcasterId, generation);
+    if (!state) return;
+    const { streamId } = state;
+
+    const cleared = await markBroadcasterOffline(supabase, broadcasterId, endedAt, streamId);
+    // stream.offline or a new stream.online took over while that was written.
+    if (!this.current(broadcasterId, generation)) return;
+
+    this.stopPolling(broadcasterId);
+    if (cleared) await finishStream({ broadcasterId, streamId, endedAt }, twitchApi);
   }
 
   /**
