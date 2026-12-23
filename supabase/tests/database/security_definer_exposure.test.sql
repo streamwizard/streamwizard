@@ -1,7 +1,6 @@
 -- SECURITY DEFINER functions skip RLS, so each one a client role can call is
--- an API of its own. This pins the list: a new definer function must revoke
--- EXECUTE from PUBLIC/anon/authenticated (the schema's default privileges
--- grant it) or be added here on purpose, with its own test.
+-- an API of its own. This pins the list: a definer function is granted to a
+-- client role only on purpose, and then it is added here, with its own test.
 -- Trigger functions are left out: they cannot be called directly.
 -- Run: supabase test db --local
 BEGIN;

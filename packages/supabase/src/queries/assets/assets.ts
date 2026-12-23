@@ -77,15 +77,31 @@ export const reserveUserAsset = withMetrics(
     }),
 );
 
-export const markAssetReady = withMetrics(
+export interface ConfirmUserAssetInput {
+  id: string;
+  userId: string;
+  quotaBytes: number;
+  /** Same cutoff as the reservation: a pending row created at or after this still holds its room. */
+  reservationCutoff: string;
+}
+
+/**
+ * Marks a pending upload ready, under the same per-user lock as the
+ * reservation (confirm_user_asset). A row whose reservation ran out is checked
+ * against the quota again in that step. data is "ready", "no_room" when it no
+ * longer fits (the row stays pending), or "missing" when the user has no such
+ * row.
+ */
+export const confirmUserAsset = withMetrics(
   "user_assets",
   "update",
-  async (client: DBClient, assetId: string, userId: string, sizeBytes: number) =>
-    client
-      .from("user_assets")
-      .update({ size_bytes: sizeBytes, status: "ready" })
-      .eq("id", assetId)
-      .eq("user_id", userId),
+  async (client: DBClient, input: ConfirmUserAssetInput) =>
+    client.rpc("confirm_user_asset", {
+      p_user_id: input.userId,
+      p_id: input.id,
+      p_quota_bytes: input.quotaBytes,
+      p_reservation_cutoff: input.reservationCutoff,
+    }),
 );
 
 export const deleteUserAsset = withMetrics(

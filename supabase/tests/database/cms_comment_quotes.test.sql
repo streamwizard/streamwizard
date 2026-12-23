@@ -16,6 +16,7 @@ INSERT INTO auth.users (id, email, raw_app_meta_data, raw_user_meta_data)
   SELECT pg_temp.u(n), 'cms-quotes-' || n || '@example.com', '{"provider":"email"}', '{}' FROM generate_series(1, 2) n;
 INSERT INTO public.cms_content (id, type, title, slug, body_text) VALUES (pg_temp.post(), 'blog', 'Quoted', 'quoted-post', 'words');
 
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 
 -- Stored with the comment ----------------------------------------------------------

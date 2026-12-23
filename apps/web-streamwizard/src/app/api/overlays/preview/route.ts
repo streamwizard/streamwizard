@@ -2,6 +2,10 @@ import { getClipDownloadUrl } from "@/server/twitch/clip-download";
 import { createClient } from "@repo/supabase/next/server";
 import { NextRequest, NextResponse } from "next/server";
 import { reportError } from "@repo/sentry";
+import { twitchClipIdSchema } from "@repo/schemas/ids";
+import { z } from "zod";
+
+const bodySchema = z.object({ clipId: twitchClipIdSchema });
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,14 +19,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { clipId } = await request.json();
-
-    if (!clipId) {
+    const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Missing clipId" },
+        { error: "Missing or invalid clipId" },
         { status: 400 }
       );
     }
+    const { clipId } = parsed.data;
 
     const result = await getClipDownloadUrl(clipId, user.id);
 

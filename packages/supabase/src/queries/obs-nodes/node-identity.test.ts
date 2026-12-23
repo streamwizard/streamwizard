@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 import { createTestClient, type TestRow } from "../../lib/test-client";
-import { consumeIngestClaimToken } from "../ingest/nodes";
+import { consumeIngestClaimToken, lookupIngestNodeByApiKeyHash } from "../ingest/nodes";
 import { lookupNodeByApiKeyHash } from "./node-api-keys";
 import { consumeClaimToken } from "./nodes";
 
 // How a node gets its identity: an install token links one node, once and
-// before it expires, and only a rest_api key names the node in rest-api.
+// before it expires, and only a rest_api key names the node in rest-api, for
+// as long as the node is linked.
 
 const HASH = "token-hash";
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
@@ -58,10 +59,30 @@ describe.each(twins)("%s", (_name, table, consume) => {
 test("lookupNodeByApiKeyHash knows rest_api keys only", async () => {
   const client = createTestClient({
     obs_node_api_keys: [
-      { node_id: "node-1", key_hash: "rest-hash", type: "rest_api" },
-      { node_id: "node-1", key_hash: "command-hash", type: "obs_command" },
+      { node_id: "node-1", key_hash: "rest-hash", type: "rest_api", obs_nodes: { status: "linked" } },
+      { node_id: "node-1", key_hash: "command-hash", type: "obs_command", obs_nodes: { status: "linked" } },
     ],
   });
   expect(await lookupNodeByApiKeyHash(client, "rest-hash")).toBe("node-1");
   expect(await lookupNodeByApiKeyHash(client, "command-hash")).toBeNull();
+});
+
+// A key names its node only while that node is linked.
+type Lookup = (client: SupabaseClient<Database>, keyHash: string) => Promise<string | null>;
+
+const keyLookups: [name: string, table: "obs_node_api_keys" | "ingest_node_api_keys", relation: string, lookup: Lookup][] = [
+  ["lookupNodeByApiKeyHash", "obs_node_api_keys", "obs_nodes", lookupNodeByApiKeyHash],
+  ["lookupIngestNodeByApiKeyHash", "ingest_node_api_keys", "ingest_nodes", lookupIngestNodeByApiKeyHash],
+];
+
+describe.each(keyLookups)("%s", (_name, table, relation, lookup) => {
+  const keyOf = (status: string): TestRow => ({ node_id: "node-1", key_hash: "hash", type: "rest_api", [relation]: { status } });
+
+  test("names a linked node", async () => {
+    expect(await lookup(createTestClient({ [table]: [keyOf("linked")] }), "hash")).toBe("node-1");
+  });
+
+  test.each(["pending", "offline", "disabled"])("knows no key of a %s node", async (status) => {
+    expect(await lookup(createTestClient({ [table]: [keyOf(status)] }), "hash")).toBeNull();
+  });
 });

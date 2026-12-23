@@ -42,6 +42,7 @@ CREATE FUNCTION pg_temp.take_modes() RETURNS text LANGUAGE sql AS $$
   WITH gone AS (DELETE FROM cms_revalidate_queue RETURNING id, mode) SELECT string_agg(mode, ', ' ORDER BY id) FROM gone;
 $$;
 
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO anon, authenticated, service_role;
 SET LOCAL ROLE service_role;
 
 -- Renamed, twice, and back -----------------------------------------------------

@@ -4,6 +4,7 @@ import { encryptToken } from "@repo/supabase/crypto";
 import { claimNodeByTokenHash, consumeClaimToken } from "@repo/supabase/queries/obs-nodes/nodes";
 import { insertNodeApiKey } from "@repo/supabase/queries/obs-nodes/node-api-keys";
 import { env } from "@/env";
+import { nodeInfluxTarget } from "@/lib/node-influx";
 import { mintTailscaleAuthKey } from "@/lib/tailscale";
 import type { ClaimObsNodeInput } from "@/modules/obs-nodes/schemas";
 
@@ -92,6 +93,7 @@ export async function claimObsNode(input: ClaimObsNodeInput) {
     description: `obs-node claim ${linked.id}`,
   });
 
+  const influx = nodeInfluxTarget("obs");
   const credentials = {
     node_id: linked.id,
     node_api_key: apiKey,
@@ -108,16 +110,9 @@ export async function claimObsNode(input: ClaimObsNodeInput) {
     // No TOKEN_ENCRYPTION_KEY: nodes get their instances' passwords in
     // plaintext from GET /api/obs-nodes/instances/:id/secrets instead, so a
     // compromised node can't decrypt anything else.
-    // Present only when rest-api itself has InfluxDB configured for this
-    // environment — omitted otherwise, same as the ingest-node claim route.
-    // INFLUXDB_OBS_NODE_TOKEN (write-only on obs-nodes) when set, else the shared token.
-    ...(env.INFLUXDB_URL && env.INFLUXDB_ORG && (env.INFLUXDB_OBS_NODE_TOKEN ?? env.INFLUXDB_TOKEN)
-      ? {
-          INFLUXDB_URL: env.INFLUXDB_URL,
-          INFLUXDB_ORG: env.INFLUXDB_ORG,
-          INFLUXDB_TOKEN: env.INFLUXDB_OBS_NODE_TOKEN ?? env.INFLUXDB_TOKEN,
-        }
-      : {}),
+    // Present only when this environment has InfluxDB and an OBS node token
+    // (lib/node-influx.ts): omitted otherwise, same as the ingest-node claim.
+    ...(influx ? { INFLUXDB_URL: influx.url, INFLUXDB_ORG: influx.org, INFLUXDB_TOKEN: influx.token } : {}),
     // No ws-server URL or credential: the node sends lifecycle and scene
     // events to POST /api/obs-nodes/instances/:id/events, and rest-api
     // forwards them to ws-server for the instance's owner.

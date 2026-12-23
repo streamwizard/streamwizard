@@ -57,6 +57,15 @@ describe("resolveOverlayItem", () => {
     expect(lookups).toBe(0);
   });
 
+  test("a widget's own token is no credential for the overlay's server actions", async () => {
+    const { deriveWidgetSessionToken } = await import("@repo/schemas/widgets/session-token");
+    const widgetToken = await deriveWidgetSessionToken(TOKEN, SCENE.id, ITEM_ID);
+    expect(widgetToken).toBeString();
+    lookups = 0;
+    expect(await resolveOverlayItem(widgetToken, ITEM_ID)).toBeNull();
+    expect(lookups).toBe(0);
+  });
+
   test("an item from another scene is not found", async () => {
     expect(await resolveOverlayItem(TOKEN, "44444444-4444-4444-8444-444444444444")).toBeNull();
   });

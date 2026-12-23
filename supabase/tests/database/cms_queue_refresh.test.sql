@@ -91,8 +91,22 @@ END;
 $$;
 SELECT is(pg_temp.queued(), 0, 'a publish that is rolled back leaves no row');
 
+-- The scheduler's two steps in one go, as when the checks rest-api runs in
+-- between pass.
+CREATE FUNCTION pg_temp.run_scheduler(p_limit integer DEFAULT 20)
+RETURNS TABLE (content_id uuid, scheduled_by uuid, ok boolean, result jsonb, error text, detail text, retry_at timestamptz)
+LANGUAGE plpgsql AS $$
+DECLARE
+  due record;
+BEGIN
+  FOR due IN SELECT d.content_id AS id, d.lock_version AS version FROM public.cms_due_scheduled(p_limit) d LOOP
+    RETURN QUERY SELECT * FROM public.cms_finish_scheduled(due.id, due.version, 'passed');
+  END LOOP;
+END;
+$$;
+
 -- The scheduler ----------------------------------------------------------------------
-CREATE TEMP TABLE claimed AS SELECT * FROM cms_claim_due_scheduled(10);
+CREATE TEMP TABLE claimed AS SELECT * FROM pg_temp.run_scheduler(10);
 SELECT is(
   (SELECT q.after->>'slug' FROM cms_revalidate_queue q
     WHERE q.id = (SELECT (result->>'refresh_id')::bigint FROM claimed WHERE ok)),
