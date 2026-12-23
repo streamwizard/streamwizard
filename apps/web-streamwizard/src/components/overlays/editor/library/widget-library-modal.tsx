@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -39,7 +40,9 @@ import {
 } from "@/actions/widgets/widget-library";
 import type { WidgetTemplate, Widget } from "@/types/widgets";
 import { Plus, Pencil, Trash2, Code2, Sparkles } from "lucide-react";
-import { primeWidgetCache } from "@/components/overlays/widgets/custom/widget-cache";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
+import { primeWidgetCache } from "@/lib/overlays/widget-cache";
 import { LibraryCard, type LibraryEntry } from "@/components/overlays/editor/library/library-card";
 import { DEFAULT_WIDGET_HTML, DEFAULT_WIDGET_JS } from "@/components/overlays/editor/library/new-widget-template";
 
@@ -55,28 +58,41 @@ export function WidgetLibraryModal({ open, onOpenChange, onAddToCanvas }: Widget
   const [libraryEntries, setLibraryEntries] = useState<LibraryEntry[]>([]);
   const [widgetTemplates, setWidgetTemplates] = useState<WidgetTemplate[]>([]);
   const [loadingMine, setLoadingMine] = useState(false);
+  const [mineLoaded, setMineLoaded] = useState(false);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [search, setSearch] = useState("");
   const [newWidgetName, setNewWidgetName] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setLoadingMine(true);
-    getWidgets().then(({ data }) => {
-      setMyWidgets(data ?? []);
-      // Adding one to the canvas should render it without a second fetch.
-      primeWidgetCache(data ?? []);
-      setLoadingMine(false);
-    });
-    getWidgetTemplates().then(({ data }) => setWidgetTemplates(data ?? []));
+    setMineLoaded(false);
     setLoadingLibrary(true);
-    getApprovedLibraryEntries().then(({ data }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setLibraryEntries((data ?? []) as any);
+    // One guard, so a lost connection gives one message.
+    guardRequest(
+      () =>
+        Promise.all([
+          getWidgets().then(({ data }) => {
+            setMyWidgets(data ?? []);
+            setMineLoaded(data !== null);
+            // Adding one to the canvas should render it without a second fetch.
+            primeWidgetCache(data ?? []);
+            setLoadingMine(false);
+          }),
+          getWidgetTemplates().then(({ data }) => setWidgetTemplates(data ?? [])),
+          getApprovedLibraryEntries().then(({ data }) => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            setLibraryEntries((data ?? []) as any);
+            setLoadingLibrary(false);
+          }),
+        ]),
+      "We couldn't load the widget library. Check your connection, then open it again.",
+    ).finally(() => {
+      setLoadingMine(false);
       setLoadingLibrary(false);
     });
   }, [open]);
@@ -84,13 +100,15 @@ export function WidgetLibraryModal({ open, onOpenChange, onAddToCanvas }: Widget
   function handleCreate() {
     if (!newWidgetName.trim()) return;
     startTransition(async () => {
-      const { data } = await createWidget({ name: newWidgetName.trim(), html: DEFAULT_WIDGET_HTML, js: DEFAULT_WIDGET_JS });
-      if (data) {
-        setCreateOpen(false);
-        setNewWidgetName("");
-        onOpenChange(false);
-        router.push(`/dashboard/widgets/${data.id}`);
+      const { data, error } = await createWidget({ name: newWidgetName.trim(), html: DEFAULT_WIDGET_HTML, js: DEFAULT_WIDGET_JS });
+      if (!data) {
+        toast.error(error ?? "Couldn't create that widget. Try again?");
+        return;
       }
+      setCreateOpen(false);
+      setNewWidgetName("");
+      onOpenChange(false);
+      router.push(`/dashboard/widgets/${data.id}`);
     });
   }
 
@@ -103,7 +121,11 @@ export function WidgetLibraryModal({ open, onOpenChange, onAddToCanvas }: Widget
     const id = deleteTargetId;
     setDeleteTargetId(null);
     startTransition(async () => {
-      await deleteWidget(id);
+      const { error } = await deleteWidget(id);
+      if (error) {
+        toast.error(error);
+        return;
+      }
       setMyWidgets((prev) => prev.filter((w) => w.id !== id));
     });
   }
@@ -116,9 +138,11 @@ export function WidgetLibraryModal({ open, onOpenChange, onAddToCanvas }: Widget
   function handleUseWidgetTemplate(templateId: string, addToCanvas: boolean) {
     setInstallingId(templateId);
     startTransition(async () => {
-      const { data } = await installWidgetTemplate(templateId);
-      setInstallingId(null);
-      if (!data) return;
+      const { data, error } = await installWidgetTemplate(templateId).finally(() => setInstallingId(null));
+      if (!data) {
+        toast.error(error ?? "Couldn't install that widget. Try again?");
+        return;
+      }
       setMyWidgets((prev) => [data, ...prev]);
       primeWidgetCache([data]);
       if (addToCanvas) {
@@ -131,12 +155,13 @@ export function WidgetLibraryModal({ open, onOpenChange, onAddToCanvas }: Widget
   function handleInstall(entryId: string) {
     setInstallingId(entryId);
     startTransition(async () => {
-      const { data } = await installWidgetFromLibrary(entryId);
-      setInstallingId(null);
-      if (data) {
-        setMyWidgets((prev) => [data, ...prev]);
-        primeWidgetCache([data]);
+      const { data, error } = await installWidgetFromLibrary(entryId).finally(() => setInstallingId(null));
+      if (!data) {
+        toast.error(error ?? "Couldn't install that widget. Try again?");
+        return;
       }
+      setMyWidgets((prev) => [data, ...prev]);
+      primeWidgetCache([data]);
     });
   }
 
@@ -228,7 +253,12 @@ export function WidgetLibraryModal({ open, onOpenChange, onAddToCanvas }: Widget
             </div>
 
             {loadingMine && <p className="text-sm text-muted-foreground text-center py-8">Loading…</p>}
-            {!loadingMine && myWidgets.length === 0 && (
+            {!loadingMine && !mineLoaded && (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                We couldn&apos;t load your widgets. Close the library and open it again.
+              </p>
+            )}
+            {!loadingMine && mineLoaded && myWidgets.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-8">
                 No widgets yet. Create your first one to get started.
               </p>

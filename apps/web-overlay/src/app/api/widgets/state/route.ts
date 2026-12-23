@@ -2,16 +2,28 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { reportError } from "@repo/sentry";
 import { overlayItemBelongsToScene } from "@repo/supabase/queries/overlays/overlays";
-import { selectWidgetInstanceStateByItem, updateWidgetInstanceState } from "@repo/supabase/queries/overlays/widgets";
+import {
+  insertWidgetInstanceState,
+  selectPlacedWidget,
+  selectWidgetInstanceStateByItem,
+  updateWidgetInstanceState,
+} from "@repo/supabase/queries/overlays/widgets";
 // Was a second copy of the same allowlist. Shared now so the sandboxed-iframe
 // origin can't be handled in one route and forgotten in the other.
-import { corsHeaders, isRateLimited, isWidgetApiToken, resolveWidgetApiToken } from "@/lib/widget-api";
+import {
+  corsHeaders,
+  isRateLimited,
+  isWidgetApiToken,
+  resolveWidgetApiToken,
+  type WidgetApiCaller,
+} from "@/lib/widget-api";
 import {
   MAX_WIDGET_STATE_BODY_BYTES,
   MAX_WIDGET_STATE_BYTES,
   widgetItemIdSchema,
   widgetStateBytes,
   widgetStateWriteSchema,
+  type WidgetState,
 } from "@/schemas/widget-state";
 import { readBearerToken } from "@repo/service-token/bearer";
 
@@ -36,11 +48,11 @@ function refuseToken(req: NextRequest, token: string): NextResponse | null {
 }
 
 /**
- * null when the token doesn't reach the item; throws on a failed lookup. A
- * widget's own token reaches the one item it was made for. The overlay page's
- * scene token reaches every item of its scene.
+ * Who asks, or null when the token doesn't reach the item; throws on a failed
+ * lookup. A widget's own token reaches the one item it was made for. The
+ * overlay page's scene token reaches every item of its scene.
  */
-async function resolveInstance(token: string, itemId: string) {
+async function resolveCaller(token: string, itemId: string): Promise<WidgetApiCaller | null> {
   const caller = await resolveWidgetApiToken(token);
   if (!caller) return null;
 
@@ -50,10 +62,36 @@ async function resolveInstance(token: string, itemId: string) {
   } else if (!(await overlayItemBelongsToScene(supabaseAdmin, itemId, caller.sceneId))) {
     return null;
   }
+  return caller;
+}
 
-  const { data: instance, error: instanceError } = await selectWidgetInstanceStateByItem(supabaseAdmin, itemId, caller.userId);
-  if (instanceError) throw instanceError;
-  return instance ?? null;
+/** The row that holds the item's state. A widget has none until it saves for the first time. */
+async function findInstance(caller: WidgetApiCaller, itemId: string) {
+  const { data, error } = await selectWidgetInstanceStateByItem(supabaseAdmin, itemId, caller.userId);
+  if (error) throw error;
+  return data;
+}
+
+/** False when the item holds no widget that could have a state. Throws when the save fails. */
+async function saveState(caller: WidgetApiCaller, itemId: string, state: WidgetState) {
+  const instance = await findInstance(caller, itemId);
+  if (instance) {
+    const { error } = await updateWidgetInstanceState(supabaseAdmin, instance.id, state);
+    if (error) throw error;
+    return true;
+  }
+
+  const { data: widget, error: lookupError } = await selectPlacedWidget(supabaseAdmin, itemId, caller);
+  if (lookupError) throw lookupError;
+  if (!widget) return false;
+  const { error } = await insertWidgetInstanceState(supabaseAdmin, {
+    overlay_item_id: itemId,
+    widget_id: widget.id,
+    user_id: caller.userId,
+    widget_state: state,
+  });
+  if (error) throw error;
+  return true;
 }
 
 // The token is a secret: header only, so it stays out of URLs, logs and
@@ -78,16 +116,17 @@ export async function GET(req: NextRequest) {
   const refused = refuseToken(req, token);
   if (refused) return refused;
 
-  let instance: Awaited<ReturnType<typeof resolveInstance>>;
+  let state: unknown;
   try {
-    instance = await resolveInstance(token, parsedItemId.data);
+    const caller = await resolveCaller(token, parsedItemId.data);
+    if (!caller) return unauthorized(req);
+    state = (await findInstance(caller, parsedItemId.data))?.widget_state ?? {};
   } catch (error) {
     reportError(error, "widget-state.read", { itemId: parsedItemId.data });
     return NextResponse.json({ error: "Failed to read state" }, { status: 500, headers: corsHeaders(req) });
   }
-  if (!instance) return unauthorized(req);
 
-  return NextResponse.json({ state: instance.widget_state ?? {} }, { headers: corsHeaders(req) });
+  return NextResponse.json({ state }, { headers: corsHeaders(req) });
 }
 
 export async function POST(req: NextRequest) {
@@ -126,11 +165,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const instance = await resolveInstance(token, parsed.data.itemId);
-    if (!instance) return unauthorized(req);
-
-    const { error } = await updateWidgetInstanceState(supabaseAdmin, instance.id, parsed.data.state);
-    if (error) throw error;
+    const caller = await resolveCaller(token, parsed.data.itemId);
+    if (!caller || !(await saveState(caller, parsed.data.itemId, parsed.data.state))) return unauthorized(req);
   } catch (error) {
     reportError(error, "widget-state.write", { itemId: parsed.data.itemId });
     return NextResponse.json({ error: "Failed to save state" }, { status: 500, headers: corsHeaders(req) });

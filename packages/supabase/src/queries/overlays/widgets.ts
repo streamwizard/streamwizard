@@ -1,4 +1,5 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+import { isGuid } from "@repo/schemas/ids";
 import type { Database, Json } from "../../types/supabase";
 
 /** Everything that touches the custom-widget tables: widgets, their per-item
@@ -83,13 +84,20 @@ export async function insertOverlayWidget(client: DBClient, payload: OverlayWidg
   return client.from("overlay_widgets").insert(payload).select().single();
 }
 
+/**
+ * `data` is the saved row's `updated_at`, or null when nothing was written: the
+ * widget is gone, or it isn't at `version` any more (the `updated_at` the
+ * changes are based on). Without a `version` the save goes over whatever is there.
+ */
 export async function updateOverlayWidget(
   client: DBClient,
   id: string,
   userId: string,
   updates: OverlayWidgetUpdate,
+  version?: string,
 ) {
-  return client.from("overlay_widgets").update(updates).eq("id", id).eq("user_id", userId);
+  const query = client.from("overlay_widgets").update(updates).eq("id", id).eq("user_id", userId);
+  return (version === undefined ? query : query.eq("updated_at", version)).select("updated_at").maybeSingle();
 }
 
 export async function deleteOverlayWidget(client: DBClient, id: string, userId: string) {
@@ -127,6 +135,34 @@ export async function selectWidgetInstanceStateByItem(client: DBClient, overlayI
     .eq("overlay_item_id", overlayItemId)
     .eq("user_id", ownerId)
     .maybeSingle();
+}
+
+/** The custom widget placed on an item of a scene, when it is one of the owner's own. */
+export async function selectPlacedWidget(
+  client: DBClient,
+  overlayItemId: string,
+  { sceneId, userId }: { sceneId: string; userId: string },
+): Promise<{ data: { id: string } | null; error: PostgrestError | null }> {
+  const { data: item, error } = await client
+    .from("overlay_items")
+    .select("widget_id:config->>widget_id")
+    .eq("id", overlayItemId)
+    .eq("scene_id", sceneId)
+    .eq("type", "custom_widget")
+    .maybeSingle();
+  // Until a widget is picked for the item, its id is empty.
+  if (error || !isGuid(item?.widget_id)) return { data: null, error };
+  return client.from("overlay_widgets").select("id").eq("id", item.widget_id).eq("user_id", userId).maybeSingle();
+}
+
+/** Saves the runtime state of a placed widget that has no row yet. When another request was first, this state counts. */
+export async function insertWidgetInstanceState(
+  client: DBClient,
+  instance: { overlay_item_id: string; widget_id: string; user_id: string; widget_state: Json },
+) {
+  return client
+    .from("overlay_widget_instances")
+    .upsert({ ...instance, updated_at: new Date().toISOString() }, { onConflict: "overlay_item_id" });
 }
 
 export async function updateWidgetInstanceState(client: DBClient, instanceId: string, state: Json) {

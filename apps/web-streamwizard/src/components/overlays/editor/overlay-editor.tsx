@@ -34,7 +34,7 @@ import type { Widget } from "@/types/widgets";
 import {
   getCachedWidget,
   primeWidgetCache,
-} from "@/components/overlays/widgets/custom/widget-cache";
+} from "@/lib/overlays/widget-cache";
 import { DemoDeck } from "@/components/shared/demo/demo-deck";
 import { overlayUrl } from "@/lib/overlays/overlay-url";
 import { saveOpenOverlay } from "@/lib/overlays/save-open-overlay";

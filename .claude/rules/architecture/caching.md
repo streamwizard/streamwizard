@@ -24,7 +24,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 **Server-side only:** Bun services, and in the Next apps server actions, route handlers, server components and `src/lib` code that only runs on the server. Never import it in a `"use client"` component or a hook a client component uses: in the browser it would be one throwaway copy per tab, and its point (sparing Supabase and Twitch) is lost.
 
-- **Client code:** fetched data is cached with SWR (web-admin) or a module-level store read through `useSyncExternalStore` that dedupes in-flight requests (web-streamwizard, for example `components/overlays/widgets/custom/widget-cache.ts`); UI state stays in component state or a zustand store. Per-key cooldowns in overlay renderers are a `Map` in a ref that gets pruned past a size cap (`cooldownAllows` in the emote widget), because a browser source runs for a whole stream. These spare our own UI, not Supabase, so never rely on them for a server limit.
+- **Client code:** fetched data is cached with SWR (web-admin) or a module-level store read through `useSyncExternalStore` that dedupes in-flight requests (web-streamwizard, for example `lib/overlays/widget-cache.ts`, which keeps the newest `updated_at` and hears about saves in other tabs over a `BroadcastChannel`); UI state stays in component state or a zustand store. Per-key cooldowns in overlay renderers are a `Map` in a ref that gets pruned past a size cap (`cooldownAllows` in the emote widget), because a browser source runs for a whole stream. These spare our own UI, not Supabase, so never rely on them for a server limit.
 
 ## Using `TtlCache`
 

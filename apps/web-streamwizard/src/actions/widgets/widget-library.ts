@@ -4,6 +4,7 @@ import { guidSchema } from "@repo/schemas/ids";
 import { revalidatePath } from "next/cache";
 import { reportError } from "@repo/sentry";
 import { toActionError, zodErrorMessage } from "@/lib/action-error";
+import { sameConfig } from "@/lib/overlays/save-diff";
 import { track } from "@/lib/tracking/track";
 import {
   getWidgetTemplateSummaries,
@@ -41,6 +42,8 @@ import {
 
 const ERROR_SCOPE = "actions/widgets";
 const NOT_FOUND = "Widget not found";
+const SAVED_ELSEWHERE =
+  "This widget was saved somewhere else after you opened it, so we didn't save over that. Your changes are still in the editor: copy what you need, then reload to get the other version.";
 
 type OverlayWidgetInstance = Omit<
   Database["public"]["Tables"]["overlay_widget_instances"]["Row"],
@@ -116,6 +119,11 @@ export async function createWidget(input: {
   return { data: data as unknown as Widget | null, error: null };
 }
 
+/**
+ * Saves a widget. `updates.version` is the version the changes are based on
+ * (the row's `updated_at`): when the stored widget is newer, nothing is written.
+ * The answer carries the version to base the next save on.
+ */
 export async function updateWidget(
   id: string,
   updates: Partial<{
@@ -126,19 +134,34 @@ export async function updateWidget(
     extra_css: string;
     fields: WidgetFieldSchema;
     tags: string[];
+    version: string;
   }>,
-) {
+): Promise<{ error: string | null; version?: string }> {
   const ctx = await tryAuthContext();
   if (!ctx) return { error: "Unauthorized" };
   const parsed = updateWidgetSchema.safeParse({ id, updates });
   if (!parsed.success) return { error: zodErrorMessage(parsed.error, "Couldn't save that widget") };
 
-  const { error } = await updateOverlayWidget(ctx.supabase, parsed.data.id, ctx.user.id, {
-    ...parsed.data.updates,
-    fields: parsed.data.updates.fields as never,
-    updated_at: new Date().toISOString(),
-  });
-  return { error: error ? toActionError(error, ERROR_SCOPE, "Couldn't save that widget. Try again?") : null };
+  const { version, ...changes } = parsed.data.updates;
+  const failed = "Couldn't save that widget. Try again?";
+  const { data: saved, error } = await updateOverlayWidget(
+    ctx.supabase,
+    parsed.data.id,
+    ctx.user.id,
+    { ...changes, fields: changes.fields as never, updated_at: new Date().toISOString() },
+    version,
+  );
+  if (error) return { error: toActionError(error, ERROR_SCOPE, failed) };
+  if (saved) return { error: null, version: saved.updated_at };
+
+  const { data: stored, error: readError } = await selectOverlayWidget(ctx.supabase, parsed.data.id, ctx.user.id);
+  // PGRST116 is .single() finding no row: the widget is gone.
+  if (readError && readError.code !== "PGRST116") return { error: toActionError(readError, ERROR_SCOPE, failed) };
+  if (!stored) return { error: NOT_FOUND };
+  // Nothing to write over: this is what a retry looks like when the first try
+  // did arrive and only its answer got lost.
+  const isStored = Object.entries(changes).every(([column, value]) => sameConfig(stored[column as keyof typeof stored], value));
+  return isStored ? { error: null, version: stored.updated_at } : { error: SAVED_ELSEWHERE };
 }
 
 export async function deleteWidget(id: string) {

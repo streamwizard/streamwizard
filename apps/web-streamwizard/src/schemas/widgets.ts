@@ -73,9 +73,13 @@ export const widgetSnapshotSchema = z.object({
   fields: z.record(z.string().max(100), z.unknown()).refine(isWithinFieldLimit, FIELD_LIMIT_MESSAGE),
 });
 
+/**
+ * `version` is the widget's `updated_at` when the editor loaded or last saved
+ * it. A tab from before it existed sends none, and saves without the check.
+ */
 export const updateWidgetSchema = z.object({
   id: guidSchema,
-  updates: z.object({ name: widgetName, ...widgetSourceShape }).partial(),
+  updates: z.object({ name: widgetName, ...widgetSourceShape, version: z.string().max(64) }).partial(),
 });
 
 /** Ids read out of overlay item configs; anything that isn't a uuid can't match a row and is dropped. */

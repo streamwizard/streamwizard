@@ -6,11 +6,12 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { asCustomWidgetConfig } from "@repo/ui/components/overlay/types/item";
 import type { OverlayInspectorAppendProps } from "../../registry/overlay-widget-registry.types";
 import { getWidgets, getOrCreateWidgetInstance } from "@/actions/widgets/widget-library";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import type { Widget } from "@/types/widgets";
 import { Button } from "@repo/ui";
 import { WidgetFieldList } from "./widget-field-input";
 import { useOverlayStore } from "@/stores/overlay-editor-store";
-import { primeWidgetCache, useWidget } from "./widget-cache";
+import { primeWidgetCache, useWidget } from "@/lib/overlays/widget-cache";
 
 export function CustomWidgetSettings({
   item,
@@ -114,15 +115,15 @@ export function CustomWidgetSettings({
 }
 
 function WidgetPicker({ onSelect }: { onSelect: (widgetId: string) => void }) {
-  const [widgets, setWidgets] = useState<Widget[]>([]);
+  const [widgets, setWidgets] = useState<Widget[] | null>(null);
   const [loading, setLoading] = useState(true);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentUrl = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`;
 
   useEffect(() => {
-    getWidgets().then(({ data }) => {
-      setWidgets(data ?? []);
+    requestOrFail(getWidgets, () => ({ data: null })).then(({ data }) => {
+      setWidgets(data);
       // Picking from this list should render the widget without another trip.
       primeWidgetCache(data ?? []);
       setLoading(false);
@@ -131,6 +132,14 @@ function WidgetPicker({ onSelect }: { onSelect: (widgetId: string) => void }) {
 
   if (loading) {
     return <p className="text-xs text-muted-foreground">Loading widgets…</p>;
+  }
+
+  if (!widgets) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        We couldn&apos;t load your widgets. Select this element again to retry.
+      </p>
+    );
   }
 
   if (widgets.length === 0) {

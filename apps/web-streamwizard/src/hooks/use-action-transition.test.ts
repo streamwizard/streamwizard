@@ -3,13 +3,11 @@ import { Glob } from "bun";
 
 // A failed request inside React's own useTransition replaces the page with the
 // error screen, and what was typed goes with it. These only refresh the page or
-// catch the failure themselves, except widget-library-modal: move that one over
-// when you touch it. Don't add files here.
+// catch the failure themselves. Don't add files here.
 const PLAIN_TRANSITIONS = [
   "components/onboarding/setup-blocker-card.tsx",
   "components/onboarding/steps/discord-step.tsx",
   "components/onboarding/steps/pick-overlay-step.tsx",
-  "components/overlays/editor/library/widget-library-modal.tsx",
   "components/public/cms/content-hub.tsx",
   "components/public/cms/preview/preview-bridge.tsx",
   "components/shared/demo/use-demo-panel.ts",

@@ -23,6 +23,7 @@ export const widgetItemIdSchema = z.uuid();
 
 /** A plain object of JSON values; arrays, primitives and null are refused. */
 export const widgetStateSchema = z.record(z.string().max(MAX_STATE_KEY_LENGTH), z.json());
+export type WidgetState = z.infer<typeof widgetStateSchema>;
 
 export const widgetStateWriteSchema = z.object({
   itemId: widgetItemIdSchema,
@@ -30,6 +31,6 @@ export const widgetStateWriteSchema = z.object({
 });
 
 /** UTF-8 size of the state as it will be stored. */
-export function widgetStateBytes(state: z.infer<typeof widgetStateSchema>): number {
+export function widgetStateBytes(state: WidgetState): number {
   return Buffer.byteLength(JSON.stringify(state), "utf8");
 }
