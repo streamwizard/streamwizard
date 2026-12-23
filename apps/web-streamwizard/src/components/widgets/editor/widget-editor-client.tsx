@@ -368,7 +368,8 @@ export function WidgetEditorClient({ widget }: { widget: Widget }) {
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Your widget will be reviewed before appearing in the library.
+                  We review your widget before it shows up in the library. Published it before? This version
+                  replaces that one, which leaves the library until we&apos;ve reviewed it.
                 </p>
                 <div className="flex justify-end gap-2">
                   <Button

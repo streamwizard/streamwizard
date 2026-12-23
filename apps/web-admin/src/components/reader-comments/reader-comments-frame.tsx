@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { MessagesSquare } from "lucide-react";
-import { Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@repo/ui";
 import { PageHeader } from "@/components/shared/page/page-header";
+import { PageLinks } from "@/components/shared/page/page-links";
 import { PageTabs } from "@/components/shared/page/page-tabs";
 import {
   EMPTY_VIEWS,
@@ -55,17 +55,7 @@ export function ReaderCommentsFrame({
       ) : (
         children
       )}
-      {(page > 1 || hasMore) && (
-        <nav aria-label="Pages" className="flex items-center justify-between gap-2">
-          <Button variant="outline" className="h-11 md:h-9" disabled={page === 1} asChild={page > 1}>
-            {page > 1 ? <Link href={readerCommentsHref(view, page - 1)}>Previous</Link> : "Previous"}
-          </Button>
-          <span className="text-sm text-muted-foreground tabular-nums">Page {page}</span>
-          <Button variant="outline" className="h-11 md:h-9" disabled={!hasMore} asChild={hasMore}>
-            {hasMore ? <Link href={readerCommentsHref(view, page + 1)}>Next</Link> : "Next"}
-          </Button>
-        </nav>
-      )}
+      <PageLinks page={page} hasMore={hasMore} href={(to) => readerCommentsHref(view, to)} />
     </div>
   );
 }

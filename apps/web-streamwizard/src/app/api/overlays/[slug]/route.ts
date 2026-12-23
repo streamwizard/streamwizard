@@ -4,7 +4,7 @@ import {
   toPublicOverlayApiItems,
 } from "@repo/ui/components/overlay/types/item";
 import { NextRequest, NextResponse } from "next/server";
-import { getActiveOverlaySceneBySlug, getAllOverlayItemsByScene } from "@repo/supabase/queries/overlays/overlays";
+import { getActiveOverlaySceneBySlug, getOverlayItemsForPlayback } from "@repo/supabase/queries/overlays/overlays";
 import { overlayCorsHeaders } from "@/lib/overlays/overlay-cors";
 import { reportError } from "@repo/sentry";
 import { MissLimiter } from "@repo/ttl-cache/miss-limiter";
@@ -48,7 +48,7 @@ export async function GET(
       );
     }
 
-    const { data: items, error: itemsError } = await getAllOverlayItemsByScene(supabase, scene.id);
+    const { data: items, error: itemsError } = await getOverlayItemsForPlayback(supabase, scene.id);
 
     if (itemsError) {
       return NextResponse.json(
@@ -57,7 +57,7 @@ export async function GET(
       );
     }
 
-    const overlayItems = (items ?? []).map((row) => overlayItemFromDbRow(row));
+    const overlayItems = items.map((row) => overlayItemFromDbRow(row));
     const payload = {
       id: scene.id,
       name: scene.name,

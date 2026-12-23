@@ -5,6 +5,7 @@ import { reportError } from "@repo/sentry";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
+  countPendingLibraryEntries,
   selectPendingLibraryEntries,
   approveLibraryEntry as approveEntry,
   deleteLibraryEntry,
@@ -22,14 +23,24 @@ const approveSchema = z.object({
   reviewHash: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
-export async function getPendingLibraryEntries() {
+const pendingPageSchema = z.object({ page: z.number().int().min(1).max(100_000) });
+
+/** One page of the submissions waiting for review, and how many wait in all. */
+export async function getPendingLibraryEntries(input: z.input<typeof pendingPageSchema>) {
   const ctx = await tryAdminContext();
   if (!ctx) return { data: null, error: FORBIDDEN };
+  const parsed = pendingPageSchema.safeParse(input);
+  if (!parsed.success) return { data: null, error: BAD_INPUT };
+
   const failed = "Couldn't load the pending widgets. Try again?";
   try {
-    const { data, error } = await selectPendingLibraryEntries(ctx.adminClient);
-    if (error) reportError(error, "widget-library.list");
-    return { data, error: error ? failed : null };
+    const [entries, waiting] = await Promise.all([
+      selectPendingLibraryEntries(ctx.adminClient, parsed.data.page),
+      countPendingLibraryEntries(ctx.adminClient),
+    ]);
+    const error = entries.error ?? waiting.error;
+    if (error) throw error;
+    return { data: { entries: entries.data ?? [], waiting: waiting.count ?? 0 }, error: null };
   } catch (error) {
     return toDataError(error, "widget-library.list", failed);
   }

@@ -71,13 +71,21 @@ type ClipScope =
 
 const MAX_FOLDERS = 50;
 
+/** What one of the two caches below holds at most: a folder can list 1000 clips, and an item's config can be 1 MB. */
+const cacheBytes = { max: 32 * 1024 * 1024, of: (value: unknown) => Buffer.byteLength(JSON.stringify(value)) };
+
 /**
  * Folder membership barely changes mid-stream, and the widget now resolves scope
  * on every clip transition — without this the junction table gets queried once
  * per clip for the whole broadcast. Bounded, with a short negative TTL: it was
  * a plain Map that grew with every caller-chosen key.
  */
-const folderScopeCache = new TtlCache<string[]>({ ttlMs: 60_000, negativeTtlMs: 10_000, maxEntries: 2000 });
+const folderScopeCache = new TtlCache<string[]>({
+  ttlMs: 60_000,
+  negativeTtlMs: 10_000,
+  maxEntries: 2000,
+  bytes: cacheBytes,
+});
 
 async function getTwitchClipIdsInFolders(
   ownerUserId: string,
@@ -285,6 +293,7 @@ const clipsItems = new TtlCache<AuthorizedOverlayItem>({
   ttlMs: CREDENTIAL_TTL_MS,
   negativeTtlMs: 10_000,
   maxEntries: 2000,
+  bytes: cacheBytes,
 });
 
 /**

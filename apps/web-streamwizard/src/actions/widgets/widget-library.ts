@@ -16,11 +16,13 @@ import {
   insertOverlayWidget,
   insertOverlayWidgetInstance,
   overlayWidgetColumns,
+  resubmitLibraryEntry,
   selectApprovedLibraryEntries,
   selectApprovedLibraryEntry,
   selectOverlayWidget,
   selectOverlayWidgets,
   selectOverlayWidgetsByIds,
+  selectOwnLibraryEntry,
   selectWidgetInstanceByItem,
   updateOverlayWidget,
 } from "@repo/supabase/queries/overlays/widgets";
@@ -194,14 +196,16 @@ export async function publishWidgetToLibrary(
   const { data: owned } = await selectOverlayWidget(ctx.supabase, listing.widgetId, ctx.user.id);
   if (!owned) return { error: NOT_FOUND };
 
-  const { error } = await insertLibraryEntry(ctx.supabase, {
-    widget_id: listing.widgetId,
-    user_id: ctx.user.id,
-    title: listing.title,
-    description: listing.description,
-    tags: listing.tags,
-  });
-  if (error) return { error: toActionError(error, ERROR_SCOPE, "Couldn't publish that widget. Try again?") };
+  const failed = "Couldn't publish that widget. Try again?";
+  const { data: entry, error: entryError } = await selectOwnLibraryEntry(ctx.supabase, listing.widgetId, ctx.user.id);
+  if (entryError) return { error: toActionError(entryError, ERROR_SCOPE, failed) };
+
+  // A widget has one entry in the library, so publishing it again updates that one.
+  const { title, description, tags } = listing;
+  const { error } = entry
+    ? await resubmitLibraryEntry(ctx.supabase, entry.id, { title, description, tags })
+    : await insertLibraryEntry(ctx.supabase, { widget_id: listing.widgetId, user_id: ctx.user.id, title, description, tags });
+  if (error) return { error: toActionError(error, ERROR_SCOPE, failed) };
   await track("custom_widget_published", { widget_id: listing.widgetId }, ctx.user);
   return { error: null };
 }

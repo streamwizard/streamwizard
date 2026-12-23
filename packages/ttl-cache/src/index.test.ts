@@ -66,6 +66,50 @@ describe("TtlCache", () => {
     expect(cache.get("b")).toBe("2");
   });
 
+  describe("with a limit in bytes", () => {
+    const lengths = (max: number, options: { ttlMs?: number; now?: () => number } = {}) =>
+      new TtlCache<string>({ ttlMs: 10_000, bytes: { max, of: (value) => value.length }, ...options });
+
+    it("drops the oldest entries until a new one fits, keys included", () => {
+      const cache = lengths(100);
+      cache.set("a", "x".repeat(39));
+      cache.set("b", "x".repeat(39));
+      expect(cache.stats().bytes).toBe(80);
+      cache.set("c", "x".repeat(59));
+
+      expect(cache.get("a")).toBeUndefined();
+      expect(cache.get("b")).toHaveLength(39);
+      expect(cache.stats().bytes).toBe(100);
+    });
+
+    it("doesn't keep a value that is bigger than the whole limit, and drops nothing for it", () => {
+      const cache = lengths(100);
+      cache.set("a", "small");
+      cache.set("b", "x".repeat(100));
+      expect(cache.get("b")).toBeUndefined();
+      expect(cache.get("a")).toBe("small");
+    });
+
+    it("keeps the count right when entries are replaced, removed, expire or are cleared", () => {
+      const clock = fakeClock();
+      const cache = lengths(100, { ttlMs: 1000, now: clock.now });
+      cache.set("a", "12345");
+      cache.set("a", "123");
+      expect(cache.stats().bytes).toBe(4);
+      cache.set("b", null);
+      expect(cache.stats().bytes).toBe(5);
+      cache.delete("a");
+      cache.delete("a");
+      expect(cache.stats().bytes).toBe(1);
+      clock.advance(1001);
+      cache.get("b");
+      expect(cache.stats().bytes).toBe(0);
+      cache.set("c", "123");
+      cache.clear();
+      expect(cache.stats().bytes).toBe(0);
+    });
+  });
+
   describe("fetch", () => {
     it("calls the loader once and serves the rest from cache", async () => {
       const cache = new TtlCache<string>({ ttlMs: 1000 });

@@ -1,8 +1,9 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
 
 type DBClient = SupabaseClient<Database>;
 type OverlaySceneInsert = Database["public"]["Tables"]["overlay_scenes"]["Insert"];
+type OverlayItemRow = Database["public"]["Tables"]["overlay_items"]["Row"];
 type OverlaySceneUpdate = Database["public"]["Tables"]["overlay_scenes"]["Update"];
 
 export async function getOverlayScenes(client: DBClient, userId: string) {
@@ -154,6 +155,49 @@ export async function getAllOverlayItemsByScene(client: DBClient, sceneId: strin
     .select("*")
     .eq("scene_id", sceneId)
     .order("z_index", { ascending: true });
+}
+
+/**
+ * The item settings one overlay loads with at most, as JSON. The database
+ * refuses a save above the same number (enforce_overlay_config_size), and
+ * measures the slightly longer jsonb text, so whatever it takes also loads.
+ */
+export const MAX_OVERLAY_CONFIG_BYTES = 4 * 1024 * 1024;
+
+/** An overlay whose items together are past MAX_OVERLAY_CONFIG_BYTES. */
+export class OverlayTooLargeError extends Error {
+  override name = "OverlayTooLargeError";
+}
+
+/** Items per request. Most overlays fit in one. */
+const PLAYBACK_PAGE_SIZE = 50;
+
+/**
+ * The items of a scene for whoever opens its public URL, bottom layer first.
+ * Reads page by page and stops past MAX_OVERLAY_CONFIG_BYTES: one process
+ * serves every overlay, so each one takes a bounded share of its memory.
+ */
+export async function getOverlayItemsForPlayback(
+  client: DBClient,
+  sceneId: string,
+): Promise<{ data: OverlayItemRow[]; error: null } | { data: null; error: PostgrestError | OverlayTooLargeError }> {
+  const items: OverlayItemRow[] = [];
+  let bytes = 0;
+  for (let last: string | null = null; ; ) {
+    let page = client.from("overlay_items").select("*").eq("scene_id", sceneId);
+    if (last) page = page.gt("id", last);
+    const { data, error } = await page.order("id", { ascending: true }).limit(PLAYBACK_PAGE_SIZE);
+    if (error) return { data: null, error };
+
+    for (const row of data) bytes += Buffer.byteLength(JSON.stringify(row.config));
+    if (bytes > MAX_OVERLAY_CONFIG_BYTES) {
+      return { data: null, error: new OverlayTooLargeError(`Overlay ${sceneId} has more than ${MAX_OVERLAY_CONFIG_BYTES} bytes of item settings`) };
+    }
+    items.push(...data);
+    if (data.length < PLAYBACK_PAGE_SIZE) break;
+    last = data.at(-1)!.id;
+  }
+  return { data: items.sort((a, b) => a.z_index - b.z_index), error: null };
 }
 
 /** What the overlay page needs to render a scene. It is sent to the browser, so keep it to that. */

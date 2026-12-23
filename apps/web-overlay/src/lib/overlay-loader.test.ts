@@ -40,12 +40,18 @@ let liveStates: Row[];
 function from(table: string) {
   let columns = "*";
   const filters: Array<[string, unknown]> = [];
+  let after: [string, string] | null = null;
+  let orderBy: string | null = null;
+  let max = Number.POSITIVE_INFINITY;
   const run = () => {
     queries.push(table);
     if (queryError?.table === table) return { data: null, error: { message: queryError.message } };
     const names = columns.split(",").map((name) => name.trim());
     const data = (tables[table] ?? [])
       .filter((row) => filters.every(([column, value]) => row[column] === value))
+      .filter((row) => !after || String(row[after[0]]) > after[1])
+      .sort((a, b) => (orderBy ? String(a[orderBy]).localeCompare(String(b[orderBy])) : 0))
+      .slice(0, max)
       .map((row) => (columns === "*" ? row : Object.fromEntries(names.map((name) => [name, row[name]]))));
     return { data, error: null };
   };
@@ -58,7 +64,18 @@ function from(table: string) {
       filters.push([column, value]);
       return query;
     },
-    order: async () => run(),
+    gt(column: string, value: string) {
+      after = [column, value];
+      return query;
+    },
+    order(column: string) {
+      orderBy = column;
+      return query;
+    },
+    limit: async (count: number) => {
+      max = count;
+      return run();
+    },
     maybeSingle: async () => {
       const { data, error } = run();
       return { data: data?.[0] ?? null, error };
@@ -198,6 +215,26 @@ describe("items", () => {
     queryError = { table: "overlay_items", message: "timeout" };
     expect(await loadOverlaySceneByOverlayId(SLUG)).toMatchObject({ ok: false, code: "DATABASE_ERROR" });
     expect(reported).toHaveLength(1);
+  });
+
+  test("a big overlay is read in pages and comes back whole, bottom layer first", async () => {
+    tables.overlay_items = Array.from({ length: 120 }, (_, i) => itemRow(`item-${String(i).padStart(3, "0")}`, { z_index: 120 - i }));
+    const items = await loadItems();
+    expect(items).toHaveLength(120);
+    expect(items.map((item) => item.z_index)).toEqual(Array.from({ length: 120 }, (_, i) => i + 1));
+    expect(queries.filter((table) => table === "overlay_items")).toHaveLength(3);
+  });
+
+  test("an overlay past 4 MB of item settings doesn't load, and the read stops there", async () => {
+    const megabyte = { text: "é".repeat(512 * 1024) };
+    tables.overlay_items = Array.from({ length: 3 }, (_, i) => itemRow(`big-${i}`, { config: megabyte }));
+    expect((await loadItems()).map((item) => item.id)).toEqual(["big-0", "big-1", "big-2"]);
+
+    queries = [];
+    tables.overlay_items = Array.from({ length: 200 }, (_, i) => itemRow(`big-${String(i).padStart(3, "0")}`, { config: i < 4 ? megabyte : {} }));
+    expect(await loadOverlaySceneByOverlayId(SLUG)).toMatchObject({ ok: false, code: "OVERLAY_TOO_LARGE" });
+    expect(queries.filter((table) => table === "overlay_items")).toHaveLength(1);
+    expect(reported).toEqual([]);
   });
 
   test("a workflow can show an element the design hides, and hide one it shows", async () => {

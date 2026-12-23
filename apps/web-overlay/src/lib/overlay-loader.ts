@@ -2,8 +2,9 @@ import "server-only";
 
 import {
   getActiveOverlaySceneBySlugMaybe,
-  getAllOverlayItemsByScene,
   getActiveOverlaySceneBySubscriberToken,
+  getOverlayItemsForPlayback,
+  OverlayTooLargeError,
 } from "@repo/supabase/queries/overlays/overlays";
 import { listOverlayLiveStates } from "@repo/supabase/queries/overlays/live-states";
 import type { OverlayItemLiveState } from "@repo/schemas/overlay-live";
@@ -24,6 +25,7 @@ import { z } from "zod";
 type LoadOverlayErrorCode =
   | "MISSING_LOOKUP"
   | "SCENE_NOT_FOUND"
+  | "OVERLAY_TOO_LARGE"
   | "DATABASE_ERROR";
 
 type LoadOverlayResult =
@@ -45,6 +47,7 @@ const SLUG_NOT_FOUND: LoadOverlayResult = {
 
 // Shown in OBS when the database read fails; the detail goes to Sentry.
 const OVERLAY_LOAD_FAILED = "Couldn't load this overlay. It retries on the next refresh.";
+const OVERLAY_TOO_LARGE = "This overlay is too big to load. Remove some elements from it in the editor.";
 
 function asRecord(j: Json): Record<string, unknown> {
   return typeof j === "object" && j !== null && !Array.isArray(j)
@@ -229,7 +232,7 @@ async function loadOverlay(lookup: ReturnType<typeof getActiveOverlaySceneBySlug
   if (!scene) return SLUG_NOT_FOUND;
 
   const [{ data: rawItems, error: itemsError }, liveStates] = await Promise.all([
-    getAllOverlayItemsByScene(supabaseAdmin, scene.id),
+    getOverlayItemsForPlayback(supabaseAdmin, scene.id),
     // Without them the overlay shows the design, which beats no overlay.
     listOverlayLiveStates(supabaseAdmin, scene.id).catch((error: unknown) => {
       reportError(error, "overlay.loadOverlay: live states query");
@@ -237,6 +240,11 @@ async function loadOverlay(lookup: ReturnType<typeof getActiveOverlaySceneBySlug
     }),
   ]);
 
+  if (itemsError instanceof OverlayTooLargeError) {
+    // The streamer's to fix, and an open overlay asks again and again, so no report.
+    console.log("[overlay-loader]", itemsError.message);
+    return { ok: false, code: "OVERLAY_TOO_LARGE", message: OVERLAY_TOO_LARGE };
+  }
   if (itemsError) {
     reportError(itemsError, "overlay.loadOverlay: items query");
     return {
@@ -249,7 +257,7 @@ async function loadOverlay(lookup: ReturnType<typeof getActiveOverlaySceneBySlug
   // A workflow can show an element the design hides, and the other way around.
   // What stays hidden isn't sent: this page is public.
   const liveVisible = new Map(liveStates.map((state) => [state.itemId, state.visible]));
-  const visibleFirst = (rawItems ?? []).filter((row) => liveVisible.get(row.id) ?? row.is_visible !== false);
+  const visibleFirst = rawItems.filter((row) => liveVisible.get(row.id) ?? row.is_visible !== false);
   const items = mergeDisplayChildrenIntoClipsWidgets(visibleFirst);
 
   return { ok: true, scene, items, liveStates };
