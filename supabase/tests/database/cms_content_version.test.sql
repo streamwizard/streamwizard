@@ -90,9 +90,23 @@ SELECT cms_publish('e9000000-0000-4000-8000-000000000001', NULL, NULL);
 SELECT is(pg_temp.moved(), 0, 'publishing leaves it');
 SELECT cms_unpublish('e9000000-0000-4000-8000-000000000001', NULL, NULL, 'draft');
 SELECT is(pg_temp.moved(), 0, 'unpublishing leaves it');
+-- The scheduler's two steps in one go, as when the checks rest-api runs in
+-- between pass.
+CREATE FUNCTION pg_temp.run_scheduler(p_limit integer DEFAULT 20)
+RETURNS TABLE (content_id uuid, scheduled_by uuid, ok boolean, result jsonb, error text, detail text, retry_at timestamptz)
+LANGUAGE plpgsql AS $$
+DECLARE
+  due record;
+BEGIN
+  FOR due IN SELECT d.content_id AS id, d.lock_version AS version FROM public.cms_due_scheduled(p_limit) d LOOP
+    RETURN QUERY SELECT * FROM public.cms_finish_scheduled(due.id, due.version, 'passed');
+  END LOOP;
+END;
+$$;
+
 SELECT cms_schedule('e9000000-0000-4000-8000-000000000001', 'a9000000-0000-4000-8000-000000000001', NULL, now() + interval '1 hour');
 UPDATE cms_content SET publish_at = now() - interval '1 minute' WHERE id = 'e9000000-0000-4000-8000-000000000001';
-SELECT is((SELECT ok FROM cms_claim_due_scheduled()), true, 'the scheduler publishes it');
+SELECT is((SELECT ok FROM pg_temp.run_scheduler()), true, 'the scheduler publishes it');
 SELECT is(pg_temp.moved(), 0, 'and leaves it');
 SELECT cms_trash('e9000000-0000-4000-8000-000000000001', NULL, NULL);
 SELECT is(pg_temp.moved(), 0, 'the trash leaves it');
