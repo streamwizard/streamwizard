@@ -4359,6 +4359,9 @@ export type Database = {
           installs: number
           is_approved: boolean
           likes: number
+          // Hand-edited for 20270102100000_widget_library_review_hash (a full gen-types run pulls in unrelated drift).
+          // A generated column: readable, never written.
+          review_hash: string
           source: Json | null
           tags: string[]
           title: string
@@ -6290,6 +6293,15 @@ export type Database = {
       overlay_widget_source_snapshot: {
         Args: { p_widget_id: string }
         Returns: Json
+      }
+      // Hand-edited for 20270102100000_widget_library_review_hash (a full gen-types run pulls in unrelated drift).
+      approve_widget_library_entry: {
+        Args: { p_entry_id: string; p_review_hash: string }
+        Returns: boolean
+      }
+      overlay_widget_library_review_hash: {
+        Args: { p_title: string; p_description: string; p_tags: string[]; p_source: Json }
+        Returns: string
       }
       platform_event_identity: { Args: { p_user_id: string }; Returns: Json }
       emit_twitch_token_refresh_failed: {
