@@ -19,19 +19,28 @@ Users signed in to StreamWizard can delete their account at:
 
 **Dashboard → Settings → Account → Delete my account**
 
-Server flow (`apps/web-streamwizard/src/actions/auth/delete-account.ts`). Revoking StreamWizard on Twitch runs the same cleanup through rest-api (`apps/rest-api/src/modules/eventsub/handlers/user-authorization-revoke.ts`), minus the Twitch steps.
+Every deletion runs the same steps, from `packages/supabase/src/queries/accounts/deletion.ts`. Three apps start it, each with its own credentials for Twitch, Discord, the nodes and R2:
 
-1. Revoke the Twitch token and delete the channel's EventSub subscriptions.
-2. Remove the Verified Member role in our Discord server.
-3. Destroy every Cloud OBS instance on its node (`DELETE /instances/:id` with an `instances:delete` node token): container, local config and the instance's `obs-configs/` and `obs-media/` folders. This must run while the `obs_instances` rows exist.
-4. Delete the user's R2 files: Discord ticket attachments and `assets/<user id>/` (media library).
-5. `public.delete_user_data(p_twitch_user_id, p_reason, p_actor_user_id)` removes the application rows, including the linked Discord member's activity, and anonymises ticket history (SECURITY DEFINER, service role only). Current body: the latest `CREATE OR REPLACE FUNCTION public.delete_user_data` in `supabase/migrations/`.
-6. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
-7. Close the user's ws-server sockets and redirect to `/goodbye`.
+- web-streamwizard, for the user's own deletion (`apps/web-streamwizard/src/actions/auth/delete-account.ts`).
+- web-admin, for **Delete account** on a user's page (`apps/web-admin/src/lib/users/account-deletion.ts`).
+- rest-api, when someone revokes StreamWizard on Twitch (minus the Twitch steps) and for the two jobs in 1.1 and 1.2 (`apps/rest-api/src/modules/accounts/delete-account.ts`).
 
-Comments on the blog and guides (`reader_comments`), the reports someone made and their posting limits go with the account in step 5, visible, waiting or hidden. The Discord message about a waiting or reported comment names the post only, not the reader or the text, so nothing is left there.
+The steps:
 
-Steps 1 to 4 are best-effort and reported to Sentry when they fail. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
+1. Delete the Discord ticket attachments from R2. This must run before step 6, which clears the list of them.
+2. Revoke the Twitch token and delete the channel's EventSub subscriptions.
+3. Remove the Verified Member role in our Discord server.
+4. Destroy every Cloud OBS instance on its node (`DELETE /instances/:id` with an `instances:delete` node token; web-admin uses `DELETE /admin/instances/:id` with an `admin:instances` token): container, local config and the instance's `obs-configs/` and `obs-media/` folders. This must run while the `obs_instances` rows exist.
+5. Delete `assets/<user id>/` (media library) from R2.
+6. `public.delete_user_data(p_twitch_user_id, p_reason, p_actor_user_id)` removes the application rows, including the linked Discord member's activity, and anonymises ticket history (SECURITY DEFINER, service role only). Current body: the latest `CREATE OR REPLACE FUNCTION public.delete_user_data` in `supabase/migrations/`.
+7. `auth.admin.deleteUser(userId)` removes `auth.users`; the remaining tables cascade from it.
+8. Close the user's ws-server sockets.
+
+Comments on the blog and guides (`reader_comments`), the reports someone made and their posting limits go with the account in step 6, visible, waiting or hidden. The Discord message about a waiting or reported comment names the post only, not the reader or the text, so nothing is left there.
+
+Steps 1 to 5 are best-effort and reported to Sentry when they fail; web-admin also shows the admin which ones failed. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
+
+A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice. The user's own page and an admin's Delete account dialog both say so and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
@@ -49,7 +58,7 @@ At most 25 deletions per run; a hit cap is reported to Sentry. The job is off un
 
 ### 1.2 Automatic deletion of banned accounts
 
-rest-api deletes a permanently banned account 90 days after the ban was recorded (`banned_accounts.purge_due_at`); bans from before that table existed get their 90 days from the migration that added it. The job (`apps/rest-api/src/jobs/banned-accounts.ts`) runs every 6 hours with the same clean-up as in 1.1, and asks `banned_account_is_due()` right before each deletion whether the ban still stands. The `user.deleted` event carries reason `admin`. What stays is the ban record: Twitch id, Discord id, reason and dates, so those ids can't sign up again. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run.
+rest-api deletes a permanently banned account 90 days after the ban was recorded (`banned_accounts.purge_due_at`); bans from before that table existed get their 90 days from the migration that added it. The job (`apps/rest-api/src/jobs/banned-accounts.ts`) runs every 6 hours with the same clean-up as in 1.1, and asks `banned_account_is_due()` right before each deletion whether the ban still stands. The `user.deleted` event carries reason `admin`. What stays is the ban record: Twitch id, Discord id, reason and dates, so those ids can't sign up again. A ban stops the user's Cloud OBS and turns their ingest keys off right away; lifting it turns the keys back on when they still have a plan. An account with a Cloud OBS instance still up is skipped, reported to Sentry and tried again on the next run.
 
 At most 25 deletions per run. The job is off unless `BANNED_ACCOUNT_DELETION_ENABLED` is `true` on the rest-api deployment.
 
