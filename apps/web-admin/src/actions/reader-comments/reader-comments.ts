@@ -12,7 +12,7 @@ import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsAct
 import { cmsIdSchema } from "@/schemas/cms";
 
 // What admins decide about comments readers leave on the site. The rules are in
-// the database (migrations 20261228160000 and 20270111100000); here is what the
+// the database (migrations 20261228160000 and 20270211100000); here is what the
 // admin is told.
 // The site picks a change up within about a minute.
 

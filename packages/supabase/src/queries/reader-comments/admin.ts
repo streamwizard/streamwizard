@@ -7,7 +7,7 @@ type Functions = Database["public"]["Functions"];
 
 // What an admin does with reader comments. Service role only: the caller checks
 // that the person behind it is an admin. The rules are in migrations
-// 20261228160000 and 20270111100000.
+// 20261228160000 and 20270211100000.
 
 export type ReaderCommentForReview = Functions["list_reader_comments_for_review"]["Returns"][number];
 export type BlockedReader = Functions["list_blocked_readers"]["Returns"][number];
