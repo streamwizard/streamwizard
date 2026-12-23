@@ -1,4 +1,4 @@
--- Chat command tables (20270119100000): signed-in users have no access to
+-- Chat command tables (20270219100000): signed-in users have no access to
 -- custom_commands, manage only the default commands of their own channel, and
 -- every commands row points at exactly one command.
 -- Run: supabase test db --local
