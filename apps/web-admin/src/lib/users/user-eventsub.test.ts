@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { EventSubSubscription } from "@repo/twitch-api";
 import { buildNeededEventSubscriptions } from "@repo/twitch-eventsub/subscriptions";
-import { diffUserSubscriptions } from "@/lib/users/user-eventsub";
+import { diffUserSubscriptions, helixFailureMessage } from "@/lib/users/user-eventsub";
 
 const CONDUIT = "conduit-1";
 const CALLBACK = "https://api.example.com/webhooks/twitch/eventsub";
@@ -102,5 +102,21 @@ describe("buildNeededEventSubscriptions", () => {
       "stream.online",
       "channel.update",
     ]);
+  });
+});
+
+describe("helixFailureMessage", () => {
+  const helixError = (response?: { status: number; data: unknown }) =>
+    Object.assign(new Error("Request failed"), { isAxiosError: true as const, response });
+
+  test("shows the status Twitch answered with, never its text", () => {
+    const error = helixError({ status: 403, data: { error: "Forbidden", message: "subscription missing proper authorization" } });
+    expect(helixFailureMessage(error)).toBe("Twitch answered 403");
+  });
+
+  test("says so when there was no answer, or the error isn't an HTTP one", () => {
+    expect(helixFailureMessage(helixError())).toBe("No answer from Twitch");
+    expect(helixFailureMessage(new Error("socket hang up"))).toBe("No answer from Twitch");
+    expect(helixFailureMessage("boom")).toBe("No answer from Twitch");
   });
 });

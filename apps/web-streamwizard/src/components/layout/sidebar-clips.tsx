@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from "@repo/ui";
 import { useClipFolderDialog } from "@/providers/clip-folder-dialog-provider";
-import { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import {
   buildClipFolderTree,
   formatFolderClipCount,

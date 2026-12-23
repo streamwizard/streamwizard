@@ -21,9 +21,10 @@ import { sendLogMessage } from "./message";
 // platform_events is the queue. A Realtime insert wakes the worker straight
 // away; the poll catches anything Realtime missed (bot offline, dropped
 // socket). Each row is claimed with a lease, posted, then marked delivered.
-// If the bot dies between posting and marking, the row is claimed again and
-// the message nonce makes Discord return the first message instead of posting
-// a second one.
+// If the bot dies between posting and marking, the row is claimed again when
+// its lease runs out, and the message nonce makes Discord return the first
+// message instead of posting a second one. A row claimed 12 times without a
+// result is marked failed by the next claim.
 
 const BATCH_SIZE = 20;
 const LEASE_SECONDS = 60;
@@ -133,7 +134,8 @@ export async function startLogWorker(client: Client): Promise<void> {
   if (started) return;
   started = true;
 
-  // Single instance: a lease left over is from a process that died.
+  // A lease that has run out is from a process that died. One still running
+  // stays: during a deploy the previous copy can still be posting.
   try {
     const released = await releasePlatformEventLocks(supabase);
     if (released) console.log(`[log-channel] Released ${released} event(s) left mid-delivery`);

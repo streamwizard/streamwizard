@@ -18,7 +18,10 @@ declare module "hono" {
   }
 }
 
-/** A key as it is stored. `works`: not turned off, not past its end, and its owner is an admin right now. */
+/**
+ * A key as it is stored. `works`: not turned off, not past its end, and its
+ * owner is an admin right now whose account isn't banned or deleted.
+ */
 export interface StoredAgentKey extends AgentKey {
   hash: string;
   works: boolean;
