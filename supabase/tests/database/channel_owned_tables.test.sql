@@ -1,8 +1,9 @@
 -- Tables keyed by a Twitch channel (vods, stream_viewer_counts, stream_labels,
 -- system_events, commands, pending_clips): a signed-in user reads and writes
--- the rows of their own channel only, and the policies look the caller's
--- channel up once per statement (20270114100000). pending_clips is for the
--- service role only.
+-- the rows of their own channel only, and the policies of every channel-keyed
+-- table look the caller's channel up once per statement (20270114100000,
+-- 20270222100000). pending_clips is for the service role only; who reads
+-- stream_events is tested in stream_events_channel_scope.test.sql.
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
@@ -58,22 +59,20 @@ SELECT col_is_unique('public', 'integrations_twitch', ARRAY['user_id'],
 SELECT is_empty(
   $$SELECT tablename || ': ' || policyname FROM pg_policies
     WHERE schemaname = 'public'
-      AND tablename IN ('vods', 'stream_viewer_counts', 'stream_labels', 'system_events', 'commands', 'pending_clips')
       AND (coalesce(qual, '') ~ 'user_owns_channel' OR coalesce(with_check, '') ~ 'user_owns_channel')$$,
-  'no policy on these tables checks ownership with a function call per row');
+  'no policy checks ownership of a channel with a function call per row');
 SELECT is_empty(
   $$SELECT tablename || ': ' || policyname FROM pg_policies
     WHERE schemaname = 'public'
-      AND tablename IN ('vods', 'stream_viewer_counts', 'stream_labels', 'system_events', 'commands', 'pending_clips')
       AND regexp_replace(coalesce(qual, '') || ' ' || coalesce(with_check, ''),
             '\( SELECT (public\.)?jwt_broadcaster_id\(\) AS jwt_broadcaster_id\)', '', 'g') ~ 'jwt_broadcaster_id'$$,
-  'every channel lookup in these policies runs once per statement');
+  'every channel lookup in a policy runs once per statement');
 SELECT results_eq(
   $$SELECT count(*)::int FROM pg_policies
     WHERE schemaname = 'public'
-      AND tablename IN ('vods', 'stream_viewer_counts', 'stream_labels', 'system_events', 'commands', 'pending_clips')
+      AND tablename IN ('vods', 'stream_viewer_counts', 'stream_labels', 'stream_events', 'system_events', 'commands', 'pending_clips')
       AND (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ '\( SELECT (public\.)?jwt_broadcaster_id\(\)'$$,
-  ARRAY[8], 'the eight channel policies compare the column with the caller''s channel');
+  ARRAY[9], 'the nine channel policies compare the column with the caller''s channel');
 
 -- Owner of channel A -------------------------------------------------------------
 SET LOCAL ROLE authenticated;
