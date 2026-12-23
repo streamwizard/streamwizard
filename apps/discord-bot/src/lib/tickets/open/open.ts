@@ -38,15 +38,17 @@ import {
 } from "@/lib/tickets/config";
 import { recordTicketEvent } from "@/lib/tickets/events";
 import { buildTicketModal, readTicketForm, storedDescription, type FormReader, type TicketFormResult } from "@/lib/tickets/open/form";
-import { FIELD_IDS, TICKET_IDS } from "@/lib/tickets/ids";
+import { FIELD_IDS, TICKET_IDS, ticketId } from "@/lib/tickets/ids";
 import { buildTicketIntroMessage } from "@/lib/tickets/intro";
-import { peekPendingOpen, takePendingOpen } from "@/lib/tickets/open/pending";
+import { dropPendingOpen, getPendingOpen, isForMember, type PendingOpen } from "@/lib/tickets/open/pending";
 import { ticketStatsValues } from "@/lib/tickets/stats";
 import { guildUploadLimit, postWithUploads, skippedForOpener, skippedForStaff, type SkippedUpload } from "@/lib/tickets/open/uploads";
 
 const NOT_SET_UP = "Ticketing isn't set up in this server yet.";
 const NOT_FROM_DM = "Tickets can't be opened from a DM here. Head to the server and use the ticket panel.";
 const CATEGORY_GONE = "That ticket category isn't available anymore. Hit Create Ticket again to pick another.";
+const NOTE_GONE = "That form expired. Run Create ticket for user again.";
+const MEMBER_NOT_FOUND = "Couldn't find that member in the server, so no ticket was opened.";
 const FORM_CHANGED = "The ticket form changed while you had it open. Hit Create Ticket again, it only takes a moment.";
 
 /** Where a ticket can start. All of these can show the form. */
@@ -120,6 +122,9 @@ export interface OpenContext {
   member: GuildMember;
   /** Whose ticket it becomes: the member, unless staff open one for someone else. */
   opener: GuildMember;
+  /** What the ticket starts from, when it came from a right-click menu. The picker and the form carry the id. */
+  noteId: string | null;
+  note: PendingOpen | null;
 }
 
 /**
@@ -136,7 +141,8 @@ export async function findDmTicketGuild(client: Client<true>, user: User): Promi
   return null;
 }
 
-async function resolveContext(interaction: OpenInteraction | ModalSubmitInteraction): Promise<OpenContext | null> {
+/** The context, or why there is no ticket to open, as a sentence for whoever clicked. */
+async function resolveContext(interaction: AnyOpenInteraction, noteId: string | null): Promise<OpenContext | string> {
   let guild: Guild;
   let member: GuildMember;
   let config: TicketConfig;
@@ -146,19 +152,22 @@ async function resolveContext(interaction: OpenInteraction | ModalSubmitInteract
     config = await getTicketConfig(guild.id);
   } else {
     const found = await findDmTicketGuild(interaction.client, interaction.user);
-    if (!found) return null;
+    if (!found) return NOT_FROM_DM;
     ({ guild, member, config } = found);
   }
 
-  // Staff opening a ticket for someone: the pending note says who.
-  const onBehalfOfId = peekPendingOpen(guild.id, member.id)?.onBehalfOfId;
-  const opener = onBehalfOfId ? await guild.members.fetch(onBehalfOfId).catch(() => null) : member;
-  return { guild, config, member, opener: opener ?? member };
+  const note = noteId ? getPendingOpen(guild.id, member.id, noteId) : null;
+  // A note about a message only adds its link: the ticket opens without it.
+  if (noteId && !note && isForMember(noteId)) return NOTE_GONE;
+  // Staff opening a ticket for someone: the note says who. Never their own instead.
+  const opener = note?.onBehalfOfId ? await guild.members.fetch(note.onBehalfOfId).catch(() => null) : member;
+  if (!opener) return MEMBER_NOT_FOUND;
+  return { guild, config, member, opener, noteId, note };
 }
 
-function buildCategoryPicker(categories: TicketCategory[]) {
+function buildCategoryPicker(categories: TicketCategory[], noteId: string | null) {
   const select = new StringSelectMenuBuilder()
-    .setCustomId(TICKET_IDS.pickCategory)
+    .setCustomId(ticketId(TICKET_IDS.pickCategory, noteId))
     .setPlaceholder("Pick a category")
     .setMinValues(1)
     .setMaxValues(1)
@@ -181,11 +190,9 @@ function buildCategoryPicker(categories: TicketCategory[]) {
 
 /** Shows the category's form, or opens the ticket straight away when the form asks nothing. */
 async function startTicket(interaction: OpenInteraction, context: OpenContext, category: TicketCategory): Promise<void> {
-  const { config } = context;
-  const pending = peekPendingOpen(context.guild.id, context.member.id);
-  const modal = buildTicketModal(category, categoryFields(config, category), activeProducts(config), {
-    description: pending?.description,
-  });
+  const { config, note, noteId } = context;
+  const prefill = { description: note?.description };
+  const modal = buildTicketModal(category, categoryFields(config, category), activeProducts(config), prefill, noteId);
   if (modal) {
     await interaction.showModal(modal);
     return;
@@ -193,7 +200,7 @@ async function startTicket(interaction: OpenInteraction, context: OpenContext, c
   await defer(interaction);
   await openTicket(interaction, context, category, {
     subject: category.name,
-    description: pending?.description ?? "",
+    description: note?.description ?? "",
     product: null,
     answers: [],
     files: [],
@@ -204,12 +211,13 @@ async function startTicket(interaction: OpenInteraction, context: OpenContext, c
  * The panel. With a category slug (a per-category button, a select menu
  * option) it goes to that category. Bare (the single Create Ticket button,
  * including panels posted before categories were configurable, and the DM
- * button) it asks which category first, unless there is only one.
+ * button) it asks which category first, unless there is only one. `noteId` is
+ * what a right-click menu kept for this ticket (open/pending.ts).
  */
-export async function handleCreate(interaction: OpenInteraction, slug: string | null): Promise<void> {
-  const context = await resolveContext(interaction);
-  if (!context) {
-    await answer(interaction, NOT_FROM_DM);
+export async function handleCreate(interaction: OpenInteraction, slug: string | null, noteId: string | null = null): Promise<void> {
+  const context = await resolveContext(interaction, noteId);
+  if (typeof context === "string") {
+    await answer(interaction, context);
     return;
   }
   const { config } = context;
@@ -220,7 +228,7 @@ export async function handleCreate(interaction: OpenInteraction, slug: string | 
   }
 
   if (slug === null && categories.length > 1) {
-    await interaction.reply(buildCategoryPicker(categories));
+    await interaction.reply(buildCategoryPicker(categories, noteId));
     expireReply(interaction);
     return;
   }
@@ -266,8 +274,8 @@ export async function handleCreateButton(interaction: ButtonInteraction, slug: s
 }
 
 /** A category chosen from a select: the bot's own "which category?" prompt, or a menu-style panel. */
-export async function handleCategoryPick(interaction: StringSelectMenuInteraction): Promise<void> {
-  await handleCreate(interaction, interaction.values[0] ?? null);
+export async function handleCategoryPick(interaction: StringSelectMenuInteraction, noteId: string | null): Promise<void> {
+  await handleCreate(interaction, interaction.values[0] ?? null, noteId);
 
   // A menu on the panel keeps showing this member's pick. Sending the same
   // components again clears it, so the next ticket starts from the placeholder.
@@ -315,10 +323,14 @@ function legacyReader(interaction: ModalSubmitInteraction, config: TicketConfig,
   };
 }
 
-export async function handleModalSubmit(interaction: ModalSubmitInteraction, slug: string | null): Promise<void> {
-  const context = await resolveContext(interaction);
-  if (!context) {
-    await answer(interaction, NOT_FROM_DM);
+export async function handleModalSubmit(
+  interaction: ModalSubmitInteraction,
+  slug: string | null,
+  noteId: string | null,
+): Promise<void> {
+  const context = await resolveContext(interaction, noteId);
+  if (typeof context === "string") {
+    await answer(interaction, context);
     return;
   }
   const { config } = context;
@@ -416,10 +428,10 @@ async function createTicketChannel(
   form: TicketFormResult,
   parent: string,
 ): Promise<void> {
-  const { guild, config, member, opener } = context;
+  const { guild, config, member, opener, note, noteId } = context;
   const forSomeoneElse = opener.id !== member.id;
-  // Consumed now: the ticket is being made, whatever happens next.
-  const pending = takePendingOpen(guild.id, member.id);
+  // Used up now: the ticket is being made, whatever happens next.
+  if (noteId) dropPendingOpen(guild.id, member.id, noteId);
 
   const { data: integration } = await getDiscordIntegrationByDiscordUserId(supabase, opener.id);
   const openerUserId = integration?.user_id ?? null;
@@ -469,7 +481,7 @@ async function createTicketChannel(
       category: category.slug,
       product: form.product,
       openerName: opener.displayName,
-      referencesMessageUrl: pending?.referencesMessageUrl ?? null,
+      referencesMessageUrl: note?.referencesMessageUrl ?? null,
       createdByDiscordUserId: forSomeoneElse ? member.id : null,
     });
     ticketCreated = true;
@@ -494,7 +506,7 @@ async function createTicketChannel(
       values: await ticketStatsValues(guild.id),
     });
     const lines = [intro.content];
-    if (pending?.referencesMessageUrl) lines.push(`About this message: ${pending.referencesMessageUrl}`);
+    if (note?.referencesMessageUrl) lines.push(`About this message: ${note.referencesMessageUrl}`);
     if (forSomeoneElse) lines.push(`Opened by ${member} on their behalf.`);
     // The form's files go on this first message: Discord's links to them expire.
     const me = guild.members.me;
