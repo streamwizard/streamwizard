@@ -286,7 +286,7 @@ Answers: what should be on air?
 | `GOOD` | good for `startup_after_s` (from the first `CHECKING`), or `recover_after_s` × flap factor (from `POOR`, and from `CHECKING` after `GONE`) |
 | `POOR` | poor for `fallback_after_s` |
 | `GONE` | no video, buffer run dry, and `offline_grace_s` passed; the grace is skipped only when the session ended with reason `stopped` |
-| `BLIND` | no samples for 3 s, or the feed is down (also after earlier proof), or it came back less than 3 s ago with no sample since. Timers stop. Samples back: the state it left. 15 s after the last sample with a healthy feed: `GONE`, without proof |
+| `BLIND` | no samples for 3 s, or the feed is down (also after earlier proof), or it came back less than 3 s ago with no sample since. Timers stop. Samples back: the state it left. 15 s after the last sample with a healthy feed: `GONE`, without proof; with no sample since the feed came back, 45 s after it did (the ingest redials ws-server on its own, up to 40 s later) |
 
 - **Present:** `feed_state` is `live`, `degraded` or `recovering`; without
   that field, `kbps` above 0. State `down`, or a zero rate in any state, is
@@ -453,6 +453,7 @@ with a pin, live status.
 | Feed down after proof of an outage | no switch until the feed is back and 3 s passed or a sample came |
 | An answer of OBS or rest-api is lost | failed after 15 s, retried; a late answer is ignored; OBS is read before the next switch |
 | rest-api unreachable | retry after 1, 2, 4, 8, then every 10 s; status shows it |
+| The ingest is back later than the switcher's feed | blind until its samples are back; `GONE` only 45 s after the feed came back without any |
 | OBS not running (409) | `obs_unavailable`, no retries; back on the `started` event or a 30 s probe |
 | OBS unreachable (502) | retry as above |
 | Scene deleted (OBS code 600) | reported once. Low scene missing: offline scene. Live scene missing: another live scene. No retry until the config or the scenes change |

@@ -413,3 +413,46 @@ fn row20_enabled_again_judges_the_scene_on_air_afresh() {
     feed(&mut sim, 61_000, 90_000, |_| good("s1"));
     assert_eq!(switches_after(&sim, live_at), vec![]);
 }
+
+/// The ingest dials ws-server on its own backoff, so its samples can come
+/// back well after the switcher's feed.
+#[test]
+fn row08_the_ingest_may_be_back_later_than_the_feed() {
+    for late in [17_000, 29_000, 41_000] {
+        let (mut sim, live_at) = live_sim(MOVE);
+        feed(&mut sim, live_at, 30_000, |_| good("s1"));
+        sim.input(Input::FeedDown);
+        sim.at(61_000);
+        sim.input(Input::FeedUp);
+        feed(&mut sim, 61_000 + late, 180_000, |_| good("s1"));
+        assert_eq!(switches_after(&sim, live_at), vec![], "{late} ms");
+    }
+}
+
+#[test]
+fn row08_silence_after_the_feed_is_back_is_gone_in_the_end() {
+    // No sample at all since the feed is back: gone after 45 s.
+    let (mut sim, live_at) = live_sim(MOVE);
+    feed(&mut sim, live_at, 30_000, |_| good("s1"));
+    sim.input(Input::FeedDown);
+    sim.at(61_000);
+    sim.input(Input::FeedUp);
+    sim.at(180_000);
+    assert_eq!(
+        switches_after(&sim, live_at),
+        vec![(106_000, "offline".into())]
+    );
+
+    // The ingest was back, then silent: 15 s, as ever.
+    let (mut sim, live_at) = live_sim(MOVE);
+    feed(&mut sim, live_at, 30_000, |_| good("s1"));
+    sim.input(Input::FeedDown);
+    sim.at(61_000);
+    sim.input(Input::FeedUp);
+    sim.sample(63_000, good("s1"));
+    sim.at(180_000);
+    assert_eq!(
+        switches_after(&sim, live_at),
+        vec![(78_000, "offline".into())]
+    );
+}
