@@ -25,6 +25,7 @@ import { actorIdentity, eventIdentity } from "@/lib/platform-events";
 import { deleteUserAccount } from "@/lib/users/account-deletion";
 import { applyCloudObsPlan, suspendCloudObs } from "@/lib/users/cloud-obs-access";
 import { PERMANENT_BAN, type BanNote } from "@/lib/users/user-auth";
+import { helixFailureMessage } from "@/lib/users/user-eventsub";
 import { helixConfigured, loadUserEventSub } from "@/lib/users/user-eventsub-server";
 import { userDisplayName } from "@/lib/users/users";
 import { revokeWsSockets } from "@/lib/ws-revoke";
@@ -208,9 +209,12 @@ async function resyncEventSub(userId: string, twitch: TwitchLink): Promise<Resyn
 
   const api = new TwitchApi();
   const failed: ResyncResult["failed"] = [];
+  // The admin sees which call failed and its status; Twitch's own text is
+  // reported, once, with the first error.
+  let firstError: unknown;
   const message = (error: unknown) => {
-    const data = (error as { response?: { data?: { message?: string } } }).response?.data;
-    return data?.message ?? (error instanceof Error ? error.message : "Unknown error");
+    firstError ??= error;
+    return helixFailureMessage(error);
   };
 
   let deleted = 0;
@@ -237,7 +241,9 @@ async function resyncEventSub(userId: string, twitch: TwitchLink): Promise<Resyn
     }
   }
 
-  if (failed.length) reportError(new Error(`EventSub resync: ${failed.length} failed`), "users.resync-eventsub");
+  if (failed.length) {
+    reportError(firstError ?? new Error(`EventSub resync: ${failed.length} failed`), "users.resync-eventsub", { failed: failed.length });
+  }
   revalidatePath(`${userPath(userId)}/eventsub`);
   return { error: null, created, deleted, failed };
 }

@@ -14,7 +14,10 @@ interface StoredKey {
   last_used_at: string | null;
 }
 
-/** The same rule as cms_agent_key_works in the database, with the reason. */
+/**
+ * The rule of cms_agent_key_works in the database, with the reason. Whether the
+ * owner's account is banned or deleted is known only there, and isn't shown here.
+ */
 export function toAgentKeyRow(
   key: StoredKey,
   { owner, ownerIsAdmin, now = Date.now() }: { owner: string | null; ownerIsAdmin: boolean; now?: number },
