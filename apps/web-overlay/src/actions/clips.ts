@@ -129,9 +129,13 @@ async function resolveClipScope(
   return { kind: "broadcaster", twitchUserId };
 }
 
-/** PostgREST `or()` values need quoting — timestamps carry `.`, `:` and `+`. */
+/**
+ * PostgREST `or()` values need quoting — timestamps carry `.`, `:` and `+`.
+ * Inside the quotes a backslash escapes the next character, so both `\` and
+ * `"` are escaped and the value always ends at its own closing quote.
+ */
 function quoteFilterValue(value: string | number): string {
-  return `"${String(value).replace(/"/g, '\\"')}"`;
+  return `"${String(value).replace(/[\\"]/g, "\\$&")}"`;
 }
 
 type ClipRowShape = {
