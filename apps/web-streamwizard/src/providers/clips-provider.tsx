@@ -1,7 +1,7 @@
 "use client";
 import { addClipToFolder, removeClipFromFolder } from "@/actions/clips/folders";
 import { getFolderDisplayName } from "@/lib/clips/clip-folders";
-import { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import { useRouter } from "next/navigation";
 import React, { createContext, useContext } from "react";
 import { toast } from "sonner";

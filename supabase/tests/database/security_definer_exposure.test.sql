@@ -28,6 +28,8 @@ SELECT is_empty(
         'is_synced_clip(text)',
         'get_all_clips_with_folders()',
         'get_clips_by_folder(text)',
+        -- The scoped clip browser: clips_with_folders.test.sql.
+        'get_clips_with_folders(text,integer)',
         -- Reader comments: reader_comments.test.sql.
         'read_reader_comments(uuid,integer)',
         'post_reader_comment(uuid,uuid,text)',
