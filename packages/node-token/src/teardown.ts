@@ -3,8 +3,9 @@ import { signNodeToken } from "./index";
 // Destroys a user's Cloud OBS instances on their nodes when the account goes
 // (GDPR erasure, F19). The node's DELETE /instances/:id stops and removes the
 // container, wipes the local config and the instance's S3 folders, then
-// deletes the obs_instances row through rest-api. It needs that row (and the
-// owner's user row) to still exist, so this runs before delete_user_data.
+// deletes the obs_instances row through rest-api; its admin route does the
+// same. It needs that row (and the owner's user row) to still exist, so this
+// runs before delete_user_data.
 //
 // Best-effort by design: a node that is down must not block an account
 // deletion. Whatever is left behind is removed by the nightly sweeps (the
@@ -29,6 +30,8 @@ export interface TeardownOptions {
   timeoutMs?: number;
   /** Attempts per instance on a 5xx or network error. */
   attempts?: number;
+  /** Set when an admin deletes someone else's account: web-admin's key signs only admin tokens. */
+  adminUserId?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -37,10 +40,11 @@ const DEFAULT_ATTEMPTS = 2;
 async function destroyOne(
   instance: InstanceOnNode,
   userId: string,
-  opts: Required<TeardownOptions>,
+  opts: Required<Omit<TeardownOptions, "adminUserId">> & Pick<TeardownOptions, "adminUserId">,
 ): Promise<TeardownFailure | null> {
   if (!instance.apiUrl) return { instanceId: instance.id, reason: "node has no api_url" };
-  const url = `${instance.apiUrl.replace(/\/$/, "")}/instances/${encodeURIComponent(instance.id)}`;
+  const { adminUserId } = opts;
+  const url = `${instance.apiUrl.replace(/\/$/, "")}${adminUserId ? "/admin" : ""}/instances/${encodeURIComponent(instance.id)}`;
 
   let reason = "not attempted";
   for (let attempt = 0; attempt < opts.attempts; attempt++) {
@@ -48,10 +52,10 @@ async function destroyOne(
       // A fresh token per attempt: each one is single-purpose and lives 60 seconds.
       const token = await signNodeToken({
         nodeId: instance.nodeId,
-        userId,
-        scope: "instances:delete",
         instanceId: instance.id,
-        role: "user",
+        ...(adminUserId
+          ? { userId: adminUserId, scope: "admin:instances", role: "admin" }
+          : { userId, scope: "instances:delete", role: "user" }),
       });
       const res = await opts.fetch(url, {
         method: "DELETE",
@@ -79,10 +83,11 @@ export async function destroyInstancesOnNodes(
   userId: string,
   options: TeardownOptions = {},
 ): Promise<TeardownFailure[]> {
-  const opts: Required<TeardownOptions> = {
+  const opts = {
     fetch: options.fetch ?? fetch,
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     attempts: options.attempts ?? DEFAULT_ATTEMPTS,
+    adminUserId: options.adminUserId,
   };
   const results = await Promise.all(instances.map((instance) => destroyOne(instance, userId, opts)));
   return results.filter((r): r is TeardownFailure => r !== null);
