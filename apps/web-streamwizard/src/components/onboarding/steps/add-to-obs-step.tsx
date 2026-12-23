@@ -38,10 +38,9 @@ export function AddToObsStep({ overlay, obsState, onRetry }: AddToObsStepProps) 
         <p data-record="true" className="text-sm text-muted-foreground">Open OBS next to this window. Takes a few seconds.</p>
       </div>
 
-      {/* ph-no-capture: the link holds the overlay's private URL and its name.
-          Replays mask text and inputs but record attributes as they are, and
-          autocapture would send the href with a click. This keeps the whole
-          element out of both. */}
+      {/* ph-no-capture: the link holds the overlay's private URL. Recordings
+          and clicks keep the path of a link, so this keeps the whole element
+          out of both. */}
       <a
         href={dragUrl}
         draggable

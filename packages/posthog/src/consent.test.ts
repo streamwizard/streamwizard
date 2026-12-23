@@ -1,59 +1,42 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
+import posthog from "posthog-js";
+import { denyConsent, grantConsent, hasGrantedConsent, onConsentGranted } from "./consent";
+import { initPostHog } from "./init";
+import { openTestBrowser, until } from "./lib/test-browser";
 
-let status: "granted" | "denied" | "pending" = "pending";
-const captures: { event: string; properties: unknown }[] = [];
-let recordingStarts = 0;
-
-mock.module("posthog-js", () => ({
-  default: {
-    get_explicit_consent_status: () => status,
-    opt_in_capturing: () => {
-      status = "granted";
-    },
-    opt_out_capturing: () => {
-      status = "denied";
-    },
-    capture: (event: string, properties: unknown) => captures.push({ event, properties }),
-    startSessionRecording: () => {
-      recordingStarts++;
-    },
-    init: () => {},
-  },
-}));
-
-const browser = new EventTarget();
-Object.assign(browser, { location: { href: "https://example.test/dashboard" } });
-Object.assign(globalThis, { window: browser, navigator: {} });
-
-const consent = await import("./consent");
+const browser = openTestBrowser();
+beforeAll(() => initPostHog({ key: "phc_test" }));
+afterAll(() => browser.close());
 
 describe("consent", () => {
-  beforeEach(() => {
-    status = "pending";
-    captures.length = 0;
-    recordingStarts = 0;
+  beforeEach(() => browser.goTo("/dashboard"));
+
+  it("a decline starts no recording and is counted once, with how it arrived", async () => {
+    denyConsent("button");
+    const sent = await browser.received("consent_declined");
+    expect(posthog.sessionRecordingStarted()).toBe(false);
+    expect(sent.map((one) => [one.event, one.properties.via])).toEqual([["consent_declined", "button"]]);
   });
 
-  it("a decline starts no recording and is counted once, with how it arrived", () => {
-    consent.denyConsent("button");
-    expect(recordingStarts).toBe(0);
-    expect(captures).toEqual([{ event: "consent_declined", properties: { via: "button" } }]);
+  it("tells a banner decline apart from the browser answering for them", async () => {
+    denyConsent("gpc");
+    const sent = await browser.received("consent_declined");
+    expect(sent.map((one) => one.properties.via)).toEqual(["gpc"]);
   });
 
-  it("tells a banner decline apart from the browser answering for them", () => {
-    consent.denyConsent("gpc");
-    expect(captures[0]?.properties).toEqual({ via: "gpc" });
-  });
-
-  it("an accept starts recording, counts the page it happened on and tells listeners", () => {
+  it("an accept starts recording, counts the page it happened on and tells listeners", async () => {
     let granted = 0;
-    const stop = consent.onConsentGranted(() => granted++);
-    consent.grantConsent();
+    const stop = onConsentGranted(() => granted++);
+    grantConsent();
     stop();
 
-    expect(recordingStarts).toBe(1);
-    expect(captures).toEqual([{ event: "$pageview", properties: { $current_url: "https://example.test/dashboard" } }]);
+    const sent = await browser.received("$pageview");
+    await until(() => posthog.sessionRecordingStarted(), () => "a recording");
+    expect(sent.map((one) => [one.event, one.properties.$current_url])).toEqual([
+      ["$opt_in", "https://streamwizard.org/dashboard"],
+      ["$pageview", "https://streamwizard.org/dashboard"],
+    ]);
     expect(granted).toBe(1);
-    expect(consent.hasGrantedConsent()).toBe(true);
+    expect(hasGrantedConsent()).toBe(true);
   });
 });

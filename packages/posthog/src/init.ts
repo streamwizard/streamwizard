@@ -1,5 +1,6 @@
 import posthog from "posthog-js";
-import { maskReplayText } from "./replay-mask";
+import { cleanAddress } from "./lib/page-address";
+import { maskReplayAttribute, maskReplayText, TEXT_ATTRIBUTES } from "./replay-mask";
 import { scrubEvent } from "./scrub";
 
 export interface PostHogConfig {
@@ -23,10 +24,16 @@ export function initPostHog({ key, host = "https://eu.i.posthog.com" }: PostHogC
     // CDN, docs, staging and cloud OBS nodes for no reason.
     persistence: "localStorage",
     // Autocapture keeps the click counts and element chain (tag, classes,
-    // data-attr, href) but not the element's text: on the dashboard that text
-    // is Twitch names, clip titles and chat. The public pages lose nothing —
-    // their CTAs are named by the cta_clicked / section_viewed events.
+    // data-attr, href) but not the element's text, nor the attributes that
+    // hold text or name a picture: on the dashboard those are Twitch names,
+    // clip titles and chat. The public pages lose nothing, their CTAs are
+    // named by the cta_clicked / section_viewed events.
     mask_all_text: true,
+    autocapture: { element_attribute_ignorelist: [...TEXT_ATTRIBUTES, "src", "srcset"] },
+    // The ids ad networks put in a link (gclid, fbclid) point at one person.
+    // This keeps that there was one, which is enough to see it was an ad.
+    // Every other parameter is handled in lib/page-address.ts.
+    mask_personal_data_properties: true,
     // Session replay, for visitors who accepted analytics and nobody else.
     // It stays off here and is switched on by startReplay(), which only runs
     // on a "yes". The SDK has its own check too (it never records while
@@ -37,12 +44,17 @@ export function initPostHog({ key, host = "https://eu.i.posthog.com" }: PostHogC
       // Recordings show where someone clicked and how the page looked, never
       // what the user wrote or what is about them: every input is masked, and
       // every piece of text too, except copy we wrote ourselves and marked
-      // data-record="true" (see replay-mask.ts). All of it happens in the
-      // browser before anything is sent. Images and video are left out, and
-      // elements marked ph-no-capture are not recorded at all.
+      // data-record="true" (see replay-mask.ts). So are the attributes that
+      // hold text, and page addresses lose what someone searched for. All of
+      // it happens in the browser before anything is sent. Images and video
+      // are left out, and elements marked ph-no-capture are not recorded at all.
       maskAllInputs: true,
       maskTextSelector: "*",
       maskTextFn: maskReplayText,
+      maskAttributeFn: maskReplayAttribute,
+      // The recorder also runs the address of the page itself through this.
+      // Network requests are not recorded (network_timing below).
+      maskCapturedNetworkRequestFn: (request) => ({ ...request, name: cleanAddress(request.name) }),
       blockSelector: "img, video",
       recordHeaders: false,
       recordBody: false,
