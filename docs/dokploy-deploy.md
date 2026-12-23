@@ -38,6 +38,10 @@ Examples:
 | ws-server        | `apps/ws-server/Dockerfile`          |
 | web-overlay      | `apps/web-overlay/Dockerfile`        |
 | web-streamwizard | `apps/web-streamwizard/Dockerfile`   |
+| web-admin        | `apps/web-admin/Dockerfile`          |
+| alert-worker     | `apps/alert-worker/Dockerfile`       |
+
+The workflow engine is a Compose service instead: see "Workflow engine" below.
 
 The Dockerfile path is relative to the context root, so it keeps its folders
 (`apps/<app-name>/`) even though the context is `.`.
@@ -140,6 +144,48 @@ If both are set, Doppler's value wins, at build and at runtime.
   Treat images as private.
 - The apps' env check refuses a value that isn't base64 of 16, 24 or 32 bytes,
   and the app doesn't work until it is fixed.
+
+## Workflow engine
+
+The engine and its Redis are one Compose service per environment. The bot and
+rest-api put events in that Redis, so they need to reach it. Production and
+staging share the server; each has a network of its own for this.
+
+For production (staging is the same with `staging` instead of `prod`):
+
+1. On the server: `docker network create --driver overlay --attachable workflows-prod`
+2. Make the metrics bucket: `scripts/influx-setup.sh prod`. It prints a new
+   token when the current one can't read the new bucket. Put that one in Doppler
+   as `INFLUXDB_TOKEN` before the release: the admin graphs of Twitch and
+   Supabase calls read every app's bucket at once, and fail without it.
+3. In Dokploy, a new **Compose** service: this repo, branch `production`,
+   compose path `infra/workflow-engine/docker-compose.dokploy.yml`. Under
+   **Environment**:
+
+   | Key | Value |
+   | --- | --- |
+   | `APP_ENV` | `prod` |
+   | `DOPPLER_TOKEN` | service token of the engine's production config |
+   | `REDIS_PASSWORD` | a new one: `openssl rand -hex 32` |
+
+4. For the bot and for rest-api: **Advanced > Cluster Settings > Swarm
+   Settings > Network**. This replaces the default, so name both:
+
+   ```json
+   [{ "Target": "dokploy-network" }, { "Target": "workflows-prod" }]
+   ```
+
+5. In Doppler, for the engine, the bot and rest-api:
+   `REDIS_URL` = `redis://:<REDIS_PASSWORD>@workflow-redis-prod:6379`
+6. Deploy the Compose service, then the bot and rest-api. Type a chat command
+   that starts a workflow and look at its history.
+7. Redeploy the Telegraf of the server (`infra/telegraf/host`). The admin page
+   Apps then lists `workflow-engine` and `workflow-redis` for this environment,
+   and the alert "App down" watches them.
+
+`docker-compose.yml` in the same folder is the stack without the shared network
+and the environment label. A stack that uses it keeps working, but the
+monitoring lists it under "Other".
 
 ## How many copies each app may run
 

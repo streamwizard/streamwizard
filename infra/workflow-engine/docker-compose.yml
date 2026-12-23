@@ -1,4 +1,6 @@
-# Workflow engine and its Redis, for Dokploy (compose deploy) or a local run.
+# Workflow engine and its Redis on a network of their own. On the Dokploy server,
+# where the bot and rest-api have to reach this Redis, use
+# docker-compose.dokploy.yml.
 # Build context is the repository root, like the other Bun services.
 #
 # Redis holds the BullMQ queues: pending events, steps and delayed waits. It

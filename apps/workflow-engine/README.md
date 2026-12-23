@@ -77,9 +77,13 @@ src/
 
 - Redis must run with `appendonly yes` and `maxmemory-policy noeviction`.
   `infra/workflow-engine/docker-compose.yml` runs Redis and the engine
-  together (Dokploy compose deploy, build context the repo root).
+  together (build context the repo root). On the server it is
+  `docker-compose.dokploy.yml` in the same folder: see "Workflow engine" in
+  [the deploy guide](../../docs/dokploy-deploy.md).
 - `bun run dev` runs under Doppler config `dev_workflow_engine`.
 - Several replicas can run side by side: every job is claimed by one worker.
+- A restart skips no schedule: the last minute that was handled is kept in Redis,
+  and the first tick after a start does the ones after it, up to 5 minutes back.
 
 ### Local test stack
 

@@ -140,6 +140,8 @@ export const APP_MEMORY_BUDGET_MB: Record<string, Record<string, number>> = {
     "discord-bot": 512,
     "obs-auto-switcher": 512,
     "alert-worker": 512,
+    "workflow-engine": 512,
+    "workflow-redis": 512,
   },
   staging: {
     "web-streamwizard": 768,
@@ -151,6 +153,8 @@ export const APP_MEMORY_BUDGET_MB: Record<string, Record<string, number>> = {
     "discord-bot": 384,
     "obs-auto-switcher": 384,
     "alert-worker": 384,
+    "workflow-engine": 384,
+    "workflow-redis": 384,
   },
   shared: {
     influxdb: 3072,

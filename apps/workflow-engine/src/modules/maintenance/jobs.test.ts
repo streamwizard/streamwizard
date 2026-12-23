@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isMissed, plannedTime, runRetention } from "./jobs";
+import { plannedTime, runRetention, scheduleMaintenance } from "./jobs";
 
 describe("runRetention", () => {
   test("keeps deleting in batches until a short batch", async () => {
@@ -23,10 +23,13 @@ describe("runRetention", () => {
   });
 });
 
-test("a schedule's minute from before the engine was down is skipped, one that is only late isn't", () => {
-  const planned = new Date("2026-12-21T20:00:00Z");
-  expect(isMissed(planned, planned.getTime() + 2 * 60_000)).toBe(false);
-  expect(isMissed(planned, planned.getTime() + 6 * 60_000)).toBe(true);
+test("starting plans every job and runs the schedule tick once right away", async () => {
+  const calls: string[] = [];
+  await scheduleMaintenance({
+    upsertJobScheduler: async (id: string) => void calls.push(id),
+    add: async (name: string) => void calls.push(`now: ${name}`),
+  } as never);
+  expect(calls).toEqual(["workflow-retention", "workflow-orphans", "workflow-plan-limits", "workflow-schedule-tick", "now: schedule"]);
 });
 
 describe("plannedTime", () => {

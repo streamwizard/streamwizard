@@ -206,13 +206,14 @@ export function createApp() {
         pruneRevisions: () => pruneWorkflowRevisions(supabase),
         failOrphanedRuns: () => failOrphanedWorkflowRuns(supabase),
         switchOffOverLimit: () => switchOffWorkflowsOverLimit(supabase),
-        scheduleTick: (now) =>
+        scheduleTick: (planned) =>
           runScheduleTick(
             {
+              store: redis,
               listSchedules: () => listScheduleTriggers(supabase),
               queue: queueEvent,
             },
-            now,
+            planned,
           ),
       },
       connection,

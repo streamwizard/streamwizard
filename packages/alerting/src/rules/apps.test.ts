@@ -136,6 +136,14 @@ describe("app and server rules", () => {
       expect(await evaluate("app.down")).toEqual([]);
     });
 
+    test("a workflow engine or a queue of it that stopped is down", async () => {
+      influxContainers = [stopped(90, { app: "workflow-engine", exitCode: 0 }), stopped(90, { app: "workflow-redis", exitCode: 0 })];
+      expect((await evaluate("app.down")).map((b) => [b.entityId, b.severity])).toEqual([
+        ["prod:workflow-engine", "crit"],
+        ["prod:workflow-redis", "crit"],
+      ]);
+    });
+
     test("a service scaled to zero is not down", async () => {
       influxContainers = [stopped(90, { app: "obs-auto-switcher", exitCode: 0 })];
       influxTasks = [{ key: "prod:obs-auto-switcher", app: "obs-auto-switcher", env: "prod", service: "s", desired: 0, running: 0, time: ago(20) }];

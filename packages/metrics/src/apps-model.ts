@@ -14,6 +14,9 @@ const MONOREPO_APPS = [
   "discord-bot",
   "obs-auto-switcher",
   "alert-worker",
+  "workflow-engine",
+  // The engine's queue: without it no workflow starts.
+  "workflow-redis",
 ];
 
 // One instance of these serves both environments.

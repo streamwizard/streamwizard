@@ -1,7 +1,8 @@
 name: CI Scripts Check
 
 # Tests the scripts in .github/scripts that decide what is checked, what is
-# released and whether it runs, and the start scripts of the local stacks.
+# released and whether it runs, the start scripts of the local stacks, and how
+# the server's Telegraf names the apps.
 # Called by ci.yml. Needs no secrets and calls no outside service.
 on:
   workflow_call:
@@ -19,7 +20,7 @@ jobs:
           persist-credentials: false
 
       - name: shellcheck
-        run: shellcheck -x -P SCRIPTDIR .github/scripts/*.sh infra/supabase-backup/*.sh infra/supabase-backup/release/*.sh infra/docker/full-stack/*.test.sh scripts/docker/*.sh
+        run: shellcheck -x -P SCRIPTDIR .github/scripts/*.sh infra/supabase-backup/*.sh infra/supabase-backup/release/*.sh infra/docker/full-stack/*.test.sh scripts/docker/*.sh scripts/influx-setup.sh
 
       - name: Tests
         run: |
@@ -28,4 +29,5 @@ jobs:
             echo "== $test"
             bash "$test" || status=1
           done
+          python3 infra/telegraf/host/apps.test.py || status=1
           exit "$status"

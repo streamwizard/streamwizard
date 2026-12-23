@@ -18,16 +18,13 @@ const RETENTION_BATCH = 5000;
 /** Upper bound on batches per tick, so one bad day can't loop forever. */
 const RETENTION_MAX_BATCHES = 50;
 
-/** A tick's retries take a bit over a minute. */
-const MISSED_TICK_MS = 5 * 60_000;
-
 type MaintenanceDeps = {
   purgeExpiredRuns(limit: number): Promise<number>;
   pruneRevisions(): Promise<number>;
   failOrphanedRuns(): Promise<number>;
   switchOffOverLimit(): Promise<number>;
-  /** Queues the schedules due in the minute `now` falls in (schedules/tick). */
-  scheduleTick(now: Date): Promise<number>;
+  /** Queues the schedules due up to the minute the tick was planned for (schedules/tick). */
+  scheduleTick(planned: Date): Promise<void>;
 };
 
 export async function runRetention(deps: Pick<MaintenanceDeps, "purgeExpiredRuns">): Promise<number> {
@@ -40,12 +37,17 @@ export async function runRetention(deps: Pick<MaintenanceDeps, "purgeExpiredRuns
   return total;
 }
 
-/** Registers the schedules. Idempotent: upsert replaces an existing schedule with the same id. */
-export async function scheduleMaintenance(queue: Queue): Promise<void> {
+/**
+ * Registers the schedules. Idempotent: upsert replaces an existing schedule
+ * with the same id. It also drops the job that schedule had waiting, so the
+ * tick runs once right away for the minutes the restart took.
+ */
+export async function scheduleMaintenance(queue: Pick<Queue, "add" | "upsertJobScheduler">): Promise<void> {
   await queue.upsertJobScheduler("workflow-retention", { pattern: "17 3 * * *" }, { name: "retention" });
   await queue.upsertJobScheduler("workflow-orphans", { pattern: "47 3 * * *" }, { name: "orphans" });
   await queue.upsertJobScheduler("workflow-plan-limits", { pattern: "23 * * * *" }, { name: "plan-limits" });
   await queue.upsertJobScheduler("workflow-schedule-tick", { pattern: "* * * * *" }, { name: "schedule" });
+  await queue.add("schedule", {});
 }
 
 /**
@@ -55,11 +57,6 @@ export async function scheduleMaintenance(queue: Queue): Promise<void> {
  */
 export function plannedTime(job: Pick<Job, "timestamp"> & { opts: Pick<Job["opts"], "delay" | "prevMillis"> }): Date {
   return new Date(job.opts.prevMillis ?? job.timestamp + (job.opts.delay ?? 0));
-}
-
-/** A tick from before the engine was down: a schedule that starts hours late is worse than one that is skipped. */
-export function isMissed(planned: Date, now: number = Date.now()): boolean {
-  return now - planned.getTime() > MISSED_TICK_MS;
 }
 
 export function createMaintenanceWorker(deps: MaintenanceDeps, connection: ConnectionOptions) {
@@ -77,8 +74,7 @@ export function createMaintenanceWorker(deps: MaintenanceDeps, connection: Conne
           if (off > 0) console.log(`[maintenance] switched off ${off} workflow(s) over their plan limit`);
         } else if (job.name === "schedule") {
           // The minute the job was planned for, so a tick that starts a few seconds late still counts as that minute.
-          const planned = plannedTime(job);
-          if (!isMissed(planned)) await deps.scheduleTick(planned);
+          await deps.scheduleTick(plannedTime(job));
         } else if (job.name === "orphans") {
           const failed = await deps.failOrphanedRuns();
           if (failed > 0) console.warn(`[maintenance] marked ${failed} orphaned run(s) as failed`);
