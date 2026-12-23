@@ -1537,12 +1537,13 @@ export type Database = {
             referencedRelation: "cms_content"
             referencedColumns: ["id"]
           },
+          // Hand-edited for 20270211120200_cms_comment_reply_same_post (a full gen-types run pulls in unrelated drift)
           {
             foreignKeyName: "cms_comments_parent_id_fkey"
-            columns: ["parent_id"]
+            columns: ["parent_id", "content_id"]
             isOneToOne: false
             referencedRelation: "cms_comments"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "content_id"]
           },
           {
             foreignKeyName: "cms_comments_section_id_fkey"
@@ -5689,18 +5690,7 @@ export type Database = {
           versions: number
         }[]
       }
-      cms_claim_due_scheduled: {
-        Args: { p_limit?: number }
-        Returns: {
-          content_id: string
-          detail: string
-          error: string
-          ok: boolean
-          result: Json
-          retry_at: string
-          scheduled_by: string
-        }[]
-      }
+      // Hand-edited for 20270211120000_cms_drop_single_step_scheduler: cms_claim_due_scheduled is gone (a full gen-types run pulls in unrelated drift)
       cms_claim_unfinished_uploads: {
         Args: { p_limit: number; p_older_than: string }
         Returns: {
