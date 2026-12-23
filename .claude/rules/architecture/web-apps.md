@@ -165,5 +165,6 @@ Adding a widget:
 3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS` (`src/components/overlay/live-overlay-canvas.tsx`). Static widgets need nothing here.
 4. Twitch-backed data goes in `@repo/twitch-assets`; per-user widget state in `@repo/user-state`.
 5. The live events it listens to go in `OVERLAY_WIDGET_EVENTS` (`@repo/schemas/widgets/overlay-events`). ws-server sends an overlay link only the events its widgets use, so an event missing there works in the editor, which joins as the signed-in streamer, and never arrives on stream. A test in `@repo/ui` compares the list with the widgets' code.
+6. An outside host it loads from (pictures, video, frames, APIs) goes in `@repo/schemas/widgets/content-hosts`. The content policies of all three web apps are built from that list, so the editor, the review preview and the stream allow the same things.
 
 The editor scales the whole scene. Renderers use `zoom` only for hit-testing and handles, never for their own scale transform.

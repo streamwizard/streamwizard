@@ -1,4 +1,5 @@
 import { proxyGoogleFontUrls } from "@repo/fonts/stylesheet";
+import { WIDGET_CONNECT_HOSTS } from "@repo/schemas/widgets/content-hosts";
 import { mergeFieldValues, resolveWidgetTemplate, type WidgetFieldSchema } from "./widget-fields";
 
 /**
@@ -69,8 +70,7 @@ export function buildWidgetSrcdoc(
   const connectSrc = [
     overlayOrigin,
     assetCdnOrigin,
-    "https://api.open-meteo.com",
-    "https://nominatim.openstreetmap.org",
+    ...WIDGET_CONNECT_HOSTS,
   ].filter(Boolean).join(" ");
   // Installed before anything else so it also catches library load failures and
   // errors thrown while the widget's own script is still evaluating.

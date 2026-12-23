@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CLIP_PLAYER_HOST } from "@repo/schemas/widgets/content-hosts";
 import { WORKFLOW_OVERLAY_EVENT, WorkflowOverlayCommandSchema, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
 import { DEFAULT_GOOGLE_FONT_FAMILY, isValidGoogleFontFamilyName } from "../../types/base";
 import { ALERT_ENTER_ANIMATIONS, ALERT_EXIT_ANIMATIONS } from "../alert/alert-animations";
@@ -128,5 +129,5 @@ export function isSoundCommand(command: WorkflowOverlayCommand): command is Soun
 /** Twitch's clip player for one clip. `parent` must be the page's own host, or Twitch refuses to play. */
 export function clipEmbedUrl(clipId: string, parent: string, muted: boolean): string {
   const params = new URLSearchParams({ clip: clipId, parent, autoplay: "true", muted: String(muted) });
-  return `https://clips.twitch.tv/embed?${params.toString()}`;
+  return `${CLIP_PLAYER_HOST}/embed?${params.toString()}`;
 }

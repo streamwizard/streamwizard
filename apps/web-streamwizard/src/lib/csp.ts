@@ -1,3 +1,9 @@
+import {
+  CLIP_PLAYER_HOST,
+  CLIP_VIDEO_HOST,
+  WIDGET_CONNECT_HOSTS,
+  WIDGET_IMAGE_HOSTS,
+} from "@repo/schemas/widgets/content-hosts";
 import { env } from "@/lib/env";
 
 export type CspOptions = {
@@ -23,9 +29,6 @@ export type CspOptions = {
 
 /** Production R2 CDN. The landing page demo clips are served from here only. */
 const LANDING_CDN_URL = "https://cdn.streamwizard.org";
-/* Twitch serves signed clip downloads from CloudFront distributions it owns
- * and can rotate, so the host is matched by wildcard rather than pinned. */
-const TWITCH_CLIP_CDN = "https://*.cloudfront.net";
 
 // Built per-request in src/proxy.ts so script-src can carry a fresh nonce —
 // Next.js reads the nonce from the request's Content-Security-Policy header
@@ -55,12 +58,11 @@ export function buildCsp(nonce: string, options: CspOptions = {}): string {
       .filter(Boolean)
       .join(" "),
     // Twitch CDN images + our own R2 CDN (e.g. error page gifs) + data URIs used
-    // by the UI. The third-party emote CDNs are here for the widget editor
-    // preview: widgets resolve 7TV/BTTV/FFZ emotes through /api/twitch and then
-    // render them as <img>, and the preview iframe inherits this policy.
+    // by the UI. The widget hosts are here for the overlay editor and the widget
+    // previews, whose iframes inherit this policy, and for the deck's chat.
     [
-      "img-src 'self' data: https://static-cdn.jtvnw.net https://vod-secure.twitch.tv https://clips-media-assets2.twitch.tv",
-      "https://cdn.7tv.app https://cdn.betterttv.net https://cdn.frankerfacez.com",
+      "img-src 'self' data: https://vod-secure.twitch.tv https://clips-media-assets2.twitch.tv",
+      ...WIDGET_IMAGE_HOSTS,
       // Klipy: the GIF provider behind Discord's GIF picker.
       "https://klipy.com https://*.klipy.com",
       env.NEXT_PUBLIC_CDN_URL,
@@ -82,7 +84,7 @@ export function buildCsp(nonce: string, options: CspOptions = {}): string {
     [
       "media-src 'self'",
       LANDING_CDN_URL,
-      TWITCH_CLIP_CDN,
+      CLIP_VIDEO_HOST,
       // Discord GIFs (Klipy) play as looping mp4s.
       "https://klipy.com https://*.klipy.com",
       env.NEXT_PUBLIC_CDN_URL,
@@ -107,8 +109,7 @@ export function buildCsp(nonce: string, options: CspOptions = {}): string {
       // policy: widgets fetch state from the overlay app and call the weather
       // and geocoding APIs (see buildWidgetSrcdoc in @repo/ui).
       env.NEXT_PUBLIC_OVERLAY_URL,
-      "https://api.open-meteo.com",
-      "https://nominatim.openstreetmap.org",
+      ...WIDGET_CONNECT_HOSTS,
       // Media-library uploads PUT directly to presigned R2 URLs. The AWS SDK
       // signs these virtual-hosted-style (bucket name in the subdomain), so
       // the allowed host must carry the bucket, not just the account id.
@@ -124,7 +125,7 @@ export function buildCsp(nonce: string, options: CspOptions = {}): string {
     // Cloud OBS nodes: /obs-viewer frames the node's Selkies viewer page, so
     // the viewer's scripts run on the node's origin, never this one. Same
     // single-label wildcard as connect-src above.
-    "frame-src https://player.twitch.tv https://clips.twitch.tv https://www.youtube-nocookie.com https://*.streamwizard.org",
+    `frame-src https://player.twitch.tv ${CLIP_PLAYER_HOST} https://www.youtube-nocookie.com https://*.streamwizard.org`,
     // Explicit manifest-src (rather than relying on the default-src fallback)
     // so we can carve out the Cloudflare Access reauth redirect on staging
     // without loosening default-src for everything else.
