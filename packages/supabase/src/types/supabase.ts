@@ -3598,7 +3598,7 @@ export type Database = {
           },
         ]
       }
-      // Hand-edited for 20270120120000_marketing_consent_events (a full gen-types run pulls in unrelated drift)
+      // Hand-edited for 20270220120000_marketing_consent_events (a full gen-types run pulls in unrelated drift)
       marketing_consent_events: {
         Row: {
           answered_at: string

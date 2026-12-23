@@ -1,4 +1,4 @@
--- Marketing consent history (20270120120000): every answer saved in
+-- Marketing consent history (20270220120000): every answer saved in
 -- marketing_consents is appended to marketing_consent_events by the database.
 -- The rows are server-only, never changed, and go with the account.
 -- Run: supabase test db --local
