@@ -14,11 +14,21 @@ const OTHER_TOKEN = "b".repeat(64);
 const SCENE = { id: "11111111-1111-4111-8111-111111111111", user_id: "22222222-2222-4222-8222-222222222222" };
 const ITEM_ID = "33333333-3333-4333-8333-333333333333";
 const FOREIGN_ITEM_ID = "44444444-4444-4444-8444-444444444444";
+/** Another owner's scene, for the sorts that page through the library. Every item id is its own widget. */
+const SORTED_TOKEN = "c".repeat(64);
+const SORTED_SCENE = { id: "77777777-7777-4777-8777-777777777777", user_id: "88888888-8888-4888-8888-888888888888" };
+const MOST_VIEWED_ITEM_ID = "99999999-9999-4999-8999-999999999991";
+const NEWEST_ITEM_ID = "99999999-9999-4999-8999-999999999992";
+const SORTED_ITEMS: Record<string, string> = { [MOST_VIEWED_ITEM_ID]: "most_viewed", [NEWEST_ITEM_ID]: "newest" };
 
 let clipQueries: { userId: string | null }[];
 let clipId: string;
 let clipCounter = 0;
 let itemType: string;
+/** The library in sort order, for the sequential sorts. */
+let library: { id: string; twitch_clip_id: string; view_count: number }[];
+let sequentialQueries: string[];
+let queryError: unknown;
 
 mock.module("@repo/supabase/next/admin", () => ({ supabaseAdmin: {} }));
 mock.module("@repo/sentry", () => ({ reportError: () => {} }));
@@ -28,40 +38,45 @@ const realOverlayQueries = await import("@repo/supabase/queries/overlays/overlay
 mock.module("@repo/supabase/queries/overlays/overlays", () => ({
   ...realOverlayQueries,
   getOverlaySceneBySubscriberToken: async (_client: unknown, token: string) => ({
-    data: token === TOKEN ? SCENE : null,
+    data: token === TOKEN ? SCENE : token === SORTED_TOKEN ? SORTED_SCENE : null,
   }),
-  getOverlayItemById: async (_client: unknown, itemId: string, sceneId: string) => ({
-    data:
-      itemId === ITEM_ID && sceneId === SCENE.id
-        ? { id: ITEM_ID, type: itemType, config: { sort: "random", folderIds: [] } }
-        : null,
-  }),
+  getOverlayItemById: async (_client: unknown, itemId: string, sceneId: string) => {
+    const sort = sceneId === SCENE.id ? (itemId === ITEM_ID ? "random" : undefined) : SORTED_ITEMS[itemId];
+    return { data: sort ? { id: itemId, type: itemType, config: { sort, folderIds: [] } } : null };
+  },
 }));
 // Spread the real exports: bun shares module mocks across test files.
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
-  getTwitchUserIdByUserIdMaybe: async (_client: unknown, userId: string) => `twitch-of-${userId}`,
+  getTwitchUserIdByUserId: async (_client: unknown, userId: string) => `twitch-of-${userId}`,
 }));
 mock.module("@repo/supabase/queries/clips/clips", () => ({
+  // Filters and ordering are the builder's business; this one pages through
+  // `library` from the row the keyset condition names.
   createOverlayPlaylistClipQuery: () => {
-    throw new Error("sequential path not used in this test");
+    let after = "";
+    const query = {
+      eq: () => query,
+      order: () => query,
+      or: (condition: string) => {
+        after = condition;
+        return query;
+      },
+      limit: async (count: number) => {
+        sequentialQueries.push(after);
+        if (queryError) return { data: null, error: queryError };
+        const start = after ? library.findIndex((row) => after.includes(row.id)) + 1 : 0;
+        return { data: library.slice(start, start + count).map(clipRow), error: null };
+      },
+    };
+    return query;
   },
   getClipFolderJunctions: async () => ({ data: [], error: null }),
   pickRandomOverlayClip: async (_client: unknown, args: { p_user_id: string | null }) => {
     clipQueries.push({ userId: args.p_user_id });
     return {
-      data: {
-        id: "55555555-5555-4555-8555-555555555555",
-        twitch_clip_id: clipId,
-        broadcaster_id: "b1",
-        title: "t",
-        creator_name: "c",
-        game_name: null,
-        created_at_twitch: "2026-10-01T00:00:00Z",
-        view_count: 1,
-        duration: 10,
-      },
+      data: clipRow({ id: "55555555-5555-4555-8555-555555555555", twitch_clip_id: clipId, view_count: 1 }),
       error: null,
     };
   },
@@ -69,18 +84,42 @@ mock.module("@repo/supabase/queries/clips/clips", () => ({
 // Helix is mocked rather than @/lib/clip-download-url, so the real download-URL
 // cache and error classification run here too (and so twitch.test.ts, which
 // tests that module, isn't handed a mock of it: bun's module mocks are global).
-let download: () => Promise<{ data: { landscape_download_url?: string }[] }>;
+let download: (clip: { clip_id: string }) => Promise<{ data: { landscape_download_url?: string }[] }>;
 let downloadCalls: number;
 mock.module("@repo/twitch-api", () => ({
   TwitchApi: class {
     clips = {
-      getClipDownloadUrl: async () => {
+      getClipDownloadUrl: async (clip: { clip_id: string }) => {
         downloadCalls++;
-        return download();
+        return download(clip);
       },
     };
   },
 }));
+
+function clipRow(row: { id: string; twitch_clip_id: string; view_count: number }) {
+  return {
+    ...row,
+    broadcaster_id: "b1",
+    title: "t",
+    creator_name: "c",
+    game_name: null,
+    created_at_twitch: "2026-10-01T00:00:00Z",
+    duration: 10,
+  };
+}
+
+/** `count` clips, most viewed first, with Twitch ids no other test uses. */
+function makeLibrary(count: number) {
+  clipCounter++;
+  return Array.from({ length: count }, (_, i) => ({
+    id: `66666666-6666-4666-8666-${String(i).padStart(12, "0")}`,
+    twitch_clip_id: `Seq-${clipCounter}-${i}`,
+    view_count: 1000 - i,
+  }));
+}
+
+const PLAYABLE = { data: [{ landscape_download_url: "https://clips.example/x.mp4" }] };
 
 function helix429(): AxiosError {
   const config = { headers: {} } as InternalAxiosRequestConfig;
@@ -94,6 +133,9 @@ describe("getNextOverlayClip", () => {
   beforeEach(() => {
     clipQueries = [];
     itemType = "clips_widget";
+    library = [];
+    sequentialQueries = [];
+    queryError = null;
     download = async () => ({ data: [{ landscape_download_url: "https://clips.example/x.mp4" }] });
     downloadCalls = 0;
     clipId = `Clip-${++clipCounter}`;
@@ -101,16 +143,16 @@ describe("getNextOverlayClip", () => {
 
   test("serves the scene owner's clips for the overlay's own item", async () => {
     const next = await getNextOverlayClip(TOKEN, ITEM_ID, null, []);
-    expect(next?.videoUrl).toBe("https://clips.example/x.mp4");
+    expect(next.clip && next.videoUrl).toBe("https://clips.example/x.mp4");
     expect(clipQueries).toEqual([{ userId: SCENE.user_id }]);
   });
 
   test("refuses a wrong token, a foreign item or a non-clips item without touching clips", async () => {
-    expect(await getNextOverlayClip(OTHER_TOKEN, ITEM_ID, null, [])).toBeNull();
-    expect(await getNextOverlayClip("not-a-token", ITEM_ID, null, [])).toBeNull();
-    expect(await getNextOverlayClip(TOKEN, FOREIGN_ITEM_ID, null, [])).toBeNull();
+    expect((await getNextOverlayClip(OTHER_TOKEN, ITEM_ID, null, [])).clip).toBeNull();
+    expect((await getNextOverlayClip("not-a-token", ITEM_ID, null, [])).clip).toBeNull();
+    expect((await getNextOverlayClip(TOKEN, FOREIGN_ITEM_ID, null, [])).clip).toBeNull();
     // An old-style call (owner id + config object) matches nothing.
-    expect(await getNextOverlayClip(SCENE.user_id, { folderIds: [] } as never, null, [])).toBeNull();
+    expect((await getNextOverlayClip(SCENE.user_id, { folderIds: [] } as never, null, [])).clip).toBeNull();
     expect(clipQueries).toEqual([]);
   });
 
@@ -118,20 +160,20 @@ describe("getNextOverlayClip", () => {
     download = async () => {
       throw helix429();
     };
-    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toBeNull();
+    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toMatchObject({ clip: null, reason: "failed" });
     expect(downloadCalls).toBe(1);
 
     download = async () => ({ data: [{ landscape_download_url: "https://clips.example/x.mp4" }] });
-    expect((await getNextOverlayClip(TOKEN, ITEM_ID, null, []))?.videoUrl).toBe("https://clips.example/x.mp4");
+    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toMatchObject({ videoUrl: "https://clips.example/x.mp4" });
   });
 
   test("a clip Twitch has no download for is skipped from then on", async () => {
     download = async () => ({ data: [] });
     // The mock always picks the same clip, so after it is marked dead every
     // attempt lands on a known-dead clip and no further download is tried.
-    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toBeNull();
+    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toMatchObject({ clip: null, reason: "failed" });
     expect(downloadCalls).toBe(1);
-    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toBeNull();
+    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toMatchObject({ clip: null, reason: "failed" });
     expect(downloadCalls).toBe(1);
   });
 
@@ -142,15 +184,66 @@ describe("getNextOverlayClip", () => {
       { sortValue: { nested: true }, clipId: "not-a-guid" } as never,
       ["ok-id", 42, "bad id!"] as never,
     );
-    expect(next?.videoUrl).toBe("https://clips.example/x.mp4");
+    expect(next.clip && next.videoUrl).toBe("https://clips.example/x.mp4");
+  });
+
+  test("a failed clip query is a failure, not an empty set", async () => {
+    queryError = { code: "57014", message: "statement timeout" };
+    expect(await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, null, [])).toMatchObject({ clip: null, reason: "failed" });
+    queryError = null;
+    expect(await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, null, [])).toMatchObject({ clip: null, reason: "empty" });
+  });
+
+  test("a sorted rotation gets past any number of clips without a download", async () => {
+    library = makeLibrary(20);
+    const playable = library[18]!.twitch_clip_id;
+    download = async ({ clip_id }) => (clip_id === playable ? PLAYABLE : { data: [] });
+
+    let next = await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, null, []);
+    for (let i = 0; i < 6 && !next.clip; i++) {
+      next = await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, next.cursor, []);
+    }
+    expect(next.clip?.twitchClipId).toBe(playable);
+
+    // The dead ones are remembered: going round again asks Twitch for none of them.
+    downloadCalls = 0;
+    next = await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, null, []);
+    expect(next.clip?.twitchClipId).toBe(playable);
+    expect(downloadCalls).toBe(0);
+  });
+
+  test("a rate-limited download keeps the place in the rotation", async () => {
+    library = makeLibrary(3);
+    const first = await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, null, []);
+    download = async () => {
+      throw helix429();
+    };
+    const limited = await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, first.cursor, []);
+    expect(limited).toEqual({ clip: null, reason: "failed", cursor: first.cursor });
+  });
+
+  test("the end of the library wraps to the first clip", async () => {
+    library = makeLibrary(2);
+    const second = { sort: "most_viewed", sortValue: 999, clipId: library[1]!.id } as const;
+    const next = await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, second, []);
+    expect(next.clip?.twitchClipId).toBe(library[0]!.twitch_clip_id);
+  });
+
+  test("a place in another sort starts the new one from the top", async () => {
+    library = makeLibrary(3);
+    const newest = await getNextOverlayClip(SORTED_TOKEN, NEWEST_ITEM_ID, null, []);
+    expect(newest.cursor?.sort).toBe("newest");
+    const next = await getNextOverlayClip(SORTED_TOKEN, MOST_VIEWED_ITEM_ID, newest.cursor, []);
+    expect(next.clip?.twitchClipId).toBe(library[0]!.twitch_clip_id);
+    expect(sequentialQueries).toEqual(["", ""]);
   });
 
   test("limits each scene owner to 30 calls a minute", async () => {
     // Earlier tests in this file already spent some of the window.
     let served = 0;
-    for (let i = 0; i < 40; i++) if (await getNextOverlayClip(TOKEN, ITEM_ID, null, [])) served++;
+    for (let i = 0; i < 40; i++) if ((await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).clip) served++;
     expect(served).toBeGreaterThan(0);
     expect(served).toBeLessThan(30);
-    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toBeNull();
+    expect(await getNextOverlayClip(TOKEN, ITEM_ID, null, [])).toMatchObject({ clip: null, reason: "failed" });
   });
 });
