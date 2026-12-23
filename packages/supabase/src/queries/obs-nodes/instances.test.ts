@@ -3,6 +3,7 @@ import {
   NODE_INSTANCE_COLUMNS,
   getObsInstanceByIdForNode,
   insertObsInstance,
+  isObsInstanceLimitError,
   listObsInstancesByNode,
   listObsInstancesByUserOnNode,
   listRunningObsInstancesByNode,
@@ -54,4 +55,18 @@ describe("node-facing instance queries", () => {
       expect(selects).toEqual([NODE_INSTANCE_COLUMNS]);
     });
   }
+});
+
+describe("isObsInstanceLimitError", () => {
+  it("recognises what the plan limit trigger raises", () => {
+    expect(isObsInstanceLimitError({ code: "P0001", message: "obs_instance_limit_reached" })).toBe(true);
+  });
+
+  it("is false for any other database error", () => {
+    expect(isObsInstanceLimitError({ code: "P0001", message: "something else" })).toBe(false);
+    expect(isObsInstanceLimitError({ code: "23505", message: "obs_instance_limit_reached" })).toBe(false);
+    expect(isObsInstanceLimitError(new Error("obs_instance_limit_reached"))).toBe(false);
+    expect(isObsInstanceLimitError(null)).toBe(false);
+    expect(isObsInstanceLimitError("obs_instance_limit_reached")).toBe(false);
+  });
 });

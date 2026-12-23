@@ -10,6 +10,7 @@ import {
   recordAnnouncementPosted,
   type DiscordAnnouncement,
 } from "@repo/supabase/queries/discord/announcements";
+import { startWorkLoop, type WorkLoop } from "@repo/work-loop";
 import { guildVariableValues } from "../built-message";
 import { AnnouncementError, checkAnnouncementChannel, postAnnouncement, withAnnouncementLock } from "./post";
 
@@ -24,21 +25,7 @@ const TICK_MS = 30 * 1000;
 const STALE_CLAIM_MS = 5 * 60 * 1000;
 const RESTART_ERROR = "The bot restarted while this was going out. Check the channel, then post it again or delete it.";
 
-let stopped = true;
-let loop: Promise<void> | null = null;
-let wake: (() => void) | undefined;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      wake = undefined;
-      resolve();
-    }
-    wake = done;
-  });
-}
+let loop: WorkLoop | null = null;
 
 /** What went wrong, in words the admin sees on the row. */
 function describeFailure(error: unknown): string {
@@ -88,12 +75,12 @@ async function sendDue(client: Client<true>, due: DiscordAnnouncement): Promise<
   return outcome ?? false;
 }
 
-async function tick(client: Client<true>): Promise<void> {
+async function tick(client: Client<true>, signal: AbortSignal): Promise<void> {
   const stale = await failStalePosting(supabase, new Date(Date.now() - STALE_CLAIM_MS), RESTART_ERROR);
   if (stale) console.warn(`[announcements] ${stale} announcement(s) left mid-send by a previous run marked failed`);
 
   for (const due of await listDueAnnouncements(supabase)) {
-    if (stopped) return;
+    if (signal.aborted) return;
     try {
       await sendDue(client, due);
     } catch (error) {
@@ -103,27 +90,17 @@ async function tick(client: Client<true>): Promise<void> {
 }
 
 export function startAnnouncementScheduler(client: Client<true>): void {
-  if (!stopped) return;
-  stopped = false;
-  loop = (async () => {
-    while (!stopped) {
-      try {
-        await tick(client);
-      } catch (error) {
-        reportError(error, "discord-bot announcements: scheduler");
-      }
-      if (stopped) break;
-      await sleep(TICK_MS);
-    }
-  })();
+  if (loop) return;
+  loop = startWorkLoop({
+    intervalMs: TICK_MS,
+    pass: (signal) => tick(client, signal),
+    onError: (error) => reportError(error, "discord-bot announcements: scheduler"),
+  });
   console.log("[announcements] Scheduler started");
 }
 
 /** Stops the loop and waits for a send in progress to finish. */
 export async function stopAnnouncementScheduler(): Promise<void> {
-  if (stopped) return;
-  stopped = true;
-  wake?.();
-  await loop;
+  await loop?.stop();
   loop = null;
 }

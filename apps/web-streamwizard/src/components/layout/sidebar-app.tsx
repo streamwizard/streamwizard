@@ -13,7 +13,7 @@ import {
   SidebarMenuItem,
 } from "@repo/ui";
 import { discordInviteLink, docsLink } from "@/lib/constant";
-import { Database } from "@repo/supabase";
+import type { Database } from "@repo/supabase/types/supabase";
 import { User } from "@supabase/supabase-js";
 import { BarChart2, BookOpen, Cloud, FileVideoCamera, FolderOpen, Layers, Radio } from "lucide-react";
 import { StreamWizardLogo } from "@/components/shared/streamwizard-logo";
