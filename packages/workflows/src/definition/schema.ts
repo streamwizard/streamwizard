@@ -24,8 +24,8 @@ export const WorkflowNodeSchema = z.object({
   config: z.record(z.string().max(60), z.unknown()).default({}),
   /** The streamer's own name for the step ("Greet raider"); the card and value lists use it. */
   label: z.string().trim().min(1).max(STEP_LABEL_MAX).optional(),
-  /** What a failure of this step does to the run: "go_on" takes the next step. Unset stops the run. */
-  ifFails: z.literal("go_on").optional(),
+  /** What a failure of this step does to the run: "go_on" takes the next step, "other_way" the step's `failed` way out. Unset stops the run. */
+  ifFails: z.enum(["go_on", "other_way"]).optional(),
 });
 export type WorkflowNode = z.infer<typeof WorkflowNodeSchema>;
 
@@ -34,12 +34,13 @@ export const PATH_ID_PATTERN = /^[A-Za-z0-9_-]{1,20}$/;
 
 /**
  * The way out of a step an edge takes: `next` (actions, trigger), `yes` /
- * `no` ("Only if"), `path:<id>` and `otherwise` ("Choose a path").
+ * `no` ("Only if"), `path:<id>` and `otherwise` ("Choose a path"), `failed`
+ * (a step that goes another way when it doesn't work).
  */
-export type EdgeKind = "next" | "yes" | "no" | "otherwise" | `path:${string}`;
+export type EdgeKind = "next" | "yes" | "no" | "otherwise" | "failed" | `path:${string}`;
 
 export function isEdgeKind(value: unknown): value is EdgeKind {
-  if (value === "next" || value === "yes" || value === "no" || value === "otherwise") return true;
+  if (value === "next" || value === "yes" || value === "no" || value === "otherwise" || value === "failed") return true;
   return typeof value === "string" && value.startsWith("path:") && PATH_ID_PATTERN.test(value.slice(5));
 }
 

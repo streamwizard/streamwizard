@@ -165,7 +165,7 @@ function outlineStep(node: WorkflowNode, step: StepDef, content: SharedContent, 
         const value = isFieldShown(field, node.config, step) ? settingText(field, node.config[field.key], names) : null;
         return value === null ? [] : [{ label: field.label, value }];
       }),
-      ...(node.ifFails ? [{ label: "If this step fails", value: "Go on with the next step" }] : []),
+      ...(node.ifFails === "go_on" ? [{ label: "If this step fails", value: "Go on with the next step" }] : []),
     ],
     toFillIn: step.fields.filter((field) => missing.has(field.key)).map(leftOutLabel),
   };

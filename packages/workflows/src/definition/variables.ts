@@ -1,7 +1,7 @@
 import { getStep } from "../catalog/registry";
 import { WEEKDAY_OPTIONS } from "../schedule/schedule";
 import { GLOBAL_VARIABLES } from "../variables/resolve";
-import type { WorkflowDefinition } from "./schema";
+import type { WorkflowDefinition, WorkflowEdge } from "./schema";
 
 export type WorkflowVariable = {
   /** What goes between the braces: `event.from.name`, `steps.n2.clip_url`, `global.date`. */
@@ -78,15 +78,18 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
  * The values a step can use when it runs: the built-in ones and those of the
  * steps before it on its way from the trigger, not its own or later ones. The
  * save check uses the same list, so a chip the builder offers is never
- * rejected on save. "Wait for something" counts on both its ways out.
+ * rejected on save. "Wait for something" counts on both its ways out; a step
+ * that didn't work has no values for the steps on that way.
  */
 export function variablesBefore(def: WorkflowDefinition, nodeId: string): WorkflowVariable[] {
   const earlier = new Set<string>();
-  let current = def.edges.find((edge) => edge.to === nodeId)?.from;
-  while (current && !earlier.has(current)) {
-    earlier.add(current);
-    const from: string = current;
-    current = def.edges.find((edge) => edge.to === from)?.from;
+  const passed = new Set<string>();
+  let into = def.edges.find((edge) => edge.to === nodeId);
+  while (into && !passed.has(into.from)) {
+    const { from, kind }: WorkflowEdge = into;
+    passed.add(from);
+    if (kind !== "failed") earlier.add(from);
+    into = def.edges.find((edge) => edge.to === from);
   }
   return listVariables(def).filter((variable) => variable.nodeId === undefined || earlier.has(variable.nodeId));
 }

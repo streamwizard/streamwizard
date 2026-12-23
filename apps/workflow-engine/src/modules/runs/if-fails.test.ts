@@ -122,3 +122,48 @@ describe("the steps after one that failed", () => {
     expect((await run(chain(`Clip: ${clipUrl}`), after("chat"))).ran).toBe(true);
   });
 });
+
+describe("a step that goes another way when it doesn't work", () => {
+  const split = (type = "twitch.create_clip", config = {}): WorkflowDefinition => ({
+    schemaVersion: 1,
+    nodes: [
+      { id: "t", type: "twitch.raid", config: {} },
+      { id: "act", type, config, ifFails: "other_way" },
+      { id: "worked", type: "flow.end", config: {} },
+      { id: "sorry", type: "flow.end", config: {} },
+    ],
+    edges: [
+      { from: "t", to: "act", kind: "next" },
+      { from: "act", to: "worked", kind: "next" },
+      { from: "act", to: "sorry", kind: "failed" },
+    ],
+  });
+  const step = (result: Parameters<typeof harness>[0]) => harness({ definition: split(), actType: "twitch.create_clip", ...result });
+
+  test("it failed", async () => {
+    const h = step({ result: refused });
+    expect(await h.executor.run(job("act"), false)).toMatchObject({ kind: "next", nodeId: "sorry" });
+    expect(h.logs[0]).toMatchObject({ outcome: "failed", message: "Twitch said no. The workflow went the other way." });
+    expect(h.queued[0]?.job.failed).toEqual(["act"]);
+    expect(h.finished).toEqual([]);
+  });
+
+  test("it was skipped, or Twitch has to be reconnected first", async () => {
+    const offline = step({ result: async () => ({ skip: "You weren't live." }) });
+    expect(await offline.executor.run(job("act"), false)).toMatchObject({ nodeId: "sorry" });
+    expect(offline.logs[0]).toMatchObject({ outcome: "skipped", message: "You weren't live. The workflow went the other way." });
+    const lost = step({ scopes: [] });
+    expect(await lost.executor.run(job("act"), false)).toMatchObject({ nodeId: "sorry" });
+  });
+
+  test("it worked", async () => {
+    const h = step({});
+    expect(await h.executor.run(job("act"), false)).toMatchObject({ nodeId: "worked" });
+    expect(h.queued[0]?.job.failed).toBeUndefined();
+  });
+
+  test("a step that a test leaves out counts as if it worked", async () => {
+    const h = harness({ definition: split("twitch.shoutout", { userId: "1" }), actType: "twitch.shoutout" });
+    expect(await h.executor.run({ ...job("act"), test: true }, false)).toMatchObject({ nodeId: "worked" });
+  });
+});

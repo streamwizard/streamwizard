@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { getStep } from "@repo/workflows/catalog/registry";
-import { type InsertPoint, insertStep, lostSteps, moveStep, removeStep, renameStep, setIfFails, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
+import { type IfFails, type InsertPoint, insertStep, lostSteps, moveStep, removeStep, renameStep, setIfFails, setTrigger, updateStepConfig } from "@repo/workflows/definition/edit";
 import { isBranching } from "@repo/workflows/definition/graph";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
 import { startInTimeZone } from "@repo/workflows/definition/time-zone";
@@ -85,8 +85,8 @@ type WorkflowBuilderState = {
   bumpRunTick(): void;
   /** Names a step; empty clears the name. */
   rename(id: string, label: string): void;
-  /** Whether the run goes on when this step fails. */
-  setIfFails(id: string, goOn: boolean): void;
+  /** What the run does when this step fails. */
+  setIfFails(id: string, choice: IfFails): void;
   undo(): void;
   /** What was sent to the save is now the saved baseline; edits made while it ran stay unsaved. */
   markSaved(sent: { name: string; definition: WorkflowDefinition }): void;
@@ -115,6 +115,13 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
     const at = Date.now();
     if (typing?.field === field && at - typing.at < BURST_MS) apply(next, { typing: { field, at }, ...extra });
     else commit(next, { typing: { field, at }, ...extra });
+  }
+
+  /** For an edit that can take a path away: asks first when there are steps on it. */
+  function commitPaths(next: WorkflowDefinition) {
+    const count = lostSteps(get().definition, next).length;
+    if (count > 0) set({ losing: { why: "path", count, onConfirm: () => commit(next) } });
+    else commit(next);
   }
 
   return {
@@ -192,9 +199,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       const next = updateStepConfig(definition, id, config);
       // A path added or removed changes the steps: always an entry of its own.
       if (next.nodes.length !== definition.nodes.length) {
-        const count = lostSteps(definition, next).length;
-        if (count > 0) set({ losing: { why: "path", count, onConfirm: () => commit(next) } });
-        else commit(next);
+        commitPaths(next);
         return;
       }
       const field = changedField(definition.nodes.find((n) => n.id === id)?.config, config);
@@ -202,7 +207,7 @@ export const useWorkflowBuilderStore = create<WorkflowBuilderState>((set, get) =
       else edit(`${id}:config.${field}`, next);
     },
     rename: (id, label) => edit(`${id}:name`, renameStep(get().definition, id, label)),
-    setIfFails: (id, goOn) => commit(setIfFails(get().definition, id, goOn)),
+    setIfFails: (id, choice) => commitPaths(setIfFails(get().definition, id, choice)),
     undo: () => {
       const { past, selectedId, picker } = get();
       const previous = past.at(-1);

@@ -339,11 +339,11 @@ test("picking the same trigger again keeps its settings", () => {
 
 test("a step can let the run go on when it fails, and stopping is the default again", () => {
   const { def, chatId } = chain();
-  const goesOn = setIfFails(def, chatId, true);
+  const goesOn = setIfFails(def, chatId, "go_on");
   const checked = validateDefinition(goesOn, LIMITS);
   expect(checked.ok).toBe(true);
   expect(checked.definition?.nodes.find((n) => n.id === chatId)?.ifFails).toBe("go_on");
   // Moving or renaming the step keeps it.
   expect(renameStep(goesOn, chatId, "Hi").nodes.find((n) => n.id === chatId)?.ifFails).toBe("go_on");
-  expect(setIfFails(goesOn, chatId, false)).toEqual(def);
+  expect(setIfFails(goesOn, chatId, "stop")).toEqual(def);
 });

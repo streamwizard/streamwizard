@@ -3,7 +3,8 @@
 import { getStep } from "@repo/workflows/catalog/registry";
 import { type FieldDef, fieldDefault, isFieldShown } from "@repo/workflows/catalog/types";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, Input, Label } from "@repo/ui";
-import { canFail, stepNeighbours } from "@repo/workflows/definition/edit";
+import { stepNeighbours } from "@repo/workflows/definition/edit";
+import { canFail } from "@repo/workflows/definition/graph";
 import { STEP_LABEL_MAX } from "@repo/workflows/definition/schema";
 import { fieldNote } from "@/lib/workflows/field-note";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Info, Trash2 } from "lucide-react";

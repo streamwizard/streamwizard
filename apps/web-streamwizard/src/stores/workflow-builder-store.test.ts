@@ -265,6 +265,20 @@ describe("an edit that takes other steps away asks first", () => {
     expect(store().losing).toMatchObject({ why: "path", count: 1 });
     expect(store().definition.nodes.some((n) => n.type === "flow.wait")).toBe(true);
   });
+
+  test("so does no longer going another way when a step fails", () => {
+    const chat = line();
+    store().setIfFails(chat, "other_way");
+    store().setIfFails(chat, "stop");
+    expect(store().losing).toBeNull();
+
+    store().setIfFails(chat, "other_way");
+    store().insertAt({ from: chat, kind: "failed" }, "flow.wait");
+    store().setIfFails(chat, "stop");
+    expect(store().losing).toMatchObject({ why: "path", count: 1 });
+    store().losing?.onConfirm();
+    expect(store().definition.edges.some((e) => e.kind === "failed")).toBe(false);
+  });
 });
 
 test("a workflow started from nothing gets the streamer's timezone, and a picked one can be undone", () => {
