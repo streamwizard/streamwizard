@@ -178,7 +178,7 @@ export function buildWidgetSrcdoc(
       sw.userStateUrl = null;
       function canReadWidget() {
         var s = sw.session;
-        return !!(stateUrl && s && s.subscriberToken && s.overlayItemId && String(s.overlayItemId).indexOf('temp-') !== 0);
+        return !!(stateUrl && s && s.subscriberToken && s.overlayItemId);
       }
       function canReadUser() {
         return !!(userStateUrl && sw.session && sw.session.subscriberToken);

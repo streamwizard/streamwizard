@@ -13,6 +13,7 @@ export {
   MIN_ITEM_SCALE,
   MAX_ITEM_SCALE,
   MIN_SOURCE_SIZE,
+  MIN_ITEM_SIZE,
   NO_CROP,
   getDesignSize,
   getCropInsets,

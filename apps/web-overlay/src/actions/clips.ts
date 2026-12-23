@@ -6,7 +6,12 @@ import {
   pickRandomOverlayClip,
 } from "@repo/supabase/queries/clips/clips";
 import { getTwitchUserIdByUserId } from "@repo/supabase/queries/users/user";
-import { CLIP_SORT_OPTIONS, slimClipsWidgetItemConfig, type ClipsWidgetItemConfig } from "@repo/ui/overlay";
+import {
+  CLIP_SORT_OPTIONS,
+  activeClipSourceFilters,
+  slimClipsWidgetItemConfig,
+  type ClipsWidgetItemConfig,
+} from "@repo/ui/overlay";
 import { TtlCache } from "@repo/ttl-cache";
 import {
   buildOverlayClipQuery,
@@ -382,7 +387,8 @@ async function serveNextClip(
 
   const sceneUserId = item.userId;
   if (isOwnerRateLimited(sceneUserId)) return noClip("failed", cursor);
-  const c = slimClipsWidgetItemConfig(item.config);
+  const config = slimClipsWidgetItemConfig(item.config);
+  const c = { ...config, ...activeClipSourceFilters(config) };
 
   const scope = await resolveClipScope(sceneUserId, c);
   if (scope.kind === "empty") return noClip("empty", null);
