@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import type { InactiveAccount } from "@repo/supabase/queries/users/inactive-accounts";
-import type { DeleteAccountStatus } from "./account-deleter";
+import type { DeleteAccountStatus } from "@repo/supabase/queries/accounts/deletion";
 import { MAX_DELETIONS_PER_RUN, addMonths, createInactivitySweep } from "./inactivity-sweep";
 
 let reported: string[] = [];

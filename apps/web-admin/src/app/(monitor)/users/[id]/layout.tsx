@@ -30,7 +30,14 @@ export default async function UserLayout({ children, params }: { children: React
         {/* The header breadcrumb is the way back to the list. */}
         <PageCrumb label={name} href={base} />
 
-        <UserHeader user={user} isSelf={adminId === user.id} banned={!!auth?.bannedUntil} discordBanned={!!auth?.ban?.discord} />
+        <UserHeader user={user} isSelf={adminId === user.id} banned={auth && !!auth.bannedUntil} discordBanned={!!auth?.ban?.discord} />
+
+        {!auth && (
+          <Alert>
+            <AlertTitle>Couldn&apos;t check if they&apos;re banned</AlertTitle>
+            <AlertDescription>Their sign-in account didn&apos;t load, so Ban and Lift ban are hidden. Reload the page.</AlertDescription>
+          </Alert>
+        )}
 
         {auth?.bannedUntil && (
           <Alert variant="destructive">

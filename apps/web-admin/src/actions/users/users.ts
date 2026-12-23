@@ -5,24 +5,30 @@ import { z } from "zod";
 import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
+import {
+  type AccountDeletionStep,
+  AccountDeletionStoppedError,
+  type DeleteAccountResult,
+  SignInAccountLeftError,
+} from "@repo/supabase/queries/accounts/deletion";
 import { ADMIN_ROLE, deleteUserRole, getAdminRoleId, grantAdminRole } from "@repo/supabase/queries/auth/roles";
-import { countActiveObsInstances, getAdminUser, revokeUserSessions } from "@repo/supabase/queries/users/admin-users";
+import { getAdminUser, revokeUserSessions } from "@repo/supabase/queries/users/admin-users";
 import { recordPermanentBan, removePermanentBan } from "@repo/supabase/queries/users/banned-accounts";
-import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
-import { deleteTicketAttachments } from "@repo/supabase/queries/tickets/tickets";
-import { deleteDiscordIntegration, deleteUserData, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
+import { deleteDiscordIntegration, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
 import { TwitchApi } from "@repo/twitch-api";
 import { BAD_INPUT, toActionError } from "@/lib/actions/action-error";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin-context";
-import { getAssetsStorage } from "@/lib/assets-storage";
 import { getDiscordContext } from "@/lib/discord/api";
+import { removeVerifiedRole } from "@/lib/discord/verified-role";
 import { actorIdentity, eventIdentity } from "@/lib/platform-events";
+import { deleteUserAccount } from "@/lib/users/account-deletion";
+import { applyCloudObsPlan, suspendCloudObs } from "@/lib/users/cloud-obs-access";
 import { PERMANENT_BAN, type BanNote } from "@/lib/users/user-auth";
 import { helixConfigured, loadUserEventSub } from "@/lib/users/user-eventsub-server";
 import { userDisplayName } from "@/lib/users/users";
 import { revokeWsSockets } from "@/lib/ws-revoke";
-import type { ModerationResult } from "@/types/users";
+import type { ResultWithWarnings } from "@/types/users";
 
 // Admin actions on one user (/users/[id]). Plan grants live in
 // actions/users/subscriptions.ts. Role and Discord changes are logged to
@@ -113,9 +119,19 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
     // first becomes a full admin. Only a sign-in made after the grant may.
     const ended = await endAllSessions(userId, "users.set-admin-sessions");
     if (!ended) {
-      await deleteUserRole(client, inserted).catch((e) => reportError(e, "users.set-admin-rollback"));
+      try {
+        await deleteUserRole(client, inserted);
+      } catch (e) {
+        reportError(e, "users.set-admin-rollback");
+        revalidateUser(userId);
+        return { error: "They're an admin now, but their old sessions are still signed in. Remove their admin role, then try again." };
+      }
       return { error: "Couldn't end their sessions, so the admin role was not granted. Try again." };
     }
+  }
+  // Granted before, maybe by a run that couldn't end their sessions.
+  if (admin && existing && actorId !== userId && !(await endAllSessions(userId, "users.set-admin-sessions"))) {
+    return { error: "They're already an admin, but their old sessions are still signed in. Try again." };
   }
   if (!admin && existing) {
     try {
@@ -145,10 +161,7 @@ export async function unlinkDiscordAction(userId: string): Promise<Result> {
     const discord = getDiscordContext();
     if (discord) {
       try {
-        const settings = await getGuildSettings(client, discord.guildId);
-        if (settings?.verified_role_id) {
-          await discord.api.members.removeRole(discordUserId, settings.verified_role_id);
-        }
+        await removeVerifiedRole(client, discord, discordUserId);
       } catch (error) {
         reportError(error, "users.unlink-discord-role");
       }
@@ -267,28 +280,27 @@ async function removeUserTotp(actorId: string, userId: string, factorId: string)
 
 // ── Ban, unban, delete ──────────────────────────────────────────────────────
 
-const failure = (error: string | null): ModerationResult => ({ error, warnings: [] });
+const failure = (error: string | null): ResultWithWarnings => ({ error, warnings: [] });
 
-/** Admins can't be banned or deleted from here: take the role away first, on purpose. */
+/** After a failed step of a ban: a banned user's page only offers Lift ban. */
+const RETRY_BAN = "Lift the ban, then ban them again to retry.";
+
+/**
+ * Admins can't be banned or deleted from here: take the role away first, on
+ * purpose. No error and no user means there is no profile with that id.
+ */
 async function guardTarget({ userId: actorId, adminClient }: AdminContext, userId: string) {
   if (actorId === userId) return { error: "You can't do that to your own account.", user: null };
   const user = await getAdminUser(adminClient, userId);
-  if (!user) return { error: "User not found.", user: null };
+  if (!user) return { error: null, user: null };
   if (user.roles.includes(ADMIN_ROLE)) return { error: "Remove their admin role first.", user: null };
   return { error: null, user };
-}
-
-async function deleteAllEventSub(twitchUserId: string): Promise<number> {
-  const eventsub = new TwitchApi().eventsub;
-  const { data } = await eventsub.getSubscriptions(twitchUserId);
-  await Promise.all(data.map((sub) => eventsub.deleteSubscription(sub.id, twitchUserId)));
-  return data.length;
 }
 
 export async function banUserAction(
   userId: string,
   options: { reason: string; banDiscord: boolean; stopEventSub: boolean },
-): Promise<ModerationResult> {
+): Promise<ResultWithWarnings> {
   try {
     const ctx = await requireAdminContext();
     const parsed = banSchema.safeParse({ userId, ...options });
@@ -300,7 +312,7 @@ export async function banUserAction(
   }
 }
 
-async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): Promise<ModerationResult> {
+async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): Promise<ResultWithWarnings> {
   const { userId, reason } = options;
   const actorId = ctx.userId;
   const { error: guardError, user } = await guardTarget(ctx, userId);
@@ -329,7 +341,7 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
     });
   } catch (e) {
     reportError(e, "users.ban-record", { userId });
-    warnings.push("Couldn't record the ban for the 90-day cleanup. Ban them again to retry.");
+    warnings.push(`Couldn't record the ban for the 90-day cleanup. ${RETRY_BAN}`);
   }
 
   // Dashboard sockets ride the session; end them with it.
@@ -340,6 +352,9 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
     reportError(e, "users.ban-sessions");
     warnings.push("Couldn't end their sessions; they stay signed in until their token expires, within the hour.");
   }
+
+  // Signing in is over, but a container or an encoder doesn't need a session.
+  warnings.push(...(await suspendCloudObs(ctx.adminClient, userId)));
 
   let discordBanned = false;
   if (options.banDiscord && user.discord) {
@@ -358,10 +373,10 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
 
   if (options.stopEventSub && user.twitch && helixConfigured()) {
     try {
-      await deleteAllEventSub(user.twitch.userId);
+      await new TwitchApi().eventsub.deleteAllSubscriptions(user.twitch.userId);
     } catch (e) {
       reportError(e, "users.ban-eventsub");
-      warnings.push("Couldn't delete their EventSub subscriptions. Run Resync on the EventSub tab.");
+      warnings.push(`Couldn't delete their EventSub subscriptions, so chat and alerts keep coming in. ${RETRY_BAN}`);
     }
   }
 
@@ -381,7 +396,7 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
   return { error: null, warnings };
 }
 
-export async function unbanUserAction(userId: string, options: { unbanDiscord: boolean }): Promise<ModerationResult> {
+export async function unbanUserAction(userId: string, options: { unbanDiscord: boolean }): Promise<ResultWithWarnings> {
   try {
     const ctx = await requireAdminContext();
     const parsed = unbanSchema.safeParse({ userId, ...options });
@@ -392,7 +407,7 @@ export async function unbanUserAction(userId: string, options: { unbanDiscord: b
   }
 }
 
-async function unbanUser({ userId: actorId, adminClient }: AdminContext, options: z.infer<typeof unbanSchema>): Promise<ModerationResult> {
+async function unbanUser({ userId: actorId, adminClient }: AdminContext, options: z.infer<typeof unbanSchema>): Promise<ResultWithWarnings> {
   const { userId } = options;
   const user = await getAdminUser(adminClient, userId);
   if (!user) return failure("User not found.");
@@ -408,8 +423,10 @@ async function unbanUser({ userId: actorId, adminClient }: AdminContext, options
     await removePermanentBan(supabaseAdmin, userId);
   } catch (e) {
     reportError(e, "users.unban-record", { userId });
-    warnings.push("Couldn't clear the ban record, so their data is still set to be deleted. Unban them again to retry.");
+    warnings.push("Couldn't clear the ban record. Nothing gets deleted while they aren't banned. To clear it, ban them and lift the ban again.");
   }
+  // The ban turned these off; a plan that is still running turns them on again.
+  warnings.push(...(await applyCloudObsPlan(adminClient, userId)));
 
   let discordUnbanned = false;
   if (options.unbanDiscord && user.discord) {
@@ -444,17 +461,38 @@ async function unbanUser({ userId: actorId, adminClient }: AdminContext, options
   return { error: null, warnings };
 }
 
+/** What the admin reads for a step that failed while the deletion went on. */
+function deletionWarning(step: AccountDeletionStep, banDiscord: boolean): string {
+  switch (step) {
+    case "ticket_files":
+      return "Their ticket screenshots are still in storage.";
+    case "twitch_token":
+      return "Couldn't revoke their Twitch token.";
+    case "eventsub":
+      return "Couldn't delete all their EventSub subscriptions.";
+    case "discord":
+      return banDiscord
+        ? "Discord ban failed. Ban them in the server settings."
+        : "Couldn't take the Verified Member role off them in Discord.";
+    case "cloud_obs":
+      return "A Cloud OBS instance is still on its node. Sentry says which one.";
+    case "media":
+      return "Their media library files are still in storage.";
+    case "sockets":
+      return "Couldn't close their open connections.";
+  }
+}
+
 /**
- * Deletes the account and its data, the same steps as the user's own
- * "Delete account" plus an optional Discord ban. `confirmation` must be the
- * name the page shows, checked here so a stale or forged call can't skip it.
- * Blocks while a Cloud OBS container is up, since the rows go but the
- * container wouldn't.
+ * Deletes the account and its data with the shared account deletion, plus an
+ * optional Discord ban. `confirmation` must be the name the page shows,
+ * checked here so a stale or forged call can't skip it. Blocks while a Cloud
+ * OBS container is up.
  */
 export async function deleteUserAction(
   userId: string,
   options: { confirmation: string; banDiscord: boolean },
-): Promise<ModerationResult> {
+): Promise<ResultWithWarnings> {
   try {
     const ctx = await requireAdminContext();
     const parsed = deleteSchema.safeParse({ userId, ...options });
@@ -465,79 +503,35 @@ export async function deleteUserAction(
   }
 }
 
-async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchema>): Promise<ModerationResult> {
-  const { userId } = options;
-  const { userId: actorId, adminClient: client } = ctx;
+async function deleteUser(ctx: AdminContext, options: z.infer<typeof deleteSchema>): Promise<ResultWithWarnings> {
+  const { userId, banDiscord } = options;
   const { error: guardError, user } = await guardTarget(ctx, userId);
-  if (!user) return failure(guardError ?? "User not found.");
-  if (options.confirmation.trim() !== userDisplayName(user)) return failure("The name doesn't match.");
+  if (guardError) return failure(guardError);
+  // No profile is what a deletion that stopped at the sign-in account leaves
+  // behind: there is no name to compare any more, only that account to remove.
+  if (user && options.confirmation.trim() !== userDisplayName(user)) return failure("The name doesn't match.");
 
-  if ((await countActiveObsInstances(client, userId)) > 0) {
+  const toWarnings = (steps: AccountDeletionStep[]) => steps.map((step) => deletionWarning(step, banDiscord));
+  let result: DeleteAccountResult;
+  try {
+    result = await deleteUserAccount(userId, { actorUserId: ctx.userId, banDiscord });
+  } catch (error) {
+    // Anything else stopped before a step ran.
+    if (!(error instanceof AccountDeletionStoppedError)) throw error;
+    const signInLeft = error instanceof SignInAccountLeftError;
+    reportError(error, signInLeft ? "users.delete-auth" : "users.delete", { userId });
+    return {
+      error: signInLeft
+        ? "Their data is gone, but their sign-in account isn't. Press Delete account again before you leave this page."
+        : "Couldn't delete their data. Their files, Cloud OBS and Twitch access may be gone already. Try again?",
+      warnings: toWarnings(error.failedSteps),
+    };
+  }
+  if (result.status === "skipped_active_obs") {
     return failure("They have a Cloud OBS instance running. Stop it on the OBS page first.");
   }
-
-  const warnings: string[] = [];
-  const best = async (label: string, step: () => Promise<unknown>) => {
-    try {
-      await step();
-    } catch (e) {
-      reportError(e, "users.delete-step", { step: label });
-      warnings.push(`${label}: failed, see Sentry for the detail.`);
-    }
-  };
-
-  if (user.twitch) {
-    const twitchUserId = user.twitch.userId;
-    // Revoking the token ends StreamWizard's access at Twitch. Twitch marks
-    // EventSub subscriptions revoked but keeps counting them until deleted.
-    await best("Twitch token", () => new TwitchApi(twitchUserId).auth.revokeUserToken());
-    if (helixConfigured()) await best("EventSub", () => deleteAllEventSub(twitchUserId));
-  }
-
-  if (user.discord) {
-    const discordUserId = user.discord.userId;
-    const discord = getDiscordContext();
-    if (discord && options.banDiscord) {
-      await best("Discord ban", () => discord.api.members.ban(discordUserId, { reason: "StreamWizard account deleted by an admin" }));
-    } else if (discord) {
-      await best("Discord role", async () => {
-        const settings = await getGuildSettings(client, discord.guildId);
-        if (settings?.verified_role_id) await discord.api.members.removeRole(discordUserId, settings.verified_role_id);
-      });
-    } else if (options.banDiscord) {
-      warnings.push("Discord isn't configured for web-admin, so they weren't banned from the server.");
-    }
-    // delete_user_data anonymises their ticket messages but can't reach R2.
-    const r2 = getAssetsStorage();
-    if (r2) await best("Ticket attachments", () => deleteTicketAttachments(supabaseAdmin, discordUserId, (key) => r2.deleteObject(key)));
-    else warnings.push("R2 isn't configured for web-admin, so their ticket screenshots were kept.");
-  }
-
-  if (user.twitch) {
-    // Emits user.deleted (reason admin, with the actor) and wipes their rows.
-    const { error } = await deleteUserData(client, user.twitch.userId, "admin", actorId);
-    if (error) {
-      reportError(error, "users.delete");
-      return { error: "Couldn't delete their data. Try again?", warnings };
-    }
-  } else {
-    // No Twitch, so delete_user_data can't find them; the auth delete below
-    // cascades to public.users. Log it ourselves first, while the identity resolves.
-    const [identity, actor] = await Promise.all([eventIdentity(userId), actorIdentity(actorId)]);
-    await logPlatformEvent(
-      supabaseAdmin,
-      { type: "user.deleted", subjectUserId: userId, actorUserId: actorId, payload: { ...identity, ...actor, reason: "admin" } },
-      "users.platform-event",
-    );
-  }
-
-  const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
-  if (error) {
-    reportError(error, "users.delete-auth");
-    return { error: "Their data is gone but the sign-in account wasn't deleted. Try again?", warnings };
-  }
-  await revokeWsSockets(userId, "all");
+  if (result.status !== "deleted") return failure("User not found.");
 
   revalidatePath("/users");
-  return { error: null, warnings };
+  return { error: null, warnings: toWarnings(result.failedSteps) };
 }

@@ -24,7 +24,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 
 | Package | Use it for |
 |---------|-----------|
-| `@repo/supabase` | All Supabase clients, generated `Database` types, query modules, token helpers. |
+| `@repo/supabase` | All Supabase clients, generated `Database` types, query modules, token helpers. The one account deletion every app runs (`/queries/accounts/deletion`; an app only passes in its own services). |
 | `@repo/twitch-api` | Typed Twitch Helix client (`TwitchApi`). |
 | `@repo/twitch-eventsub` | EventSub transport and shard management; which channel a notification belongs to (`/receiving-broadcaster`); the subscriptions each channel gets (`/subscriptions`). |
 | `@repo/twitch-assets` | Twitch-derived widget data: ads, polls, predictions, labels, emotes, credits. |

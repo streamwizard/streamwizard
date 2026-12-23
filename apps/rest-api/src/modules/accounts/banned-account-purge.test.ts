@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import type { DeleteAccountStatus } from "./account-deleter";
+import type { DeleteAccountStatus } from "@repo/supabase/queries/accounts/deletion";
 import { createBannedAccountPurge, MAX_PURGES_PER_SWEEP } from "./banned-account-purge";
 
 let reported: string[] = [];

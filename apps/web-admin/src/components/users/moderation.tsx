@@ -26,7 +26,7 @@ import {
   removeUserTotpAction,
   unbanUserAction,
 } from "@/actions/users/users";
-import type { ModerationResult } from "@/types/users";
+import { reportResult } from "@/components/users/report-result";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -45,17 +45,6 @@ interface Controlled {
 
 // Primary button on top in the phone drawer, like the desktop footer puts it last.
 const FOOTER = "max-md:flex-col-reverse";
-
-/** Toasts the outcome; side-step failures show as one warning so nothing is silently skipped. */
-function report(result: ModerationResult, done: string): boolean {
-  if (result.error) {
-    toast.error(result.error, { description: result.warnings.join(" ") || undefined });
-    return false;
-  }
-  if (result.warnings.length) toast.warning(done, { description: result.warnings.join(" ") });
-  else toast.success(done);
-  return true;
-}
 
 function CheckRow({
   id,
@@ -103,7 +92,7 @@ export function BanUserDialog({
   const submit = () => {
     startTransition(async () => {
       const result = await banUserAction(userId, { reason, banDiscord: hasDiscord && banDiscord, stopEventSub: hasTwitch && stopEventSub });
-      if (!report(result, `${name} is banned.`)) return;
+      if (!reportResult(result, `${name} is banned.`)) return;
       onOpenChange(false);
       setReason("");
       router.refresh();
@@ -116,9 +105,10 @@ export function BanUserDialog({
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Ban {name}?</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            They&apos;re signed out everywhere and can&apos;t sign in again until you lift it. Their data stays for 90
-            days, so lifting it in that time puts everything back. After that their account is deleted and only their
-            Twitch and Discord ids, the reason and the date are kept, so they can&apos;t sign up again.
+            They&apos;re signed out everywhere and can&apos;t sign in again until you lift it. Their Cloud OBS stops and
+            their ingest keys turn off. Their data stays for 90 days, so you can still lift it in that time. After that
+            their account is deleted and only their Twitch and Discord ids, the reason and the date are kept, so they
+            can&apos;t sign up again.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <div className="space-y-4 py-1">
@@ -180,7 +170,7 @@ export function UnbanDialog({
     event.preventDefault();
     startTransition(async () => {
       const result = await unbanUserAction(userId, { unbanDiscord: discordBanned && unbanDiscord });
-      if (!report(result, `${name} can sign in again.`)) return;
+      if (!reportResult(result, `${name} can sign in again.`)) return;
       onOpenChange(false);
       router.refresh();
     });
@@ -241,7 +231,7 @@ export function DeleteUserDialog({
   const submit = () => {
     startTransition(async () => {
       const result = await deleteUserAction(userId, { confirmation, banDiscord: hasDiscord && banDiscord });
-      if (!report(result, `${name}'s account is deleted.`)) return;
+      if (!reportResult(result, `${name}'s account is deleted.`)) return;
       onOpenChange(false);
       router.push("/users");
     });
@@ -259,9 +249,9 @@ export function DeleteUserDialog({
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Delete {name}&apos;s account?</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            This can&apos;t be undone. Their overlays, clips, VODs, plans and settings go, their Twitch access is revoked,
-            and their EventSub subscriptions are deleted. Ticket messages stay as &quot;Deleted user&quot;. Nothing stops
-            them signing up again: ban instead if that matters.
+            This can&apos;t be undone. Their overlays, clips, VODs, media, Cloud OBS, plans and settings go, their Twitch
+            access is revoked, and their EventSub subscriptions are deleted. Ticket messages stay as &quot;Deleted
+            user&quot;. Nothing stops them signing up again: ban instead if that matters.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <div className="space-y-4 py-1">

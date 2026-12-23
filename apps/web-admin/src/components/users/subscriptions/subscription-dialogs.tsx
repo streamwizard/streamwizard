@@ -32,6 +32,8 @@ import {
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
 } from "@/components/shared/responsive-dialog";
+import { reportResult } from "@/components/users/report-result";
+import { endOfPickedDay, planEndDay } from "@/lib/users/plan-expiry";
 import type { ProductWithPlans, SubscriptionRow, UserRow } from "./types";
 
 /** Grant a product to a user, edit an existing grant, and revoke one. All three
@@ -78,12 +80,8 @@ export function GrantDialog({
       return;
     }
     startTransition(async () => {
-      const result = await grantSubscriptionAction(user.id, planId, status, expiresAt || null, note || null);
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(`Access granted to ${user.name}`);
+      const result = await grantSubscriptionAction(user.id, planId, status, endOfPickedDay(expiresAt), note || null);
+      if (!reportResult(result, `Access granted to ${user.name}`)) return;
       onGranted();
       onOpenChange(false);
       setPlanId("");
@@ -184,7 +182,7 @@ export function EditDialog({ subscription, onUpdated }: { subscription: Subscrip
   const id = useId();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"active" | "trialing" | "past_due">(subscription.status as "active" | "trialing" | "past_due");
-  const [expiresAt, setExpiresAt] = useState(subscription.current_period_end ? subscription.current_period_end.slice(0, 10) : "");
+  const [expiresAt, setExpiresAt] = useState(() => planEndDay(subscription.current_period_end));
   const [note, setNote] = useState(subscription.grant_note ?? "");
   const [isPending, startTransition] = useTransition();
 
@@ -192,14 +190,11 @@ export function EditDialog({ subscription, onUpdated }: { subscription: Subscrip
     startTransition(async () => {
       const result = await updateSubscriptionAction(subscription.id, {
         status,
-        expiresAt: expiresAt || null,
+        // Only a day the admin changed: the stored end can be any time on that day.
+        expiresAt: expiresAt === planEndDay(subscription.current_period_end) ? undefined : endOfPickedDay(expiresAt),
         note: note || null,
       });
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success("Plan updated.");
+      if (!reportResult(result, "Plan updated.")) return;
       onUpdated();
       setOpen(false);
     });
@@ -287,11 +282,7 @@ export function RevokeDialog({
     event.preventDefault();
     startTransition(async () => {
       const result = await revokeSubscriptionAction(subscription.id);
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success("Access revoked.");
+      if (!reportResult(result, "Access revoked.")) return;
       onRevoked();
       setOpen(false);
     });

@@ -1,4 +1,4 @@
-import type { DeleteAccountStatus } from "@/modules/accounts/account-deleter";
+import type { DeleteAccountStatus } from "@repo/supabase/queries/accounts/deletion";
 
 /**
  * Permanent bans keep the account for 90 days, time for an appeal; after
