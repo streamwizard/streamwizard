@@ -165,7 +165,9 @@ What building `crates/switcher` settled:
   hold's expiry at the next load (push or 5-minute reload) by the jump.
 - **Configs:** all at start, retried 1 s doubling to 30 s; until then no
   engines and `/health` 503. One user on the push, all every 5 min. A
-  failed load keeps the old configs; an entry that does not parse keeps
+  failed load, of one user or of all, keeps the old configs and is made up
+  for by a full load after the same 1 s doubling to 30 s; an entry that
+  does not parse keeps
   that user's old one; a user missing from a good full load is disabled.
   An unchanged config is not handed to the engine again (that would forget
   which scenes OBS said are missing every 5 min).
@@ -451,11 +453,11 @@ with a pin, live status.
 | Total outage, 3 scenes | one switch and one chat message |
 | Ingest restarts | blind for the gap, then normal |
 | ws-server or the feed is down | blind for everyone, scenes stay; when it is back, however long that took, the same session goes on |
+| The ingest is back later than the switcher's feed | blind until its samples are back; `GONE` only 45 s after the feed came back without any |
 | One session's samples stop, feed healthy | `GONE` 15 s after the last sample; no auto stop on this alone |
 | Feed down after proof of an outage | no switch until the feed is back and 3 s passed or a sample came |
 | An answer of OBS or rest-api is lost | failed after 15 s, retried; a late answer is ignored; OBS is read before the next switch |
 | rest-api unreachable | retry after 1, 2, 4, 8, then every 10 s; status shows it |
-| The ingest is back later than the switcher's feed | blind until its samples are back; `GONE` only 45 s after the feed came back without any |
 | OBS not running (409) | `obs_unavailable`, no retries; back on the `started` event or a 30 s probe |
 | OBS unreachable (502) | retry as above |
 | Scene deleted (OBS code 600) | reported once. Low scene missing: offline scene. Live scene missing: another live scene. No retry until the config or the scenes change |
@@ -463,12 +465,13 @@ with a pin, live status.
 | User changes between managed scenes | left alone until health changes |
 | Switcher restarts | reads the scene, runs the startup check, goes on |
 | Settings changed mid-stream | applied at once, progress kept |
+| The scene on air is added to or taken out of the config | managed now: the pause ends; unmanaged now: paused |
+| A config load fails | the old config stays; a full load is retried after 1 s, doubling to 30 s |
 | Disabled during an outage | OBS stays as it is |
 | Enabled again | health starts over (`NO STREAM`), and the scene on air is judged as at a start; late samples of ended or replaced sessions stay ignored |
 | Auto stop | only on proof of no video, never while blind; retried; skipped when OBS is not streaming |
 
 **Never:** a switch while blind, paused or held; a switch to a better scene inside `min_scene_time_s`. The
-| The scene on air is added to or taken out of the config | managed now: the pause ends; unmanaged now: paused |
 same inputs always give the same output. These are property tests.
 
 **Status** (`streamwizard.auto_switcher_status`) keeps its fields and gets
