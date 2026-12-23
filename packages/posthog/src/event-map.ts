@@ -72,6 +72,12 @@ export type SetupBlockerAnswer =
   | "just_looking"
   | "other";
 
+// Where a new workflow came from. `template` is one of our own slugs.
+export type WorkflowOrigin =
+  | { source: "blank" }
+  | { source: "template"; template: string }
+  | { source: "library"; shared_workflow_id: string };
+
 export interface EventMap {
   // Anonymous and cookieless. `gpc`: the browser's Global Privacy Control
   // answered before the banner could ask.
@@ -122,6 +128,53 @@ export interface EventMap {
   custom_widget_created: { widget_id: string };
   custom_widget_published: { widget_id: string };
   custom_widget_installed: { widget_id: string; install_source: "starter" | "library" };
+
+  // Workflows, in the dashboard. `trigger` and `step_types` are our own step
+  // types ("twitch.raid"). Never a workflow's name, a step's settings or a
+  // library slug: the streamer typed those, or they are made from what they typed.
+  workflow_created: {
+    workflow_id: string;
+    trigger: string;
+    /** How many workflows the account has now, this one included, and how many its plan allows. */
+    workflow_count: number;
+    workflow_limit: number;
+  } & WorkflowOrigin;
+  // A save in the builder. An unfinished workflow saves too, but stays off.
+  workflow_saved: {
+    workflow_id: string;
+    trigger: string;
+    /** Each type once, without the trigger and End. */
+    step_types: string[];
+    step_count: number;
+    finished: boolean;
+    enabled: boolean;
+  };
+  // The streamer's own switch, also when switching on saved their edits first.
+  workflow_enabled_toggled: { workflow_id: string; enabled: boolean };
+  // "Try it", or a past event run again.
+  workflow_tested: { workflow_id: string; source: "try_it" | "replay" };
+  workflow_deleted: { workflow_id: string };
+  /** Sent in for review; not in the library yet. */
+  workflow_shared: { workflow_id: string };
+  workflow_unshared: { workflow_id: string };
+  // The plan said no: one workflow too many, one too many switched on (after a
+  // downgrade), or a save with too many steps. The page already disables "new"
+  // at the limit, so who used all of theirs shows in `workflow_created`.
+  workflow_limit_hit: { limit: "workflows" | "enabled_workflows" | "steps" };
+  // From the workflow engine, added up per five minutes: `count` in one event.
+  // Real runs only, no tests. `cancelled`: switched off or deleted halfway.
+  workflow_ran: { workflow_id: string; trigger: string; outcome: "succeeded" | "failed" | "cancelled"; count: number };
+  // The steps in those runs, per account. `skipped`: it couldn't do its work
+  // and the run went on (a permission missing, Twitch said not now).
+  workflow_steps_ran: { step_type: string; outcome: "ok" | "skipped" | "failed"; count: number };
+  // Something started a workflow, but it didn't run. `rate_limited`: over the
+  // plan's runs per minute. Someone who may not use a command isn't in here.
+  workflow_run_skipped: {
+    workflow_id: string;
+    trigger: string;
+    reason: "rate_limited" | "too_late" | "chain_too_deep" | "check_failed" | "definition_invalid";
+    count: number;
+  };
 
   // Media library.
   media_uploaded: { mime_type: string; size_kb: number };

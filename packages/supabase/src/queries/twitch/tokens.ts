@@ -15,6 +15,13 @@ export interface TwitchTokenGrant {
   scope?: string[];
 }
 
+/** True when a channel's token couldn't be read because nobody linked that channel (or its tokens are gone). */
+export function isNoTwitchLink(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  // PGRST116 is .single() finding no row.
+  return code === "PGRST116" || (typeof message === "string" && /^No (access token|refresh token|Twitch integration) found for channel$/.test(message));
+}
+
 // get twitch integration by channel id
 export async function getChannelAccessToken(channelId: string): Promise<string> {
   const { data, error } = await supabase.from("integrations_twitch").select("access_token_ciphertext, access_token_iv, access_token_tag").eq("twitch_user_id", channelId).single();

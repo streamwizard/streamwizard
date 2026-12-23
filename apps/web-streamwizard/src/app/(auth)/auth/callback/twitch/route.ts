@@ -33,7 +33,7 @@ export async function GET(request: Request) {
   // Set when a signed-in user is granting more rights (authorizeTwitchFeature),
   // or when this callback sent them round again to keep what they had.
   const scopeUpgradeParam = searchParams.get("scope_upgrade");
-  const scopeUpgrade = scopeUpgradeParam && /^[a-z_]{1,32}$/.test(scopeUpgradeParam) ? scopeUpgradeParam : null;
+  const scopeUpgrade = scopeUpgradeParam && /^[a-z_]{1,32}(,[a-z_]{1,32}){0,30}$/.test(scopeUpgradeParam) ? scopeUpgradeParam : null;
 
   const oauthError = searchParams.get("error");
   const oauthErrorCode = searchParams.get("error_code");
@@ -130,7 +130,7 @@ export async function GET(request: Request) {
     if (!scopeUpgrade && grantedScopes && lostTwitchFeatures(scopesBefore, grantedScopes).length > 0) {
       try {
         const url = await twitchAuthorizationUrl(supabase, {
-          requested: "base",
+          requested: ["base"],
           next,
           origin,
           granted: scopesBefore,
@@ -159,7 +159,7 @@ export async function GET(request: Request) {
       // "restore" is the second leg of a sign-in that kept earlier grants
       // (above), so it counts as the login, once.
       if (scopeUpgrade && scopeUpgrade !== "restore") {
-        await track("twitch_scope_granted", { feature: scopeUpgrade }, data.session.user);
+        for (const feature of scopeUpgrade.split(",")) await track("twitch_scope_granted", { feature }, data.session.user);
       } else {
         const createdAt = Date.parse(data.session.user.created_at);
         const isNewUser = Number.isFinite(createdAt) && Date.now() - createdAt < 60_000;

@@ -30,6 +30,8 @@
     "@repo/twitch-eventsub": "workspace:*",
     "@repo/types": "workspace:*",
     "@repo/user-state": "workspace:*",
+    "@repo/workflow-intake": "workspace:*",
+    "@repo/workflows": "workspace:*",
     "@repo/ws-client": "workspace:*",
     "@sentry/bun": "^10.78.2",
     "@sentry/hono": "^10.78.2",

@@ -1,0 +1,249 @@
+import { Hono } from "hono";
+import { OVERLAY_LIVE_STATE_EVENT, type OverlayLiveOp, type OverlayLiveOpResult } from "@repo/schemas/overlay-live";
+import { WORKFLOW_OVERLAY_EVENT, type WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import { sendObsCommands } from "@repo/obs-command";
+import { serviceAuthHeader } from "@repo/service-token";
+import { reportError } from "@repo/sentry";
+import { createReportThrottle } from "@repo/sentry/throttle";
+import { supabase } from "@repo/supabase";
+import { applyOverlayItemLiveOp } from "@repo/supabase/queries/overlays/live-states";
+import { getIngestSessionRoute, getLastIngestStatsAt } from "@repo/supabase/queries/ingest/ingest";
+import { getWorkflowPlayerSceneId } from "@repo/supabase/queries/overlays/workflow-players";
+import { usersWithActiveSubscription } from "@repo/supabase/queries/subscriptions/subscriptions";
+import { isBroadcasterLive } from "@repo/supabase/queries/stream/live-status";
+import { getTwitchLinkByUserId } from "@repo/supabase/queries/users/user";
+import { getWorkflowTriggerForTest, listScheduleTriggers } from "@repo/supabase/queries/workflows/triggers";
+import { pruneWorkflowRevisions, switchOffWorkflowsOverLimit } from "@repo/supabase/queries/workflows/workflows";
+import { failOrphanedWorkflowRuns, finishWorkflowRun, hasNoWorkflowRunSteps, logWorkflowRunStep, purgeExpiredWorkflowRuns, startWorkflowRun } from "@repo/supabase/queries/workflows/runs";
+import { TwitchApi } from "@repo/twitch-api";
+import { TtlCache } from "@repo/ttl-cache";
+import { broadcastToUser } from "@repo/ws-client";
+import { WORKFLOW_MESSAGE_TYPES, type WorkflowRunMessage } from "@repo/workflows/messages";
+import { type EventJob, RUN_ID_NAMESPACE } from "@repo/workflows/queues";
+import { env } from "@/lib/env";
+import { createQueues } from "@/lib/queues";
+import { bullConnection, createCommandClient } from "@/lib/redis";
+import { createAudienceLookups } from "@/modules/audience/lookups";
+import { createCameraService } from "@/modules/camera/service";
+import { createSessionEndLookup } from "@/modules/camera/session-end";
+import { createControl } from "@/modules/control/control";
+import { createControlSocket } from "@/modules/control/socket";
+import { createRunCounts } from "@/modules/counts/counts";
+import { createDefinitionCache } from "@/modules/definitions/cache";
+import { healthRoutes } from "@/modules/health/routes";
+import { createIntake } from "@/modules/intake/intake";
+import { createIntakeWorker } from "@/modules/intake/worker";
+import { createPlanLimits } from "@/modules/limits/plan-limits";
+import { createRateLimits } from "@/modules/limits/rate";
+import { createMaintenanceWorker, scheduleMaintenance } from "@/modules/maintenance/jobs";
+import { runScheduleTick } from "@/modules/schedules/tick";
+import { claimTimeout, keepWaitingJob, resumeWaitingRuns, type WaitDeps } from "@/modules/waits/waits";
+import { consumeWorkflowWait, createWorkflowWait, listOpenWorkflowWaits } from "@repo/supabase/queries/workflows/waits";
+import { createExecutor } from "@/modules/runs/executor";
+import { createStepsWorker } from "@/modules/runs/worker";
+import { createCheckedDefinitions } from "@/modules/definitions/checked";
+import { createStepResults } from "@/modules/runs/step-results";
+import { getHandler } from "@/modules/steps/registry";
+import type { OverlayDelivery } from "@/modules/steps/types";
+import { executeDiscordWebhook } from "@repo/discord-api";
+
+/**
+ * Wires the engine without starting anything: queues, the intake, steps and
+ * maintenance workers, the ws-server control socket and the HTTP app.
+ * index.ts starts and stops what this returns.
+ */
+export function createApp() {
+  const connection = bullConnection(env.REDIS_URL);
+  const queues = createQueues(connection);
+  const redis = createCommandClient(env.REDIS_URL);
+  const rate = createRateLimits(redis);
+  const stepResults = createStepResults(redis);
+  const cache = createDefinitionCache(supabase);
+  const limits = createPlanLimits(supabase);
+  const counts = createRunCounts();
+  const twitch = (broadcasterId: string) => new TwitchApi(broadcasterId);
+  const ws = { wsServerUrl: env.WS_SERVER_URL };
+  const allowOverlayReport = createReportThrottle({ intervalMs: 60 * 60_000 });
+
+  // Token scopes change only when the streamer reconnects Twitch.
+  const scopes = new TtlCache<string[]>({ ttlMs: 60_000, maxEntries: 5000 });
+  const grantedScopes = async (userId: string, fresh = false) => {
+    if (fresh) scopes.delete(userId);
+    return scopes.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_scopes ?? null);
+  };
+
+  // A plan that just started should work at once, so only a "yes" is kept.
+  const products = new TtlCache<true>({ ttlMs: 60_000, negativeTtlMs: 0, maxEntries: 5000 });
+  const hasProduct = async (userId: string, product: string) =>
+    (await products.fetch(`${userId}:${product}`, async () => ((await usersWithActiveSubscription(supabase, [userId], product)).has(userId) ? true : null))) === true;
+
+  const enqueue = async (job: Parameters<typeof queues.steps.add>[1], opts: { jobId: string; delayMs: number }) => {
+    await queues.steps.add("step", job, { jobId: opts.jobId, delay: opts.delayMs });
+  };
+
+  const waitDeps: WaitDeps = {
+    openFor: (userId, topic, personId) => listOpenWorkflowWaits(supabase, userId, topic, personId),
+    consume: (waitId) => consumeWorkflowWait(supabase, waitId),
+    store: redis,
+    enqueue: (step, jobId) => enqueue(step, { jobId, delayMs: 0 }),
+    dropTimeout: async (jobId) => void (await queues.steps.remove(jobId)),
+  };
+
+  const checkedDefinition = createCheckedDefinitions({
+    revision: (id, version) => cache.definition(id, version),
+    limits: (userId) => limits.forUser(userId),
+    mediaPrefix: (userId) => (env.ASSET_CDN_URL ? `${env.ASSET_CDN_URL.replace(/\/$/, "")}/assets/${userId}/` : undefined),
+  });
+
+  // Every run's progress goes to the streamer's room: the builder lights its
+  // cards for "Try it" runs, and an open history refreshes for real runs too.
+  function notify(userId: string, message: WorkflowRunMessage): void {
+    void broadcastToUser(userId, WORKFLOW_MESSAGE_TYPES.run, message, ws);
+  }
+
+  const intake = createIntake({
+    isOwnMessage: (id) => rate.isOwnMessage(id),
+    chainDepthFor: (broadcasterId, chatterId, depth) => rate.chainDepthFor(broadcasterId, chatterId, depth),
+    claimSkipLine: (workflowId, reason) => rate.claimSkipLine(workflowId, reason),
+    resumeWaits: (job) => resumeWaitingRuns(waitDeps, job),
+    triggers: (userId, eventType) => cache.triggers(userId, eventType),
+    testTrigger: (userId, workflowId) => getWorkflowTriggerForTest(supabase, userId, workflowId),
+    definition: checkedDefinition,
+    audienceLookups: createAudienceLookups(twitch),
+    passCooldown: (workflowId, chatterId, cooldown, eventId) => rate.passCooldown(workflowId, chatterId, cooldown, eventId),
+    hasProduct,
+    isLive: (broadcasterId) => isBroadcasterLive(supabase, broadcasterId),
+    maxRunsPerMinute: async (userId) => (await limits.forUser(userId)).max_runs_per_minute,
+    allowRun: (userId, max, runId) => rate.allowRun(userId, max, runId),
+    startRun: (run) => startWorkflowRun(supabase, run),
+    hasNoSteps: (runId) => hasNoWorkflowRunSteps(supabase, runId),
+    enqueue,
+    notify,
+    counts,
+    runId: (workflowId, eventJobId) => Bun.randomUUIDv5(`${workflowId}:${eventJobId}`, RUN_ID_NAMESPACE),
+  });
+
+  async function sendToOverlay(userId: string, sceneId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery> {
+    const result = await broadcastToUser(userId, WORKFLOW_OVERLAY_EVENT, command, { ...ws, sceneId });
+    if (!result.ok) return "unavailable";
+    return result.delivered === false ? "not_open" : "delivered";
+  }
+
+  // The database holds the change; the message only tells overlays that are
+  // open now. One that isn't reads it when it opens.
+  async function changeElement(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]> {
+    const result = await applyOverlayItemLiveOp(supabase, userId, itemId, change, changeId);
+    if (result.outcome === "ok") {
+      // The step did its work, so it doesn't wait on this: only an overlay that is open now runs behind until it reconnects.
+      void broadcastToUser(userId, OVERLAY_LIVE_STATE_EVENT, result.state, ws).then((sent) => {
+        if (!sent.ok && allowOverlayReport(sent.reason)) reportError(new Error(`Overlay change not broadcast: ${sent.reason}`), "overlay.live_state", { userId });
+      });
+    }
+    return result.outcome;
+  }
+
+  const executor = createExecutor({
+    workflow: (id) => cache.workflow(id),
+    definition: checkedDefinition,
+    handler: getHandler,
+    stepResults,
+    waits: {
+      idFor: (runId, seq) => Bun.randomUUIDv5(`wait:${runId}:${seq}`, RUN_ID_NAMESPACE),
+      create: (wait) => createWorkflowWait(supabase, wait),
+      keepJob: (waitId, job, seconds) => keepWaitingJob(redis, waitId, job, seconds),
+      claimTimeout: (waitId) => claimTimeout(waitDeps, waitId),
+    },
+    maxSteps: async (userId) => (await limits.forUser(userId)).max_steps_per_workflow,
+    logStep: (line) => logWorkflowRunStep(supabase, line),
+    finishRun: (runId, status, error) => finishWorkflowRun(supabase, runId, status, error),
+    enqueue,
+    grantedScopes,
+    hasProduct,
+    notify,
+    counts,
+    services: {
+      twitch,
+      rememberSentMessage: (id, broadcasterId, depth, chatterId) => rate.rememberSentMessage(id, broadcasterId, depth, chatterId),
+      findSentChat: (broadcasterId, senderId, text) => rate.findSentChat(broadcasterId, senderId, text),
+      lostAnswers: rate.lostAnswers,
+      discordWebhook: executeDiscordWebhook,
+      obs: sendObsCommands,
+      overlay: {
+        playerScene: (userId, itemId) => getWorkflowPlayerSceneId(supabase, userId, itemId),
+        send: sendToOverlay,
+        change: changeElement,
+      },
+    },
+  });
+
+  const queueEvent = async (job: EventJob, jobId: string) => void (await queues.events.add("event", job, { jobId }));
+
+  const channels = new TtlCache<string>({ ttlMs: 60_000, maxEntries: 5000 });
+  const camera = createCameraService(redis, {
+    triggers: (userId, eventType) => cache.triggers(userId, eventType),
+    channelId: (userId) => channels.fetch(userId, async () => (await getTwitchLinkByUserId(supabase, userId))?.twitch_user_id ?? null),
+    queue: queueEvent,
+    sessionEndedAt: createSessionEndLookup({
+      endedAt: async (sessionId) => (await getIngestSessionRoute(supabase, sessionId))?.ended_at ?? null,
+      lastStatsAt: (sessionId) => getLastIngestStatsAt(supabase, sessionId),
+    }),
+  });
+
+  const control = createControl({
+    queueEvent,
+    camera: camera.handle,
+    forget: (userId, workflowId) => cache.forget(userId, workflowId),
+  });
+  const controlSocket = env.WS_SERVER_URL ? createControlSocket(env.WS_SERVER_URL, () => serviceAuthHeader("consumer"), control) : null;
+
+  const workers = [
+    createIntakeWorker(intake, connection, env.WORKER_CONCURRENCY),
+    createStepsWorker(executor, connection, env.WORKER_CONCURRENCY),
+    createMaintenanceWorker(
+      {
+        purgeExpiredRuns: (limit) => purgeExpiredWorkflowRuns(supabase, limit),
+        pruneRevisions: () => pruneWorkflowRevisions(supabase),
+        failOrphanedRuns: () => failOrphanedWorkflowRuns(supabase),
+        switchOffOverLimit: () => switchOffWorkflowsOverLimit(supabase),
+        scheduleTick: (now) =>
+          runScheduleTick(
+            {
+              listSchedules: () => listScheduleTriggers(supabase),
+              queue: queueEvent,
+            },
+            now,
+          ),
+      },
+      connection,
+    ),
+  ];
+
+  const http = new Hono().route("/", healthRoutes(() => workers.every((w) => w.isRunning())));
+
+  async function start(): Promise<void> {
+    // The command client fails fast while Redis is down instead of queueing,
+    // so it must be connected before the first job runs.
+    await redis.connect();
+    await scheduleMaintenance(queues.maintenance);
+    for (const worker of workers) {
+      worker.on("error", (error) => console.warn(`[worker] ${worker.name}: ${error.message}`));
+      // run() resolves only when the worker closes.
+      void worker.run();
+    }
+    counts.start();
+    camera.start();
+    controlSocket?.connect();
+  }
+
+  async function stop(): Promise<void> {
+    controlSocket?.disconnect();
+    camera.stop();
+    // close() waits for the jobs in progress to finish.
+    await Promise.all(workers.map((w) => w.close()));
+    await counts.flush(true);
+    await Promise.all([queues.events.close(), queues.steps.close(), queues.maintenance.close()]);
+    redis.close();
+  }
+
+  return { start, stop, fetch: http.fetch, queues };
+}

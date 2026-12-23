@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, ImagePlus, X } from "lucide-react";
 import { Button } from "@repo/ui";
-import { AssetPickerDialog } from "@/components/media/asset-picker-dialog";
+import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
 import { InspectorReveal, InspectorSection } from "@/components/shared/inspector-section";
 import { SegmentedField, type SegmentedOption } from "@/components/overlays/inspector-fields/segmented-field";
 import { SliderField } from "@/components/overlays/inspector-fields/slider-field";

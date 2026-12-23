@@ -7,6 +7,7 @@ import { retry } from "@/lib/retry";
 import { bestEffort } from "@/modules/streams/best-effort";
 import { finishStream } from "@/modules/streams/finish-stream";
 import { markStreamOffline } from "@/modules/streams/offline-marker";
+import { dropOnline } from "@/modules/streams/pending-online";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 
 /** Waits between tries of reading the live row, which every step below depends on. */
@@ -23,6 +24,8 @@ export const handleStreamOffline = async (
 
   // First, so a stream.online still waiting on Helix sees it and backs off.
   markStreamOffline(broadcasterId, endedAt);
+  // The same for one that a restart would pick up again.
+  await dropOnline(broadcasterId, endedAt);
 
   // The event carries no stream id; read it while the live row still says live.
   // When it can't be read, the viewer poller ends the stream.

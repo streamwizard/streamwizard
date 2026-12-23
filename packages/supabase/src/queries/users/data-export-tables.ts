@@ -5,6 +5,8 @@
  * list, so a new table can't silently drop out of the export.
  */
 
+import { maskDiscordWebhookUrl } from "@repo/schemas/discord-webhook";
+
 /** Which of the user's ids a table's owner column holds. */
 export type OwnerKind = "user" | "broadcaster" | "discord";
 
@@ -17,6 +19,35 @@ export interface ExportSpec {
   owner: OwnerKind;
   /** Defaults to every column. Tables with secrets list theirs without them. */
   columns?: string;
+  /** For a table without the user's id: the column of a joined row that holds it. `embed` does the join. */
+  ownerThrough?: string;
+  /** Joined rows to select along, in PostgREST's syntax. */
+  embed?: string;
+  /** Unique together, so no row repeats or goes missing between pages. */
+  orderBy?: string[];
+  /** For tables with large rows. Defaults to PAGE_SIZE. */
+  pageSize?: number;
+  /** Changes a row before it goes in the file, to leave a secret out. */
+  prepare?: (row: unknown) => unknown;
+}
+
+const DISCORD_WEBHOOK_LINK = /(?:https?:\/\/)?[\w.-]*discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/\d+\/[\w-]+/gi;
+
+/**
+ * A copy with every Discord webhook URL masked: its last part works like a
+ * password, and an export gets shared and mailed around. A "Post to Discord"
+ * step's own field is masked whole, also when what's in it isn't a full URL.
+ */
+function maskWebhooks(value: unknown, key?: string): unknown {
+  if (typeof value === "string") {
+    if (key === "webhookUrl") return value && maskDiscordWebhookUrl(value);
+    return value.replace(DISCORD_WEBHOOK_LINK, (url) => maskDiscordWebhookUrl(url));
+  }
+  if (Array.isArray(value)) return value.map((item) => maskWebhooks(item));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, maskWebhooks(item, name)]));
+  }
+  return value;
 }
 
 const OVERLAY_SCENE_EXPORT_COLUMNS =
@@ -93,7 +124,35 @@ export const EXPORT_TABLES: ExportSpec[] = [
   { key: "widget_library_installs", table: "overlay_widget_library_installs", column: "user_id", owner: "user" },
   { key: "user_states", table: "user_states", column: "user_id", owner: "user" },
   { key: "user_state_definitions", table: "user_state_definitions", column: "user_id", owner: "user" },
+  { key: "overlay_live_changes", table: "overlay_item_live_states", column: "user_id", owner: "user", orderBy: ["item_id"] },
   { key: "stream_labels", table: "stream_labels", column: "broadcaster_id", owner: "broadcaster" },
+
+  // Workflows
+  { key: "workflows", table: "workflows", column: "user_id", owner: "user", orderBy: ["created_at", "id"] },
+  {
+    key: "workflow_revisions",
+    table: "workflow_revisions",
+    column: "workflow_id",
+    owner: "user",
+    // The FK is named because workflows also points back at its current revision.
+    embed: "workflows!workflow_revisions_workflow_id_fkey!inner()",
+    ownerThrough: "workflows.user_id",
+    orderBy: ["workflow_id", "version"],
+    pageSize: 50,
+    prepare: (row) => maskWebhooks(row),
+  },
+  { key: "workflow_triggers", table: "workflow_triggers", column: "user_id", owner: "user", orderBy: ["workflow_id"] },
+  { key: "shared_workflows", table: "shared_workflows", column: "user_id", owner: "user", orderBy: ["workflow_id"], pageSize: 50 },
+  {
+    key: "workflow_runs",
+    table: "workflow_runs",
+    column: "user_id",
+    owner: "user",
+    // A run has at most a few hundred steps, so they never reach the 1000 rows a response may nest.
+    embed: "workflow_run_steps(seq, node_id, step_type, outcome, message, detail, at)",
+    // Oldest first: a run that starts during the export joins at the end.
+    orderBy: ["started_at", "id"],
+  },
 
   // Media library (the files themselves stay downloadable from the library)
   {
@@ -171,6 +230,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
 export const EXPORT_EXCLUSIONS: Record<string, string> = {
   banned_accounts: "A banned account can't sign in to use the download; handled by hand on request.",
   cms_agent_keys: "Keys of admins' AI agents, not streamer accounts; the admin page lists them.",
+  workflow_waits: "Where a run waits for its next event, kept for minutes; the run itself is in workflow_runs.",
   cms_authors: "Staff author profiles for the blog, not streamer accounts; handled by hand on request.",
 };
 

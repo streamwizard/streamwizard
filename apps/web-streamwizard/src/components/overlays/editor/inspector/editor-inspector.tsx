@@ -39,6 +39,7 @@ import { AnchorPicker } from "@/components/overlays/editor/inspector/anchor-pick
 import { InspectorHint } from "@/components/overlays/editor/inspector/inspector-hint";
 import { InspectorSection } from "@/components/shared/inspector-section";
 import { LabelField } from "@/components/overlays/editor/inspector/label-field";
+import { WorkflowChangeNote } from "@/components/overlays/editor/inspector/workflow-change-note";
 import { NumberField } from "@/components/overlays/editor/inspector/number-field";
 import { MIN_DISTRIBUTE_ITEMS } from "@/components/overlays/editor/canvas/selection-layout";
 import { selectedGroupId } from "@/components/overlays/editor/layers/item-groups";
@@ -47,9 +48,11 @@ import { useInspectorCommands } from "@/hooks/overlays/use-inspector-commands";
 
 interface EditorInspectorProps {
   clipFolders: Database["public"]["Tables"]["clip_folders"]["Row"][];
+  /** Elements a workflow has changed on stream. */
+  changedItemIds: string[];
 }
 
-export function EditorInspector({ clipFolders }: EditorInspectorProps) {
+export function EditorInspector({ clipFolders, changedItemIds }: EditorInspectorProps) {
   const {
     scene,
     selectedItemIds,
@@ -308,6 +311,7 @@ export function EditorInspector({ clipFolders }: EditorInspectorProps) {
         key={selectedItem.id}
         item={selectedItem}
         clipFolders={clipFolders}
+        changedByWorkflow={changedItemIds.includes(selectedItem.id)}
         labelInputRef={labelInputRef}
         advancedOpen={advancedOpen}
         onAdvancedOpenChange={setAdvancedOpen}
@@ -319,12 +323,14 @@ export function EditorInspector({ clipFolders }: EditorInspectorProps) {
 function SelectedItemInspector({
   item,
   clipFolders,
+  changedByWorkflow,
   labelInputRef,
   advancedOpen,
   onAdvancedOpenChange,
 }: {
   item: OverlayItem;
   clipFolders: EditorInspectorProps["clipFolders"];
+  changedByWorkflow: boolean;
   labelInputRef: React.RefObject<HTMLInputElement | null>;
   advancedOpen: boolean;
   onAdvancedOpenChange: (open: boolean) => void;
@@ -361,6 +367,7 @@ function SelectedItemInspector({
 
   return (
     <div className="p-4 space-y-5">
+      {changedByWorkflow && <WorkflowChangeNote itemId={item.id} />}
       <div>
         <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
           Properties

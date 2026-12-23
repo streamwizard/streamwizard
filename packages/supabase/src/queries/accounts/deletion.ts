@@ -13,7 +13,7 @@ import type { UserDeletedReason } from "@repo/types/platform-events";
 // names the same steps, and running the deletion again picks up where it
 // stopped. Anything else that throws did so before a step was run.
 
-export type AccountDeletionStep = "ticket_files" | "twitch_token" | "eventsub" | "discord" | "cloud_obs" | "media" | "sockets";
+export type AccountDeletionStep = "ticket_files" | "twitch_token" | "eventsub" | "discord" | "cloud_obs" | "media" | "sockets" | "workflow_library";
 
 export interface DeleteAccountOptions {
   reason: UserDeletedReason;
@@ -97,6 +97,8 @@ export interface AccountDeletionServices {
   /** The bucket with ticket files and media library uploads. Null when it isn't configured. */
   storage: { deleteObject: (key: string) => Promise<void>; deletePrefix: (prefix: string) => Promise<unknown> } | null;
   revokeSockets: (userId: string) => Promise<void>;
+  /** Takes the workflows they shared off the cached public library pages. */
+  refreshWorkflowLibrary: () => Promise<void>;
   /** Takes the email and name off the analytics person and records the deletion. */
   trackDeleted?: (userId: string, accountAgeDays: number | null, reason: UserDeletedReason) => void | Promise<void>;
   report: (error: unknown, context: string, extra?: Record<string, unknown>) => void;
@@ -198,6 +200,9 @@ export function createAccountDeleter(deps: AccountDeleterDeps) {
       // The error above holds this same list, so a failure here is on it too.
       await best("sockets", () => deps.revokeSockets(userId));
     }
+
+    // Their shared workflows cascaded away with the sign-in account.
+    await best("workflow_library", deps.refreshWorkflowLibrary);
 
     // The rest of the account's analytics follows the 12-month retention.
     const createdAt = Date.parse(authUser.createdAt);

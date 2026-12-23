@@ -1,0 +1,217 @@
+# The StreamWizard apps in Docker for local testing, built from this checkout:
+# web app, overlays, rest-api, ws-server, bot and the workflow engine, with
+# their Redis and a local InfluxDB. Supabase stays the local `supabase start`
+# stack on the host.
+#
+# Start it with infra/dev-stack/up.sh, not by hand: it fetches the Doppler dev
+# configs into .secrets/, makes the short-lived build tokens for the Next apps
+# and checks the ports.
+#
+# Same env as `bun run dev`: the Doppler dev configs point every service at
+# localhost (127.0.0.1:54321, localhost:8080, ws://localhost:8000, ...). So the
+# apps share one network namespace (service `net`): inside it localhost:8080
+# IS the rest-api container, and `net` forwards 127.0.0.1:54321/54322 to the
+# host's Supabase (SUPABASE_PORT / SUPABASE_DB_PORT when it runs elsewhere).
+# No URL is rewritten. Host ports are the dev ports, so the browser URLs the
+# Next builds bake in (localhost:3000/3001) work. Only one stack that uses
+# these ports can run at a time.
+name: sw-dev
+
+x-app: &app
+  network_mode: "service:net"
+  depends_on: [net]
+  restart: unless-stopped
+  # The images run `doppler run --` by default; here the env comes from
+  # .secrets/<config>.env (downloaded by up.sh) instead.
+  entrypoint: []
+
+# The stack's own InfluxDB. A fixed local-only token: it never leaves this PC
+# and is no Doppler value.
+x-influx: &influx
+  INFLUXDB_URL: http://influxdb:8086
+  INFLUXDB_TOKEN: sw-dev-stack-local-influx-token
+  INFLUXDB_ORG: streamwizard-dev
+
+x-engine-env: &engine-env
+  <<: *influx
+  PORT: "8040"
+  REDIS_URL: redis://workflow-redis:6379
+  WORKER_CONCURRENCY: "5"
+
+services:
+  # Holds the shared network namespace and the published ports. Recreating it
+  # cuts the apps off: recreate them with it (up.sh up -d --force-recreate).
+  net:
+    image: alpine/socat:latest
+    entrypoint: ["sh", "-c"]
+    # TCP4: host.docker.internal resolves to IPv6 first, and socat does not
+    # fall back to IPv4 when that is unreachable.
+    command:
+      - |
+        socat TCP-LISTEN:54321,bind=127.0.0.1,fork,reuseaddr TCP4:host.docker.internal:${SUPABASE_PORT:-54321} &
+        socat TCP-LISTEN:54322,bind=127.0.0.1,fork,reuseaddr TCP4:host.docker.internal:${SUPABASE_DB_PORT:-54322} &
+        wait
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+      - "127.0.0.1:${OVERLAY_PORT:-3001}:3001"
+      - "127.0.0.1:${WS_PORT:-8000}:8000"
+      - "127.0.0.1:${REST_API_PORT:-8080}:8080"
+      - "127.0.0.1:${BOT_PORT:-8030}:8030"
+      - "127.0.0.1:${ENGINE_PORT:-8040}:8040"
+    restart: unless-stopped
+
+  rest-api:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: apps/rest-api/Dockerfile
+    image: sw-dev/rest-api
+    depends_on: [net, workflow-redis]
+    env_file: .secrets/dev_rest_api.env
+    environment:
+      <<: *influx
+      # Hands stream.online / stream.offline to the workflow engine's queue.
+      REDIS_URL: redis://workflow-redis:6379
+    command: ["bun", "run", "start"]
+
+  ws-server:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: apps/ws-server/Dockerfile
+    image: sw-dev/ws-server
+    # Later files win: ws_server_keys.env adds the engine's public key (up.sh).
+    env_file: [.secrets/dev_ws_server.env, .secrets/ws_server_keys.env]
+    environment:
+      <<: *influx
+    command: ["bun", "run", "start"]
+
+  streamwizard-bot:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: apps/streamwizard-bot/Dockerfile
+    image: sw-dev/streamwizard-bot
+    depends_on: [net, workflow-redis]
+    env_file: .secrets/dev_streamwizard_bot.env
+    environment:
+      <<: *influx
+      # Hands Twitch events to the workflow engine's queue.
+      REDIS_URL: redis://workflow-redis:6379
+    command: ["bun", "run", "start"]
+
+  web:
+    <<: *app
+    build:
+      context: ../..
+      # apps/web-streamwizard/Dockerfile with one change, see up.sh.
+      dockerfile: infra/dev-stack/.secrets/web-streamwizard.Dockerfile
+      # Short-lived read-only Doppler service token (up.sh) for `next build`.
+      secrets:
+        - source: doppler_web
+          target: doppler_token
+    image: sw-dev/web-streamwizard
+    env_file: .secrets/dev_web_streamwizard.env
+    environment:
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    command: ["bun", "apps/web-streamwizard/server.js"]
+
+  web-overlay:
+    <<: *app
+    build:
+      context: ../..
+      # apps/web-overlay/Dockerfile with one change, see up.sh.
+      dockerfile: infra/dev-stack/.secrets/web-overlay.Dockerfile
+      secrets:
+        - source: doppler_overlay
+          target: doppler_token
+    image: sw-dev/web-overlay
+    env_file: .secrets/dev_web_overlay.env
+    environment:
+      PORT: "3001"
+      HOSTNAME: 0.0.0.0
+    command: ["bun", "apps/web-overlay/server.js"]
+
+  # The engine has no Doppler config of its own (the dev environment is at its
+  # config limit): it takes the bot's dev config, which holds every secret it
+  # needs (local Supabase, token encryption key, Twitch app), and the stack's
+  # Redis and InfluxDB, plus a local ws-server key of its own (up.sh).
+  workflow-engine:
+    <<: *app
+    depends_on: [net, workflow-redis]
+    build:
+      context: ../..
+      dockerfile: apps/workflow-engine/Dockerfile
+    image: sw-dev/workflow-engine
+    # workflow_engine.env: the engine's own ws-server key, over the bot's.
+    env_file: [.secrets/dev_streamwizard_bot.env, .secrets/workflow_engine.env]
+    environment:
+      <<: *engine-env
+    command: ["bun", "run", "start"]
+    stop_grace_period: 30s
+
+  # One-shot: saves a "raid -> no-op" workflow for the user (or reuses
+  # --workflow <id>), queues a fake raid and prints the finished run.
+  #   up.sh run --rm send-test-event --user <uuid> --broadcaster <twitch id>
+  send-test-event:
+    <<: *app
+    profiles: ["test"]
+    depends_on: [net, workflow-engine]
+    restart: "no"
+    image: sw-dev/workflow-engine
+    env_file: .secrets/dev_streamwizard_bot.env
+    environment:
+      <<: *engine-env
+    entrypoint: ["bun", "src/scripts/send-test-event.ts"]
+
+  # BullMQ's Redis, set up like production: AOF on, never evict a key.
+  workflow-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6381}:6379"
+    restart: unless-stopped
+
+  # InfluxDB 2 for the apps' metrics. The first start creates org
+  # streamwizard-dev and every bucket of packages/metrics/src/buckets.ts but
+  # the prod-only ones (influxdb-init.sh). UI: http://127.0.0.1:8087,
+  # sw-dev / sw-dev-local-only.
+  influxdb:
+    image: influxdb:2.7
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: sw-dev
+      DOCKER_INFLUXDB_INIT_PASSWORD: sw-dev-local-only
+      DOCKER_INFLUXDB_INIT_ORG: streamwizard-dev
+      DOCKER_INFLUXDB_INIT_BUCKET: workflow-engine
+      DOCKER_INFLUXDB_INIT_RETENTION: 7d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: sw-dev-stack-local-influx-token
+    volumes:
+      - influxdb:/var/lib/influxdb2
+      - ./influxdb-init.sh:/docker-entrypoint-initdb.d/buckets.sh:ro
+    ports:
+      - "127.0.0.1:${INFLUX_PORT:-8087}:8086"
+    restart: unless-stopped
+
+  # Look at the queues: `up.sh --profile tools up -d redisinsight`, then
+  # http://127.0.0.1:5540 and add host workflow-redis, port 6379.
+  redisinsight:
+    image: redis/redisinsight:latest
+    profiles: ["tools"]
+    ports:
+      - "127.0.0.1:5540:5540"
+
+secrets:
+  doppler_web:
+    environment: WEB_DOPPLER_TOKEN
+  doppler_overlay:
+    environment: OVERLAY_DOPPLER_TOKEN
+
+volumes:
+  redis:
+  influxdb:

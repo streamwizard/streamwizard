@@ -12,6 +12,8 @@ What your viewers see on stream. You build a scene in the dashboard ([`web-strea
 
 **Clips play straight from Twitch.** No video goes through this app.
 
+**Workflows can change the overlay while it's open:** show, hide or change an element. The page follows them over the socket (`src/components/overlay/live-overlay-canvas.tsx`) and loads its elements again after a lost connection.
+
 The rules for widgets and overlay data are in [web-apps.md](../../.claude/rules/architecture/web-apps.md).
 
 ## Environment

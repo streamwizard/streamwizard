@@ -40,8 +40,11 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 | `@repo/posthog`, `@repo/metrics` | Product analytics; metrics. |
 | `@repo/logger` | Stream-event logger only (`streamEventsLogger`), not a general logger. |
 | `@repo/service-token`, `@repo/node-token` | Per-service Ed25519 tokens for calls into ws-server, rest-api `/internal/*` and the discord-bot API (signing, `createServiceAuth` for the receiving side, JWKS env schemas in `/jwks`) and `Authorization: Bearer` parsing (`/bearer`); OBS/ingest node tokens. |
+| `@repo/obs-command` | Runs OBS requests on a user's own running Cloud OBS, through the node's `/obs` command route (workflow engine). Server only. |
+| `@repo/workflow-intake` | Handing events to the workflow engine's `workflow-events` queue (the bot's EventSub notifications, rest-api's stream online/offline). |
 | `@repo/ttl-cache` | The in-process TTL cache (`TtlCache`), `createWindowLimit` and `MissLimiter`. Every cache, cooldown and fixed-window counter (see [caching.md](caching.md)). |
 | `@repo/work-loop` | `startWorkLoop`: a background loop that waits between passes, can be woken early and stops quickly. |
+| `@repo/workflows` | Workflow step catalog, definition schema and validator, neutral events, conditions, variables, queue contracts ([workflows.md](workflows.md)). |
 | `@repo/user-state` | Per-user widget state service. |
 | `@repo/ws-client` | Server-to-server ws-server clients: HTTP calls into its internal endpoints (broadcast, socket revoke, ingest sessions), signed with `@repo/service-token`, and `ServiceSocket` (`/service-socket`) for reconnecting service sockets. Not a browser WebSocket client. |
 | `@repo/typescript-config` | Shared tsconfig bases. |

@@ -52,6 +52,8 @@ import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog";
 import { useOverlayDraft } from "@/hooks/overlays/use-overlay-draft";
 import { RestoreDraftDialog } from "./restore-draft-dialog";
+import { UsedByWorkflowsDialog } from "./used-by-workflows-dialog";
+import { useWorkflowUses } from "@/hooks/overlays/use-workflow-uses";
 import { centerPan, computeFitZoom } from "@/components/overlays/editor/canvas/canvas-zoom";
 import { ResolutionDialog } from "./resolution-dialog";
 import { CanvasViewPopover } from "@/components/overlays/editor/canvas/canvas-view-popover";
@@ -61,6 +63,8 @@ interface OverlayEditorProps {
   clipFolders: Database["public"]["Tables"]["clip_folders"]["Row"][];
   /** Widget rows for the scene's custom widgets, fetched with the page. */
   initialWidgets: Widget[];
+  /** Elements a workflow has changed on stream. */
+  changedItemIds: string[];
   /** The overlay's type, which decides what the widget list offers. */
   renderMode: OverlayRenderMode;
 }
@@ -73,7 +77,7 @@ interface OverlayEditorProps {
 const OVERLAY_SURFACE_SELECTOR =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]';
 
-export function OverlayEditor({ initialScene, clipFolders, initialWidgets, renderMode }: OverlayEditorProps) {
+export function OverlayEditor({ initialScene, clipFolders, initialWidgets, changedItemIds, renderMode }: OverlayEditorProps) {
   // Before first render, so the canvas never has to fetch what the page already
   // loaded.
   useState(() => primeWidgetCache(initialWidgets));
@@ -134,6 +138,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
   const { requestLeave, dialogProps: unsavedDialogProps } =
     useUnsavedChangesGuard(isDirty);
   const draftPrompt = useOverlayDraft(initialScene);
+  useWorkflowUses(initialScene.id);
   const [widgetSheetOpen, setWidgetSheetOpen] = useState(false);
   const [widgetLibraryOpen, setWidgetLibraryOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
@@ -731,7 +736,7 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
         </div>
 
         <div className="w-80 border-l overflow-y-auto shrink-0 bg-background">
-          <EditorInspector clipFolders={clipFolders} />
+          <EditorInspector clipFolders={clipFolders} changedItemIds={changedItemIds} />
         </div>
       </div>
 
@@ -757,6 +762,8 @@ export function OverlayEditor({ initialScene, clipFolders, initialWidgets, rende
       />
 
       <RestoreDraftDialog {...draftPrompt} />
+
+      <UsedByWorkflowsDialog />
 
       <ResolutionDialog
         open={resolutionOpen}

@@ -121,6 +121,11 @@ export const envSchema = z.object({
   // needs host.docker.internal instead of localhost.
   WS_SERVER_NODE_URL: z.string().optional(),
 
+  // The workflow engine's Redis: stream.online / stream.offline start the
+  // streamer's "I go live" / "I go offline" workflows (@repo/workflow-intake).
+  // Unset: no workflows start from here, everything else runs as before.
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
+
   // Go-live posts in the StreamWizard Discord (SW-336): stream.online posts an
   // embed in the guild's live channel through Discord REST, stream.offline
   // edits it. Optional and paired: without both, the Discord step is skipped

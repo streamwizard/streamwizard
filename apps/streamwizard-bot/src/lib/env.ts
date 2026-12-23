@@ -38,6 +38,9 @@ const schema = z.object({
     .refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR)
     .optional(),
 
+  // Workflows: the engine's Redis (BullMQ). Unset: no events go to workflows.
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
+
   // InfluxDB (@repo/metrics). Metrics are off unless all three are set.
   INFLUXDB_URL: z.string().url().optional(),
   INFLUXDB_TOKEN: z.string().min(1).optional(),

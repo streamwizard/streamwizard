@@ -30,4 +30,17 @@ export class TwitchAdsClient extends TwitchApiBaseClient {
     });
     return response.data?.data?.[0] ?? null;
   }
+
+  /** Runs an ad break now, 30 to 180 seconds. Needs channel:edit:commercial. Returns the seconds until another may run. */
+  async startCommercial(lengthSeconds: number): Promise<{ length: number; retry_after: number }> {
+    const response = await this.clientApi().post("/channels/commercial", { broadcaster_id: this.broadcaster_id, length: lengthSeconds });
+    const ad = response.data?.data?.[0];
+    if (!ad) throw new Error("Twitch returned no ad");
+    return ad;
+  }
+
+  /** Pushes the next scheduled ad back 5 minutes, if a snooze is left. Needs channel:manage:ads. */
+  async snoozeNextAd(): Promise<void> {
+    await this.clientApi().post("/channels/ads/schedule/snooze", null, { params: { broadcaster_id: this.broadcaster_id } });
+  }
 }

@@ -8,6 +8,7 @@ Product analytics with [PostHog](https://posthog.com): which features people use
 |---|---|
 | `@repo/posthog` | For the browser: `PHProvider`, cookie consent and `captureEvent` |
 | `@repo/posthog/server` | For servers: `configureTracking`, `trackServer`, `flushTracking` |
+| `@repo/posthog/event-counter` | For servers: `createEventCounter`, to send a total every five minutes instead of an event each time |
 | `@repo/posthog/messaging` | Emails sent through PostHog, and opting out of them |
 
 ## Add an event
@@ -24,4 +25,4 @@ Add it to the event map in `src/event-map.ts` first. The [analytics rules](../..
 
 ## Who uses it
 
-`web-streamwizard`, `web-overlay`, `rest-api` and the two bots.
+`web-streamwizard`, `web-overlay`, `rest-api`, `workflow-engine` and the two bots.

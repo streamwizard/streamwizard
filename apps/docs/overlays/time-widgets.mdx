@@ -67,8 +67,19 @@ mode.
 <Warning>
 In **After overlay loads** and **Stopwatch**, the clock is anchored to when the
 page loaded. Refreshing the OBS browser source starts the number again. If you
-need a break timer that survives a refresh, use **Until date and time**.
+need a break timer that survives a refresh, use **Until date and time**, or let
+a workflow start it.
 </Warning>
+
+### Let a workflow start it
+
+Turn on **Started by a workflow** and the countdown or stopwatch waits until a
+workflow starts it with the **Control a timer** step. Workflows can also pause
+it, start it over, and add time or take it off. Good for a subathon: every sub
+adds five minutes.
+
+A timer that a workflow started keeps its time when you refresh OBS. If you
+change its mode or its minutes in the overlay editor, it starts fresh.
 
 ## Time
 

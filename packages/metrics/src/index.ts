@@ -15,6 +15,7 @@ export {
   type EventSubShardHeartbeat,
 } from "./eventsub-metrics";
 export { trackAutoSwitcherEvent, trackAutoSwitcherDecision, type AutoSwitcherDecision } from "./auto-switcher-metrics";
+export { trackWorkflowJob, type WorkflowJobOutcome } from "./workflow-metrics";
 export { trackBackupPoll, type BackupPollMetrics } from "./backup-metrics";
 export { trackJobRun } from "./job-metrics";
 export { trackCmsEvent, type CmsEvent } from "./cms-metrics";

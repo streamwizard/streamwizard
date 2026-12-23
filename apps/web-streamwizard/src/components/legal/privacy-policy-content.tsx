@@ -3,7 +3,7 @@ import { LegalTabs } from "@/components/legal/legal-tabs";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/public/legal";
 import Link from "next/link";
 
-const LAST_UPDATED = "22 December 2026";
+const LAST_UPDATED = "23 December 2026";
 const CONTACT_EMAIL = LEGAL_CONTACT_EMAIL;
 
 function NormalContent() {
@@ -49,7 +49,32 @@ function NormalContent() {
         <h3 className="text-lg font-medium mb-2">App Content</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
           We store the content you create inside StreamWizard: clip folders,
-          overlay configurations, widget settings, and related metadata.
+          overlay configurations, widget settings, workflows, and related
+          metadata.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">Workflows You Share</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          If you share a workflow in the public library, everyone can see its
+          name, your description, and its steps with their settings and texts.
+          Your Twitch name only shows if you switch that on. Our team reviews
+          each workflow first and can see who sent it. You can take it out of
+          the library at any time, and it also goes when you delete the
+          workflow or your account. Copies other streamers already made are
+          theirs and stay.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">Workflow Run History</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          When something in a streamer&apos;s channel starts one of their
+          workflows, we store that run so the streamer can see what happened:
+          the event that started it, and the result of each step. If a viewer
+          caused the event, this includes their Twitch username and user ID,
+          and what they wrote with it, such as a chat message, or the text with
+          a cheer, a subscription or a channel point reward. If a step looks up
+          a viewer, it includes what it found, such as how long they have
+          followed. The streamer sees this in their own dashboard, and our team
+          can see it when we help them.
         </p>
 
         <h3 className="text-lg font-medium mb-2">Comments</h3>
@@ -160,10 +185,15 @@ function NormalContent() {
           no identifiers, no profile. Only anonymous, aggregated statistics
           that cannot be tied to you. Separately, our servers record what you
           do with your account (for example signing in, finishing onboarding,
-          creating or saving an overlay, uploading a file, syncing clips,
-          starting Cloud OBS, or one of your overlays loading in OBS), tied to
-          your account ID under legitimate interest, whether or not you
-          accepted analytics. Those server-side events carry your
+          creating or saving an overlay, making, changing, testing or sharing
+          a workflow, uploading a file, syncing clips, starting Cloud
+          OBS, or one of your overlays loading in OBS), tied to your account
+          ID under legitimate interest, whether or not you
+          accepted analytics. For a workflow they say what starts it and which
+          kinds of steps it has, never its name, your texts or settings, or
+          anything about your viewers. While your workflows are switched on, we
+          also count how often they run, which kinds of steps run, and how
+          often that works, fails or is skipped. Those server-side events carry your
           browser&apos;s user-agent string (so PostHog can tell them apart from
           automated traffic) but never your IP address or location. A few of
           them are milestones for your account: signing up or signing in,
@@ -192,8 +222,10 @@ function NormalContent() {
           those events: when the account was made, your plan, whether you
           finished onboarding, whether you are a Twitch affiliate or partner,
           and the size and settings of what you made (overlays, clips, Cloud
-          OBS, media files). Never your email, name, Twitch login, file names
-          or anything you typed. An objection covers this copy too. If your browser sends the Global Privacy Control signal,
+          OBS, media files). For your workflows: how many you have next to what
+          your plan allows, whether they are on, and which kinds of steps they
+          have and in what order. Never your email, name, Twitch login, file
+          names or anything you typed. An objection covers this copy too. If your browser sends the Global Privacy Control signal,
           we treat that as declining analytics and do not show the cookie
           banner. If you accept analytics, PostHog also records session
           replays: how the page looked and where you clicked, so we can see
@@ -298,6 +330,13 @@ function NormalContent() {
                 <td className="py-2">
                   Performance of a contract (Art. 6(1)(b))
                 </td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  Showing streamers what their workflows did (run history),
+                  including the viewers who started them
+                </td>
+                <td className="py-2">Legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
                 <td className="py-2 pr-4">
@@ -490,6 +529,12 @@ function NormalContent() {
             name and profile picture of someone in your chat, badges and
             emotes: we use a copy for 7 days at most and delete it 1 day after
             that.
+          </li>
+          <li>
+            Workflow run history: kept for the number of days that comes with
+            the streamer&apos;s plan (7 days on the free plan), then deleted.
+            It also goes when the streamer deletes the workflow or their
+            account.
           </li>
           <li>
             IRL GPS readings: deleted 30 days after they are saved, or right
@@ -776,8 +821,30 @@ function GenZContent() {
 
         <h3 className="text-lg font-medium mb-2">the stuff u make</h3>
         <p className="text-muted-foreground leading-relaxed mb-4">
-          clip folders, overlays, widget configs — all that. it&apos;s yours. we just
-          hold it for you.
+          clip folders, overlays, widget configs, workflows — all that. it&apos;s yours.
+          we just hold it for you.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">workflows u share 📚</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          share a workflow in the public library and everyone can see its name,
+          ur description, and every step with its settings and texts. ur Twitch
+          name only shows if u switch that on. our team checks each one first
+          and can see who sent it. take it out whenever u want. it also goes
+          when u delete the workflow or ur account. copies other streamers
+          already made are theirs and stay.
+        </p>
+
+        <h3 className="text-lg font-medium mb-2">what workflows did ⚙️</h3>
+        <p className="text-muted-foreground leading-relaxed mb-4">
+          when something in a streamer&apos;s channel kicks off one of their
+          workflows, we save that run so they can see what happened: what
+          started it + what every step did. if a viewer started it, that means
+          their Twitch name and ID, and what they typed with it (a chat
+          message, or the text with a cheer, sub or channel point reward). if
+          a step looks a viewer up, what it found is in there too, like how
+          long they&apos;ve followed. the streamer sees it in their dashboard,
+          and our team can when we&apos;re helping them out.
         </p>
 
         <h3 className="text-lg font-medium mb-2">ur comments 💬</h3>
@@ -871,13 +938,16 @@ function GenZContent() {
           cookies? then it&apos;s cookieless mode: no cookies, no profile, ur just
           an anonymous +1 in the page stats. nothing traces back to u.
           separate thing: our servers log what u do with ur account (logging
-          in, finishing onboarding, making or saving an overlay, uploading
-          stuff, syncing clips, starting Cloud OBS, an overlay of urs loading
-          in OBS) so we know what actually gets used. that happens whether u
-          said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
-          or location. for a few big moments (signing up, syncing clips, ur
-          first overlay going live in OBS, making an overlay or a clip
-          folder, linking Discord) we keep a PostHog profile with ur account
+          in, finishing onboarding, making or saving an overlay, making,
+          changing, testing or sharing a workflow, uploading stuff, syncing
+          clips, starting Cloud OBS, an overlay of urs loading in OBS) so
+          we know what actually gets used. that happens whether u said yes to cookies or not. it&apos;s tied to ur account ID, never ur IP
+          or location. for workflows we note what starts it + which kinds of
+          steps are in it, never the name, ur texts or ur viewers. we also
+          count how often ur workflows and their steps run, and if it worked.
+          for a few
+          big moments (signing up, syncing clips, ur first overlay going live in
+          OBS, making an overlay or a clip folder, linking Discord) we keep a PostHog profile with ur account
           ID + email + Twitch display name (so emails can say hey to u by
           name) + when u first did each setup step (so we only nag about
           what's left) (+ ur yes/no on marketing email),
@@ -891,7 +961,9 @@ function GenZContent() {
           cookies = ur browsing never gets linked to u, period. we also copy a few account facts from
           our database into PostHog: when u signed up, ur plan, if u finished
           onboarding, affiliate/partner or not, and how much stuff u made
-          (overlays, clips, Cloud OBS, files). never ur email, name, Twitch
+          (overlays, clips, Cloud OBS, files). for workflows: how many u have,
+          if they&apos;re on, and which kinds of steps are in them + in what
+          order. never ur email, name, Twitch
           login or anything u typed. delete ur account and it&apos;s gone from
           there at the next daily sync. don&apos;t want it? u can object, see ur
           rights below. said yes to cookies? PostHog also records session
@@ -979,6 +1051,13 @@ function GenZContent() {
               <tr>
                 <td className="py-2 pr-4">showing the comments u post</td>
                 <td className="py-2">contract performance (Art. 6(1)(b))</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4">
+                  showing streamers what their workflows did, and which viewer
+                  started them
+                </td>
+                <td className="py-2">legitimate interest (Art. 6(1)(f))</td>
               </tr>
               <tr>
                 <td className="py-2 pr-4">
@@ -1157,6 +1236,11 @@ function GenZContent() {
             public Twitch stuff we look up for ur overlays (names + pics of
             ppl in ur chat, badges, emotes): we use a copy for 7 days max and
             it&apos;s gone 1 day after that.
+          </li>
+          <li>
+            workflow run history: stays for as many days as the streamer&apos;s
+            plan gives (7 on the free one), then it&apos;s gone. also gone when
+            they delete the workflow or their account.
           </li>
           <li>
             GPS readings: gone 30 days after we save them, or straight away if

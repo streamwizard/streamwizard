@@ -1,3 +1,4 @@
+import { cmsTags } from "@repo/cms";
 import { destroyInstancesOnNodes } from "@repo/node-token/teardown";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
@@ -5,6 +6,7 @@ import { createAccountDeleter, type DeleteAccountResult } from "@repo/supabase/q
 import { accountDeletionRows } from "@repo/supabase/queries/accounts/deletion-rows";
 import { TwitchApi } from "@repo/twitch-api";
 import { getAssetsStorage } from "@/lib/assets-storage";
+import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { getDiscordContext } from "@/lib/discord/api";
 import { removeVerifiedRole } from "@/lib/discord/verified-role";
 import { revokeWsSockets } from "@/lib/ws-revoke";
@@ -37,6 +39,9 @@ export function deleteUserAccount(
     destroyObsInstances: (instances, ownerId) => destroyInstancesOnNodes(instances, ownerId, { adminUserId: actorUserId }),
     storage: getAssetsStorage(),
     revokeSockets: (id) => revokeWsSockets(id, "all"),
+    refreshWorkflowLibrary: async () => {
+      await revalidateCms([cmsTags.workflows], "immediate");
+    },
     report: reportError,
   });
   return deleteAccount(userId, { reason: "admin", revokeTwitch: true, actorUserId });

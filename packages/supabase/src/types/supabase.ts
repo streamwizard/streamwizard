@@ -370,6 +370,8 @@ export type Database = {
           created_at: string
           id: string
           is_live: boolean
+          pending_online_at: string | null
+          pending_online_event: Json | null
           stream_ended_at: string | null
           stream_id: string | null
           stream_started_at: string | null
@@ -384,6 +386,8 @@ export type Database = {
           created_at?: string
           id?: string
           is_live?: boolean
+          pending_online_at?: string | null
+          pending_online_event?: Json | null
           stream_ended_at?: string | null
           stream_id?: string | null
           stream_started_at?: string | null
@@ -398,6 +402,8 @@ export type Database = {
           created_at?: string
           id?: string
           is_live?: boolean
+          pending_online_at?: string | null
+          pending_online_event?: Json | null
           stream_ended_at?: string | null
           stream_id?: string | null
           stream_started_at?: string | null
@@ -4146,6 +4152,50 @@ export type Database = {
           },
         ]
       }
+      overlay_item_live_states: {
+        Row: {
+          item_id: string
+          recent_change_ids: string[]
+          revision: number
+          text: string | null
+          timer_ms: number | null
+          timer_running_since: string | null
+          updated_at: string
+          user_id: string
+          visible: boolean | null
+        }
+        Insert: {
+          item_id: string
+          recent_change_ids?: string[]
+          revision?: number
+          text?: string | null
+          timer_ms?: number | null
+          timer_running_since?: string | null
+          updated_at?: string
+          user_id: string
+          visible?: boolean | null
+        }
+        Update: {
+          item_id?: string
+          recent_change_ids?: string[]
+          revision?: number
+          text?: string | null
+          timer_ms?: number | null
+          timer_running_since?: string | null
+          updated_at?: string
+          user_id?: string
+          visible?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "overlay_item_live_states_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: true
+            referencedRelation: "overlay_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       overlay_items: {
         Row: {
           anchor_x: string
@@ -5035,6 +5085,83 @@ export type Database = {
           },
         ]
       }
+      shared_workflows: {
+        Row: {
+          content: Json | null
+          created_at: string
+          description: string | null
+          id: string
+          name: string | null
+          pending_content: Json | null
+          pending_description: string | null
+          pending_name: string | null
+          pending_version: number | null
+          published_at: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          show_maker: boolean
+          slug: string | null
+          submission_id: string | null
+          submitted_at: string | null
+          updated_at: string
+          user_id: string
+          version: number | null
+          workflow_id: string
+        }
+        Insert: {
+          content?: Json | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string | null
+          pending_content?: Json | null
+          pending_description?: string | null
+          pending_name?: string | null
+          pending_version?: number | null
+          published_at?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          show_maker?: boolean
+          slug?: string | null
+          submission_id?: string | null
+          submitted_at?: string | null
+          updated_at?: string
+          user_id: string
+          version?: number | null
+          workflow_id: string
+        }
+        Update: {
+          content?: Json | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string | null
+          pending_content?: Json | null
+          pending_description?: string | null
+          pending_name?: string | null
+          pending_version?: number | null
+          published_at?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          show_maker?: boolean
+          slug?: string | null
+          submission_id?: string | null
+          submitted_at?: string | null
+          updated_at?: string
+          user_id?: string
+          version?: number | null
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shared_workflows_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: true
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       social_channel_days: {
         Row: {
           avg_view_duration_seconds: number | null
@@ -5828,6 +5955,374 @@ export type Database = {
           },
         ]
       }
+      workflow_plan_limits: {
+        Row: {
+          allowed_step_types: string[] | null
+          history_retention_days: number
+          id: string
+          max_runs_per_minute: number
+          max_steps_per_workflow: number
+          max_workflows: number
+          plan_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          allowed_step_types?: string[] | null
+          history_retention_days: number
+          id: string
+          max_runs_per_minute: number
+          max_steps_per_workflow: number
+          max_workflows: number
+          plan_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          allowed_step_types?: string[] | null
+          history_retention_days?: number
+          id?: string
+          max_runs_per_minute?: number
+          max_steps_per_workflow?: number
+          max_workflows?: number
+          plan_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_plan_limits_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: true
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_resource_refs: {
+        Row: {
+          kind: string
+          ref_id: string
+          workflow_id: string
+        }
+        Insert: {
+          kind: string
+          ref_id: string
+          workflow_id: string
+        }
+        Update: {
+          kind?: string
+          ref_id?: string
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_resource_refs_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_revisions: {
+        Row: {
+          created_at: string
+          definition: Json
+          schema_version: number
+          version: number
+          workflow_id: string
+        }
+        Insert: {
+          created_at?: string
+          definition: Json
+          schema_version?: number
+          version: number
+          workflow_id: string
+        }
+        Update: {
+          created_at?: string
+          definition?: Json
+          schema_version?: number
+          version?: number
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_revisions_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_run_steps: {
+        Row: {
+          at: string
+          detail: Json | null
+          id: number
+          message: string | null
+          node_id: string
+          outcome: string
+          run_id: string
+          seq: number
+          step_type: string
+        }
+        Insert: {
+          at?: string
+          detail?: Json | null
+          id?: never
+          message?: string | null
+          node_id: string
+          outcome: string
+          run_id: string
+          seq: number
+          step_type: string
+        }
+        Update: {
+          at?: string
+          detail?: Json | null
+          id?: never
+          message?: string | null
+          node_id?: string
+          outcome?: string
+          run_id?: string
+          seq?: number
+          step_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_run_steps_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_runs: {
+        Row: {
+          chain_depth: number
+          error: string | null
+          finished_at: string | null
+          id: string
+          is_test: boolean
+          started_at: string
+          status: string
+          trigger_event: Json
+          user_id: string
+          version: number
+          workflow_id: string
+        }
+        Insert: {
+          chain_depth?: number
+          error?: string | null
+          finished_at?: string | null
+          id: string
+          is_test?: boolean
+          started_at?: string
+          status?: string
+          trigger_event: Json
+          user_id: string
+          version: number
+          workflow_id: string
+        }
+        Update: {
+          chain_depth?: number
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          is_test?: boolean
+          started_at?: string
+          status?: string
+          trigger_event?: Json
+          user_id?: string
+          version?: number
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_runs_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_templates: {
+        Row: {
+          created_at: string
+          definition: Json
+          description: string
+          icon: string
+          id: string
+          is_public: boolean
+          name: string
+          slug: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          definition: Json
+          description?: string
+          icon?: string
+          id?: string
+          is_public?: boolean
+          name: string
+          slug: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          definition?: Json
+          description?: string
+          icon?: string
+          id?: string
+          is_public?: boolean
+          name?: string
+          slug?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      workflow_triggers: {
+        Row: {
+          config: Json
+          event_type: string
+          listens_to: string[]
+          provider: string
+          trigger_type: string
+          updated_at: string
+          user_id: string
+          workflow_id: string
+        }
+        Insert: {
+          config?: Json
+          event_type: string
+          listens_to?: string[]
+          provider: string
+          trigger_type: string
+          updated_at?: string
+          user_id: string
+          workflow_id: string
+        }
+        Update: {
+          config?: Json
+          event_type?: string
+          listens_to?: string[]
+          provider?: string
+          trigger_type?: string
+          updated_at?: string
+          user_id?: string
+          workflow_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_triggers_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: true
+            referencedRelation: "workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_waits: {
+        Row: {
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          match: Json
+          node_id: string
+          run_id: string
+          topic: string
+          user_id: string
+        }
+        Insert: {
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          match?: Json
+          node_id: string
+          run_id: string
+          topic: string
+          user_id: string
+        }
+        Update: {
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          match?: Json
+          node_id?: string
+          run_id?: string
+          topic?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_waits_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflows: {
+        Row: {
+          created_at: string
+          current_version: number | null
+          enabled: boolean
+          id: string
+          name: string
+          off_reason: string | null
+          template_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          current_version?: number | null
+          enabled?: boolean
+          id?: string
+          name: string
+          off_reason?: string | null
+          template_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          current_version?: number | null
+          enabled?: boolean
+          id?: string
+          name?: string
+          off_reason?: string | null
+          template_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflows_current_revision_fkey"
+            columns: ["id", "current_version"]
+            isOneToOne: false
+            referencedRelation: "workflow_revisions"
+            referencedColumns: ["workflow_id", "version"]
+          },
+          {
+            foreignKeyName: "workflows_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -5867,9 +6362,24 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_overlay_item_live_op: {
+        Args: {
+          p_change_id?: string
+          p_item_id: string
+          p_ms?: number
+          p_op: string
+          p_text?: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       apply_user_state_op: {
         Args: { p_key: string; p_op: string; p_user_id: string; p_value?: Json }
         Returns: Json
+      }
+      approve_shared_workflow: {
+        Args: { p_id: string; p_slug: string; p_submission_id: string }
+        Returns: string
       }
       approve_widget_library_entry: {
         Args: { p_entry_id: string; p_review_hash: string }
@@ -6623,6 +7133,10 @@ export type Database = {
         Args: { p_error: string; p_status?: number; p_twitch_user_id: string }
         Returns: number
       }
+      fail_orphaned_workflow_runs: {
+        Args: { p_older_than?: string }
+        Returns: number
+      }
       get_all_clips_with_folders: {
         Args: never
         Returns: {
@@ -6805,6 +7319,10 @@ export type Database = {
           warned_at: string
         }[]
       }
+      list_overlay_live_states: {
+        Args: { p_scene_id: string }
+        Returns: Json[]
+      }
       list_reader_comments_for_review: {
         Args: { p_page?: number; p_view: string }
         Returns: {
@@ -6832,6 +7350,13 @@ export type Database = {
         Returns: string
       }
       next_ticket_number: { Args: { p_guild_id: string }; Returns: number }
+      overlay_item_live_state_json: {
+        Args: {
+          p_scene_id: string
+          p_state: Database["public"]["Tables"]["overlay_item_live_states"]["Row"]
+        }
+        Returns: Json
+      }
       overlay_widget_library_review_hash: {
         Args: {
           p_description: string
@@ -6893,7 +7418,15 @@ export type Database = {
         Args: { p_body: string; p_content_id: string; p_id: string }
         Returns: string
       }
+      prune_workflow_revisions: {
+        Args: { p_workflow_id?: string }
+        Returns: number
+      }
       purge_data_past_retention: { Args: { p_batch?: number }; Returns: Json }
+      purge_expired_workflow_runs: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
       purge_old_discord_ticket_transcripts: { Args: never; Returns: number }
       purge_platform_event_message_text: { Args: never; Returns: number }
       purge_stream_event_text: { Args: never; Returns: number }
@@ -6931,6 +7464,28 @@ export type Database = {
         Args: { p_actor: string; p_role_id: string }
         Returns: undefined
       }
+      save_workflow_version: {
+        Args: {
+          p_definition: Json
+          p_enabled: boolean
+          p_event_type: string
+          p_expected_version?: number
+          p_listens_to?: string[]
+          p_name: string
+          p_overlay_items?: string[]
+          p_provider: string
+          p_schema_version: number
+          p_trigger_config: Json
+          p_trigger_type: string
+          p_user_id?: string
+          p_workflow_id: string
+        }
+        Returns: {
+          enabled: boolean
+          version: number
+          workflow_id: string
+        }[]
+      }
       set_reader_blocked: {
         Args: { p_actor: string; p_blocked: boolean; p_user_id: string }
         Returns: boolean
@@ -6944,6 +7499,19 @@ export type Database = {
         Args: { p_keys: string[]; p_payload: Json }
         Returns: Json
       }
+      submit_shared_workflow: {
+        Args: {
+          p_content: Json
+          p_description: string
+          p_name: string
+          p_show_maker: boolean
+          p_user_id: string
+          p_version: number
+          p_workflow_id: string
+        }
+        Returns: boolean
+      }
+      switch_off_workflows_over_limit: { Args: never; Returns: number }
       sync_all_default_commands: {
         Args: never
         Returns: {
@@ -6989,6 +7557,25 @@ export type Database = {
       }
       upsert_user_row: { Args: { p_user_id: string }; Returns: undefined }
       user_owns_channel: { Args: { channel_id: string }; Returns: boolean }
+      workflow_limits_for_user: {
+        Args: { p_user_id: string }
+        Returns: {
+          allowed_step_types: string[] | null
+          history_retention_days: number
+          id: string
+          max_runs_per_minute: number
+          max_steps_per_workflow: number
+          max_workflows: number
+          plan_id: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "workflow_plan_limits"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       clip_sync_status: "completed" | "failed" | "syncing"

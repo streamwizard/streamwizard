@@ -36,6 +36,19 @@ export async function getLatestObsOverlaySceneLink(client: DBClient, userId: str
     .maybeSingle();
 }
 
+/** The user's OBS overlays (not the GPS ones) by name, most recently changed first, for a picker. */
+export async function listObsOverlayNames(client: DBClient, userId: string): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await client
+    .from("overlay_scenes")
+    .select("id, name")
+    .eq("user_id", userId)
+    .eq("render_mode", "obs")
+    .order("updated_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(`Couldn't load overlay names: ${error.message}`);
+  return data;
+}
+
 /** Just the user's overlay slugs, for spotting old-format URLs. */
 export async function getOverlaySceneSlugs(client: DBClient, userId: string) {
   return client.from("overlay_scenes").select("slug").eq("user_id", userId).limit(500);
@@ -153,6 +166,16 @@ export async function getActiveOverlaySceneBySlugMaybe(client: DBClient, slug: s
     .from("overlay_scenes")
     .select(OVERLAY_SCENE_PLAYBACK_COLUMNS)
     .eq("slug", slug)
+    .eq("is_active", true)
+    .maybeSingle();
+}
+
+/** The same scene by its subscriber token, for a page that is already open. */
+export async function getActiveOverlaySceneBySubscriberToken(client: DBClient, token: string) {
+  return client
+    .from("overlay_scenes")
+    .select(OVERLAY_SCENE_PLAYBACK_COLUMNS)
+    .eq("subscriber_token", token)
     .eq("is_active", true)
     .maybeSingle();
 }

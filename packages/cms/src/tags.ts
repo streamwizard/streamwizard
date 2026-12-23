@@ -19,6 +19,8 @@ export const cmsTags = {
   // Names and slugs, old ones too, of categories, tags and authors.
   taxonomy: "cms:taxonomy",
   sitemap: "cms:sitemap",
+  // The library of workflows streamers share: its list and every page in it.
+  workflows: "cms:workflows",
   // The GitHub releases list behind the Minecraft challenge download buttons.
   challengeReleases: "cms:challenge-releases",
   comments: (contentId: string) => `cms:comments:${contentId}`,
@@ -26,7 +28,7 @@ export const cmsTags = {
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CMS_TAG = new RegExp(
-  `^cms(?::(?:list:(?:${CONTENT_TYPE_IDS.join("|")}|all)|taxonomy|sitemap|challenge-releases|(?:content|category|tag|author|comments):${UUID}))?$`,
+  `^cms(?::(?:list:(?:${CONTENT_TYPE_IDS.join("|")}|all)|taxonomy|sitemap|workflows|challenge-releases|(?:content|category|tag|author|comments):${UUID}))?$`,
 );
 
 /** The most cache tags one request to the revalidate endpoint can have, and one row in cms_revalidate_queue. */

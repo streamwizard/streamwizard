@@ -9,7 +9,7 @@ export function RestoreDraftDialog({ open, savedAt, savedElsewhere, onRestore, o
       You have changes from {savedAgo(savedAt)} that were never saved. Bring
       them back, or start from the version that is saved.
       {savedElsewhere &&
-        " This overlay was also saved somewhere else since. If you restore and save, your changes replace that version."}
+        " This overlay was also saved somewhere else since. If you restore and save, your changes replace that version. Widgets that were added there stay."}
     </RestoreChangesDialog>
   );
 }

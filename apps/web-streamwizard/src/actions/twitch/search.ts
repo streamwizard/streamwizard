@@ -4,7 +4,7 @@ import { describeError } from "@repo/sentry/safe-error";
 import type { ChannelSearchResult, TwitchCategory, TwitchUser, TwitchGame } from "@repo/twitch-api";
 import { tryAuthContext } from "@/lib/auth";
 import { twitchIdSchema } from "@/schemas/ids";
-import { twitchSearchSchema } from "@/schemas/twitch";
+import { twitchLoginSchema, twitchSearchSchema } from "@/schemas/twitch";
 
 // Search and lookups run on the app token; the signed-in check keeps them
 // from being an open Helix proxy.
@@ -68,5 +68,22 @@ export async function LookupTwitchGame(game_id: string): Promise<TwitchGame | un
   } catch (error) {
     console.warn(`[twitch-search] game lookup failed: ${describeError(error)}`);
     return undefined;
+  }
+}
+
+/** A viewer by their Twitch name, for allow and block lists. Null when no such account exists. */
+export async function lookupTwitchViewer(login: string): Promise<{ data: { id: string; login: string } | null; error: string | null }> {
+  const ctx = await tryAuthContext();
+  if (!ctx) return { data: null, error: "Your session ran out. Refresh the page and sign in again." };
+  const parsed = twitchLoginSchema.safeParse(login);
+  if (!parsed.success) return { data: null, error: "That isn't a Twitch name." };
+
+  try {
+    const user = await new TwitchApi(ctx.broadcasterId).search.lookupUserByLogin(parsed.data);
+    if (!user) return { data: null, error: `There's no Twitch account called ${parsed.data}.` };
+    return { data: { id: user.id, login: user.login }, error: null };
+  } catch (error) {
+    console.warn(`[twitch-search] login lookup failed: ${describeError(error)}`);
+    return { data: null, error: "Couldn't reach Twitch. Try again in a minute." };
   }
 }

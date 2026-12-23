@@ -437,6 +437,22 @@ export { UptimeWidgetRenderer } from "./components/overlay/widgets/uptime/Uptime
 export type { UptimeWidgetRendererProps } from "./components/overlay/widgets/uptime/UptimeWidgetRenderer";
 export { uptimeWidgetBaseDefinition, UPTIME_WIDGET_DEFAULT_SIZE } from "./components/overlay/widgets/uptime/uptime-widget-definition";
 export {
+  WORKFLOW_PLAYER_WIDGET_TYPE,
+  WORKFLOW_PLAYER_CAPTION_POSITIONS,
+  WORKFLOW_PLAYER_LIMITS,
+  createDefaultWorkflowPlayerWidgetConfig,
+  normalizeWorkflowPlayerWidgetConfig,
+  type WorkflowPlayerWidgetType,
+  type WorkflowPlayerCaptionPosition,
+  type WorkflowPlayerWidgetItemConfig,
+} from "./components/overlay/widgets/workflow-player/workflow-player-config";
+export { WorkflowPlayerWidgetRenderer } from "./components/overlay/widgets/workflow-player/WorkflowPlayerWidgetRenderer";
+export type { WorkflowPlayerWidgetRendererProps } from "./components/overlay/widgets/workflow-player/WorkflowPlayerWidgetRenderer";
+export {
+  workflowPlayerWidgetBaseDefinition,
+  WORKFLOW_PLAYER_WIDGET_DEFAULT_SIZE,
+} from "./components/overlay/widgets/workflow-player/workflow-player-widget-definition";
+export {
   IMAGE_WIDGET_TYPE,
   VIDEO_WIDGET_TYPE,
   MEDIA_WIDGET_FITS,
@@ -707,3 +723,5 @@ export {
   type EditorGoalValue,
 } from "./components/overlay/hooks/use-editor-preview-values";
 export { editableLabelParts } from "./components/overlay/widgets/label/label-editor-values";
+export { LiveStatesProvider } from "./components/overlay/live/live-timers";
+export { useLiveOverlay, type LiveOverlayLoad } from "./components/overlay/live/use-live-overlay";

@@ -1,3 +1,4 @@
+import { cmsTags } from "@repo/cms";
 import { DiscordApi } from "@repo/discord-api";
 import { destroyInstancesOnNodes } from "@repo/node-token/teardown";
 import { trackServer } from "@repo/posthog/server";
@@ -5,6 +6,7 @@ import { reportError } from "@repo/sentry";
 import { supabase } from "@repo/supabase";
 import { createAccountDeleter } from "@repo/supabase/queries/accounts/deletion";
 import { accountDeletionRows } from "@repo/supabase/queries/accounts/deletion-rows";
+import { queueCmsRevalidation } from "@repo/supabase/queries/cms/schedule";
 import { getGuildSettings } from "@repo/supabase/queries/discord/discord";
 import { TwitchApi } from "@repo/twitch-api";
 import { r2 } from "@/lib/r2";
@@ -34,6 +36,11 @@ export const deleteAccount = createAccountDeleter({
   },
   destroyObsInstances: destroyInstancesOnNodes,
   storage: r2,
+  // The CMS scheduler passes it on to the site within a minute.
+  refreshWorkflowLibrary: async () => {
+    const { error } = await queueCmsRevalidation(supabase, { tags: [cmsTags.workflows], mode: "immediate" });
+    if (error) throw error;
+  },
   revokeSockets: revokeAllUserSockets,
   trackDeleted: (userId, accountAgeDays, reason) =>
     trackServer(

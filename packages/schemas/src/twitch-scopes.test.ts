@@ -68,25 +68,25 @@ describe("twitchAuthorizationFeatures", () => {
   const base = [...TWITCH_SCOPE_SETS.base];
 
   it("never adds a free set nobody asked for", () => {
-    expect(twitchAuthorizationFeatures({ entitled: ["cloud_obs"], granted: base, requested: "cloud_obs" })).toEqual([
+    expect(twitchAuthorizationFeatures({ entitled: ["cloud_obs"], granted: base, requested: ["cloud_obs"] })).toEqual([
       "cloud_obs",
     ]);
-    expect(twitchAuthorizationFeatures({ entitled: [], granted: null, requested: "base" })).toEqual([]);
+    expect(twitchAuthorizationFeatures({ entitled: [], granted: null, requested: ["base"] })).toEqual([]);
   });
 
   it("adds the free set being asked for", () => {
-    expect(twitchAuthorizationFeatures({ entitled: [], granted: base, requested: "alert_vips" })).toEqual(["alert_vips"]);
+    expect(twitchAuthorizationFeatures({ entitled: [], granted: base, requested: ["alert_vips"] })).toEqual(["alert_vips"]);
   });
 
   it("keeps free sets the token already carries, so a new grant does not take them back", () => {
     const granted = twitchScopesFor(["alert_bans"]);
     expect(
-      twitchAuthorizationFeatures({ entitled: ["cloud_obs"], granted, requested: "alert_mods" }).sort()
+      twitchAuthorizationFeatures({ entitled: ["cloud_obs"], granted, requested: ["alert_mods"] }).sort()
     ).toEqual(["alert_bans", "alert_mods", "cloud_obs"]);
   });
 
   it("does not add a product set through the request alone", () => {
-    expect(twitchAuthorizationFeatures({ entitled: [], granted: base, requested: "cloud_obs" })).toEqual([]);
+    expect(twitchAuthorizationFeatures({ entitled: [], granted: base, requested: ["cloud_obs"] })).toEqual([]);
   });
 });
 
@@ -104,9 +104,9 @@ describe("lostTwitchFeatures", () => {
 });
 
 describe("feature products", () => {
-  it("leaves the alert sets free and keeps cloud OBS behind its product", () => {
+  it("leaves the alert and workflow sets free and keeps cloud OBS behind its product", () => {
     expect(TWITCH_SCOPE_FEATURE_PRODUCTS.cloud_obs).toBe("cloud_obs");
-    for (const feature of ["alert_bans", "alert_vips", "alert_mods"] as const) {
+    for (const feature of ["alert_bans", "alert_vips", "alert_mods", "workflow_polls", "workflow_predictions", "workflow_timeouts", "workflow_raids", "workflow_chat_settings", "workflow_chat_cleanup", "workflow_vips", "workflow_ads", "workflow_rewards", "workflow_whispers", "workflow_chat_color", "workflow_mods", "workflow_blocked_terms", "workflow_automod", "workflow_suspicious_users", "workflow_unban_requests", "workflow_schedule", "workflow_blocks", "workflow_bio", "workflow_charity"] as const) {
       expect(TWITCH_SCOPE_FEATURE_PRODUCTS[feature]).toBeNull();
     }
   });

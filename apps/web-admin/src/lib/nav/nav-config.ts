@@ -23,6 +23,7 @@ import {
   UserPen,
   Users,
   Waypoints,
+  Workflow,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -30,7 +31,7 @@ import {
 export type HeaderControl = "range" | "refresh" | "bandwidth";
 
 /** Live counters shown next to a nav item. Values come from /api/nav-counts. */
-export type NavBadge = "tickets" | "alerts" | "widgets" | "readerComments";
+export type NavBadge = "tickets" | "alerts" | "widgets" | "workflows" | "readerComments";
 
 const RANGE_REFRESH: HeaderControl[] = ["range", "refresh"];
 const ALL_CONTROLS: HeaderControl[] = ["bandwidth", "range", "refresh"];
@@ -86,6 +87,16 @@ export const navGroups: NavGroup[] = [
       },
       { href: "/users", label: "Users", icon: Users },
       { href: "/widget-library", label: "Widget review", icon: Package, badge: "widgets" },
+      {
+        href: "/workflow-library",
+        label: "Workflow review",
+        icon: Workflow,
+        badge: "workflows",
+        tabs: [
+          { href: "/workflow-library", label: "Waiting", exact: true },
+          { href: "/workflow-library/published", label: "In the library" },
+        ],
+      },
     ],
   },
   {

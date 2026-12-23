@@ -49,6 +49,7 @@ import {
   pinToSceneEdge,
   touchesGeometry,
 } from "@/components/overlays/editor/overlay-item-helpers";
+import { type WorkflowUse, workflowsUsing } from "@/lib/overlays/workflow-uses";
 import {
   clickSelection,
   cloneGroupSubtrees,
@@ -241,8 +242,15 @@ interface OverlayEditorState {
     updates: Partial<OverlayItem>,
     options?: { history?: boolean }
   ) => void;
+  /** Both ask first (`removing`) when a workflow uses something that would go. */
   removeItem: (id: string) => void;
   removeSelectedItems: () => void;
+  /** Which workflows use which elements (useWorkflowUses). */
+  workflowUses: WorkflowUse[];
+  setWorkflowUses: (uses: WorkflowUse[]) => void;
+  /** A delete that waits for an answer, with the workflows it touches. */
+  removing: { itemIds: Set<string>; workflows: string[] } | null;
+  answerRemoving: (remove: boolean) => void;
   duplicateItem: (id: string) => void;
   duplicateSelectedItems: () => void;
   nudgeSelected: (dx: number, dy: number) => void;
@@ -315,6 +323,26 @@ interface OverlayEditorState {
   /** Ids of the simulators currently looping, so the toolbar can badge a count. */
   runningSimulatorIds: string[];
   setRunningSimulatorIds: (ids: string[]) => void;
+}
+
+function removeItems(itemIds: ReadonlySet<string>): void {
+  const { scene, selectedItemIds, pushHistory } = useOverlayStore.getState();
+  if (!scene) return;
+  const items = scene.items.filter((i) => !itemIds.has(i.id));
+
+  pushHistory();
+  useOverlayStore.setState({
+    // A group whose items all went goes with them; undo brings both back.
+    scene: { ...scene, items, groups: pruneEmptyGroups(items, sceneGroups(scene)) },
+    selectedItemIds: selectedItemIds.filter((id) => !itemIds.has(id)),
+    isDirty: true,
+  });
+}
+
+function askOrRemove(itemIds: Set<string>): void {
+  const workflows = workflowsUsing(useOverlayStore.getState().workflowUses, itemIds);
+  if (workflows.length > 0) useOverlayStore.setState({ removing: { itemIds, workflows } });
+  else removeItems(itemIds);
 }
 
 /** The single-selection id when exactly one item is selected; feeds legacy single-select consumers. */
@@ -874,18 +902,17 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   },
 
   removeItem: (id) => {
-    const { scene, selectedItemIds, pushHistory } = get();
-    if (!scene) return;
+    const { scene } = get();
+    if (scene) askOrRemove(cascadeIds(scene, id));
+  },
 
-    const idsToRemove = cascadeIds(scene, id);
-    const items = scene.items.filter((i) => !idsToRemove.has(i.id));
-
-    pushHistory();
-    set({
-      scene: { ...scene, items, groups: pruneEmptyGroups(items, sceneGroups(scene)) },
-      selectedItemIds: selectedItemIds.filter((sid) => !idsToRemove.has(sid)),
-      isDirty: true,
-    });
+  workflowUses: [],
+  setWorkflowUses: (workflowUses) => set({ workflowUses }),
+  removing: null,
+  answerRemoving: (remove) => {
+    const { removing } = get();
+    set({ removing: null });
+    if (remove && removing) removeItems(removing.itemIds);
   },
 
   removeSelectedItems: () => {
@@ -919,16 +946,7 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
       if (!item || !isRootLayerType(item.type)) continue;
       for (const rid of cascadeIds(scene, id)) idsToRemove.add(rid);
     }
-    if (idsToRemove.size === 0) return;
-    const items = scene.items.filter((i) => !idsToRemove.has(i.id));
-
-    pushHistory();
-    set({
-      // A group whose items all went goes with them; undo brings both back.
-      scene: { ...scene, items, groups: pruneEmptyGroups(items, sceneGroups(scene)) },
-      selectedItemIds: [],
-      isDirty: true,
-    });
+    if (idsToRemove.size > 0) askOrRemove(idsToRemove);
   },
 
   duplicateItem: (id) => {

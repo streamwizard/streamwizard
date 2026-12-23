@@ -14,6 +14,7 @@
 
 import type { IngestSessionRegistration, RevokeRequest } from "@repo/schemas/ws-server";
 import { serviceAuthHeader, type ServiceScope } from "@repo/service-token";
+import { z } from "zod";
 
 export type { IngestSessionRegistration };
 
@@ -25,8 +26,12 @@ export interface BroadcastConfig {
 }
 
 export type BroadcastResult =
-  /** Delivered to ws-server (not necessarily to a connected client). */
-  | { ok: true }
+  /**
+   * Delivered to ws-server. `delivered` (broadcast only) says whether an open
+   * socket of the user that listens to this message type got it; undefined
+   * when ws-server didn't say.
+   */
+  | { ok: true; delivered?: boolean }
   /** No ws-server URL, or no signing key — pushes are off here. */
   | { ok: false; reason: "unconfigured" }
   /** ws-server answered, but not with 2xx. */
@@ -78,19 +83,29 @@ async function postScoped(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    return res.ok ? { ok: true } : { ok: false, reason: "status", status: res.status };
+    if (!res.ok) return { ok: false, reason: "status", status: res.status };
+    return { ok: true, delivered: await readDelivered(res) };
   } catch (error) {
     return { ok: false, reason: "network", error };
   }
 }
 
+const deliveredSchema = z.object({ delivered: z.boolean() });
+
+/** `{ delivered }` from a broadcast answer; undefined for any other body. */
+async function readDelivered(res: Response): Promise<boolean | undefined> {
+  const parsed = deliveredSchema.safeParse(await res.json().catch(() => null));
+  return parsed.success ? parsed.data.delivered : undefined;
+}
+
+/** With `sceneId`, only an open browser source of that overlay counts as `delivered`; everyone in the room still gets it. */
 export function broadcastToUser(
   userId: string,
   type: string,
   payload: unknown,
-  config: BroadcastConfig,
+  { sceneId, ...config }: BroadcastConfig & { sceneId?: string },
 ): Promise<BroadcastResult> {
-  return postInternal("/internal/broadcast", { userId, type, payload }, config);
+  return postInternal("/internal/broadcast", { userId, type, payload, ...(sceneId ? { sceneId } : {}) }, config);
 }
 
 /**

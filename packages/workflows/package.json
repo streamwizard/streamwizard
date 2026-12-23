@@ -1,0 +1,100 @@
+{
+  "name": "@repo/workflows",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./catalog/*": {
+      "types": "./src/catalog/*.ts",
+      "default": "./src/catalog/*.ts"
+    },
+    "./definition/*": {
+      "types": "./src/definition/*.ts",
+      "default": "./src/definition/*.ts"
+    },
+    "./events/*": {
+      "types": "./src/events/*.ts",
+      "default": "./src/events/*.ts"
+    },
+    "./conditions/*": {
+      "types": "./src/conditions/*.ts",
+      "default": "./src/conditions/*.ts"
+    },
+    "./variables/*": {
+      "types": "./src/variables/*.ts",
+      "default": "./src/variables/*.ts"
+    },
+    "./sent-chat": {
+      "types": "./src/sent-chat.ts",
+      "default": "./src/sent-chat.ts"
+    },
+    "./queues": {
+      "types": "./src/queues.ts",
+      "default": "./src/queues.ts"
+    },
+    "./audience/*": {
+      "types": "./src/audience/*.ts",
+      "default": "./src/audience/*.ts"
+    },
+    "./templates/*": {
+      "types": "./src/templates/*.ts",
+      "default": "./src/templates/*.ts"
+    },
+    "./messages": {
+      "types": "./src/messages.ts",
+      "default": "./src/messages.ts"
+    },
+    "./try-it": {
+      "types": "./src/try-it.ts",
+      "default": "./src/try-it.ts"
+    },
+    "./waits/*": {
+      "types": "./src/waits/*.ts",
+      "default": "./src/waits/*.ts"
+    },
+    "./schedule/*": {
+      "types": "./src/schedule/*.ts",
+      "default": "./src/schedule/*.ts"
+    },
+    "./library/*": {
+      "types": "./src/library/*.ts",
+      "default": "./src/library/*.ts"
+    },
+    "./lib/path": {
+      "types": "./src/lib/path.ts",
+      "default": "./src/lib/path.ts"
+    },
+    "./lib/text": {
+      "types": "./src/lib/text.ts",
+      "default": "./src/lib/text.ts"
+    },
+    "./run-detail": {
+      "types": "./src/run-detail.ts",
+      "default": "./src/run-detail.ts"
+    },
+    "./outcome-notes": {
+      "types": "./src/outcome-notes.ts",
+      "default": "./src/outcome-notes.ts"
+    },
+    "./try-it-preview": {
+      "types": "./src/try-it-preview.ts",
+      "default": "./src/try-it-preview.ts"
+    }
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@repo/schemas": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/bun": "^1.3.6",
+    "@types/node": "^25.0.8",
+    "typescript": "^5.9.2"
+  }
+}

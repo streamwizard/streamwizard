@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { countFiringAlertStates } from "@repo/supabase/queries/alerts/alerts";
 import { countReaderCommentsToReview } from "@repo/supabase/queries/reader-comments/admin";
 import { getOpenTicketCounts } from "@repo/supabase/queries/tickets/tickets";
+import { countSharedForReview } from "@repo/supabase/queries/workflows/shared";
 import { getDiscordContext } from "@/lib/discord/api";
 import { homeEnv } from "@/lib/home-env";
 import type { NavCounts } from "@/lib/nav/nav-counts-shared";
@@ -29,10 +30,11 @@ export async function countReaderComments(): Promise<number> {
 
 /** Each counter fails on its own: a broken query shows 0, never takes the nav down. */
 export async function getNavCounts(): Promise<NavCounts> {
-  const [alerts, tickets, widgets, readerComments] = await Promise.allSettled([
+  const [alerts, tickets, widgets, workflows, readerComments] = await Promise.allSettled([
     countFiringAlertStates(supabaseAdmin, homeEnv()),
     countTicketsAwaitingStaff(),
     countPendingWidgets(),
+    countSharedForReview(supabaseAdmin),
     countReaderComments(),
   ]);
   const value = (result: PromiseSettledResult<number>, name: string) => {
@@ -44,6 +46,7 @@ export async function getNavCounts(): Promise<NavCounts> {
     alerts: value(alerts, "alerts"),
     tickets: value(tickets, "tickets"),
     widgets: value(widgets, "widgets"),
+    workflows: value(workflows, "workflows"),
     readerComments: value(readerComments, "reader-comments"),
   };
 }

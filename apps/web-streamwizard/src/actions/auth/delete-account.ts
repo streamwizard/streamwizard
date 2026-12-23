@@ -12,6 +12,7 @@ import { getAssetsStorage } from "@/lib/media/assets-storage";
 import { revokeWsSockets } from "@/lib/overlays/ws-revoke";
 import { track } from "@/lib/tracking/track";
 import { removeVerifiedRole } from "@/server/discord/roles";
+import { clearLibraryCache } from "@/lib/workflows/library";
 
 // The steps and their order are shared with web-admin and rest-api and live in
 // @repo/supabase/queries/accounts/deletion; this file wires this app's services.
@@ -30,6 +31,7 @@ export async function deleteAccount() {
     destroyObsInstances: destroyInstancesOnNodes,
     storage: getAssetsStorage(),
     revokeSockets: (userId) => revokeWsSockets(userId, "all"),
+    refreshWorkflowLibrary: async () => clearLibraryCache(),
     // PostHog's existing data is left alone on purpose: the policy allows
     // analytics linked to the account for 12 months after last activity, and
     // the scheduled retention purge removes the person once that window passes.

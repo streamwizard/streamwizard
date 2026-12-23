@@ -2,6 +2,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import {
   clearOverlayDraft,
   createOpeningDraftReader,
+  draftWithAdditions,
   isDraftNewerThan,
   parseOverlayDraft,
   readOverlayDrafts,
@@ -71,14 +72,14 @@ const leaveDraft = (key: string, label: string, extra: object = {}) =>
   );
 
 test("a written draft reads back with its items", () => {
-  writeOverlayDraft(sceneWith([makeItem("Hello")]));
+  writeOverlayDraft(sceneWith([makeItem("Hello")]), new Set());
   const draft = readOverlayDraft("scene-1");
   expect(draft?.items).toHaveLength(1);
   expect(draft?.items[0]?.label).toBe("Hello");
 });
 
 test("a draft keeps the canvas size its items were laid out for", () => {
-  writeOverlayDraft(sceneWith([makeItem("Hello")]));
+  writeOverlayDraft(sceneWith([makeItem("Hello")]), new Set());
   expect(readOverlayDraft("scene-1")).toMatchObject({ width: 1280, height: 720 });
 });
 
@@ -89,20 +90,30 @@ test("a draft from before groups and sizes were kept still reads", () => {
 
 test("a draft keeps the groups", () => {
   const group = { id: "g-1", scene_id: "scene-1", parent_group_id: null, label: "Header" };
-  writeOverlayDraft(sceneWith([{ ...makeItem("Hello"), group_id: "g-1" }], { groups: [group] }));
+  writeOverlayDraft(sceneWith([{ ...makeItem("Hello"), group_id: "g-1" }], { groups: [group] }), new Set());
   const draft = readOverlayDraft("scene-1");
   expect(draft?.groups).toEqual([group]);
   expect(draft?.items[0]?.group_id).toBe("g-1");
 });
 
+test("restoring keeps what was added elsewhere after the draft, not what was deleted in it", () => {
+  const named = (id: string) => ({ ...makeItem(id), id });
+  writeOverlayDraft(sceneWith([named("kept")]), new Set(["kept", "deleted-in-draft"]));
+  const now = { items: [named("kept"), named("deleted-in-draft"), named("added-elsewhere")], groups: [] };
+  const draft = readOverlayDraft("scene-1")!;
+  expect(draftWithAdditions(draft, now).items.map((i) => i.id)).toEqual(["kept", "added-elsewhere"]);
+  // An older draft doesn't say what it knew.
+  expect(draftWithAdditions({ ...draft, storedItemIds: undefined }, now).items.map((i) => i.id)).toEqual(["kept"]);
+});
+
 test("clearing removes the draft", () => {
-  writeOverlayDraft(sceneWith([makeItem("Hello")]));
+  writeOverlayDraft(sceneWith([makeItem("Hello")]), new Set());
   clearOverlayDraft("scene-1");
   expect(readOverlayDraft("scene-1")).toBeNull();
 });
 
 test("drafts are scoped per scene", () => {
-  writeOverlayDraft(sceneWith([makeItem("Hello")]));
+  writeOverlayDraft(sceneWith([makeItem("Hello")]), new Set());
   expect(readOverlayDraft("scene-2")).toBeNull();
 });
 
@@ -119,13 +130,13 @@ test("junk in storage parses as no draft", () => {
 });
 
 test("a draft bigger than the cap is not stored", () => {
-  writeOverlayDraft(sceneWith([makeItem("x".repeat(2_100_000))]));
+  writeOverlayDraft(sceneWith([makeItem("x".repeat(2_100_000))]), new Set());
   expect(storage.local.size).toBe(0);
 });
 
 test("an oversized write clears a draft that was already there", () => {
-  writeOverlayDraft(sceneWith([makeItem("small")]));
-  writeOverlayDraft(sceneWith([makeItem("x".repeat(2_100_000))]));
+  writeOverlayDraft(sceneWith([makeItem("small")]), new Set());
+  writeOverlayDraft(sceneWith([makeItem("x".repeat(2_100_000))]), new Set());
   expect(readOverlayDraft("scene-1")).toBeNull();
 });
 
@@ -171,8 +182,8 @@ test.each([
 test("a tab leaves the drafts of other tabs alone", async () => {
   // Every tab loads the module for itself; a query makes this a second load.
   const otherTab: typeof import("@/lib/overlays/overlay-draft") = await import(`./overlay-draft${"?tab=2"}`);
-  otherTab.writeOverlayDraft(sceneWith([makeItem("Refused there")]));
-  writeOverlayDraft(sceneWith([makeItem("Mine")]));
+  otherTab.writeOverlayDraft(sceneWith([makeItem("Refused there")]), new Set());
+  writeOverlayDraft(sceneWith([makeItem("Mine")]), new Set());
   expect(readOverlayDrafts("scene-1")).toHaveLength(2);
   clearOverlayDraft("scene-1");
   expect(readOverlayDrafts("scene-1").map(({ draft }) => draft.items[0]!.label)).toEqual(["Refused there"]);
@@ -187,19 +198,19 @@ test("after a reload a tab gets its own draft before a newer one from another ta
 });
 
 test("a tab remembers which draft was its own", () => {
-  writeOverlayDraft(sceneWith([makeItem("Mine")]));
+  writeOverlayDraft(sceneWith([makeItem("Mine")]), new Set());
   expect(storage.session.get("overlay-draft-key:scene-1")).toBe(readOverlayDrafts("scene-1")[0]!.key);
 });
 
 test("an editor is offered the draft it found on opening, not the ones it writes itself", () => {
   const read = createOpeningDraftReader();
   expect(read(stored).offered).toBeNull();
-  writeOverlayDraft(sceneWith([makeItem("Unsaved")]));
+  writeOverlayDraft(sceneWith([makeItem("Unsaved")]), new Set());
   expect(read(stored).offered).toBeNull();
 });
 
 test("opening the overlay again offers what the last visit left unsaved", () => {
   createOpeningDraftReader()(stored);
-  writeOverlayDraft(sceneWith([makeItem("Unsaved")]));
+  writeOverlayDraft(sceneWith([makeItem("Unsaved")]), new Set());
   expect(createOpeningDraftReader()(stored).offered?.draft.items).toMatchObject([{ label: "Unsaved" }]);
 });

@@ -119,20 +119,58 @@ export class TwitchChatClient extends TwitchApiBaseClient {
   }
 
   async sendShoutout(to_broadcaster_id: string) {
-    const response = await this.clientApi().post(`/chat/shoutouts`, {
-      from_broadcaster_id: this.broadcaster_id,
-      to_broadcaster_id: to_broadcaster_id,
-      moderator_id: this.broadcaster_id,
+    const response = await this.clientApi().post("/chat/shoutouts", undefined, {
+      params: { from_broadcaster_id: this.broadcaster_id, to_broadcaster_id, moderator_id: this.broadcaster_id },
     });
     return response.data;
   }
 
-  async sendAnnouncement(message: string) {
-    const response = await this.clientApi().post(`/chat/announcements`, {
-      broadcaster_id: this.broadcaster_id,
-      moderator_id: this.broadcaster_id,
-      message: message,
-    });
+  async sendAnnouncement(message: string, color: AnnouncementColor = "primary") {
+    const response = await this.clientApi().post(
+      "/chat/announcements",
+      { message, color },
+      { params: { broadcaster_id: this.broadcaster_id, moderator_id: this.broadcaster_id } },
+    );
     return response.data;
   }
+
+  /**
+   * Whispers a user as the broadcaster. Twitch needs a verified phone on the
+   * sender (401 without), allows 40 new recipients a day, and drops whispers
+   * it thinks break the rules while still answering 204. Needs user:manage:whispers.
+   */
+  async sendWhisper(toUserId: string, message: string): Promise<void> {
+    await this.clientApi().post("/whispers", { message }, { params: { from_user_id: this.broadcaster_id, to_user_id: toUserId } });
+  }
+
+  /** Sets the broadcaster's own name color in chat (one of Twitch's named colors). Needs user:manage:chat_color. */
+  async setChatColor(color: string): Promise<void> {
+    await this.clientApi().put("/chat/color", null, { params: { user_id: this.broadcaster_id, color } });
+  }
+
+  /** Up to `limit` of the people in chat now (Get Chatters, 1,000 a page). Needs moderator:read:chatters. */
+  async getChatters(limit = 5000): Promise<{ chatters: ChatterRef[]; total: number }> {
+    const chatters: ChatterRef[] = [];
+    let total = 0;
+    let after: string | undefined;
+    do {
+      const response = await this.clientApi().get<GetChattersResponse & { total?: number; pagination?: { cursor?: string } }>(`/chat/chatters`, {
+        params: { broadcaster_id: this.broadcaster_id, moderator_id: this.broadcaster_id, first: 1000, ...(after ? { after } : {}) },
+      });
+      chatters.push(...(response.data.data ?? []));
+      total = response.data.total ?? chatters.length;
+      after = response.data.pagination?.cursor || undefined;
+    } while (after && chatters.length < limit);
+    return { chatters, total };
+  }
+}
+
+/** Send Chat Announcement's colors; primary is the channel's accent color. */
+export type AnnouncementColor = "primary" | "blue" | "green" | "orange" | "purple";
+
+/** One person from Get Chatters. */
+export interface ChatterRef {
+  user_id: string;
+  user_login: string;
+  user_name: string;
 }

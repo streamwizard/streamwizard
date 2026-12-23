@@ -29,6 +29,7 @@ describe("isCmsTag", () => {
       cmsTags.author(AUTHOR),
       cmsTags.taxonomy,
       cmsTags.sitemap,
+      cmsTags.workflows,
       cmsTags.challengeReleases,
       cmsTags.comments(POST),
     ]) {

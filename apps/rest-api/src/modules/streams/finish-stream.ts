@@ -9,6 +9,7 @@ import { revokeLiveRole } from "@/modules/discord-live/role";
 import { bestEffort } from "@/modules/streams/best-effort";
 import { syncTwitch } from "@/modules/streams/clip-sync";
 import { findVideoIdForStream } from "@/modules/streams/stream-video";
+import { streamWentOffline } from "@/modules/workflows/intake";
 
 export interface EndedStream {
   broadcasterId: string;
@@ -19,8 +20,8 @@ export interface EndedStream {
 
 /**
  * Everything that follows from a stream being over, once its live status is
- * cleared: user state, the Discord post and role, the archive video and the
- * full clip sync. Run by stream.offline, and by the viewer poller when that
+ * cleared: user state, the Discord post and role, the "I go offline"
+ * workflows, the archive video and the full clip sync. Run by stream.offline, and by the viewer poller when that
  * event never came or failed.
  */
 export async function finishStream({ broadcasterId, streamId, endedAt }: EndedStream, twitchApi: TwitchApi): Promise<void> {
@@ -29,6 +30,8 @@ export async function finishStream({ broadcasterId, streamId, endedAt }: EndedSt
   // waits on them.
   void endGoLive(broadcasterId, endedAt.toISOString());
   void revokeLiveRole(broadcasterId);
+  // The streamer's "I go offline" workflows. Never throws, nothing waits on it.
+  void streamWentOffline(broadcasterId, streamId, endedAt);
 
   await setStreamUserState(broadcasterId, null, endedAt);
 

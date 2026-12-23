@@ -1,6 +1,7 @@
 import { reportBroadcasterError } from "@repo/supabase/queries/users/broadcaster-error";
 import { supabase } from "@repo/supabase";
 import axios from "axios";
+import { isRefreshRefused } from "./refresh-refused";
 
 // Posts twitch.token_refresh_failed to the Discord log channel (SW-334) when a
 // user's refresh token is dead, so support sees it before the user does.
@@ -8,12 +9,6 @@ import axios from "axios";
 // under a per-user advisory lock so parallel refreshes can't both pass the check).
 
 const ERROR_MAX = 500;
-
-/** Twitch answered 400/401 (invalid_grant: revoked, password changed), or there's no refresh token at all. */
-function isPermanent(error: unknown, status: number | null): boolean {
-  if (status === 400 || status === 401) return true;
-  return error instanceof Error && /No refresh token/i.test(error.message);
-}
 
 function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
@@ -27,8 +22,8 @@ function errorMessage(error: unknown): string {
 /** Never throws, never awaited by the caller: a log row must not change how the refresh fails. */
 export async function logTokenRefreshFailure(broadcasterId: string, error: unknown): Promise<void> {
   try {
+    if (!isRefreshRefused(error)) return;
     const status = axios.isAxiosError(error) ? (error.response?.status ?? null) : null;
-    if (!isPermanent(error, status)) return;
 
     const { error: rpcError } = await supabase.rpc("emit_twitch_token_refresh_failed", {
       p_twitch_user_id: broadcasterId,

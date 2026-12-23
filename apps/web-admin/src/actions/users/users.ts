@@ -15,6 +15,8 @@ import { ADMIN_ROLE, deleteUserRole, getAdminRoleId, grantAdminRole } from "@rep
 import { getAdminUser, revokeUserSessions } from "@repo/supabase/queries/users/admin-users";
 import { recordPermanentBan, removePermanentBan } from "@repo/supabase/queries/users/banned-accounts";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
+import { switchOffAllWorkflows } from "@repo/supabase/queries/workflows/manage";
+import { stopSharingAllWorkflows } from "@repo/supabase/queries/workflows/shared";
 import { deleteDiscordIntegration, getDiscordUserIdByUserId, getTwitchLinkByUserId, type TwitchLink } from "@repo/supabase/queries/users/user";
 import { TwitchApi } from "@repo/twitch-api";
 import { BAD_INPUT, toActionError } from "@/lib/actions/action-error";
@@ -378,6 +380,13 @@ async function banUser(ctx: AdminContext, options: z.infer<typeof banSchema>): P
     warnings.push(`Couldn't record the ban for the 90-day cleanup. ${RETRY_BAN}`);
   }
 
+  try {
+    await Promise.all([switchOffAllWorkflows(supabaseAdmin, userId), stopSharingAllWorkflows(supabaseAdmin, userId)]);
+  } catch (e) {
+    reportError(e, "users.ban-workflows", { userId });
+    warnings.push(`Couldn't switch their workflows off. ${RETRY_BAN}`);
+  }
+
   // Dashboard sockets ride the session; end them with it.
   await revokeWsSockets(userId, "session");
   try {
@@ -514,6 +523,8 @@ function deletionWarning(step: AccountDeletionStep, banDiscord: boolean): string
       return "Their media library files are still in storage.";
     case "sockets":
       return "Couldn't close their open connections.";
+    case "workflow_library":
+      return "Workflows they shared can show on the public site for up to an hour.";
   }
 }
 

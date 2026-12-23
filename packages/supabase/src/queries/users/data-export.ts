@@ -30,23 +30,23 @@ async function fetchAllPages(
   spec: ExportSpec,
   ownerValue: string,
 ): Promise<unknown[]> {
+  const pageSize = spec.pageSize ?? PAGE_SIZE;
   const rows: unknown[] = [];
   let from = 0;
 
   while (true) {
-    const { data, error } = await client
-      .from(spec.table)
-      .select(spec.columns ?? "*")
-      .eq(spec.column, ownerValue)
-      .range(from, from + PAGE_SIZE - 1);
+    const columns = [spec.columns ?? "*", spec.embed].filter(Boolean).join(", ");
+    let query = client.from(spec.table).select(columns).eq(spec.ownerThrough ?? spec.column, ownerValue);
+    for (const column of spec.orderBy ?? []) query = query.order(column);
+    const { data, error } = await query.range(from, from + pageSize - 1);
 
     if (error) {
       throw new Error(`data export query failed for "${spec.table}" at offset ${from}`, { cause: error });
     }
     if (!data) break;
-    rows.push(...data);
-    if (data.length < PAGE_SIZE) break;
-    from += PAGE_SIZE;
+    rows.push(...(spec.prepare ? data.map(spec.prepare) : data));
+    if (data.length < pageSize) break;
+    from += pageSize;
   }
 
   return rows;

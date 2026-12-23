@@ -1,12 +1,14 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair } from "jose";
-import { SERVICE_NAMES } from "../src/index";
+import { isServiceName, SERVICE_NAMES } from "../src/policy";
 
 // Generates one Ed25519 key pair per service that signs service tokens, for
 // ONE environment:
 //
-//   bun packages/service-token/scripts/generate-keys.ts <out-dir>
+//   bun packages/service-token/scripts/generate-keys.ts <out-dir> [service ...]
+//
+// With service names, only those get a pair (and public.jwks holds only theirs).
 //
 // Writes, and prints none of:
 //   <service>.signing.jwk -> WS_SERVICE_SIGNING_JWK in that service's config (secret)
@@ -23,15 +25,17 @@ import { SERVICE_NAMES } from "../src/index";
 // key.
 
 const outDir = process.argv[2];
-if (!outDir) {
-  console.error("usage: bun scripts/generate-keys.ts <out-dir>");
+const only = process.argv.slice(3);
+if (!outDir || only.some((name) => !isServiceName(name))) {
+  console.error(`usage: bun scripts/generate-keys.ts <out-dir> [service ...] (services: ${SERVICE_NAMES.join(", ")})`);
   process.exit(1);
 }
+const services = only.length > 0 ? only : SERVICE_NAMES;
 
 mkdirSync(outDir, { recursive: true, mode: 0o700 });
 const publicKeys = [];
 
-for (const svc of SERVICE_NAMES) {
+for (const svc of services) {
   const { privateKey, publicKey } = await generateKeyPair("EdDSA", { crv: "Ed25519", extractable: true });
   const publicJwk = await exportJWK(publicKey);
   const kid = await calculateJwkThumbprint(publicJwk);
@@ -46,4 +50,4 @@ for (const svc of SERVICE_NAMES) {
 }
 
 writeFileSync(join(outDir, "public.jwks"), JSON.stringify({ keys: publicKeys }));
-console.log(`wrote ${SERVICE_NAMES.length} signing keys and public.jwks to ${outDir}`);
+console.log(`wrote ${services.length} signing keys and public.jwks to ${outDir}`);

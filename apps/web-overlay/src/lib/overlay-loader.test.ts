@@ -34,6 +34,7 @@ let queryError: { table: string; message: string } | null;
 let queries: string[];
 let ip: string | null;
 let reported: string[];
+let liveStates: Row[];
 
 /** The few PostgREST calls the loader's queries make, answered from `tables`. */
 function from(table: string) {
@@ -71,7 +72,7 @@ const real = {
   sentry: { ...(await import("@repo/sentry")) },
   headers: { ...(await import("next/headers")) },
 };
-mock.module("@repo/supabase/next/admin", () => ({ ...real.admin, supabaseAdmin: { from } }));
+mock.module("@repo/supabase/next/admin", () => ({ ...real.admin, supabaseAdmin: { from, rpc: async () => ({ data: liveStates, error: null }) } }));
 mock.module("@repo/sentry", () => ({
   ...real.sentry,
   reportError: (_error: unknown, tag: string) => reported.push(tag),
@@ -86,7 +87,7 @@ afterAll(() => {
   mock.module("next/headers", () => real.headers);
 });
 
-const { loadOverlaySceneByOverlayId } = await import("./overlay-loader");
+const { loadOverlayBySubscriberToken, loadOverlaySceneByOverlayId } = await import("./overlay-loader");
 
 beforeEach(() => {
   tables = { overlay_scenes: [sceneRow()], overlay_items: [] };
@@ -94,6 +95,7 @@ beforeEach(() => {
   queries = [];
   ip = null;
   reported = [];
+  liveStates = [];
 });
 
 afterEach(() => {
@@ -196,6 +198,22 @@ describe("items", () => {
     queryError = { table: "overlay_items", message: "timeout" };
     expect(await loadOverlaySceneByOverlayId(SLUG)).toMatchObject({ ok: false, code: "DATABASE_ERROR" });
     expect(reported).toHaveLength(1);
+  });
+
+  test("a workflow can show an element the design hides, and hide one it shows", async () => {
+    const live = (itemId: string, visible: boolean) => ({ itemId, sceneId: SCENE_ID, revision: 1, visible, text: null, timer: null });
+    const ids = ["44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"] as const;
+    tables.overlay_items = [itemRow(ids[0], { is_visible: false }), itemRow(ids[1])];
+    liveStates = [live(ids[0], true), live(ids[1], false)];
+    expect((await loadItems()).map((item) => item.id)).toEqual([ids[0]]);
+  });
+
+  test("the open page loads the same overlay by its subscriber token, only while it is active", async () => {
+    const token = "a".repeat(64);
+    expect(await loadOverlayBySubscriberToken(token)).toMatchObject({ ok: true, scene: { id: SCENE_ID } });
+    expect(await loadOverlayBySubscriberToken("b".repeat(64))).toMatchObject({ ok: false, code: "SCENE_NOT_FOUND" });
+    tables.overlay_scenes = [sceneRow({ is_active: false })];
+    expect(await loadOverlayBySubscriberToken(token)).toMatchObject({ ok: false, code: "SCENE_NOT_FOUND" });
   });
 
   test("hidden items are left out", async () => {

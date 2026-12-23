@@ -52,7 +52,7 @@ interface LayerContextMenuProps {
  * Shared right-click menu for canvas widgets and layer rows.
  * When the item is part of a multi-selection, Duplicate/Delete act on the whole
  * selection and single-item actions (rename, z-order, lock, visibility) are hidden.
- * No delete confirmation — undo (Ctrl+Z) covers it.
+ * Deleting asks only when a workflow uses the item; undo (Ctrl+Z) covers the rest.
  */
 export function LayerContextMenu({ item, onRename, children }: LayerContextMenuProps) {
   const {

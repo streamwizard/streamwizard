@@ -53,6 +53,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | SQL migrations, RLS policies, SQL functions, pgTAP tests | [.claude/rules/architecture/database-migrations.md](.claude/rules/architecture/database-migrations.md) |
 | error handling, Sentry, logging, error messages | [.claude/rules/architecture/errors-and-logging.md](.claude/rules/architecture/errors-and-logging.md) |
 | anything behind a plan or product | [.claude/rules/architecture/paid-features.md](.claude/rules/architecture/paid-features.md) |
+| workflows: the step catalog, the engine, workflow tables | [.claude/rules/architecture/workflows.md](.claude/rules/architecture/workflows.md) |
 | tests | [.claude/rules/architecture/testing.md](.claude/rules/architecture/testing.md) |
 | branches, commits, PRs, Jira (always loaded) | [.claude/rules/architecture/git-and-prs.md](.claude/rules/architecture/git-and-prs.md) |
 | queries, polling, page data loading, bundle size | [.claude/rules/architecture/performance.md](.claude/rules/architecture/performance.md) |
@@ -78,6 +79,7 @@ This file is the shared rulebook. Every change, whoever or whatever makes it, sh
 | `apps/streamwizard-bot` | Twitch EventSub/chat automation; forwards events to ws-server. | Bun |
 | `apps/discord-bot` | Discord bot: commands, events, tickets, voice, logs, plus an internal HTTP API. | Bun, discord.js, Hono |
 | `apps/alert-worker` | Evaluates alert rules and sends notifications. | Bun, `@repo/alerting` |
+| `apps/workflow-engine` | Runs streamers' workflows: event intake, step execution, retention. | Bun, BullMQ (Redis), `@repo/workflows` |
 | `apps/obs-instance-manager` | Runs on every OBS node: starts and stops cloud OBS containers, proxies their viewer and OBS websocket, reports metrics. | Bun, Hono, Docker |
 | `apps/docs` | User and operator docs. | Mintlify |
 | `mobile/android` | StreamWizard Live phone app: camera, encoder, bonded sending, overlays. | Kotlin, Compose, Rust through JNI |

@@ -9,7 +9,7 @@ import { WIDGET_EDITOR_DECLARATIONS } from "@repo/schemas/widgets/editor-declara
 import { WIDGET_EDITOR_LIB_DECLARATIONS } from "@repo/schemas/widgets/editor-lib-declarations";
 import { DEMO_EVENT_TYPES } from "@repo/schemas/widgets/demo-events";
 import { CustomWidgetIframe, scanWidgetListeners } from "@repo/ui/overlay";
-import { AssetPickerDialog } from "@/components/media/asset-picker-dialog";
+import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
 import { UnsavedChangesDialog } from "@/components/shared/unsaved-changes-dialog";
 import { DemoEventPanel } from "@/components/shared/demo/demo-event-panel";
 import {

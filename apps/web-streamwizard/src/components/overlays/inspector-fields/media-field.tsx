@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button, Label } from "@repo/ui";
-import { AssetPickerDialog } from "@/components/media/asset-picker-dialog";
+import { AssetPickerDialog } from "@/components/shared/media/asset-picker-dialog";
 import type { AssetKind } from "@/lib/media/asset-mime";
 
 /** Media-library picker button showing the chosen file, with clear action. */

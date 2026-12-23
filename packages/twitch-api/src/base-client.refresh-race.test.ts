@@ -152,7 +152,8 @@ describe("a token refresh next to another process's", () => {
       error = await new Probe("race-4").videos().catch((e: unknown) => e);
     });
 
-    expect(axios.isAxiosError(error) && error.response?.status).toBe(400);
+    // The request's own 401: a login that is gone, not a refusal of what was asked.
+    expect(axios.isAxiosError(error) && error.response?.status).toBe(401);
     expect(row).toEqual(EXPIRED);
     expect(helixBearers).toEqual(["expired-token"]);
     expect(lines[0]).toBe(

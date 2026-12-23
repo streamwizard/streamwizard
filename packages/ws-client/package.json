@@ -22,7 +22,8 @@
   },
   "dependencies": {
     "@repo/schemas": "workspace:*",
-    "@repo/service-token": "workspace:*"
+    "@repo/service-token": "workspace:*",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

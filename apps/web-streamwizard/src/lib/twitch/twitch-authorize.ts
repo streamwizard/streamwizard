@@ -24,7 +24,7 @@ async function entitledProductFeatures(supabase: Client): Promise<TwitchScopeFea
 
 /**
  * Start a Twitch authorization for the signed-in user and return the URL to
- * send them to, or null when `requested` is a product set they do not hold.
+ * send them to, or null when `requested` has a product set they do not hold.
  *
  * The scope list keeps everything the account already has (see
  * twitchAuthorizationFeatures), because Twitch replaces the token with
@@ -41,9 +41,9 @@ export async function twitchAuthorizationUrl(
     next,
     origin,
     granted,
-    reason = requested,
+    reason = requested.join(","),
   }: {
-    requested: TwitchScopeFeature | "base";
+    requested: readonly (TwitchScopeFeature | "base")[];
     next: string;
     origin: string;
     granted?: readonly string[] | null;
@@ -52,7 +52,7 @@ export async function twitchAuthorizationUrl(
   }
 ): Promise<string | null> {
   const entitled = await entitledProductFeatures(supabase);
-  if (requested !== "base" && TWITCH_SCOPE_FEATURE_PRODUCTS[requested] && !entitled.includes(requested)) {
+  if (requested.some((feature) => feature !== "base" && TWITCH_SCOPE_FEATURE_PRODUCTS[feature] && !entitled.includes(feature))) {
     return null;
   }
 
@@ -67,7 +67,7 @@ export async function twitchAuthorizationUrl(
     options: {
       // `scope_upgrade` tells the callback this is a signed-in user granting
       // more rights, so it does not count the round trip as a login.
-      redirectTo: `${origin}/auth/callback/twitch?next=${encodeURIComponent(next)}&scope_upgrade=${reason}`,
+      redirectTo: `${origin}/auth/callback/twitch?next=${encodeURIComponent(next)}&scope_upgrade=${encodeURIComponent(reason)}`,
       scopes: twitchScopesFor(features).join(" "),
     },
   });

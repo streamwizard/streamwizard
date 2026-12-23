@@ -32,6 +32,8 @@ const overlayDraftSchema = z.object({
   height: z.number().positive().optional(),
   /** The stored version the work was based on. */
   baseVersion: z.string().optional(),
+  /** The items that version held, so a restore can tell what was added elsewhere since. Absent on older drafts. */
+  storedItemIds: z.array(z.string()).optional(),
   savedAt: z.string(),
 });
 
@@ -123,7 +125,8 @@ export function readOverlayDrafts(sceneId: string): StoredDraft[] {
 }
 
 export function writeOverlayDraft(
-  scene: Pick<EditorScene, "id" | "items" | "groups" | "width" | "height" | "version">
+  scene: Pick<EditorScene, "id" | "items" | "groups" | "width" | "height" | "version">,
+  storedItemIds: ReadonlySet<string>
 ) {
   const payload = JSON.stringify({
     sceneId: scene.id,
@@ -132,6 +135,7 @@ export function writeOverlayDraft(
     width: scene.width,
     height: scene.height,
     baseVersion: scene.version,
+    storedItemIds: [...storedItemIds],
     savedAt: new Date().toISOString(),
   } satisfies OverlayDraft);
 
@@ -145,6 +149,25 @@ export function writeOverlayDraft(
       return true;
     }, false);
   if (!written) clearOverlayDraft(scene.id);
+}
+
+/**
+ * A draft's items and groups, plus what was added elsewhere after it was
+ * written, like a Workflow player made in the workflow builder. Without those,
+ * saving a restored draft would remove them. Groups nothing is in any more are
+ * dropped when the scene is loaded.
+ */
+export function draftWithAdditions(
+  { items, groups, storedItemIds }: Pick<OverlayDraft, "items" | "groups" | "storedItemIds">,
+  stored: Pick<EditorScene, "items" | "groups">
+): Pick<OverlayDraft, "items" | "groups"> {
+  if (!storedItemIds) return { items, groups };
+  const seen = new Set([...storedItemIds, ...items.map((item) => item.id)]);
+  const groupIds = new Set(groups.map((group) => group.id));
+  return {
+    items: [...items, ...stored.items.filter((item) => !seen.has(item.id))],
+    groups: [...groups, ...(stored.groups ?? []).filter((group) => !groupIds.has(group.id))],
+  };
 }
 
 /** Removes this tab's draft of a scene, or the one under `key`. */

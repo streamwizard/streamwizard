@@ -25,6 +25,7 @@ SELECT is_empty(
         'get_product_access(text)',
         'link_discord_integration(text)',
         'increment_widget_installs(uuid)',
+        'save_workflow_version(uuid,text,boolean,jsonb,integer,text,text,text,jsonb,uuid,text[],text[],integer)',
         'is_synced_clip(text)',
         'get_all_clips_with_folders()',
         'get_clips_by_folder(text)',

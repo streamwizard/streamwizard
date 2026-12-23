@@ -75,6 +75,8 @@ An overlay stays open in OBS for hours with nobody there to refresh it:
 - **State kept up to date by WebSocket events goes through `useLiveWidgetState`,** which reads again after a reconnect and lets a state end when its end event was missed.
 - **A failed load shows nothing.** No error text and no background: the overlay sits on top of the stream. Details go to the console, and to Sentry from the server. Server actions say whether asking again can help, so "nothing there" and "failed" never look the same.
 
+`LiveOverlayCanvas` lays what workflows changed (`overlay_item_live_states`) over the design while the overlay is open (`useLiveOverlay` in `packages/ui/src/components/overlay/live/`). Hidden elements are never sent to the page, which is public; when one is shown, the page asks `/api/overlay/live` with its subscriber token. That is a route, not a server action, because an overlay stays open in OBS across deploys.
+
 ### Page metadata (every new page)
 
 Every new `page.tsx` exports metadata: `export const metadata: Metadata` for static pages, `generateMetadata()` for dynamic ones (`params` is a Promise in Next 16; await it). Copy follows `docs/tone_of_voice.md`.
@@ -92,7 +94,7 @@ Every new `page.tsx` exports metadata: `export const metadata: Metadata` for sta
 - **Structured data** through `<JsonLd schema={...} />` (`@/components/public/seo/json-ld`) with the builders in `@/lib/seo/seo` (`breadcrumbSchema`, `faqPageSchema`, `softwareApplicationSchema`, ...). Don't write JSON-LD by hand.
 - **Add the path to `PUBLIC_ROUTES` in `lib/seo/seo.ts`.** That allowlist feeds the sitemap and `/llms.txt`; a page not on it is not in the sitemap. Bump its `lastModified` when the page copy changes.
 - **Pages that must stay out of search** (roadmap, goodbye, error pages): `robots: { index: false }` and leave them off `PUBLIC_ROUTES`.
-- **Dynamic pages** (blog, guides, authors, categories): build title, description and canonical from the record in `generateMetadata`, call `notFound()` for an unknown slug and `permanentRedirect()` for an old one. They are *not* in `PUBLIC_ROUTES`: `app/sitemap.ts` adds `/blog`, `/guides` and every published post from `listSitemapEntries()`, and every author and category with a post search engines may list. Filtered index views (`?q=`, `?tag=` ...) and pages without such a post get `robots: { index: false, follow: true }`. Page 2 and up (`?page=2`) are their own canonical, and a page number that doesn't exist is a 404. These routes have no `loading.tsx`: it starts the stream, and after that a `notFound()` or a redirect goes out as a 200. Check first, then put the skeleton in a `<Suspense>` (`content-index.tsx`). To list `/blog` or `/guides` in `/llms.txt`, extend the `llms.test.ts` allowlist with the CMS index paths rather than adding them to `PUBLIC_ROUTES`.
+- **Dynamic pages** (blog, guides, authors, categories): build title, description and canonical from the record in `generateMetadata`, call `notFound()` for an unknown slug and `permanentRedirect()` for an old one. They are *not* in `PUBLIC_ROUTES`: `app/sitemap.ts` adds `/blog`, `/guides` and every published post from `listSitemapEntries()`, every author and category with a post search engines may list, and `/workflows` with every shared workflow from `loadLibrary()`. Filtered index views (`?q=`, `?tag=` ...) and pages without such a post get `robots: { index: false, follow: true }`. Page 2 and up (`?page=2`) are their own canonical, and a page number that doesn't exist is a 404. These routes have no `loading.tsx`: it starts the stream, and after that a `notFound()` or a redirect goes out as a 200. Check first, then put the skeleton in a `<Suspense>` (`content-index.tsx`). To list `/blog` or `/guides` in `/llms.txt`, extend the `llms.test.ts` allowlist with the CMS index paths rather than adding them to `PUBLIC_ROUTES`.
 
 **Signed-in and auth pages** (dashboard, deck, settings, obs-viewer, auth callbacks):
 
@@ -158,7 +160,7 @@ Adding a widget:
 
 1. `packages/ui/src/components/overlay/widgets/<name>/`: `*WidgetRenderer.tsx` and `*-widget-definition.ts`. Add the config schema to `src/overlay-schemas.ts` and export from `src/overlay-exports.ts`.
 2. `apps/web-streamwizard`: settings panel plus an entry in `src/components/overlays/registry/overlay-widget-registry.tsx`.
-3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS`. The list is defined twice today, in `src/app/[overlayId]/page.tsx` and in `src/components/overlay/gps-overlay-canvas.tsx` (GPS overlays); add the widget to both until they share one list. Static widgets need nothing here.
+3. `apps/web-overlay`: if data is needed, a container in `src/components/overlay/widgets/` (like `clips-widget-container.tsx`) registered in `OVERLAY_WIDGETS` (`src/components/overlay/live-overlay-canvas.tsx`). Static widgets need nothing here.
 4. Twitch-backed data goes in `@repo/twitch-assets`; per-user widget state in `@repo/user-state`.
 
 The editor scales the whole scene. Renderers use `zoom` only for hit-testing and handles, never for their own scale transform.

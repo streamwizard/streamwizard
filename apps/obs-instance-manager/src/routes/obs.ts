@@ -67,9 +67,11 @@ obs.post(
 //
 // Body: { commands: [{ request: "SetCurrentProgramScene", params: { sceneUuid } }, ...] }
 // 200:  { results: [{ ok, response | error, code? }, ...] }  (per-command outcome;
-//       code = obs-websocket request status when OBS refused, e.g. 600 not found)
+//       code = obs-websocket request status when OBS refused, e.g. 600 not found;
+//       error "timeout" = no answer came, OBS may still have done it; "skipped" = never sent)
 // 400 invalid/whitelisted-out request, 401 bad credential, 403 node token,
-// 404 unknown instance, 409 instance not running, 502 obs-websocket unreachable.
+// 404 unknown instance, 409 instance not running, 502 obs-websocket unreachable,
+// 504 earlier commands took all the time and nothing was sent.
 obs.post("/instances/:id/command", async (c) => {
   const instanceId = c.req.param("id");
   if (c.get("nodeToken")) {

@@ -107,5 +107,6 @@ the apps below survive that, but not a second copy that stays.
 | discord-bot | One | Each copy would get every Discord event (activity counted twice, welcomes sent twice). Several copies need Discord sharding first. |
 | obs-auto-switcher | One | Streaks and overrides live in memory; two copies would race conflicting scene switches. |
 | alert-worker | One | A database lock stops two passes from overlapping, but two copies tick twice as often, so rules with `forTicks` fire sooner than set. |
+| workflow-engine | Any number | Every job is claimed by one of them. They share one Redis. |
 
 Change this table in the same PR that makes an app safe for more copies.

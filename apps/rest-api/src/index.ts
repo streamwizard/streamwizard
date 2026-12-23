@@ -12,6 +12,7 @@ import { backgroundWork } from "@/lib/background-work";
 import { unsetNodeInfluxTokens } from "@/lib/node-influx";
 import { kidsWithoutSigner } from "@/lib/node-token-jwks";
 import { createShutdown } from "@/lib/shutdown";
+import { resumePendingOnline } from "@/modules/eventsub/resume-online";
 import { viewerCountPoller } from "@/modules/streams/viewer-count-poller";
 import { twitchTokenValidator } from "@/jobs/twitch-token-validator";
 import { liveRoleSweeper } from "@/modules/discord-live/role-sweeper";
@@ -28,6 +29,7 @@ import { replacedCmsFiles } from "@/modules/cms/replaced-files";
 import { unfinishedCmsUploads } from "@/modules/cms/unfinished-uploads";
 import { purgedTicketFiles } from "@/modules/discord-tickets/purged-files";
 import { socialStatsSync } from "@/modules/social-stats/jobs";
+import { workflowIntake } from "@/modules/workflows/intake";
 
 initMetrics(BUCKETS.restApi);
 
@@ -103,6 +105,9 @@ for (const job of jobs) {
   job.start();
   console.log(`[${job.name}] active`);
 }
+// The streams that went live just before the restart, which Twitch didn't list
+// yet. The viewer poller only picks up the ones already marked live.
+backgroundWork.run("eventsub.resume-online", resumePendingOnline());
 if (!contentStats) {
   console.log("[cms-content-stats] off: set POSTHOG_PROJECT_ID and POSTHOG_READ_API_KEY to count how posts are read");
 }
@@ -121,7 +126,11 @@ const shutdown = createShutdown({
   stopServer: () => server.stop(),
   jobs,
   background: backgroundWork,
-  flushes: [flushTracking, flushSentry],
+  flushes: [
+    // Together, so stopping stays within the time Docker gives it.
+    () => Promise.all([flushTracking(), workflowIntake?.close()]).then(() => undefined),
+    flushSentry,
+  ],
   exit: process.exit,
 });
 process.on("SIGINT", shutdown);

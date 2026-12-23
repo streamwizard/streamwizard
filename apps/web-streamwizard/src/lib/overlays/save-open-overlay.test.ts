@@ -118,7 +118,7 @@ describe("a save with nothing changed since", () => {
 
   test("removes the draft, also when the editor was closed meanwhile", async () => {
     const saving = saveOpenOverlay();
-    writeOverlayDraft(editor().scene!);
+    writeOverlayDraft(editor().scene!, editor().storedItemIds);
     answer.resolve(saved([makeItem("new-1")]));
     await saving;
     expect(draft()).toBeUndefined();

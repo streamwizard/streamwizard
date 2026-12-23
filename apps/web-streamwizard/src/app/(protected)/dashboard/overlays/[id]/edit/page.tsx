@@ -3,6 +3,8 @@ import { getWidgetsByIds } from "@/actions/widgets/widget-library";
 import { OverlayEditor } from "@/components/overlays/editor/overlay-editor";
 import { createClient } from "@repo/supabase/next/server";
 import { redirect } from "next/navigation";
+import { reportError } from "@repo/sentry";
+import { listChangedOverlayItemIds } from "@repo/supabase/queries/overlays/live-states";
 import { getClipFolders } from "@repo/supabase/queries/clips/clips";
 import { asCustomWidgetConfig } from "@repo/ui/components/overlay/types/item";
 
@@ -30,9 +32,14 @@ export default async function OverlayEditorPage({ params }: Props) {
     .map((item) => asCustomWidgetConfig(item.config).widget_id)
     .filter(Boolean);
 
-  const [{ data: folders }, { data: widgets }] = await Promise.all([
+  const [{ data: folders }, { data: widgets }, changedItemIds] = await Promise.all([
     getClipFolders(supabase, user.user.id),
     getWidgetsByIds(widgetIds),
+    // Only feeds a note in the side panel, so the editor opens without it too.
+    listChangedOverlayItemIds(supabase, scene.id).catch((error: unknown) => {
+      reportError(error, "overlays.load-live-states");
+      return [];
+    }),
   ]);
 
   return (
@@ -40,6 +47,7 @@ export default async function OverlayEditorPage({ params }: Props) {
       initialScene={scene}
       clipFolders={folders ?? []}
       initialWidgets={widgets ?? []}
+      changedItemIds={changedItemIds}
       renderMode={scene.render_mode === "gps" ? "gps" : "obs"}
     />
   );

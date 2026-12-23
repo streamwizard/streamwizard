@@ -46,6 +46,7 @@ function deps(overrides: Partial<AccountDeleterDeps> = {}): AccountDeleterDeps {
       steps.push(["delete_user_data", userId, reason, actorUserId].filter(Boolean).join(" "));
     },
     deleteAuthUser: step("auth delete"),
+    refreshWorkflowLibrary: step("workflow library"),
     revokeSockets: step("sockets"),
     trackDeleted: (_userId, ageDays, reason) => {
       tracked.push({ ageDays, reason });
@@ -79,6 +80,7 @@ describe("account deletion", () => {
       "delete_user_data u1 inactive",
       "auth delete",
       "sockets",
+      "workflow library",
     ]);
     expect(tracked).toEqual([{ ageDays: 10, reason: "inactive" }]);
   });
@@ -98,7 +100,7 @@ describe("account deletion", () => {
   it("wipes the data of an account without Twitch or Discord the same way, by its user id", async () => {
     const deleter = createAccountDeleter(deps({ getTwitchUserId: async () => null, getDiscordUserId: async () => null }));
     expect(await deleter("u1", { reason: "admin", revokeTwitch: true, actorUserId: "boss" })).toEqual(CLEAN);
-    expect(steps).toEqual(["cloud obs i1 u1", "delete assets/u1/*", "delete_user_data u1 admin boss", "auth delete", "sockets"]);
+    expect(steps).toEqual(["cloud obs i1 u1", "delete assets/u1/*", "delete_user_data u1 admin boss", "auth delete", "sockets", "workflow library"]);
   });
 
   it("wipes the Discord side of an account without Twitch", async () => {
@@ -112,6 +114,7 @@ describe("account deletion", () => {
       "delete_user_data u1 inactive",
       "auth delete",
       "sockets",
+      "workflow library",
     ]);
   });
 
@@ -133,6 +136,11 @@ describe("when a step fails", () => {
     });
     expect(reported).toEqual(["accounts.delete: twitch_token", "accounts.delete: discord", "accounts.delete: cloud_obs"]);
     expect(steps).toContain("auth delete");
+  });
+
+  it("names the public workflow library when it couldn't be refreshed", async () => {
+    const deleter = createAccountDeleter(deps({ refreshWorkflowLibrary: fails("site down") }));
+    expect(await deleter("u1", { reason: "inactive", revokeTwitch: true })).toEqual({ status: "deleted", failedSteps: ["workflow_library"] });
   });
 
   it("reports every Cloud OBS instance its node didn't destroy, and goes on", async () => {
@@ -233,7 +241,7 @@ describe("when a step fails", () => {
       listObsInstances: async () => [],
     });
     expect(await createAccountDeleter(leftover)("u1", { reason: "admin", revokeTwitch: true })).toEqual(CLEAN);
-    expect(steps).toEqual(["delete assets/u1/*", "delete_user_data u1 admin", "auth delete", "sockets"]);
+    expect(steps).toEqual(["delete assets/u1/*", "delete_user_data u1 admin", "auth delete", "sockets", "workflow library"]);
   });
 });
 

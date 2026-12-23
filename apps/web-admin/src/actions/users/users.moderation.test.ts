@@ -89,6 +89,8 @@ spyOn(adminUsers, "revokeUserSessions").mockImplementation(async () => {
 const bans = await import("@repo/supabase/queries/users/banned-accounts");
 spyOn(bans, "recordPermanentBan").mockImplementation((_client, ban) => step(`record ban ${ban.twitchUserId} ${ban.reason}`));
 spyOn(bans, "removePermanentBan").mockImplementation(() => step("clear ban record"));
+spyOn(await import("@repo/supabase/queries/workflows/manage"), "switchOffAllWorkflows").mockImplementation(() => step("workflows off"));
+spyOn(await import("@repo/supabase/queries/workflows/shared"), "stopSharingAllWorkflows").mockImplementation(() => step("workflows unshared"));
 const roles = await import("@repo/supabase/queries/auth/roles");
 spyOn(roles, "getAdminRoleId").mockImplementation(async () => adminRoleId);
 const grantRole = spyOn(roles, "grantAdminRole").mockImplementation((_client, _userId, actorUserId) => {
@@ -160,9 +162,9 @@ describe("who may be banned or deleted", () => {
 });
 
 describe("banUserAction", () => {
-  test("bans for good, records it, ends the sessions and stops Cloud OBS and ingest", async () => {
+  test("bans for good, records it, stops their workflows, ends the sessions and stops Cloud OBS and ingest", async () => {
     expect(await ban()).toEqual({ error: null, warnings: [] });
-    expect(calls).toEqual(["ban_duration 876000h", "record ban tw1 spam", "end sessions", `suspend cloud obs ${TARGET}`]);
+    expect(calls).toEqual(["ban_duration 876000h", "record ban tw1 spam", "workflows off", "workflows unshared", "end sessions", `suspend cloud obs ${TARGET}`]);
   });
 
   test("shows the admin when Cloud OBS couldn't be stopped", async () => {

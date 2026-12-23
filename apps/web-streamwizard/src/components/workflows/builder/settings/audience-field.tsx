@@ -1,0 +1,167 @@
+"use client";
+
+import { AUDIENCE_LIMITS, AUDIENCE_ROLE_LABELS, AUDIENCE_ROLES, type Audience, type AudienceRole } from "@repo/workflows/audience/schema";
+import { Badge, Button, Checkbox, Input, Label, Switch } from "@repo/ui";
+import { X } from "lucide-react";
+import { useState } from "react";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { lookupTwitchViewer } from "@/actions/twitch/search";
+import { requestOrFail } from "@/lib/actions/guard-request";
+import { readAudience, toggleRole, wholeUpTo } from "./audience-value";
+import { OptionPicker } from "./option-picker";
+
+const SUB_TIERS = [
+  { value: "1", label: "Any tier" },
+  { value: "2", label: "Tier 2 and up" },
+  { value: "3", label: "Tier 3" },
+];
+
+type AudienceFieldProps = {
+  id: string;
+  value: unknown;
+  onChange(value: Audience): void;
+};
+
+type ListedUser = Audience["allowUsers"][number];
+
+function UserList({
+  label,
+  users,
+  onChange,
+}: {
+  label: string;
+  users: ListedUser[];
+  onChange(users: ListedUser[]): void;
+}) {
+  const [login, setLogin] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useActionTransition();
+
+  function add() {
+    if (users.length >= AUDIENCE_LIMITS.listedUsers) {
+      setError(`This list is full (${AUDIENCE_LIMITS.listedUsers} names). Remove one first.`);
+      return;
+    }
+    startTransition(async () => {
+      const { data, error: lookupError } = await requestOrFail(
+        () => lookupTwitchViewer(login),
+        (error) => ({ data: null, error }),
+        "Couldn't check that name: StreamWizard didn't answer. Check your connection and try again.",
+      );
+      if (!data) {
+        setError(lookupError);
+        return;
+      }
+      setError(null);
+      setLogin("");
+      if (!users.some((u) => u.id === data.id)) onChange([...users, data]);
+    });
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs" data-record="true">
+        {label}
+      </Label>
+      {users.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {users.map((user) => (
+            <Badge key={user.id} variant="secondary" className="gap-1">
+              {user.login}
+              <button type="button" onClick={() => onChange(users.filter((u) => u.id !== user.id))} aria-label={`Remove ${user.login}`}>
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-2">
+        <Input
+          value={login}
+          placeholder="Twitch name"
+          aria-label={`${label}: Twitch name`}
+          onChange={(e) => setLogin(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && login.trim()) {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <Button type="button" variant="outline" disabled={pending || !login.trim()} onClick={add}>
+          Add
+        </Button>
+      </div>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+/** "Who can use this?": roles, sub and follow age, and named viewers who are always or never allowed. */
+export function AudienceField({ id, value, onChange }: AudienceFieldProps) {
+  const audience = readAudience(value);
+  const update = (patch: Partial<Audience>) => onChange({ ...audience, ...patch });
+  const has = (role: AudienceRole) => audience.roles.includes(role);
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2">
+        {AUDIENCE_ROLES.map((role) => (
+          <div key={role} className="flex items-center gap-2">
+            <Checkbox id={`${id}-${role}`} checked={has(role)} onCheckedChange={(on) => update({ roles: toggleRole(audience.roles, role, on === true) })} />
+            <Label htmlFor={`${id}-${role}`} className="text-sm font-normal" data-record="true">
+              {AUDIENCE_ROLE_LABELS[role]}
+            </Label>
+          </div>
+        ))}
+      </div>
+      {audience.roles.length === 0 && <p className="text-xs text-red-600">Nobody is ticked yet. Tick who can use this.</p>}
+
+      {has("subscriber") && (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <Label className="text-xs">From tier</Label>
+            <OptionPicker
+              value={audience.minSubTier}
+              options={SUB_TIERS}
+              onChange={(tier) => update({ minSubTier: tier as Audience["minSubTier"] })}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Subscribed at least (months)</Label>
+            <Input
+              type="number"
+              min={0}
+              max={AUDIENCE_LIMITS.subMonths}
+              value={audience.minSubMonths}
+              onChange={(e) => update({ minSubMonths: wholeUpTo(e.target.value, AUDIENCE_LIMITS.subMonths) })}
+            />
+          </div>
+        </div>
+      )}
+
+      {has("follower") && (
+        <div className="space-y-1">
+          <Label className="text-xs">Following at least (days)</Label>
+          <Input
+            type="number"
+            min={0}
+            max={AUDIENCE_LIMITS.followDays}
+            value={audience.minFollowDays}
+            onChange={(e) => update({ minFollowDays: wholeUpTo(e.target.value, AUDIENCE_LIMITS.followDays) })}
+          />
+        </div>
+      )}
+
+      <UserList label="Always allowed" users={audience.allowUsers} onChange={(allowUsers) => update({ allowUsers })} />
+      <UserList label="Never allowed" users={audience.blockUsers} onChange={(blockUsers) => update({ blockUsers })} />
+
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={`${id}-shared`} className="text-sm font-normal">
+          Also react to viewers from other channels in a shared chat
+        </Label>
+        <Switch id={`${id}-shared`} checked={audience.allowSharedChat} onCheckedChange={(allowSharedChat) => update({ allowSharedChat })} />
+      </div>
+    </div>
+  );
+}

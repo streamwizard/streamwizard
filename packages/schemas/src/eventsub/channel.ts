@@ -152,13 +152,16 @@ export const ChannelSubscriptionMessageEventSchema = z.object({
   tier: z.enum(["1000", "2000", "3000"]),
   message: z.object({
     text: z.string(),
-    emotes: z.array(
-      z.object({
-        begin: z.number().int(),
-        end: z.number().int(),
-        id: z.string(),
-      }),
-    ),
+    /** Null when the message has no emotes. */
+    emotes: z
+      .array(
+        z.object({
+          begin: z.number().int(),
+          end: z.number().int(),
+          id: z.string(),
+        }),
+      )
+      .nullable(),
   }),
   cumulative_months: z.number().int(),
   streak_months: z.number().int().nullable(),

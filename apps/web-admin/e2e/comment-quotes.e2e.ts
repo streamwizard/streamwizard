@@ -29,6 +29,9 @@ test("17. a quote in a comment goes to its text after that moved, and nowhere on
   // Back in the text, with the same words selected.
   await expect(editor.body).toBeFocused();
   await expect.poll(selected).toBe(quoted);
+  // For 200 ms after it gets focus, ProseMirror takes a jump to the start of the text for a mistake
+  // of the browser and undoes it. This timer starts after that focus, so it can't be done too early.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
 
   // Enough above it to push it off the screen, and the same words again.
   await page.keyboard.press("Control+Home");

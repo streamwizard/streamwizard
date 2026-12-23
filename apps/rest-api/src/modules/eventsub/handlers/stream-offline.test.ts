@@ -18,6 +18,8 @@ let preferences: { sync_clips_on_end: boolean };
 let offlineArgs: unknown[];
 let endedPosts: unknown[][];
 let finalStates: unknown[][];
+let droppedOnline: unknown[][];
+let workflowStarts: unknown[][];
 
 const step = (name: string) => {
   steps.push(name);
@@ -50,6 +52,9 @@ mock.module("@repo/supabase/queries/stream/live-status", () => ({
     step("clear live row");
     return cleared;
   },
+  dropPendingOnline: async (_client: unknown, ...args: unknown[]) => {
+    droppedOnline.push(args);
+  },
 }));
 const realVods = await import("@repo/supabase/queries/stream/vods");
 mock.module("@repo/supabase/queries/stream/vods", () => ({
@@ -64,6 +69,12 @@ mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
   getTwitchIntegrationByBroadcasterId: async () => ({ data: { user_id: "u1" }, error: null }),
   getUserPreferencesByUserId: async () => preferences,
+}));
+
+mock.module("@/modules/workflows/intake", () => ({
+  workflowIntake: null,
+  streamWentLive: async () => {},
+  streamWentOffline: async (...args: unknown[]) => void workflowStarts.push(args),
 }));
 
 let handleStreamOffline: typeof import("@/modules/eventsub/handlers/stream-offline").handleStreamOffline;
@@ -116,6 +127,8 @@ beforeEach(() => {
   offlineArgs = [];
   endedPosts = [];
   finalStates = [];
+  droppedOnline = [];
+  workflowStarts = [];
 });
 
 const event = (broadcasterId = "b1") => ({
@@ -143,6 +156,20 @@ describe("handleStreamOffline", () => {
   it("logs the event while the row says live, then clears it and finishes the stream", async () => {
     await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
     expect(steps).toEqual(FULL_RUN);
+  });
+
+  it("starts the go-offline workflows once, and drops a go-live kept from before the end", async () => {
+    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    expect(workflowStarts).toEqual([["b1", "s1", happenedBy]]);
+    expect(droppedOnline).toEqual([["b1", happenedBy]]);
+  });
+
+  it("starts no go-offline workflows when the poller already ended the stream or a newer one is live", async () => {
+    cleared = false;
+    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    live = { streamId: "s2", startedAt: new Date("2026-09-20T12:30:00.000Z") };
+    await handleStreamOffline(event(), twitchApi, happenedBy, noWait);
+    expect(workflowStarts).toEqual([]);
   });
 
   it("uses one end time for the live row, the Discord post and the user state", async () => {

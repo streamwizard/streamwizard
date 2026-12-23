@@ -14,6 +14,7 @@ import { createEventSubLogger, emitEventSubRow } from "./lib/eventsub-log";
 import { createEventSubLogGroup } from "./lib/eventsub-log-group";
 import { createEventSubTelemetry, createShardHeartbeat } from "./lib/eventsub-telemetry";
 import { overlayWsClient } from "./overlay-ws-client";
+import { workflowIntake } from "./modules/workflows/live";
 import { isMetricsEnabled, initMetrics, BUCKETS } from "@repo/metrics";
 import { serviceAuthHeader } from "@repo/service-token";
 
@@ -24,6 +25,9 @@ const websocketUrl = env.WS_SERVER_URL;
 
 async function main() {
   try {
+    const intake = workflowIntake;
+    if (intake) handlers.setWorkflowSink((n) => intake.send(n));
+
     if (websocketUrl) {
       overlayWsClient.connect(websocketUrl, () => serviceAuthHeader("bot"));
     }
@@ -84,6 +88,7 @@ async function main() {
       healthServer.stop();
       overlayWsClient.disconnect();
       await shards.stop();
+      await workflowIntake?.close();
       await logGroup?.flush();
       await flushChatCommands();
       await flushTracking();

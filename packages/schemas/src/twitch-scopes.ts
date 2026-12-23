@@ -69,6 +69,49 @@ export const TWITCH_SCOPE_SETS = {
   alert_vips: ["channel:read:vips"],
   // channel.moderator.add: the new mod alert.
   alert_mods: ["moderation:read"],
+  // Workflow steps that act on the channel, asked for only when a workflow
+  // uses one. One set each, so a poll never asks to "moderate".
+  // Create Poll.
+  workflow_polls: ["channel:manage:polls"],
+  // Create Prediction.
+  workflow_predictions: ["channel:manage:predictions"],
+  // Ban User and Unban User: the "Time out a viewer" and "Ban or unban" steps.
+  workflow_timeouts: ["moderator:manage:banned_users"],
+  // Start Raid and Cancel Raid.
+  workflow_raids: ["channel:manage:raids"],
+  // Chat modes (slow, followers, subs, emotes, unique, chat delay) and shield mode.
+  workflow_chat_settings: ["moderator:manage:chat_settings", "moderator:manage:shield_mode"],
+  // Delete a chat message, clear chat, warn a chatter.
+  workflow_chat_cleanup: ["moderator:manage:chat_messages", "moderator:manage:warnings"],
+  // Add or remove a VIP.
+  workflow_vips: ["channel:manage:vips"],
+  // Run an ad, snooze the next one.
+  workflow_ads: ["channel:edit:commercial", "channel:manage:ads"],
+  // Create channel point rewards for workflows, change them, complete or refund their redemptions.
+  workflow_rewards: ["channel:manage:redemptions"],
+  // Whisper a viewer as the streamer.
+  workflow_whispers: ["user:manage:whispers"],
+  // Change the streamer's own name color in chat.
+  workflow_chat_color: ["user:manage:chat_color"],
+  // Add or remove a moderator.
+  workflow_mods: ["channel:manage:moderators"],
+  // Add or remove a blocked term.
+  workflow_blocked_terms: ["moderator:manage:blocked_terms"],
+  // AutoMod's level, the "AutoMod held a message" trigger (automod.message.hold)
+  // and letting a held message in or not.
+  workflow_automod: ["moderator:manage:automod_settings", "moderator:manage:automod"],
+  // Mark a chatter as monitored or restricted.
+  workflow_suspicious_users: ["moderator:manage:suspicious_users"],
+  // The "Someone asks to be unbanned" trigger (channel.unban_request.create) and answering it.
+  workflow_unban_requests: ["moderator:manage:unban_requests"],
+  // The Twitch schedule: add or cancel a stream, vacation mode.
+  workflow_schedule: ["channel:manage:schedule"],
+  // Block or unblock a user from the streamer's account.
+  workflow_blocks: ["user:manage:blocked_users"],
+  // Change the channel bio.
+  workflow_bio: ["user:edit"],
+  // Read the running charity campaign.
+  workflow_charity: ["channel:read:charity"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type TwitchScopeFeature = Exclude<keyof typeof TWITCH_SCOPE_SETS, "base">;
@@ -86,6 +129,26 @@ export const TWITCH_SCOPE_FEATURE_PRODUCTS: Record<TwitchScopeFeature, string | 
   alert_bans: null,
   alert_vips: null,
   alert_mods: null,
+  workflow_polls: null,
+  workflow_predictions: null,
+  workflow_timeouts: null,
+  workflow_raids: null,
+  workflow_chat_settings: null,
+  workflow_chat_cleanup: null,
+  workflow_vips: null,
+  workflow_ads: null,
+  workflow_rewards: null,
+  workflow_whispers: null,
+  workflow_chat_color: null,
+  workflow_mods: null,
+  workflow_blocked_terms: null,
+  workflow_automod: null,
+  workflow_suspicious_users: null,
+  workflow_unban_requests: null,
+  workflow_schedule: null,
+  workflow_blocks: null,
+  workflow_bio: null,
+  workflow_charity: null,
 };
 
 export const TWITCH_SCOPE_FEATURES = Object.keys(TWITCH_SCOPE_FEATURE_PRODUCTS) as TwitchScopeFeature[];
@@ -141,14 +204,16 @@ export function twitchAuthorizationFeatures({
   entitled: readonly TwitchScopeFeature[];
   /** The stored token's scopes. */
   granted: readonly string[] | null | undefined;
-  /** The set that triggered this authorization; "base" when none did. */
-  requested: TwitchScopeFeature | "base";
+  /** The sets that triggered this authorization; "base" or none when no feature did. */
+  requested: readonly (TwitchScopeFeature | "base")[];
 }): TwitchScopeFeature[] {
   const out = new Set<TwitchScopeFeature>(entitled);
   for (const feature of TWITCH_SCOPE_FEATURES) {
     if (TWITCH_SCOPE_FEATURE_PRODUCTS[feature] === null && hasTwitchFeature(granted, feature)) out.add(feature);
   }
-  if (requested !== "base" && TWITCH_SCOPE_FEATURE_PRODUCTS[requested] === null) out.add(requested);
+  for (const feature of requested) {
+    if (feature !== "base" && TWITCH_SCOPE_FEATURE_PRODUCTS[feature] === null) out.add(feature);
+  }
   return [...out];
 }
 

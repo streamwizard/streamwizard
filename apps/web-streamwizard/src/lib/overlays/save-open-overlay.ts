@@ -14,9 +14,9 @@ const ERROR_TOAST_MS = 10_000;
  * editor may be closed already, so this doesn't leave it to the editor.
  */
 function settleDraft(sceneId: string) {
-  const { scene, isDirty } = useOverlayStore.getState();
+  const { scene, isDirty, storedItemIds } = useOverlayStore.getState();
   if (scene?.id !== sceneId) return;
-  if (isDirty) writeOverlayDraft(scene);
+  if (isDirty) writeOverlayDraft(scene, storedItemIds);
   else clearOverlayDraft(sceneId);
 }
 

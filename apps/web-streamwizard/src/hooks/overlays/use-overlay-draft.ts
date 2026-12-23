@@ -5,6 +5,7 @@ import { useOverlayStore } from "@/stores/overlay-editor-store";
 import {
   clearOverlayDraft,
   createOpeningDraftReader,
+  draftWithAdditions,
   writeOverlayDraft,
 } from "@/lib/overlays/overlay-draft";
 import type { EditorScene } from "@/lib/overlays/scene-version";
@@ -56,7 +57,10 @@ export function useOverlayDraft(initialScene: EditorScene): OverlayDraftPrompt {
 
   useEffect(() => {
     if (!settled || !scene || !isDirty) return;
-    const timer = setTimeout(() => writeOverlayDraft(scene), DRAFT_WRITE_DEBOUNCE_MS);
+    const timer = setTimeout(
+      () => writeOverlayDraft(scene, useOverlayStore.getState().storedItemIds),
+      DRAFT_WRITE_DEBOUNCE_MS
+    );
     return () => clearTimeout(timer);
   }, [settled, scene, isDirty]);
 
@@ -65,8 +69,8 @@ export function useOverlayDraft(initialScene: EditorScene): OverlayDraftPrompt {
   useEffect(() => {
     if (!settled) return;
     const writeNow = () => {
-      const { scene: current, isDirty: unsaved } = useOverlayStore.getState();
-      if (unsaved && current?.id === sceneId) writeOverlayDraft(current);
+      const { scene: current, isDirty: unsaved, storedItemIds } = useOverlayStore.getState();
+      if (unsaved && current?.id === sceneId) writeOverlayDraft(current, storedItemIds);
     };
     window.addEventListener("pagehide", writeNow);
     return () => {
@@ -83,17 +87,16 @@ export function useOverlayDraft(initialScene: EditorScene): OverlayDraftPrompt {
 
   const onRestore = useCallback(() => {
     if (offered) {
-      const { items, groups, width, height } = offered.draft;
+      const { width, height } = offered.draft;
       restoreScene(initialScene, {
-        items,
-        groups,
+        ...draftWithAdditions(offered.draft, initialScene),
         width: width ?? initialScene.width,
         height: height ?? initialScene.height,
       });
       // The work is this tab's from here on, so it moves to this tab's draft.
       clearOverlayDraft(sceneId, offered.key);
-      const { scene: restored } = useOverlayStore.getState();
-      if (restored) writeOverlayDraft(restored);
+      const { scene: restored, storedItemIds } = useOverlayStore.getState();
+      if (restored) writeOverlayDraft(restored, storedItemIds);
     }
     setDecidedFor(sceneId);
   }, [offered, initialScene, sceneId, restoreScene]);

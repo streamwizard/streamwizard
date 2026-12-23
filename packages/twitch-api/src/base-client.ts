@@ -12,6 +12,7 @@ import { trackTwitchApiRequest, normalizeEndpoint } from "@repo/metrics";
 import { describeError } from "@repo/sentry/safe-error";
 import type { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import axios from "axios";
+import { isRefreshRefused } from "./refresh-refused";
 import { logTokenRefreshFailure } from "./token-refresh-log";
 import { rateLimitMessage, rateLimitRetryDelay, ratelimitRemaining, warnRateLimited } from "./rate-limit";
 
@@ -23,6 +24,12 @@ type RefreshTwitchTokenResponse = {
   scope: string[];
   token_type: string;
 };
+
+/** Twitch answers within a second or two. Without a limit a call that hangs keeps its caller waiting for good. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** How long another process gets to store the login it just renewed. */
+const STORE_WAIT_MS = 1_000;
 
 const TWITCH_TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 
@@ -62,6 +69,7 @@ export abstract class TwitchApiBaseClient {
   protected clientApi(): AxiosInstance {
     const api = axios.create({
       baseURL: "https://api.twitch.tv/helix",
+      timeout: REQUEST_TIMEOUT_MS,
     });
     this.clientInterceptor(api);
     return api;
@@ -148,7 +156,10 @@ export abstract class TwitchApiBaseClient {
             return api(config);
           } catch (refreshError) {
             console.error(`[twitch-api] user token refresh failed: ${describeError(refreshError)}`);
-            return Promise.reject(refreshError);
+            // A login that is gone for good is this request's own 401. The token
+            // request's 400 would read as Twitch refusing what was asked. A
+            // refresh that may work later keeps its own error, so callers retry.
+            return Promise.reject(isRefreshRefused(refreshError) ? error : refreshError);
           }
         }
 
@@ -160,6 +171,7 @@ export abstract class TwitchApiBaseClient {
   protected appApi(): AxiosInstance {
     const api = axios.create({
       baseURL: "https://api.twitch.tv/helix",
+      timeout: REQUEST_TIMEOUT_MS,
     });
     this.appInterceptor(api);
     return api;
@@ -235,6 +247,9 @@ export abstract class TwitchApiBaseClient {
         if (rateLimitRetry) return rateLimitRetry;
 
         if (statusCode === 401 && currentRetryCount < this.MAX_RETRIES) {
+          // Twitch also answers 401 when the streamer hasn't given a permission.
+          // A new token doesn't help then, and every service shares this one.
+          if (await this.isTokenValid(config.headers?.["Authorization"])) return Promise.reject(error);
           config.__retryCount = currentRetryCount + 1;
           try {
             console.debug("🔄 Token invalid, attempting to refresh for app token");
@@ -313,15 +328,27 @@ export abstract class TwitchApiBaseClient {
       const response = await axios.post<RefreshTwitchTokenResponse>(
         TWITCH_TOKEN_URL,
         tokenRequestBody({ grant_type: "refresh_token", refresh_token: refreshToken }),
+        { timeout: REQUEST_TIMEOUT_MS },
       );
       // update the token in the database
       return await storeRefreshedChannelTokens(supabase, broadcaster_id, stored, response.data);
     } catch (error) {
-      const newer = stored && isRefusedGrant(error) ? await newerAccessToken(broadcaster_id, stored) : null;
+      const newer = stored && isRefreshRefused(error) ? await newerAccessToken(broadcaster_id, stored) : null;
       if (newer) return newer;
       console.error(`[twitch-api] user token refresh failed: ${describeError(error)}`);
       void logTokenRefreshFailure(broadcaster_id, error);
       throw error;
+    }
+  }
+
+  /** Asks Twitch whether a token still works. No answer counts as no, so the caller refreshes as before. */
+  private async isTokenValid(authorization: unknown): Promise<boolean> {
+    if (typeof authorization !== "string") return false;
+    try {
+      await axios.get("https://id.twitch.tv/oauth2/validate", { headers: { Authorization: authorization }, timeout: REQUEST_TIMEOUT_MS });
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -336,7 +363,9 @@ export abstract class TwitchApiBaseClient {
 
   private async doRefreshAppToken(): Promise<string | null> {
     try {
-      const response = await axios.post(TWITCH_TOKEN_URL, tokenRequestBody({ grant_type: "client_credentials" }));
+      const response = await axios.post(TWITCH_TOKEN_URL, tokenRequestBody({ grant_type: "client_credentials" }), {
+        timeout: REQUEST_TIMEOUT_MS,
+      });
 
       await updateTwitchAppToken(response.data.access_token, response.data.expires_in);
 
@@ -348,16 +377,17 @@ export abstract class TwitchApiBaseClient {
   }
 }
 
-/** Twitch answers 400 or 401 to a refresh token it no longer accepts. */
-function isRefusedGrant(error: unknown): boolean {
-  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-  return status === 400 || status === 401;
-}
-
-/** The access token another process stored since `used` was read, if any. A
- *  failed read leaves the refresh's own error as the one that is reported. */
+/**
+ * The access token another process stored since `used` was read, if any. That
+ * process gets its answer from Twitch first and stores it after, so an
+ * unchanged row is read once more a moment later. A failed read leaves the
+ * refresh's own error as the one that is reported.
+ */
 async function newerAccessToken(broadcasterId: string, used: StoredChannelTokens): Promise<string | null> {
   try {
+    const newer = await getNewerChannelAccessToken(supabase, broadcasterId, used);
+    if (newer) return newer;
+    await new Promise((resolve) => setTimeout(resolve, STORE_WAIT_MS));
     return await getNewerChannelAccessToken(supabase, broadcasterId, used);
   } catch {
     return null;

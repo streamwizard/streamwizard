@@ -3,15 +3,18 @@ import { authorPath, categoryPath, CONTENT_TYPE_IDS, contentIndexPath, contentPa
 import { reportError } from "@repo/sentry";
 import { authorsWithPage } from "@/lib/cms/author-page";
 import { getPublicTaxonomy, listSitemapEntries, type SitemapEntry } from "@/lib/cms/public";
+import { workflowLibraryLink } from "@/lib/constant";
 import { PUBLIC_ROUTES, absoluteUrl } from "@/lib/seo/seo";
+import { loadLibrary } from "@/lib/workflows/library";
 
 // Rendered per request: the posts must not be frozen at build time. The post list itself is cached (lib/cms/public.ts), so this is cheap.
 export const dynamic = "force-dynamic";
 
 /**
  * The hand-listed public routes, plus the blog, the guides, the Minecraft
- * challenges, every published post, and every author and category that has one.
- * A database hiccup drops those for this request rather than the whole sitemap.
+ * challenges, every published post, every author and category that has one, and
+ * the shared workflows. A database hiccup drops those for this request rather
+ * than the whole sitemap.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const routes: MetadataRoute.Sitemap = PUBLIC_ROUTES.map((route) => ({
@@ -50,6 +53,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       addList(categoryPath(slug), (entry) => entry.categoryIds.includes(id));
   } catch (error) {
     reportError(error, "cms: sitemap");
+  }
+  try {
+    // Newest first. An empty library isn't worth a visit, so it stays out.
+    const workflows = await loadLibrary();
+    const paths = workflows.map(({ slug, publishedAt }) => ({ path: `${workflowLibraryLink}/${slug}`, publishedAt }));
+    for (const { path, publishedAt } of [...paths.slice(0, 1).map((newest) => ({ ...newest, path: workflowLibraryLink })), ...paths]) {
+      routes.push({ url: absoluteUrl(path), lastModified: new Date(publishedAt) });
+    }
+  } catch (error) {
+    reportError(error, "workflows.sitemap");
   }
   return routes;
 }

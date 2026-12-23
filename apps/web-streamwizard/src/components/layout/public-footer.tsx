@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { contentLinks, discordInviteLink, docsLink, githubLink, pricingLink, productLinks } from "@/lib/constant";
+import { contentLinks, discordInviteLink, docsLink, githubLink, pricingLink, productLinks, workflowLibraryLink } from "@/lib/constant";
 import { resetCookieConsent } from "@repo/posthog";
 import { TrackedLink } from "@/components/shared/tracked-link";
 import { Separator } from "@repo/ui";
@@ -21,6 +21,7 @@ const navigation = {
     { name: "Pricing", href: pricingLink, cta: "pricing" },
     { name: "Docs", href: docsLink, cta: "docs" },
     { name: "Guides", href: contentLinks.guides, cta: "guides" },
+    { name: "Workflow library", href: workflowLibraryLink, cta: "workflow_library" },
   ],
   company: [
     { name: "About", href: "/about", cta: "about" },

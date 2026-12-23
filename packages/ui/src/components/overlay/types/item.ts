@@ -5,6 +5,7 @@ import type { PollWidgetItemConfig } from "../widgets/poll/poll-widget-config";
 import type { PredictionWidgetItemConfig } from "../widgets/prediction/prediction-widget-config";
 import type { AdWidgetItemConfig } from "../widgets/ads/ad-widget-config";
 import type { UptimeWidgetItemConfig } from "../widgets/uptime/uptime-widget-config";
+import type { WorkflowPlayerWidgetItemConfig } from "../widgets/workflow-player/workflow-player-config";
 import type { CreditsWidgetItemConfig } from "../widgets/credits/credits-widget-config";
 import type { LabelWidgetItemConfig } from "../widgets/label/label-widget-config";
 import type { EmoteWidgetItemConfig } from "../widgets/emote/emote-widget-config";
@@ -51,6 +52,7 @@ export type OverlayItemConfig =
   | PredictionWidgetItemConfig
   | AdWidgetItemConfig
   | UptimeWidgetItemConfig
+  | WorkflowPlayerWidgetItemConfig
   | CreditsWidgetItemConfig
   | LabelWidgetItemConfig
   | EmoteWidgetItemConfig

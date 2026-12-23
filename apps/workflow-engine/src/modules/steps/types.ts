@@ -1,0 +1,98 @@
+import type { z } from "zod";
+import type { OverlayLiveOp, OverlayLiveOpResult } from "@repo/schemas/overlay-live";
+import type { WorkflowOverlayCommand } from "@repo/schemas/workflow-overlay";
+import type { ObsCommand, ObsCommandResult } from "@repo/obs-command";
+import type { TwitchApi } from "@repo/twitch-api";
+import type { ActionDef } from "@repo/workflows/catalog/types";
+import type { OutcomeNote } from "@repo/workflows/outcome-notes";
+import type { TemplateScope } from "@repo/workflows/variables/resolve";
+
+/** What a handler may produce for later steps (see StepOutputsSchema). */
+export type StepOutputValues = Record<string, string | number | boolean | null>;
+
+export type StepResult =
+  | { ok: true; message?: string; outputs?: StepOutputValues }
+  /** Rate limit or cooldown: the step runs again at this time. */
+  | { retryAt: Date; reason: string }
+  /** Not done, and that's fine: the run continues. The reason is shown in the history. */
+  | { skip: string; note?: OutcomeNote };
+
+export type StepContext = {
+  userId: string;
+  broadcasterId: string;
+  runId: string;
+  seq: number;
+  /** Times this step already ran in this run and was put off (`retryAt`): lets a handler give up after a few. */
+  tries: number;
+  /** The same on every try of this step, also after it was put off (`retryAt`). */
+  idempotencyKey: string;
+  /** "Try it": chat output is tagged [test]. */
+  test: boolean;
+  /** How deep in a chain of bots answering each other this run is (loop guard). */
+  chainDepth: number;
+  /** Who started the run in chat, when a chat message did (loop guard, per chatter). */
+  chatterId: string | null;
+  /** The viewer behind the event that started the run (`eventPerson`); null when there is none or they're anonymous. */
+  starterId: string | null;
+};
+
+/** What happened to an overlay command. */
+export type OverlayDelivery = "delivered" | "not_open" | "unavailable";
+
+export type StepServices = {
+  twitch(broadcasterId: string): TwitchApi;
+  /** Loop guard: our own message can't trigger a workflow, and replies to it count one chain level deeper. */
+  rememberSentMessage(messageId: string, broadcasterId: string, chainDepth: number, chatterId: string | null): Promise<void>;
+  /** The id of a message this account sent in the channel that we have no answer for, or null: it isn't there. */
+  findSentChat(broadcasterId: string, senderId: string, text: string): Promise<string | null>;
+  /** When a step sent something whose answer got lost, by its idempotency key (steps/twitch/once). */
+  lostAnswers: { get(key: string): Promise<number | null>; save(key: string, sentAt: number): Promise<void> };
+  /** Posts through a Discord webhook (@repo/discord-api); throws its rate-limit and gone errors. */
+  discordWebhook(webhook: { id: string; token: string }, message: { content: string; username?: string }): Promise<{ id: string }>;
+  /** Runs requests on the streamer's own running Cloud OBS (@repo/obs-command); throws ObsNotRunningError when it isn't running. */
+  obs(userId: string, commands: ObsCommand[]): Promise<ObsCommandResult[]>;
+  overlay: {
+    /** The overlay a visible Workflow player is in, or null when this user has no such player. */
+    playerScene(userId: string, itemId: string): Promise<string | null>;
+    /** "delivered" only when that overlay itself is open: another one, or the editor, doesn't play it. */
+    send(userId: string, sceneId: string, command: WorkflowOverlayCommand): Promise<OverlayDelivery>;
+    /** Changes an element that is on stream, for good: it also counts for an overlay that opens later. */
+    change(userId: string, itemId: string, change: OverlayLiveOp, changeId: string): Promise<OverlayLiveOpResult["outcome"]>;
+  };
+};
+
+export type StepInput<C> = {
+  config: C;
+  scope: TemplateScope;
+  ctx: StepContext;
+  services: StepServices;
+};
+
+export type StepHandler<C = unknown> = (input: StepInput<C>) => Promise<StepResult>;
+
+/** A handler bound to its catalog entry, so its config type comes from the catalog's schema. */
+export type BoundHandler = { type: string; run: StepHandler<unknown> };
+
+export function defineHandler<C extends z.ZodType>(def: ActionDef<C>, run: StepHandler<z.infer<C>>): BoundHandler {
+  return { type: def.type, run: run as StepHandler<unknown> };
+}
+
+/**
+ * A failure with a message the streamer can read. `retryable` failures are
+ * retried by BullMQ with backoff; the last attempt (and any non-retryable one)
+ * fails the run with this message.
+ */
+export class StepError extends Error {
+  /** A longer explanation the builder can open. */
+  readonly note: OutcomeNote | undefined;
+
+  constructor(
+    readonly userMessage: string,
+    readonly retryable: boolean,
+    options?: { cause?: unknown; note?: OutcomeNote },
+  ) {
+    super(userMessage, options);
+    this.note = options?.note;
+    this.name = "StepError";
+  }
+}

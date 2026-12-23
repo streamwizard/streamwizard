@@ -80,7 +80,7 @@ describe("activeAlerts", () => {
 });
 
 describe("buildAttentionList", () => {
-  const base = { alerts: [], ruleTitles: new Map<string, string>(), ticketsAwaitingStaff: 0, pendingWidgets: 0, failedClipSyncs: 0, setupGaps: [] };
+  const base = { alerts: [], ruleTitles: new Map<string, string>(), ticketsAwaitingStaff: 0, pendingWidgets: 0, pendingWorkflows: 0, failedClipSyncs: 0, setupGaps: [] };
 
   test("nothing to do is an empty list", () => {
     expect(buildAttentionList(base)).toEqual([]);

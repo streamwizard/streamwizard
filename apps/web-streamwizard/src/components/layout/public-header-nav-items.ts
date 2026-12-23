@@ -12,9 +12,10 @@ import {
   Signpost,
   Tag,
   Users,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { contentLinks, docsLink, pricingLink, productLinks } from "@/lib/constant";
+import { contentLinks, docsLink, pricingLink, productLinks, workflowLibraryLink } from "@/lib/constant";
 
 export interface NavItem {
   name: string;
@@ -84,7 +85,7 @@ export const productNavItems: NavItem[] = [
   },
 ];
 
-/** Guides and the blog, in the Learn menu. */
+/** Guides, the blog and the workflow library, in the Learn menu. */
 export const contentNavItems: NavItem[] = [
   {
     name: "Guides",
@@ -99,6 +100,13 @@ export const contentNavItems: NavItem[] = [
     cta: "blog",
     icon: Newspaper,
     description: "What we shipped, why we built it that way, and what we learned.",
+  },
+  {
+    name: "Workflow library",
+    href: workflowLibraryLink,
+    cta: "workflow_library",
+    icon: Workflow,
+    description: "Twitch workflows other streamers made. Copy one and make it yours.",
   },
 ];
 
