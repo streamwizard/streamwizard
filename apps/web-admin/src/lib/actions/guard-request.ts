@@ -1,8 +1,9 @@
 import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 import { toast } from "sonner";
 import { reportError } from "@repo/sentry";
+import { classifyRequestFailure } from "@repo/sentry/request-failure";
 import { SIGN_IN_PROBLEMS, signInProblemOf } from "@/lib/auth/sign-in-problem";
-import { classifyRequestFailure, REQUEST_FAILURE_MESSAGES } from "./request-failure";
+import { REQUEST_FAILURE_MESSAGES } from "./request-failure";
 
 /** Why a request failed, in words. Reports it when nobody knows. */
 export function requestFailureMessage(error: unknown): string {
