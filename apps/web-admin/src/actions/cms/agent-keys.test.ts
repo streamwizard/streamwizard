@@ -71,6 +71,13 @@ describe("agent keys", () => {
     expect(JSON.stringify(logged.mock.calls)).not.toContain("swcms_");
   });
 
+  test("stop at twenty that work, and say what to do about it", async () => {
+    answer = { data: null, error: { message: "cms_agent_too_many_keys", code: "P0001" } };
+    const result = await createAgentKeyAction({ name: "Claude", days: 7 });
+    expect(result).toEqual({ error: "You have 20 keys that work. Turn one off first.", key: null });
+    expect(logged).not.toHaveBeenCalled();
+  });
+
   test("can be turned off by id", async () => {
     expect(await revokeAgentKeyAction(KEY)).toEqual({ error: null });
     expect(revoke.mock.calls[0]![1]).toBe(KEY);
