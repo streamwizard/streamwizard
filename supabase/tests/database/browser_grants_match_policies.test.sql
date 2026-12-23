@@ -1,9 +1,10 @@
 -- Signed-in users hold a grant exactly where a row policy covers the action,
--- and a new table starts with no browser access (20270218100000, 20270218100100).
+-- every policy says whose rows it is about, and a new table starts with no
+-- browser access (20270218100000, 20270218100100).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(20);
+SELECT plan(24);
 
 -- One row per table and action: is it granted to authenticated (on the table
 -- or on any column), and does a permissive policy for authenticated cover it.
@@ -40,6 +41,77 @@ SELECT is_empty($$SELECT c.relname FROM pg_class c
 SELECT ok(has_table_privilege('authenticated', 'public.clip_folder_junction', 'INSERT')
     AND has_table_privilege('authenticated', 'public.clip_folder_junction', 'DELETE'),
   'users still file clips in their folders and take them out');
+
+-- Whose rows a policy is about, every table ---------------------------------------------
+-- Each side of an OR compares a column with the caller's id or channel, or asks
+-- for the admin role. What everyone may read is listed here, word for word, so
+-- a wider rule on one of these tables fails too.
+
+CREATE TEMP TABLE readable_by_all (tbl text, rule text, reason text NOT NULL, PRIMARY KEY (tbl, rule));
+INSERT INTO readable_by_all VALUES
+  ('cms_assets', $$status = 'ready'::text) AND (EXISTS ( SELECT 1 FROM cms_authors a WHERE ((a.avatar_asset_id = cms_assets.id) AND (a.deleted_at IS NULL$$, 'author pictures on the site'),
+  ('cms_authors', 'deleted_at IS NULL', 'author pages on the site'),
+  ('cms_categories', 'true', 'category pages on the site'),
+  ('cms_content_published', 'true', 'the published posts'),
+  ('cms_page_redirects', $$type = 'category'::text$$, 'old addresses of pages on the site'),
+  ('cms_page_redirects', 'EXISTS ( SELECT 1 FROM cms_authors a WHERE ((a.id = cms_page_redirects.author_id) AND (a.deleted_at IS NULL', 'the same, for author pages'),
+  ('cms_slug_redirects', 'EXISTS ( SELECT 1 FROM cms_content_published p WHERE (p.content_id = cms_slug_redirects.content_id', 'old addresses of published posts'),
+  ('cms_tags', 'true', 'tags on the site'),
+  ('default_chat_commands', 'true', 'the commands every channel starts with'),
+  ('overlay_template_items', 'EXISTS ( SELECT 1 FROM overlay_templates t WHERE ((t.id = overlay_template_items.template_id) AND t.is_published', 'published templates'),
+  ('overlay_templates', 'is_published', 'published templates'),
+  ('overlay_widget_library_entries', 'is_approved = true', 'the public widget library'),
+  ('overlay_widget_templates', 'is_published', 'published templates'),
+  ('plans', 'true', 'the plans to choose from'),
+  ('products', 'true', 'the plans to choose from'),
+  ('system_events', $$SELECT auth.jwt() AS jwt) ->> 'role'::text) = 'service_role'::text$$, 'nobody: only the service role has this claim'),
+  ('workflow_plan_limits', 'true', 'what each plan includes'),
+  ('workflow_templates', 'is_public', 'published templates');
+
+-- One row per side of an OR, for every policy a visitor or a signed-in user
+-- goes through. A write rule that is left out is the read rule, and an insert
+-- without one is open.
+CREATE TEMP VIEW browser_policy_rules AS
+SELECT p.schemaname, p.tablename::text COLLATE "default" AS tbl, p.cmd, p.policyname::text COLLATE "default" AS policy,
+  btrim(regexp_replace(side, '\s+', ' ', 'g'), ' ()') AS rule
+FROM pg_policies p
+CROSS JOIN LATERAL (VALUES (CASE WHEN p.cmd <> 'INSERT' THEN coalesce(p.qual, 'true') END),
+  (CASE WHEN p.cmd IN ('INSERT', 'UPDATE', 'ALL') THEN coalesce(p.with_check, p.qual, 'true') END)) AS c(clause)
+CROSS JOIN LATERAL regexp_split_to_table(c.clause, ' OR ') AS side
+WHERE p.schemaname IN ('public', 'realtime', 'storage') AND p.permissive = 'PERMISSIVE'
+  AND p.roles && ARRAY['public', 'anon', 'authenticated']::name[];
+
+CREATE TEMP VIEW open_policies AS
+SELECT DISTINCT r.tbl || ': ' || r.policy AS name FROM browser_policy_rules r
+WHERE r.rule <> 'false'
+  AND r.rule !~ 'auth\.uid\(\)( AS uid\))? = (\w+\.)?\w+|= (\( SELECT )?auth\.uid\(\)'
+  AND r.rule !~ '= \( SELECT jwt_broadcaster_id\(\)'
+  AND r.rule !~ '(?<!NOT \( )SELECT (is_strong_admin\(\)|check_user_role\(''smp_admin''::text\))'
+  AND NOT (r.cmd = 'SELECT' AND EXISTS (SELECT 1 FROM readable_by_all e WHERE e.tbl = r.tbl AND e.rule = r.rule));
+
+SELECT is_empty('SELECT name FROM open_policies ORDER BY 1',
+  'every policy names the user, the channel or the admin, or is on the list above');
+SELECT is_empty($$SELECT e.tbl || ': ' || e.rule FROM readable_by_all e
+    WHERE NOT EXISTS (SELECT 1 FROM browser_policy_rules r WHERE r.tbl = e.tbl AND r.rule = e.rule) ORDER BY 1$$,
+  'everything on the list is still a rule of its table');
+
+-- What the check makes of rules that let everyone in.
+CREATE TABLE public.open_policy_probe (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, user_id uuid);
+CREATE POLICY a_own ON public.open_policy_probe TO authenticated USING ((SELECT auth.uid()) = user_id);
+CREATE POLICY b_true ON public.open_policy_probe FOR SELECT USING (true);
+CREATE POLICY c_signed_in ON public.open_policy_probe FOR SELECT TO authenticated USING ((SELECT auth.uid()) IS NOT NULL);
+CREATE POLICY d_or_true ON public.open_policy_probe FOR DELETE TO authenticated USING ((SELECT auth.uid()) = user_id OR id > 0);
+CREATE POLICY e_insert ON public.open_policy_probe FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY f_moves ON public.open_policy_probe FOR UPDATE TO authenticated USING ((SELECT auth.uid()) = user_id) WITH CHECK (true);
+CREATE POLICY g_not_admin ON public.open_policy_probe FOR SELECT TO authenticated USING (NOT (SELECT public.is_strong_admin()));
+SELECT results_eq($$SELECT name FROM open_policies WHERE name LIKE 'open_policy_probe:%' ORDER BY 1$$,
+  $$SELECT 'open_policy_probe: ' || p FROM unnest(ARRAY['b_true', 'c_signed_in', 'd_or_true', 'e_insert', 'f_moves', 'g_not_admin']) AS p$$,
+  'an open rule is named, also behind an OR or for writes only');
+DROP TABLE public.open_policy_probe;
+ALTER POLICY "overlay_templates_select_published" ON public.overlay_templates USING (true);
+SELECT results_eq($$SELECT name FROM open_policies WHERE name LIKE 'overlay_templates:%'$$, ARRAY['overlay_templates: overlay_templates_select_published'],
+  'a wider rule on a table that is partly public is named too');
+ALTER POLICY "overlay_templates_select_published" ON public.overlay_templates USING (is_published);
 
 -- New tables ----------------------------------------------------------------------------
 
