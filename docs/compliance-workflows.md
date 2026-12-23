@@ -88,6 +88,10 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 
 Message text in `platform_events` goes after 30 days whatever the status (`purge_platform_event_message_text()`), and so does the text viewers typed in `stream_events` (`purge_stream_event_text()`). PostHog's copy of `ingest_sessions` (section 3.1) is a full refresh, so it also holds 90 days.
 
+Discord tickets have their own job (`purge_old_discord_ticket_transcripts()`, pg_cron, nightly). 12 months after a ticket closed it deletes the messages, the timeline, the form answers and the added members, and clears the subject, the description, the linked message, the close reason, the feedback comment, who asked to close it and who opened it. What stays: the number, category, product, priority, the dates, how it closed, the rating and the staff who claimed and closed it. The image copies in R2 (`discord-tickets/<guild id>/<ticket id>/`) follow within 6 hours: rest-api (`modules/discord-tickets/purged-files.ts`) deletes the ticket's folder and stamps `discord_tickets.transcript_files_purged_at`. A purged ticket without that stamp still has files in the bucket; the job needs the `R2_*` variables on the rest-api deployment.
+
+Not on a period: a Discord member's activity counts, voice sessions and member number (`discord_daily_activity`, `discord_voice_sessions`, `discord_guild_members`). They go when the member leaves the server, runs `/privacy delete` or deletes their account.
+
 An ingest session that nobody ends (its node crashed or was deleted) is ended by `close_stale_ingest_sessions()` (pg_cron, every 5 minutes) after 1 hour without stats. Its end is its last stats row, or its start without one, and the periods above count from there.
 
 ---
