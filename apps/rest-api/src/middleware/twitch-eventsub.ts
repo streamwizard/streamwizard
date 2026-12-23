@@ -13,17 +13,23 @@ import {
 } from "@/modules/eventsub/message"
 import type { EventSubVerificationPayload, EventSubNotificationPayload, EventSubRevocationPayload } from "@repo/types/eventsub";
 
+interface SeenMessage {
+  expiresAt: number;
+  /** Whether the first delivery was handled. Settles when its handler is done. */
+  handled: Promise<boolean>;
+}
+
 /**
- * Message ids seen in the last MAX_MESSAGE_AGE_MS, mapped to when they expire.
+ * Messages seen in the last MAX_MESSAGE_AGE_MS, by message id.
  * Twitch may deliver the same message more than once and expects a 2xx for
  * duplicates without processing them again. In memory, so it only dedupes
  * within one rest-api instance; older messages fail the timestamp check.
  * Insertion order is expiry order, so pruning stops at the first live entry.
  */
-const seenMessageIds = new Map<string, number>();
+const seenMessageIds = new Map<string, SeenMessage>();
 
 function pruneSeenMessageIds(now: number) {
-  for (const [id, expiresAt] of seenMessageIds) {
+  for (const [id, { expiresAt }] of seenMessageIds) {
     if (expiresAt > now) break;
     seenMessageIds.delete(id);
   }
@@ -133,13 +139,17 @@ export function twitchEventSubVerification() {
     // Verification is left out: answering it twice is harmless, and a
     // duplicate must still get the challenge back or the subscription fails
     const dedupe = messageType !== MESSAGE_TYPE_VERIFICATION;
+    let settle: (handled: boolean) => void = () => {};
     if (dedupe) {
       const now = Date.now();
       pruneSeenMessageIds(now);
-      if (seenMessageIds.has(messageId)) {
-        return c.body(null, 204);
-      }
-      seenMessageIds.set(messageId, now + MAX_MESSAGE_AGE_MS);
+      // Twitch sends a message again when the answer takes too long, so the
+      // first delivery can still be running. Wait for how it ends: a 204 now
+      // would tell Twitch it's done when it may still fail
+      const seen = seenMessageIds.get(messageId);
+      if (seen) return c.body(null, (await seen.handled) ? 204 : 503);
+      const handled = new Promise<boolean>((resolve) => (settle = resolve));
+      seenMessageIds.set(messageId, { expiresAt: now + MAX_MESSAGE_AGE_MS, handled });
     }
 
     // Attach verified notification and message type to context
@@ -148,14 +158,13 @@ export function twitchEventSubVerification() {
 
     // Twitch retries a failed delivery with the same message id, so forget
     // the id when the handler failed and let the retry through
+    let handled = false;
     try {
       await next();
-    } catch (error) {
-      if (dedupe) seenMessageIds.delete(messageId);
-      throw error;
-    }
-    if (dedupe && (c.error || c.res.status >= 500)) {
-      seenMessageIds.delete(messageId);
+      handled = !c.error && c.res.status < 500;
+    } finally {
+      if (dedupe && !handled) seenMessageIds.delete(messageId);
+      settle(handled);
     }
   };
 }

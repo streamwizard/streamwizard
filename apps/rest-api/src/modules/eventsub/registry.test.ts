@@ -87,12 +87,67 @@ describe("HandlerRegistry", () => {
     registry.registerTwitchHandler("channel.follow", handler);
 
     lookup = { data: null, error: { code: "PGRST116", message: "no rows" } };
-    await registry.processTwitchEvent("channel.follow", event, condition);
+    expect(await registry.processTwitchEvent("channel.follow", event, condition)).toBe("done");
     expect(reported).toEqual([]);
 
     lookup = { data: null, error: { code: "57014", message: "statement timeout" } };
-    await registry.processTwitchEvent("channel.follow", event, condition);
+    expect(await registry.processTwitchEvent("channel.follow", event, condition)).toBe("retry");
     expect(reported.map((r) => r.context)).toEqual(["eventsub: broadcaster lookup"]);
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  test("a failed handler asks for a retry only when it was registered as safe to repeat", async () => {
+    const registry = new HandlerRegistry();
+    const fails = async () => {
+      throw new Error("db down");
+    };
+    registry.registerTwitchHandler("channel.cheer", fails);
+    registry.registerTwitchHandler("channel.raid", fails, undefined, { retryOnFailure: true });
+
+    expect(await registry.processTwitchEvent("channel.cheer", event, condition)).toBe("done");
+    expect(await registry.processTwitchEvent("channel.raid", event, condition)).toBe("retry");
+  });
+
+  test("a payload that fails its schema is never asked for again", async () => {
+    const registry = new HandlerRegistry();
+    registry.registerTwitchHandler("channel.raid", async () => {}, z.object({ id: z.string() }), { retryOnFailure: true });
+
+    expect(await registry.processTwitchEvent("channel.raid", event, condition)).toBe("done");
+  });
+
+  test("a handler that can name the user itself runs without an integration row", async () => {
+    const registry = new HandlerRegistry();
+    lookup = { data: null, error: { code: "PGRST116", message: "no rows" } };
+    let found: string | null = "u9";
+    const users: string[] = [];
+    registry.registerTwitchHandler(
+      "user.authorization.revoke",
+      async (_event, { userId }) => {
+        users.push(userId);
+      },
+      undefined,
+      { findUserId: async () => found },
+    );
+
+    await registry.processTwitchEvent("user.authorization.revoke", event, condition);
+    found = null;
+    await registry.processTwitchEvent("user.authorization.revoke", event, condition);
+
+    expect(users).toEqual(["u9"]);
+  });
+
+  test("a failure while naming the user is reported and asks for a retry", async () => {
+    const registry = new HandlerRegistry();
+    lookup = { data: null, error: { code: "PGRST116", message: "no rows" } };
+    const handler = mock(async () => {});
+    registry.registerTwitchHandler("user.authorization.revoke", handler, undefined, {
+      findUserId: async () => {
+        throw new Error("user lookup failed");
+      },
+    });
+
+    expect(await registry.processTwitchEvent("user.authorization.revoke", event, condition)).toBe("retry");
+    expect(handler).not.toHaveBeenCalled();
+    expect(reported.map((r) => r.context)).toEqual(["eventsub: broadcaster lookup"]);
   });
 });

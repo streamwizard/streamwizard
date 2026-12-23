@@ -76,13 +76,17 @@ function handleVerification(
  *
  * Process actual events from Twitch (e.g., channel.follow, stream.online, etc.)
  * Must respond quickly (within a few seconds) or Twitch will revoke the subscription.
+ *
+ * A 503 makes Twitch deliver the same message again, so it is only for an event
+ * that still has to be handled.
  */
 async function handleNotification(
   c: Context,
   notification: EventSubNotificationPayload,
 ) {
-  await handleEventsub(notification);
-  trackEventSubReceived("rest-api", notification.subscription.type, true, "webhook");
+  const outcome = await handleEventsub(notification);
+  trackEventSubReceived("rest-api", notification.subscription.type, outcome === "done", "webhook");
+  if (outcome === "retry") return c.json({ error: "Not handled, send it again" }, 503);
   return c.body(null, 204);
 }
 

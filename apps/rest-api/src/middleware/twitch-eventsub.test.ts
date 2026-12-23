@@ -10,14 +10,17 @@ mock.module("@/env", () => ({ env: { TWITCH_WEBHOOK_SECRET: SECRET } }));
 let dispatched: string[] = [];
 /** Status the handler answers with; 500 simulates a failed delivery. */
 let handlerStatus: 204 | 500 = 204;
+/** When set, the handler answers only once this settles. */
+let handlerGate: Promise<void> | null = null;
 
 let app: Hono;
 
 beforeAll(async () => {
   const { twitchEventSubVerification } = await import("@/middleware/twitch-eventsub");
   app = new Hono();
-  app.post("/eventsub", twitchEventSubVerification(), (c: Context) => {
+  app.post("/eventsub", twitchEventSubVerification(), async (c: Context) => {
     dispatched.push(c.get("twitchMessageType"));
+    if (handlerGate) await handlerGate;
     return c.body(null, handlerStatus);
   });
 });
@@ -25,6 +28,7 @@ beforeAll(async () => {
 beforeEach(() => {
   dispatched = [];
   handlerStatus = 204;
+  handlerGate = null;
 });
 
 const notificationBody = JSON.stringify({
@@ -86,6 +90,23 @@ describe("twitchEventSubVerification", () => {
     handlerStatus = 204;
     await app.request("/eventsub", req);
     expect(dispatched).toHaveLength(2);
+  });
+
+  it.each([
+    [204, 204],
+    [500, 503],
+  ] as const)("answers a duplicate of a message still being handled (ends in %d) with %d", async (first, duplicate) => {
+    const req = signed();
+    let release!: () => void;
+    handlerGate = new Promise((resolve) => (release = resolve));
+    handlerStatus = first;
+
+    const answers = [app.request("/eventsub", req), app.request("/eventsub", req)];
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+
+    expect((await Promise.all(answers)).map((res) => res.status)).toEqual([first, duplicate]);
+    expect(dispatched).toHaveLength(1);
   });
 
   it("does not dedupe verification, so a retry still gets the challenge", async () => {

@@ -11,7 +11,7 @@ import { UserAuthorizationRevokeEventSchema } from "@repo/schemas/eventsub/user"
 import type { HandlerRegistry } from "@/modules/eventsub/registry";
 import { handleStreamOnline } from "@/modules/eventsub/handlers/stream-online";
 import { handleChannelUpdate } from "@/modules/eventsub/handlers/channel-update";
-import { handleUserAuthorizationRevoke } from "@/modules/eventsub/handlers/user-authorization-revoke";
+import { findHalfDeletedUserId, handleUserAuthorizationRevoke } from "@/modules/eventsub/handlers/user-authorization-revoke";
 
 /**
  * The long handlers (clip sync on stream.offline can page through thousands of
@@ -54,9 +54,10 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
   // GDPR: delete all user data when a user revokes app authorization
   handlers.registerTwitchHandler(
     "user.authorization.revoke",
-    async (event) => {
-      await handleUserAuthorizationRevoke(event);
+    async (_event, context) => {
+      await handleUserAuthorizationRevoke(context.userId);
     },
     UserAuthorizationRevokeEventSchema,
+    { retryOnFailure: true, findUserId: findHalfDeletedUserId },
   );
 };
