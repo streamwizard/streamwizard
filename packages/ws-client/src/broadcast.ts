@@ -9,12 +9,14 @@
  *
  * Each call carries a fresh 60-second service token for that one action, signed
  * with the service's WS_SERVICE_SIGNING_JWK (@repo/service-token). Without a
- * key the call is skipped as "unconfigured".
+ * key the call is skipped as "unconfigured", and that is reported here, so
+ * callers don't have to.
  */
 
 import type { IngestSessionRegistration, RevokeRequest } from "@repo/schemas/ws-server";
 import { serviceAuthHeader, type ServiceScope } from "@repo/service-token";
 import { z } from "zod";
+import { reportMissingKey } from "./missing-key";
 
 export type { IngestSessionRegistration };
 
@@ -71,7 +73,10 @@ async function postScoped(
   } catch (error) {
     return { ok: false, reason: "signing", error };
   }
-  if (!authorization) return { ok: false, reason: "unconfigured" };
+  if (!authorization) {
+    reportMissingKey("ws-server", "WS_SERVICE_SIGNING_JWK is not set; live pushes are off");
+    return { ok: false, reason: "unconfigured" };
+  }
 
   try {
     const res = await fetch(`${toHttpUrl(wsServerUrl)}${path}`, {

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
@@ -79,6 +80,12 @@ function shared() {
   };
 }
 
+/** An app doesn't start as production without a key of its own. No server here knows this one. */
+function signingKey(app: string): string {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  return JSON.stringify({ ...privateKey.export({ format: "jwk" }), kid: "e2e", svc: app });
+}
+
 /** For `next build` as well as for the server: NEXT_PUBLIC_ values are baked in. */
 function nextEnv(app: string) {
   const base = shared();
@@ -90,6 +97,7 @@ function nextEnv(app: string) {
     NEXT_TELEMETRY_DISABLED: "1",
     // The same in every build, like on the server, so an open tab can save after a deploy.
     NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: Buffer.from("e2e".padEnd(32, "-")).toString("base64"),
+    WS_SERVICE_SIGNING_JWK: signingKey(app),
     NEXT_PUBLIC_SUPABASE_URL: base.SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: base.SUPABASE_PUBLIC_KEY,
     NEXT_PUBLIC_WS_SERVER_URL: base.WS_SERVER_URL,

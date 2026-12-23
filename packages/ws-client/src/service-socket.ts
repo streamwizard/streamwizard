@@ -1,3 +1,5 @@
+import { MISSING_KEY_LOG_INTERVAL_MS, reportMissingKey } from "./missing-key";
+
 /** Builds the Authorization header for each (re)connect: a fresh service
  *  token (@repo/service-token), or null when this service has no key. */
 export type AuthHeaderProvider = () => Promise<string | null>;
@@ -10,7 +12,7 @@ export interface ServiceSocketOptions {
   authHeader: AuthHeaderProvider;
   /** Log prefix, e.g. "stats-feed" logs as "[stats-feed] ...". */
   name: string;
-  /** Logged (after the prefix) when `authHeader` returns null; the socket then stays off. */
+  /** Logged (after the prefix) every ten minutes while `authHeader` returns null; the socket is off until it doesn't. */
   noCredentialMessage: string;
   /** Raw `event.data` of each incoming message. */
   onMessage?: (data: unknown) => void;
@@ -33,7 +35,8 @@ const bunSocket = (url: string, headers: Record<string, string>): WebSocket =>
  * A server-to-server connection to ws-server that signs a fresh service token
  * on every dial and reconnects with exponential backoff (1 s doubling to
  * 30 s, reset once a connection opens) until `disconnect()`. A signing
- * failure retries; a missing credential logs once and stays off.
+ * failure retries like a lost connection; a missing credential is reported and
+ * looked for again every ten minutes.
  */
 export class ServiceSocket {
   private ws: WebSocket | null = null;
@@ -78,11 +81,12 @@ export class ServiceSocket {
       console.error(`[${name}] could not sign a ws-server token`, err);
       return this.retry();
     }
+    if (this.stopping) return;
     if (!authorization) {
-      console.error(`[${name}] ${this.options.noCredentialMessage}`);
+      reportMissingKey(name, this.options.noCredentialMessage);
+      this.retryTimer = setTimeout(() => void this.dial(), MISSING_KEY_LOG_INTERVAL_MS);
       return;
     }
-    if (this.stopping) return;
     const search = Object.entries(query)
       .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
       .join("&");

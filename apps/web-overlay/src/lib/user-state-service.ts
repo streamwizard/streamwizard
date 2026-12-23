@@ -11,7 +11,7 @@ import { env } from "./env";
  * pushes go over ws-server's /internal/broadcast HTTP endpoint — the same
  * server-to-server path rest-api uses for user state. Best-effort by
  * design (the service already treats broadcast failures as log-and-continue);
- * no WS_SERVICE_SIGNING_JWK simply means no live push.
+ * without WS_SERVICE_SIGNING_JWK there is no live push, which ws-client reports.
  */
 async function broadcastUserState(userId: string, payload: UserStateUpdatePayload): Promise<void> {
   const result = await broadcastToUser(userId, "streamwizard.user_state", payload, { wsServerUrl: env.WS_SERVER_URL });

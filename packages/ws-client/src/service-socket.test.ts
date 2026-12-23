@@ -1,5 +1,11 @@
-import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
-import { ServiceSocket, type ServiceSocketOptions } from "./service-socket";
+import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
+import type { ServiceSocketOptions } from "./service-socket";
+
+const reported: string[] = [];
+mock.module("@repo/sentry", () => ({ reportError: (_error: unknown, context: string) => void reported.push(context) }));
+
+const { ServiceSocket } = await import("./service-socket");
+const { broadcastToUser } = await import("./broadcast");
 
 class FakeSocket {
   readyState: number = WebSocket.CONNECTING;
@@ -195,13 +201,44 @@ describe("ServiceSocket", () => {
     expect(sockets[0]!.headers.Authorization).toBe("Bearer ok");
   });
 
-  test("no credential logs once and stays off", async () => {
-    const { socket, sockets } = setup({ authHeader: async () => null });
+  test("no credential: says so every ten minutes, reports it once, and connects when there is one", async () => {
+    let credential: string | null = null;
+    const { socket, sockets } = setup({ authHeader: async () => credential });
+    const lines = () => (console.error as unknown as jest.Mock).mock.calls.filter(([line]) => line === "[test-socket] no credential; off").length;
+
     socket.connect();
     await flush();
-    jest.advanceTimersByTime(60_000);
+    expect(lines()).toBe(1);
+    jest.advanceTimersByTime(10 * 60_000 - 1);
     await flush();
+    expect(lines()).toBe(1);
+    jest.advanceTimersByTime(1);
+    await flush();
+    expect(lines()).toBe(2);
     expect(sockets).toHaveLength(0);
-    expect(console.error).toHaveBeenCalledWith("[test-socket] no credential; off");
+    expect(reported).toEqual(["ws-client.no-key"]);
+
+    credential = "Bearer found";
+    jest.advanceTimersByTime(10 * 60_000);
+    await flush();
+    expect(sockets.map((s) => s.headers.Authorization)).toEqual(["Bearer found"]);
+  });
+});
+
+describe("broadcastToUser", () => {
+  test("without a key it is skipped and says so, once every ten minutes", async () => {
+    const before = process.env.WS_SERVICE_SIGNING_JWK;
+    delete process.env.WS_SERVICE_SIGNING_JWK;
+    try {
+      const push = () => broadcastToUser("user", "test", {}, { wsServerUrl: "ws://ws.test" });
+      expect(await push()).toEqual({ ok: false, reason: "unconfigured" });
+      expect(await push()).toEqual({ ok: false, reason: "unconfigured" });
+      expect(console.error).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(10 * 60_000);
+      await push();
+      expect(console.error).toHaveBeenCalledTimes(2);
+    } finally {
+      if (before !== undefined) process.env.WS_SERVICE_SIGNING_JWK = before;
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { serviceJwksJson } from "@repo/service-token/jwks";
-import { isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR } from "@repo/service-token/signing-jwk";
+import { serviceSigningJwkEnv } from "@repo/service-token/signing-jwk";
 import { parseNodeTokenJwks } from "@/lib/node-token-jwks";
 
 export const envSchema = z.object({
@@ -108,13 +108,9 @@ export const envSchema = z.object({
   // signed with WS_SERVICE_SIGNING_JWK (@repo/service-token).
   WS_SERVER_URL: z.string().optional(),
   // Ed25519 private JWK this service signs its ws-server tokens with
-  // (@repo/service-token reads it). Secret. Optional: without it every
-  // ws-server call is skipped as unconfigured; a malformed one stops boot.
-  WS_SERVICE_SIGNING_JWK: z
-    .string()
-    .min(1)
-    .refine(isServiceSigningJwk, SERVICE_SIGNING_JWK_ERROR)
-    .optional(),
+  // (@repo/service-token reads it). Secret. Required in production; elsewhere
+  // ws-server calls are skipped without it.
+  WS_SERVICE_SIGNING_JWK: serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV),
   // The ws-server address ingest nodes dial (POST /api/ingest-nodes/me/ws-token).
   // Only needed when it differs from WS_SERVER_URL, e.g. rest-api reaches
   // ws-server on an internal address the nodes can't, or a local Docker node

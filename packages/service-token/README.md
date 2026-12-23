@@ -23,7 +23,11 @@ Every service has its own key. Use new keys for every environment. Which service
 
 | Variable | What it is |
 |---|---|
-| `WS_SERVICE_SIGNING_JWK` | The private key of this service (secret) |
+| `WS_SERVICE_SIGNING_JWK` | The private key of this service (secret). A different value in each service |
+
+Put `serviceSigningJwkEnv(process.env.APP_ENV || process.env.NODE_ENV)` in the env schema of a service that sends. In production it then doesn't start without the key; a web app starts, but answers 500 to everything, its health check too. On staging and on your own machine it does start, and [`@repo/ws-client`](../ws-client) logs an error every ten minutes and reports it to Sentry once.
+
+Give every receiver the public halves first, then each service its private key. A receiver that doesn't know a `svc` in the list doesn't start, so make the keys with the script from the branch that runs there.
 
 ## Who uses it
 
