@@ -103,6 +103,71 @@ ws-server https://…/health
 Apps without an address are listed in the run as not checked. The addresses are
 never printed.
 
+An app that keeps an older commit is fine when nothing it is made of changed
+since. That happens once its watch paths are set, see below.
+
+## Rebuild only what changed
+
+Without watch paths Dokploy builds every app again on every push. With them it
+only builds an app when a file changed that ends up in its image: the app
+itself, the shared packages it uses, the lockfile and a few root files.
+
+[`infra/dokploy/watch-paths.txt`](../infra/dokploy/watch-paths.txt) has the line
+for each app. Start with one staging app:
+
+1. App > **General** > **Watch Paths**: paste its line as one path, then
+   **Save**.
+2. Merge something that doesn't touch the app. It shouldn't deploy. Then
+   something that does, preferably a pull request that only **adds** a file: a
+   Dokploy version that looks at changed files alone would miss it.
+3. Do the other apps, production too. The same line is right for both.
+
+Dokploy writes nothing back to the repository, so when a pull request changes
+`watch-paths.txt`, change the same line in Dokploy after the merge. CI fails
+when the file is out of date: `.github/scripts/app-paths.sh --watch` makes it
+again. To see the paths of one app: `.github/scripts/app-paths.sh rest-api`.
+
+Two things don't start a build, so press **Deploy** yourself:
+
+- A new value in Doppler that a web app needs while it is built, such as a
+  `NEXT_PUBLIC_` one.
+- A revert in Dokploy itself, or a build that failed. The next push only builds
+  the app again when it touches the app.
+
+## Disk: old images, build cache and logs
+
+Every deploy leaves an image behind, and the logs of a container have no maximum
+size by default. Set up both once per server.
+
+**Clean up every week.** [`infra/dokploy/clean-up.sh`](../infra/dokploy/clean-up.sh)
+removes stopped containers of earlier versions, images without a name that
+nothing uses, and build cache that wasn't used for two days. It never touches
+volumes, running containers or images with a name.
+
+1. Copy it to the server as `/usr/local/bin/streamwizard-clean-up`, with
+   `chmod 755`.
+2. Run `streamwizard-clean-up`. Without `--yes` it only shows what it would
+   remove. Read the list.
+3. Run it on a schedule, in `/etc/cron.d/streamwizard-clean-up`:
+
+   ```
+   23 4 * * 1 root /usr/local/bin/streamwizard-clean-up --yes 2>&1 | logger -t streamwizard-clean-up
+   ```
+
+   `journalctl -t streamwizard-clean-up` shows what it did.
+
+**Give the logs a maximum.** Add this to `/etc/docker/daemon.json`, next to what
+is there already:
+
+```json
+{ "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "3" } }
+```
+
+Check it with `dockerd --validate --config-file /etc/docker/daemon.json`, then
+`systemctl restart docker`. That stops every app for a moment, so pick a quiet
+one. The maximum counts for containers made after it: deploy each app once, and
+make the containers of Dokploy itself again with its next update.
+
 ## Starting while Doppler doesn't answer
 
 Each app gets its settings from Doppler when it starts (`doppler run`). It keeps

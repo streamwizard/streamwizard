@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # After a push that Dokploy deploys (check-deploy.yml): waits until every app
-# answers its health check with that commit or a newer one. Fails with the names
-# of the apps that keep running something older.
+# answers its health check with that commit or a newer one. An older commit is
+# fine too when nothing of the app changed since: Dokploy doesn't build such an
+# app again when its watch paths are set (app-paths.sh). Fails with the names of
+# the apps that keep running something older.
 #
 # The log is public, so it names apps and never prints an address.
 #
@@ -57,6 +59,19 @@ holds_it() { # <commit>
   [ "${contains[$1]}" = ahead ]
 }
 
+# True when the commit an app runs holds the same app as the pushed one. Needs the
+# history: a commit that isn't in this checkout counts as different.
+same_app() { # <name> <commit>
+  local app="$1" paths
+  case "$app" in
+    site) app=web-streamwizard ;;
+    overlay) app=web-overlay ;;
+    admin) app=web-admin ;;
+  esac
+  mapfile -t paths < <("$(dirname "$0")/app-paths.sh" "$app")
+  [ "${#paths[@]}" -gt 0 ] && git diff --quiet "$2" "$SHA" -- "${paths[@]}" 2>/dev/null
+}
+
 echo "Waiting for ${SHA:0:8}."
 waiting=("${!url[@]}")
 # An hour at most, also when apps that don't answer make each round longer.
@@ -73,6 +88,8 @@ for ((round = 1; round <= ${ROUNDS:-120} && SECONDS < 3600; round++)); do
       echo "::warning::$name doesn't know which commit it runs: its image was built without git data. Not checked."
     elif [[ "$running" =~ ^[0-9a-f]{40}$ ]] && holds_it "$running"; then
       echo "$name runs ${running:0:8}."
+    elif [[ "$running" =~ ^[0-9a-f]{40}$ ]] && same_app "$name" "$running"; then
+      echo "$name runs ${running:0:8}. Nothing of it changed since."
     else
       still+=("$name")
     fi
