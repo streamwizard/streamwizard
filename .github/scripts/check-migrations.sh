@@ -3,7 +3,8 @@
 # Catches what makes the deploy-*-db workflows fail or silently undo work:
 #
 #   1. a new migration older than the newest one on the base branch
-#      (`supabase db push` refuses it)
+#      (`supabase db push` refuses it), or a hotfix on main with a number that
+#      would block the next release
 #   2. a malformed name, a timestamp that is no date and time, or one used
 #      twice
 #   3. an edit to a migration that already exists on the base branch
@@ -11,12 +12,18 @@
 #   4. a CREATE FUNCTION for a function the base branch redefined after this
 #      branch was cut (the old body would overwrite the newer one)
 #
+# A database hotfix goes to main first and to staging after it, as the same file:
+# see "Database hotfixes" in .claude/rules/architecture/database.md.
+#
 # Usage: .github/scripts/check-migrations.sh [base-ref]   (default origin/staging)
 # Only committed changes are checked. Run `git fetch origin` first.
 set -euo pipefail
 
 BASE="${1:-origin/staging}"
 DIR="supabase/migrations"
+# Minute 60, on staging since before the date check. Databases have run it under
+# this name, so it keeps it.
+ODD_TIMESTAMP="20261225126000_cms_claim_limits.sql"
 errors=0
 
 err() {
@@ -42,6 +49,26 @@ if git rev-parse --verify -q HEAD^2 >/dev/null && git merge-base --is-ancestor H
 fi
 merge_base="$(git merge-base "$BASE" "$branch")"
 
+# The branch a hotfix also has to fit: staging for a PR to main, and main for a
+# PR to staging.
+case "$BASE" in
+  *staging) other="${BASE%staging}main" ;;
+  *main) other="${BASE%main}staging" ;;
+  *) other="" ;;
+esac
+if [ -n "$other" ] && ! git rev-parse --verify -q "$other" >/dev/null; then other=""; fi
+
+# True when a file is the same at two revisions.
+same_file() {
+  local a b
+  a="$(git rev-parse --verify -q "$1:$3")" && b="$(git rev-parse --verify -q "$2:$3")" && [ "$a" = "$b" ]
+}
+
+# Migration timestamps at a revision, oldest first.
+timestamps_at() {
+  git ls-tree --name-only "$1" "$DIR/" | sed 's#.*/##' | grep -oE '^[0-9]{14}' | sort || true
+}
+
 # Function names defined in a file at a given revision, normalised to
 # schema.name (public when unqualified), one per line.
 functions_in() {
@@ -62,10 +89,24 @@ is_date_time() {
     && [ "$hour" -le 23 ] && [ "$minute" -le 59 ] && [ "$second" -le 59 ]
 }
 
-latest_base="$(git ls-tree --name-only "$BASE" "$DIR/" | sed 's#.*/##' | grep -oE '^[0-9]{14}' | sort | tail -1 || true)"
+latest_base="$(timestamps_at "$BASE" | tail -1)"
 
-added="$(git diff --name-only --diff-filter=A "$BASE"...HEAD -- "$DIR" | grep '\.sql$' || true)"
+# A hotfix reaches both branches through its own commits, so a file can look new
+# here while the base already has it.
+added=""
+for f in $(git diff --name-only --diff-filter=A "$BASE"...HEAD -- "$DIR" | grep '\.sql$' || true); do
+  same_file "$BASE" HEAD "$f" || added="$added$f"$'\n'
+done
 changed="$(git diff --name-only --diff-filter=MDR "$BASE"...HEAD -- "$DIR" | grep '\.sql$' || true)"
+
+# The oldest migration staging still has to release and this branch doesn't hold.
+first_waiting=""
+if [[ "$other" == *staging ]]; then
+  first_waiting="$(comm -13 <(timestamps_at HEAD) <(timestamps_at "$other") | head -1)"
+fi
+
+# True for a hotfix that main already has, on its way to staging.
+from_main() { [[ "$other" == *main ]] && same_file "$other" HEAD "$1"; }
 
 # 1 + 2: names and order of new migrations.
 for f in $added; do
@@ -75,15 +116,21 @@ for f in $added; do
     continue
   fi
   ts="${name:0:14}"
-  if ! is_date_time "$ts"; then
+  if [ "$name" != "$ODD_TIMESTAMP" ] && ! is_date_time "$ts"; then
     err "$f" "Timestamp $ts is not a date and time (YYYYMMDDHHMMSS)."
   fi
   if [ -n "$latest_base" ] && [ "$ts" -le "$latest_base" ]; then
-    err "$f" "Timestamp $ts is not newer than the latest migration on $BASE ($latest_base). Rename it to a newer timestamp, or the deploy workflow refuses it."
+    if from_main "$f"; then
+      echo "Hotfix from main: $name. After the merge, run the staging migration workflow by hand with include_all on."
+    else
+      err "$f" "Timestamp $ts is not newer than the latest migration on $BASE ($latest_base). Rename it to a newer timestamp, or the deploy workflow refuses it."
+    fi
+  elif [ -n "$first_waiting" ] && [ "$ts" -ge "$first_waiting" ]; then
+    err "$f" "Timestamp $ts is not older than the migrations that wait on $other for the next release (from $first_waiting), so that release would be refused. Number a hotfix between $latest_base and $first_waiting."
   fi
 done
 
-dupes="$(git ls-tree --name-only HEAD "$DIR/" | sed 's#.*/##' | grep -oE '^[0-9]{14}' | sort | uniq -d || true)"
+dupes="$(timestamps_at HEAD | uniq -d)"
 for ts in $dupes; do
   err "$DIR" "Timestamp $ts is used by more than one migration."
 done
@@ -94,17 +141,29 @@ for f in $changed; do
 done
 
 # 4: functions the base branch redefined after this branch was cut.
+functions_in_all() { # <rev> <files>
+  local file
+  for file in $2; do functions_in "$1" "$file"; done | sort -u
+}
 base_since="$(git diff --name-only --diff-filter=AM "$merge_base" "$BASE" -- "$DIR" | grep '\.sql$' || true)"
-if [ -n "$added" ] && [ -n "$base_since" ]; then
-  base_funcs="$(for f in $base_since; do functions_in "$BASE" "$f"; done | sort -u)"
-  for f in $added; do
-    for fn in $(functions_in HEAD "$f"); do
-      if grep -qxF "$fn" <<<"$base_funcs"; then
-        err "$f" "Redefines $fn, which $BASE also changed after this branch was cut. Rebase on $BASE and start from the latest body of $fn, or this migration undoes that change."
-      fi
+base_funcs="$(functions_in_all "$BASE" "$base_since")"
+for f in $added; do
+  funcs="$(functions_in HEAD "$f")"
+  if [ -z "$funcs" ]; then continue; fi
+  if ! from_main "$f"; then
+    for fn in $(comm -12 <(echo "$funcs") <(echo "$base_funcs")); do
+      err "$f" "Redefines $fn, which $BASE also changed after this branch was cut. Rebase on $BASE and start from the latest body of $fn, or this migration undoes that change."
     done
+    continue
+  fi
+  # Staging runs this hotfix after all it has already. A newer body there is
+  # lost, unless this branch puts it back in a migration of its own.
+  newer="$(functions_in_all "$BASE" "$(git ls-tree --name-only "$BASE" "$DIR/" | awk -v f="$f" '$0 > f')")"
+  restored="$(functions_in_all HEAD "$(awk -v f="$f" '$0 > f' <<<"$added")")"
+  for fn in $(comm -12 <(echo "$funcs") <(comm -23 <(echo "$newer") <(echo "$restored"))); do
+    err "$f" "Redefines $fn, which a newer migration on $BASE defines too, and staging runs this hotfix after it. Add a migration with the latest body of $fn."
   done
-fi
+done
 
 count="$(echo "$added" | grep -c . || true)"
 if [ "$errors" -gt 0 ]; then

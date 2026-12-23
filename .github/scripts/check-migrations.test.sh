@@ -11,6 +11,8 @@ trap 'rm -rf "$tmp"' EXIT
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GITHUB_ACTIONS
 failures=0
+base=staging   # the branch the cases below are checked against
+branch=feature # the branch that is checked
 
 migration() { # <file> <sql>
   mkdir -p supabase/migrations
@@ -28,15 +30,17 @@ new_repo() {
   git branch feature
 }
 
+merge() { git -c commit.gpgsign=false merge -q --no-ff -m merge "$1"; }
+
 # Merges like GitHub does: the base is the first parent, the branch the second.
 merge_commit() {
-  git checkout -q --detach staging
-  git -c commit.gpgsign=false merge -q --no-ff -m merge feature
+  git checkout -q --detach "$base"
+  merge "$branch"
 }
 
 expect() { # <pass|fail> <case> [text the output must hold]
   local want=$1 name=$2 text=${3:-} out status=pass
-  out="$(bash "$script" staging 2>&1)" || status=fail
+  out="$(bash "$script" "$base" 2>&1)" || status=fail
   if [ "$status" = "$want" ] && grep -qF -- "$text" <<<"$out"; then
     echo "ok   $name"
   else
@@ -48,7 +52,7 @@ expect() { # <pass|fail> <case> [text the output must hold]
 
 # Runs one case on the branch, then on its merge commit.
 expect_both() {
-  git checkout -q feature
+  git checkout -q "$branch"
   expect "$1" "$2 (branch)" "${3:-}"
   merge_commit
   expect "$1" "$2 (merge commit)" "${3:-}"
@@ -96,6 +100,75 @@ expect_both fail "a function the base redefined after the branch was cut" "Redef
 git checkout -q feature
 git -c commit.gpgsign=false merge -q --no-edit staging
 expect_both pass "the same function after taking in the base branch"
+
+# A release: staging holds migrations main doesn't have yet.
+release_repo() {
+  new_repo
+  git branch main
+  git checkout -q staging
+  migration 20260201000000_waiting.sql 'CREATE OR REPLACE FUNCTION public.f() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;'
+  migration 20260202000000_waiting_too.sql 'SELECT 1;'
+  commit waiting
+}
+
+release_repo
+migration 20261225126000_cms_claim_limits.sql 'SELECT 1;'
+commit "the one with minute 60"
+base=main branch=staging
+expect_both pass "the one known file with minute 60, in a release"
+
+git checkout -q staging
+migration 20261225126000_other.sql 'SELECT 1;'
+commit "another one with minute 60"
+expect_both fail "another file with that same timestamp" "20261225126000_other.sql: Timestamp 20261225126000 is not a date and time"
+
+# A database hotfix: to main first, then the same file to staging.
+hotfix() { # <file> <sql>
+  release_repo
+  git checkout -q feature
+  migration "$1" "$2"
+  commit hotfix
+  base=main branch=feature
+}
+
+hotfix 20260101000100_hotfix.sql 'SELECT 1;'
+expect_both pass "a hotfix numbered between main and what waits on staging"
+base=staging
+expect_both fail "that hotfix on staging before main has it" "is not newer than"
+git checkout -q main
+merge feature
+expect_both pass "that hotfix on staging once main has it" "with include_all on"
+
+# Staging takes it in through a commit of its own; then the release follows.
+git checkout -q staging
+migration 20260101000100_hotfix.sql 'SELECT 1;'
+commit "the hotfix again"
+base=main branch=staging
+expect_both pass "the release after a hotfix"
+
+hotfix 20260101000100_hotfix.sql 'SELECT 1;'
+git checkout -q main
+merge feature
+git checkout -q feature
+migration 20260101000100_hotfix.sql 'SELECT 2;'
+commit "another body"
+base=staging
+expect_both fail "a hotfix that isn't the file main has" "is not newer than"
+
+hotfix 20260201120000_hotfix.sql 'SELECT 1;'
+expect_both fail "a hotfix numbered after what waits on staging" "Number a hotfix between 20260101000000 and 20260201000000"
+
+hotfix 20260101000100_hotfix.sql 'CREATE OR REPLACE FUNCTION public.f() RETURNS int LANGUAGE sql AS $$ SELECT 3 $$;'
+git checkout -q main
+merge feature
+git checkout -q feature
+merge staging
+base=staging
+expect_both fail "a hotfix over a newer function on staging" "staging runs this hotfix after it"
+git checkout -q feature
+migration 20260203000000_f_again.sql 'CREATE OR REPLACE FUNCTION public.f() RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;'
+commit "put the newer body back"
+expect_both pass "the same hotfix with the newer body put back"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed."
