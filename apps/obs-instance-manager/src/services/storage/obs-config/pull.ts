@@ -14,6 +14,7 @@ import {
   localConfigDir,
   MEDIA_SUBDIR,
   pathExists,
+  planVideoFile,
   pullDir,
   s3MediaPrefix,
   s3Prefix,
@@ -67,6 +68,7 @@ export async function pullObsConfig(userId: string, instanceId: string, template
         instanceId,
         error: (e as Error).message,
       });
+      await rm(planVideoFile(instanceId), { force: true });
       // The profile is still plan-owned: never start from one the user may
       // have edited in the last run. A link in its path fails the start.
       const profiles = await resolveSafe(localConfigDir(instanceId), "basic/profiles");

@@ -1,4 +1,7 @@
-import { test, expect, mock, beforeEach } from "bun:test";
+import { test, expect, mock, beforeEach, afterAll } from "bun:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // Import-time env requirements of the transitive module graph
 // (node/streamwizard-api clients validate on import).
@@ -6,6 +9,9 @@ process.env.NODE_ID ??= "test-node";
 process.env.REST_API_URL ??= "http://127.0.0.1:1";
 process.env.NODE_API_KEY ??= "test";
 process.env.S3_ENDPOINT ??= "http://127.0.0.1:1";
+const CONFIG_BASE = await mkdtemp(join(tmpdir(), "obs-listener-"));
+process.env.OBS_CONFIG_BASE = CONFIG_BASE;
+afterAll(() => rm(CONFIG_BASE, { recursive: true, force: true }));
 
 // --- fake obs-websocket -----------------------------------------------------
 // One fake per connect() call, mirroring the real client: connect() resolves or
@@ -17,6 +23,7 @@ class FakeObs {
   static instances: FakeObs[] = [];
   static connectBehaviour: "ok" | "fail" = "ok";
   static currentScene = { sceneName: "Live", sceneUuid: "uuid-live" };
+  static video: Record<string, number> = {};
 
   listeners = new Map<string, Listener[]>();
   connected = false;
@@ -43,6 +50,7 @@ class FakeObs {
   }
 
   connectPassword: string | undefined;
+  quiet = false;
 
   async connect(url: string, password?: string, options?: { eventSubscriptions?: number }): Promise<void> {
     this.connectUrl = url;
@@ -52,8 +60,12 @@ class FakeObs {
     this.connected = true;
   }
 
-  async call(request: string): Promise<unknown> {
+  async call(request: string, data?: Record<string, number>): Promise<unknown> {
+    if (this.quiet) return new Promise(() => {});
     if (request === "GetCurrentProgramScene") return FakeObs.currentScene;
+    if (request === "GetVideoSettings") return FakeObs.video;
+    if (request === "GetStreamStatus") return { outputActive: false };
+    if (request === "SetVideoSettings") return void (FakeObs.video = data!);
     throw new Error(`unexpected request ${request}`);
   }
 
@@ -345,3 +357,29 @@ test("ignores other vendors and the plugin's SourceStats event", async () => {
 
   expect(influxPoints).toHaveLength(0);
 });
+
+test("the resync puts video settings back that were raised since the start", async () => {
+  const plan = { baseWidth: 1280, baseHeight: 720, outputWidth: 1280, outputHeight: 720, fpsNumerator: 30, fpsDenominator: 1 };
+  await mkdir(join(CONFIG_BASE, "inst-1"));
+  nodeInstances = [makeInstance()];
+  FakeObs.video = plan;
+  attachInstance(makeInstance(), { justStarted: true });
+  await settle();
+  await syncInstances(); // the plan's settings are kept by now
+
+  FakeObs.video = { ...plan, fpsNumerator: 60 };
+  await syncInstances();
+  expect(FakeObs.video).toEqual(plan);
+});
+
+test("an OBS that doesn't answer the video check doesn't hold up the resync", async () => {
+  await mkdir(join(CONFIG_BASE, "inst-quiet"));
+  const quiet = makeInstance({ id: "inst-quiet", container_name: "obs-instance-inst-quiet" });
+  nodeInstances = [quiet];
+  attachInstance(quiet, { justStarted: true });
+  await settle();
+  FakeObs.instances[0]!.quiet = true;
+
+  await syncInstances();
+  expect(attachedInstanceIds()).toEqual(["inst-quiet"]);
+}, 10_000);

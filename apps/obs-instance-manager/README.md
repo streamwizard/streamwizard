@@ -342,6 +342,10 @@ An instance's config and media live in S3 and are copied to `OBS_CONFIG_BASE/<in
 
 A pull also writes `.sync-manifest.json`. A dir with an `obs-studio/` but no readable manifest came from something else: a start that was cut off, or a blank dir Docker made for a container started by hand. It is never pushed or booted from. An autosave skips it with a warning, and the next start or stop moves it to `.set-aside-<instanceId>`, without the stream key. Only the newest one is kept, until the instance is deleted. Nothing reads it: look there by hand if a user misses changes, and copy files back into the instance's S3 folder while it is stopped.
 
+### Video settings
+
+The profile (resolution, frame rate, encoder) comes from the plan's template at every start and is never saved. While OBS runs, the manager compares resolution and frame rate with what OBS started with, every minute (`src/services/obs/plan-video.ts`). Raised settings are put back when the user isn't live. During a stream they stay, with a warning in the log, and are put back after it. Lower settings stay.
+
 ### Disk space
 
 Every instance on a node writes to the same disk. An instance may use its media quota (`storage_quota_mb`) plus `OBS_SETTINGS_LIMIT_MB`. The manager checks this, not the file system (`src/services/storage/disk-check.ts`):

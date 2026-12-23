@@ -93,12 +93,15 @@ describe("pullObsConfig", () => {
     await writeLocal(join(cfgDir, "basic/scenes/Main.json"), "newer");
     await writeLocal(join(cfgDir, "basic/profiles/StreamWizard/basic.ini"), "[Video] edited");
     await writeLocal(join(cfgDir, "basic/profiles/Other/basic.ini"), "[Video] extra");
+    // What the last run started with; the plan may have changed since.
+    await writeLocal(join(CONFIG_BASE, ID, ".plan-video.json"), "{}");
     s3.failPut = () => true;
 
     await pullObsConfig(USER, ID);
     expect(await Bun.file(join(cfgDir, "basic/scenes/Main.json")).text()).toBe("newer");
     expect(await Bun.file(join(cfgDir, "basic/profiles/StreamWizard/basic.ini")).text()).toBe("[Video] plan");
     expect(await Bun.file(join(cfgDir, "basic/profiles/Other/basic.ini")).exists()).toBe(false);
+    expect(await Bun.file(join(CONFIG_BASE, ID, ".plan-video.json")).exists()).toBe(false);
   });
 
   test("doesn't start from a leftover dir whose profile folder is behind a link", async () => {

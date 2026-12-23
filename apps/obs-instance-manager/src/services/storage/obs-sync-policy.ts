@@ -16,7 +16,8 @@ export function isPluginPath(rel: string): boolean {
 // below: it holds resolution, fps and encoder/output settings -- all plan-owned
 // -- and is sourced only from the plan template folder on every start, never
 // overlaid from the user's obs-configs and never pushed back, so a user can't
-// drift off their plan and a plan change takes effect on next start.
+// drift off their plan and a plan change takes effect on next start. While OBS
+// runs, services/obs/plan-video.ts looks after resolution and fps.
 // service.json (the stream key) lives there too, which is why the key never
 // reaches S3.
 
