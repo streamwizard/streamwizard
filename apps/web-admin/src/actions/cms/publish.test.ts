@@ -12,6 +12,7 @@ const MOVED_ON = "reached the database";
 let tables: CmsLinkTables;
 let failLinks = false;
 let rpcs: string[] = [];
+let args: Record<string, unknown> = {};
 /** What the database function answers. By default the tests only look at whether it was reached. */
 let answer: unknown = null;
 
@@ -47,8 +48,9 @@ const row = {
 const links = fakeCmsLinks(() => ({ ...tables, error: failLinks ? new Error("timeout") : undefined }));
 const fakeClient = {
   from: links.from,
-  rpc: async (name: string) => {
+  rpc: async (name: string, given: Record<string, unknown>) => {
     rpcs.push(name);
+    args = given;
     return answer ? { data: answer, error: null } : { data: null, error: new Error(MOVED_ON) };
   },
 };
@@ -119,6 +121,17 @@ describe.each(moves)("%s", (_name, rpc, move) => {
     expect(error).not.toContain("alt text");
     expect(rpcs).toEqual([]);
   });
+});
+
+test("a small fix is one of a live post, never a first publish", async () => {
+  tables.cms_content = [{ ...row, status: "published", body: { type: "doc", content: [] }, published: { slug: "hello" } }];
+  await publishContentAction(POST, 4, true);
+  expect(args).toMatchObject({ p_content_id: POST, p_expected_lock_version: 4, p_minor_edit: true });
+  await publishContentAction(POST, 4);
+  expect(args).toMatchObject({ p_minor_edit: false });
+  tables.cms_content = [{ ...row, body: { type: "doc", content: [] } }];
+  await publishContentAction(POST, 4, true);
+  expect([rpcs.length, args.p_minor_edit]).toEqual([3, false]);
 });
 
 describe("search engines", () => {
