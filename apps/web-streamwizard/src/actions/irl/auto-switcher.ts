@@ -1,7 +1,6 @@
 "use server";
 
 import {
-  selectAutoSwitcherConfig,
   selectStreamKeyIdByLabel,
   updateAutoSwitcherPreset,
   updateSceneOverride,
@@ -33,13 +32,6 @@ async function pushConfigToEngine(row: AutoSwitcherConfigRow): Promise<void> {
   if (!result.ok && (result.reason === "network" || result.reason === "signing")) {
     reportError(result.error, "auto-switcher: config push");
   }
-}
-
-export async function getAutoSwitcherConfig(): Promise<AutoSwitcherConfigRow | null> {
-  const ctx = await tryAuthContext();
-  if (!ctx) return null;
-  const { data } = await selectAutoSwitcherConfig(ctx.supabase);
-  return data;
 }
 
 export async function upsertAutoSwitcherConfig(
