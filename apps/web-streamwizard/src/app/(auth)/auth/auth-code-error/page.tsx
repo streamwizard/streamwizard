@@ -37,6 +37,8 @@ const REASON_COPY: Record<Provider, Record<string, string>> = {
     missing_code: "Twitch login didn't finish. No code came back, so nothing to connect.",
     exchange_failed: "That Twitch code didn't check out on our end. Try connecting again.",
     missing_tokens: "Twitch didn't hand back the access keys we needed. Happens sometimes, just retry.",
+    other_channel: "You picked a different Twitch channel than the one on this StreamWizard account. Nothing was saved, and your own channel is still connected. Log in to Twitch with that one, then try again.",
+    channel_check_failed: "Twitch didn't answer when we asked which channel this login belongs to, so we saved nothing. Try again in a minute.",
     token_save_failed: "We got your Twitch tokens but couldn't save them. That's on us.",
     access_denied: "You said no to the Twitch permissions. Bold, for a tool that lives in your chat. We kind of need that yes.",
     provider_error: "Twitch sent back an error instead of a login. Try again in a minute.",

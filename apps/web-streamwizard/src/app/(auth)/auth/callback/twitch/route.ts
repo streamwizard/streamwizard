@@ -75,6 +75,29 @@ export async function GET(request: Request) {
       return errorRedirect("missing_tokens");
     }
 
+    // An account keeps the channel it signed up with, but it can hold a second
+    // Twitch identity, and a sign-in with that one brings the token of another
+    // channel. Only a token of the account's own channel is saved. An account
+    // without a channel yet has no row to save on, and stops at the save below.
+    let broadcasterId: string | null;
+    let tokenOwnerId: string | null;
+    // Twitch issues exactly the scopes of this authorization. The dashboard
+    // reads them to decide whether a feature still has to ask for its scopes.
+    let grantedScopes: string[];
+    try {
+      broadcasterId = await resolveBroadcasterId(supabase, data.session.user);
+      const token = await validateTwitchToken(data.session.provider_token);
+      tokenOwnerId = token.user_id;
+      grantedScopes = token.scopes;
+    } catch (checkErr) {
+      reportError(checkErr, "auth/callback/twitch: channel check", { userId: data.session.user.id });
+      return errorRedirect("channel_check_failed");
+    }
+    if (broadcasterId && tokenOwnerId !== broadcasterId) {
+      console.warn("[twitch callback] sign-in with another channel than the account's, token not saved");
+      return errorRedirect("other_channel");
+    }
+
     // The token this one replaces, read before it is overwritten: a plain
     // sign-in asks for base only, and anything it dropped is put back below.
     const scopesBefore = scopeUpgrade ? null : await getTwitchScopes(supabase);
@@ -105,20 +128,9 @@ export async function GET(request: Request) {
       return errorRedirect("token_save_failed");
     }
 
-    // Supabase hands over the token but not its scope list, and Twitch issues
-    // exactly the scopes of this authorization, so ask id.twitch.tv what the
-    // new token carries. The dashboard reads this to decide whether a feature
-    // still has to ask for its scopes. Best-effort: the hourly sweep in
-    // rest-api fills it in if this call fails.
-    let grantedScopes: string[] | null = null;
-    try {
-      const validation = await validateTwitchToken(data.session.provider_token);
-      grantedScopes = validation.scopes;
-      const { error: scopeErr } = await setTwitchScopesByUserId(supabaseAdmin, data.session.user.id, validation.scopes);
-      if (scopeErr) throw scopeErr;
-    } catch (scopeErr) {
-      reportError(scopeErr, "auth/callback/twitch: scope sync failed");
-    }
+    // Best-effort: the hourly sweep in rest-api fills it in if this fails.
+    const { error: scopeErr } = await setTwitchScopesByUserId(supabaseAdmin, data.session.user.id, grantedScopes);
+    if (scopeErr) reportError(scopeErr, "auth/callback/twitch: scope sync failed");
 
     /*
      * A plain sign-in asks for base only, and Twitch replaces the token with
@@ -127,7 +139,7 @@ export async function GET(request: Request) {
      * the user granted before without a consent screen. `scope_upgrade` on
      * the way back stops this from looping.
      */
-    if (!scopeUpgrade && grantedScopes && lostTwitchFeatures(scopesBefore, grantedScopes).length > 0) {
+    if (!scopeUpgrade && lostTwitchFeatures(scopesBefore, grantedScopes).length > 0) {
       try {
         const url = await twitchAuthorizationUrl(supabase, {
           requested: ["base"],
@@ -143,7 +155,6 @@ export async function GET(request: Request) {
       }
     }
 
-    const broadcasterId = await resolveBroadcasterId(supabase, data.session.user);
     if (broadcasterId) await checkEventSubscriptions(broadcasterId, grantedScopes);
     if (!error) {
       // The other side of `login_clicked`: without this the OAuth funnel has a
