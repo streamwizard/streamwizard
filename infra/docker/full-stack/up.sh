@@ -12,7 +12,8 @@
 # ../obs-instance-manager/.env.local (its scripts/local/register-node.sh; add
 # S3_ACCESS_KEY and S3_SECRET_KEY by hand if it has none),
 # infra/docker/ingest/.env.local (SWL_NODE_API_KEY) and the MinIO client `mc`
-# (installs the OBS plugin in the manager's S3 bucket, SWIRL-31).
+# (installs the OBS plugin in the manager's S3 bucket, SWIRL-31). That bucket
+# has to be on this computer: the installed plugin replaces the one in it.
 #
 # Services: net, rest-api, ws-server, streamwizard-bot, web, web-overlay, web-admin,
 # alert-worker (the apps), switcher (the auto scene switcher, switches for
@@ -82,6 +83,24 @@ case "${1:-}" in
     compose --profile '*' "$@"; exit ;;
   *) compose "$@"; exit ;;
 esac
+
+# Whether an http(s) address points at this computer.
+is_this_computer() {
+  local host="${1#*://}"
+  host="${host%%/*}"
+  case "$host" in
+    localhost | localhost:* | "[::1]" | "[::1]":*) return 0 ;;
+  esac
+  host="${host%:*}"
+  [[ "$host" =~ ^127(\.[0-9]{1,3}){3}$ ]] || grep -qxF -- "$host" < <(hostname -I | tr ' ' '\n' | grep .)
+}
+
+# install_obs_plugin below writes to the bucket and deletes what else is in the
+# plugin's folder. Every cloud OBS that uses the bucket loads from there.
+if [ "${1:-}" != "--no-build" ]; then
+  endpoint="$(oim_var S3_ENDPOINT)"
+  is_this_computer "$endpoint" || die "S3_ENDPOINT in $oim_env is $endpoint, not this computer. This script replaces the OBS plugin in that bucket, so it only starts with local storage: point S3_ENDPOINT, S3_BUCKET and the keys at a MinIO here."
+fi
 
 [ -f "$SWL_INGEST_ENV_FILE" ] || die "no $SWL_INGEST_ENV_FILE (SWL_NODE_API_KEY)"
 curl -fs -o /dev/null --max-time 3 http://127.0.0.1:54321/auth/v1/health \
