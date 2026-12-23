@@ -1,5 +1,5 @@
 -- The Twitch identity an account's channel row was made from stays on the
--- account while the row does (20270103100000).
+-- account while the row does (20270203100000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
