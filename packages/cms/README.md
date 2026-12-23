@@ -21,6 +21,7 @@ have their own entry point.
   store a URL or iframe markup. `embedSrc` builds the iframe URL back.
 - `extractText`, `readingStats`: plain text for search, word count, reading
   time (225 wpm, code at half weight, 12 s per image, at least 1 min).
+- `straightQuotes` from `@repo/cms/quotes`: for searching, where a curly and a straight quote are the same.
 - `pageOutline` (and `extractToc`, `AnchorRegistry` under it): every heading of
   a page, body and guide sections together, with page-unique anchors. The
   editor stores it and the renderer calls it again, so TOC links and heading

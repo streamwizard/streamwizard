@@ -1,4 +1,5 @@
 import { sanitizeHref } from "@repo/cms";
+import { straightQuotes } from "@repo/cms/quotes";
 
 // What a link in a post points at, in words, and what the link dialog's one
 // field means: an address, or words to find a page by.
@@ -30,8 +31,9 @@ export function looksLikeAddress(typed: string): boolean {
 }
 
 export function matchTargets(targets: readonly LinkTarget[], query: string): LinkTarget[] {
-  const words = query.toLowerCase().split(/\s+/);
-  return targets.filter(({ label }) => words.every((word) => label.toLowerCase().includes(word))).slice(0, MAX_MATCHES);
+  const plain = (text: string) => straightQuotes(text).toLowerCase();
+  const words = plain(query).split(/\s+/);
+  return targets.filter(({ label }) => words.every((word) => plain(label).includes(word))).slice(0, MAX_MATCHES);
 }
 
 /** `siteUrl`: the public site, for links that are only a path. Null when it isn't known here. */

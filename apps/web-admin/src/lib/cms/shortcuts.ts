@@ -44,6 +44,33 @@ export const SHORTCUTS = {
 
 export type ShortcutName = keyof typeof SHORTCUTS;
 
+/**
+ * Markdown that becomes formatting while it is typed. The ones for a block go at
+ * the start of a line, with a space after them (a divider doesn't need one).
+ * markdown-rules.test.ts types each one the way it is written here.
+ */
+export const MARKDOWN = {
+  h2: "##",
+  h3: "###",
+  h4: "####",
+  bulletList: "-",
+  orderedList: "1.",
+  blockquote: ">",
+  codeBlock: "```",
+  divider: "---",
+  note: "> [!NOTE]",
+  tip: "> [!TIP]",
+  warning: "> [!WARNING]",
+  bold: "**text**",
+  italic: "*text*",
+  strike: "~~text~~",
+  code: "`text`",
+  link: "[text](address)",
+} as const satisfies Partial<Record<ShortcutName | "divider" | "note" | "tip" | "warning", string>>;
+
+/** The Markdown for what a shortcut does, if there is any. */
+export const markdownFor = (name: ShortcutName): string | undefined => (MARKDOWN as Record<string, string>)[name];
+
 /** ⌘H hides the browser on a Mac and never reaches the page. Google Docs uses these two as well. */
 const OTHER_KEYS_ON_A_MAC: Partial<Record<ShortcutName, string>> = { find: "Mod-Shift-h" };
 
