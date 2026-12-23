@@ -212,6 +212,14 @@ export async function insertOverlayItemsReturningRows(
   return client.from("overlay_items").insert(items).select("*");
 }
 
+/** Inserts the items whose id no row has yet and returns those. A row that already has one of the ids is left as it is. */
+export async function insertOverlayItemsWithFreeIds(
+  client: DBClient,
+  items: Array<Database["public"]["Tables"]["overlay_items"]["Insert"] & { id: string }>
+) {
+  return client.from("overlay_items").upsert(items, { onConflict: "id", ignoreDuplicates: true }).select("*");
+}
+
 /**
  * Writes changed items of one save in a single request. Every row must carry
  * the same keys (bulk upsert sets a missing key to null) and an id the caller

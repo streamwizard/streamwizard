@@ -10,7 +10,6 @@ import {
   getOverlayItemGroups,
   getOverlayItems,
   getOverlaySceneRow,
-  insertOverlayItemsReturningRows,
   upsertOverlayItemGroups,
   upsertOverlayItemsReturningRows,
 } from "@repo/supabase/queries/overlays/overlays";
@@ -26,6 +25,7 @@ import {
 import { sanitizeGroups } from "@/components/overlays/editor/layers/item-groups";
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
+import { insertItemsKeepingIds } from "@/lib/overlays/insert-items";
 import { idsToRemove, mergeSavedItemRows, overlayItemRowChanged } from "@/lib/overlays/save-batch";
 import { diffOverlaySave, type StoredOverlayItem, type WidgetRef } from "@/lib/overlays/save-diff";
 import { getOverlayScene } from "./scenes";
@@ -144,7 +144,9 @@ export async function saveAllOverlayItems(
   // Undo can bring back an item a previous save already deleted: it still
   // carries its old DB id, but no row answers to it any more. Updating that id
   // would match zero rows and drop the item without an error, so anything the
-  // table no longer holds is re-inserted and reported back through idMap.
+  // table no longer holds is re-inserted and reported back through idMap. It
+  // asks for its old id, which workflow steps may still point at. The id comes
+  // from the browser, so it is only given when free (insertItemsKeepingIds).
   const isLive = (i: (typeof items)[number]) =>
     isPersistedOverlayItemId(i.id) && storedById.has(i.id!);
   const existingItems = items.filter(isLive);
@@ -164,7 +166,8 @@ export async function saveAllOverlayItems(
     for (const item of batch) {
       const parsed = overlayItemSchema.safeParse({ ...item, id: undefined, config: config(item) });
       if (!parsed.success) return { rows: [], error: zodErrorMessage(parsed.error, INVALID_ITEM) };
-      rows.push({ scene_id: sceneId, ...overlayItemColumns(parsed.data) });
+      const oldId = isPersistedOverlayItemId(item.id) ? { id: item.id } : {};
+      rows.push({ ...oldId, scene_id: sceneId, ...overlayItemColumns(parsed.data) });
     }
     return { rows };
   }
@@ -211,7 +214,7 @@ export async function saveAllOverlayItems(
   // Changed items in one upsert, new root items in one insert, side by side.
   const [updateRes, rootRes] = await Promise.all([
     changedRows.length > 0 ? upsertOverlayItemsReturningRows(supabase, changedRows) : null,
-    rootPayloads.rows.length > 0 ? insertOverlayItemsReturningRows(supabase, rootPayloads.rows) : null,
+    rootPayloads.rows.length > 0 ? insertItemsKeepingIds(supabase, rootPayloads.rows) : null,
   ]);
   const itemWriteErr = updateRes?.error ?? rootRes?.error;
   if (itemWriteErr) {
@@ -233,7 +236,7 @@ export async function saveAllOverlayItems(
     );
     if (buildErr) return { success: false, error: buildErr, data: null, idMap: {} };
 
-    const { data, error: chErr } = await insertOverlayItemsReturningRows(supabase, rows);
+    const { data, error: chErr } = await insertItemsKeepingIds(supabase, rows);
     if (chErr) {
       return { success: false, error: toActionError(chErr, OVERLAYS_ERROR_SCOPE, "Couldn't save the overlay. Try again?"), data: null, idMap: {} };
     }
