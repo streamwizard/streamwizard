@@ -7,6 +7,7 @@ import { getTicketByNumber } from "@repo/supabase/queries/tickets/tickets";
 import { listTicketMembers } from "@repo/supabase/queries/tickets/lifecycle";
 import { getUserDisplayProfile } from "@repo/supabase/queries/users/user";
 import { isSnowflake } from "@repo/schemas/ids";
+import { logged } from "@/lib/admin-log/logged";
 import { buildTicketSnapshot, toTicketMember, type TicketMember, type TicketSnapshot } from "@/lib/discord/tickets/ticket-snapshot";
 import { resolveDiscordProfiles } from "@/lib/discord/users";
 import {
@@ -58,7 +59,9 @@ export async function claimTicketFromDashboard(ticketNumber: number): Promise<Di
     const { discordUserId, ticket } = await loadOpenTicket(guildId, userId, number);
     if (ticket.claimed_by_discord_user_id) throw new DashboardError("Someone already claimed this ticket.");
 
-    const result = await callBot(guildId, `/tickets/${ticket.channel_id}/claim`, { discordUserId });
+    const result = await logged(userId, "tickets.claim", { target: number }, () =>
+      callBot(guildId, `/tickets/${ticket.channel_id}/claim`, { discordUserId }),
+    );
     if (!result.ok) throw new DashboardError(result.error);
 
     return { error: null };
@@ -75,11 +78,13 @@ export async function closeTicketFromDashboard(ticketNumber: number, reason: str
 
     // Saving the transcript (and copying images) happens before the channel
     // goes, which can take a while on long tickets.
-    const result = await callBot(
-      guildId,
-      `/tickets/${ticket.channel_id}/close`,
-      { discordUserId, reason: parsed.reason || null },
-      { timeoutMs: 60_000 },
+    const result = await logged(userId, "tickets.close", { target: parsed.ticketNumber }, () =>
+      callBot(
+        guildId,
+        `/tickets/${ticket.channel_id}/close`,
+        { discordUserId, reason: parsed.reason || null },
+        { timeoutMs: 60_000 },
+      ),
     );
     if (!result.ok) throw new DashboardError(result.error);
 
@@ -111,9 +116,11 @@ export async function changeTicketFromDashboard<K extends TicketChange>(
 
     // Moving a channel and rewriting its permissions can take a few round trips
     // to Discord; accepting a close request saves the transcript like a close.
-    const result = await callBot(guildId, `/tickets/${ticket.channel_id}/${change}`, { discordUserId, ...changes }, {
-      timeoutMs: change === "close-accept" ? 60_000 : 20_000,
-    });
+    const result = await logged(userId, "tickets.change", { target: `${number}/${change}` }, () =>
+      callBot(guildId, `/tickets/${ticket.channel_id}/${change}`, { discordUserId, ...changes }, {
+        timeoutMs: change === "close-accept" ? 60_000 : 20_000,
+      }),
+    );
     if (!result.ok) throw new DashboardError(result.error);
 
     return { error: null };
@@ -164,11 +171,13 @@ export async function sendTicketReply(ticketNumber: number, content: string): Pr
     const discordProfile = discordUserId ? (await resolveDiscordProfiles([discordUserId])).get(discordUserId) : undefined;
     const fallback = discordProfile ? null : await getUserDisplayProfile(supabaseAdmin, userId);
 
-    const result = await callBot(guildId, `/tickets/${ticket.channel_id}/message`, {
-      authorName: discordProfile?.name ?? fallback?.name ?? "StreamWizard staff",
-      authorAvatarUrl: discordProfile?.avatarUrl ?? fallback?.avatarUrl ?? null,
-      content: reply.content,
-    });
+    const result = await logged(userId, "tickets.reply", { target: reply.ticketNumber }, () =>
+      callBot(guildId, `/tickets/${ticket.channel_id}/message`, {
+        authorName: discordProfile?.name ?? fallback?.name ?? "StreamWizard staff",
+        authorAvatarUrl: discordProfile?.avatarUrl ?? fallback?.avatarUrl ?? null,
+        content: reply.content,
+      }),
+    );
     if (!result.ok) throw new DashboardError(result.error);
 
     return { error: null };

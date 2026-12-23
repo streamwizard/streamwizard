@@ -6,6 +6,7 @@ import { createAgentKey } from "@repo/cms/agent/key";
 import { AGENT_KEY_DAYS, AGENT_KEY_NAME_MAX, AGENT_KEYS_MAX } from "@repo/cms/agent/key-rules";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { createCmsAgentKey, revokeCmsAgentKey } from "@repo/supabase/queries/cms/agent-keys";
+import { logged } from "@/lib/admin-log/logged";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import { cmsIdSchema } from "@/schemas/cms";
 
@@ -34,7 +35,9 @@ export async function createAgentKeyAction(input: { name: string; days: number }
     const actor = await requireCmsAdmin();
     const { name, days } = parseCmsInput(createSchema, input);
     const { key, publicId, hash } = createAgentKey();
-    const { error } = await createCmsAgentKey(supabaseAdmin, { userId: actor, name, publicId, keyHash: hash, days });
+    const { error } = await logged(actor, "cms.create-agent-key", { target: publicId }, () =>
+      createCmsAgentKey(supabaseAdmin, { userId: actor, name, publicId, keyHash: hash, days }),
+    );
     if (error?.message === "cms_agent_too_many_keys")
       throw new CmsError(`You have ${AGENT_KEYS_MAX} keys that work. Turn one off first.`);
     if (error) throw error;
@@ -47,9 +50,9 @@ export async function createAgentKeyAction(input: { name: string; days: number }
 
 export async function revokeAgentKeyAction(rawId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(cmsIdSchema("That key doesn't exist anymore."), rawId);
-    const { error } = await revokeCmsAgentKey(supabaseAdmin, id);
+    const { error } = await logged(actor, "cms.revoke-agent-key", { target: id }, () => revokeCmsAgentKey(supabaseAdmin, id));
     if (error) throw error;
     revalidatePath(AGENTS_PATH);
     return { error: null };

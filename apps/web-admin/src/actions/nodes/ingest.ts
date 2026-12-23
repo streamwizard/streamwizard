@@ -2,6 +2,7 @@
 
 import { guidSchema } from "@repo/schemas/ids";
 import { revalidatePath } from "next/cache";
+import { logged } from "@/lib/admin-log/logged";
 import { env } from "@/lib/env";
 import { toActionError, toDataError, type DataResult } from "@/lib/actions/action-error";
 import { FORBIDDEN, tryAdminContext } from "@/lib/auth/admin-context";
@@ -60,11 +61,10 @@ export async function createIngestNodeAction(
 
   try {
     const claim = generateClaimToken(CLAIM_TOKEN_TTL_MS);
-    const { data, error } = await createIngestNode(ctx.adminClient, {
-      ...parsed.data,
-      claim_token_hash: claim.tokenHash,
-      claim_token_expires_at: claim.expiresAt,
-    });
+    const node = { ...parsed.data, claim_token_hash: claim.tokenHash, claim_token_expires_at: claim.expiresAt };
+    const { data, error } = await logged(ctx.userId, "ingest-nodes.create", (created) => ({ target: created.data?.id }), () =>
+      createIngestNode(ctx.adminClient, node),
+    );
     if (error || !data) return { data: null, error: error ?? "Couldn't create that node." };
 
     revalidatePath(INGEST_NODES_PATH);
@@ -88,7 +88,9 @@ export async function updateIngestNodeAction(id: string, fields: IngestNodeCapac
   if (!parsed.success) return { data: null, error: parsed.error.issues[0]?.message ?? "Invalid input." };
 
   try {
-    const { data, error } = await updateIngestNodeCapacity(ctx.adminClient, nodeId.data, parsed.data);
+    const { data, error } = await logged(ctx.userId, "ingest-nodes.update", { target: nodeId.data }, () =>
+      updateIngestNodeCapacity(ctx.adminClient, nodeId.data, parsed.data),
+    );
     if (error) return { data: null, error };
 
     revalidatePath(INGEST_NODES_PATH);
@@ -105,7 +107,9 @@ export async function deleteIngestNodeAction(id: string): Promise<{ error: strin
   if (!nodeId.success) return { error: NODE_NOT_FOUND };
 
   try {
-    const { error } = await deleteIngestNode(ctx.adminClient, nodeId.data);
+    const { error } = await logged(ctx.userId, "ingest-nodes.delete", { target: nodeId.data }, () =>
+      deleteIngestNode(ctx.adminClient, nodeId.data),
+    );
     // Cut the node off now, not when its cached key runs out.
     if (!error) await revokeIngestNodeWsSockets(nodeId.data);
     revalidatePath(INGEST_NODES_PATH);

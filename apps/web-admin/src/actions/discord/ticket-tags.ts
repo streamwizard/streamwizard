@@ -10,6 +10,7 @@ import {
   reorderTicketTags,
   updateTicketTag,
 } from "@repo/supabase/queries/tickets/tags";
+import { logged } from "@/lib/admin-log/logged";
 import {
   DashboardError,
   listPlaceholders,
@@ -56,7 +57,9 @@ export async function createTicketTagAction(input: TicketTagFormInput): Promise<
     const existing = await listTicketTags(supabaseAdmin, guildId);
     if (existing.some((tag) => tag.name === next.name)) throw new DashboardError(`There's already a tag called ${next.name}.`);
 
-    const created = await createTicketTag(supabaseAdmin, guildId, { ...toRow(next), position: existing.length });
+    const created = await logged(userId, "tickets.create-tag", (tag) => ({ target: tag.id }), () =>
+      createTicketTag(supabaseAdmin, guildId, { ...toRow(next), position: existing.length }),
+    );
     await recordChange({ userId, guildId, section: "tickets", action: "create", after: { tag: created.name } });
     return await finish(guildId);
   } catch (error) {
@@ -74,7 +77,8 @@ export async function updateTicketTagAction(id: string, input: TicketTagFormInpu
     if (!current) throw new DashboardError(GONE);
     if (existing.some((tag) => tag.id !== tagId && tag.name === next.name)) throw new DashboardError(`There's already a tag called ${next.name}.`);
 
-    if (!(await updateTicketTag(supabaseAdmin, guildId, tagId, toRow(next)))) throw new DashboardError(GONE);
+    const saved = await logged(userId, "tickets.save-tag", { target: tagId }, () => updateTicketTag(supabaseAdmin, guildId, tagId, toRow(next)));
+    if (!saved) throw new DashboardError(GONE);
     await recordChange({
       userId,
       guildId,
@@ -94,7 +98,8 @@ export async function removeTicketTagAction(id: string): Promise<DiscordActionRe
     const tagId = parseId(id, GONE);
     const current = (await listTicketTags(supabaseAdmin, guildId)).find((tag) => tag.id === tagId);
     if (!current) throw new DashboardError(GONE);
-    if (!(await deleteTicketTag(supabaseAdmin, guildId, tagId))) throw new DashboardError(GONE);
+    const removed = await logged(userId, "tickets.remove-tag", { target: tagId }, () => deleteTicketTag(supabaseAdmin, guildId, tagId));
+    if (!removed) throw new DashboardError(GONE);
     await recordChange({ userId, guildId, section: "tickets", action: "delete", before: { tag: current.name }, after: { tag: null } });
     return await finish(guildId);
   } catch (error) {
@@ -104,9 +109,9 @@ export async function removeTicketTagAction(id: string): Promise<DiscordActionRe
 
 export async function reorderTicketTagsAction(orderedIds: string[]): Promise<DiscordActionResult> {
   try {
-    const { guildId } = await requireDiscordAdmin();
+    const { userId, guildId } = await requireDiscordAdmin();
     const ids = parseOrder(orderedIds);
-    await reorderTicketTags(supabaseAdmin, guildId, ids);
+    await logged(userId, "tickets.reorder-tags", {}, () => reorderTicketTags(supabaseAdmin, guildId, ids));
     return await finish(guildId);
   } catch (error) {
     return toActionError(error, "reorder ticket tags", "Couldn't save the new order. Try again?");

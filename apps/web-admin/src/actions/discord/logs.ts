@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { isPlatformEventType, platformEventMeta } from "@repo/schemas/platform-events";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { emitPlatformEvent, getLogRouting, saveLogRouting, type LogEventRoute } from "@repo/supabase/queries/platform/events";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel } from "@/lib/discord/api";
 import { DashboardError, parseInput, requireDiscordAdmin, toActionError, type DiscordActionResult } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
@@ -38,7 +39,7 @@ export async function saveLogSettings(input: LogSettingsInput): Promise<DiscordA
       if (channelId && !knownChannels.has(channelId)) await assertChannel(channelId, ["text"]);
     }
 
-    await saveLogRouting(supabaseAdmin, guildId, next);
+    await logged(userId, "discord.save-logs", {}, () => saveLogRouting(supabaseAdmin, guildId, next));
 
     const result = await callBot(guildId, "/cache/log-settings", {});
     const warning = result.ok ? null : `Saved. The bot picks it up within a minute (${result.error}).`;
@@ -80,11 +81,10 @@ export async function sendTestLogEvent(): Promise<DiscordActionResult> {
     const channelId = routing.events["log.test"]?.channelId ?? routing.defaultChannelId;
     if (!channelId) throw new DashboardError("Pick a default log channel and save first.");
 
-    const { error } = await emitPlatformEvent(supabaseAdmin, {
-      type: "log.test",
-      actorUserId: userId,
-      payload: await actorIdentity(userId),
-    });
+    const payload = await actorIdentity(userId);
+    const { error } = await logged(userId, "discord.test-log", {}, () =>
+      emitPlatformEvent(supabaseAdmin, { type: "log.test", actorUserId: userId, payload }),
+    );
     if (error) throw error;
 
     await recordChange({ userId, guildId, section: "logs", action: "test_log" });

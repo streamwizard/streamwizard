@@ -10,6 +10,7 @@ import {
   setCmsCommentResolved,
   setCmsReviewState,
 } from "@repo/supabase/queries/cms/comments";
+import { logged } from "@/lib/admin-log/logged";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import { commentHeading } from "@/lib/cms/comment-heading";
 import { findMentions } from "@/lib/cms/mentionable-admins";
@@ -133,19 +134,21 @@ export async function addContentCommentAction(rawInput: AddCommentInput): Promis
       findMentions(input.body, actor),
     ]);
     const { text, ...place } = input.quote ?? {};
-    const { data, error } = await addCmsComment(supabaseAdmin, {
-      id: input.id ?? crypto.randomUUID(),
-      contentId: input.contentId,
-      sectionId: input.sectionId ?? null,
-      anchor: input.anchor ?? null,
-      parentId,
-      body: input.body,
-      // A reply is about what the comment it answers is about.
-      quote: text && !parentId ? { text, place } : null,
-      authorId: actor,
-      heading,
-      mentions,
-    });
+    const { data, error } = await logged(actor, "cms.add-comment", { target: input.contentId }, () =>
+      addCmsComment(supabaseAdmin, {
+        id: input.id ?? crypto.randomUUID(),
+        contentId: input.contentId,
+        sectionId: input.sectionId ?? null,
+        anchor: input.anchor ?? null,
+        parentId,
+        body: input.body,
+        // A reply is about what the comment it answers is about.
+        quote: text && !parentId ? { text, place } : null,
+        authorId: actor,
+        heading,
+        mentions,
+      }),
+    );
     if (error) throw error;
     return { error: null, comment: view(data, actor) };
   } catch (error) {
@@ -165,9 +168,11 @@ export async function resolveContentCommentAction(
       commentId: rawCommentId,
       resolved: rawResolved,
     });
-    const { data, error } = await setCmsCommentResolved(supabaseAdmin, contentId, commentId, resolved ? actor : null);
-    if (error) throw error;
-    if (!data) throw new CmsError(COMMENT_GONE);
+    await logged(actor, resolved ? "cms.resolve-comment" : "cms.reopen-comment", { target: contentId }, async () => {
+      const { data, error } = await setCmsCommentResolved(supabaseAdmin, contentId, commentId, resolved ? actor : null);
+      if (error) throw error;
+      if (!data) throw new CmsError(COMMENT_GONE);
+    });
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "resolve comment", "Couldn't update the comment.");
@@ -185,10 +190,12 @@ export async function deleteContentCommentAction(rawContentId: string, rawCommen
       contentId: rawContentId,
       commentId: rawCommentId,
     });
-    const { data, error } = await deleteCmsComment(supabaseAdmin, contentId, commentId, actor);
-    if (error) throw error;
-    if (data === "gone") throw new CmsError(COMMENT_GONE);
-    if (data === "not_yours") throw new CmsError("Only the admin who wrote a comment can delete it.");
+    await logged(actor, "cms.delete-comment", { target: contentId }, async () => {
+      const { data, error } = await deleteCmsComment(supabaseAdmin, contentId, commentId, actor);
+      if (error) throw error;
+      if (data === "gone") throw new CmsError(COMMENT_GONE);
+      if (data === "not_yours") throw new CmsError("Only the admin who wrote a comment can delete it.");
+    });
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "delete comment", "Couldn't delete the comment.");
@@ -199,9 +206,11 @@ export async function setContentReviewStateAction(rawContentId: string, rawState
   try {
     const actor = await requireCmsAdmin();
     const { contentId, state } = parseCmsInput(reviewStateSchema, { contentId: rawContentId, state: rawState });
-    const { data, error } = await setCmsReviewState(supabaseAdmin, contentId, state, actor);
-    if (error) throw error;
-    if (!data) throw new CmsError(POST_GONE);
+    await logged(actor, "cms.set-review-state", { target: contentId }, async () => {
+      const { data, error } = await setCmsReviewState(supabaseAdmin, contentId, state, actor);
+      if (error) throw error;
+      if (!data) throw new CmsError(POST_GONE);
+    });
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "set review state", "Couldn't change the review state.");

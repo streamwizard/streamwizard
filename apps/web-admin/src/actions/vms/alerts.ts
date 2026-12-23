@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { setVmAlertRules } from "@repo/supabase/queries/platform/proxmox";
 import { queryLatestProxmoxGuests } from "@repo/metrics";
 import { STREAMWIZARD_VM_TAG, VM_ALERT_RULE_IDS, isStreamwizardVm } from "@repo/alerting/rules";
+import { logged } from "@/lib/admin-log/logged";
 import { requireAdmin } from "@/lib/auth/admin-context";
 
 const vmAlertsSchema = z.object({
@@ -45,7 +46,9 @@ export async function setVmAlerts(host: string, vmid: number, rules: string[]): 
     if (!vm) return { error: "Proxmox hasn't reported this VM in the last day" };
     // The alert worker skips untagged VMs, so a setting here would do nothing.
     if (!isStreamwizardVm(vm.tags)) return { error: `Add the tag ${STREAMWIZARD_VM_TAG} in Proxmox to enable alerts.` };
-    await setVmAlertRules(supabaseAdmin, target.host, target.vmid, target.rules, userId);
+    await logged(userId, "vms.save-alerts", { target: `${target.host}/${target.vmid}` }, () =>
+      setVmAlertRules(supabaseAdmin, target.host, target.vmid, target.rules, userId),
+    );
   } catch (error) {
     reportError(error, "vm-alerts.save", { host: target.host, vmid: target.vmid });
     return { error: "Couldn't save the VM alerts. Try again?" };

@@ -6,6 +6,7 @@ import { cmsTags, parseFootprint, tagsForChange } from "@repo/cms";
 import { reportError } from "@repo/sentry";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { replaceCmsAsset, selectCmsAsset } from "@repo/supabase/queries/cms/assets";
+import { logged } from "@/lib/admin-log/logged";
 import {
   CmsError,
   parseCmsInput,
@@ -53,7 +54,7 @@ interface ReplaceImageResult extends CmsActionResult {
 
 export async function replaceCmsImageAction(input: { id: string; uploadId: string }): Promise<ReplaceImageResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const { id, uploadId } = parseCmsInput(replaceSchema, input);
 
     const { data: upload, error: uploadError } = await selectCmsAsset(supabaseAdmin, uploadId);
@@ -67,7 +68,7 @@ export async function replaceCmsImageAction(input: { id: string; uploadId: strin
       await keepForAYear(r2, upload, bytes);
     }
 
-    const { data, error } = await replaceCmsAsset(supabaseAdmin, id, uploadId);
+    const { data, error } = await logged(actor, "cms.replace-image", { target: id }, () => replaceCmsAsset(supabaseAdmin, id, uploadId));
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
     await refreshPosts(data as { footprint: unknown; refresh_id: number }[]);
 

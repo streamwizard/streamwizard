@@ -4,6 +4,7 @@ import type { ReadOnlyReason } from "@repo/cms/edit-lock";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { keepBothCmsDrafts } from "@repo/supabase/queries/cms/content";
 import { ActionError } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { lockedBy, parseCmsInput, requireCmsAdmin, throwContentError, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import type { ContentDraft } from "@/lib/cms/draft";
 import { BAD_DRAFT, CHANGED, keepBothSchema, storedDraft, type KeepBothRequest } from "@/lib/cms/save-draft";
@@ -29,7 +30,9 @@ export async function keepBothAction(raw: KeepBothRequest): Promise<KeepBothResu
     const actor = await requireCmsAdmin();
     const { id, type, draft, contentVersion } = parseCmsInput(keepBothSchema, raw, BAD_DRAFT);
     const { args } = await storedDraft(type, draft as ContentDraft);
-    const { error } = await keepBothCmsDrafts(supabaseAdmin, { contentId: id, actorId: actor, contentVersion, ...args });
+    const { error } = await logged(actor, "cms.keep-both", { target: id }, () =>
+      keepBothCmsDrafts(supabaseAdmin, { contentId: id, actorId: actor, contentVersion, ...args }),
+    );
     if (error) {
       const { kind: why } = classifyContentError(error);
       if (why === "not_found") throw inTheTrash();

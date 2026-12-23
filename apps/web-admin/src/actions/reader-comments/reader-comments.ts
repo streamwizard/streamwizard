@@ -8,6 +8,7 @@ import {
   setReaderBlocked,
   setReaderCommentsOpen,
 } from "@repo/supabase/queries/reader-comments/admin";
+import { logged } from "@/lib/admin-log/logged";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import { cmsIdSchema } from "@/schemas/cms";
 
@@ -40,14 +41,14 @@ const REFUSED: Record<string, string> = {
 export async function moderateReaderCommentAction(input: z.input<typeof decisionSchema>): Promise<CmsActionResult> {
   try {
     const actorId = await requireCmsAdmin();
-    const { data, error } = await moderateReaderComment(supabaseAdmin, {
-      ...parseCmsInput(decisionSchema, input),
-      actorId,
+    const decision = parseCmsInput(decisionSchema, input);
+    await logged(actorId, `reader-comments.${decision.action}`, { target: decision.id }, async () => {
+      const { data, error } = await moderateReaderComment(supabaseAdmin, { ...decision, actorId });
+      if (error) throw error;
+      // Also after a refusal: what is on the screen isn't true anymore.
+      revalidatePath(PAGE);
+      if (data !== "done") throw REFUSED[data] ? new CmsError(REFUSED[data]) : new Error(`unknown answer ${data}`);
     });
-    if (error) throw error;
-    // Also after a refusal: what is on the screen isn't true anymore.
-    revalidatePath(PAGE);
-    if (data !== "done") throw REFUSED[data] ? new CmsError(REFUSED[data]) : new Error(`unknown answer ${data}`);
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "moderate reader comment", "Couldn't save that. Try again.");
@@ -58,10 +59,12 @@ export async function setReaderBlockedAction(input: z.input<typeof blockSchema>)
   try {
     const actorId = await requireCmsAdmin();
     const { userId, blocked } = parseCmsInput(blockSchema, input);
-    const { data, error } = await setReaderBlocked(supabaseAdmin, userId, blocked, actorId);
-    if (error) throw error;
-    revalidatePath(PAGE);
-    if (!data) throw new CmsError("That account is gone.");
+    await logged(actorId, blocked ? "reader-comments.block" : "reader-comments.unblock", { userId }, async () => {
+      const { data, error } = await setReaderBlocked(supabaseAdmin, userId, blocked, actorId);
+      if (error) throw error;
+      revalidatePath(PAGE);
+      if (!data) throw new CmsError("That account is gone.");
+    });
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "block reader", "Couldn't save that. Try again.");
@@ -73,10 +76,12 @@ export async function setReaderCommentsOpenAction(input: z.input<typeof openSche
   try {
     const actorId = await requireCmsAdmin();
     const { contentId, open } = parseCmsInput(openSchema, input);
-    const { data, error } = await setReaderCommentsOpen(supabaseAdmin, contentId, open, actorId);
-    if (error) throw error;
-    if (data === "gone") throw new CmsError(POST_GONE);
-    if (data !== "done") throw new CmsError("Challenges don't have comments.");
+    await logged(actorId, open ? "reader-comments.open" : "reader-comments.close", { target: contentId }, async () => {
+      const { data, error } = await setReaderCommentsOpen(supabaseAdmin, contentId, open, actorId);
+      if (error) throw error;
+      if (data === "gone") throw new CmsError(POST_GONE);
+      if (data !== "done") throw new CmsError("Challenges don't have comments.");
+    });
     return { error: null };
   } catch (error) {
     return toCmsActionError(error, "open reader comments", "Couldn't save that. Try again.");

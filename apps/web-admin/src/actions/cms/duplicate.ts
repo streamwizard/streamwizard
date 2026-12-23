@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { duplicateCmsContent, getCmsContentSummary } from "@repo/supabase/queries/cms/content";
+import { logged } from "@/lib/admin-log/logged";
 import {
   CmsError,
   parseCmsInput,
@@ -36,12 +37,8 @@ export async function duplicateContentAction(input: { id: string }): Promise<Dup
     if (readError) throw readError;
     if (!original) throw new CmsError(GONE);
 
-    const { data, error } = await duplicateCmsContent(supabaseAdmin, {
-      contentId: id,
-      actorId: actor,
-      title: copyTitle(original.title),
-      slug: placeholderSlug(),
-    });
+    const copy = { contentId: id, actorId: actor, title: copyTitle(original.title), slug: placeholderSlug() };
+    const { data, error } = await logged(actor, "cms.duplicate", { target: id }, () => duplicateCmsContent(supabaseAdmin, copy));
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
     revalidatePath("/content");
     return { error: null, id: data };

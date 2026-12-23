@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { DISCORD_LIMITS, sniffBannerImageType, validateBannerImage } from "@repo/discord-message";
 import { reportError } from "@repo/sentry";
+import { logged } from "@/lib/admin-log/logged";
 import { assertAdmin } from "@/lib/auth/assert-admin";
 import { getDiscordContext } from "@/lib/discord/api";
 import { bannerUploadsEnabled, storeBannerImage } from "@/lib/discord/messages/banner-storage";
@@ -18,8 +19,9 @@ export async function POST(request: Request) {
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin") return fail("Not authorized", 403);
 
+  let userId: string;
   try {
-    await assertAdmin();
+    userId = await assertAdmin();
   } catch {
     return fail("Not authorized", 403);
   }
@@ -43,7 +45,8 @@ export async function POST(request: Request) {
   if (!type || type !== file.type) return fail("That file isn't a png, jpg or gif image.", 400);
 
   try {
-    return NextResponse.json({ url: await storeBannerImage(discord.guildId, type, bytes) });
+    const url = await logged(userId, "discord.upload-banner", {}, () => storeBannerImage(discord.guildId, type, bytes));
+    return NextResponse.json({ url });
   } catch (error) {
     reportError(error, "discord.banner-upload");
     return fail("Couldn't store that image. Try again?", 500);

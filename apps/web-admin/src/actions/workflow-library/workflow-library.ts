@@ -6,6 +6,7 @@ import { approveSharedWorkflow, getSubmissionName, refuseSharedWorkflow, takeDow
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { ActionError, type ActionResult, BAD_INPUT, toActionError } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { requireAdmin } from "@/lib/auth/admin-context";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
 import { librarySlug } from "@/lib/workflow-library/library-slug";
@@ -13,13 +14,15 @@ import { approveSharedSchema, refuseSharedSchema, takeDownSharedSchema } from "@
 
 const CHANGED = "The maker changed or withdrew this one since you opened it. Reload the page to see what's waiting now.";
 
+type Decision = "workflow-library.approve" | "workflow-library.refuse" | "workflow-library.take-down";
+
 /** Every decision: admin check, parse, write, then the public pages and this one start fresh. */
-async function decide<S extends z.ZodType>(schema: S, input: unknown, tag: string, failed: string, write: (data: z.infer<S>) => Promise<void>): Promise<ActionResult> {
+async function decide<S extends z.ZodType<{ id: string }>>(schema: S, input: unknown, tag: Decision, failed: string, write: (data: z.infer<S>) => Promise<void>): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    const actorId = await requireAdmin();
     const parsed = schema.safeParse(input);
     if (!parsed.success) throw new ActionError(parsed.error.issues[0]?.message ?? BAD_INPUT);
-    await write(parsed.data);
+    await logged(actorId, tag, { target: parsed.data.id }, () => write(parsed.data));
     await revalidateCms([cmsTags.workflows], "immediate");
     revalidatePath("/workflow-library", "layout");
     return { error: null };

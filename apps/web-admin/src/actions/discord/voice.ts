@@ -15,6 +15,7 @@ import {
   type VoiceHub,
   type VoiceHubInput,
 } from "@repo/supabase/queries/discord/voice";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel, assertRole } from "@/lib/discord/api";
 import {
   DashboardError,
@@ -86,7 +87,9 @@ export async function createVoiceHubAction(input: VoiceHubFormInput): Promise<Di
     if (existing.length >= VOICE_HUBS_MAX) throw new DashboardError(`That's ${VOICE_HUBS_MAX} lobbies already. Remove one first.`);
     await assertChannels(next, null, existing);
 
-    const created = await createVoiceHub(supabaseAdmin, guildId, toRow(next));
+    const created = await logged(userId, "discord.create-voice-lobby", (hub) => ({ target: hub.id }), () =>
+      createVoiceHub(supabaseAdmin, guildId, toRow(next)),
+    );
     await recordChange({ userId, guildId, section: "voice", action: "create", after: auditValues(created) });
     return await finish(guildId);
   } catch (error) {
@@ -104,7 +107,8 @@ export async function updateVoiceHubAction(id: string, input: VoiceHubFormInput)
     if (!current) throw new DashboardError(GONE);
     await assertChannels(next, current, existing.filter((hub) => hub.id !== hubId));
 
-    if (!(await updateVoiceHub(supabaseAdmin, guildId, hubId, toRow(next)))) throw new DashboardError(GONE);
+    const saved = await logged(userId, "discord.save-voice-lobby", { target: hubId }, () => updateVoiceHub(supabaseAdmin, guildId, hubId, toRow(next)));
+    if (!saved) throw new DashboardError(GONE);
     await recordChange({ userId, guildId, section: "voice", before: auditValues(current), after: auditValues(toRow(next)) });
     return await finish(guildId);
   } catch (error) {
@@ -118,7 +122,8 @@ export async function removeVoiceHubAction(id: string): Promise<DiscordActionRes
     const hubId = parseId(id, GONE);
     const current = (await listVoiceHubs(supabaseAdmin, guildId)).find((hub) => hub.id === hubId);
     if (!current) throw new DashboardError(GONE);
-    if (!(await deleteVoiceHub(supabaseAdmin, guildId, hubId))) throw new DashboardError(GONE);
+    const removed = await logged(userId, "discord.remove-voice-lobby", { target: hubId }, () => deleteVoiceHub(supabaseAdmin, guildId, hubId));
+    if (!removed) throw new DashboardError(GONE);
     await recordChange({
       userId,
       guildId,
@@ -144,7 +149,7 @@ export async function saveVoiceSettingsAction(input: VoiceSettingsInput): Promis
 
     const current = (await getVoiceSettings(supabaseAdmin, guildId))?.staff_role_ids ?? [];
     await assertNewRoles(next, current);
-    await upsertVoiceSettings(supabaseAdmin, guildId, { staff_role_ids: next });
+    await logged(userId, "discord.save-voice", {}, () => upsertVoiceSettings(supabaseAdmin, guildId, { staff_role_ids: next }));
     await recordChange({
       userId,
       guildId,
@@ -163,7 +168,7 @@ export async function unblockVoiceRenameAction(discordUserId: string): Promise<D
   try {
     const { userId, guildId } = await requireDiscordAdmin();
     const memberId = parseInput(snowflakeSchema, discordUserId, NOT_BLOCKED);
-    const lifted = await unblockVoiceRename(supabaseAdmin, guildId, memberId);
+    const lifted = await logged(userId, "discord.lift-rename-block", { target: memberId }, () => unblockVoiceRename(supabaseAdmin, guildId, memberId));
     if (!lifted) throw new DashboardError(NOT_BLOCKED);
     await recordChange({
       userId,

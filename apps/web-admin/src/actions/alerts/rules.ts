@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { upsertAlertRuleConfig, deleteAlertRuleConfig } from "@repo/supabase/queries/alerts/rule-config";
 import { getRuleCatalog } from "@repo/alerting/rules";
 import { ActionError, toActionError, type ActionResult } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { requireAdmin } from "@/lib/auth/admin-context";
 import { alertEnvSchema } from "@/schemas/alerts";
 
@@ -54,10 +55,9 @@ export async function saveRuleConfig(input: z.input<typeof ruleConfigSchema>): P
     const isAllDefault =
       rule.enabled === entry.defaultEnabled && rule.warn === null && rule.crit === null && rule.forTicks === null && rule.envs === null;
 
-    if (isAllDefault) {
-      await deleteAlertRuleConfig(supabaseAdmin, rule.ruleId);
-    } else {
-      await upsertAlertRuleConfig(supabaseAdmin, {
+    await logged(userId, "alerts.save-rule", { target: rule.ruleId }, async () => {
+      if (isAllDefault) return deleteAlertRuleConfig(supabaseAdmin, rule.ruleId);
+      return upsertAlertRuleConfig(supabaseAdmin, {
         rule_id: rule.ruleId,
         enabled: rule.enabled,
         warn: rule.warn,
@@ -67,7 +67,7 @@ export async function saveRuleConfig(input: z.input<typeof ruleConfigSchema>): P
         updated_by: userId,
         updated_at: new Date().toISOString(),
       });
-    }
+    });
 
     revalidatePath(RULES_PATH);
     return { error: null };
@@ -79,11 +79,11 @@ export async function saveRuleConfig(input: z.input<typeof ruleConfigSchema>): P
 /** Back to code defaults = drop the override row. */
 export async function resetRuleConfig(ruleId: string): Promise<ActionResult> {
   try {
-    await requireAdmin();
+    const userId = await requireAdmin();
     const id = ruleIdSchema.safeParse(ruleId);
     if (!id.success) return { error: "That rule doesn't exist." };
 
-    await deleteAlertRuleConfig(supabaseAdmin, id.data);
+    await logged(userId, "alerts.reset-rule", { target: id.data }, () => deleteAlertRuleConfig(supabaseAdmin, id.data));
     revalidatePath(RULES_PATH);
     return { error: null };
   } catch (error) {

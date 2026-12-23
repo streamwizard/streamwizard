@@ -9,6 +9,7 @@ import {
   removeIgnoredChannel,
   upsertActivitySettings,
 } from "@repo/supabase/queries/discord/activity";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel } from "@/lib/discord/api";
 import { parseInput, requireDiscordAdmin, toActionError, type DiscordActionResult } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
@@ -51,11 +52,13 @@ export async function saveActivitySettings(input: ActivitySettingsInput): Promis
       voice_require_others: next.voiceRequireOthers,
     };
 
-    await upsertActivitySettings(supabaseAdmin, guildId, settings);
-    await Promise.all([
-      ...toAdd.map((id) => addIgnoredChannel(supabaseAdmin, guildId, id)),
-      ...toRemove.map((id) => removeIgnoredChannel(supabaseAdmin, guildId, id)),
-    ]);
+    await logged(userId, "discord.save-activity", {}, async () => {
+      await upsertActivitySettings(supabaseAdmin, guildId, settings);
+      await Promise.all([
+        ...toAdd.map((id) => addIgnoredChannel(supabaseAdmin, guildId, id)),
+        ...toRemove.map((id) => removeIgnoredChannel(supabaseAdmin, guildId, id)),
+      ]);
+    });
 
     // Turning tracking (or voice tracking) off should close open voice
     // sessions now rather than on the next voice event.

@@ -16,6 +16,16 @@
 - The old `app_metadata.is_admin` JWT claim is no longer read anywhere; `user_roles` is the single source of admin truth.
 - The admin switch on `/users/[id]` writes `user_roles` through `grant_user_role` and `revoke_user_role`, which take the acting admin. The trigger on `user_roles` puts that admin on the `admin.role_granted` / `admin.role_revoked` event; a role row written straight to the database is logged without one.
 
+## Admin log
+
+`/admin-log` (Support) lists what admins did in web-admin, newest first: what, which admin, for which user, on what (an id), whether it worked and when. The **Admin log** button on a user's Activity tab shows only what was done for that user. Everyone who can open web-admin can read it, which is the role that can also make and remove admins; nobody can change it from here.
+
+- The server writes the row, in `admin_actions`, around the work itself (`src/lib/admin-log/logged.ts`). Actions that only read aren't in it, and neither is input that is refused before anything starts.
+- Opening a customer's Cloud OBS (desktop or controls) and reading an OBS password only work when the row can be written. Anything else has already happened by then, so it goes on and Sentry gets the row (`admin-log.write`).
+- What a page does by itself gives one row an hour per admin, action, target and result: autosaves, a preview that stays open, a Cloud OBS connection that is made again.
+- It holds ids, never names, email addresses, passwords or typed text. The page looks up the names, so a deleted account shows as *Deleted account* with the start of its id.
+- Rows go after a year (`purge_data_past_retention()`, see `docs/compliance-workflows.md`). The Discord event log and a user's Activity tab still show bans and role changes too, for 30 days.
+
 ## Second factor
 
 Twitch alone is one factor. A session is **strong** when `aal === 'aal2'` and the code is recent: the admin entered an authenticator-app (TOTP) code after the Twitch redirect, less than 12 hours ago. Helpers live in `packages/supabase/src/auth/session-strength.ts`.
@@ -40,7 +50,7 @@ TOTP enroll + verify must be on in every environment (local `supabase/config.tom
 
 ## Navigation
 
-The sidebar has six groups and 24 items (`src/lib/nav/nav-config.ts`). Sub-pages are tabs at the top of their page, not sidebar items; the tab row is drawn by the `(monitor)` layout from the same config, so adding a tab is one line there.
+The sidebar has six groups and 28 items (`src/lib/nav/nav-config.ts`). Sub-pages are tabs at the top of their page, not sidebar items; the tab row is drawn by the `(monitor)` layout from the same config, so adding a tab is one line there.
 
 | Group | Item | Route | Tabs |
 |---|---|---|---|
@@ -48,6 +58,8 @@ The sidebar has six groups and 24 items (`src/lib/nav/nav-config.ts`). Sub-pages
 | Support | Tickets | `/discord/tickets` | Queue, Stats, Settings |
 | Support | Users | `/users` | |
 | Support | Widget review | `/widget-library` | |
+| Support | Workflow review | `/workflow-library` | Waiting, In the library (`/workflow-library/published`) |
+| Support | Admin log | `/admin-log` | |
 | Content | Posts | `/content` | |
 | Content | Calendar | `/content/calendar` | |
 | Content | Reader comments | `/content/reader-comments` | Comments readers leave under blog posts and guides (not the notes admins leave each other on a draft). Lists by `?view=`: *Waiting* (a reader's first comment), *Reported*, *Showing*, *Hidden* and *Blocked readers*. Approving a comment lets that reader's next ones through; hiding or deleting one makes the next wait again, and so does the reader deleting their own comment while a report on it is open; blocking takes all their comments off the site until it is lifted. A decision is about the comment that was on the screen: when its writer deleted it since, also when they posted another one in its place, the admin is told it is gone and nothing changes. A post takes comments only after someone turned on *Reader comments* in its editor (Details): that saves right away in `reader_comment_posts` and isn't part of the draft, so Update, restore and duplicate don't touch it. The rules are SQL functions (migrations `20261228140000` to `20261228160000`, and `20270211100000` to `20270211100200`) |
@@ -96,6 +108,7 @@ The sidebar has six groups and 24 items (`src/lib/nav/nav-config.ts`). Sub-pages
 | `/traefik` | What Traefik counts about the requests it passes on, from the same Telegraf and bucket as `/apps`. A filter row picks the environment (`?env=`; production by default, "All" for every app on the server). **Right now** (last 5 minutes): share of 5xx answers, share of slow requests (over 1.2 s), share of 4xx answers, request rate, bytes out, open connections, then one row per app with the one in trouble on top. **Over the header's range**: error share, speed bands, requests per protocol, bytes in and out, and a table of which app answered with which error code. **Whole proxy**: open connections and requests per entrypoint, not filtered. Response time is shown as speed bands (under 0.1 s, to 0.3 s, to 1.2 s, to 5 s, over 5 s) because Traefik's histogram has only those four steps: a real p95 needs finer steps in `traefik.yml`. The bands and the slow share count HTTP only; a WebSocket stays open for minutes. Readers: `packages/metrics/src/queries/traefik-queries.ts`; the maths is in `packages/metrics/src/traefik-model.ts`. Charts and the error table refresh from `/api/metrics/traefik`. Same empty states as `/apps`. No alert rules read this data yet |
 | `/users`, `/users/[id]` | Everyone with an account: search, filter and sort; a row menu with **Grant access**; a user page with an **Actions** menu (grant access, ban or lift ban, make or remove admin, unlink Discord (the link, the server role and the sign-in), resync EventSub, delete account) and tabs for Overview, Plans, EventSub, Tickets, Discord and Activity. Plans (product subscriptions, independent of Stripe) are granted from the row menu or the Actions menu and edited or revoked on the user's **Plans** tab |
 | `/subscriptions` | Gone as a page: redirects to `/users?filter=paying` (the "Has a plan" filter), which lists the same people the old grants screen showed with a live plan |
+| `/admin-log` | What admins did, 50 on a page (see *Admin log* above); `?user=<id>` for what was done for one user |
 | `/widget-library` | Moderation queue for community widget submissions, six on a page (sandboxed iframe previews and the submitted code); an approval covers the content shown on the card |
 | `/discord/messages`, `/discord/messages/[id]` | Discord messages built visually (banners + embeds, themes, drag to reorder). A server has as many as it likes, each with a name and any text or announcement channel. Draft autosaves to `discord_built_messages`; **Publish** has the bot send or update the message, **Delete** has it remove the message from Discord too. The builder is `MessageBuilder` from `@repo/ui/message-builder`, the data model, limits, presets and starting templates are `@repo/discord-message` |
 | `/discord/announcements`, `/discord/announcements/[id]` | One-off announcements for the Discord: a simple form (title, text, colour, image, one link button, a ping: nobody, @everyone, @here or a role) next to a Discord-style preview. Rows live in `discord_announcements` with a status (`draft`, `scheduled`, `posting`, `posted`, `failed`). **Post now** has the bot send it, or edit the message in place (no second ping); **Post later** sets a time and the bot's scheduler (30 s tick, conditional claim) sends it; **Delete** removes it from Discord too. The shape, limits and Discord payload are `@repo/discord-message`'s `announcement` module |

@@ -11,6 +11,7 @@ import {
   deleteLibraryEntry,
 } from "@repo/supabase/queries/overlays/widgets";
 import { BAD_INPUT, toActionError, toDataError, type ActionResult } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { FORBIDDEN, tryAdminContext } from "@/lib/auth/admin-context";
 
 const WIDGET_LIBRARY_PATH = "/widget-library";
@@ -60,14 +61,16 @@ export async function approveLibraryEntry(input: z.input<typeof approveSchema>):
 
   const failed = "Couldn't approve that widget. Try again?";
   try {
-    const { data: approved, error } = await approveEntry(ctx.adminClient, entryId, reviewHash);
-    // Also after a refusal: what is on the screen isn't true anymore.
-    revalidatePath(WIDGET_LIBRARY_PATH);
-    if (error) {
-      reportError(error, "widget-library.approve", { entryId });
-      return { error: failed };
-    }
-    return { error: approved ? null : CHANGED };
+    return await logged(ctx.userId, "widget-library.approve", { target: entryId }, async () => {
+      const { data: approved, error } = await approveEntry(ctx.adminClient, entryId, reviewHash);
+      // Also after a refusal: what is on the screen isn't true anymore.
+      revalidatePath(WIDGET_LIBRARY_PATH);
+      if (error) {
+        reportError(error, "widget-library.approve", { entryId });
+        return { error: failed };
+      }
+      return { error: approved ? null : CHANGED };
+    });
   } catch (error) {
     return toActionError(error, "widget-library.approve", failed, { entryId });
   }
@@ -81,7 +84,7 @@ export async function rejectLibraryEntry(entryId: string): Promise<ActionResult>
 
   const failed = "Couldn't reject that widget. Try again?";
   try {
-    const { error } = await deleteLibraryEntry(ctx.adminClient, id.data);
+    const { error } = await logged(ctx.userId, "widget-library.reject", { target: id.data }, () => deleteLibraryEntry(ctx.adminClient, id.data));
     revalidatePath(WIDGET_LIBRARY_PATH);
     if (error) reportError(error, "widget-library.reject", { entryId: id.data });
     return { error: error ? failed : null };

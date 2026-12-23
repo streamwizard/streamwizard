@@ -5,6 +5,7 @@ import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 
 import { BAD_INPUT, toActionError } from "@/lib/actions/action-error";
+import { logged } from "@/lib/admin-log/logged";
 import { requireAdminContext, type AdminContext } from "@/lib/auth/admin-context";
 import { actorIdentity, eventIdentity } from "@/lib/platform-events";
 import { applyCloudObsPlan, CLOUD_OBS_PRODUCT_ID } from "@/lib/users/cloud-obs-access";
@@ -112,14 +113,16 @@ async function grant(
   // The new plan first, then the ones it replaces: a step that fails in
   // between leaves two plans, never none. The upsert covers a grant they
   // already had for this same plan.
-  const { error } = await upsertSubscriptionGrant(adminClient, {
-    user_id: userId,
-    plan_id: planId,
-    status,
-    granted_by: adminUserId,
-    grant_note: note,
-    current_period_end: expiresAt,
-  });
+  const { error } = await logged(adminUserId, "subscriptions.grant", { userId, target: planId }, () =>
+    upsertSubscriptionGrant(adminClient, {
+      user_id: userId,
+      plan_id: planId,
+      status,
+      granted_by: adminUserId,
+      grant_note: note,
+      current_period_end: expiresAt,
+    }),
+  );
   if (error) {
     reportError(error, "subscriptions.grant");
     return failure(GRANT_FAILED);
@@ -179,7 +182,9 @@ async function revoke({ adminClient, userId: adminUserId }: AdminContext, subscr
   // plan it was, so a failed read stops the revoke (runGrantChange reports it).
   const before = await getSubscriptionWithPlan(adminClient, subscriptionId);
   if (!before) return failure(NO_PLAN);
-  const { error } = await cancelSubscription(adminClient, subscriptionId);
+  const { error } = await logged(adminUserId, "subscriptions.revoke", { userId: before.user_id, target: before.plan_id }, () =>
+    cancelSubscription(adminClient, subscriptionId),
+  );
 
   if (error) {
     reportError(error, "subscriptions.revoke");
@@ -236,11 +241,13 @@ async function update(
   const before = await getSubscriptionWithPlan(adminClient, subscriptionId);
   if (!before) return failure(NO_PLAN);
   const expiresAt = updates.expiresAt === undefined ? before.current_period_end : updates.expiresAt;
-  const { error } = await updateSubscriptionGrant(adminClient, subscriptionId, {
-    status: updates.status,
-    current_period_end: expiresAt,
-    grant_note: updates.note,
-  });
+  const { error } = await logged(adminUserId, "subscriptions.update", { userId: before.user_id, target: before.plan_id }, () =>
+    updateSubscriptionGrant(adminClient, subscriptionId, {
+      status: updates.status,
+      current_period_end: expiresAt,
+      grant_note: updates.note,
+    }),
+  );
 
   if (error) {
     reportError(error, "subscriptions.update");

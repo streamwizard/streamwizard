@@ -5,6 +5,7 @@ import { z } from "zod";
 import { guidSchema } from "@repo/schemas/ids";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { discardCmsChanges } from "@repo/supabase/queries/cms/content";
+import { logged } from "@/lib/admin-log/logged";
 import {
   parseCmsInput,
   requireCmsAdmin,
@@ -36,7 +37,9 @@ export async function discardChangesAction(input: { id: string; lockVersion: num
   try {
     const actor = await requireCmsAdmin();
     const { id, lockVersion } = parseCmsInput(discardSchema, input);
-    const { data, error } = await discardCmsChanges(supabaseAdmin, id, actor, lockVersion);
+    const { data, error } = await logged(actor, "cms.discard-changes", { target: id }, () =>
+      discardCmsChanges(supabaseAdmin, id, actor, lockVersion),
+    );
     if (error) throwContentError(error, { conflict: CHANGED, notFound: GONE });
     const discarded = discardedSchema.parse(data);
     revalidatePath(`/content/${id}`, "layout");

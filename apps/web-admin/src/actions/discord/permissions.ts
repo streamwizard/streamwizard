@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { addCommandRole, getCommandRoles, removeCommandRole } from "@repo/supabase/queries/discord/discord";
+import { logged } from "@/lib/admin-log/logged";
 import { assertRole } from "@/lib/discord/api";
 import { parseInput, requireDiscordAdmin, toActionError, type DiscordActionResult } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
@@ -30,10 +31,12 @@ export async function saveCommandRoles(input: CommandRolesInput): Promise<Discor
     // New roles only, so a role deleted in Discord can still be removed.
     for (const id of toAdd) await assertRole(id);
 
-    await Promise.all([
-      ...toAdd.map((id) => addCommandRole(supabaseAdmin, guildId, commandName, id)),
-      ...toRemove.map((id) => removeCommandRole(supabaseAdmin, guildId, commandName, id)),
-    ]);
+    await logged(userId, "discord.save-command-roles", {}, () =>
+      Promise.all([
+        ...toAdd.map((id) => addCommandRole(supabaseAdmin, guildId, commandName, id)),
+        ...toRemove.map((id) => removeCommandRole(supabaseAdmin, guildId, commandName, id)),
+      ]),
+    );
 
     const bot = await callBot(guildId, "/cache/permissions", { commandName });
 

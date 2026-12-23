@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 
 // The CMS actions parse their arguments right after the admin check: bad
 // input comes back as `{ error }` and never reaches the database.
@@ -42,6 +43,7 @@ mock.module("@repo/sentry", () => ({
   },
 }));
 
+await keepAdminLog();
 const { addContentCommentAction, setContentReviewStateAction } = await import("./comments");
 const { restoreRevisionAction, saveContentDraftAction, trashContentAction } = await import("./content");
 const { createAuthorAction, searchAuthorAccountsAction } = await import("./authors");

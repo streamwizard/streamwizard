@@ -12,6 +12,7 @@ import {
   revokeSharedCmsPreviewTokens,
   type CmsPreviewTokenInput,
 } from "@repo/supabase/queries/cms/preview";
+import { logged } from "@/lib/admin-log/logged";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import { loadCmsPeople } from "@/lib/cms/people";
 import { env } from "@/lib/env";
@@ -85,7 +86,9 @@ export async function createEditorPreviewLinkAction(rawContentId: string): Promi
   try {
     const actor = await requireCmsAdmin();
     const contentId = parseCmsInput(idSchema, rawContentId);
-    const { url, row } = await makeLink({ contentId, createdBy: actor, purpose: "editor", label: null }, EDITOR_LINK_MS);
+    const { url, row } = await logged(actor, "cms.preview", { target: contentId }, () =>
+      makeLink({ contentId, createdBy: actor, purpose: "editor", label: null }, EDITOR_LINK_MS),
+    );
     return { error: null, url, id: row.id };
   } catch (error) {
     return { ...toCmsActionError(error, "create preview", "Couldn't make a preview link. Try again?"), url: null, id: null };
@@ -97,12 +100,10 @@ export async function extendEditorPreviewLinkAction(rawContentId: string, rawId:
   try {
     const actor = await requireCmsAdmin();
     const { contentId, id } = parseCmsInput(linkSchema, { contentId: rawContentId, id: rawId });
-    const { data, error } = await extendCmsEditorPreviewToken(supabaseAdmin, {
-      id,
-      contentId,
-      createdBy: actor,
-      expiresAt: new Date(Date.now() + EDITOR_LINK_MS).toISOString(),
-    });
+    const expiresAt = new Date(Date.now() + EDITOR_LINK_MS).toISOString();
+    const { data, error } = await logged(actor, "cms.preview", { target: contentId }, () =>
+      extendCmsEditorPreviewToken(supabaseAdmin, { id, contentId, createdBy: actor, expiresAt }),
+    );
     if (error) throw error;
     return { error: null, extended: data !== null };
   } catch (error) {
@@ -125,7 +126,9 @@ export async function createPreviewLinkAction(
     });
     // Before the link is made: it can only be shown once, so nothing may fail after that.
     const personOf = await loadCmsPeople([actor]);
-    const { url, row } = await makeLink({ contentId, createdBy: actor, purpose: "share", label }, hours * HOUR_MS);
+    const { url, row } = await logged(actor, "cms.create-preview-link", { target: contentId }, () =>
+      makeLink({ contentId, createdBy: actor, purpose: "share", label }, hours * HOUR_MS),
+    );
     return { error: null, url, link: toPreviewLink(row, personOf) };
   } catch (error) {
     return {
@@ -156,12 +159,12 @@ export async function listPreviewLinksAction(
 
 export async function revokePreviewLinkAction(rawContentId: string, rawId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     // A link that can't exist is already off.
     const parsed = linkSchema.safeParse({ contentId: rawContentId, id: rawId });
     if (!parsed.success) return { error: null };
     const { contentId, id } = parsed.data;
-    const { error } = await revokeCmsPreviewToken(supabaseAdmin, id, contentId);
+    const { error } = await logged(actor, "cms.revoke-preview-link", { target: contentId }, () => revokeCmsPreviewToken(supabaseAdmin, id, contentId));
     if (error) throw error;
     return { error: null };
   } catch (error) {
@@ -172,9 +175,9 @@ export async function revokePreviewLinkAction(rawContentId: string, rawId: strin
 /** Turns off every shared link of a post, also one another admin made a moment ago. */
 export async function revokeAllPreviewLinksAction(rawContentId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const contentId = parseCmsInput(idSchema, rawContentId);
-    const { error } = await revokeSharedCmsPreviewTokens(supabaseAdmin, contentId);
+    const { error } = await logged(actor, "cms.revoke-preview-links", { target: contentId }, () => revokeSharedCmsPreviewTokens(supabaseAdmin, contentId));
     if (error) throw error;
     return { error: null };
   } catch (error) {

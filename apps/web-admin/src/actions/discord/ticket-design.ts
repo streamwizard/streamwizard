@@ -31,6 +31,7 @@ import {
 } from "@repo/supabase/queries/tickets/config";
 import { getTicketSettings, upsertTicketSettings } from "@repo/supabase/queries/tickets/tickets";
 import { guidSchema } from "@repo/schemas/ids";
+import { logged } from "@/lib/admin-log/logged";
 import {
   DashboardError,
   parseId,
@@ -113,35 +114,37 @@ export async function saveTicketCategoryFormAction(
       if (existing && existing.kind !== field.kind) throw new DashboardError("A question can't change type. Add a new one instead.");
     }
 
-    await saveCategoryForm(
-      supabaseAdmin,
-      category.id,
-      next.map((field) => {
-        // Only free text has a style and lengths; a dropdown has options; an upload has a file count.
-        const isText = field.kind === "subject" || field.kind === "description" || field.kind === "text";
-        const isFile = field.kind === "file";
-        return {
-          id: field.id,
-          kind: field.kind,
-          label: field.label,
-          placeholder: field.placeholder,
-          style: isText ? field.style : "short",
-          required: field.required,
-          min_length: isText ? field.minLength : null,
-          max_length: isText ? field.maxLength : null,
-          min_files: isFile ? field.minFiles : null,
-          max_files: isFile ? field.maxFiles : null,
-          options:
-            field.kind === "select"
-              ? field.options.map((o) => ({
-                  label: o.label,
-                  value: o.value,
-                  description: o.description,
-                  emoji: o.emoji ?? null,
-                }))
-              : [],
-        };
-      }),
+    await logged(userId, "tickets.save-form", { target: category.id }, () =>
+      saveCategoryForm(
+        supabaseAdmin,
+        category.id,
+        next.map((field) => {
+          // Only free text has a style and lengths; a dropdown has options; an upload has a file count.
+          const isText = field.kind === "subject" || field.kind === "description" || field.kind === "text";
+          const isFile = field.kind === "file";
+          return {
+            id: field.id,
+            kind: field.kind,
+            label: field.label,
+            placeholder: field.placeholder,
+            style: isText ? field.style : "short",
+            required: field.required,
+            min_length: isText ? field.minLength : null,
+            max_length: isText ? field.maxLength : null,
+            min_files: isFile ? field.minFiles : null,
+            max_files: isFile ? field.maxFiles : null,
+            options:
+              field.kind === "select"
+                ? field.options.map((o) => ({
+                    label: o.label,
+                    value: o.value,
+                    description: o.description,
+                    emoji: o.emoji ?? null,
+                  }))
+                : [],
+          };
+        }),
+      ),
     );
 
     const summary = (list: { kind: string; label: string }[]) => list.map((f) => `${f.label} (${f.kind})`);
@@ -185,7 +188,10 @@ export async function saveTicketOpeningMessageAction(
 
     const category = await getTicketCategory(supabaseAdmin, guildId, id);
     if (!category) throw new DashboardError(GONE);
-    if (!(await setCategoryOpeningMessage(supabaseAdmin, guildId, category.id, next as Json))) throw new DashboardError(GONE);
+    const saved = await logged(userId, "tickets.save-opening-message", { target: category.id }, () =>
+      setCategoryOpeningMessage(supabaseAdmin, guildId, category.id, next as Json),
+    );
+    if (!saved) throw new DashboardError(GONE);
 
     await recordChange({
       userId,
@@ -212,7 +218,7 @@ export async function saveTicketPanelAction(panel: TicketPanel): Promise<Discord
     assertSendable(next.message, { allowedVariables: TICKET_PANEL_VARIABLES.map((v) => v.key) });
 
     const current = await getTicketSettings(supabaseAdmin, guildId);
-    await upsertTicketSettings(supabaseAdmin, guildId, { panel: next as unknown as Json });
+    await logged(userId, "tickets.save-panel", {}, () => upsertTicketSettings(supabaseAdmin, guildId, { panel: next as unknown as Json }));
 
     await recordChange({
       userId,

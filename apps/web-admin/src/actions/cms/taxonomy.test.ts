@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 
 // The database queues the refresh together with the change. The action does the
 // same refresh right away and names the queued one, and does nothing when
@@ -37,6 +38,7 @@ const realCache = await import("next/cache");
 mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 
 const revalidate = await import("@/lib/cms/publish/revalidate");
+await keepAdminLog();
 const { createTagAction, deleteCategoryAction, deleteTagAction, mergeTagsAction, saveCategoryAction, saveTagAction } =
   await import("./taxonomy");
 

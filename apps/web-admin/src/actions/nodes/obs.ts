@@ -5,6 +5,7 @@ import { z } from "zod";
 import { ADMIN_NODE_SCOPES, signNodeToken, type AdminNodeScope, type NodeTokenScope } from "@repo/node-token";
 import { guidSchema } from "@repo/schemas/ids";
 import { revalidatePath } from "next/cache";
+import { logged } from "@/lib/admin-log/logged";
 import { env } from "@/lib/env";
 import { toActionError, toDataError, type DataResult } from "@/lib/actions/action-error";
 import { FORBIDDEN, tryAdminContext, type AdminContext } from "@/lib/auth/admin-context";
@@ -57,19 +58,18 @@ export async function mintAdminNodeTokenAction(
   if (!parsed.success) return { data: null, error: "Invalid scope" };
 
   try {
-    let nodeId: string;
-    let instanceId: string | undefined;
-    if ("instanceId" in parsed.data.target) {
-      const instance = await getInstanceByIdWithOwner(ctx.adminClient, parsed.data.target.instanceId);
-      if (!instance) return { data: null, error: INSTANCE_NOT_FOUND };
-      nodeId = instance.node_id;
-      instanceId = instance.id;
-    } else {
+    if ("nodeId" in parsed.data.target) {
       const node = await getNodeById(ctx.adminClient, parsed.data.target.nodeId);
       if (!node) return { data: null, error: NODE_NOT_FOUND };
-      nodeId = node.id;
+      // Only good for the node's own numbers: it names no instance, so it isn't in the admin log.
+      return { data: { token: await signAdminNodeToken(ctx.userId, node.id, parsed.data.scope) }, error: null };
     }
-    return { data: { token: await signAdminNodeToken(ctx.userId, nodeId, parsed.data.scope, instanceId) }, error: null };
+    const instance = await getInstanceByIdWithOwner(ctx.adminClient, parsed.data.target.instanceId);
+    if (!instance) return { data: null, error: INSTANCE_NOT_FOUND };
+    const token = await logged(ctx.userId, "nodes.open-instance", { userId: instance.user_id, target: instance.id }, () =>
+      signAdminNodeToken(ctx.userId, instance.node_id, parsed.data.scope, instance.id),
+    );
+    return { data: { token }, error: null };
   } catch (err) {
     return toDataError(err, "node-token.sign", AUTHORIZE_FAILED);
   }
@@ -123,11 +123,10 @@ export async function createNodeAction(
 
   try {
     const claim = generateClaimToken(CLAIM_TOKEN_TTL_MS);
-    const { data, error } = await createNode(ctx.adminClient, {
-      ...parsed.data,
-      claim_token_hash: claim.tokenHash,
-      claim_token_expires_at: claim.expiresAt,
-    });
+    const node = { ...parsed.data, claim_token_hash: claim.tokenHash, claim_token_expires_at: claim.expiresAt };
+    const { data, error } = await logged(ctx.userId, "nodes.create", (created) => ({ target: created.data?.id }), () =>
+      createNode(ctx.adminClient, node),
+    );
     if (error || !data) return { data: null, error: error ?? "Couldn't create that node." };
 
     revalidatePath(NODES_PATH);
@@ -152,7 +151,9 @@ export async function updateNodeAction(id: string, fields: ObsNodeCapacity): Pro
     // filled that column in itself when it linked, and wiping it would make the
     // node unreachable from the panel until it re-reports.
     const { api_url, ...rest } = parsed.data;
-    const { data, error } = await updateNodeCapacity(ctx.adminClient, nodeId.data, api_url === null ? rest : parsed.data);
+    const { data, error } = await logged(ctx.userId, "nodes.update", { target: nodeId.data }, () =>
+      updateNodeCapacity(ctx.adminClient, nodeId.data, api_url === null ? rest : parsed.data),
+    );
     if (error) return { data: null, error };
 
     revalidatePath(NODES_PATH);
@@ -215,34 +216,43 @@ export async function createInstanceAction(
   if (!parsed.success) return { data: null, error: "Pick a node, resolution and template the node offers." };
 
   try {
-    // Resolve the node's API URL server-side — never trust a client-supplied URL
-    // because the fetch below attaches a node token for it.
-    const node = await getNodeById(ctx.adminClient, parsed.data.nodeId);
-    if (!node?.api_url) return { data: null, error: NO_API_URL };
-
-    // Sent to the node in plaintext (it has to write it into OBS anyway).
-    // rest-api encrypts it when the node stores the row; the node never sees
-    // ciphertext or the encryption key.
-    const obsWsPassword = randomUUID().replace(/-/g, "");
-
-    let token: string;
-    try {
-      token = await signAdminNodeToken(ctx.userId, node.id, "instances:create");
-    } catch (err) {
-      return toDataError(err, "node-token.sign", AUTHORIZE_FAILED);
-    }
-
-    const res = await fetch(`${node.api_url.replace(/\/$/, "")}/instances`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ ...parsed.data.options, obs_ws_password: obsWsPassword }),
-    });
-    if (!res.ok) return { data: null, error: await nodeError(res, `Failed to create instance (${res.status})`) };
-
-    return { data: (await res.json()) as ObsInstance, error: null };
+    return await logged(
+      ctx.userId,
+      "nodes.create-instance",
+      ({ data }) => (data ? { userId: data.user_id, target: data.id } : { target: parsed.data.nodeId }),
+      () => createInstance(ctx, parsed.data),
+    );
   } catch (err) {
     return toDataError(err, "obs-nodes.create-instance", "Couldn't reach that node. Try again in a minute.", { nodeId: parsed.data.nodeId });
   }
+}
+
+async function createInstance(ctx: AdminContext, { nodeId, options }: z.infer<typeof createInstanceSchema>): Promise<DataResult<ObsInstance>> {
+  // Resolve the node's API URL server-side — never trust a client-supplied URL
+  // because the fetch below attaches a node token for it.
+  const node = await getNodeById(ctx.adminClient, nodeId);
+  if (!node?.api_url) return { data: null, error: NO_API_URL };
+
+  // Sent to the node in plaintext (it has to write it into OBS anyway).
+  // rest-api encrypts it when the node stores the row; the node never sees
+  // ciphertext or the encryption key.
+  const obsWsPassword = randomUUID().replace(/-/g, "");
+
+  let token: string;
+  try {
+    token = await signAdminNodeToken(ctx.userId, node.id, "instances:create");
+  } catch (err) {
+    return toDataError(err, "node-token.sign", AUTHORIZE_FAILED);
+  }
+
+  const res = await fetch(`${node.api_url.replace(/\/$/, "")}/instances`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ ...options, obs_ws_password: obsWsPassword }),
+  });
+  if (!res.ok) return { data: null, error: await nodeError(res, `Failed to create instance (${res.status})`) };
+
+  return { data: (await res.json()) as ObsInstance, error: null };
 }
 
 // Admin-scoped instance lifecycle calls to obs-instance-manager. These used to
@@ -273,6 +283,12 @@ async function callInstanceManagerAdmin(
   return { data: res, error: null };
 }
 
+/** For the admin log: which instance, and whose it is. */
+async function aboutInstance(ctx: AdminContext, instanceId: string) {
+  const instance = await getInstanceByIdWithOwner(ctx.adminClient, instanceId);
+  return { userId: instance?.user_id, target: instanceId };
+}
+
 const toggleSchema = instanceTargetSchema.extend({ action: z.enum(["start", "stop"]) });
 
 export async function toggleInstanceAdminAction(
@@ -287,10 +303,12 @@ export async function toggleInstanceAdminAction(
   const { action: verb, ...target } = parsed.data;
 
   try {
-    const { data: res, error } = await callInstanceManagerAdmin(ctx, target, `/admin/instances/${target.instanceId}/${verb}`, "POST");
-    if (!res) return { data: null, error };
-    if (!res.ok) return { data: null, error: await nodeError(res, `Failed to ${verb} container (${res.status})`) };
-    return { data: (await res.json()) as { status: string }, error: null };
+    return await logged(ctx.userId, `nodes.${verb}-instance`, await aboutInstance(ctx, target.instanceId), async () => {
+      const { data: res, error } = await callInstanceManagerAdmin(ctx, target, `/admin/instances/${target.instanceId}/${verb}`, "POST");
+      if (!res) return { data: null, error };
+      if (!res.ok) return { data: null, error: await nodeError(res, `Failed to ${verb} container (${res.status})`) };
+      return { data: (await res.json()) as { status: string }, error: null };
+    });
   } catch (err) {
     return toDataError(err, "obs-nodes.toggle-instance", "Couldn't reach that node. Try again in a minute.", { instanceId: target.instanceId });
   }
@@ -303,10 +321,12 @@ export async function removeInstanceAdminAction(nodeId: string, instanceId: stri
   if (!parsed.success) return { error: INSTANCE_NOT_FOUND };
 
   try {
-    const { data: res, error } = await callInstanceManagerAdmin(ctx, parsed.data, `/admin/instances/${parsed.data.instanceId}`, "DELETE");
-    if (!res) return { error };
-    if (!res.ok) return { error: await nodeError(res, `Failed to remove instance (${res.status})`) };
-    return { error: null };
+    return await logged(ctx.userId, "nodes.remove-instance", await aboutInstance(ctx, parsed.data.instanceId), async () => {
+      const { data: res, error } = await callInstanceManagerAdmin(ctx, parsed.data, `/admin/instances/${parsed.data.instanceId}`, "DELETE");
+      if (!res) return { error };
+      if (!res.ok) return { error: await nodeError(res, `Failed to remove instance (${res.status})`) };
+      return { error: null };
+    });
   } catch (err) {
     return toActionError(err, "obs-nodes.remove-instance", "Couldn't reach that node. Try again in a minute.", { instanceId: parsed.data.instanceId });
   }
@@ -324,11 +344,14 @@ export async function getInstanceObsWsPasswordAdminAction(instanceId: string): P
   try {
     const fields = await getInstanceObsWsPasswordFields(ctx.adminClient, id.data);
     if (!fields) return { data: null, error: INSTANCE_NOT_FOUND };
-    const { ciphertext, iv, tag } = fields;
+    const { owner, ciphertext, iv, tag } = fields;
     if (!ciphertext || !iv || !tag) return { data: null, error: "Password not set on this instance." };
 
     const { decryptToken } = await import("@repo/supabase/crypto");
-    return { data: { password: decryptToken(ciphertext, iv, tag) }, error: null };
+    const password = await logged(ctx.userId, "nodes.read-obs-password", { userId: owner, target: id.data }, async () =>
+      decryptToken(ciphertext, iv, tag),
+    );
+    return { data: { password }, error: null };
   } catch (err) {
     return toDataError(err, "obs-nodes.ws-password", "Couldn't read that instance's password.", { instanceId: id.data });
   }
@@ -341,7 +364,7 @@ export async function deleteNodeAction(id: string): Promise<{ error: string | nu
   if (!nodeId.success) return { error: NODE_NOT_FOUND };
 
   try {
-    const { error } = await deleteNode(ctx.adminClient, nodeId.data);
+    const { error } = await logged(ctx.userId, "nodes.delete", { target: nodeId.data }, () => deleteNode(ctx.adminClient, nodeId.data));
     revalidatePath(NODES_PATH);
     return { error };
   } catch (err) {

@@ -37,22 +37,23 @@ export async function getInstanceByIdWithOwner(
  * Encrypted obs-websocket password columns for one instance. `userId` scopes it
  * to an owner; admin callers omit it. Returns null when the instance doesn't
  * exist — an existing instance with no password set comes back with null fields,
- * which callers report differently.
+ * which callers report differently. `owner` is the user whose instance it is.
  */
 export async function getInstanceObsWsPasswordFields(
   client: DBClient,
   instanceId: string,
   userId?: string,
-): Promise<{ ciphertext: string | null; iv: string | null; tag: string | null } | null> {
+): Promise<{ owner: string; ciphertext: string | null; iv: string | null; tag: string | null } | null> {
   const query = client
     .from("obs_instances")
-    .select("obs_ws_password_ciphertext, obs_ws_password_iv, obs_ws_password_tag")
+    .select("user_id, obs_ws_password_ciphertext, obs_ws_password_iv, obs_ws_password_tag")
     .eq("id", instanceId);
 
   const { data, error } = await (userId ? query.eq("user_id", userId) : query).maybeSingle();
   if (error || !data) return null;
 
   return {
+    owner: data.user_id,
     ciphertext: data.obs_ws_password_ciphertext,
     iv: data.obs_ws_password_iv,
     tag: data.obs_ws_password_tag,

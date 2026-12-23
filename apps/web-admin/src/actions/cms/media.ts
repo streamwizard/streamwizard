@@ -19,6 +19,7 @@ import {
   updateCmsAssetAlt,
   updateCmsAssetFocus,
 } from "@repo/supabase/queries/cms/assets";
+import { logged } from "@/lib/admin-log/logged";
 import {
   CmsError,
   parseCmsInput,
@@ -137,19 +138,21 @@ export async function createCmsUploadAction(rawRequest: CmsUploadRequest): Promi
 
     const id = randomUUID();
     const key = cmsAssetKey(id, request.fileName, request.mimeType);
-    const { error } = await insertPendingCmsAsset(supabaseAdmin, {
-      id,
-      key,
-      originalName: request.fileName.normalize("NFC"),
-      mimeType: request.mimeType,
-      sizeBytes: request.size,
-      width: request.width,
-      height: request.height,
-      alt: request.decorative ? "" : request.alt.trim(),
-      isDecorative: request.decorative,
-      fingerprint: request.fingerprint ?? null,
-      createdBy: actor,
-    });
+    const { error } = await logged(actor, "cms.start-upload", { target: id }, () =>
+      insertPendingCmsAsset(supabaseAdmin, {
+        id,
+        key,
+        originalName: request.fileName.normalize("NFC"),
+        mimeType: request.mimeType,
+        sizeBytes: request.size,
+        width: request.width,
+        height: request.height,
+        alt: request.decorative ? "" : request.alt.trim(),
+        isDecorative: request.decorative,
+        fingerprint: request.fingerprint ?? null,
+        createdBy: actor,
+      }),
+    );
     if (error) throw error;
 
     const url = await r2.presignPut(key, request.mimeType, request.size, PRESIGN_EXPIRY_SECONDS);
@@ -161,7 +164,7 @@ export async function createCmsUploadAction(rawRequest: CmsUploadRequest): Promi
 
 export async function confirmCmsUploadAction(rawId: string): Promise<AssetResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(idSchema, rawId);
     const { data: row, error } = await selectCmsAsset(supabaseAdmin, id);
     if (error) throw error;
@@ -170,9 +173,12 @@ export async function confirmCmsUploadAction(rawId: string): Promise<AssetResult
 
     const r2 = cmsStorage();
     const bytes = await acceptUpload(r2, row);
-    const { data: ready, error: readyError } = await markCmsAssetReady(supabaseAdmin, row.id, bytes.length);
-    if (readyError) throw readyError;
-    if (!ready) throw new CmsError(GONE);
+    const ready = await logged(actor, "cms.finish-upload", { target: row.id }, async () => {
+      const { data, error: readyError } = await markCmsAssetReady(supabaseAdmin, row.id, bytes.length);
+      if (readyError) throw readyError;
+      if (!data) throw new CmsError(GONE);
+      return data;
+    });
     await keepForAYear(r2, ready, bytes);
     revalidatePath(MEDIA_PATH);
     return { error: null, asset: toMediaItem(ready) };
@@ -186,13 +192,15 @@ export async function updateCmsAssetAction(
   input: { alt: string; decorative: boolean },
 ): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const { id, ...parsed } = parseCmsInput(altSchema, { ...input, id: rawId }, "Check the alt text.");
     const alt = parsed.decorative ? "" : parsed.alt.trim();
     if (!parsed.decorative && !alt) throw new CmsError("Add alt text, or mark the image as decorative.");
 
     const cacheTags = [cmsTags.taxonomy];
-    const { data: refreshId, error } = await updateCmsAssetAlt(supabaseAdmin, id, alt, parsed.decorative, cacheTags);
+    const { data: refreshId, error } = await logged(actor, "cms.save-image", { target: id }, () =>
+      updateCmsAssetAlt(supabaseAdmin, id, alt, parsed.decorative, cacheTags),
+    );
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
     // Avatars are read live. A live post's cover changes on its next Update. An
     // image inside a post has its own alt text, set in the editor.
@@ -207,9 +215,11 @@ export async function updateCmsAssetAction(
 /** Sets what stays in view where the image is cropped: x and y in percent from the top left. */
 export async function updateCmsAssetFocusAction(input: { id: string; x: number; y: number }): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const { id, ...focus } = parseCmsInput(focusSchema, input, "Pick a point on the image.");
-    const { data, error } = await updateCmsAssetFocus(supabaseAdmin, id, focus, [cmsTags.taxonomy]);
+    const { data, error } = await logged(actor, "cms.save-image-focus", { target: id }, () =>
+      updateCmsAssetFocus(supabaseAdmin, id, focus, [cmsTags.taxonomy]),
+    );
     if (error) throwContentError(error, { conflict: GONE, notFound: GONE });
     const refreshes = mergeSchema.parse(data);
     // The one without a post: it is someone's avatar, and those are read with the authors.
@@ -224,7 +234,7 @@ export async function updateCmsAssetFocusAction(input: { id: string; x: number; 
 
 export async function deleteCmsAssetAction(rawId: string): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const id = parseCmsInput(idSchema, rawId);
     const { data: row, error } = await selectCmsAsset(supabaseAdmin, id);
     if (error) throw error;
@@ -237,7 +247,7 @@ export async function deleteCmsAssetAction(rawId: string): Promise<CmsActionResu
 
     // Row first, then the object: a failed object delete leaves a file nobody
     // points at, never a row pointing at nothing.
-    const { error: deleteError } = await deleteCmsAssetRow(supabaseAdmin, row.id);
+    const { error: deleteError } = await logged(actor, "cms.delete-image", { target: row.id }, () => deleteCmsAssetRow(supabaseAdmin, row.id));
     if (deleteError) throw deleteError;
     await removeFile(row.key);
     return { error: null };
@@ -252,10 +262,10 @@ export async function deleteCmsAssetAction(rawId: string): Promise<CmsActionResu
  */
 export async function deleteCmsAssetFromVersionsAction(input: { id: string }): Promise<CmsActionResult> {
   try {
-    await requireCmsAdmin();
+    const actor = await requireCmsAdmin();
     const { id } = parseCmsInput(z.object({ id: idSchema }), input);
     if ((await usageOf(id)) === "used") throw new CmsError(STILL_USED);
-    const { data: key, error } = await deleteCmsAssetFromVersions(supabaseAdmin, id);
+    const { data: key, error } = await logged(actor, "cms.delete-image", { target: id }, () => deleteCmsAssetFromVersions(supabaseAdmin, id));
     if (error) throwContentError(error, { conflict: STILL_USED, notFound: GONE });
     if (key) await removeFile(key);
     return { error: null };

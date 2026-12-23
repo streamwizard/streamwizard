@@ -24,6 +24,7 @@ import {
 } from "@repo/supabase/queries/tickets/config";
 import { parseTicketPanel } from "@repo/discord-message";
 import { getTicketSettings } from "@repo/supabase/queries/tickets/tickets";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel, assertRole } from "@/lib/discord/api";
 import {
   DashboardError,
@@ -96,19 +97,21 @@ export async function createTicketCategoryAction(input: TicketCategoryFormInput)
     const existing = await listTicketCategories(supabaseAdmin, guildId);
     if (existing.filter(isActiveCategory).length >= TICKET_ACTIVE_LIMIT) throw new DashboardError(tooMany("categories"));
 
-    const created = await createTicketCategory(supabaseAdmin, guildId, {
-      slug: uniqueTicketSlug(
-        next.name,
-        existing.map((c) => c.slug),
-        "category",
-      ),
-      position: existing.length,
-      name: next.name,
-      description: next.description,
-      emoji: next.emoji,
-      enabled: next.enabled,
-      discord_category_id: next.discordCategoryId,
-    });
+    const created = await logged(userId, "tickets.create-category", (category) => ({ target: category.id }), () =>
+      createTicketCategory(supabaseAdmin, guildId, {
+        slug: uniqueTicketSlug(
+          next.name,
+          existing.map((c) => c.slug),
+          "category",
+        ),
+        position: existing.length,
+        name: next.name,
+        description: next.description,
+        emoji: next.emoji,
+        enabled: next.enabled,
+        discord_category_id: next.discordCategoryId,
+      }),
+    );
 
     await recordChange({
       userId,
@@ -149,7 +152,10 @@ export async function updateTicketCategoryAction(
       enabled: next.enabled,
       discord_category_id: next.discordCategoryId,
     };
-    if (!(await updateTicketCategory(supabaseAdmin, guildId, current.id, after))) throw new DashboardError(GONE);
+    const saved = await logged(userId, "tickets.save-category", { target: current.id }, () =>
+      updateTicketCategory(supabaseAdmin, guildId, current.id, after),
+    );
+    if (!saved) throw new DashboardError(GONE);
 
     await recordChange({
       userId,
@@ -196,7 +202,10 @@ export async function saveTicketCategoryRulesAction(id: string, input: TicketCat
       feedback_enabled: next.feedbackEnabled,
       channel_name_template: next.channelNameTemplate,
     };
-    if (!(await updateTicketCategory(supabaseAdmin, guildId, current.id, after))) throw new DashboardError(GONE);
+    const saved = await logged(userId, "tickets.save-category", { target: current.id }, () =>
+      updateTicketCategory(supabaseAdmin, guildId, current.id, after),
+    );
+    if (!saved) throw new DashboardError(GONE);
 
     await recordChange({
       userId,
@@ -218,7 +227,9 @@ export async function removeTicketCategoryAction(id: string): Promise<TicketOpti
     const current = (await listTicketCategories(supabaseAdmin, guildId)).find((c) => c.id === optionId);
     if (!current) throw new DashboardError(GONE);
 
-    const outcome = await removeTicketCategory(supabaseAdmin, guildId, current.id);
+    const outcome = await logged(userId, "tickets.remove-category", { target: current.id }, () =>
+      removeTicketCategory(supabaseAdmin, guildId, current.id),
+    );
     if (!outcome) throw new DashboardError(GONE);
 
     await recordChange({
@@ -244,7 +255,9 @@ export async function restoreTicketCategoryAction(id: string): Promise<DiscordAc
     if (!current) throw new DashboardError(GONE);
     if (existing.filter(isActiveCategory).length >= TICKET_ACTIVE_LIMIT) throw new DashboardError(tooMany("categories"));
 
-    await updateTicketCategory(supabaseAdmin, guildId, current.id, { archived_at: null });
+    await logged(userId, "tickets.restore-category", { target: current.id }, () =>
+      updateTicketCategory(supabaseAdmin, guildId, current.id, { archived_at: null }),
+    );
     await recordChange({
       userId,
       guildId,
@@ -260,9 +273,9 @@ export async function restoreTicketCategoryAction(id: string): Promise<DiscordAc
 
 export async function reorderTicketCategoriesAction(orderedIds: string[]): Promise<DiscordActionResult> {
   try {
-    const { guildId } = await requireDiscordAdmin();
+    const { userId, guildId } = await requireDiscordAdmin();
     const ids = parseOrder(orderedIds);
-    await reorderTicketCategories(supabaseAdmin, guildId, ids);
+    await logged(userId, "tickets.reorder-categories", {}, () => reorderTicketCategories(supabaseAdmin, guildId, ids));
     return await finish(guildId, true);
   } catch (error) {
     return toActionError(error, "reorder ticket categories", "Couldn't save the new order. Try again?");
@@ -279,15 +292,17 @@ export async function createTicketProductAction(input: TicketProductFormInput): 
     const existing = await listTicketProducts(supabaseAdmin, guildId);
     if (existing.filter(isActiveProduct).length >= TICKET_ACTIVE_LIMIT) throw new DashboardError(tooMany("products"));
 
-    const created = await createTicketProduct(supabaseAdmin, guildId, {
-      slug: uniqueTicketSlug(
-        next.label,
-        existing.map((p) => p.slug),
-        "product",
-      ),
-      position: existing.length,
-      ...next,
-    });
+    const created = await logged(userId, "tickets.create-product", (product) => ({ target: product.id }), () =>
+      createTicketProduct(supabaseAdmin, guildId, {
+        slug: uniqueTicketSlug(
+          next.label,
+          existing.map((p) => p.slug),
+          "product",
+        ),
+        position: existing.length,
+        ...next,
+      }),
+    );
 
     await recordChange({
       userId,
@@ -310,7 +325,10 @@ export async function updateTicketProductAction(id: string, input: TicketProduct
     const current = (await listTicketProducts(supabaseAdmin, guildId)).find((p) => p.id === optionId);
     if (!current) throw new DashboardError(GONE);
 
-    if (!(await updateTicketProduct(supabaseAdmin, guildId, current.id, next))) throw new DashboardError(GONE);
+    const saved = await logged(userId, "tickets.save-product", { target: current.id }, () =>
+      updateTicketProduct(supabaseAdmin, guildId, current.id, next),
+    );
+    if (!saved) throw new DashboardError(GONE);
 
     await recordChange({
       userId,
@@ -332,7 +350,9 @@ export async function removeTicketProductAction(id: string): Promise<TicketOptio
     const current = (await listTicketProducts(supabaseAdmin, guildId)).find((p) => p.id === optionId);
     if (!current) throw new DashboardError(GONE);
 
-    const outcome = await removeTicketProduct(supabaseAdmin, guildId, current.id);
+    const outcome = await logged(userId, "tickets.remove-product", { target: current.id }, () =>
+      removeTicketProduct(supabaseAdmin, guildId, current.id),
+    );
     if (!outcome) throw new DashboardError(GONE);
 
     await recordChange({
@@ -358,7 +378,9 @@ export async function restoreTicketProductAction(id: string): Promise<DiscordAct
     if (!current) throw new DashboardError(GONE);
     if (existing.filter(isActiveProduct).length >= TICKET_ACTIVE_LIMIT) throw new DashboardError(tooMany("products"));
 
-    await updateTicketProduct(supabaseAdmin, guildId, current.id, { archived_at: null });
+    await logged(userId, "tickets.restore-product", { target: current.id }, () =>
+      updateTicketProduct(supabaseAdmin, guildId, current.id, { archived_at: null }),
+    );
     await recordChange({
       userId,
       guildId,
@@ -374,9 +396,9 @@ export async function restoreTicketProductAction(id: string): Promise<DiscordAct
 
 export async function reorderTicketProductsAction(orderedIds: string[]): Promise<DiscordActionResult> {
   try {
-    const { guildId } = await requireDiscordAdmin();
+    const { userId, guildId } = await requireDiscordAdmin();
     const ids = parseOrder(orderedIds);
-    await reorderTicketProducts(supabaseAdmin, guildId, ids);
+    await logged(userId, "tickets.reorder-products", {}, () => reorderTicketProducts(supabaseAdmin, guildId, ids));
     return await finish(guildId);
   } catch (error) {
     return toActionError(error, "reorder ticket products", "Couldn't save the new order. Try again?");

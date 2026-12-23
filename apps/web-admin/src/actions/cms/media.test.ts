@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { R2Storage } from "@repo/storage";
+import { keepAdminLog } from "@/lib/admin-log/test-admin-log";
 import { MAX_ANIMATED_BYTES } from "@/lib/cms/media/media";
 import {
   avif,
@@ -92,6 +93,7 @@ mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
 const cmsStorage = await import("@/lib/cms/media/storage");
 const assets = await import("@repo/supabase/queries/cms/assets");
 const sentry = await import("@repo/sentry");
+await keepAdminLog();
 const {
   confirmCmsUploadAction,
   createCmsUploadAction,

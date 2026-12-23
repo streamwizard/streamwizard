@@ -6,6 +6,7 @@ import { contentType } from "@repo/cms/draft/draft-row";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { publishCmsContent, unarchiveCmsContent, unpublishCmsContent } from "@repo/supabase/queries/cms/content";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
+import { logged } from "@/lib/admin-log/logged";
 import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError } from "@/lib/cms/action";
 import {
   assertPublishable,
@@ -55,7 +56,9 @@ export async function publishContentAction(
 
     await assertPublishable(row);
 
-    const { data, error } = await publishCmsContent(supabaseAdmin, id, actor, lockVersion, update && minorEdit);
+    const { data, error } = await logged(actor, "cms.publish", { target: id }, () =>
+      publishCmsContent(supabaseAdmin, id, actor, lockVersion, update && minorEdit),
+    );
     if (error) throwDbError(error);
     const result = data as {
       before?: unknown;
@@ -105,7 +108,9 @@ export async function unpublishContentAction(
     const move = transition(row.status as ContentStatus, to === "draft" ? "unpublish" : "archive", { now: new Date() });
     if (!move.ok) throw new CmsError(move.error);
 
-    const { data, error } = await unpublishCmsContent(supabaseAdmin, id, actor, lockVersion, to);
+    const { data, error } = await logged(actor, to === "draft" ? "cms.unpublish" : "cms.archive", { target: id }, () =>
+      unpublishCmsContent(supabaseAdmin, id, actor, lockVersion, to),
+    );
     if (error) throwDbError(error);
     const result = data as { before?: unknown; lock_version: number; refresh_id?: number | null };
 
@@ -143,9 +148,12 @@ export async function unarchiveContentAction(rawId: string, rawLockVersion: numb
     const move = transition(row.status as ContentStatus, "unarchive", { now: new Date() });
     if (!move.ok) throw new CmsError(move.error);
 
-    const { data, error } = await unarchiveCmsContent(supabaseAdmin, id, actor, lockVersion);
-    if (error) throwDbError(error);
-    if (!data) throw new CmsError(MOVED);
+    const data = await logged(actor, "cms.unarchive", { target: id }, async () => {
+      const unarchived = await unarchiveCmsContent(supabaseAdmin, id, actor, lockVersion);
+      if (unarchived.error) throwDbError(unarchived.error);
+      if (!unarchived.data) throw new CmsError(MOVED);
+      return unarchived.data;
+    });
     refreshAdmin(id);
     return { error: null, lockVersion: data.lock_version, url: null };
   } catch (error) {

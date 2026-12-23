@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { getDiscordUserIdForUser, getGuildSettings, upsertGuildSettings } from "@repo/supabase/queries/discord/discord";
+import { logged } from "@/lib/admin-log/logged";
 import { assertChannel, assertRoleAssignable } from "@/lib/discord/api";
 import { DashboardError, parseInput, requireDiscordAdmin, toActionError, type DiscordActionResult } from "@/lib/discord/action";
 import { recordChange } from "@/lib/discord/audit";
@@ -35,7 +36,7 @@ export async function saveWelcomeSettings(input: WelcomeSettingsInput): Promise<
       join_role_id: next.joinRoleId,
     };
 
-    await upsertGuildSettings(supabaseAdmin, guildId, after);
+    await logged(userId, "discord.save-welcome", {}, () => upsertGuildSettings(supabaseAdmin, guildId, after));
 
     // Same as /setup: members verified under the old role move to the new
     // one, or they'd keep the old role forever. Clearing the role leaves
@@ -78,7 +79,9 @@ export async function sendTestWelcome(): Promise<DiscordActionResult & { channel
       throw new DashboardError("Link your Discord account in StreamWizard first. The test welcome uses you as the new member.");
     }
 
-    const result = await callBot<{ channelId: string; welcomeEnabled: boolean }>(guildId, "/test-welcome", { discordUserId });
+    const result = await logged(userId, "discord.test-welcome", {}, () =>
+      callBot<{ channelId: string; welcomeEnabled: boolean }>(guildId, "/test-welcome", { discordUserId }),
+    );
     if (!result.ok) throw new DashboardError(result.error);
 
     await recordChange({ userId, guildId, section: "welcome", action: "test_welcome" });
