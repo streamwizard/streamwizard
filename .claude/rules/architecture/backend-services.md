@@ -82,7 +82,7 @@ Hono. `src/app.ts` builds the app (middleware order and route mounting); `src/in
 
 ### Twitch bot and EventSub
 
-`apps/streamwizard-bot` handles EventSub events and chat, then forwards overlay events to ws-server. `stream.online` and `stream.offline` arrive only through the rest-api webhook. Transport code belongs in `@repo/twitch-eventsub`, Helix calls in `@repo/twitch-api`.
+`apps/streamwizard-bot` handles EventSub events and chat, then forwards overlay events to ws-server. `stream.online` and `stream.offline` arrive only through the rest-api webhook. Twitch can deliver a message twice: `processTwitchEvent` claims its id in `twitch_event_messages` first and handles only the first delivery (chat isn't claimed). Transport code belongs in `@repo/twitch-eventsub`, Helix calls in `@repo/twitch-api`.
 
 ### WebSocket service (`apps/ws-server`)
 

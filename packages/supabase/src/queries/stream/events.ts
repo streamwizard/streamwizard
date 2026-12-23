@@ -13,6 +13,21 @@ export const insertStreamEvent = withMetrics(
   async (client: DBClient, event: StreamEventInsert) => client.from("stream_events").insert(event),
 );
 
+/**
+ * Takes on one EventSub message. `data` holds a row for the first caller and
+ * none for every later one, also when two ask at the same moment.
+ */
+export const claimTwitchEventMessage = withMetrics(
+  "twitch_event_messages",
+  "upsert",
+  async (client: DBClient, messageId: string, signal: AbortSignal) =>
+    client
+      .from("twitch_event_messages")
+      .upsert({ message_id: messageId }, { onConflict: "message_id", ignoreDuplicates: true })
+      .select("message_id")
+      .abortSignal(signal),
+);
+
 /** The broadcaster's current stream and when it started (the origin for event offsets), or null when they aren't live. */
 export const selectLiveStream = withMetrics(
   "broadcaster_live_status",

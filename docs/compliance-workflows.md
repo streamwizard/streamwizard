@@ -70,6 +70,7 @@ The database deletes logs, ingest history and feedback after a fixed period (`pu
 | Data | Period | Counts from |
 |------|--------|-------------|
 | `twitch_asset_cache` (public Twitch profiles, badges, emotes) | 1 day | when the copy expired |
+| `twitch_event_messages` (ids of handled Twitch messages, no user data; own job, `purge_twitch_event_messages()`, hourly) | 1 day | when it was received |
 | `ingest_sessions.remote_ip` (cleared, the row stays) | 30 days | end of the session, or its start without one |
 | `ingest_session_stats` | 30 days | when it was recorded |
 | `system_events` | 30 days | when it was created |
