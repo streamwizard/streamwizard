@@ -16,9 +16,24 @@ const event = (id: number, event_type: string, subject_user_id: string, twitch_u
 
 let rows: Row[];
 let failure: Error | null;
+/** Users with an integrations_twitch row now. */
+let connected: string[];
+let connectedFailure: Error | null;
 
 const client = {
   from(table: string) {
+    if (table === "integrations_twitch") {
+      return {
+        select: () => ({
+          eq: (_column: "user_id", userId: string) => ({
+            maybeSingle: async () => ({
+              data: connected.includes(userId) ? { twitch_user_id: "tw-other" } : null,
+              error: connectedFailure,
+            }),
+          }),
+        }),
+      };
+    }
     expect(table).toBe("platform_events");
     let matched = [...rows];
     const chain = {
@@ -45,6 +60,8 @@ const client = {
 
 beforeEach(() => {
   failure = null;
+  connected = [];
+  connectedFailure = null;
   rows = [
     event(1, "user.deleted", "u-old", "tw1"),
     event(2, "user.deleted", "u-new", "tw1"),
@@ -60,6 +77,16 @@ describe("getDeletedUserIdByTwitchUserId", () => {
 
   test("names nobody for a Twitch account without a deletion", async () => {
     expect(await getDeletedUserIdByTwitchUserId(client, "tw3")).toBeNull();
+  });
+
+  test("names nobody when that user has a Twitch account connected now", async () => {
+    connected = ["u-new"];
+    expect(await getDeletedUserIdByTwitchUserId(client, "tw1")).toBeNull();
+  });
+
+  test("throws when the connection can't be read", async () => {
+    connectedFailure = new Error("db down");
+    await expect(getDeletedUserIdByTwitchUserId(client, "tw1")).rejects.toThrow("db down");
   });
 
   test("throws on a failed read, so it never reads as nobody", async () => {
