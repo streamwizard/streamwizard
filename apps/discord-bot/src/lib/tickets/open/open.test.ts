@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import {
+  embedLength,
   MessageFlags,
+  type APIEmbed,
   type APIActionRowComponent,
   type APIStringSelectComponent,
   type ActionRowBuilder,
@@ -12,11 +14,14 @@ import {
   type StringSelectMenuInteraction,
   type UserContextMenuCommandInteraction,
 } from "discord.js";
+import { createMessage } from "@repo/discord-message";
 import {
   addFormField,
   addTicketConfig,
   db,
+  failure,
   fakeGuild,
+  reported,
   resetTicketTest,
   STAFF_ROLE,
   type FakeGuild,
@@ -126,6 +131,7 @@ async function submit(member: GuildMember, customId: string, values: Record<stri
 }
 
 const tickets = () => db.discord_tickets ?? [];
+const embedsIn = (sent: { embeds?: unknown[] } | undefined) => (sent?.embeds ?? []) as APIEmbed[];
 
 describe("a ticket opened for someone else", () => {
   test("belongs to that member", async () => {
@@ -221,5 +227,59 @@ describe("a ticket about a message", () => {
     expect(JSON.stringify(modal)).not.toContain("It broke");
     await submit(staff, modal!.custom_id);
     expect(tickets()).toMatchObject([{ references_message_url: null }]);
+  });
+});
+
+describe("opening a ticket", () => {
+  test("works while the ticket numbers can't be read", async () => {
+    setUp();
+    failure.of = (name) => (name === "ticket_stats_summary" ? new Error("timeout") : null);
+    const { modal } = await pressPanelButton(staff);
+    await submit(staff, modal!.custom_id);
+    expect(tickets()).toMatchObject([{ status: "open" }]);
+    expect([...server.channels.values()].map((channel) => channel.deleted)).toEqual([false]);
+    expect(reported.map((report) => report.context)).toEqual(["discord-bot tickets: stats placeholders"]);
+  });
+
+  test("a full-length form fits in the first message", async () => {
+    setUp();
+    addFormField(server.guild.id, "f-steps", "text", { label: "Steps" });
+    addFormField(server.guild.id, "f-expected", "text", { label: "Expected" });
+    const { modal } = await pressPanelButton(staff);
+    await submit(staff, modal!.custom_id, {
+      "f-description": "d".repeat(4000),
+      "f-steps": "s".repeat(4000),
+      "f-expected": "e".repeat(4000),
+    });
+    const [card] = embedsIn([...server.channels.values()][0]!.sent[0]);
+    expect(tickets()).toMatchObject([{ status: "open", description: "d".repeat(4000) }]);
+    // The short answers stay whole; only the longest text is cut, and says so.
+    expect(card!.fields!.slice(0, 2).map((shown) => [shown.name, shown.value.length])).toEqual([
+      ["Steps", 1024],
+      ["Expected", 1024],
+    ]);
+    expect(card!.description).toEndWith("d…");
+    expect(embedLength(card!)).toBeGreaterThan(5000);
+  });
+
+  const opening = (...texts: string[]) =>
+    createMessage(texts.map((description) => ({ type: "embed", title: "", description, color: 0, fields: [], footer: "" })));
+
+  test("opening embeds share the first message with the card when they fit", async () => {
+    setUp([{ slug: "bug", name: "Bug", opening_message: opening("Welcome") }]);
+    const { modal } = await pressPanelButton(staff);
+    await submit(staff, modal!.custom_id);
+    const { sent } = [...server.channels.values()][0]!;
+    expect(sent.map((message) => embedsIn(message).length)).toEqual([2]);
+  });
+
+  test("long opening embeds are posted above the card", async () => {
+    setUp([{ slug: "bug", name: "Bug", opening_message: opening("w".repeat(3500), "x".repeat(3500)) }]);
+    const { modal } = await pressPanelButton(staff);
+    await submit(staff, modal!.custom_id);
+    const { sent, deleted } = [...server.channels.values()][0]!;
+    expect(deleted).toBe(false);
+    expect(sent.map((message) => embedsIn(message)[0]?.description?.[0])).toEqual(["w", "x", "S"]);
+    expect(sent.at(-1)?.components).toHaveLength(1);
   });
 });

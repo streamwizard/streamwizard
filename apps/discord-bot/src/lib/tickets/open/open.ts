@@ -499,12 +499,18 @@ async function createTicketChannel(
       categorySlug: ticket.category,
     });
 
-    const intro = buildTicketIntroMessage(ticket, config, openerProfile, {
+    const { leading, message: intro } = buildTicketIntroMessage(ticket, config, openerProfile, {
       answers: form.answers,
       description: form.description,
       member: opener,
       values: await ticketStatsValues(guild.id),
     });
+    // The ticket opens without an opening embed Discord won't take.
+    for (const embed of leading) {
+      await channel
+        .send({ embeds: [embed], allowedMentions: { parse: [] } })
+        .catch((error) => reportError(error, "discord-bot tickets: opening embed", { ticketId: ticket.id }));
+    }
     const lines = [intro.content];
     if (note?.referencesMessageUrl) lines.push(`About this message: ${note.referencesMessageUrl}`);
     if (forSomeoneElse) lines.push(`Opened by ${member} on their behalf.`);
