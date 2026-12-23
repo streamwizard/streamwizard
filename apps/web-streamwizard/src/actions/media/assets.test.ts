@@ -33,14 +33,18 @@ const confirm = spyOn(assetQueries, "confirmUserAsset");
 const deleteRow = spyOn(assetQueries, "deleteUserAsset");
 const readyAssets = spyOn(assetQueries, "selectReadyAssets");
 const usage = spyOn(assetQueries, "selectStorageUsage");
+const reserve = spyOn(assetQueries, "reserveUserAsset");
+const { env } = await import("@/lib/env");
 spyOn(admin, "createAdminClient").mockReturnValue({} as never);
-spyOn(storage, "getAssetsStorage").mockReturnValue({ headObject, deleteObject } as never);
+spyOn(storage, "getAssetsStorage").mockReturnValue({ headObject, deleteObject, presignPut: async () => "https://upload" } as never);
+const before = { APP_ENV: env.APP_ENV, NEXT_PUBLIC_ASSET_CDN_URL: env.NEXT_PUBLIC_ASSET_CDN_URL };
 afterAll(() => {
+  Object.assign(env, before);
   setSystemTime();
   mock.restore();
 });
 
-const { confirmAssetUpload, deleteAsset } = await import("./assets");
+const { confirmAssetUpload, createAssetUpload, deleteAsset } = await import("./assets");
 
 beforeEach(() => {
   setSystemTime(NOW);
@@ -55,6 +59,17 @@ beforeEach(() => {
   usage.mockReset().mockResolvedValue({ data: { used_bytes: 700 }, error: null } as never);
   headObject.mockReset().mockResolvedValue({ size: 700, contentType: "image/png" });
   deleteObject.mockReset().mockResolvedValue(undefined);
+});
+
+describe("createAssetUpload", () => {
+  test("puts the environment in the file's path, inside the user's own folder", async () => {
+    Object.assign(env, { APP_ENV: "staging", NEXT_PUBLIC_ASSET_CDN_URL: "https://cdn.example.com" });
+    reserve.mockReset().mockResolvedValue({ data: true, error: null } as never);
+    const { data } = await createAssetUpload({ fileName: "clip.png", mimeType: "image/png", sizeBytes: 700 });
+    const key = `assets/${USER}/staging/${data?.assetId}/clip.png`;
+    expect(reserve.mock.calls[0]?.[1].key).toBe(key);
+    expect(data?.url).toBe(`https://cdn.example.com/${key}`);
+  });
 });
 
 describe("confirmAssetUpload", () => {
@@ -118,6 +133,18 @@ describe("deleteAsset", () => {
     expect((await deleteAsset(ASSET)).error).toBeNull();
     expect(deleteRow.mock.calls.map((args) => args.slice(1))).toEqual([[ASSET, USER]]);
     expect(deleteObject.mock.calls).toEqual([[KEY]] as never);
+  });
+
+  test("deletes a file with an environment in its path, and refuses one in someone else's folder", async () => {
+    const key = `assets/${USER}/production/${ASSET}/clip.png`;
+    selectAsset.mockResolvedValue({ data: { ...pending, key, status: "ready" }, error: null } as never);
+    expect((await deleteAsset(ASSET)).error).toBeNull();
+    expect(deleteObject.mock.calls).toEqual([[key]] as never);
+
+    const foreign = key.replace(USER, "0e0e0000-0000-4000-8000-000000000032");
+    selectAsset.mockResolvedValue({ data: { ...pending, key: foreign, status: "ready" }, error: null } as never);
+    expect((await deleteAsset(ASSET)).error).toBe("Failed to delete the file.");
+    expect(deleteObject).toHaveBeenCalledTimes(1);
   });
 
   test("an upload that is not finished keeps its row and its reserved room", async () => {

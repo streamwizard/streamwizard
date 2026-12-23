@@ -1,7 +1,9 @@
 import { reportError } from "@repo/sentry";
 import type { R2ObjectInfo, R2Storage } from "@repo/storage";
+import { assetKeyEnvironment } from "@repo/storage/asset-key";
 import { supabase } from "@repo/supabase";
 import { assetKeyExists, deleteUserAsset, selectAllAssetKeys, selectStalePendingAssets } from "@repo/supabase/queries/assets/assets";
+import { env } from "@/env";
 import { createIntervalJob } from "@/lib/interval-job";
 import { r2 } from "@/lib/r2";
 
@@ -12,15 +14,22 @@ import { r2 } from "@/lib/r2";
  * - objects under assets/ with no row are orphans: a deleted account (rows
  *   cascade with auth.users), or an R2 delete that failed after its row went.
  *
- * Objects newer than ORPHAN_GRACE_MS are never treated as orphans. A row is
- * always inserted before its upload URL is minted, but an upload that lands
- * between the key snapshot and the bucket listing would otherwise look
- * orphaned. After the grace window it either has a row or it's abandoned.
+ * "No row" only means something for files of this environment, because other
+ * environments may use the same bucket. So the sweep looks at files whose path
+ * names this environment (@repo/storage/asset-key) and leaves the rest alone,
+ * also the older files whose path names none.
  *
- * The key snapshot is taken over several requests while users keep changing
- * the table, so every orphan is re-checked against the live table right
- * before its delete, and one sweep deletes at most MAX_ORPHANS_PER_SWEEP: a
- * bad snapshot should stop at a report, not empty the bucket.
+ * A list of rows can also be wrong as a whole: an empty answer, or a database
+ * restored from a backup that is older than the newest files. When more than a
+ * few percent of the files have no row, or there are no rows at all, the sweep
+ * deletes no orphan and reports it, every time, until someone has looked. Below
+ * that, an orphan goes a week after its upload at the earliest, so after going
+ * back to a backup of less than a week old every file is still there.
+ *
+ * A row is always inserted before its upload URL is minted, but the list of
+ * rows is read over several requests while users keep changing the table. Files
+ * younger than UPLOAD_GRACE_MS therefore don't count, and every orphan is
+ * checked against the live table right before its delete.
  */
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const FIRST_SWEEP_DELAY_MS = 30 * 1000;
@@ -28,9 +37,12 @@ const FIRST_SWEEP_DELAY_MS = 30 * 1000;
 /** Same window web-streamwizard uses for quota reservations. */
 export const PENDING_RESERVATION_MS = 60 * 60 * 1000;
 /** Upload URLs live 5 minutes; 15 leaves room for slow uploads and clock skew. */
-export const ORPHAN_GRACE_MS = 15 * 60 * 1000;
+export const UPLOAD_GRACE_MS = 15 * 60 * 1000;
+export const KEEP_ORPHANS_MS = 7 * 24 * 60 * 60 * 1000;
 const ASSET_PREFIX = "assets/";
-export const MAX_ORPHANS_PER_SWEEP = 200;
+/** The share of the files that may have no row, and a number that is fine in a small library too. */
+export const MAX_ORPHAN_SHARE = 0.05;
+export const FEW_ORPHANS = 5;
 
 export interface AssetReconcileResult {
   removedPending: number;
@@ -38,6 +50,8 @@ export interface AssetReconcileResult {
 }
 
 export interface AssetReconcilerDeps {
+  /** What this environment is called in its files' paths. */
+  environment: string;
   selectStalePending: (cutoff: string) => Promise<{ id: string; user_id: string; key: string }[]>;
   deleteRow: (id: string, userId: string) => Promise<void>;
   selectAllKeys: () => Promise<string[]>;
@@ -49,6 +63,11 @@ export interface AssetReconcilerDeps {
 
 export function createAssetReconciler(deps: AssetReconcilerDeps) {
   const now = deps.now ?? Date.now;
+
+  const isOtherEnvironment = (key: string) => {
+    const environment = assetKeyEnvironment(key);
+    return environment !== null && environment !== deps.environment;
+  };
 
   async function reconcile(signal: AbortSignal): Promise<AssetReconcileResult> {
     const startedAt = now();
@@ -62,28 +81,37 @@ export function createAssetReconciler(deps: AssetReconcilerDeps) {
       // The object may exist if the client uploaded but never confirmed.
       // The row goes either way; a failed delete leaves an orphan that a later
       // sweep removes. One report per sweep, not one per row.
-      await deps.deleteObject(row.key).catch((err) => {
-        if (!deleteFailed) reportError(err, "asset-reconciler: delete pending object", { assetId: row.id });
-        deleteFailed = true;
-      });
+      if (!isOtherEnvironment(row.key)) {
+        await deps.deleteObject(row.key).catch((err) => {
+          if (!deleteFailed) reportError(err, "asset-reconciler: delete pending object", { assetId: row.id });
+          deleteFailed = true;
+        });
+      }
       await deps.deleteRow(row.id, row.user_id);
       removedPending += 1;
     }
 
     const known = new Set(await deps.selectAllKeys());
-    const objects = await deps.listObjects(ASSET_PREFIX);
+    const files = (await deps.listObjects(ASSET_PREFIX)).filter((file) => assetKeyEnvironment(file.key) === deps.environment);
+    const age = (file: R2ObjectInfo) => (file.lastModified ? startedAt - file.lastModified.getTime() : 0);
+    const orphans = files.filter((file) => !known.has(file.key) && age(file) >= UPLOAD_GRACE_MS);
+
+    const allowed = known.size === 0 ? 0 : Math.max(FEW_ORPHANS, files.length * MAX_ORPHAN_SHARE);
+    if (orphans.length > allowed) {
+      reportError(
+        new Error("Too many media files have no row in the database, so none were deleted"),
+        "asset-reconciler.too-many-orphans",
+        { orphans: orphans.length, files: files.length, rows: known.size },
+      );
+      return { removedPending, removedOrphans: 0 };
+    }
+
     let removedOrphans = 0;
-    for (const obj of objects) {
+    for (const orphan of orphans) {
       if (signal.aborted) break;
-      if (known.has(obj.key)) continue;
-      const age = obj.lastModified ? startedAt - obj.lastModified.getTime() : 0;
-      if (age < ORPHAN_GRACE_MS) continue;
-      if (await deps.keyExists(obj.key)) continue;
-      if (removedOrphans >= MAX_ORPHANS_PER_SWEEP) {
-        reportError(new Error(`asset-reconciler: orphan cap of ${MAX_ORPHANS_PER_SWEEP} hit, stopping this sweep`), "asset-reconciler: orphan cap");
-        break;
-      }
-      await deps.deleteObject(obj.key);
+      if (age(orphan) < KEEP_ORPHANS_MS) continue;
+      if (await deps.keyExists(orphan.key)) continue;
+      await deps.deleteObject(orphan.key);
       removedOrphans += 1;
     }
 
@@ -108,6 +136,7 @@ export function createAssetReconciler(deps: AssetReconcilerDeps) {
 
 function createLiveAssetReconciler(storage: R2Storage) {
   return createAssetReconciler({
+    environment: env.APP_ENV || env.NODE_ENV,
     selectStalePending: async (cutoff) => {
       const { data, error } = await selectStalePendingAssets(supabase, cutoff);
       if (error) throw error;

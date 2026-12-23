@@ -4,6 +4,7 @@ import { guidSchema } from "@repo/schemas/ids";
 import { reportError } from "@repo/sentry";
 import { ActionError, toActionError } from "@/lib/action-error";
 import type { R2Storage } from "@repo/storage";
+import { assetKey, isAssetKeyOf } from "@repo/storage/asset-key";
 import { getAssetsStorage } from "@/lib/media/assets-storage";
 import { getUserAssetQuotaMb } from "@repo/supabase/queries/subscriptions/subscriptions";
 import { createAdminClient } from "@repo/supabase/next/admin";
@@ -133,7 +134,7 @@ export async function createAssetUpload(input: {
 
     const fileName = sanitizeFileName(upload.fileName);
     const assetId = crypto.randomUUID();
-    const key = `assets/${user.id}/${assetId}/${fileName}`;
+    const key = assetKey({ userId: user.id, environment: env.APP_ENV || env.NODE_ENV, assetId, fileName });
 
     // Quota check + pending insert happen in one locked step in Postgres, so
     // parallel uploads can't each pass the check and overshoot together.
@@ -233,7 +234,7 @@ export async function deleteAsset(assetId: string): Promise<{ data: AssetListing
   if (!asset || asset.status !== "ready") return { data: null, error: "File not found." };
   // Rows written before the RLS lockdown could carry a rewritten key; only
   // ever delete objects under this user's own prefix.
-  if (!asset.key.startsWith(`assets/${user.id}/${asset.id}/`)) {
+  if (!isAssetKeyOf(asset.key, user.id, asset.id)) {
     reportError(new Error("Asset key outside the owner's prefix"), "actions/assets", { assetId: asset.id });
     return { data: null, error: "Failed to delete the file." };
   }

@@ -40,7 +40,7 @@ Comments on the blog and guides (`reader_comments`), the reports someone made an
 
 Steps 1 to 5 are best-effort and reported to Sentry when they fail; web-admin also shows the admin which ones failed, including when a later step stops the deletion. One exception: for an admin and for the jobs, a failure in step 1 stops the deletion before anything else happens, because they can run it again.
 
-A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 6 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase. Leftovers are swept: rest-api's hourly asset reconciler removes media under `assets/` with no row, and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
+A deletion that stopped can be run again. If step 6 worked and step 7 didn't, the next run only removes the sign-in account and doesn't log `user.deleted` twice: step 6 does nothing for an account whose rows are already gone. The user's own page and an admin's Delete account dialog both say what is left and finish it with the same button. After leaving the web-admin page there is no profile to open any more: delete the user under Authentication in Supabase. Leftovers are swept: rest-api's hourly asset reconciler removes media with no row a week after its upload at the earliest (see 2.3 for what it leaves alone), and its daily Cloud OBS storage sweep (`modules/obs-nodes/storage-sweeper.ts`) removes instance folders with no `obs_instances` row (only where `OBS_STORAGE_SWEEP_ENABLED` is `true`).
 
 Migrations reach staging and production through CI on merge (see `.claude/rules/architecture/database.md`); never apply them by hand.
 
@@ -129,7 +129,7 @@ With the R2 credentials of the environment (any S3 client):
 - Media library: delete every object under `assets/<user id>/`.
 - Discord ticket attachments: the keys are in `discord_ticket_messages.attachments` for rows where `author_discord_id = '<discord id>'`. Delete those objects before step 2.4, which clears the column.
 
-Objects under `assets/` with no `user_assets` row are also removed by the hourly asset reconciler, so a missed one goes within an hour.
+The hourly asset reconciler (`apps/rest-api/src/jobs/asset-reconciler.ts`) also removes files with no `user_assets` row, a week after their upload at the earliest. It only touches files whose path names its own environment (`assets/<user id>/<environment>/...`). Older files have no environment in their path: it never removes those, so delete them here. When more than a few percent of the files have no row, it deletes nothing and reports to Sentry (`asset-reconciler.too-many-orphans`): look for a wrong or older database before anything else.
 
 ### 2.4 Application data, Discord tables and auth
 
