@@ -3635,6 +3635,45 @@ export type Database = {
           },
         ]
       }
+      // Hand-edited for 20270220120000_marketing_consent_events (a full gen-types run pulls in unrelated drift)
+      marketing_consent_events: {
+        Row: {
+          answered_at: string
+          created_at: string
+          email_opt_in: boolean
+          id: number
+          source: string
+          user_id: string
+          wording_version: string
+        }
+        Insert: {
+          answered_at: string
+          created_at?: string
+          email_opt_in: boolean
+          id?: never
+          source: string
+          user_id: string
+          wording_version: string
+        }
+        Update: {
+          answered_at?: string
+          created_at?: string
+          email_opt_in?: boolean
+          id?: never
+          source?: string
+          user_id?: string
+          wording_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketing_consent_events_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       // Hand-added with migration 20261216120000 (written without a local DB); the next gen-types run replaces it.
       marketing_consents: {
         Row: {
