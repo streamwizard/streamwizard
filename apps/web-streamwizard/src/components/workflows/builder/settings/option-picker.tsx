@@ -83,7 +83,7 @@ export function OptionItems({
 
 type OptionPickerProps = {
   id?: string;
-  value: string;
+  value: string | undefined;
   options: readonly PickerOption[];
   onChange(value: string): void;
   /** Shown when the value matches no option. */

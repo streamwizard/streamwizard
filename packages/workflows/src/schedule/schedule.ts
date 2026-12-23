@@ -8,6 +8,8 @@ import { z } from "zod";
 
 /** 0 = Sunday ... 6 = Saturday, as `Date.getDay()` and Intl's weekday order. */
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+/** The days as choices for a check on a weekday value, Monday first like the schedule's own days. */
+export const WEEKDAY_OPTIONS = [...WEEKDAYS.slice(1), WEEKDAYS[0]].map((day) => ({ value: day, label: day }));
 
 export function isTimeZone(zone: string): boolean {
   try {

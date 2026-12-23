@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { describeSchedule, ScheduleSchema, WEEKDAYS } from "../schedule/schedule";
+import { describeSchedule, ScheduleSchema, WEEKDAY_OPTIONS, WEEKDAYS } from "../schedule/schedule";
 import { defineTrigger, type StepDef } from "./types";
 
 /**
@@ -21,7 +21,7 @@ export const flowSchedule = defineTrigger({
   fields: [{ key: "schedule", label: "When", input: "schedule" }],
   initialConfig: { schedule: { days: [1, 2, 3, 4, 5], time: "20:00", timeZone: "UTC" } },
   outputs: [
-    { key: "weekday", label: "Day of the week", type: "string" },
+    { key: "weekday", label: "Day of the week", type: "string", options: WEEKDAY_OPTIONS },
     { key: "time", label: "Scheduled time", type: "string", format: "time" },
     { key: "date", label: "Date", type: "string" },
     { key: "workflowId", label: "Workflow id", type: "string", hidden: true },

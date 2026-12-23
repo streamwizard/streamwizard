@@ -1,4 +1,5 @@
 import { getStep } from "../catalog/registry";
+import { WEEKDAY_OPTIONS } from "../schedule/schedule";
 import { GLOBAL_VARIABLES } from "../variables/resolve";
 import type { WorkflowDefinition } from "./schema";
 
@@ -68,7 +69,7 @@ export function listVariables(def: WorkflowDefinition): WorkflowVariable[] {
   }
   for (const name of GLOBAL_VARIABLES) {
     const type = name === "random_number" ? "number" : "string";
-    variables.push({ path: `global.${name}`, label: GLOBAL_LABELS[name], type, source: "Always", category: GLOBAL_CATEGORY[name], ...(name === "time" ? { format: "time" as const } : {}) });
+    variables.push({ path: `global.${name}`, label: GLOBAL_LABELS[name], type, source: "Always", category: GLOBAL_CATEGORY[name], ...(name === "time" ? { format: "time" as const } : {}), ...(name === "weekday" ? { options: WEEKDAY_OPTIONS } : {}) });
   }
   return variables;
 }

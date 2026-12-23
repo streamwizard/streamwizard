@@ -8,6 +8,8 @@ import { Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useWorkflowBuilderStore } from "@/stores/workflow-builder-store";
 import { groupedValueOptions } from "@/lib/workflows/value-groups";
+import { ChoiceList } from "./choice-list";
+import { asChoice, CHOICE_OPS, choicesForOp, pickedValues } from "./condition-choices";
 import { type ConditionGroups, fromGroups, toGroups, valuesToCheck } from "./condition-groups";
 import { listText, parseList } from "./condition-list";
 import { OptionPicker } from "./option-picker";
@@ -31,7 +33,8 @@ const OPS_BY_TYPE: Record<WorkflowVariable["type"], ConditionOp[]> = {
 
 function opOptions(variable: WorkflowVariable | undefined): { value: ConditionOp; label: string }[] {
   if (variable?.format === "time") return (["gte", "lt", "gt", "lte", "eq", "neq"] as const).map((op) => ({ value: op, label: TIME_OP_LABELS[op] ?? OP_LABELS[op] }));
-  return OPS_BY_TYPE[variable?.type ?? "string"].map((op) => ({ value: op, label: OP_LABELS[op] }));
+  const ops = variable?.options ? CHOICE_OPS : OPS_BY_TYPE[variable?.type ?? "string"];
+  return ops.map((op) => ({ value: op, label: OP_LABELS[op] }));
 }
 
 /** A new check on a value: its first way to compare, nothing to compare with yet. */
@@ -68,8 +71,9 @@ function LeafRow({
   const ops = offeredOps.some((o) => o.value === leaf.op) ? offeredOps : [...offeredOps, { value: leaf.op, label: OP_LABELS[leaf.op] }];
   const isList = type !== "boolean" && (leaf.op === "in" || leaf.op === "not_in");
   const needsValue = leaf.op !== "exists" && leaf.op !== "not_exists";
-  // A value with fixed choices (a tier) compared one-to-one gets a dropdown, not a text box.
-  const fixedChoice = !!variable?.options && (leaf.op === "eq" || leaf.op === "neq");
+  // A value with fixed choices (a tier) is picked, not typed. An older check that searches in it keeps its text box.
+  const choices = variable?.options && CHOICE_OPS.includes(leaf.op) ? variable.options : undefined;
+  const [picked] = choices && !isList ? pickedValues(leaf.value, choices).map((v) => asChoice(v, choices)) : [];
 
   return (
     <div className="bg-muted/40 space-y-2 rounded-lg border p-2">
@@ -96,7 +100,7 @@ function LeafRow({
           label="How to compare"
           onChange={(next) => {
             const op = next as ConditionOp;
-            onChange({ ...leaf, op, value: parseValue(showValue(leaf.value), op, type) });
+            onChange({ ...leaf, op, value: variable?.options ? choicesForOp(leaf.value, op, variable.options) : parseValue(showValue(leaf.value), op, type) });
           }}
         />
         {needsValue && type === "boolean" && (
@@ -108,18 +112,18 @@ function LeafRow({
             onChange={(next) => onChange({ ...leaf, value: next === "true" })}
           />
         )}
-        {needsValue && fixedChoice && (
+        {needsValue && !isList && choices && (
           <OptionPicker
             className="w-auto flex-1"
-            value={showValue(leaf.value)}
+            value={picked?.value}
             placeholder="Pick one"
             label="Compare with"
-            options={variable?.options ?? []}
+            options={picked && !choices.some((choice) => choice.value === picked.value) ? [...choices, picked] : choices}
             onChange={(next) => onChange({ ...leaf, value: next })}
           />
         )}
-        {isList && <ListInput value={leaf.value} type={type} onChange={(value) => onChange({ ...leaf, value })} />}
-        {needsValue && !isList && type !== "boolean" && !fixedChoice && (
+        {isList && !choices && <ListInput value={leaf.value} type={type} onChange={(value) => onChange({ ...leaf, value })} />}
+        {needsValue && !isList && type !== "boolean" && !choices && (
           <Input
             className="min-w-0 flex-1"
             type={type === "number" ? "number" : variable?.format === "time" ? "time" : "text"}
@@ -129,6 +133,7 @@ function LeafRow({
           />
         )}
       </div>
+      {isList && choices && <ChoiceList value={leaf.value} choices={choices} onChange={(value) => onChange({ ...leaf, value })} />}
     </div>
   );
 }

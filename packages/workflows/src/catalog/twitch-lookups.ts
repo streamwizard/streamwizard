@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STREAM_LANGUAGES } from "./twitch-channel";
 import { defineAction, type StepDef } from "./types";
 
 /**
@@ -42,7 +43,7 @@ export const twitchStreamNow = defineAction({
     { key: "title", label: "Title", type: "string" },
     { key: "category", label: "Category", type: "string" },
     { key: "tags", label: "Tags", type: "string" },
-    { key: "language", label: "Language", type: "string" },
+    { key: "language", label: "Language", type: "string", options: STREAM_LANGUAGES.filter((language) => language.value !== "keep") },
   ],
   summary: () => "Look up my stream",
 });
