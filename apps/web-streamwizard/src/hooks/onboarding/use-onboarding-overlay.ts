@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getOnboardingOverlayOptions } from "@/actions/overlays/onboarding";
 import { createOverlayFromTemplate } from "@/actions/overlays/templates";
 import { deleteOverlayScene } from "@/actions/overlays/scenes";
+import { requestOrFail } from "@/lib/actions/guard-request";
 import { isStarterLocked, pickStarterTemplates } from "@/lib/onboarding/setup-steps";
 import type { OnboardingResume } from "@/lib/onboarding/resume";
 
@@ -41,7 +42,11 @@ export function useOnboardingOverlay({ clipCount, initialOverlay, initialOverlay
 
   useEffect(() => {
     let cancelled = false;
-    void getOnboardingOverlayOptions().then(({ data, error }) => {
+    void requestOrFail(
+      () => getOnboardingOverlayOptions(),
+      (message) => ({ data: null, error: message }),
+      "Couldn't load the templates. Check your connection, then try again.",
+    ).then(({ data, error }) => {
       if (cancelled) return;
       if (!data) return setLoadError(error ?? "Couldn't load the templates. Try again?");
       setRawTemplates(data.templates);
@@ -84,11 +89,11 @@ export function useOnboardingOverlay({ clipCount, initialOverlay, initialOverlay
     if (!template) return;
     setCreating(true);
     setCreateError(null);
-    const { data, error } = await createOverlayFromTemplate({
-      name: template.name,
-      templateId: template.slug,
-      render_mode: "obs",
-    });
+    const { data, error } = await requestOrFail(
+      () => createOverlayFromTemplate({ name: template.name, templateId: template.slug, render_mode: "obs" }),
+      (message) => ({ data: null, error: message }),
+      "We didn't get an answer. Check your connection, then try again. If that makes a second copy, delete it under Overlays.",
+    );
     setCreating(false);
     if (!data) return setCreateError(error ?? "Couldn't make that overlay. Try again?");
     if (orphan) {

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button, Input } from "@repo/ui";
 import { Loader2, Send } from "lucide-react";
 import { sendDeckChatMessage } from "@/actions/twitch/chat";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 /**
  * Always sends as the broadcaster — the deck is the streamer's own phone, so a
@@ -31,7 +32,14 @@ export function ChatComposer({ disabled, onSent }: ChatComposerProps) {
     setText("");
     setSending(true);
     try {
-      const result = await sendDeckChatMessage(message);
+      const result = await guardRequest(
+        () => sendDeckChatMessage(message),
+        "We didn't get an answer. Check your chat before you send that again.",
+      );
+      if (!result) {
+        setText(message);
+        return;
+      }
       if (!result.ok) {
         setText(message);
         toast.error("Message not sent", { description: result.error });
