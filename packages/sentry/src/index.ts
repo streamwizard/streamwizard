@@ -29,6 +29,7 @@ const PII_PATTERNS: RegExp[] = [
   /client_id=[^\s&"']+/gi,           // OAuth client id in a URL or query string
   /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, // Authorization header values
   /eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*/g, // raw JWTs
+  /(?<=[?&]token=)[^\s&"']+/gi,       // tokens in a URL, such as /ws?token=
 ];
 
 function redactString(value: string): string {
@@ -98,7 +99,47 @@ function scrubEvent<T extends Event>(event: T): T {
   }
   if (event.message) event.message = redactString(event.message);
   if (event.extra) event.extra = stripIdentityKeys(event.extra);
-  return maskLinksAndKeys(event);
+  return maskEvent(event);
+}
+
+// sdkProcessingMetadata holds the live SDK client and scopes. The SDK deletes
+// it before it sends the event, so it is left alone.
+function maskEvent<T extends Event>(event: T): T {
+  dropRequestSecrets(event);
+  for (const key of Object.keys(event)) {
+    if (key !== "sdkProcessingMetadata") assignMasked(event, key, 0);
+  }
+  return event;
+}
+
+// The SDK copies the whole request onto an event: Authorization and cookie
+// headers, node keys, and tokens in the query string. Keep only the route and
+// the browser.
+function dropRequestSecrets(event: Event): void {
+  if (!event.request) return;
+  const { method, url, headers } = event.request;
+  const userAgent = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === "user-agent")?.[1];
+  event.request = {
+    ...(method && { method }),
+    ...(url && { url: url.split(/[?#]/)[0] }),
+    ...(userAgent && { headers: { "User-Agent": userAgent } }),
+  };
+}
+
+// When a beforeSend hook throws, the SDK drops the event and sends the crash as
+// a new error that skips beforeSend, so no limit or redaction applies to it.
+// One crash per trace used up the org's monthly quota in hours. An event that
+// can't be cleaned is dropped here instead.
+function neverThrows<E>(scrub: (event: E) => E | null): (event: E) => E | null {
+  return (event) => {
+    try {
+      return scrub(event);
+    } catch (error) {
+      // Not warn or error: those are forwarded to Sentry.
+      console.log("[sentry] dropped an event that could not be cleaned:", error instanceof Error ? error.message : "");
+      return null;
+    }
+  };
 }
 
 // CMS preview links carry their secret in the path: /preview/<token>. It can
@@ -119,8 +160,8 @@ function redactLinksAndKeys(value: string): string {
   return masked.includes("swcms_") ? masked.replace(AGENT_KEY, "$1_[key]") : masked;
 }
 
-function maskLinksAndKeys<T>(value: T, depth = 0): T {
-  if (typeof value === "string") return redactLinksAndKeys(value) as T;
+function maskSecrets<T>(value: T, depth = 0): T {
+  if (typeof value === "string") return redactLinksAndKeys(redactString(value)) as T;
   if (depth > 12 || value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) assignMasked(value, i, depth);
@@ -133,14 +174,13 @@ function maskLinksAndKeys<T>(value: T, depth = 0): T {
 
 // Only writes when masking changed something. Events can hold frozen objects
 // and getter-only properties (error causes, runtime objects); assigning to
-// those throws "Attempted to assign to readonly property" in strict mode, and
-// a throw inside beforeSend is captured as a new error that goes through
-// beforeSend again. Unchanged values are never written, and a property that
-// can't be written is replaced when it is configurable, else left alone.
+// those throws "Attempted to assign to readonly property" in strict mode.
+// Unchanged values are never written, and a property that can't be written is
+// replaced when it is configurable, else left alone.
 function assignMasked(target: object, key: string | number, depth: number): void {
   const holder = target as Record<string | number, unknown>;
   const current = holder[key];
-  const next = maskLinksAndKeys(current, depth + 1);
+  const next = maskSecrets(current, depth + 1);
   if (next === current) return;
   try {
     holder[key] = next;
@@ -223,15 +263,18 @@ export function getSentryOptions(config: SentryConfig) {
     // every event would be tagged with a release that matches no uploaded
     // source map. Undefined lets the SDK fall back to what the bundler injected.
     release: process.env.SENTRY_RELEASE || undefined,
-    tracesSampleRate: isProd ? 0.1 : 1.0,
+    // Production sends errors and logs, no traces: span attributes still hold
+    // addresses with overlay slugs and socket tokens. Undefined, not 0: with 0
+    // the SDK still follows a caller that sampled its own trace.
+    tracesSampleRate: isProd ? undefined : 1.0,
     enableLogs: true,
     sendDefaultPii: false,
     initialScope: {
       tags: { service: config.service },
     },
-    beforeSend: (event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null),
-    beforeSendTransaction: (event: TransactionEvent) => maskLinksAndKeys(event),
-    beforeSendLog: (log: Log) => scrubLog(log, config.service),
+    beforeSend: neverThrows((event: ErrorEvent) => (errorLimiter(event) ? scrubEvent(event) : null)),
+    beforeSendTransaction: neverThrows((event: TransactionEvent) => maskEvent(event)),
+    beforeSendLog: neverThrows((log: Log) => scrubLog(log, config.service)),
   };
 }
 

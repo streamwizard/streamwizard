@@ -62,6 +62,13 @@ describe("scrubLog", () => {
     expect(scrubbed?.attributes?.["sentry.origin"]).toBe("auto.console.logging");
     expect(scrubbed?.attributes?.count).toBe(3);
   });
+
+  it("drops the filter values of a Supabase request URL", () => {
+    const url = "https://db.example.com/rest/v1/users?email=eq.someone@example.com";
+    const scrubbed = scrubLog({ level: "error", message: `GET ${url} failed`, attributes: { url } }, "web-admin");
+    expect(scrubbed?.message).toBe("GET https://db.example.com/rest/v1/users?[filters] failed");
+    expect(scrubbed?.attributes?.url).toBe("https://db.example.com/rest/v1/users?[filters]");
+  });
 });
 
 describe("scrubLog OAuth client fields", () => {
@@ -222,7 +229,7 @@ describe("redactPreviewPath", () => {
     } as unknown as TransactionEvent;
     const out = options().beforeSendTransaction(event);
     expect(JSON.stringify(out)).not.toContain(TOKEN);
-    expect(out.transaction).toBe("GET /preview/[token]");
+    expect(out?.transaction).toBe("GET /preview/[token]");
   });
 
   it("masks the token in logs", () => {
@@ -249,5 +256,70 @@ describe("redactPreviewPath", () => {
   it("masks a CMS agent's key in logs", () => {
     const out = scrubLog({ level: "info", message: `made ${KEY}`, attributes: { key: KEY } }, "web-admin");
     expect(JSON.stringify(out)).not.toContain(SECRET);
+  });
+});
+
+describe("getSentryOptions", () => {
+  function options(env: string, service: string) {
+    const before = process.env.APP_ENV;
+    process.env.APP_ENV = env;
+    try {
+      return getSentryOptions({ dsn: "https://x@example.com/1", service });
+    } finally {
+      if (before === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = before;
+    }
+  }
+
+  const request = () => ({
+    method: "GET",
+    url: "https://ws.example.com/ws?token=QUERY",
+    query_string: "token=QUERY",
+    cookies: { session: "COOKIE" },
+    data: "BODY",
+    headers: { authorization: "Bearer HEADER", cookie: "session=COOKIE", "x-node-key": "NODEKEY", "user-agent": "Browser/1" },
+  });
+
+  it("sends the route and the browser of a request, and nothing else of it", () => {
+    const { beforeSend, beforeSendTransaction } = options("development", "ws-server");
+    const wanted = { method: "GET", url: "https://ws.example.com/ws", headers: { "User-Agent": "Browser/1" } };
+    expect(beforeSend({ message: "boom", request: request() } as unknown as ErrorEvent)?.request).toEqual(wanted);
+    expect(beforeSendTransaction({ type: "transaction", request: request() } as TransactionEvent)?.request).toEqual(wanted);
+  });
+
+  it("drops an event it can't clean instead of throwing", () => {
+    const { beforeSend, beforeSendTransaction, beforeSendLog } = options("development", "ws-server");
+    const broken = () => Object.defineProperty({}, "url", { get: () => { throw new Error("no access"); }, enumerable: true });
+    expect(beforeSend({ message: "broken event", contexts: { broken: broken() } } as unknown as ErrorEvent)).toBeNull();
+    expect(beforeSendTransaction({ type: "transaction", contexts: { broken: broken() } } as unknown as TransactionEvent)).toBeNull();
+    expect(beforeSendLog({ level: "error", message: { toString: broken } } as unknown as Log)).toBeNull();
+  });
+
+  it("masks OAuth and socket tokens in the breadcrumbs of an error", () => {
+    const { beforeSend } = options("development", "rest-api");
+    const query = "?client_id=CLIENTID&client_secret=SECRET&grant_type=refresh_token&refresh_token=REFRESH";
+    const event = {
+      message: "boom",
+      breadcrumbs: [
+        { category: "http", data: { url: "https://id.twitch.tv/oauth2/token", "http.query": query } },
+        { category: "http", data: { url: "wss://ws.example.com/ws?token=SOCKET&role=subscriber" } },
+      ],
+    } as unknown as ErrorEvent;
+    const out = beforeSend(event);
+    expect(JSON.stringify(out)).not.toMatch(/CLIENTID|SECRET|REFRESH|SOCKET/);
+    expect(out?.breadcrumbs?.[1]?.data?.url).toBe("wss://ws.example.com/ws?token=[REDACTED]&role=subscriber");
+  });
+
+  it("leaves the live SDK objects on an event alone", () => {
+    const { beforeSend } = options("development", "rest-api");
+    const live = Object.defineProperty({}, "buffer", { get: () => { throw new Error("touched"); }, enumerable: true });
+    const event = { message: "boom", sdkProcessingMetadata: { client: live } } as unknown as ErrorEvent;
+    expect(beforeSend(event)?.message).toBe("boom");
+  });
+
+  it("sends no traces from production", () => {
+    expect(options("production", "web-overlay").tracesSampleRate).toBeUndefined();
+    expect(options("production", "rest-api").tracesSampleRate).toBeUndefined();
+    expect(options("staging", "rest-api").tracesSampleRate).toBe(1);
   });
 });
