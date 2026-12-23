@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { WorkflowDefinition } from "@repo/workflows/definition/schema";
+import { type StepJob, StepJobSchema } from "@repo/workflows/queues";
 import { StepError } from "@/modules/steps/types";
 import { harness, job, keptResults } from "./test-kit";
 
@@ -58,5 +59,66 @@ describe("a step that fails", () => {
   test("a workflow that was switched off ends all the same", async () => {
     const h = harness({ definition: clip("go_on"), actType: "twitch.create_clip", enabled: false });
     expect(await h.executor.run(job("clip"), false)).toMatchObject({ kind: "finished", status: "cancelled" });
+  });
+});
+
+describe("the steps after one that failed", () => {
+  const clipUrl = "{{ steps.clip.clipUrl }}";
+  /** clip → chat (says `message`) → later (says `later`) */
+  const chain = (message: string, later = "Bye"): WorkflowDefinition => ({
+    schemaVersion: 1,
+    nodes: [
+      { id: "t", type: "twitch.raid", config: {} },
+      { id: "clip", type: "twitch.create_clip", config: {}, ifFails: "go_on" },
+      { id: "chat", type: "twitch.send_chat", config: { message, sendAs: "bot" } },
+      { id: "later", type: "twitch.whisper", config: { userId: "{{ event.from.id }}", message: later } },
+    ],
+    edges: [
+      { from: "t", to: "clip", kind: "next" },
+      { from: "clip", to: "chat", kind: "next" },
+      { from: "chat", to: "later", kind: "next" },
+    ],
+  });
+  const empty = { clip: { clipUrl: null, clipId: null } };
+  const after = (nodeId: string, failed?: string[], outputs: StepJob["outputs"] = empty) => ({ ...job(nodeId, 3), outputs, ...(failed ? { failed } : {}) });
+
+  /** Runs one step; whether it did its work, its line in the history and the job after it. */
+  async function run(definition: WorkflowDefinition, step: StepJob) {
+    let ran = false;
+    const actType = definition.nodes.find((n) => n.id === step.nodeId)?.type;
+    const h = harness({ definition, actType, result: async () => ((ran = true), { ok: true }) });
+    await h.executor.run(step, false);
+    return { ran, log: h.logs[0], next: h.queued[0]?.job };
+  }
+
+  test("the failed step is passed on to the next job", async () => {
+    const h = harness({ definition: chain("Hi"), actType: "twitch.create_clip", result: refused });
+    await h.executor.run(job("clip"), false);
+    expect(StepJobSchema.parse(h.queued[0]?.job).failed).toEqual(["clip"]);
+  });
+
+  test("one that needs its value is skipped, says why, and the run goes on", async () => {
+    const { ran, log, next } = await run(chain(`Here's the clip: ${clipUrl}`), after("chat", ["clip"]));
+    expect(ran).toBe(false);
+    expect(log).toMatchObject({ outcome: "skipped", message: 'This step needs "Clip link" from "Create a clip", which didn\'t work.' });
+    expect(next).toMatchObject({ nodeId: "later", failed: ["clip", "chat"] });
+  });
+
+  test("one that needs the skipped step is skipped too", async () => {
+    const { ran, log } = await run(chain(clipUrl, "Id {{ steps.chat.messageId }}"), after("later", ["clip", "chat"], { ...empty, chat: { messageId: null } }));
+    expect(ran).toBe(false);
+    expect(log?.message).toContain('"Send chat message"');
+  });
+
+  test("the others run: no value used, or a fallback for it", async () => {
+    expect((await run(chain("Thanks!"), after("chat", ["clip"]))).ran).toBe(true);
+    const soon = await run(chain('Clip: {{ steps.clip.clipUrl | "soon" }}'), after("chat", ["clip"]));
+    expect(soon.ran).toBe(true);
+    // Remembered for the steps after it.
+    expect(soon.next?.failed).toEqual(["clip"]);
+  });
+
+  test("an empty value of a step that was only skipped changes nothing", async () => {
+    expect((await run(chain(`Clip: ${clipUrl}`), after("chat"))).ran).toBe(true);
   });
 });
