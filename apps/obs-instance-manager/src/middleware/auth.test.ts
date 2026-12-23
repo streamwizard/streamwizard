@@ -195,10 +195,14 @@ describe("node tokens", () => {
   it("refuses roles and scopes the signing key's service may not issue", async () => {
     // web-streamwizard may not sign admin tokens.
     expect((await call(await sign(keyA, { role: "admin" }))).status).toBe(401);
-    // rest-api may only control instances.
+    // rest-api controls instances and deletes them when an account is deleted
+    // (@repo/node-token/teardown). It never creates one or reads files.
     expect((await call(await sign(keyRest))).status).toBe(200);
     expect((await call(await sign(keyA, { scope: "instances:delete" }), "/instances/i-42", "DELETE")).status).toBe(200);
-    expect((await call(await sign(keyRest, { scope: "instances:delete" }), "/instances/i-42", "DELETE")).status).toBe(401);
+    expect((await call(await sign(keyRest, { scope: "instances:delete" }), "/instances/i-42", "DELETE")).status).toBe(200);
+    expect((await call(await sign(keyRest, { scope: "instances:create" }), "/instances", "POST")).status).toBe(401);
+    expect((await call(await sign(keyRest, { scope: "files" }), "/instances/i-42/files", "GET")).status).toBe(401);
+    expect((await call(await sign(keyRest, { scope: "instances:delete", role: "admin" }), "/instances/i-42", "DELETE")).status).toBe(401);
     // A key without svc signs nothing.
     expect((await call(await sign(keyNoSvc))).status).toBe(401);
   });

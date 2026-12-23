@@ -84,9 +84,8 @@ SELECT results_eq($$SELECT event_type FROM public.platform_events WHERE event_ty
   ARRAY['swtest.admin_access'], 'aal2 admin reads platform events');
 SELECT results_eq($$SELECT description FROM public.feedback WHERE description = 'sw509 feedback'$$,
   ARRAY['sw509 feedback'], 'aal2 admin reads everyone''s feedback');
-SELECT results_eq(
-  $$WITH u AS (UPDATE public.user_subscriptions SET status = 'past_due' WHERE plan_id = 'sw509_plan' RETURNING status) SELECT status FROM u$$,
-  ARRAY['past_due'], 'aal2 admin can change another user''s subscription');
+SELECT results_eq($$SELECT status FROM public.user_subscriptions WHERE plan_id = 'sw509_plan'$$,
+  ARRAY['active'], 'aal2 admin reads another user''s subscription');
 
 -- How old the code may be ------------------------------------------------------
 -- now() stands still inside this transaction, so the limit can be hit exactly.
@@ -152,9 +151,8 @@ SELECT is_empty('SELECT 1 FROM public.alert_events', 'non-admin reads no alert e
 SELECT is_empty('SELECT 1 FROM public.platform_events', 'non-admin reads no platform events');
 SELECT results_eq($$SELECT plan_id FROM public.user_subscriptions$$,
   ARRAY['sw509_plan'], 'non-admin reads only their own subscription');
-SELECT is_empty(
-  $$WITH u AS (UPDATE public.user_subscriptions SET status = 'active' WHERE plan_id = 'sw509_plan' RETURNING 1) SELECT * FROM u$$,
-  'non-admin cannot change their own subscription');
+SELECT throws_ok($$UPDATE public.user_subscriptions SET status = 'active' WHERE plan_id = 'sw509_plan'$$,
+  '42501', NULL, 'non-admin cannot change their own subscription');
 
 RESET ROLE;
 
