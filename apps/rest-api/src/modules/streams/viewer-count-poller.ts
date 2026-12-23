@@ -7,6 +7,8 @@ import { getVodVideoIdByStreamId, setVodVideoId } from "@repo/supabase/queries/s
 import { getTwitchIntegrationByBroadcasterId, getUserPreferencesByUserId } from "@repo/supabase/queries/users/user";
 import { insertViewerCount } from "@repo/supabase/queries/stream/viewer-counts";
 import { TwitchApi } from "@repo/twitch-api";
+import { backgroundWork } from "@/lib/background-work";
+import type { Job } from "@/lib/interval-job";
 import { formatClipsForDB } from "@/modules/streams/clip-sync";
 import { finishStream } from "@/modules/streams/finish-stream";
 import { findVideoIdForStream } from "@/modules/streams/stream-video";
@@ -75,7 +77,8 @@ type PollerState = {
  * reconciliation pass: view counts and vod_offset lag on Twitch for minutes
  * after a clip is made, and this poller never re-reads older clips.
  */
-class ViewerCountPoller {
+class ViewerCountPoller implements Job {
+  readonly name = "viewer-count-poller";
   private activePollers = new Map<string, PollerState>();
   private nextGeneration = 0;
 
@@ -110,8 +113,12 @@ class ViewerCountPoller {
     const generation = ++this.nextGeneration;
 
     const intervalId = setInterval(() => {
-      this.tick(broadcasterId, generation).catch((error) =>
-        reportBroadcasterError(supabase, error, "viewer-count-poller.tick", broadcasterId, { streamId }),
+      backgroundWork.run(
+        "viewer-count-poller.tick",
+        this.tick(broadcasterId, generation).catch((error) =>
+          reportBroadcasterError(supabase, error, "viewer-count-poller.tick", broadcasterId, { streamId }),
+        ),
+        { streamId },
       );
     }, POLLING_INTERVAL_MS);
 
@@ -127,8 +134,12 @@ class ViewerCountPoller {
     });
 
     // Record initial viewer count immediately
-    this.tick(broadcasterId, generation).catch((error) =>
-      reportBroadcasterError(supabase, error, "viewer-count-poller.start", broadcasterId, { streamId }),
+    backgroundWork.run(
+      "viewer-count-poller.start",
+      this.tick(broadcasterId, generation).catch((error) =>
+        reportBroadcasterError(supabase, error, "viewer-count-poller.start", broadcasterId, { streamId }),
+      ),
+      { streamId },
     );
   }
 
@@ -163,6 +174,19 @@ class ViewerCountPoller {
    */
   getActivePollerCount(): number {
     return this.activePollers.size;
+  }
+
+  /** Picks up the streams that were live across the restart. */
+  start(): void {
+    void this.resume();
+  }
+
+  /**
+   * No more rounds. One that is running keeps its state, so it can finish what
+   * it is writing; it is background work, which shutdown waits for.
+   */
+  async stop(): Promise<void> {
+    for (const { intervalId } of this.activePollers.values()) clearInterval(intervalId);
   }
 
   /**

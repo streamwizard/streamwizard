@@ -8,6 +8,7 @@ import {
   upsertSocialTrafficDays,
 } from "@repo/supabase/queries/social-stats/social-stats";
 import { env } from "@/env";
+import { createIntervalJob } from "@/lib/interval-job";
 import { createYouTubeApi } from "@/modules/social-stats/youtube/client";
 import { syncYouTube, type YouTubeStore } from "@/modules/social-stats/youtube/sync";
 
@@ -35,10 +36,6 @@ export interface SocialStatsSyncDeps {
 }
 
 export function createSocialStatsSync(deps: SocialStatsSyncDeps) {
-  let firstTimer: ReturnType<typeof setTimeout> | null = null;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<void> | null = null;
-
   /** Runs every platform; one failing doesn't stop the others. */
   async function runAll(): Promise<void> {
     for (const { platform, run } of deps.platforms) {
@@ -52,31 +49,15 @@ export function createSocialStatsSync(deps: SocialStatsSyncDeps) {
     }
   }
 
-  function sync(): Promise<void> {
-    inFlight ??= runAll().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  }
+  const job = createIntervalJob({
+    name: "social-stats",
+    firstDelayMs: deps.firstDelayMs ?? FIRST_SYNC_DELAY_MS,
+    intervalMs: deps.intervalMs ?? SYNC_INTERVAL_MS,
+    pass: runAll,
+    errorContext: "social-stats.sync",
+  });
 
-  function start(): void {
-    if (timer) return;
-    firstTimer = setTimeout(() => void sync(), deps.firstDelayMs ?? FIRST_SYNC_DELAY_MS);
-    firstTimer.unref?.();
-    timer = setInterval(() => void sync(), deps.intervalMs ?? SYNC_INTERVAL_MS);
-    timer.unref?.();
-  }
-
-  /** Stops the timers and waits for a pass that is already running. */
-  async function stop(): Promise<void> {
-    if (firstTimer) clearTimeout(firstTimer);
-    if (timer) clearInterval(timer);
-    firstTimer = null;
-    timer = null;
-    await inFlight;
-  }
-
-  return { sync, start, stop };
+  return { ...job, sync: job.run };
 }
 
 const youtubeStore: YouTubeStore = {

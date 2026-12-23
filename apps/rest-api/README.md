@@ -39,7 +39,7 @@ src/
   sentry.ts       preloaded before index.ts
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
-  lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS)
+  lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
   jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, inactive accounts)
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
@@ -60,6 +60,14 @@ src/
 ```
 
 The target layout is in [backend-services.md](../../.claude/rules/architecture/backend-services.md): a module's `routes.ts` reads and parses the request, calls plain domain functions (no Hono `Context`), and shapes the response. Zod schemas for a module's input live in its `schemas.ts`; Twitch EventSub schemas come from the shared `@repo/schemas` package. Tests sit next to the file they cover.
+
+## Jobs and shutdown
+
+`index.ts` has one `jobs` list. Everything on it starts at boot (the log says `[<name>] active`) and is stopped on SIGTERM or SIGINT. Jobs are made with `createIntervalJob()`, which never runs two passes of the same job at once.
+
+A deploy sends SIGTERM. rest-api then stops taking requests, clears the timers, and waits up to 5 seconds for open requests, running passes and background work (EventSub handlers that go on after Twitch has its answer, clip syncs, viewer count rounds). A pass that works through a list ends after the item it is on, and a clip sync ends after its page and is marked failed, so the user can start it again. What is still running after 5 seconds is cut off and reported to Sentry as `shutdown.unfinished`, with the names of the jobs and the work. A `stream.online` handler can wait almost two minutes for Twitch to list the stream, so it is the one most likely to show up there; that stream isn't tracked.
+
+The whole shutdown stays under 10 seconds, after which Docker kills a container that has no other stop grace period.
 
 ## Cloud OBS storage sweep
 

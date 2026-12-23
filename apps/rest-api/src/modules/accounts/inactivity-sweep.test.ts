@@ -226,4 +226,17 @@ describe("inactive accounts job", () => {
     const { job } = harness([due("obs")], { delete: () => "skipped_active_obs" });
     expect(await job.sweep()).toEqual({ warned: 0, deleted: 0, skipped: 1, failed: 0 });
   });
+
+  it("ends after the account it is on when it is stopped", async () => {
+    const stopping = new AbortController();
+    const due = { warnedAt: "2026-11-01T00:00:00.000Z", deletionDueAt: "2026-12-10T00:00:00.000Z" };
+    const { job, calls } = harness([account({ userId: "a", ...due }), account({ userId: "b", ...due })], {
+      delete: () => {
+        stopping.abort();
+        return "deleted";
+      },
+    });
+    expect((await job.sweep(stopping.signal)).deleted).toBe(1);
+    expect(calls.deleted).toEqual(["a"]);
+  });
 });

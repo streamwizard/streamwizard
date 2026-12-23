@@ -122,6 +122,8 @@ mock.module("@repo/twitch-api", () => ({
   },
 }));
 
+const { backgroundWork } = await import("@/lib/background-work");
+
 let poller: typeof import("@/modules/streams/viewer-count-poller").viewerCountPoller;
 let clipWindowStart: typeof import("@/modules/streams/viewer-count-poller").clipWindowStart;
 
@@ -554,5 +556,24 @@ describe("resume", () => {
     await start(BROADCASTER, "s2");
     expect(poller.getActivePollerCount()).toBe(1);
     expect(poller.isPolling(BROADCASTER)).toBe(true);
+  });
+});
+
+describe("stop", () => {
+  it("clears the timers and lets a running round finish", async () => {
+    const answer = Promise.withResolvers<Stream>();
+    streamResult = () => answer.promise;
+    const cleared = spyOn(globalThis, "clearInterval");
+    await start();
+    expect(backgroundWork.running()).toEqual([{ context: "viewer-count-poller.start", streamId: STREAM_ID }]);
+
+    await poller.stop();
+    expect(cleared).toHaveBeenCalledTimes(1);
+    cleared.mockRestore();
+
+    answer.resolve(liveStream());
+    await settle();
+    expect(viewerInserts).toHaveLength(1);
+    expect(backgroundWork.running()).toEqual([]);
   });
 });

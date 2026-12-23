@@ -14,6 +14,7 @@ import { findVideoIdForStream } from "@/modules/streams/stream-video";
 import { postGoLive } from "@/modules/discord-live/posts";
 import { grantLiveRole } from "@/modules/discord-live/role";
 import { resolveLiveTarget } from "@/modules/discord-live/target";
+import { backgroundWork } from "@/lib/background-work";
 import { wentOfflineSince } from "@/modules/streams/offline-marker";
 
 /**
@@ -167,7 +168,11 @@ export const handleStreamOnline = async (
   // guild settings and the linked account feeds both. None of it throws and
   // nothing here waits on Discord, so a slow or failing API can't hold up
   // the pipeline.
-  void resolveLiveTarget(stream.user_id).then((target) =>
-    Promise.all([postGoLive(stream, target), grantLiveRole(stream, target)]),
+  backgroundWork.run(
+    "eventsub.stream-online.discord-live",
+    resolveLiveTarget(stream.user_id).then((target) =>
+      Promise.all([postGoLive(stream, target), grantLiveRole(stream, target)]),
+    ),
+    { streamId: stream.id },
   );
 };

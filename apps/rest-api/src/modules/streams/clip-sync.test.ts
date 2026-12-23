@@ -38,7 +38,7 @@ mock.module("@repo/supabase/queries/clips/clips", () => ({ ...realClips, upsertC
 const realVods = await import("@repo/supabase/queries/stream/vods");
 mock.module("@repo/supabase/queries/stream/vods", () => ({ ...realVods, getVodsByVideoIds: async () => new Set<string>() }));
 
-const { syncTwitch } = await import("./clip-sync");
+const { syncTwitch, syncTwitchClips } = await import("./clip-sync");
 
 const twitch = {
   clips: {
@@ -92,5 +92,24 @@ describe("syncTwitch", () => {
   test("an unknown channel never gets a claim", async () => {
     await expect(syncTwitch("9999", twitch)).rejects.toThrow();
     expect(claimCalls).toEqual([]);
+  });
+});
+
+describe("syncTwitchClips", () => {
+  test("ends between two pages when the process is stopping", async () => {
+    const stopping = new AbortController();
+    let pages = 0;
+    const endless = {
+      clips: {
+        getClips: async () => {
+          pages++;
+          if (pages === 2) stopping.abort();
+          return { data: [{ id: `c${pages}`, video_id: "" }], pagination: { cursor: `next-${pages}` } };
+        },
+      },
+    } as unknown as TwitchApi;
+
+    await expect(syncTwitchClips("user-1", endless, stopping.signal)).rejects.toThrow("restarted");
+    expect(pages).toBe(2);
   });
 });

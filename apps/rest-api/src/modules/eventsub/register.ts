@@ -1,4 +1,4 @@
-import { reportError } from "@repo/sentry";
+import { backgroundWork } from "@/lib/background-work";
 import { handleStreamOffline } from "@/modules/eventsub/handlers/stream-offline";
 import { ChannelUpdateEventSchema } from "@repo/schemas/eventsub/channel";
 import {
@@ -15,12 +15,12 @@ import { findHalfDeletedUserId, handleUserAuthorizationRevoke } from "@/modules/
 
 /**
  * The long handlers (clip sync on stream.offline can page through thousands of
- * clips) run detached so the webhook answers Twitch within its timeout. A
- * detached promise that rejects only reaches Sentry as a bare
- * unhandledRejection, so give each one a context tag and the user.
+ * clips) run detached so the webhook answers Twitch within its timeout. As
+ * background work a failure reaches Sentry with a context tag and the user,
+ * and shutdown waits for it.
  */
 const detached = (context: string, userId: string, work: Promise<void>) => {
-  work.catch((error) => reportError(error, context, { userId }));
+  backgroundWork.run(context, work, { userId });
 };
 
 export const registerTwitchHandlers = (handlers: HandlerRegistry) => {

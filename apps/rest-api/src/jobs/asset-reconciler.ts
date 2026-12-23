@@ -2,6 +2,7 @@ import { reportError } from "@repo/sentry";
 import type { R2ObjectInfo, R2Storage } from "@repo/storage";
 import { supabase } from "@repo/supabase";
 import { assetKeyExists, deleteUserAsset, selectAllAssetKeys, selectStalePendingAssets } from "@repo/supabase/queries/assets/assets";
+import { createIntervalJob } from "@/lib/interval-job";
 import { r2 } from "@/lib/r2";
 
 /**
@@ -48,16 +49,16 @@ export interface AssetReconcilerDeps {
 
 export function createAssetReconciler(deps: AssetReconcilerDeps) {
   const now = deps.now ?? Date.now;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<AssetReconcileResult> | null = null;
 
-  async function reconcile(): Promise<AssetReconcileResult> {
+  async function reconcile(signal: AbortSignal): Promise<AssetReconcileResult> {
     const startedAt = now();
     const cutoff = new Date(startedAt - PENDING_RESERVATION_MS).toISOString();
 
     const stale = await deps.selectStalePending(cutoff);
     let deleteFailed = false;
+    let removedPending = 0;
     for (const row of stale) {
+      if (signal.aborted) break;
       // The object may exist if the client uploaded but never confirmed.
       // The row goes either way; a failed delete leaves an orphan that a later
       // sweep removes. One report per sweep, not one per row.
@@ -66,12 +67,14 @@ export function createAssetReconciler(deps: AssetReconcilerDeps) {
         deleteFailed = true;
       });
       await deps.deleteRow(row.id, row.user_id);
+      removedPending += 1;
     }
 
     const known = new Set(await deps.selectAllKeys());
     const objects = await deps.listObjects(ASSET_PREFIX);
     let removedOrphans = 0;
     for (const obj of objects) {
+      if (signal.aborted) break;
       if (known.has(obj.key)) continue;
       const age = obj.lastModified ? startedAt - obj.lastModified.getTime() : 0;
       if (age < ORPHAN_GRACE_MS) continue;
@@ -84,38 +87,23 @@ export function createAssetReconciler(deps: AssetReconcilerDeps) {
       removedOrphans += 1;
     }
 
-    return { removedPending: stale.length, removedOrphans };
+    return { removedPending, removedOrphans };
   }
 
-  function sweep(): Promise<AssetReconcileResult> {
-    if (inFlight) return inFlight;
-    inFlight = reconcile().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  }
+  const job = createIntervalJob({
+    name: "asset-reconciler",
+    firstDelayMs: FIRST_SWEEP_DELAY_MS,
+    intervalMs: SWEEP_INTERVAL_MS,
+    pass: reconcile,
+    onDone: (r) => {
+      if (r.removedPending || r.removedOrphans) {
+        console.log(`[asset-reconciler] removed ${r.removedPending} stale pending, ${r.removedOrphans} orphans`);
+      }
+    },
+    errorContext: "asset-reconciler: sweep",
+  });
 
-  function start(): void {
-    if (timer) return;
-    const run = () =>
-      sweep()
-        .then((r) => {
-          if (r.removedPending || r.removedOrphans) {
-            console.log(`[asset-reconciler] removed ${r.removedPending} stale pending, ${r.removedOrphans} orphans`);
-          }
-        })
-        .catch((error) => reportError(error, "asset-reconciler: sweep"));
-    setTimeout(run, FIRST_SWEEP_DELAY_MS).unref?.();
-    timer = setInterval(run, SWEEP_INTERVAL_MS);
-    timer.unref?.();
-  }
-
-  function stop(): void {
-    if (timer) clearInterval(timer);
-    timer = null;
-  }
-
-  return { sweep, start, stop };
+  return { ...job, sweep: job.run };
 }
 
 function createLiveAssetReconciler(storage: R2Storage) {

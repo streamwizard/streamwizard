@@ -1,4 +1,4 @@
-import { reportError } from "@repo/sentry";
+import { createIntervalJob } from "@/lib/interval-job";
 import { reconcileLiveRoles, type ReconcileResult } from "@/modules/discord-live/role";
 
 /**
@@ -18,40 +18,20 @@ export interface LiveRoleSweeperDeps {
 }
 
 export function createLiveRoleSweeper(deps: LiveRoleSweeperDeps) {
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<ReconcileResult> | null = null;
+  const job = createIntervalJob({
+    name: "discord-live-role",
+    firstDelayMs: FIRST_SWEEP_DELAY_MS,
+    intervalMs: SWEEP_INTERVAL_MS,
+    pass: deps.reconcile,
+    onDone: (r) => {
+      if (r.granted || r.revoked || r.moved || r.failed) {
+        console.log(`[discord-live-role] granted ${r.granted}, revoked ${r.revoked}, moved ${r.moved}, failed ${r.failed}`);
+      }
+    },
+    errorContext: "discord-live-role: sweep",
+  });
 
-  function sweep(): Promise<ReconcileResult> {
-    if (inFlight) return inFlight;
-    inFlight = deps.reconcile().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  }
-
-  function start(): void {
-    if (timer) return;
-    const run = () =>
-      sweep()
-        .then((r) => {
-          if (r.granted || r.revoked || r.moved || r.failed) {
-            console.log(
-              `[discord-live-role] granted ${r.granted}, revoked ${r.revoked}, moved ${r.moved}, failed ${r.failed}`,
-            );
-          }
-        })
-        .catch((error) => reportError(error, "discord-live-role: sweep"));
-    setTimeout(run, FIRST_SWEEP_DELAY_MS).unref?.();
-    timer = setInterval(run, SWEEP_INTERVAL_MS);
-    timer.unref?.();
-  }
-
-  function stop(): void {
-    if (timer) clearInterval(timer);
-    timer = null;
-  }
-
-  return { sweep, start, stop };
+  return { ...job, sweep: job.run };
 }
 
 export const liveRoleSweeper = createLiveRoleSweeper({ reconcile: reconcileLiveRoles });
