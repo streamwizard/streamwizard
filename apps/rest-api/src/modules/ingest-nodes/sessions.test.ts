@@ -25,6 +25,8 @@ let broadcasts: { userId: string; type: string; payload: unknown }[];
 let registerFails: boolean;
 let nextId: number;
 let deletedNodes: Set<string>;
+let readyNodes: string[];
+let markReadyFails: boolean;
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
 mock.module("@/env", () => ({
@@ -36,6 +38,10 @@ mock.module("@repo/supabase/queries/ingest/nodes", () => ({
   ...realNodeQueries,
   lookupIngestNodeByApiKeyHash: async (_c: unknown, keyHash: string) => nodeByKeyHash.get(keyHash) ?? null,
   getIngestNodeById: async (_c: unknown, id: string) => (deletedNodes.has(id) ? null : { id, status: "linked" }),
+  markIngestNodeReady: async (_c: unknown, id: string) => {
+    if (markReadyFails) throw new Error("connection refused");
+    readyNodes.push(id);
+  },
 }));
 const realIngest = await import("@repo/supabase/queries/ingest/ingest");
 mock.module("@repo/supabase/queries/ingest/ingest", () => ({
@@ -110,6 +116,8 @@ beforeEach(async () => {
   registerFails = false;
   nextId = 0;
   deletedNodes = new Set();
+  readyNodes = [];
+  markReadyFails = false;
   resetKeyFailures();
   service.resetSigningKey();
   const { env } = await import("@/env");
@@ -349,6 +357,19 @@ describe("POST /me/ws-token", () => {
     const { env } = await import("@/env");
     (env as Record<string, unknown>).WS_SERVER_URL = undefined;
     expect((await post("/me/ws-token", {})).status).toBe(404);
+    expect(readyNodes).toEqual([NODE_A]);
+  });
+
+  it("makes the calling node ready: its ingest runs", async () => {
+    await open(NODE_B_KEY);
+    expect(readyNodes).toEqual([]);
+    await post("/me/ws-token", {}, NODE_B_KEY);
+    expect(readyNodes).toEqual([NODE_B]);
+  });
+
+  it("still returns a token when the node can't be marked ready", async () => {
+    markReadyFails = true;
+    expect((await post("/me/ws-token", {})).status).toBe(200);
   });
 
   it("404 when rest-api has no service signing key", async () => {

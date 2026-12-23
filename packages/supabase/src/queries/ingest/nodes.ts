@@ -11,8 +11,12 @@ type IngestNodeSecretColumn =
   | "control_secret_iv"
   | "control_secret_tag";
 
-/** An ingest node as admin pages and the node itself see it: no claim hash, no control-secret columns. */
-export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn>;
+/**
+ * An ingest node as admin pages and the node itself see it: no claim hash, no
+ * control-secret columns. Nor ready_at: only getActiveIngestNodeHosts needs it,
+ * and every other read then works on a database without the column.
+ */
+export type IngestNode = Omit<IngestNodeRow, IngestNodeSecretColumn | "ready_at">;
 
 /**
  * Every ingest_nodes column except the claim-token hash and the encrypted
@@ -74,20 +78,36 @@ export interface IngestNodeHosts {
 }
 
 /** The node users' ingest keys resolve to. v1 runs a single ingest node, so
- * this returns the most recently linked one; when multi-node lands this is the
- * seam to replace with a per-user assignment lookup.
- * Null only when no node is linked: callers then show a fallback host, so a
+ * this returns the most recently claimed one whose ingest runs (ready_at, see
+ * markIngestNodeReady); when multi-node lands this is the seam to replace with
+ * a per-user assignment lookup.
+ * Null only when no node is ready: callers then show a fallback host, so a
  * failed read throws. */
 export async function getActiveIngestNodeHosts(client: DBClient): Promise<IngestNodeHosts | null> {
-  const { data, error } = await client
-    .from("ingest_nodes")
-    .select("public_hostname, public_ip, tailscale_ip")
-    .eq("status", "linked")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const linked = () =>
+    client
+      .from("ingest_nodes")
+      .select("public_hostname, public_ip, tailscale_ip")
+      .eq("status", "linked")
+      .order("created_at", { ascending: false })
+      .limit(1);
+  let { data, error } = await linked().not("ready_at", "is", null).maybeSingle();
+  // undefined_column: a database without ready_at yet. Every linked node counts.
+  if (error?.code === "42703") ({ data, error } = await linked().maybeSingle());
   if (error) throw error;
   return data;
+}
+
+/** Records that the node's ingest runs, so streams may go to it. Only the
+ * first call changes the row. */
+export async function markIngestNodeReady(client: DBClient, id: string): Promise<void> {
+  const { error } = await client
+    .from("ingest_nodes")
+    .update({ ready_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("status", "linked")
+    .is("ready_at", null);
+  if (error) throw error;
 }
 
 // Postgres unique_violation. ingest_nodes.name has a UNIQUE constraint

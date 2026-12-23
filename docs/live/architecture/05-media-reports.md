@@ -23,7 +23,12 @@ ws-server on the node's own `role=ingest-node` socket
 The socket's token comes from rest-api `POST /api/ingest-nodes/me/ws-token`
 (60 s, node key; the answer also names ws-server), fetched before every
 dial and sent as `Authorization: Bearer`, never in the URL; no ws-server
-(404) or a failed dial backs off 2 s doubling to 30 s. Frames never wait:
+(404) or a failed dial backs off 2 s doubling to 30 s. The first request
+also makes the node ready (`ingest_nodes.ready_at`, SW-829): it comes with
+the first `node_health` frame, so when every listener is up and `/health`
+is good. Streams go to the most recently claimed node that is ready
+(`getActiveIngestNodeHosts`); a node whose install still runs is linked,
+not ready. Frames never wait:
 a full queue or a down socket drops them (counted, `/health` `ws_*`). The
 `stats` object uses the names below plus `loss_pct`, `drop_pct` and
 `retrans_pct`, derived as ingest-control did (count / (`pkt_recv` +
