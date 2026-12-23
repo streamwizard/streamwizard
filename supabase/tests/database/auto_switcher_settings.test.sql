@@ -13,6 +13,10 @@ INSERT INTO public.ingest_stream_keys (id, user_id, stream_key_hash, stream_key_
   ('48600000-0000-4000-8000-0000000000a2', '48600000-0000-4000-8000-0000000000a1', encode(sha256('swirl486-key-a'), 'hex'), 'swirl486', 'Cam A'),
   ('48600000-0000-4000-8000-0000000000b2', '48600000-0000-4000-8000-0000000000b1', encode(sha256('swirl486-key-b'), 'hex'), 'swirl486', 'Cam B');
 INSERT INTO public.obs_auto_switcher_configs (user_id) VALUES ('48600000-0000-4000-8000-0000000000a1');
+-- The owner holds a Cloud OBS plan: a signed-in user needs one to write the row (20270107100000).
+INSERT INTO public.plans (id, product_id, name) VALUES ('swirl486_plan', 'cloud_obs', 'SWIRL-486 plan');
+INSERT INTO public.user_subscriptions (user_id, plan_id, status)
+  VALUES ('48600000-0000-4000-8000-0000000000a1', 'swirl486_plan', 'active');
 
 SELECT results_eq(
   $$SELECT preset, custom_settings, live_scenes, pinned_stream_key_id FROM public.obs_auto_switcher_configs WHERE user_id = '48600000-0000-4000-8000-0000000000a1'$$,
