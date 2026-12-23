@@ -446,12 +446,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          // Hand-edited for 20261230120100_clip_folder_parent_ownership (a full gen-types run pulls in unrelated drift); matches what gen-types emits.
           {
-            foreignKeyName: "clip_folders_parent_folder_id_fkey"
-            columns: ["parent_folder_id"]
+            foreignKeyName: "clip_folders_parent_folder_id_user_id_fkey"
+            columns: ["parent_folder_id", "user_id"]
             isOneToOne: false
             referencedRelation: "clip_folders"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "user_id"]
           },
         ]
       }
