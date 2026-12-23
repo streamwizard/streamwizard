@@ -33,6 +33,7 @@ CREATE FUNCTION pg_temp.owner(p_banned_until timestamptz, p_deleted_at timestamp
   UPDATE auth.users SET banned_until = p_banned_until, deleted_at = p_deleted_at
   WHERE id = 'f6883000-0000-4000-8000-000000000001';
 $$;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 
 SET LOCAL ROLE service_role;
 PREPARE works AS SELECT works FROM public.cms_find_agent_key('0000000000d1');

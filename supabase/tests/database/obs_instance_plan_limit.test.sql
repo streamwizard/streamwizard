@@ -28,6 +28,7 @@ RETURNS void LANGUAGE sql AS $$
     vram_allocated_mb, memory_mb, cpu_quota, shm_size)
   VALUES (p_user, '5b100000-0000-4000-8000-0000000000d1', p_subscription, p_name, '1280x720', p_status, 512, 2048, 1, '1g');
 $$;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 
 SELECT ok(NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'public.enforce_obs_instance_plan_limit()'::regprocedure),
   'the limit check is security invoker');
