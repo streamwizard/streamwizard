@@ -33,7 +33,8 @@ function relativeTime(iso: string | null): string {
 
 export function RestoreDraftDialog({ open, savedAt, savedElsewhere, onRestore, onDiscard }: OverlayDraftPrompt) {
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && onDiscard()}>
+    // Only the buttons answer it: Escape would throw away the unsaved changes.
+    <AlertDialog open={open}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Pick up where you left off?</AlertDialogTitle>
