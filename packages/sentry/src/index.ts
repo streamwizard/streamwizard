@@ -1,5 +1,3 @@
-import { SupabaseClient } from "@supabase/supabase-js";
-import { supabaseIntegration } from "@supabase/sentry-js-integration";
 import {
   captureException,
   consoleLoggingIntegration,
@@ -11,6 +9,9 @@ import {
 } from "@sentry/core";
 import { failureKey } from "./failure-key";
 import { toSafeError } from "./safe-error";
+import { redactRestQuery, restQueryAttributes } from "./supabase";
+
+export { createSupabaseIntegration } from "./supabase";
 
 export interface SentryConfig {
   dsn: string;
@@ -49,10 +50,10 @@ const IGNORED_LOG_PATTERNS: RegExp[] = [
 export function scrubLog(log: Log): Log | null {
   const message = String(log.message);
   if (IGNORED_LOG_PATTERNS.some((re) => re.test(message))) return null;
-  log.message = redactPreviewPath(redactString(message));
+  log.message = redactLinks(redactString(message));
   if (log.attributes) {
     for (const [key, value] of Object.entries(log.attributes)) {
-      if (typeof value === "string") log.attributes[key] = redactPreviewPath(redactString(value));
+      if (typeof value === "string") log.attributes[key] = redactLinks(redactString(value));
     }
   }
   return log;
@@ -106,13 +107,18 @@ export function redactPreviewPath(value: string): string {
   return value.includes("/preview/") ? value.replace(PREVIEW_PATH, "/preview/[token]") : value;
 }
 
+function redactLinks(value: string): string {
+  return redactRestQuery(redactPreviewPath(value));
+}
+
 function maskPreviewPaths<T>(value: T, depth = 0): T {
-  if (typeof value === "string") return redactPreviewPath(value) as T;
+  if (typeof value === "string") return redactLinks(value) as T;
   if (depth > 12 || value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) assignMasked(value, i, depth);
     return value;
   }
+  for (const key of restQueryAttributes(value)) (value as Record<string, unknown>)[key] = "[filters]";
   for (const key of Object.keys(value)) assignMasked(value, key, depth);
   return value;
 }
@@ -288,12 +294,4 @@ export function reportFatal(error: unknown, context: string): void {
 // Call Sentry.logger.info directly for the rare info line worth keeping.
 export function createConsoleLogsIntegration() {
   return consoleLoggingIntegration({ levels: ["warn", "error"] });
-}
-
-export function createSupabaseIntegration(sentry: any) {
-  return supabaseIntegration(SupabaseClient, sentry, {
-    tracing: true,
-    breadcrumbs: true,
-    errors: true,
-  });
 }

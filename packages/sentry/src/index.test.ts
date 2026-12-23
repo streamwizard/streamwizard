@@ -34,6 +34,13 @@ describe("scrubLog", () => {
     expect(scrubbed?.attributes?.["sentry.origin"]).toBe("auto.console.logging");
     expect(scrubbed?.attributes?.count).toBe(3);
   });
+
+  it("drops the filter values of a Supabase request URL", () => {
+    const url = "https://db.example.com/rest/v1/users?email=eq.someone@example.com";
+    const scrubbed = scrubLog({ level: "error", message: `GET ${url} failed`, attributes: { url } });
+    expect(scrubbed?.message).toBe("GET https://db.example.com/rest/v1/users?[filters] failed");
+    expect(scrubbed?.attributes?.url).toBe("https://db.example.com/rest/v1/users?[filters]");
+  });
 });
 
 describe("scrubLog OAuth client fields", () => {
