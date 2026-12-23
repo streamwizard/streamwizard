@@ -28,6 +28,9 @@ export interface InstanceRuntime {
   // The rest-api base this manager uses (REST_API_URL), handed to the OBS
   // plugin as SWL_API_URL.
   apiUrl: string;
+  // Most processes and threads one instance may have at a time (Docker's
+  // PidsLimit). null leaves Docker's default, which is no limit.
+  pidsLimit: number | null;
 }
 
 export const DEFAULT_IMAGE = "ghcr.io/streamwizard/obs-cloud-container:latest";
@@ -49,6 +52,12 @@ function oneOf<T extends string>(name: string, value: string | undefined, allowe
   throw new Error(`${name} must be one of ${allowed.join("|")}, got "${value}"`);
 }
 
+function positiveInt(name: string, value: string | undefined): number | null {
+  if (value === undefined || value === "") return null;
+  if (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))) return Number(value);
+  throw new Error(`${name} must be a whole number above 0, got "${value}"`);
+}
+
 export function runtimeFromEnv(env: Record<string, string | undefined> = process.env): InstanceRuntime {
   const selkiesOverrides: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
@@ -66,6 +75,7 @@ export function runtimeFromEnv(env: Record<string, string | undefined> = process
     pluginsDir: env.PLUGINS_PATH || "/data/obs-plugins",
     selkiesOverrides,
     apiUrl: env.REST_API_URL || "",
+    pidsLimit: positiveInt("OBS_INSTANCE_PIDS_LIMIT", env.OBS_INSTANCE_PIDS_LIMIT),
   };
 }
 
@@ -195,6 +205,9 @@ export function buildContainerSpec(input: ContainerSpecInput, rt: InstanceRuntim
       // the same core count the quota buys keeps nproc honest -- see
       // allocateCpuset in docker.ts.
       ...(input.cpusetCpus ? { CpusetCpus: input.cpusetCpus } : {}),
+      // Counts threads too, so it covers everything OBS, its browser sources
+      // and the viewer run in the container.
+      ...(rt.pidsLimit !== null ? { PidsLimit: rt.pidsLimit } : {}),
 
       Binds: [
         `${rt.configBase}/${instanceId}/obs-studio:/home/app/.config/obs-studio`,
