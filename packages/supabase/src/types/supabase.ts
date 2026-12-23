@@ -3880,6 +3880,27 @@ export type Database = {
           },
         ]
       }
+      obs_auto_switcher_outages: {
+        Row: {
+          camera: string
+          since: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          camera: string
+          since: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          camera?: string
+          since?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       obs_beta_feedback: {
         Row: {
           created_at: string

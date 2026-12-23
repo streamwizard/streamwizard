@@ -89,6 +89,18 @@ export const transitionSchema = z.strictObject({
 });
 export type Transition = z.infer<typeof transitionSchema>;
 
+/** Since when the user's stream is gone, as the switcher keeps it over a restart; null: it is not. */
+export const outageBodySchema = z.strictObject({
+  outage: z
+    .strictObject({
+      /** Epoch ms. */
+      since: z.number().int().positive(),
+      camera: z.string().min(1).max(200),
+    })
+    .nullable(),
+});
+export type SwitcherOutage = NonNullable<z.infer<typeof outageBodySchema>["outage"]>;
+
 /**
  * A decision of the switcher that is not a confirmed switch (SWIRL-498):
  * "failed" (OBS refused or timed out), "skipped" (wanted but not done:

@@ -28,12 +28,12 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::Value;
-use switcher_core::{Config, Engine, Hold, Input, SceneRef};
+use switcher_core::{Config, Engine, Hold, Input, NodePath, Outage, SceneRef};
 use tokio::sync::mpsc;
 use tracing::{error, info};
 
 use crate::clock::Clock;
-use crate::configs::UserConfig;
+use crate::configs::{OutageWire, UserConfig};
 use crate::health::Health;
 use crate::obs::WarningBudget;
 use crate::rest::Rest;
@@ -47,6 +47,9 @@ const MAX_EFFECTS: usize = 200;
 /// A disabled user's engine is dropped this long after it was disabled,
 /// streaming or not.
 const DISABLED_KEEP_MS: u64 = 15 * 60_000;
+/// Ingest nodes whose samples are timed, and for how long after the last.
+const NODES_MAX: usize = 1_024;
+const NODE_KEEP_MS: u64 = 10 * 60_000;
 /// A hold expiry that moved less than this between loads is clock jitter.
 const HOLD_JITTER_MS: u64 = 1_000;
 
@@ -143,6 +146,8 @@ pub struct Runner {
     ctx: Ctx,
     rx: mpsc::Receiver<Msg>,
     slots: HashMap<String, Slot>,
+    /// When samples of each ingest node arrived, of every user.
+    nodes: HashMap<String, NodePath>,
     deadlines: BTreeSet<(u64, String)>,
     feed_up: bool,
     next_gen: u64,
@@ -178,6 +183,7 @@ impl Runner {
             },
             rx,
             slots: HashMap::new(),
+            nodes: HashMap::new(),
             deadlines: BTreeSet::new(),
             feed_up: false,
             next_gen: 1,
@@ -261,7 +267,21 @@ impl Runner {
         }
     }
 
+    fn heard_node(&mut self, id: &str) {
+        let now = self.ctx.clock.now();
+        if let Some(path) = self.nodes.get_mut(id) {
+            *path = NodePath::heard(Some(*path), now);
+        } else if self.nodes.len() < NODES_MAX {
+            self.nodes.insert(id.to_owned(), NodePath::heard(None, now));
+        }
+    }
+
     fn feed(&mut self, user: String, input: Input, at: Option<i64>) {
+        if let Input::Sample(s) | Input::SampleNow(s) = &input
+            && let Some(id) = &s.node_id
+        {
+            self.heard_node(id);
+        }
         let Some(slot) = self.slots.get_mut(&user) else {
             return;
         };
@@ -300,6 +320,8 @@ impl Runner {
             let Some(engine) = slot.engine.as_mut() else {
                 return;
             };
+            let path = engine.node().and_then(|id| self.nodes.get(id)).copied();
+            engine.node_path(path);
             let hook = &self.ctx.hook;
             let Ok(effects) = catch_unwind(AssertUnwindSafe(|| {
                 if matches!(hook, TestHook::PanicEngine(u) if u == user) {
@@ -355,6 +377,7 @@ impl Runner {
         }
         self.slots
             .retain(|_, s| s.disabled_at.is_none_or(|t| now < t + DISABLED_KEEP_MS));
+        self.nodes.retain(|_, n| now < n.last + NODE_KEEP_MS);
         let live: BTreeSet<(u64, String)> = self
             .deadlines
             .iter()
@@ -375,7 +398,8 @@ impl Runner {
 
     fn apply(&mut self, user: String, cfg: UserConfig) {
         let now = self.ctx.clock.now();
-        if !self.slots.contains_key(&user) {
+        let new = !self.slots.contains_key(&user);
+        if new {
             let epoch = self.next_gen;
             self.next_gen += 1;
             let slot = Slot {
@@ -409,13 +433,30 @@ impl Runner {
             },
             expires_at_ms: slot.hold_mono.map(|(_, m)| m),
         });
+        let outage = cfg.outage.clone().filter(|_| new);
         slot.cfg = Some(cfg);
         slot.disabled_at = None;
         if slot.given.as_ref() != Some(&core) {
             slot.given = Some(core.clone());
             self.drive(&user, Input::Config(Some(Box::new(core))));
         }
+        if let Some(o) = outage {
+            self.resume(&user, o);
+        }
         self.count_users();
+    }
+
+    /// Goes on with the outage that an earlier run stored.
+    fn resume(&mut self, user: &str, o: OutageWire) {
+        let now = self.ctx.clock.now() as i64;
+        let Some(slot) = self.slots.get_mut(user) else {
+            return;
+        };
+        info!(user, "going on with an outage from before the start");
+        slot.offline_since = Some(o.since);
+        let since = self.ctx.clock.to_mono_signed(o.since).min(now);
+        let camera = o.camera;
+        self.drive(user, Input::Outage(Outage { since, camera }));
     }
 
     fn disable(&mut self, user: &str) {

@@ -11,7 +11,7 @@ import {
 } from "@repo/schemas/streamwizard-events";
 import { consumerMessageSchema, ingestSessionEndedPayloadSchema } from "@repo/schemas/ws-server";
 import type { SwitcherConfig } from "./configs";
-import { obsCommandBodySchema, obsCommandResultSchema, transitionSchema } from "./schemas";
+import { obsCommandBodySchema, obsCommandResultSchema, outageBodySchema, transitionSchema } from "./schemas";
 
 // The contract with the switcher service (SWIRL-487). That service owns these
 // fixtures and parses them with its own code; this folder is a copy, checked
@@ -41,6 +41,7 @@ const switcherConfigSchema: z.ZodType<SwitcherConfig> = z.strictObject({
     .nullable(),
   warning_source: z.strictObject({ uuid: z.string().nullable(), name: z.string().nullable() }).nullable(),
   auto_stop_minutes: z.number().int().nullable(),
+  outage: z.strictObject({ since: z.number().int(), camera: z.string() }).nullable(),
   updated_at: z.string(),
 });
 
@@ -102,6 +103,7 @@ describe("switcher contract fixtures", () => {
       expect([name, obsCommandBodySchema.safeParse(body).success]).toEqual([name, true]);
     }
     transitionSchema.parse(read("transition.json"));
+    outageBodySchema.parse(read("outage.json"));
     for (const [name, status] of Object.entries(read("status.json"))) {
       const parsed = autoSwitcherStatusSchema.safeParse(status);
       expect([name, parsed.success ? "ok" : parsed.error.message]).toEqual([name, "ok"]);

@@ -359,7 +359,12 @@ impl Fake {
 
     fn route(&mut self, eff: Effect, q: &mut VecDeque<Input>) {
         match (&eff, self.policy) {
-            (Effect::ReportTransition { id, .. } | Effect::ClearHold { id }, _) => {
+            (
+                Effect::ReportTransition { id, .. }
+                | Effect::ClearHold { id }
+                | Effect::StoreOutage { id, .. },
+                _,
+            ) => {
                 q.push_back(Input::ReportDone { id: *id, ok: true });
             }
             (Effect::PublishStatus(_), _) => {}
@@ -572,6 +577,7 @@ fn id_of(e: &Effect) -> u64 {
         | Effect::SetWarning { id, .. }
         | Effect::StopStream { id }
         | Effect::ReportTransition { id, .. }
+        | Effect::StoreOutage { id, .. }
         | Effect::ClearHold { id } => *id,
         Effect::PublishStatus(_) => 0,
     }

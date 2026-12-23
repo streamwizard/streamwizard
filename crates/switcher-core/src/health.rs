@@ -16,7 +16,10 @@
 //!   timers stop. 15 s after the last sample on a healthy feed is `GONE`
 //!   (not blind: once gone, silence changes nothing), but without `proof`.
 //!   With no sample since the feed came back it is 45 s after that: the
-//!   ingest finds its own way back to ws-server.
+//!   ingest finds its own way back to ws-server. The same 45 s when every
+//!   stream of the ingest node went quiet ([`NodePath`]): then the node's
+//!   way to ws-server is gone, not this stream. Missing video from before
+//!   the feed went down waits for them too.
 //!
 //! Every time is reduced by the measured command delay. Times are ms.
 
@@ -38,6 +41,28 @@ const INGEST_BACK_MS: u64 = 45_000;
 const QUICK_FALLBACK_MS: u64 = 20_000;
 const CALM_MS: u64 = 120_000;
 const BACK_EXTRA_MS: u64 = 500;
+
+/// When the samples of an ingest node arrived, of all its streams.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NodePath {
+    /// Since when they keep coming, without a gap of [`NodePath::GAP_MS`].
+    pub since: u64,
+    pub last: u64,
+}
+
+impl NodePath {
+    /// Every stream of a node sends one sample a second, so this long
+    /// without any means nothing of the node arrives.
+    pub const GAP_MS: u64 = BLIND_AFTER_MS;
+
+    /// A sample of the node arrived at `now`.
+    pub fn heard(before: Option<Self>, now: u64) -> Self {
+        let since = before
+            .filter(|p| now < p.last + Self::GAP_MS)
+            .map_or(now, |p| p.since);
+        Self { since, last: now }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
@@ -102,6 +127,8 @@ pub(crate) struct Health {
     /// not on silence alone. Auto stop needs it.
     pub proof: bool,
     feed_up_since: Option<u64>,
+    /// The watched stream's node; `None`: not known.
+    pub node: Option<NodePath>,
     budget_ms: u64,
     /// The streamer pressed stop: the next samples are a new stream.
     was_stopped: bool,
@@ -129,6 +156,7 @@ impl Health {
             stopped: false,
             proof: false,
             feed_up_since: Some(now),
+            node: None,
             budget_ms: 0,
             was_stopped: false,
             flap: 1.0,
@@ -142,6 +170,14 @@ impl Health {
         let feed = self.feed_up_since;
         *self = Self::new(0);
         self.feed_up_since = feed;
+    }
+
+    /// The stream was gone when the last run of the switcher stopped, on
+    /// proof (see [`crate::Outage`]).
+    pub fn resume_gone(&mut self) {
+        self.state = State::Gone;
+        self.screen = State::Gone;
+        self.proof = true;
     }
 
     pub fn feed(&mut self, up: bool, now: u64) {
@@ -169,6 +205,13 @@ impl Health {
             return false;
         }
         self.last_sample.is_none_or(|t| now >= t + BLIND_AFTER_MS)
+    }
+
+    /// Since the feed came back a sample arrived, or the ingest had the time
+    /// to send one. Before that, `GONE` can be older than the stream's return.
+    pub fn up_to_date(&self, now: u64) -> bool {
+        self.feed_up_since
+            .is_some_and(|up| self.last_sample >= Some(up) || now >= up + INGEST_BACK_MS)
     }
 
     /// Video is missing and the stream is not gone yet.
@@ -325,23 +368,29 @@ impl Health {
         if matches!(self.state, State::NoStream | State::Gone) {
             return None;
         }
-        if let Some((_, dry)) = self.absent {
+        let missing = self.absent.map(|(_, dry)| {
             let grace = if self.stopped {
                 0
             } else {
                 ms(set.offline_grace_s)
             };
-            return Some((dry + grace).saturating_sub(delay));
-        }
+            (dry + grace).saturating_sub(delay)
+        });
         if self.ended {
-            return None;
+            return missing;
         }
         let (last, up) = (self.last_sample?, self.feed_up_since?);
-        Some(if last < up {
-            up + INGEST_BACK_MS
+        // Nothing of the node since then: the way here, not the stream.
+        let up = self.node.map_or(up, |n| up.max(n.since));
+        if last < up {
+            return Some(missing.unwrap_or(0).max(up + INGEST_BACK_MS));
+        }
+        let node_quiet = self.node.is_some_and(|n| n.last < last + NodePath::GAP_MS);
+        missing.or(Some(if node_quiet {
+            last + INGEST_BACK_MS
         } else {
             last + BLIND_GONE_MS
-        })
+        }))
     }
 
     /// The next time after `now` that [`Health::tick`] can change something.
@@ -350,11 +399,16 @@ impl Health {
             .then(|| self.last_sample.map(|t| t + BLIND_AFTER_MS))
             .flatten();
         let feed_settled = self.feed_up_since.map(|t| t + BLIND_AFTER_MS);
+        let up_to_date = self.feed_up_since.map(|t| t + INGEST_BACK_MS);
+        // By then it shows whether the rest of the node still arrives.
+        let node_known = self.node.and(self.last_sample).map(|t| t + BLIND_GONE_MS);
         [
             self.pending.map(|p| p.1),
             self.gone_at(set, delay),
             blind_from,
             feed_settled,
+            up_to_date,
+            node_known,
         ]
         .into_iter()
         .flatten()

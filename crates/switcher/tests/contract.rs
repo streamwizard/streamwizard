@@ -114,8 +114,14 @@ fn config_answers_parse() {
         Some("Unstable connection")
     );
     assert_eq!(a.core.auto_stop_minutes, Some(10));
+    // The outage goes back to rest-api as it came.
+    assert_eq!(
+        json!({ "outage": a.outage.as_ref().unwrap() }),
+        read("outage.json")
+    );
     let b = &ok["5f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"];
     assert!(b.core.low_scene.is_none() && b.hold.is_none() && !b.core.warning_source);
+    assert_eq!(b.outage, None);
     assert_eq!(b.core.settings.max_drop_pct, 0.5);
 }
 
@@ -228,6 +234,7 @@ fn status_payloads_are_the_contract() {
     let (ok, _) = configs::parse_all(list);
     let good = || Sample {
         session_id: "s1".into(),
+        node_id: None,
         stream_key_id: Some("cam".into()),
         label: Some("Camera 1".into()),
         kbps: Some(2500.0),

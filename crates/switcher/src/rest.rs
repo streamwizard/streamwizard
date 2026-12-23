@@ -13,6 +13,7 @@ use reqwest::{Method, StatusCode, Url};
 use serde_json::{Value, json};
 use tracing::warn;
 
+use crate::configs::OutageWire;
 use crate::token::{Scope, Signer};
 
 /// Above rest-api's own bound (about 8 s), so it answered or gave up first.
@@ -150,6 +151,13 @@ impl Rest {
         self.call(Method::POST, &path, Some(body)).await.map(drop)
     }
 
+    /// Keeps the user's outage for the next run; `None`: there is none.
+    pub async fn outage(&self, user: &str, outage: Option<&OutageWire>) -> Result<(), RestError> {
+        let path = format!("users/{user}/outage");
+        let body = json!({ "outage": outage });
+        self.call(Method::PUT, &path, Some(&body)).await.map(drop)
+    }
+
     pub async fn hold_clear(&self, user: &str) -> Result<(), RestError> {
         let path = format!("users/{user}/hold/clear");
         self.call(Method::POST, &path, None).await.map(drop)
@@ -220,6 +228,7 @@ mod tests {
         }
         assert_eq!(rest.transition(u, &json!({})).await, Err(RestError::DryRun));
         assert_eq!(rest.hold_clear(u).await, Err(RestError::DryRun));
+        assert_eq!(rest.outage(u, None).await, Err(RestError::DryRun));
         assert!(mock.received_requests().await.unwrap().is_empty());
         // The decision log is what a dry run is for.
         assert!(rest.decision(u, &json!({})).await.is_ok());

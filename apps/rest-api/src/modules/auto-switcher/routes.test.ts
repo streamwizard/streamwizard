@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import type { AutoSwitcherDecision } from "@repo/metrics";
-import type { AutoSwitcherConfigRow } from "@repo/supabase/queries/irl/auto-switcher";
+import type { AutoSwitcherConfigRow, AutoSwitcherOutageRow } from "@repo/supabase/queries/irl/auto-switcher";
 
 // /internal/auto-switcher end to end through Hono: real service tokens, real
 // key decryption, a fake node on loopback. Supabase is mocked at the query
@@ -21,8 +21,13 @@ const instances = new Map<string, { id: string; node_id: string; apiUrl: string 
 let configReads = 0;
 let clearCalls: { userId: string; now: Date }[] = [];
 let clearResult: { user_id: string }[] = [];
+const outages = new Map<string, AutoSwitcherOutageRow>();
+let outageError: Error | null = null;
 
 mock.module("@repo/supabase", () => ({ supabase: {} }));
+const reported: string[] = [];
+const realSentry = await import("@repo/sentry");
+mock.module("@repo/sentry", () => ({ ...realSentry, reportError: (_e: unknown, context: string) => reported.push(context) }));
 let decisionPoints: AutoSwitcherDecision[] = [];
 const realMetrics = await import("@repo/metrics");
 mock.module("@repo/metrics", () => ({ ...realMetrics, trackAutoSwitcherDecision: (d: AutoSwitcherDecision) => decisionPoints.push(d) }));
@@ -37,6 +42,18 @@ mock.module("@repo/supabase/queries/irl/auto-switcher", () => ({
   clearExpiredSceneOverride: async (_c: unknown, userId: string, now: Date) => {
     clearCalls.push({ userId, now });
     return { data: clearResult, error: null };
+  },
+  selectAutoSwitcherOutages: async (_c: unknown, userId?: string) => {
+    if (outageError) throw outageError;
+    return { data: [...outages.values()].filter((o) => !userId || o.user_id === userId), error: null };
+  },
+  upsertAutoSwitcherOutage: async (_c: unknown, row: AutoSwitcherOutageRow) => {
+    if (!outageError) outages.set(row.user_id, row);
+    return { error: outageError };
+  },
+  deleteAutoSwitcherOutage: async (_c: unknown, userId: string) => {
+    if (!outageError) outages.delete(userId);
+    return { error: outageError };
   },
 }));
 const realInstances = await import("@repo/supabase/queries/obs-nodes/instances");
@@ -165,6 +182,9 @@ beforeEach(() => {
   nodeHandler = () => Response.json({ results: [{ ok: true, response: { sceneUuid: "live-1" } }] });
   clearCalls = [];
   clearResult = [];
+  outages.clear();
+  outageError = null;
+  reported.length = 0;
   nodeCall.deadlineMs = 7_000;
   resetObsTargets();
   resetTransitions();
@@ -218,6 +238,7 @@ describe("auth", () => {
     ] as const) {
       expect((await call(path, { body, token: null })).status).toBe(401);
     }
+    expect((await call(`/users/${USER}/outage`, { method: "PUT", body: { outage: null }, token: null })).status).toBe(401);
     expect(nodeCalls).toHaveLength(0);
   });
 
@@ -247,6 +268,7 @@ describe("configs", () => {
       hold: null,
       warning_source: null,
       auto_stop_minutes: null,
+      outage: null,
       updated_at: "2026-12-15T12:00:00Z",
     });
     expect(res.text).not.toContain("template");
@@ -265,6 +287,43 @@ describe("configs", () => {
     expect((await call(`/configs/${OTHER}`)).status).toBe(404);
     expect((await call(`/configs/4f1b6a52-6a43-4b8e-9d0e-0000000000c1`)).status).toBe(404);
     expect((await call(`/configs/not-a-uuid`)).status).toBe(400);
+  });
+});
+
+// ── outage ──────────────────────────────────────────────────────────────────
+
+describe("outage", () => {
+  const since = Date.parse("2026-12-15T12:00:00.250Z");
+  const put = (body: unknown, user = USER) => call(`/users/${user}/outage`, { method: "PUT", body });
+
+  test("is stored, comes back in the configs, and is gone when it is over", async () => {
+    configs.set(OTHER, config(OTHER));
+    expect((await put({ outage: { since, camera: "key-1" } })).status).toBe(204);
+    const list = JSON.parse((await call("/configs")).text).configs as { user_id: string; outage: unknown }[];
+    expect(list.map((c) => [c.user_id, c.outage])).toEqual([
+      [USER, { since, camera: "key-1" }],
+      [OTHER, null],
+    ]);
+    expect(JSON.parse((await call(`/configs/${USER}`)).text).outage).toEqual({ since, camera: "key-1" });
+    expect((await put({ outage: null })).status).toBe(204);
+    expect(JSON.parse((await call(`/configs/${USER}`)).text).outage).toBeNull();
+  });
+
+  test("a store that can't be read costs nobody their config", async () => {
+    outageError = new Error("no such table");
+    expect(JSON.parse((await call("/configs")).text).configs).toHaveLength(1);
+    expect((await call(`/configs/${USER}`)).status).toBe(200);
+    expect(reported).toEqual(["auto-switcher.outages", "auto-switcher.outages"]);
+    // A write that failed is not answered as done: the switcher tries again.
+    expect((await put({ outage: null })).status).toBe(500);
+  });
+
+  test("only the contract is taken", async () => {
+    for (const body of [{}, { outage: { since } }, { outage: { since: "now", camera: "k" } }, { outage: { since, camera: "" } }]) {
+      expect((await put(body)).status).toBe(400);
+    }
+    expect((await put({ outage: null }, "not-a-uuid")).status).toBe(400);
+    expect(outages.size).toBe(0);
   });
 });
 

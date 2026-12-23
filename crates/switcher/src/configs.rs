@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use switcher_core::{Config, SceneRef, Settings};
 use tokio::sync::{Notify, mpsc};
@@ -33,6 +33,16 @@ pub struct UserConfig {
     pub core: Config,
     pub hold: Option<HoldWire>,
     pub warning: Option<WarningSource>,
+    /// The outage an earlier run of the switcher stored.
+    pub outage: Option<OutageWire>,
+}
+
+/// An outage as rest-api keeps it, both ways.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct OutageWire {
+    /// Epoch ms.
+    pub since: i64,
+    pub camera: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -82,6 +92,10 @@ struct Wire {
     hold: Option<HoldWire>,
     warning_source: Option<WarningWire>,
     auto_stop_minutes: Option<u32>,
+    /// Not sent by an older rest-api. Read on its own: an outage that is not
+    /// the contract must not cost the user the whole config.
+    #[serde(default)]
+    outage: Value,
 }
 
 /// (user id, config) of one entry, or why not.
@@ -115,6 +129,7 @@ pub fn parse(v: Value) -> Result<(String, UserConfig), String> {
             core,
             hold: w.hold,
             warning,
+            outage: OutageWire::deserialize(w.outage).ok(),
         },
     ))
 }

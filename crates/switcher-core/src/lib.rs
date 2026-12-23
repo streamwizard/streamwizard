@@ -26,6 +26,11 @@
 //! - **Every `obs_scene_changed`** of the user's OBS as
 //!   [`Input::SceneChanged`], and the feed's state as [`Input::FeedUp`] /
 //!   [`Input::FeedDown`] (the engine starts with the feed up).
+//! - **Outages outlive the service**: [`Effect::StoreOutage`] is kept
+//!   somewhere a restart does not touch, and handed to a new engine as
+//!   [`Input::Outage`] right after its first config.
+//! - **[`Engine::node_path`] before every [`Engine::handle`]**, from the
+//!   samples of all users.
 
 mod engine;
 mod health;
@@ -35,9 +40,9 @@ pub mod sim;
 mod sources;
 
 pub use engine::{
-    ActualScene, ChatNotice, CmdError, Effect, EndReason, Engine, Input, Mode, Reason, Session,
-    Signal, SignalStatus, Status, Transition,
+    ActualScene, ChatNotice, CmdError, Effect, EndReason, Engine, Input, Mode, Outage, Reason,
+    Session, Signal, SignalStatus, Status, Transition,
 };
-pub use health::{Progress, Toward, Verdict};
+pub use health::{NodePath, Progress, Toward, Verdict};
 pub use settings::{Config, Hold, Kind, MAX_LIVE_SCENES, SceneRef, Settings};
 pub use signals::{FeedState, Sample};
