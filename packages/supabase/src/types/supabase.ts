@@ -332,7 +332,7 @@ export type Database = {
         }
         Relationships: []
       }
-      // Hand-edited for 20270120100000_banned_identities (a full gen-types run pulls in unrelated drift)
+      // Hand-edited for 20270220100000_banned_identities (a full gen-types run pulls in unrelated drift)
       banned_identities: {
         Row: {
           ban_id: string

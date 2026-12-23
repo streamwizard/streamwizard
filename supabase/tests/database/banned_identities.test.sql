@@ -1,4 +1,4 @@
--- Banned identities (20270120100000): a ban record lists every sign-in
+-- Banned identities (20270220100000): a ban record lists every sign-in
 -- identity of the account, not only the Twitch and Discord id of its channel
 -- and Discord link. The list is service-role only, written by triggers, kept
 -- when the account is deleted and removed when the ban is lifted.
