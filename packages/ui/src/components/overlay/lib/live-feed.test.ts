@@ -122,8 +122,7 @@ async function run<TBody, TFetched, TState, TFrame>(spec: LiveFeedSpec<TBody, TF
 const socket = <TFrame>(type: "ws:open" | "ws:close") => ({ type }) as TFrame;
 
 beforeEach(() => {
-  jest.useFakeTimers();
-  setSystemTime(new Date(T));
+  jest.useFakeTimers({ now: T });
   requests = [];
   spyOn(console, "warn").mockImplementation(() => {});
   spyOn(console, "debug").mockImplementation(() => {});

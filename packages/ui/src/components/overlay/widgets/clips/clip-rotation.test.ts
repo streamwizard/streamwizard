@@ -96,8 +96,7 @@ function rotate(answers: (Answer | Error)[], settings = { random: false, crossfa
 }
 
 beforeEach(() => {
-  jest.useFakeTimers();
-  setSystemTime(new Date("2026-10-08T12:00:00Z"));
+  jest.useFakeTimers({ now: Date.parse("2026-10-08T12:00:00Z") });
   spyOn(Math, "random").mockReturnValue(1);
   spyOn(console, "warn").mockImplementation(() => {});
   broken = new Set();
