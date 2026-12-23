@@ -17,6 +17,14 @@ interface CustomWidgetData {
   field_values: Record<string, unknown>;
 }
 
+type LoadCustomWidgetResult =
+  | { data: CustomWidgetData; error: null }
+  /** `retry` when the lookup failed, so asking again can help; not set when there is no such widget. */
+  | { data: null; error: string; retry?: true };
+
+const NOT_FOUND: LoadCustomWidgetResult = { data: null, error: "Widget not found" };
+const LOAD_FAILED: LoadCustomWidgetResult = { data: null, error: "Couldn't load this widget.", retry: true };
+
 /** A widget's own fields; more than this many is not a config the editor wrote. */
 const MAX_FIELD_VALUES = 200;
 
@@ -43,15 +51,15 @@ export async function loadCustomWidgetData(
   subscriberToken: string,
   overlayItemId: string,
   fieldValues?: Record<string, unknown>
-): Promise<{ data: CustomWidgetData | null; error: string | null }> {
+): Promise<LoadCustomWidgetResult> {
   const parsed = loadCustomWidgetInputSchema.safeParse({ subscriberToken, overlayItemId, fieldValues });
-  if (!parsed.success) return { data: null, error: "Widget not found" };
+  if (!parsed.success) return NOT_FOUND;
 
   try {
     return await loadWidget(parsed.data.subscriberToken, parsed.data.overlayItemId, parsed.data.fieldValues);
   } catch (err) {
     reportError(err, "custom-widget.load");
-    return { data: null, error: "Couldn't load this widget." };
+    return LOAD_FAILED;
   }
 }
 
@@ -59,12 +67,12 @@ async function loadWidget(
   subscriberToken: string,
   overlayItemId: string,
   fieldValues: Record<string, unknown> | undefined
-): Promise<{ data: CustomWidgetData | null; error: string | null }> {
+): Promise<LoadCustomWidgetResult> {
   const item = await resolveOverlayItem(subscriberToken, overlayItemId);
   const config = (item?.type === "custom_widget" ? item.config : null) as
     | { widget_id?: unknown; instance_id?: unknown }
     | null;
-  if (!item || !config || !isUuid(config.widget_id)) return { data: null, error: "Widget not found" };
+  if (!item || !config || !isUuid(config.widget_id)) return NOT_FOUND;
 
   const widgetId = config.widget_id;
   const ownerUserId = item.userId;
@@ -78,16 +86,11 @@ async function loadWidget(
   ]);
 
   // PGRST116 = .single() matched no rows — a missing/deleted widget or
-  // instance is a config state, not a failure worth reporting.
-  if (wErr && wErr.code !== "PGRST116") {
-    reportError(wErr, "custom-widget.loadCustomWidgetData: widget query");
-  }
-  if (iErr && iErr.code !== "PGRST116") {
-    reportError(iErr, "custom-widget.loadCustomWidgetData: instance query");
-  }
-
-  if (wErr && wErr.code !== "PGRST116") return { data: null, error: "Couldn't load this widget." };
-  if (!widget) return { data: null, error: "Widget not found" };
+  // instance is a config state. Any other error is a failed read; the caller
+  // reports it.
+  if (wErr && wErr.code !== "PGRST116") throw wErr;
+  if (iErr && iErr.code !== "PGRST116") throw iErr;
+  if (!widget) return NOT_FOUND;
 
   return {
     data: {
