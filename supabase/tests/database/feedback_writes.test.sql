@@ -1,5 +1,5 @@
 -- feedback: a user reads their own rows, a strong-session admin reads all of
--- them, and only the server writes (20261230130000).
+-- them, and only the server writes (20261231150000).
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
