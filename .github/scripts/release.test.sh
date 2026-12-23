@@ -132,6 +132,14 @@ holds "workflow: dry run, backup, migrations, then the merge" in_order \
 holds "workflow: only a tick on a manual run replaces the backup" grep -qxF \
   "        if: steps.plan.outputs.pending == 'true' && !inputs.own_backup" "$workflow"
 holds "workflow: nothing goes on after a failure" absent 'always\(\)|failure\(\)|cancelled\(\)|continue-on-error' "$workflow"
+holds "workflow: the merge has the environment's approval" grep -qxF "    environment: production" <(job release)
+holds "workflow: the builds can have an environment of their own" grep -qxF \
+  "    environment: \${{ vars.PRODUCTION_BUILD_ENVIRONMENT || 'production' }}" <(job build)
+holds "workflow: the builds only get the build token" absent "secrets\.(PROD|BACKUP)" <(job build)
+for file in "$scripts/../workflows/"*.yml; do
+  grep -qE "^ +packages: write" "$file" || continue
+  holds "images: $(basename "$file") pushes from its own environment" grep -qxF "    environment: node-images" "$file"
+done
 holds "workflow: no other workflow holds the deploy token" absent 'PROD_DEPLOY_TOKEN' \
   --exclude=deploy-prod.yml "$scripts/../workflows"
 

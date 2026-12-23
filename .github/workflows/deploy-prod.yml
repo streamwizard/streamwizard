@@ -55,7 +55,10 @@ jobs:
     name: Build ${{ matrix.app.name }}
     needs: only-main
     runs-on: ubuntu-latest
-    environment: production
+    # The builds only need the settings that end up in the pages, so they have an
+    # environment of their own (production-build) with a Doppler token for just
+    # those. The repository variable names it once it exists.
+    environment: ${{ vars.PRODUCTION_BUILD_ENVIRONMENT || 'production' }}
     permissions:
       contents: read
     strategy:
@@ -82,7 +85,7 @@ jobs:
         run: |
           docker build --build-arg DOPPLER_TOKEN=${{ secrets.DOPPLER_TOKEN }} -f ${{ matrix.app.dockerfile }} .
 
-  # Migration and merge share one job, so nothing can come between them and an
+  # Migration and merge share one job, so nothing can come between them and one
   # approval on the environment covers both.
   release:
     name: Migrate & merge into production
