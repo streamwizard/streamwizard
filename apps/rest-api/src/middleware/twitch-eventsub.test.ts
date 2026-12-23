@@ -12,6 +12,8 @@ let dispatched: string[] = [];
 let handlerStatus: 204 | 500 = 204;
 /** When set, the handler answers only once this settles. */
 let handlerGate: Promise<void> | null = null;
+/** The event times handed to the handler, one per delivery it saw. */
+let eventTimes: string[] = [];
 
 let app: Hono;
 
@@ -20,6 +22,7 @@ beforeAll(async () => {
   app = new Hono();
   app.post("/eventsub", twitchEventSubVerification(), async (c: Context) => {
     dispatched.push(c.get("twitchMessageType"));
+    eventTimes.push((c.get("twitchEventHappenedBy") as Date).toISOString());
     if (handlerGate) await handlerGate;
     return c.body(null, handlerStatus);
   });
@@ -29,6 +32,7 @@ beforeEach(() => {
   dispatched = [];
   handlerStatus = 204;
   handlerGate = null;
+  eventTimes = [];
 });
 
 const notificationBody = JSON.stringify({
@@ -107,6 +111,29 @@ describe("twitchEventSubVerification", () => {
 
     expect((await Promise.all(answers)).map((res) => res.status)).toEqual([first, duplicate]);
     expect(dispatched).toHaveLength(1);
+  });
+
+  it("dates an event by its signed timestamp", async () => {
+    const timestamp = new Date(Date.now() - 60_000).toISOString();
+    await app.request("/eventsub", signed({ timestamp }));
+    expect(eventTimes).toEqual([timestamp]);
+  });
+
+  it("dates an event no later than when it first came in", async () => {
+    const before = Date.now();
+    await app.request("/eventsub", signed({ timestamp: new Date(before + 60_000).toISOString() }));
+    expect(Date.parse(eventTimes[0]!)).toBeLessThan(before + 60_000);
+  });
+
+  it("keeps the first date for every redelivery, also when Twitch signs a new timestamp", async () => {
+    const id = randomUUID();
+    const first = new Date(Date.now() - 120_000).toISOString();
+    handlerStatus = 500;
+    await app.request("/eventsub", signed({ id, timestamp: first }));
+    await app.request("/eventsub", signed({ id, timestamp: new Date(Date.now() - 60_000).toISOString() }));
+    handlerStatus = 204;
+    await app.request("/eventsub", signed({ id }));
+    expect(eventTimes).toEqual([first, first, first]);
   });
 
   it("does not dedupe verification, so a retry still gets the challenge", async () => {

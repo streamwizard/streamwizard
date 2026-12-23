@@ -19,7 +19,7 @@ Users signed in to StreamWizard can delete their account at:
 
 **Dashboard → Settings → Account → Delete my account**
 
-Server flow (`apps/web-streamwizard/src/actions/auth/delete-account.ts`). Revoking StreamWizard on Twitch runs the same cleanup through rest-api (`apps/rest-api/src/modules/eventsub/handlers/user-authorization-revoke.ts`), minus the Twitch steps. When that deletion fails, the webhook answers 503 and Twitch sends the event again; a run that stopped after the data was deleted is picked up from the `user.deleted` event.
+Server flow (`apps/web-streamwizard/src/actions/auth/delete-account.ts`). Revoking StreamWizard on Twitch runs the same cleanup through rest-api (`apps/rest-api/src/modules/eventsub/handlers/user-authorization-revoke.ts`), minus the Twitch steps. When that deletion fails, the webhook answers 503 and Twitch sends the event again; a run that stopped after the data was deleted is picked up from the `user.deleted` event. An account that was signed in to again after the revoke is kept, and when that can't be checked nothing is deleted until the next delivery.
 
 1. Revoke the Twitch token and delete the channel's EventSub subscriptions.
 2. Remove the Verified Member role in our Discord server.

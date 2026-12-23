@@ -83,7 +83,7 @@ async function handleNotification(
   c: Context,
   notification: EventSubNotificationPayload,
 ) {
-  const outcome = await handleEventsub(notification);
+  const outcome = await handleEventsub(notification, c.get("twitchEventHappenedBy") as Date);
   trackEventSubReceived("rest-api", notification.subscription.type, outcome === "done", "webhook");
   if (outcome === "retry") return c.json({ error: "Not handled, send it again" }, 503);
   return c.body(null, 204);

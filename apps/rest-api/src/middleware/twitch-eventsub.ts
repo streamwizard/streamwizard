@@ -1,3 +1,4 @@
+import { TtlCache } from "@repo/ttl-cache";
 import { type Context, type Next } from "hono";
 import {
   bodyMatchesMessageType,
@@ -28,6 +29,13 @@ interface SeenMessage {
  */
 const seenMessageIds = new Map<string, SeenMessage>();
 
+/**
+ * By when the event of a message had happened, for messages whose handling
+ * failed. Outlives the entry above, so every later delivery of that message
+ * keeps the date of the first.
+ */
+const failedMessageDates = new TtlCache<number>({ ttlMs: 24 * 60 * 60 * 1000 });
+
 function pruneSeenMessageIds(now: number) {
   for (const [id, { expiresAt }] of seenMessageIds) {
     if (expiresAt > now) break;
@@ -41,7 +49,8 @@ function pruneSeenMessageIds(now: number) {
  * Verifies that incoming requests are authentic Twitch EventSub webhooks
  * by validating required headers and verifying HMAC signatures.
  *
- * On success, attaches the parsed notification and message type to the context.
+ * On success, attaches the parsed notification, the message type and the time
+ * by which the event had happened to the context.
  * On failure, returns appropriate error responses.
  *
  * @see https://dev.twitch.tv/docs/eventsub/handling-webhook-events/
@@ -156,6 +165,11 @@ export function twitchEventSubVerification() {
     c.set("twitchNotification", notification);
     c.set("twitchMessageType", messageType);
 
+    // The event is no newer than its signed timestamp, its arrival here, or an
+    // earlier delivery of the same message
+    const happenedBy = Math.min(Date.parse(timestamp), Date.now(), failedMessageDates.get(messageId) ?? Number.POSITIVE_INFINITY);
+    c.set("twitchEventHappenedBy", new Date(happenedBy));
+
     // Twitch retries a failed delivery with the same message id, so forget
     // the id when the handler failed and let the retry through
     let handled = false;
@@ -163,7 +177,10 @@ export function twitchEventSubVerification() {
       await next();
       handled = !c.error && c.res.status < 500;
     } finally {
-      if (dedupe && !handled) seenMessageIds.delete(messageId);
+      if (dedupe && !handled) {
+        seenMessageIds.delete(messageId);
+        failedMessageDates.set(messageId, happenedBy);
+      }
       settle(handled);
     }
   };

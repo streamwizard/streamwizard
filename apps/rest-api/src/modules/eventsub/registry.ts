@@ -15,6 +15,12 @@ export interface RestApiHandlerContext {
   twitchApi: TwitchApi;
   /** The StreamWizard user the event is for. Errors are reported under this, never the Twitch id. */
   userId: string;
+  /**
+   * The event is no newer than this: when Twitch first sent it, also when this
+   * is a later delivery. Compare with it before undoing anything the user or a
+   * newer event may have done since.
+   */
+  happenedBy: Date;
 }
 
 /**
@@ -112,7 +118,8 @@ export class HandlerRegistry {
   async processTwitchEvent(
     eventType: EventSubSubscriptionType,
     data: EventSubNotificationPayload,
-    condition?: Record<string, unknown>
+    condition: Record<string, unknown> | undefined,
+    happenedBy: Date,
   ): Promise<EventOutcome> {
     const broadcasterId = extractReceivingBroadcasterId(eventType, condition, data as unknown as Record<string, unknown>);
 
@@ -141,7 +148,7 @@ export class HandlerRegistry {
     }
 
     const twitchApi = new TwitchApi(broadcasterId);
-    const context: RestApiHandlerContext = { twitchApi, userId };
+    const context: RestApiHandlerContext = { twitchApi, userId, happenedBy };
 
     return handler.run(data, context);
   }

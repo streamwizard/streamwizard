@@ -55,7 +55,7 @@ export const registerTwitchHandlers = (handlers: HandlerRegistry) => {
   handlers.registerTwitchHandler(
     "user.authorization.revoke",
     async (_event, context) => {
-      await handleUserAuthorizationRevoke(context.userId);
+      await handleUserAuthorizationRevoke(context.userId, context.happenedBy);
     },
     UserAuthorizationRevokeEventSchema,
     { retryOnFailure: true, findUserId: findHalfDeletedUserId },

@@ -25,6 +25,7 @@ const { HandlerRegistry } = await import("./registry");
 
 const condition = { broadcaster_user_id: "b1" };
 const event = { broadcaster_user_id: "b1" } as never;
+const happenedBy = new Date("2026-09-20T12:00:00.000Z");
 
 beforeEach(() => {
   reported = [];
@@ -38,8 +39,8 @@ describe("HandlerRegistry", () => {
       throw new Error("handler broke");
     });
 
-    await registry.processTwitchEvent("channel.update", event, condition);
-    await registry.processTwitchEvent("channel.update", event, condition);
+    await registry.processTwitchEvent("channel.update", event, condition, happenedBy);
+    await registry.processTwitchEvent("channel.update", event, condition, happenedBy);
 
     expect(reported).toEqual([{ context: "eventsub: handler", extra: { type: "channel.update", userId: "u1" } }]);
   });
@@ -51,9 +52,9 @@ describe("HandlerRegistry", () => {
       throw new Error(message);
     });
 
-    await registry.processTwitchEvent("stream.offline", event, condition);
+    await registry.processTwitchEvent("stream.offline", event, condition, happenedBy);
     message = "second failure";
-    await registry.processTwitchEvent("stream.offline", event, condition);
+    await registry.processTwitchEvent("stream.offline", event, condition, happenedBy);
 
     expect(reported.map((r) => r.context)).toEqual(["eventsub: handler", "eventsub: handler"]);
   });
@@ -63,8 +64,8 @@ describe("HandlerRegistry", () => {
     const handler = mock(async () => {});
     registry.registerTwitchHandler("stream.online", handler, z.object({ id: z.string() }));
 
-    await registry.processTwitchEvent("stream.online", event, condition);
-    await registry.processTwitchEvent("stream.online", event, condition);
+    await registry.processTwitchEvent("stream.online", event, condition, happenedBy);
+    await registry.processTwitchEvent("stream.online", event, condition, happenedBy);
 
     expect(handler).not.toHaveBeenCalled();
     expect(reported).toEqual([{ context: "eventsub: schema mismatch", extra: { type: "stream.online", userId: "u1" } }]);
@@ -75,7 +76,7 @@ describe("HandlerRegistry", () => {
     const handler = mock(async () => {});
     registry.registerTwitchHandler("user.authorization.revoke", handler, z.object({ broadcaster_user_id: z.string() }));
 
-    await registry.processTwitchEvent("user.authorization.revoke", event, condition);
+    await registry.processTwitchEvent("user.authorization.revoke", event, condition, happenedBy);
 
     expect(handler).toHaveBeenCalledTimes(1);
     expect(reported).toEqual([]);
@@ -87,11 +88,11 @@ describe("HandlerRegistry", () => {
     registry.registerTwitchHandler("channel.follow", handler);
 
     lookup = { data: null, error: { code: "PGRST116", message: "no rows" } };
-    expect(await registry.processTwitchEvent("channel.follow", event, condition)).toBe("done");
+    expect(await registry.processTwitchEvent("channel.follow", event, condition, happenedBy)).toBe("done");
     expect(reported).toEqual([]);
 
     lookup = { data: null, error: { code: "57014", message: "statement timeout" } };
-    expect(await registry.processTwitchEvent("channel.follow", event, condition)).toBe("retry");
+    expect(await registry.processTwitchEvent("channel.follow", event, condition, happenedBy)).toBe("retry");
     expect(reported.map((r) => r.context)).toEqual(["eventsub: broadcaster lookup"]);
     expect(handler).not.toHaveBeenCalled();
   });
@@ -104,15 +105,15 @@ describe("HandlerRegistry", () => {
     registry.registerTwitchHandler("channel.cheer", fails);
     registry.registerTwitchHandler("channel.raid", fails, undefined, { retryOnFailure: true });
 
-    expect(await registry.processTwitchEvent("channel.cheer", event, condition)).toBe("done");
-    expect(await registry.processTwitchEvent("channel.raid", event, condition)).toBe("retry");
+    expect(await registry.processTwitchEvent("channel.cheer", event, condition, happenedBy)).toBe("done");
+    expect(await registry.processTwitchEvent("channel.raid", event, condition, happenedBy)).toBe("retry");
   });
 
   test("a payload that fails its schema is never asked for again", async () => {
     const registry = new HandlerRegistry();
     registry.registerTwitchHandler("channel.raid", async () => {}, z.object({ id: z.string() }), { retryOnFailure: true });
 
-    expect(await registry.processTwitchEvent("channel.raid", event, condition)).toBe("done");
+    expect(await registry.processTwitchEvent("channel.raid", event, condition, happenedBy)).toBe("done");
   });
 
   test("a handler that can name the user itself runs without an integration row", async () => {
@@ -129,9 +130,9 @@ describe("HandlerRegistry", () => {
       { findUserId: async () => found },
     );
 
-    await registry.processTwitchEvent("user.authorization.revoke", event, condition);
+    await registry.processTwitchEvent("user.authorization.revoke", event, condition, happenedBy);
     found = null;
-    await registry.processTwitchEvent("user.authorization.revoke", event, condition);
+    await registry.processTwitchEvent("user.authorization.revoke", event, condition, happenedBy);
 
     expect(users).toEqual(["u9"]);
   });
@@ -146,8 +147,19 @@ describe("HandlerRegistry", () => {
       },
     });
 
-    expect(await registry.processTwitchEvent("user.authorization.revoke", event, condition)).toBe("retry");
+    expect(await registry.processTwitchEvent("user.authorization.revoke", event, condition, happenedBy)).toBe("retry");
     expect(handler).not.toHaveBeenCalled();
     expect(reported.map((r) => r.context)).toEqual(["eventsub: broadcaster lookup"]);
+  });
+
+  test("tells the handler by when the event had happened", async () => {
+    const registry = new HandlerRegistry();
+    const times: Date[] = [];
+    registry.registerTwitchHandler("channel.cheer", async (_event, context) => {
+      times.push(context.happenedBy);
+    });
+
+    await registry.processTwitchEvent("channel.cheer", event, condition, happenedBy);
+    expect(times).toEqual([happenedBy]);
   });
 });
