@@ -74,8 +74,7 @@
   },
   "scripts": {
     "test": "bun test",
-    "check-types": "tsc --noEmit",
-    "gen-types": "supabase gen types typescript --project-id jgxdrljoqployiyjedst --schema public > src/types/supabase.ts"
+    "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "@repo/metrics": "workspace:*",

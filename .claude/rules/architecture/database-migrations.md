@@ -51,5 +51,5 @@ The CI check catches ordering problems, not insecure SQL. These rules cover the 
 
 ## After writing one
 
-- Apply locally (`supabase migration up --local`), then hand-edit or regenerate `packages/supabase/src/types/supabase.ts` from the local DB.
+- Apply locally (`supabase migration up --local`), then run `bun run gen-types` at the repo root and commit `packages/supabase/src/types/supabase.ts` as generated. `db-check` compares it ([database.md](database.md)).
 - Add or update the query functions in `packages/supabase/src/queries/` in the same PR.
