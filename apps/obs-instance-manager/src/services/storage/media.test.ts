@@ -1,13 +1,26 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Import-time env requirements of the transitive module graph.
 process.env.REST_API_URL ??= "http://127.0.0.1:1";
 process.env.NODE_API_KEY ??= "test";
+const { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, unlink, writeFile } = { ...fs };
 const ROOT = await mkdtemp(join(tmpdir(), "media-test-"));
 process.env.OBS_CONFIG_BASE = join(ROOT, "configs");
+
+// Runs right before media.ts changes the file system, after all its checks.
+let beforeChange: (() => Promise<void>) | null = null;
+const hooked =
+  <A extends unknown[], R>(change: (...args: A) => Promise<R>) =>
+  async (...args: A): Promise<R> => {
+    const hook = beforeChange;
+    beforeChange = null;
+    await hook?.();
+    return change(...args);
+  };
+mock.module("node:fs/promises", () => ({ ...fs, rename: hooked(rename), rm: hooked(rm), unlink: hooked(unlink) }));
 
 const s3Puts: string[] = [];
 mock.module("@/clients/s3", () => ({
@@ -21,7 +34,7 @@ mock.module("@/clients/s3", () => ({
 }));
 mock.module("@/clients/streamwizard-api/instances", () => ({ updateInstance: async () => ({}) }));
 
-const { resolveDownload, uploadFile } = await import("./media");
+const { deleteFile, getListing, renameFile, resolveDownload, uploadFile } = await import("./media");
 const { isInstanceLocked, withInstanceLock } = await import("@/utils/instance-lock");
 
 const ID = "inst-1";
@@ -56,6 +69,7 @@ const uploadsInProgress = async () => (await readdir(DIR)).filter((name) => name
 
 beforeEach(async () => {
   s3Puts.length = 0;
+  beforeChange = null;
   await rm(join(ROOT, "configs"), { recursive: true, force: true });
   await mkdir(MEDIA, { recursive: true });
 });
@@ -140,5 +154,73 @@ describe("resolveDownload", () => {
     await symlink(join(ROOT, "other.txt"), join(MEDIA, "a.txt"));
     await expect(new Response(stream).text()).rejects.toThrow();
     expect(await readFile(join(ROOT, "other.txt"), "utf8")).toBe("other");
+  });
+});
+
+describe("a folder that changes while a file in it is handled", () => {
+  const OTHER = join(ROOT, "other");
+
+  beforeEach(async () => {
+    await rm(OTHER, { recursive: true, force: true });
+    await mkdir(OTHER);
+    await writeFile(join(OTHER, "a.png"), "other");
+    await mkdir(join(MEDIA, "d"));
+    await writeFile(join(MEDIA, "d/a.png"), "mine");
+  });
+
+  // The folder's name points somewhere else from here on.
+  const relink = async () => {
+    await rename(join(MEDIA, "d"), join(MEDIA, "moved"));
+    await symlink(OTHER, join(MEDIA, "d"));
+  };
+  const expectOtherUntouched = async () => {
+    expect(await readdir(OTHER)).toEqual(["a.png"]);
+    expect(await readFile(join(OTHER, "a.png"), "utf8")).toBe("other");
+  };
+
+  test("a delete removes the file it checked", async () => {
+    beforeChange = relink;
+    await deleteFile(instance, "d/a.png");
+    await expectOtherUntouched();
+    expect(await readdir(join(MEDIA, "moved"))).toEqual([]);
+  });
+
+  test("a rename moves the file it checked", async () => {
+    beforeChange = relink;
+    await renameFile(instance, "d/a.png", "b.png");
+    await expectOtherUntouched();
+    expect(await readFile(join(MEDIA, "b.png"), "utf8")).toBe("mine");
+  });
+
+  test("a rename puts the file in the folder it checked", async () => {
+    await writeFile(join(MEDIA, "b.png"), "b");
+    beforeChange = relink;
+    await renameFile(instance, "b.png", "d/b.png");
+    await expectOtherUntouched();
+    expect((await readdir(join(MEDIA, "moved"))).sort()).toEqual(["a.png", "b.png"]);
+  });
+
+  test("an upload puts the file in the folder it checked", async () => {
+    beforeChange = relink;
+    await uploadFile(instance, "d/b.png", bodyOf(png()), null);
+    await expectOtherUntouched();
+    expect((await readdir(join(MEDIA, "moved"))).sort()).toEqual(["a.png", "b.png"]);
+  });
+
+  test("a linked folder is refused, and its files are not listed", async () => {
+    await relink();
+    await expect(deleteFile(instance, "d/a.png")).rejects.toMatchObject({ status: 400 });
+    await expect(renameFile(instance, "moved/a.png", "d/b.png")).rejects.toMatchObject({ status: 400 });
+    await expect(uploadFile(instance, "d/b.png", bodyOf(png()), null)).rejects.toMatchObject({ status: 400 });
+    await expect(resolveDownload(ID, "d/a.png")).rejects.toMatchObject({ status: 400 });
+    await expectOtherUntouched();
+    expect((await getListing(instance)).files.map((f) => f.path)).toEqual(["moved/a.png"]);
+  });
+
+  test("a file that isn't there is a 404", async () => {
+    await expect(deleteFile(instance, "none/a.png")).rejects.toMatchObject({ status: 404 });
+    await expect(renameFile(instance, "none.png", "b.png")).rejects.toMatchObject({ status: 404 });
+    await expect(resolveDownload(ID, "d/none.png")).rejects.toMatchObject({ status: 404 });
+    await expect(renameFile(instance, "d/a.png", "d/a.png")).rejects.toMatchObject({ status: 409 });
   });
 });
