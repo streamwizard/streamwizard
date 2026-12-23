@@ -114,13 +114,13 @@ export const listPublishedCmsSitemap = withMetrics("cms_content_published", "sel
 );
 
 /**
- * Live authors with their avatar. anon has column grants on cms_authors, so
+ * Live authors with their avatar and old slugs. anon has column grants on cms_authors, so
  * the columns are named (select=* is refused).
  */
 export const listPublicCmsAuthors = withMetrics("cms_authors", "select", async (client: DBClient) =>
   client
     .from("cms_authors")
-    .select("id, slug, name, role_title, bio, social_links, avatar:cms_assets(key, width, height, focus_x, focus_y)")
+    .select("id, slug, name, role_title, bio, social_links, avatar:cms_assets(key, width, height, focus_x, focus_y), old:cms_page_redirects(old_slug)")
     .is("deleted_at", null)
     .order("name"),
 );
@@ -138,7 +138,7 @@ export const listDeletedCmsBylines = withMetrics("cms_authors", "select", async 
 );
 
 export const listPublicCmsCategories = withMetrics("cms_categories", "select", async (client: DBClient) =>
-  client.from("cms_categories").select("id, slug, name, description").order("position").order("name"),
+  client.from("cms_categories").select("id, slug, name, description, old:cms_page_redirects(old_slug)").order("position").order("name"),
 );
 
 export const listPublicCmsTags = withMetrics("cms_tags", "select", async (client: DBClient) =>

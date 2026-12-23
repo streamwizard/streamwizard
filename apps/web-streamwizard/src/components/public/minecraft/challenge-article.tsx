@@ -3,9 +3,10 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUp } from "lucide-react";
 import { contentIndexPath, pageOutline } from "@repo/cms";
 import { ArticleToc } from "@/components/public/cms/article-toc";
-import type { ArticleData } from "@/components/public/cms/cms-article";
+import type { ArticleData, CmsArticleProps } from "@/components/public/cms/cms-article";
 import { CMS_PROSE, CmsDocument, type ResolvedImage } from "@/components/public/cms/cms-document";
 import type { ChallengeView } from "@/lib/cms/challenge";
+import { FIELD_PLACES } from "@/lib/cms/place-attribute";
 import { LONG_DATE } from "@/lib/cms/published";
 import type { ChallengeRelease } from "@/lib/minecraft/releases";
 import { cn } from "@/lib/utils";
@@ -27,9 +28,10 @@ interface ChallengeArticleProps {
   release: ChallengeRelease | null;
   resolveImage: (attrs: Record<string, unknown>) => ResolvedImage | null;
   parentHost: string;
+  places: CmsArticleProps["places"];
 }
 
-export function ChallengeArticle({ data, challenge, release, resolveImage, parentHost }: ChallengeArticleProps) {
+export function ChallengeArticle({ data, challenge, release, resolveImage, parentHost, places }: ChallengeArticleProps) {
   const outline = pageOutline(data.body, []);
   const title = data.title || "Untitled";
   const toc = outline.toc.filter((entry) => entry.level <= 3);
@@ -62,11 +64,17 @@ export function ChallengeArticle({ data, challenge, release, resolveImage, paren
               <MinecraftBadge version={challenge.minecraftVersion} />
               {release?.prerelease && <BetaBadge />}
             </div>
-            <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl sm:leading-[1.05] lg:text-6xl">
+            <h1
+              className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl sm:leading-[1.05] lg:text-6xl"
+              {...(places && FIELD_PLACES.title)}
+            >
               {title}
             </h1>
             {data.summary && (
-              <p className="mt-6 max-w-2xl text-pretty text-lg leading-8 text-foreground/75 sm:text-xl sm:leading-9">
+              <p
+                className="mt-6 max-w-2xl text-pretty text-lg leading-8 text-foreground/75 sm:text-xl sm:leading-9"
+                {...(places && FIELD_PLACES.summary)}
+              >
                 {data.summary}
               </p>
             )}
@@ -98,7 +106,7 @@ export function ChallengeArticle({ data, challenge, release, resolveImage, paren
 
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             {data.cover && (
-              <figure className="mb-12 max-w-3xl">
+              <figure className="mb-12 max-w-3xl" {...(places && FIELD_PLACES.coverAssetId)}>
                 <div className="relative aspect-video overflow-hidden rounded-2xl border border-foreground/[0.08] bg-black">
                   <Image
                     src={data.cover.src}
@@ -121,6 +129,7 @@ export function ChallengeArticle({ data, challenge, release, resolveImage, paren
                 parentHost={parentHost}
                 challenge={challenge}
                 proseClassName={cn("max-w-2xl", CMS_PROSE)}
+                places={places ? {} : undefined}
               />
             </div>
           </div>

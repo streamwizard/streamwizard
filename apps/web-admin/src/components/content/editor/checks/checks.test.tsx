@@ -18,6 +18,8 @@ const { postServer } = await import("@/lib/cms/editor/__fixtures__/post-server")
 const content = await import("@/actions/cms/content");
 let server = postServer();
 const save = spyOn(content, "saveDraftAction").mockImplementation(async (request) => server.save(request));
+const { stubEditorLookups } = await import("@/lib/cms/editor/__fixtures__/editor-lookups");
+stubEditorLookups();
 const { ContentEditor } = await import("../content-editor");
 
 const id = (n: number) => `33333333-3333-4333-8333-33333333333${n}`;
@@ -212,6 +214,33 @@ describe("clicking a check", () => {
     expect(document.activeElement?.getAttribute("data-check-field")).toBe("authorIds");
     expect(editorAt(0).getJSON().content).toHaveLength(2);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  test("shows the settings in front of the preview, which stays as it is", async () => {
+    const preview = spyOn(await import("@/actions/cms/preview"), "createEditorPreviewLinkAction").mockImplementation(
+      async () => ({ error: null, url: "https://site.test/preview/token", id: "link" }),
+    );
+    // What is hidden has no box in a browser.
+    const boxes = spyOn(window.HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) {
+      return (this.closest(".hidden") ? [] : [{}]) as never;
+    });
+    const setBeside = mock();
+    await open("guide", { ...COMPLETE, authorIds: [] }, { beside: true, setBeside });
+    const page = document.querySelector("iframe");
+    const side = (state: string) =>
+      document.querySelector<HTMLElement>(`[aria-label="What's next to the text"] [aria-checked="${state}"]`)!;
+    expect(side("true").textContent).toBe("Preview");
+    await dom.click("Publish");
+    await clickCheck("Add at least one author.");
+    expect(side("true").textContent).toBe("Settings");
+    expect(focused()).toBe("Add authors");
+    await act(async () => side("false").click());
+    expect(side("true").textContent).toBe("Preview");
+    // Its own page: not loaded again, and no other link.
+    expect(document.querySelector("iframe") === page && page !== null).toBe(true);
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(setBeside.mock.calls).toEqual([[true]]);
+    boxes.mockRestore();
   });
 
   test("closes the publish dialog first", async () => {
