@@ -283,6 +283,7 @@ The server listens on `PORT` (default `3000`) and logs the port on startup.
 | `PORT` | Port the API listens on (default `3000`) |
 | `OBS_IMAGE_TAG` | Read by `docker-compose.yml`, not the app. The tag of the manager image: blank is `:latest`, `sha-<short>` pins one build. It does not change the OBS image |
 | `OBS_INSTANCE_IMAGE` | Full name of the image instances run (default `ghcr.io/streamwizard/obs-cloud-container:latest`), pulled every time an instance is created or started |
+| `OBS_INSTANCE_PIDS_LIMIT` | Most processes and threads one instance may have at a time (Docker's `PidsLimit`), a whole number above 0. Applies to containers created after the manager starts with it set. Default: not set, which leaves Docker's default of no limit |
 | `CADVISOR_URL` | Base URL of the cAdvisor instance used for container CPU/RAM metrics (default `http://localhost:8080`) |
 | `OBS_NETWORK` | Base name of the Docker networks: each instance gets its own bridge network `<OBS_NETWORK>-<instanceId>`, joined by this manager, so instances cannot reach each other. The manager also stays on `<OBS_NETWORK>` itself (default `obs-net`) |
 | `OBS_SHARED_CONTAINERS` | Comma-separated containers joined to every instance network, so the OBS plugin can reach them (e.g. `net,ingest`). Default empty |

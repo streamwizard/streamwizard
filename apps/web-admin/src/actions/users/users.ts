@@ -34,7 +34,8 @@ import type { ResultWithWarnings } from "@/types/users";
 // Admin actions on one user (/users/[id]). Plan grants live in
 // actions/users/subscriptions.ts. Role and Discord changes are logged to
 // platform_events by the triggers on user_roles and integrations_discord,
-// so these don't emit their own events.
+// so these don't emit their own events. Role changes pass the acting admin
+// to the database, which puts them on the event.
 
 type Result = { error: string | null };
 
@@ -82,6 +83,23 @@ async function endAllSessions(userId: string, where: string): Promise<boolean> {
   }
 }
 
+/** Removes every second factor on the account. False when they couldn't be read or one couldn't be removed. */
+async function removeAllFactors(userId: string, where: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.auth.admin.mfa.listFactors({ userId });
+  if (error) {
+    reportError(error, where);
+    return false;
+  }
+  for (const factor of data.factors) {
+    const { error: deleteError } = await supabaseAdmin.auth.admin.mfa.deleteFactor({ id: factor.id, userId });
+    if (deleteError) {
+      reportError(deleteError, where);
+      return false;
+    }
+  }
+  return true;
+}
+
 const SET_ADMIN_FAILED = "Couldn't change the admin role. Try again?";
 
 export async function setAdminRoleAction(userId: string, admin: boolean): Promise<Result> {
@@ -109,9 +127,19 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
   }
 
   if (admin && !existing) {
+    // An authenticator the account already has was set up before it was an
+    // admin's, so it doesn't carry over: the new admin sets one up at their
+    // first sign-in as an admin. Sessions end first, so none is left to add
+    // another one in between.
+    if (!(await endAllSessions(userId, "users.set-admin-sessions"))) {
+      return { error: "Couldn't end their sessions, so the admin role was not granted. Try again." };
+    }
+    if (!(await removeAllFactors(userId, "users.set-admin-factors"))) {
+      return { error: "Couldn't reset their authenticator, so the admin role was not granted. Try again." };
+    }
     let inserted: string;
     try {
-      inserted = await grantAdminRole(client, userId);
+      inserted = await grantAdminRole(client, userId, actorId);
     } catch (e) {
       reportError(e, "users.set-admin");
       return failed;
@@ -121,7 +149,7 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
     const ended = await endAllSessions(userId, "users.set-admin-sessions");
     if (!ended) {
       try {
-        await deleteUserRole(client, inserted);
+        await deleteUserRole(client, inserted, actorId);
       } catch (e) {
         reportError(e, "users.set-admin-rollback");
         revalidateUser(userId);
@@ -136,7 +164,7 @@ async function setAdminRole(ctx: AdminContext, userId: string, admin: boolean): 
   }
   if (!admin && existing) {
     try {
-      await deleteUserRole(client, existing);
+      await deleteUserRole(client, existing, actorId);
     } catch (e) {
       reportError(e, "users.set-admin");
       return failed;

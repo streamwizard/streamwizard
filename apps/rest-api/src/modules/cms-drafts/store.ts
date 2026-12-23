@@ -10,7 +10,7 @@ import { selectCmsAssetsByIds } from "@repo/supabase/queries/cms/assets";
 import { getCmsContentForEditor, listCmsContent } from "@repo/supabase/queries/cms/content";
 import { env } from "@/env";
 import type { StoredAgentKey } from "@/middleware/agent-key-auth";
-import { refusal, type DraftStore } from "@/modules/cms-drafts/drafts";
+import { createRefusal, type DraftStore } from "@/modules/cms-drafts/drafts";
 import { proposalRefusal } from "@/modules/cms-drafts/proposals";
 
 // The database side of the agent API. A lookup that fails throws, and the
@@ -64,7 +64,7 @@ export const draftStore: DraftStore = {
   async create(keyId, type, { fields, sections }) {
     const { data, error } = await createCmsAgentDraft(supabase, { keyId, type, fields, sections });
     if (!error) return { kind: "created", id: data };
-    const refused = refusal(error);
+    const refused = createRefusal(error);
     if (!refused) throw error;
     return refused;
   },

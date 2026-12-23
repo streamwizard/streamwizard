@@ -60,7 +60,7 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 ## Generated files
 
 - **Mark generated files in `.gitattributes`** with `linguist-generated=true` (for example `packages/supabase/src/types/supabase.ts`), so PR diffs collapse them.
-- Never hand-edit a generated file without a comment at the edit saying why, and regenerate it when possible.
+- **Never hand-edit a generated file that CI generates again and compares:** `packages/supabase/src/types/supabase.ts` is the output of `bun run gen-types`, nothing else ([database.md](database.md)). Any other generated file: no hand edit without a comment at the edit saying why, and regenerate it when possible.
 
 ## Pre-commit and CI
 
@@ -75,4 +75,4 @@ The rulebook only holds if machines check it. Every rule a tool can check should
 
 - **The whole repo is audited against this rulebook once a month**, with the audit prompt in `~/streamwizard-audits/rulebook-audit-prompt.md`, scheduled as a recurring task. Findings become Jira tickets; rule fixes go into this folder.
 
-**Current state:** none of the tools above is set up yet. `packages/eslint-config` is gone; the three Next apps still lint with their own `eslint.config.mjs` (`eslint-config-next`), and the Bun services and packages have no linter. Biome replaces all of it. `check:dupes` exists but doesn't run in CI; there is no knip, dependency-cruiser, lefthook or `.gitattributes`. Setting them up is its own piece of work, with baselines for what's already there.
+**Current state:** none of the tools above is set up yet. `packages/eslint-config` is gone; the three Next apps still lint with their own `eslint.config.mjs` (`eslint-config-next`), and the Bun services and packages have no linter. Biome replaces all of it. `check:dupes` exists but doesn't run in CI; there is no knip, dependency-cruiser or lefthook. `.gitattributes` marks the generated database types. Setting them up is its own piece of work, with baselines for what's already there.

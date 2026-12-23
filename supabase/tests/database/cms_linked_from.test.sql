@@ -62,6 +62,7 @@ INSERT INTO cms_content_authors (content_id, author_id)
 SELECT id, 'b6760000-0000-4000-8000-000000000001' FROM cms_content WHERE slug LIKE 'lf-%';
 
 -- Drafts only --------------------------------------------------------------------
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO service_role;
 SET LOCAL ROLE service_role;
 SELECT is(pg_temp.titles(1), 'Body, Challenge block, Full address, Related, Section, Table',
   'a body, a section, a table cell, a full address, a challenge step and Related count; the post itself, other addresses, plain text and the trash do not');

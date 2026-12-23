@@ -121,6 +121,25 @@ test("software GL in direct mode skips the WSL mount", () => {
   expect(binds.some((b) => b.includes("/usr/lib/wsl"))).toBe(false);
 });
 
+test("OBS_INSTANCE_PIDS_LIMIT caps the processes and threads of each instance", () => {
+  const limited = buildContainerSpec(input, runtimeFromEnv({ OBS_INSTANCE_PIDS_LIMIT: "4096" }));
+  const plain = buildContainerSpec(input, runtimeFromEnv({}));
+  // Nothing else about the container changes.
+  expect(limited).toEqual({ ...plain, HostConfig: { ...plain.HostConfig, PidsLimit: 4096 } });
+});
+
+test("without OBS_INSTANCE_PIDS_LIMIT, or with it blank, no limit is passed", () => {
+  for (const env of [{}, { OBS_INSTANCE_PIDS_LIMIT: "" }]) {
+    expect(buildContainerSpec(input, runtimeFromEnv(env)).HostConfig).not.toHaveProperty("PidsLimit");
+  }
+});
+
+test("OBS_INSTANCE_PIDS_LIMIT must be a whole number above 0", () => {
+  for (const value of ["0", "-1", "12.5", "1e3", "many", " 4096", "99999999999999999999"]) {
+    expect(() => runtimeFromEnv({ OBS_INSTANCE_PIDS_LIMIT: value })).toThrow(/OBS_INSTANCE_PIDS_LIMIT/);
+  }
+});
+
 test("a typo in a mode fails loudly instead of silently falling back", () => {
   expect(() => runtimeFromEnv({ OBS_GPU_MODE: "wsl" })).toThrow(/OBS_GPU_MODE/);
 });

@@ -91,13 +91,13 @@ export const envSchema = z.object({
   R2_ASSETS_BUCKET: z.string().min(1).optional(),
 
   // InfluxDB — one org per environment, buckets are fixed in @repo/metrics.
-  // INFLUXDB_TOKEN is the env's shared token (scripts/influx-setup.sh). The
-  // optional node tokens override it with one write-only on the obs-nodes /
-  // ingest-nodes bucket. Either way the token is relayed to nodes in the
-  // /claim response so they can report host + instance metrics without a
-  // manual .env edit per node. Optional: a claim still succeeds without
-  // these, it just omits them from the response (see modules/ingest-nodes/claim.ts /
-  // modules/obs-nodes/node/claim.ts), same as install.sh already tolerates a missing tailscale_authkey.
+  // INFLUXDB_TOKEN is rest-api's own token and stays in this process. The
+  // node tokens are each write-only on one bucket (obs-nodes / ingest-nodes)
+  // and are relayed to nodes of that kind in the /claim response, so they can
+  // report host + instance metrics without a manual .env edit per node.
+  // Optional: a claim still succeeds without a node token, it just leaves the
+  // metrics settings out of the response (lib/node-influx.ts), same as
+  // install.sh already tolerates a missing tailscale_authkey.
   INFLUXDB_URL: z.string().url().optional(),
   INFLUXDB_ORG: z.string().optional(),
   INFLUXDB_TOKEN: z.string().optional(),

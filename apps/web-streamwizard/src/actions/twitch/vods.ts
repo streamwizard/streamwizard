@@ -3,8 +3,7 @@
 import axios from "axios";
 import { TwitchApi } from "@repo/twitch-api";
 import { describeError } from "@repo/sentry/safe-error";
-import { reportError } from "@repo/sentry";
-import { getCurrentStreamDetails as _getCurrentStreamDetails, getStreamData as _getStreamData, createPendingClip } from "@repo/supabase/queries/stream/vods";
+import { getCurrentStreamDetails as _getCurrentStreamDetails, getStreamData as _getStreamData } from "@repo/supabase/queries/stream/vods";
 import type { TwitchVideo, GetVideosResult, DeleteVideosResult, CreateClipResult, TwitchStreamMarkersResponse, GetStreamMarkersResult, CreateStreamMarkerResponse } from "@/types/twitch-video";
 import type { GetStreamDataResult, StreamEvent, Clip } from "@/types/stream-events";
 import { ActionResponse } from "@/types/actions";
@@ -112,8 +111,7 @@ export async function createClipFromVOD(input: CreateClipFromVODProps): Promise<
   const { vodId, vod_offset, duration, title } = parsed.data;
 
   try {
-    const { broadcasterId, supabase } = ctx;
-    const api = new TwitchApi(broadcasterId);
+    const api = new TwitchApi(ctx.broadcasterId);
 
     const response = await api.clips.createClipFromVod({
       vod_id: vodId,
@@ -127,13 +125,6 @@ export async function createClipFromVOD(input: CreateClipFromVODProps): Promise<
     }
 
     const clip = response.data[0];
-
-    try {
-      await createPendingClip(supabase, clip.id, broadcasterId);
-    } catch (err) {
-      reportError(err, "vods: save pending clip", { clipId: clip.id });
-      return { success: false, error: "Clip created but not added to pending clips table" };
-    }
 
     await track("vod_clip_created", { duration_s: duration }, ctx.user);
 

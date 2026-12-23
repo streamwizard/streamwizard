@@ -53,6 +53,7 @@ SELECT ok(NOT has_sequence_privilege('authenticated', pg_get_serial_sequence('pu
 SELECT ok(has_sequence_privilege('service_role', pg_get_serial_sequence('public.sw542_default_privileges_probe', 'id'), 'USAGE'),
   'the service role still gets new sequences by default');
 -- An identity column needs no sequence privilege from the role that inserts.
+GRANT INSERT ON public.sw542_default_privileges_probe TO authenticated;
 SET LOCAL ROLE authenticated;
 SELECT lives_ok('INSERT INTO public.sw542_default_privileges_probe DEFAULT VALUES',
   'a signed-in insert into a table with an identity column works without one');

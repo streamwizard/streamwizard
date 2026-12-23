@@ -1,0 +1,135 @@
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
+import * as sentry from "@repo/sentry";
+import * as admin from "@repo/supabase/next/admin";
+import * as assetQueries from "@repo/supabase/queries/assets/assets";
+import * as subscriptionQueries from "@repo/supabase/queries/subscriptions/subscriptions";
+import * as auth from "@/lib/auth";
+import * as storage from "@/lib/media/assets-storage";
+import * as tracking from "@/lib/tracking/track";
+
+// The media library keeps an account inside its storage quota from the moment
+// an upload is reserved until it is confirmed, and only finished uploads can
+// be deleted from it.
+
+const realCache = await import("next/cache");
+mock.module("next/cache", () => ({ ...realCache, revalidatePath: () => {} }));
+
+const USER = "0e0e0000-0000-4000-8000-000000000031";
+const ASSET = "a55e0000-0000-4000-8000-000000000031";
+const KEY = `assets/${USER}/${ASSET}/clip.png`;
+const MB = 1024 * 1024;
+const NOW = new Date("2027-01-13T12:00:00.000Z");
+const pending = { id: ASSET, key: KEY, status: "pending", size_bytes: 700, mime_type: "image/png" };
+
+const headObject = mock(async () => ({ size: 700, contentType: "image/png" }) as { size: number; contentType: string } | null);
+const deleteObject = mock(async () => {});
+
+const signedIn = spyOn(auth, "tryAuthContext");
+const report = spyOn(sentry, "reportError");
+const track = spyOn(tracking, "track");
+const planQuota = spyOn(subscriptionQueries, "getUserAssetQuotaMb");
+const selectAsset = spyOn(assetQueries, "selectUserAsset");
+const confirm = spyOn(assetQueries, "confirmUserAsset");
+const deleteRow = spyOn(assetQueries, "deleteUserAsset");
+const readyAssets = spyOn(assetQueries, "selectReadyAssets");
+const usage = spyOn(assetQueries, "selectStorageUsage");
+spyOn(admin, "createAdminClient").mockReturnValue({} as never);
+spyOn(storage, "getAssetsStorage").mockReturnValue({ headObject, deleteObject } as never);
+afterAll(() => {
+  setSystemTime();
+  mock.restore();
+});
+
+const { confirmAssetUpload, deleteAsset } = await import("./assets");
+
+beforeEach(() => {
+  setSystemTime(NOW);
+  signedIn.mockReset().mockResolvedValue({ user: { id: USER }, supabase: {} } as never);
+  report.mockReset().mockReturnValue(undefined);
+  track.mockReset().mockResolvedValue(undefined);
+  planQuota.mockReset().mockResolvedValue(null);
+  selectAsset.mockReset().mockResolvedValue({ data: pending, error: null } as never);
+  confirm.mockReset().mockResolvedValue({ data: "ready", error: null } as never);
+  deleteRow.mockReset().mockResolvedValue({ error: null } as never);
+  readyAssets.mockReset().mockResolvedValue({ data: [], error: null } as never);
+  usage.mockReset().mockResolvedValue({ data: { used_bytes: 700 }, error: null } as never);
+  headObject.mockReset().mockResolvedValue({ size: 700, contentType: "image/png" });
+  deleteObject.mockReset().mockResolvedValue(undefined);
+});
+
+describe("confirmAssetUpload", () => {
+  test("confirms against the quota as it is now and the reservation window", async () => {
+    planQuota.mockResolvedValue(250);
+    const { data, error } = await confirmAssetUpload(ASSET);
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ used_bytes: 700, quota_bytes: 250 * MB });
+    expect(confirm.mock.calls.map((args) => args[1])).toEqual([
+      { id: ASSET, userId: USER, quotaBytes: 250 * MB, reservationCutoff: "2027-01-13T11:00:00.000Z" },
+    ]);
+    expect(deleteObject).not.toHaveBeenCalled();
+    expect(deleteRow).not.toHaveBeenCalled();
+    expect(track).toHaveBeenCalledTimes(1);
+  });
+
+  test("an account without a plan quota is checked against the free 100MB", async () => {
+    await confirmAssetUpload(ASSET);
+    expect(confirm.mock.calls[0]![1].quotaBytes).toBe(100 * MB);
+  });
+
+  test("an upload that no longer fits is removed and the user is told why", async () => {
+    confirm.mockResolvedValue({ data: "no_room", error: null } as never);
+    const { data, error } = await confirmAssetUpload(ASSET);
+    expect(data).toBeNull();
+    expect(error).toBe("Not enough storage left. Delete something to make room.");
+    expect(deleteObject.mock.calls).toEqual([[KEY]] as never);
+    expect(deleteRow.mock.calls.map((args) => args.slice(1))).toEqual([[ASSET, USER]]);
+    expect(track).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  test("a row that is gone by then is not found, and nothing is deleted", async () => {
+    confirm.mockResolvedValue({ data: "missing", error: null } as never);
+    expect(await confirmAssetUpload(ASSET)).toEqual({ data: null, error: "Upload not found." });
+    expect(deleteObject).not.toHaveBeenCalled();
+    expect(deleteRow).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  test("a failed confirm is reported and keeps the upload", async () => {
+    const dbError = { message: "connection refused" };
+    confirm.mockResolvedValue({ data: null, error: dbError } as never);
+    expect(await confirmAssetUpload(ASSET)).toEqual({ data: null, error: "Failed to finish the upload." });
+    expect(report.mock.calls.map((args) => args[0])).toEqual([dbError]);
+    expect(deleteObject).not.toHaveBeenCalled();
+    expect(deleteRow).not.toHaveBeenCalled();
+  });
+
+  test("an upload that is already ready is not confirmed twice", async () => {
+    selectAsset.mockResolvedValue({ data: { ...pending, status: "ready" }, error: null } as never);
+    expect((await confirmAssetUpload(ASSET)).error).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(headObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteAsset", () => {
+  test("deletes a finished upload: the row, then the object", async () => {
+    selectAsset.mockResolvedValue({ data: { ...pending, status: "ready" }, error: null } as never);
+    expect((await deleteAsset(ASSET)).error).toBeNull();
+    expect(deleteRow.mock.calls.map((args) => args.slice(1))).toEqual([[ASSET, USER]]);
+    expect(deleteObject.mock.calls).toEqual([[KEY]] as never);
+  });
+
+  test("an upload that is not finished keeps its row and its reserved room", async () => {
+    expect(await deleteAsset(ASSET)).toEqual({ data: null, error: "File not found." });
+    expect(deleteRow).not.toHaveBeenCalled();
+    expect(deleteObject).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  test("a file of another account is not found", async () => {
+    selectAsset.mockResolvedValue({ data: null, error: null } as never);
+    expect(await deleteAsset(ASSET)).toEqual({ data: null, error: "File not found." });
+    expect(deleteRow).not.toHaveBeenCalled();
+  });
+});

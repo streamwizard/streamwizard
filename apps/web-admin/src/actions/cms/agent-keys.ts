@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createAgentKey } from "@repo/cms/agent/key";
-import { AGENT_KEY_DAYS, AGENT_KEY_NAME_MAX } from "@repo/cms/agent/key-rules";
+import { AGENT_KEY_DAYS, AGENT_KEY_NAME_MAX, AGENT_KEYS_MAX } from "@repo/cms/agent/key-rules";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
 import { createCmsAgentKey, revokeCmsAgentKey } from "@repo/supabase/queries/cms/agent-keys";
-import { parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
+import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError, type CmsActionResult } from "@/lib/cms/action";
 import { cmsIdSchema } from "@/schemas/cms";
 
 // Keys for AI agents that prepare drafts through rest-api. An admin makes one
@@ -35,6 +35,8 @@ export async function createAgentKeyAction(input: { name: string; days: number }
     const { name, days } = parseCmsInput(createSchema, input);
     const { key, publicId, hash } = createAgentKey();
     const { error } = await createCmsAgentKey(supabaseAdmin, { userId: actor, name, publicId, keyHash: hash, days });
+    if (error?.message === "cms_agent_too_many_keys")
+      throw new CmsError(`You have ${AGENT_KEYS_MAX} keys that work. Turn one off first.`);
     if (error) throw error;
     revalidatePath(AGENTS_PATH);
     return { error: null, key };

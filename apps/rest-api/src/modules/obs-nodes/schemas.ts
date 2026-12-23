@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { claimToken, ipv4, mbCount } from "@/lib/node-schemas";
+import { claimToken, mbCount, tailnetIpv4 } from "@/lib/node-schemas";
 
 // Bodies an OBS node (obs-instance-manager) sends to /api/obs-nodes/*.
 //
@@ -88,8 +88,8 @@ export type ClaimObsNodeInput = z.infer<typeof claimObsNodeSchema>;
 
 /** PATCH /api/obs-nodes/me: the node reports its Tailscale IP once it has
  *  joined. rest-api builds the node's default api_url from it, so it must be
- *  an address (`tailscale ip -4`). */
-export const patchNodeMeSchema = z.object({ tailscale_ip: ipv4 });
+ *  the node's tailnet address (`tailscale ip -4`). */
+export const patchNodeMeSchema = z.object({ tailscale_ip: tailnetIpv4 });
 
 /** What obs-instance-manager did to each instance at boot. */
 const RECONCILE_ACTIONS = [

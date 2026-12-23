@@ -5,7 +5,7 @@
 -- Run: supabase test db --local
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(65);
+SELECT plan(70);
 
 CREATE FUNCTION pg_temp.u(n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
   SELECT ('a7080000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -95,6 +95,7 @@ SELECT is(pg_temp.read(1, 1)->'open', 'false'::jsonb, 'not for a reader either')
 SELECT is(pg_temp.post(1, 1, 1), 'closed', 'and nobody can post there');
 SELECT is((SELECT count(*)::int FROM public.reader_comment_posts), 0, 'no post comes with open comments');
 
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pg_temp TO authenticated, service_role;
 SET LOCAL ROLE service_role;
 SELECT is(public.set_reader_comments_open(pg_temp.e(n), true, pg_temp.u(9)), CASE n WHEN 4 THEN 'no_comments' ELSE 'done' END,
   CASE n WHEN 4 THEN 'a challenge has no comments' ELSE 'an admin opens post ' || n END) FROM generate_series(1, 4) n;
@@ -173,6 +174,18 @@ SELECT is(pg_temp.sees(1, 1), '', 'and it is gone');
 -- Limits ---------------------------------------------------------------------------------------------------
 SELECT is(pg_temp.post(2, 10 + n, 1), 'waiting', 'waiting comment ' || n) FROM generate_series(1, 3) n;
 SELECT is(pg_temp.post(2, 14, 1), 'too_many_waiting', 'a fourth has to wait for an answer first');
+SELECT is(pg_temp.post(2, 14, 2), 'too_many_waiting', 'under another post too');
+SET LOCAL ROLE service_role;
+SELECT is(public.set_reader_comments_open(pg_temp.e(1), false, pg_temp.u(9)), 'done', 'an admin turns the comments of the first post off');
+RESET ROLE;
+SELECT is(pg_temp.post(2, 18, 2), 'waiting', 'what waits under a post that takes no comments doesn''t count');
+SET LOCAL ROLE service_role;
+SELECT is(public.set_reader_comments_open(pg_temp.e(1), true, pg_temp.u(9)), 'done', 'the admin turns them on again');
+RESET ROLE;
+SELECT is(pg_temp.post(2, 19, 2), 'too_many_waiting', 'and all four count again');
+-- Back to three that wait, for what follows.
+DELETE FROM public.reader_comments WHERE id = pg_temp.c(18);
+UPDATE public.reader_commenters SET recent_posts = recent_posts[1:3] WHERE user_id = pg_temp.u(2);
 UPDATE public.reader_commenters SET trusted_at = now() WHERE user_id = pg_temp.u(2);
 SELECT is(pg_temp.post(2, 14, 1) || pg_temp.post(2, 15, 1), 'visiblevisible', 'someone we know posts five in ten minutes');
 SELECT is(pg_temp.post(2, 16, 1), 'too_fast', 'and no sixth');

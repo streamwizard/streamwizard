@@ -7,6 +7,7 @@ import {
   insertIngestNodeApiKey,
 } from "@repo/supabase/queries/ingest/nodes";
 import { env } from "@/env";
+import { nodeInfluxTarget } from "@/lib/node-influx";
 import { mintTailscaleAuthKey } from "@/lib/tailscale";
 import type { ClaimIngestNodeInput } from "@/modules/ingest-nodes/schemas";
 
@@ -86,6 +87,7 @@ export async function claimIngestNode(input: ClaimIngestNodeInput) {
   // The node gets no database credentials: it reaches the platform only
   // through rest-api with node_api_key, and gets its ws-server address and
   // token from GET /api/ingest-nodes/me/ws-token.
+  const influx = nodeInfluxTarget("ingest");
   const credentials = {
     node_id: linked.id,
     hostname: linked.hostname,
@@ -93,18 +95,11 @@ export async function claimIngestNode(input: ClaimIngestNodeInput) {
     ingest_control_secret: controlSecret,
     tailscale_authkey: tailscaleAuthKey,
     rest_api_url: env.STREAMWIZARD_API_URL,
-    // Present only when rest-api itself has InfluxDB configured for this
-    // environment — omitted (not null/empty-string) otherwise, so a node
-    // claimed before Influx was wired up just runs without host metrics
-    // instead of writing empty env vars into its .env.
-    // INFLUXDB_INGEST_NODE_TOKEN (write-only on ingest-nodes) when set, else the shared token.
-    ...(env.INFLUXDB_URL && env.INFLUXDB_ORG && (env.INFLUXDB_INGEST_NODE_TOKEN ?? env.INFLUXDB_TOKEN)
-      ? {
-          influxdb_url: env.INFLUXDB_URL,
-          influxdb_org: env.INFLUXDB_ORG,
-          influxdb_token: env.INFLUXDB_INGEST_NODE_TOKEN ?? env.INFLUXDB_TOKEN,
-        }
-      : {}),
+    // Present only when this environment has InfluxDB and an ingest node
+    // token (lib/node-influx.ts): omitted (not null/empty-string) otherwise,
+    // so the node just runs without host metrics instead of writing empty
+    // env vars into its .env.
+    ...(influx ? { influxdb_url: influx.url, influxdb_org: influx.org, influxdb_token: influx.token } : {}),
   };
   return { ok: true as const, credentials };
 }

@@ -7,6 +7,10 @@ import type { Database } from "../../types/supabase";
  * until rest-api's banned-accounts job deletes it. That is 90 days after the
  * row was written (purge_due_at, set by the database), and the triggers on
  * auth.identities refuse those ids from then on.
+ *
+ * The database also lists every sign-in identity of the account under the
+ * record (`banned_identities`, provider and id only) when the row is written,
+ * and removes the list with the row. Nothing here writes that table.
  */
 
 type Client = SupabaseClient<Database>;

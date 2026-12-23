@@ -26,6 +26,7 @@ export const EXPORT_TABLES: ExportSpec[] = [
   // Account
   { key: "preferences", table: "user_preferences", column: "user_id", owner: "user" },
   { key: "marketing_consent", table: "marketing_consents", column: "user_id", owner: "user" },
+  { key: "marketing_consent_history", table: "marketing_consent_events", column: "user_id", owner: "user" },
   { key: "analytics_opt_out", table: "analytics_opt_outs", column: "user_id", owner: "user" },
   { key: "inactivity_warning", table: "account_inactivity_warnings", column: "user_id", owner: "user" },
   { key: "roles", table: "user_roles", column: "user_id", owner: "user", columns: "role, created_at" },
