@@ -12,6 +12,7 @@
 import { reportError } from "@repo/sentry";
 import { createReportThrottle } from "@repo/sentry/throttle";
 import { TtlCache } from "@repo/ttl-cache";
+import { createWindowLimit } from "@repo/ttl-cache/window-limit";
 import { z } from "zod";
 import { FONT_PROXY_PATH } from "./stylesheet";
 
@@ -23,6 +24,28 @@ const FILE_ORIGIN = "https://fonts.gstatic.com";
 const UPSTREAM_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const UPSTREAM_TIMEOUT_MS = 10_000;
+
+const MB = 1024 * 1024;
+/**
+ * The biggest font file or stylesheet we pass on. Google cuts fonts into slices
+ * of about 100 KB, stylesheets are smaller still. The icon fonts are the big
+ * ones: Material Symbols Rounded is 5.4 MB.
+ */
+const MAX_ANSWER_BYTES = 8 * MB;
+/** Kept in memory per process: about 50 MB together. */
+const FILE_CACHE_BYTES = 35 * MB;
+const SHEET_CACHE_BYTES = 15 * MB;
+/**
+ * Answers being read from Google at the same time, so at most 64 MB more. The
+ * rest wait their turn.
+ */
+const MAX_DOWNLOADS = 8;
+/**
+ * New fonts one address may make us fetch in a minute. What we already have is
+ * never counted, so overlays that reload together don't use it up. A page asks
+ * for 5 to 40 files, and ten quick searches in the font picker for about 600.
+ */
+const NEW_FONTS_PER_MINUTE = 1000;
 
 const DAY_MS = 24 * 60 * 60_000;
 // Stylesheets point at versioned file URLs, so a day old is still correct;
@@ -79,16 +102,55 @@ const kitFileQuery = z.object({
   v: z.string().max(16).regex(/^v\d+$/),
 });
 
-type FontFile = { body: ArrayBuffer; contentType: string };
+type FontFile = { body: Uint8Array<ArrayBuffer>; contentType: string };
 
 type FontProxyOptions = {
   fetch?: typeof fetch;
-  /** Font files kept in memory. Browsers and any CDN in front cache them for a year. */
-  maxFiles?: number;
 };
 
 function plain(status: number, message: string): Response {
   return new Response(message, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}
+
+/** The body, or null when it is bigger than we pass on. Stops reading as soon as it is. */
+async function readBody(res: Response): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!res.body) return new Uint8Array();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    size += part.value.byteLength;
+    if (size > MAX_ANSWER_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(part.value);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return body;
+}
+
+/** Runs at most `max` tasks at the same time. The others start in the order they came. */
+function createTurns(max: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (running < max) running++;
+    else await new Promise<void>((start) => waiting.push(start));
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      // The next one takes over this place, so the count stays as it is.
+      if (next) next();
+      else running--;
+    }
+  };
 }
 
 /** Encodes a value the way Google writes it: `Open+Sans:wght@400;700`. */
@@ -142,27 +204,45 @@ export function rewriteFontCss(css: string): string {
 
 export function createFontProxy(options: FontProxyOptions = {}) {
   const fetchImpl = options.fetch ?? fetch;
-  // null: Google said no (unknown family, bad axis). Kept for an hour so a
-  // typo in a widget doesn't hit Google on every page load.
-  const cssCache = new TtlCache<string>({ ttlMs: DAY_MS, negativeTtlMs: 60 * 60_000, maxEntries: 2000 });
+  // null: Google said no (unknown family, bad axis), or the answer is too big.
+  // Kept for an hour so a typo in a widget doesn't hit Google on every page load.
+  const cssCache = new TtlCache<string>({
+    ttlMs: DAY_MS,
+    negativeTtlMs: 60 * 60_000,
+    bytes: { max: SHEET_CACHE_BYTES, of: (sheet) => sheet.length },
+  });
+  // Browsers and any CDN in front keep a file for a year.
   const fileCache = new TtlCache<FontFile>({
     ttlMs: 7 * DAY_MS,
     negativeTtlMs: 60 * 60_000,
-    maxEntries: options.maxFiles ?? 400,
+    bytes: { max: FILE_CACHE_BYTES, of: (file) => file.body.byteLength },
   });
+  const takeTurn = createTurns(MAX_DOWNLOADS);
+  const askedTooMuch = createWindowLimit({ limit: NEW_FONTS_PER_MINUTE, windowMs: 60_000, maxEntries: 10_000 });
   const shouldReport = createReportThrottle({ intervalMs: 60 * 60_000 });
 
-  async function upstream(url: string): Promise<Response | null> {
-    const res = await fetchImpl(url, {
-      headers: { "User-Agent": UPSTREAM_USER_AGENT },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      // Only the two Google hosts, never where a redirect points.
-      redirect: "error",
+  async function upstream(url: string): Promise<FontFile | null> {
+    return takeTurn(async () => {
+      const res = await fetchImpl(url, {
+        headers: { "User-Agent": UPSTREAM_USER_AGENT },
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        // Only the two Google hosts, never where a redirect points.
+        redirect: "error",
+      });
+      // A 4xx is Google's answer (no such font): cache it as a miss. A 429 is
+      // not an answer about the font, so it is retried like an outage.
+      if (res.status >= 400 && res.status < 500 && res.status !== 429) return null;
+      if (!res.ok) throw new Error(`upstream answered ${res.status}`);
+      const body = await readBody(res);
+      return body && { body, contentType: res.headers.get("Content-Type") ?? "font/woff2" };
     });
-    // A 4xx is Google's answer (no such font): cache it as a miss. A 429 is
-    // not an answer about the font, so it is retried like an outage.
-    if (res.status >= 400 && res.status < 500 && res.status !== 429) return null;
-    if (!res.ok) throw new Error(`upstream answered ${res.status}`);
+  }
+
+  /** The answer for a visitor who makes us fetch too many new fonts, or null to go on. */
+  function refuseNewFont(known: boolean, address: string | undefined): Response | null {
+    if (known || !address || !askedTooMuch(address)) return null;
+    const res = plain(429, "Too many fonts at once");
+    res.headers.set("Retry-After", "60");
     return res;
   }
 
@@ -171,16 +251,21 @@ export function createFontProxy(options: FontProxyOptions = {}) {
     return plain(502, "Font unavailable");
   }
 
-  /** `sheet` is the last path segment: `css2`, or the older `css` and `icon`. */
-  async function css(sheet: string, searchParams: URLSearchParams): Promise<Response> {
+  /**
+   * `sheet` is the last path segment: `css2`, or the older `css` and `icon`.
+   * `address` is the visitor's, for the limit per address.
+   */
+  async function css(sheet: string, searchParams: URLSearchParams, address?: string): Promise<Response> {
     const url = sheetUrl(sheet, searchParams);
     if (url === null) return plain(400, "Bad font request");
+    const refusal = refuseNewFont(cssCache.get(url) !== undefined, address);
+    if (refusal) return refusal;
 
     let body: string | null;
     try {
       body = await cssCache.fetch(url, async () => {
-        const res = await upstream(url);
-        return res ? rewriteFontCss(await res.text()) : null;
+        const sheet = await upstream(url);
+        return sheet && rewriteFontCss(new TextDecoder().decode(sheet.body));
       });
     } catch (err) {
       return upstreamFailed(err, "font-proxy.css");
@@ -196,7 +281,7 @@ export function createFontProxy(options: FontProxyOptions = {}) {
   }
 
   /** `path` is everything after `/api/fonts/files/`, joined with `/`. */
-  async function file(path: string, searchParams: URLSearchParams): Promise<Response> {
+  async function file(path: string, searchParams: URLSearchParams, address?: string): Promise<Response> {
     let url: string;
     if (staticFilePath.safeParse(path).success) {
       url = `${FILE_ORIGIN}/${path}`;
@@ -207,14 +292,12 @@ export function createFontProxy(options: FontProxyOptions = {}) {
     } else {
       return plain(400, "Bad font request");
     }
+    const refusal = refuseNewFont(fileCache.get(url) !== undefined, address);
+    if (refusal) return refusal;
 
     let font: FontFile | null;
     try {
-      font = await fileCache.fetch(url, async () => {
-        const res = await upstream(url);
-        if (!res) return null;
-        return { body: await res.arrayBuffer(), contentType: res.headers.get("Content-Type") ?? "font/woff2" };
-      });
+      font = await fileCache.fetch(url, () => upstream(url));
     } catch (err) {
       return upstreamFailed(err, "font-proxy.file");
     }
@@ -230,11 +313,14 @@ export function createFontProxy(options: FontProxyOptions = {}) {
     });
   }
 
-  return { css, file };
+  return { css, file, cachedBytes: () => (cssCache.stats().bytes ?? 0) + (fileCache.stats().bytes ?? 0) };
 }
 
 /** The process-wide proxy the apps' route handlers use. */
 export const fontProxy = createFontProxy();
+
+/** The visitor's address. Missing in local development, where nothing is limited. */
+const addressOf = (request: Request) => request.headers.get("cf-connecting-ip")?.trim() || undefined;
 
 /** Next.js route handler for `/api/fonts/[sheet]`. */
 export async function handleFontCss(
@@ -242,7 +328,7 @@ export async function handleFontCss(
   { params }: { params: Promise<{ sheet: string }> },
 ): Promise<Response> {
   const { sheet } = await params;
-  return fontProxy.css(sheet, new URL(request.url).searchParams);
+  return fontProxy.css(sheet, new URL(request.url).searchParams, addressOf(request));
 }
 
 /** Next.js route handler for `/api/fonts/files/[...path]`. */
@@ -251,5 +337,5 @@ export async function handleFontFile(
   { params }: { params: Promise<{ path: string[] }> },
 ): Promise<Response> {
   const { path } = await params;
-  return fontProxy.file(path.join("/"), new URL(request.url).searchParams);
+  return fontProxy.file(path.join("/"), new URL(request.url).searchParams, addressOf(request));
 }

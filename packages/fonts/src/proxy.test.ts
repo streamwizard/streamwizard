@@ -1,9 +1,9 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
 
-const { createFontProxy, rewriteFontCss } = await import("./proxy");
+const { createFontProxy, fontProxy, handleFontFile, rewriteFontCss } = await import("./proxy");
 
 const SHEET = `@font-face {
   font-family: 'Inter';
@@ -212,4 +212,95 @@ describe("file", () => {
     expect((await proxy.file("l/font", new URLSearchParams("kit=a&skey=zz&v=v1"))).status).toBe(400);
     expect(calls).toHaveLength(0);
   });
+});
+
+describe("limits", () => {
+  const MB = 1024 * 1024;
+  const none = new URLSearchParams();
+  const fileOf = (n: number) => `s/inter/v21/file${n}.woff2`;
+  const answer = (bytes: number) => () => new Response(new Uint8Array(bytes), { headers: { "Content-Type": "font/woff2" } });
+
+  test("keeps less than 50 MB after 500 different files and 500 different stylesheets", async () => {
+    const sheet = "x".repeat(300_000);
+    const proxy = createFontProxy({
+      fetch: (async (url: string | URL | Request) =>
+        String(url).includes("gstatic") ? answer(300_000)() : new Response(sheet)) as typeof fetch,
+    });
+    let most = 0;
+    for (let n = 0; n < 500; n++) {
+      expect((await proxy.file(fileOf(n), none)).status).toBe(200);
+      expect((await proxy.css("css2", new URLSearchParams(`family=Inter&text=${n}`))).status).toBe(200);
+      most = Math.max(most, proxy.cachedBytes());
+    }
+    expect(most).toBeGreaterThan(40 * MB);
+    expect(most).toBeLessThanOrEqual(50 * MB);
+  });
+
+  test("passes on the biggest icon font, and refuses a bigger answer without keeping it", async () => {
+    const icons = createFontProxy({ fetch: fakeFetch(answer(5.5 * MB)).impl });
+    expect((await (await icons.file(fileOf(1), none)).arrayBuffer()).byteLength).toBe(5.5 * MB);
+
+    // Stops reading a file that never ends.
+    let sent = 0;
+    const endless = () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            sent += MB;
+            controller.enqueue(new Uint8Array(MB));
+          },
+        }),
+      );
+    const { impl, calls } = fakeFetch(endless);
+    const proxy = createFontProxy({ fetch: impl });
+    expect((await proxy.file(fileOf(2), none)).status).toBe(404);
+    expect((await proxy.css("css2", new URLSearchParams("family=Inter"))).status).toBe(404);
+    expect(sent).toBeLessThan(24 * MB);
+    expect(proxy.cachedBytes()).toBeLessThan(1000);
+    // It is remembered that they are refused, so they aren't fetched again.
+    expect((await proxy.file(fileOf(2), none)).status).toBe(404);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("limits the new fonts one address asks for, and nothing we already have", async () => {
+    const { impl, calls } = fakeFetch(answer(10));
+    const proxy = createFontProxy({ fetch: impl });
+    for (let n = 0; n < 1000; n++) expect((await proxy.file(fileOf(n), none, "203.0.113.1")).status).toBe(200);
+
+    const refused = await proxy.file(fileOf(1000), none, "203.0.113.1");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("Retry-After")).toBe("60");
+    expect((await proxy.css("css2", new URLSearchParams("family=Inter"), "203.0.113.1")).status).toBe(429);
+    expect(calls).toHaveLength(1000);
+
+    // Overlays that reload with the same fonts, and other addresses, go on.
+    expect((await proxy.file(fileOf(5), none, "203.0.113.1")).status).toBe(200);
+    expect((await proxy.file(fileOf(1000), none, "203.0.113.2")).status).toBe(200);
+  });
+
+  test("reads at most 8 answers from Google at the same time", async () => {
+    let open = 0;
+    let most = 0;
+    const slow = (async () => {
+      most = Math.max(most, ++open);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      open--;
+      return answer(10)();
+    }) as unknown as typeof fetch;
+    const proxy = createFontProxy({ fetch: slow });
+    const all = await Promise.all(Array.from({ length: 50 }, (_, n) => proxy.file(fileOf(n), none)));
+    expect(all.every((res) => res.status === 200)).toBe(true);
+    expect(most).toBe(8);
+  });
+});
+
+test("the route handler counts per visitor's address", async () => {
+  const file = spyOn(fontProxy, "file").mockResolvedValue(new Response());
+  await handleFontFile(
+    new Request("https://example.com/api/fonts/files/s/inter/v21/a.woff2", { headers: { "cf-connecting-ip": "203.0.113.9" } }),
+    { params: Promise.resolve({ path: ["s", "inter", "v21", "a.woff2"] }) },
+  );
+  expect(file.mock.calls[0]?.[0]).toBe("s/inter/v21/a.woff2");
+  expect(file.mock.calls[0]?.[2]).toBe("203.0.113.9");
+  file.mockRestore();
 });

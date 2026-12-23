@@ -29,6 +29,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 ## Using `TtlCache`
 
 - **`TtlCache<V>({ ttlMs, negativeTtlMs?, maxEntries?, now? })`**: bounded (oldest entry evicted first, default 5000), lazy expiry (no timers to leak).
+- **Values that differ a lot in size** (files, stylesheets, anything a visitor chooses) also get `bytes: { max, of }`: a count says nothing about memory then. Refuse a single value that is too big before you store it (`@repo/fonts` is the example).
 - **Read-through:** `cache.fetch(key, loader)` collapses concurrent misses into one `loader()` call. A `null` result is cached for `negativeTtlMs` (pass `0` to not cache misses); a thrown error is never cached.
 - **When `fetch()` doesn't fit** (the TTL comes from the loaded value, or in-flight lookups need a cap), use `get()` and `set(key, value, { expiresAt })` and keep a local `inFlight` `Map<string, Promise<...>>` next to the cache that deletes its entry in `finally`. Never re-implement the expiry or eviction itself.
 - **`get()` returns `undefined` for "not cached" and `null` for a cached miss.** When the cache can hold `null` (negative results) or a falsy value (`0`, `""`), check `!== undefined`. A truthiness check is fine for `TtlCache<true>` sets and for caches that only ever store objects.
