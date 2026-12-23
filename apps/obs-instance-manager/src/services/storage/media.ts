@@ -8,29 +8,20 @@
 //
 // Every mutation runs under withInstanceLock so an upload/rename/delete can
 // never interleave with a stop's final push + removeLocalConfig, which would
-// otherwise write into (or read from) a half-deleted tree.
-import { chown, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+// otherwise write into (or read from) a half-deleted tree. An upload takes it
+// only once the whole body is here, so a slow one doesn't hold up a stop.
+import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { deleteObsMediaFile, localMediaDir, moveObsMediaFile, pushObsMediaFile } from "@/services/storage/obs-config";
 import { updateInstance } from "@/clients/streamwizard-api/instances";
 import { withInstanceLock } from "@/utils/instance-lock";
-import { OBS_MEDIA_MAX_FILE_BYTES } from "@/utils/constants";
-import {
-  contentMatchesExtension,
-  extensionOf,
-  isAllowedExtension,
-  MEDIA_SNIFF_BYTES,
-} from "@/utils/media-types";
-import { debug, log } from "@/utils/logger";
+import { MEDIA_UPLOAD_STALL_MS } from "@/utils/constants";
+import { extensionOf, isAllowedExtension } from "@/utils/media-types";
+import { log } from "@/utils/logger";
+import { streamContained } from "@/services/storage/contained-file";
 import { MediaError } from "@/services/storage/media-error";
-import { resolveSafe, toRel } from "@/services/storage/media-paths";
-
-// OBS runs as uid/gid 1000 inside the container (obs-cloud-container Dockerfile).
-// The manager process runs as root, so files it writes land root-owned; chown
-// them so OBS can read them in the file picker. Best-effort: if the manager
-// isn't root, world-readable default perms still let OBS read.
-const OBS_UID = 1000;
-const OBS_GID = 1000;
+import { lexicalClean, resolveSafe, toRel } from "@/services/storage/media-paths";
+import { assertWithinLimits, receiveUpload } from "@/services/storage/media-receive";
 
 export interface MediaFile {
   path: string; // relative to the media root, forward-slashed
@@ -96,117 +87,66 @@ export async function getListing(instance: {
   return { files, used_bytes: used, quota_bytes: quotaBytes(instance) };
 }
 
-// Streams an upload to disk under the media root, enforcing the per-file
-// ceiling and the instance quota as bytes arrive (so an oversized or
-// quota-busting upload is aborted mid-stream, not after buffering it all).
+// What the instance may still store when the file at relPath is replaced.
+async function bytesLeft(instance: { id: string; storage_quota_mb: number }, relPath: string): Promise<number> {
+  const others = (await listFiles(localMediaDir(instance.id))).filter((f) => f.path !== relPath);
+  return quotaBytes(instance) - others.reduce((sum, f) => sum + f.size, 0);
+}
+
+// Receives an upload next to the media root, then moves it into place and
+// pushes it to S3. The per-file ceiling and the instance quota apply while the
+// bytes arrive, and the quota again before the move.
 export async function uploadFile(
   instance: { id: string; user_id: string; storage_quota_mb: number },
   relPath: string,
   body: NonNullable<Request["body"]>,
   declaredSize: number | null,
+  { stallMs = MEDIA_UPLOAD_STALL_MS }: { stallMs?: number } = {},
 ): Promise<MediaListing> {
-  // Fast reject on extension before touching the stream. Content is verified
-  // against the extension's magic bytes once the head arrives (below).
+  // Fast reject on name and size before touching the stream. Content is
+  // verified against the extension's magic bytes as it arrives.
   const ext = extensionOf(relPath);
-  if (!isAllowedExtension(ext)) {
+  if (!ext || !isAllowedExtension(ext)) {
     throw new MediaError("Unsupported file type", 400);
   }
+  const rel = lexicalClean(relPath);
 
-  return withInstanceLock(instance.id, async () => {
-    const base = localMediaDir(instance.id);
-    const abs = await resolveSafe(base, relPath);
-
-    const existing = await listFiles(base);
-    const usedExcludingTarget = existing
-      .filter((f) => f.path !== toRel(base, abs))
-      .reduce((sum, f) => sum + f.size, 0);
-    const quota = quotaBytes(instance);
-
-    if (declaredSize !== null) {
-      if (declaredSize > OBS_MEDIA_MAX_FILE_BYTES) {
-        throw new MediaError("File exceeds the maximum allowed size", 413);
-      }
-      if (usedExcludingTarget + declaredSize > quota) {
-        throw new MediaError("Upload would exceed the storage quota", 413);
-      }
-    }
-
-    // Write to a random temp file in the destination's parent, then rename it
-    // into place. rename() replaces whatever is at `abs` (including a symlink
-    // the container may have raced onto it) rather than following it, and the
-    // temp name is unguessable so it can't be pre-planted. resolveSafe already
-    // verified the parent chain is symlink-free.
-    const parent = dirname(abs);
-    await mkdir(parent, { recursive: true });
-    const tmp = join(parent, `.upload-${crypto.randomUUID()}.tmp`);
-
-    const sink = Bun.file(tmp).writer();
-    let written = 0;
-    let sniffed = false;
-    const headChunks: Uint8Array[] = [];
-    let headLen = 0;
-
-    // Verifies the buffered leading bytes match the claimed extension, once we
-    // have enough of them. Throws before the file is committed so a disguised
-    // non-media blob never gets renamed into place or pushed to S3.
-    const verifyHead = () => {
-      const size = Math.min(headLen, MEDIA_SNIFF_BYTES);
-      const head = new Uint8Array(size);
-      let off = 0;
-      for (const c of headChunks) {
-        if (off >= size) break;
-        const take = c.subarray(0, size - off);
-        head.set(take, off);
-        off += take.byteLength;
-      }
-      if (!contentMatchesExtension(ext, head)) {
-        throw new MediaError("File contents do not match its extension", 400);
-      }
-      sniffed = true;
-    };
-
+  // One upload at a time per instance, in a queue of its own: several at once
+  // could each fit the quota and fill the disk together.
+  return withInstanceLock(`${instance.id}:upload`, async () => {
+    const maxBytes = await bytesLeft(instance, rel);
+    if (declaredSize !== null) assertWithinLimits(declaredSize, maxBytes);
+    const tmp = await receiveUpload(instance.id, ext, body, { maxBytes, stallMs });
     try {
-      const reader = body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        written += value.byteLength;
-        if (written > OBS_MEDIA_MAX_FILE_BYTES) {
-          throw new MediaError("File exceeds the maximum allowed size", 413);
-        }
-        if (usedExcludingTarget + written > quota) {
-          throw new MediaError("Upload would exceed the storage quota", 413);
-        }
-        if (!sniffed) {
-          headChunks.push(value);
-          headLen += value.byteLength;
-          if (headLen >= MEDIA_SNIFF_BYTES) verifyHead();
-        }
-        sink.write(value);
-      }
-      // Stream ended before MEDIA_SNIFF_BYTES (a tiny file) -- verify what we got.
-      if (!sniffed) verifyHead();
-      await sink.end();
-      await rename(tmp, abs);
-    } catch (err) {
-      try {
-        await sink.end();
-      } catch {}
-      await rm(tmp, { force: true }).catch(() => {});
-      throw err;
+      return await withInstanceLock(instance.id, () => placeUpload(instance, rel, tmp));
+    } finally {
+      await rm(tmp, { force: true });
     }
-
-    await chown(abs, OBS_UID, OBS_GID).catch((e) =>
-      debug("media", `chown failed for ${abs}: ${(e as Error).message}`),
-    );
-
-    await pushObsMediaFile(instance.user_id, instance.id, toRel(base, abs)).catch((e) =>
-      log("warn", "media push to S3 failed after upload", { instanceId: instance.id, error: (e as Error).message }),
-    );
-
-    log("info", "media file uploaded", { instanceId: instance.id, path: toRel(base, abs), bytes: written });
-    return getListing(instance);
   });
+}
+
+async function placeUpload(
+  instance: { id: string; user_id: string; storage_quota_mb: number },
+  rel: string,
+  tmp: string,
+): Promise<MediaListing> {
+  const received = await lstat(tmp).catch(() => null);
+  if (!received) throw new MediaError("Start the instance to manage files", 409); // stopped meanwhile
+  assertWithinLimits(received.size, await bytesLeft(instance, rel));
+
+  // rename() replaces whatever is at `abs` (including a symlink the container
+  // may have raced onto it) rather than following it. resolveSafe verified that
+  // the parent chain is symlink-free.
+  const abs = await resolveSafe(localMediaDir(instance.id), rel);
+  await mkdir(dirname(abs), { recursive: true });
+  await rename(tmp, abs);
+
+  await pushObsMediaFile(instance.user_id, instance.id, rel).catch((e) =>
+    log("warn", "media push to S3 failed after upload", { instanceId: instance.id, error: (e as Error).message }),
+  );
+
+  log("info", "media file uploaded", { instanceId: instance.id, path: rel, bytes: received.size });
+  return getListing(instance);
 }
 
 // Renames a file within the media root. Returns scene_reference_warning: true
@@ -278,15 +218,15 @@ export async function deleteFile(
   });
 }
 
-// Resolves a single media file's absolute path for download/streaming back to
-// the browser. Throws MediaError(404) if it isn't a real file.
+// Opens a single media file for download back to the browser. Throws
+// MediaError(404) if it isn't a real file.
 export async function resolveDownload(
   instanceId: string,
   relPath: string,
-): Promise<{ abs: string; name: string; size: number }> {
+): Promise<{ stream: ReadableStream<Uint8Array>; name: string; size: number }> {
   const base = localMediaDir(instanceId);
   const abs = await resolveSafe(base, relPath);
   const st = await lstat(abs).catch(() => null);
   if (!st || !st.isFile()) throw new MediaError("File not found", 404);
-  return { abs, name: abs.slice(abs.lastIndexOf("/") + 1), size: st.size };
+  return { stream: streamContained(base, toRel(base, abs)), name: basename(abs), size: st.size };
 }

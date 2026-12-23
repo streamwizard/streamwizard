@@ -12,6 +12,14 @@ export const MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024;
 export const OBS_MEDIA_MAX_FILE_BYTES = Number(process.env.OBS_MEDIA_MAX_FILE_BYTES) || 2 * 1024 * 1024 * 1024; // 2GB
 export const OBS_MEDIA_QUOTA_MB_FALLBACK = Number(process.env.OBS_MEDIA_QUOTA_MB) || 500;
 
+// An upload whose next bytes take longer than this is dropped.
+export const MEDIA_UPLOAD_STALL_MS = 60 * 1000;
+
+// Bun.serve limits (index.ts). Idle: a connection with no traffic for this many
+// seconds is closed, also while the route works on the answer, so it must
+// outlast a slow rest-api call (15 s). Bun's defaults are 10 s and 128 MB.
+export const HTTP_IDLE_TIMEOUT_SECONDS = 30;
+
 // S3 config push only otherwise happens on a clean /stop, /delete, or a
 // die event -- a hard crash of the manager process or the host itself loses
 // any config changes since the last one of those. This periodic push bounds
