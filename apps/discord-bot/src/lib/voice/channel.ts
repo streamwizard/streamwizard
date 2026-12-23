@@ -62,6 +62,7 @@ export async function applyTempPermissions(
       everyoneId: channel.guild.id,
       botId,
       ownerId: temp.ownerId,
+      ownerCanRename: !(await isRenameBlocked(temp.guildId, temp.ownerId)),
       locked: temp.locked,
       hidden: temp.hidden,
       bannedUserIds: temp.bannedUserIds,

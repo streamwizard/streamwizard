@@ -22,6 +22,7 @@ const input = (overrides: Partial<TempOverwriteInput> = {}): TempOverwriteInput 
   everyoneId: EVERYONE,
   botId: "bot",
   ownerId: "owner",
+  ownerCanRename: true,
   locked: false,
   hidden: false,
   bannedUserIds: [],
@@ -45,6 +46,17 @@ describe("buildTempOverwrites", () => {
     expect(bits(find(list, MEMBERS_ROLE)?.allow)).toBe(ViewChannel | Connect);
     expect(find(list, "owner")).toEqual({ id: "owner", type: OverwriteType.Member, allow: OWNER_PERMISSIONS, deny: 0n });
     expect(find(list, "bot")).toEqual({ id: "bot", type: OverwriteType.Member, allow: BOT_PERMISSIONS, deny: 0n });
+  });
+
+  test("an owner who may not rename keeps everything but Manage Channels", () => {
+    const list = buildTempOverwrites(input({ locked: true, ownerCanRename: false }));
+    expect(find(list, "owner")).toEqual({
+      id: "owner",
+      type: OverwriteType.Member,
+      allow: OWNER_PERMISSIONS & ~PermissionFlagsBits.ManageChannels,
+      deny: 0n,
+    });
+    expect(bits(find(list, "bot")?.allow)).toBe(BOT_PERMISSIONS);
   });
 
   test("the bot gets the chat permissions it has server-wide, and nothing it lacks", () => {
