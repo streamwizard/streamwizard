@@ -76,3 +76,10 @@ export async function isInactiveAccountDue(client: DBClient, userId: string, ina
   if (error) throw error;
   return data ?? false;
 }
+
+/** The latest of an account's sign-up, sign-in, dashboard session and streams, or null when there is no such account. */
+export async function getAccountLastActivity(client: DBClient, userId: string): Promise<Date | null> {
+  const { data, error } = await client.rpc("account_last_activity", { p_user_id: userId });
+  if (error) throw error;
+  return data ? new Date(data) : null;
+}

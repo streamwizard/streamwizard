@@ -107,6 +107,14 @@ Never deleted this way: an account without an email address. At most 25 deletion
 
 The Twitch subscription for this event is one for the whole app. rest-api creates it at start and checks it every hour (`modules/eventsub/app-subscriptions.ts`); web-admin's `/eventsub` page lists the type as missing when it isn't there.
 
+### 1.4 Automatic deletion of old analytics
+
+rest-api deletes a PostHog profile, with its events and recordings, 12 months after it was last used (`apps/rest-api/src/modules/analytics-retention/`, once a day, at most 100 per run). It uses the call from section 3 and does the same for the profile of an account that was deleted: that one stays, without email address and name, until its 12 months are over. An account our own database saw in those 12 months is kept. How a run guards itself, and what to do when it stops, is in the rest-api README ("Old analytics").
+
+The job is off unless `POSTHOG_PROJECT_ID` and `POSTHOG_DELETE_API_KEY` (scopes `query:read` and `person:write`) are set on the production rest-api deployment. web-admin's API page shows whether it is on, and so for every other job on this page.
+
+What PostHog does itself: session recordings go after 30 days (project settings, Replay), and events without a profile, of visitors who never signed in, stay as long as the PostHog plan keeps events.
+
 ---
 
 ## 2. Manual erasure

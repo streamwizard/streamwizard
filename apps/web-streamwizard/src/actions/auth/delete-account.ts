@@ -36,7 +36,7 @@ export async function deleteAccount() {
     refreshWorkflowLibrary: async () => clearLibraryCache(),
     // PostHog's existing data is left alone on purpose: the policy allows
     // analytics linked to the account for 12 months after last activity, and
-    // the scheduled retention purge removes the person once that window passes.
+    // rest-api's analytics-retention job removes the person after that.
     // The email is the exception: it comes off the person with this event, so
     // nothing in PostHog can reach a deleted account.
     trackDeleted: (_userId, accountAgeDays) =>

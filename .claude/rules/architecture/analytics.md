@@ -16,7 +16,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
 - **All analytics go through `@repo/posthog`.** No direct `posthog-js` / `posthog-node` calls in apps, and no second analytics tool.
 - **Every event is declared in the event map** in `packages/posthog` (name and properties) before it's used, so names stay consistent and typed.
 - **Names:** `snake_case`, `<object>_<past-tense verb>` (`overlay_created`, `clip_downloaded`, `obs_instance_started`). Properties are `snake_case` too.
-- **Reading numbers back** out of PostHog happens in one place, rest-api's `modules/cms/content-stats`: a daily job, totals only, stored in our own table. Pages and actions never query PostHog.
+- **Reading numbers back** out of PostHog happens in rest-api only, through `lib/posthog-api.ts`: `modules/cms/content-stats` (a daily job, totals only, stored in our own table) and `modules/analytics-retention` (below). Pages and actions never query PostHog.
 - **Track outcomes on the server** where possible (in the server action or service, after the work succeeded), not button clicks in the browser. Client events are for things only the browser knows (page views, UI interactions that never reach the server).
 - **Privacy (GDPR):**
   - No personal data in event properties: no emails, IPs, chat messages, Twitch usernames or stream titles. Use internal ids.
@@ -32,7 +32,7 @@ Part of the StreamWizard rulebook; Claude Code loads it automatically when worki
   - **Page addresses keep only the parameters in `KEPT_PARAMS`** (`packages/posthog/src/lib/page-address.ts`: `utm_*`, `ref` and a few of our own fixed words), in events and in recordings. Everything else, such as a search or a filter, is dropped, and so are clip folder names in the path, the path of a link to twitch.tv (it holds a channel's name) and the page title. Add a parameter there only when a chart needs it and it can never hold a name, a title, typed text or someone's id. Tests of what the SDK really sends run the real one in a small browser (`src/init.test.ts`).
   - Events sent through our server carry `$session_id` only when the browser accepted cookies and sent it (`getReplaySessionId()`), so they land on that visit's recording.
   - The PostHog data warehouse reads only the `analytics` schema views (safe columns, opted-out accounts left out) through full-refresh syncs; see `docs/compliance-workflows.md` 3.1.
-  - Retention follows the configured 12-month limit; don't build features that need older raw events.
+  - Retention is 12 months after somebody last used the profile: rest-api's `modules/analytics-retention` deletes it with its events and recordings. Don't build features that need older raw events. Every event counts as use, so one that happens to an account (`plan_changed`) goes on `NOT_USE` there.
 - **Four events about how things go** hold only fixed words, plan ids and one number, and leave our own accounts out in `trackServer` (`OUTSIDE_USE_ONLY`), so their charts need no filter:
   - `login_failed`: from the Twitch callback and the sign-in button, through `trackLoginFailed`. Under the account when the callback knows it, otherwise through `trackSignedOut`: one shared id for everybody, no profile. A crawler without a code and a refused scope upgrade aren't failed sign-ins.
   - `account_active`: once a day (UTC) per account. The dashboard reports a visit (`DailyVisit`), and `count_account_visit` in the database decides whether it is the first one, so tabs, devices and servers can't count twice.

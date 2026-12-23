@@ -1,9 +1,8 @@
-import { z } from "zod";
 import { isGuid } from "@repo/schemas/ids";
+import { createPostHogApi, type PostHogApiConfig } from "@/lib/posthog-api";
 import type { Env } from "@/schemas/env";
 import {
   linkRowSchema,
-  postHogAnswerSchema,
   readingRowSchema,
   type LinkRow,
   type ReadingRow,
@@ -15,24 +14,14 @@ import {
  * (`content_*` in the @repo/posthog event map).
  */
 
-/** Long enough for a slow query, short enough that a hung one ends today. */
-const REQUEST_TIMEOUT_MS = 60_000;
 export const LINKS_PER_POST = 5;
 /** PostHog cuts a query without a LIMIT off at 100 rows. */
 const MAX_ROWS = 10_000;
 
-export interface PostHogReadConfig {
-  /** PostHog's app host (https://eu.posthog.com), not the ingestion host. */
-  host: string;
-  projectId: string;
-  /** A personal API key with the query:read scope. */
-  apiKey: string;
-}
-
 type StatsEnv = Pick<Env, "POSTHOG_API_HOST" | "POSTHOG_PROJECT_ID" | "POSTHOG_READ_API_KEY">;
 
-/** Null while the project or the key to read it with isn't set. */
-export function postHogReadConfig(env: StatsEnv): PostHogReadConfig | null {
+/** Null while the project or the key to read it with (scope query:read) isn't set. */
+export function postHogReadConfig(env: StatsEnv): PostHogApiConfig | null {
   if (!env.POSTHOG_PROJECT_ID || !env.POSTHOG_READ_API_KEY) return null;
   return { host: env.POSTHOG_API_HOST, projectId: env.POSTHOG_PROJECT_ID, apiKey: env.POSTHOG_READ_API_KEY };
 }
@@ -40,14 +29,6 @@ export function postHogReadConfig(env: StatsEnv): PostHogReadConfig | null {
 export interface ContentStatsApi {
   reading(contentIds: string[]): Promise<ReadingRow[]>;
   links(contentIds: string[]): Promise<LinkRow[]>;
-}
-
-/** PostHog answered with an error status. The body is not kept: it can echo the request. */
-export class PostHogQueryError extends Error {
-  constructor(readonly status: number) {
-    super(`PostHog answered the query with status ${status}`);
-    this.name = "PostHogQueryError";
-  }
 }
 
 /** Only ids go into the query text, and only when they look like one. */
@@ -112,21 +93,8 @@ LIMIT ${LINKS_PER_POST} BY content_id
 LIMIT ${MAX_ROWS}`.trim();
 }
 
-export function createContentStatsApi(config: PostHogReadConfig, fetchFn: typeof fetch = fetch): ContentStatsApi {
-  const url = `${config.host.replace(/\/$/, "")}/api/projects/${encodeURIComponent(config.projectId)}/query/`;
-
-  async function query<T extends z.ZodType>(name: string, hogql: string, row: T): Promise<z.infer<T>[]> {
-    const res = await fetchFn(url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
-      // `name` only labels the query in PostHog's own query log.
-      body: JSON.stringify({ query: { kind: "HogQLQuery", query: hogql }, name }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) throw new PostHogQueryError(res.status);
-    const { results } = postHogAnswerSchema.parse(await res.json());
-    return z.array(row).parse(results);
-  }
+export function createContentStatsApi(config: PostHogApiConfig, fetchFn: typeof fetch = fetch): ContentStatsApi {
+  const { query } = createPostHogApi(config, fetchFn);
 
   return {
     // An empty list has no valid query, and no answer either.
