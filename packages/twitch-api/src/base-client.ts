@@ -25,6 +25,9 @@ type RefreshTwitchTokenResponse = {
 /** Twitch answers within a second or two. Without a limit a call that hangs keeps its caller waiting for good. */
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/** How long another service gets to store the login it just renewed. */
+const STORE_WAIT_MS = 1_000;
+
 type RetryConfig = InternalAxiosRequestConfig & { __retryCount?: number; __rateLimitRetried?: boolean };
 type Headers = Record<string, unknown>;
 
@@ -292,9 +295,10 @@ export abstract class TwitchApiBaseClient {
   }
 
   private async doRefreshUserToken(broadcaster_id: string): Promise<string | null> {
+    let refreshToken: string | undefined;
     try {
       // get the refresh token from the database
-      const refreshToken = await getChannelRefreshToken(broadcaster_id);
+      refreshToken = await getChannelRefreshToken(broadcaster_id);
       if (!refreshToken) {
         throw new Error("No refresh token found for channel");
       }
@@ -312,9 +316,28 @@ export abstract class TwitchApiBaseClient {
       await updateChannelAccessToken(response.data, broadcaster_id);
       return response.data.access_token;
     } catch (error) {
+      const renewed = refreshToken && isRefreshRefused(error) ? await this.renewedElsewhere(broadcaster_id, refreshToken) : null;
+      if (renewed) return renewed;
       console.error(`[twitch-api] user token refresh failed: ${describeError(error)}`);
       void logTokenRefreshFailure(broadcaster_id, error);
       throw error;
+    }
+  }
+
+  /**
+   * Several services use the same login, and Twitch can refuse a refresh token
+   * another one just used. When that one stored a new login, this is its
+   * access token; null when nothing changed and the login really is gone.
+   */
+  private async renewedElsewhere(broadcaster_id: string, usedRefreshToken: string): Promise<string | null> {
+    try {
+      // The other service gets its answer first, then stores it.
+      await new Promise((resolve) => setTimeout(resolve, STORE_WAIT_MS));
+      if ((await getChannelRefreshToken(broadcaster_id)) === usedRefreshToken) return null;
+      return await getChannelAccessToken(broadcaster_id);
+    } catch {
+      // The refusal is the answer that counts.
+      return null;
     }
   }
 

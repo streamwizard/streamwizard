@@ -13,19 +13,24 @@ process.env.TWITCH_CLIENT_ID = "test-client-id";
 process.env.TWITCH_CLIENT_SECRET = CLIENT_SECRET;
 
 let hasRefreshToken = true;
+/** What another service stored while ours was refused: its new refresh and access token. */
+let renewed: { refresh: string; access: string } | null = null;
+let refreshReads = 0;
+const loggedFailures: unknown[][] = [];
 
 mock.module("@repo/supabase/queries/twitch/tokens", () => ({
   getTwitchAppToken: async () => ({ access_token: "app", expires_in: 3600, updated_at: new Date().toISOString() }),
-  getChannelAccessToken: async () => USER_TOKEN,
+  getChannelAccessToken: async () => (renewed && refreshReads > 1 ? renewed.access : USER_TOKEN),
   getChannelRefreshToken: async () => {
     if (!hasRefreshToken) throw new Error("No refresh token found for channel");
-    return REFRESH_TOKEN;
+    refreshReads++;
+    return renewed && refreshReads > 1 ? renewed.refresh : REFRESH_TOKEN;
   },
   updateChannelAccessToken: async () => {},
   updateTwitchAppToken: async () => {},
 }));
 mock.module("@repo/metrics", () => ({ trackTwitchApiRequest: () => {}, normalizeEndpoint: (url: string) => url }));
-mock.module("./token-refresh-log", () => ({ logTokenRefreshFailure: async () => {} }));
+mock.module("./token-refresh-log", () => ({ logTokenRefreshFailure: async (...args: unknown[]) => void loggedFailures.push(args) }));
 
 const { TwitchApiBaseClient } = await import("./base-client");
 
@@ -103,6 +108,25 @@ describe("user token refresh failure", () => {
     expect(await rejection({ status: 503, message: "Service unavailable" })).toBe("https://id.twitch.tv/oauth2/token 503");
     expect(await rejection(null)).toBe("https://id.twitch.tv/oauth2/token ECONNREFUSED");
   });
+});
+
+test("a login another service just renewed is used, not called dead", async () => {
+  renewed = { refresh: "refresh-2", access: "access-2" };
+  refreshReads = 0;
+  loggedFailures.length = 0;
+  axios.defaults.adapter = async (config) => {
+    const refresh = config.url?.startsWith("https://id.twitch.tv/");
+    const works = !refresh && String(config.headers.Authorization).endsWith("access-2");
+    const response = { status: works ? 200 : refresh ? 400 : 401, statusText: "", headers: {}, config, data: { message: "Invalid refresh token" } } as AxiosResponse;
+    if (works) return response;
+    throw new AxiosError("refused", AxiosError.ERR_BAD_REQUEST, config, {}, response);
+  };
+  try {
+    expect((await new Probe("broadcaster-4").user()).status).toBe(200);
+    expect(loggedFailures).toEqual([]);
+  } finally {
+    renewed = null;
+  }
 });
 
 test("every Twitch call has a time limit, so one that hangs can't hold its caller", async () => {
