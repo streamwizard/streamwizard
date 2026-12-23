@@ -108,6 +108,8 @@ export class ClipRotation<TCursor> {
       if (this.stopped) return;
 
       const over = this.show(slot, clip);
+      // Counts from the start too, so the next draw doesn't pick it again.
+      this.recentlyPlayed.set(clip.clipId, Date.now());
       next = this.fill((slot + 1) % CLIP_SLOT_COUNT);
       await over;
 

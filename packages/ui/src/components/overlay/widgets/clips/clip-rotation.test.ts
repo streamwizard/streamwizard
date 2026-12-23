@@ -197,12 +197,24 @@ describe("ClipRotation", () => {
     expect(r.requests.length).toBeLessThan(16);
   });
 
-  test("a random draw excludes clips that just played or didn't load", async () => {
+  test("a random draw excludes clips that just played, are playing or didn't load", async () => {
     broken.add("b.mp4");
     const r = rotate([clip("a"), clip("b"), clip("c"), clip("d")], { random: true, crossfadeMs: 0 });
     await advance(2_000);
     await r.end();
-    expect(r.requests.at(-1)?.excluded.sort()).toEqual(["a", "b"]);
+    expect(r.requests.at(-1)?.excluded.sort()).toEqual(["a", "b", "c"]);
+  });
+
+  test("the clip on screen is excluded from the next draw, for ten minutes after it ends", async () => {
+    const r = rotate([clip("a"), clip("b"), clip("c")], { random: true, crossfadeMs: 0 });
+    await settle();
+    expect(r.requests[1]?.excluded).toEqual(["a"]);
+    await advance(9_000);
+    await r.end();
+    // Ten minutes after "a" started, but not yet after it ended.
+    setSystemTime(new Date("2026-10-08T12:10:05Z"));
+    await r.end();
+    expect(r.requests.at(-1)?.excluded).toContain("a");
   });
 
   test("stops for good", async () => {
