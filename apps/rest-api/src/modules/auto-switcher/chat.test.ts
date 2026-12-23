@@ -10,6 +10,7 @@ const USER = "user-1";
 let sentMessages: string[] = [];
 let broadcasterLookups = 0;
 let linkedBroadcasterId: string | null = "12345";
+let lookupFails = false;
 let nextResponse: SendChatMessageResponse = { data: [{ message_id: "m1", is_sent: true }] };
 let throwOnSend = false;
 let reported: { context: string; extra?: Record<string, unknown> }[] = [];
@@ -20,8 +21,9 @@ mock.module("@repo/supabase", () => ({ supabase: {} }));
 const realUserQueries = await import("@repo/supabase/queries/users/user");
 mock.module("@repo/supabase/queries/users/user", () => ({
   ...realUserQueries,
-  getTwitchUserIdByUserIdMaybe: async () => {
+  getTwitchUserIdByUserId: async () => {
     broadcasterLookups++;
+    if (lookupFails) throw new Error("db down");
     return linkedBroadcasterId;
   },
 }));
@@ -60,6 +62,7 @@ beforeEach(() => {
   sentMessages = [];
   broadcasterLookups = 0;
   linkedBroadcasterId = "12345";
+  lookupFails = false;
   nextResponse = { data: [{ message_id: "m1", is_sent: true }] };
   throwOnSend = false;
   reported = [];
@@ -138,6 +141,18 @@ test("no Twitch link means no notice, and the miss is re-checked", async () => {
   advance(61_000);
   await sendChatNotice(USER, "degraded", "hello", {});
   expect(broadcasterLookups).toBe(2);
+  expect(sentMessages).toEqual(["hello"]);
+});
+
+test("a failed Twitch link lookup is reported and tried again, not kept as no link", async () => {
+  lookupFails = true;
+  await sendChatNotice(USER, "degraded", "hello", {});
+  expect(sentMessages).toEqual([]);
+  expect(reported.map((r) => r.context)).toEqual(["chat.notice"]);
+
+  lookupFails = false;
+  advance(6_000);
+  await sendChatNotice(USER, "degraded", "hello", {});
   expect(sentMessages).toEqual(["hello"]);
 });
 

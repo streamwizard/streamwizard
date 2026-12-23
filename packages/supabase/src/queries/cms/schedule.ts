@@ -13,7 +13,21 @@ import { withMetrics } from "../../lib/with-metrics";
 type DBClient = SupabaseClient<Database>;
 export type CmsRevalidation = Database["public"]["Tables"]["cms_revalidate_queue"]["Row"];
 
-/** Schedule a draft, or move a scheduled post to a new time. Returns { lock_version, publish_at }. */
+/** Far more than anyone plans in one period, and below PostgREST's own cut-off. */
+const SCHEDULE_LIMIT = 500;
+
+interface CmsPlannedUpdateRow {
+  id: string;
+  type: string;
+  publish_at: string;
+  version: { id: string; title: string };
+}
+
+/**
+ * Schedule a draft, or move a scheduled post to a new time. For a live post it
+ * stores the draft as it is now as the one planned update, in the place of an
+ * earlier one. Returns { lock_version, publish_at, revision_id }.
+ */
 export const scheduleCmsContent = withMetrics(
   "cms_content",
   "update",
@@ -26,7 +40,96 @@ export const scheduleCmsContent = withMetrics(
     }),
 );
 
-/** Back to a draft. Returns { lock_version }. */
+/** Another time for a planned update, with the version it has. Returns { lock_version, publish_at }. */
+export const moveCmsPlannedUpdate = withMetrics(
+  "cms_content",
+  "update",
+  async (client: DBClient, contentId: string, actorId: string, expectedLockVersion: number, publishAt: string) =>
+    client.rpc("cms_move_planned_update", {
+      p_content_id: contentId,
+      p_actor: actorId,
+      p_expected_lock_version: expectedLockVersion,
+      p_publish_at: publishAt,
+    }),
+);
+
+/**
+ * The planned updates to live posts, soonest first: the post's id and type,
+ * when the update goes live, and the title it will have by then. `from` is
+ * inclusive, `to` isn't. Scheduled first publishes aren't in it: those are the
+ * posts with status 'scheduled'.
+ */
+export const listCmsPlannedUpdates = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, range: { from?: string; to?: string } = {}) => {
+    let query = client
+      .from("cms_content")
+      .select("id, type, publish_at, version:cms_revisions!cms_content_planned_revision_id_fkey!inner(id, title:snapshot->>title)")
+      .is("deleted_at", null);
+    if (range.from) query = query.gte("publish_at", range.from);
+    if (range.to) query = query.lt("publish_at", range.to);
+    const { data, ...rest } = await query
+      .order("publish_at")
+      .order("id")
+      .overrideTypes<CmsPlannedUpdateRow[], { merge: false }>();
+    return {
+      ...rest,
+      data: (data ?? []).map(({ version, ...post }) => ({ ...post, title: version.title, revision_id: version.id })),
+    };
+  },
+);
+
+/**
+ * The posts that go live for the first time between these moments, soonest
+ * first. `from` is inclusive, `to` isn't. A late one is still in it: it keeps
+ * its time until it goes live.
+ */
+export const listCmsScheduledPosts = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, { from, to }: { from: string; to: string }) =>
+    client
+      .from("cms_content")
+      .select("id, type, title, publish_at")
+      .eq("status", "scheduled")
+      .is("deleted_at", null)
+      .gte("publish_at", from)
+      .lt("publish_at", to)
+      .order("publish_at")
+      .order("id")
+      .limit(SCHEDULE_LIMIT),
+);
+
+/**
+ * The posts whose schedule failed and nobody dealt with yet, and the scheduled
+ * posts and planned updates that should have been live before `lateBefore`.
+ * The ones that waited longest come first.
+ */
+export const listCmsScheduleProblems = withMetrics(
+  "cms_content",
+  "select",
+  async (client: DBClient, lateBefore: string) =>
+    client
+      .from("cms_content")
+      .select(
+        "id, type, title, status, publish_at, planned_revision_id, schedule_error, failure:cms_schedule_failures(publish_at, retry_at, problems)",
+      )
+      .is("deleted_at", null)
+      .or(
+        `schedule_error.not.is.null,and(publish_at.lt."${lateBefore}",or(status.eq.scheduled,planned_revision_id.not.is.null))`,
+      )
+      .order("publish_at", { nullsFirst: false })
+      .order("id")
+      .limit(SCHEDULE_LIMIT),
+);
+
+/** What a live post is called on the site, and where. */
+export const getCmsLiveSummary = withMetrics("cms_content_published", "select", async (client: DBClient, id: string) =>
+  client.from("cms_content_published").select("type, title, slug").eq("content_id", id).maybeSingle(),
+);
+
+/** Back to a draft, or for a live post: no planned update any more. Returns { lock_version }. */
 export const unscheduleCmsContent = withMetrics(
   "cms_content",
   "update",
@@ -46,7 +149,7 @@ export const getCmsScheduleFailure = withMetrics(
     client.from("cms_schedule_failures").select("publish_at, retry_at, problems").eq("content_id", contentId).maybeSingle(),
 );
 
-/** The admin has seen it: the post is a plain draft from here on. */
+/** The admin has seen it: nothing about the schedule is reported from here on. */
 export const dismissCmsScheduleFailure = withMetrics(
   "cms_content",
   "update",
@@ -54,7 +157,7 @@ export const dismissCmsScheduleFailure = withMetrics(
     client.from("cms_content").update({ schedule_error: null }).eq("id", contentId).not("schedule_error", "is", null),
 );
 
-/** The scheduled posts whose time has come, oldest first, with the version each is at. */
+/** The scheduled posts and planned updates whose time has come, oldest first. An update has a revision_id, and is that version. */
 export const listDueCmsScheduled = withMetrics("cms_content", "select", async (client: DBClient, limit: number) =>
   client.rpc("cms_due_scheduled", { p_limit: limit }),
 );
@@ -70,13 +173,14 @@ export const finishCmsScheduled = withMetrics(
   "update",
   async (
     client: DBClient,
-    input: { contentId: string; lockVersion: number; outcome: string; problems: string[] },
+    input: { contentId: string; lockVersion: number; revisionId: string | null; outcome: string; problems: string[] },
   ) =>
     client.rpc("cms_finish_scheduled", {
       p_content_id: input.contentId,
       p_lock_version: input.lockVersion,
       p_outcome: input.outcome,
       p_problems: input.problems,
+      p_revision_id: input.revisionId ?? undefined,
     }),
 );
 

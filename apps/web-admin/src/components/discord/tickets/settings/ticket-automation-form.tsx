@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
@@ -30,6 +30,7 @@ import { saveTicketAutomation } from "@/actions/discord/ticket-settings";
 import type { TicketAutomationInput } from "@/schemas/discord";
 import { SaveBar, SettingRow } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 /** The timers an admin can pick. Hours, so the bot and the database speak the same unit. */
 const HOUR_OPTIONS: { value: number; label: string }[] = [
@@ -115,7 +116,7 @@ interface TicketAutomationFormProps {
 export function TicketAutomationForm({ initial }: TicketAutomationFormProps) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useActionTransition();
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
   const issues = workingHoursIssues(values.workingHours as WorkingHours);
   const set = <K extends keyof TicketAutomationInput>(key: K, value: TicketAutomationInput[K]) =>

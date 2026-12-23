@@ -4,8 +4,8 @@ import type { PostPlace } from "@repo/schemas/cms-preview-messages";
 // place from one can have moved or changed in the other. Pure, and rather
 // nothing than the wrong block.
 
-/** How much of the words have to be the same to still call it the same block. */
-const ALIKE = 0.7;
+/** How much of the words have to be the same to still call it the same text. */
+export const ALIKE = 0.7;
 
 /** The same spot, whatever it says there. */
 export function samePosition(a: PostPlace, b: PostPlace): boolean {
@@ -21,21 +21,26 @@ function sameContent(a: PostPlace, b: PostPlace): boolean {
   return a.start !== "" || a.kind === "section" || (b.kind === "block" && a.node === b.node);
 }
 
-const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+export const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** Whether someone edited one into the other, by the words they share. */
-function alike(a: PostPlace, b: PostPlace): boolean {
-  if (a.kind === "field" || b.kind === "field" || a.kind !== b.kind) return false;
-  if (a.kind === "block" && b.kind === "block" && a.node !== b.node) return false;
-  const left = wordsOf(a.start);
-  const words = wordsOf(b.start);
+/** How many of their words two texts share, in any order: from 0 to 1, which is all of them. 0 without words. */
+export function sharedWords(a: string, b: string): number {
+  const left = wordsOf(a);
+  const words = wordsOf(b);
   const longest = Math.max(left.length, words.length);
   const shared = words.filter((word) => {
     const at = left.indexOf(word);
     if (at !== -1) left.splice(at, 1);
     return at !== -1;
   });
-  return longest > 0 && shared.length / longest >= ALIKE;
+  return longest === 0 ? 0 : shared.length / longest;
+}
+
+/** Whether someone edited one into the other, by the words they share. */
+function alike(a: PostPlace, b: PostPlace): boolean {
+  if (a.kind === "field" || b.kind === "field" || a.kind !== b.kind) return false;
+  if (a.kind === "block" && b.kind === "block" && a.node !== b.node) return false;
+  return sharedWords(a.start, b.start) >= ALIKE;
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   type AlertTestBrowserEventDetail,
 } from "@repo/ui/overlay";
 import { sendTestEventToOverlay } from "@/actions/overlays/test-alert";
+import { guardRequest } from "@/lib/actions/guard-request";
 
 /**
  * Where a test event goes. Local stays in this tab: straight into the canvas
@@ -73,7 +74,8 @@ export async function fireDemoEvent(
 
 /**
  * Live delivery on its own, for a host with no scene of its own to preview
- * into (the widget editor).
+ * into (the widget editor). Says why it failed and answers false, also when
+ * the request itself gets no answer.
  */
 export async function sendDemoEventLive({
   type,
@@ -81,9 +83,13 @@ export async function sendDemoEventLive({
   custom,
   forceVariation,
 }: DemoFireRequest): Promise<boolean> {
-  const { ok, error } = await sendTestEventToOverlay(type, custom, variant, forceVariation);
-  if (!ok) toast.error(error ?? "Could not send the demo event");
-  return ok;
+  const result = await guardRequest(
+    () => sendTestEventToOverlay(type, custom, variant, forceVariation),
+    "We didn't get an answer to that test event. Check your connection, then try again."
+  );
+  if (!result) return false;
+  if (!result.ok) toast.error(result.error ?? "Could not send the demo event");
+  return result.ok;
 }
 
 /** The payload a Local fire would deliver, for a host that posts it itself. */

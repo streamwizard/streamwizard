@@ -1,6 +1,7 @@
 import { connect as tlsConnect } from "node:tls";
 import { alertConfig } from "./config";
 import { SSL_WARN_DAYS } from "./rules/thresholds";
+import { createSslExpiryCheck, daysUntil } from "./ssl-expiry";
 import { probeStun } from "./stun";
 import type { Env, ProbeResult, Registry } from "./types";
 
@@ -118,7 +119,7 @@ async function meshExtraProbes(): Promise<ProbeResult[]> {
   const tls = async (): Promise<ProbeResult> => {
     const started = performance.now();
     try {
-      const { daysRemaining } = await checkCertificate(hostname);
+      const daysRemaining = daysUntil(await readCertificateExpiry(hostname), Date.now());
       const ok = daysRemaining >= SSL_WARN_DAYS;
       return {
         id: "mesh:tls",
@@ -168,12 +169,8 @@ export async function runProbes(alertEnv: Env, registry: Registry): Promise<Map<
 
 // --- SSL expiry (hourly, prod hostnames only) ---
 
-export interface SslExpiry {
-  hostname: string;
-  daysRemaining: number;
-}
-
-function checkCertificate(hostname: string): Promise<SslExpiry> {
+/** When the TLS certificate of a host ends, in ms. */
+function readCertificateExpiry(hostname: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const socket = tlsConnect({ host: hostname, port: 443, servername: hostname, timeout: PROBE_TIMEOUT_MS }, () => {
       const cert = socket.getPeerCertificate();
@@ -182,8 +179,7 @@ function checkCertificate(hostname: string): Promise<SslExpiry> {
         reject(new Error(`No certificate returned for ${hostname}`));
         return;
       }
-      const daysRemaining = (new Date(cert.valid_to).getTime() - Date.now()) / (24 * 60 * 60 * 1000);
-      resolve({ hostname, daysRemaining });
+      resolve(new Date(cert.valid_to).getTime());
     });
     socket.on("error", reject);
     socket.on("timeout", () => {
@@ -195,15 +191,4 @@ function checkCertificate(hostname: string): Promise<SslExpiry> {
 
 export const SSL_HOSTNAMES = ["streamwizard.org", "staging.streamwizard.org", "overlay.streamwizard.org"];
 
-let lastSslCheckAt = 0;
-let lastSslResults: SslExpiry[] = [];
-
-/** Cert expiry, refreshed at most hourly (the tick runs every 60s). Failures
- * are skipped here — unreachability is the probe rule's job, not this one's. */
-export async function checkSslExpiry(now: Date): Promise<SslExpiry[]> {
-  if (now.getTime() - lastSslCheckAt < 60 * 60 * 1000) return lastSslResults;
-  const results = await Promise.allSettled(SSL_HOSTNAMES.map(checkCertificate));
-  lastSslCheckAt = now.getTime();
-  lastSslResults = results.filter((r): r is PromiseFulfilledResult<SslExpiry> => r.status === "fulfilled").map((r) => r.value);
-  return lastSslResults;
-}
+export const checkSslExpiry = createSslExpiryCheck({ hostnames: SSL_HOSTNAMES, readExpiry: readCertificateExpiry });

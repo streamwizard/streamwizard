@@ -6,7 +6,8 @@ import { Button } from "@repo/ui/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@repo/ui/components/ui/card";
 import { LocalTime } from "@/components/shared/local-time";
 import type { UserAuthState } from "@/lib/users/user-auth";
-import { LIVE_PLAN_STATUSES, PLAN_STATUS_LABELS, formatBytes, isPast, planStatusVariant, userAvatarUrl, userDisplayName } from "@/lib/users/users";
+import { formatFileSize } from "@/lib/format";
+import { LIVE_PLAN_STATUSES, PLAN_STATUS_LABELS, isPast, planStatusVariant, userAvatarUrl, userDisplayName } from "@/lib/users/users";
 import { ActivityList } from "./activity-list";
 import { Row, When } from "./detail";
 import { GrantAccessButton } from "./grant-access";
@@ -220,7 +221,7 @@ export function UserOverview({
                 <span className="text-muted-foreground">Never</span>
               )}
             </Row>
-            <Row label="Media storage">{formatBytes(usage.storageBytes)}</Row>
+            <Row label="Media storage">{formatFileSize(usage.storageBytes)}</Row>
           </dl>
         </CardContent>
       </Card>

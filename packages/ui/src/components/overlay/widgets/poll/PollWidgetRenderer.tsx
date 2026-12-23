@@ -7,7 +7,10 @@ import { normalizePollWidgetConfig } from "./poll-widget-config";
 import {
   POLL_RESET_BROWSER_EVENT,
   applyPollFrame,
+  carryOverPoll,
+  expirePoll,
   isDemoPollFrame,
+  pollRecheckIn,
   seedPoll,
   type FetchedPoll,
   type PollWidgetFrame,
@@ -42,9 +45,11 @@ const JUST_ENDED_MS = 3000;
 const POLL_LIVE: LiveWidgetSpec<{ poll?: FetchedPoll | null }, FetchedPoll | null, PollWidgetState, PollWidgetFrame> = {
   resource: "poll",
   parse: (body) => body.poll ?? null,
-  hasData: (poll) => poll !== null,
   empty: () => null,
   seed: seedPoll,
+  carryOver: carryOverPoll,
+  recheckIn: pollRecheckIn,
+  expire: expirePoll,
   applyFrame: applyPollFrame,
   isDemoFrame: isDemoPollFrame,
   resetEvent: POLL_RESET_BROWSER_EVENT,

@@ -20,7 +20,7 @@ export function formatElapsed(ms: number): string {
   return `${h}h ${m % 60}m`;
 }
 
-/** Binary units: "4.7 GiB". */
+/** Memory, disks and traffic, in binary units: "4.7 GiB". For a file use formatFileSize. */
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null) return "—";
   const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
@@ -37,4 +37,17 @@ export function formatBytes(bytes: number | null | undefined): string {
 export function formatKbps(kbps: number | null | undefined, placeholder = "–"): string {
   if (kbps == null) return placeholder;
   return kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbps` : `${Math.round(kbps)} kbps`;
+}
+
+/** A file or upload: "512 B", "1.4 MB", "23 GB". */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }

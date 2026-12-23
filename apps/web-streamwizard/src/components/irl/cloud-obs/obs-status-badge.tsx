@@ -73,7 +73,9 @@ export function ObsStatusBadge({
                   ? "OBS booting…"
                   : containerStatus === "running"
                     ? "Disconnected"
-                    : "Offline"}
+                    : containerStatus === "unknown"
+                      ? "Status unknown"
+                      : "Offline"}
     </Badge>
   );
 }

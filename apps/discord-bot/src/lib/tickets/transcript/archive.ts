@@ -12,9 +12,8 @@ import { listRepliedTagNames } from "@repo/supabase/queries/tickets/tags";
 import { replaceVariables } from "@repo/discord-message";
 import { guildVariableValues, memberVariableValues } from "@/lib/built-message";
 import { getOpenTicket, type TrackedTicket } from "@/lib/tickets/ticket-activity";
-import { toArchivedMessage } from "@/lib/tickets/transcript/ticket-transcript";
-import { findCategory, getTicketConfig } from "@/lib/tickets/config";
-import { isStaff } from "@/lib/tickets/staff";
+import { isPersonsMessage, toArchivedMessage, wroteAsStaff } from "@/lib/tickets/transcript/ticket-transcript";
+import { getTicketConfig } from "@/lib/tickets/config";
 import { matchTags } from "@/lib/tickets/tags";
 
 // The live archive: every message in an open ticket channel is written as it
@@ -23,13 +22,14 @@ import { matchTags } from "@/lib/tickets/tags";
 // Nothing in this file throws: a failed write is reported and the close's
 // reconcile fills the gap.
 
-/** Whether the author counts as staff for response metrics. The opener never does, whatever their roles. */
-async function wroteAsStaff(message: Message<true>, ticket: TrackedTicket): Promise<boolean> {
-  if (message.author.id === ticket.openerId) return false;
-  const member = message.member ?? (await message.guild.members.fetch(message.author.id).catch(() => null));
-  if (!member) return false;
-  const config = await getTicketConfig(message.guildId);
-  return isStaff(member, config.settings, findCategory(config, ticket.categorySlug));
+/** The open ticket in a channel. A failed lookup is reported and reads as "not a ticket". */
+async function findOpenTicket(guildId: string, channelId: string): Promise<TrackedTicket | null> {
+  try {
+    return await getOpenTicket(guildId, channelId);
+  } catch (error) {
+    reportError(error, "discord-bot tickets: find ticket to archive", { guildId, channelId });
+    return null;
+  }
 }
 
 interface ArchiveOverride {
@@ -44,7 +44,7 @@ interface ArchiveOverride {
  */
 export async function archiveNewMessage(message: Message, override?: ArchiveOverride): Promise<void> {
   if (!message.inGuild() || message.system) return;
-  const ticket = await getOpenTicket(message.guildId, message.channelId).catch(() => null);
+  const ticket = await findOpenTicket(message.guildId, message.channelId);
   if (!ticket) return;
 
   try {
@@ -56,7 +56,7 @@ export async function archiveNewMessage(message: Message, override?: ArchiveOver
     const row = await toArchivedMessage({ id: ticket.ticketId, guild_id: message.guildId }, message, budget);
     if (ticket.imagesCopied !== null) ticket.imagesCopied = budget.imagesCopied;
 
-    const counts = override?.counts ?? (!message.author.bot && !message.webhookId);
+    const counts = override?.counts ?? isPersonsMessage(message);
     const byStaff = override?.byStaff ?? (counts && (await wroteAsStaff(message, ticket)));
     await archiveTicketMessage(supabase, ticket.ticketId, row, { counts, byStaff });
     // A member's message may trigger a canned answer. Off the archive's path.
@@ -103,7 +103,7 @@ async function autoReplyTags(message: Message<true>, ticket: TrackedTicket): Pro
 /** An edit, pin or unfurl of a message in a ticket channel. Rows the archive never saw are left for the reconcile. */
 export async function archiveMessageUpdate(message: Message | PartialMessage): Promise<void> {
   if (!message.guildId) return;
-  if (!(await getOpenTicket(message.guildId, message.channelId).catch(() => null))) return;
+  if (!(await findOpenTicket(message.guildId, message.channelId))) return;
   const full = message.partial ? await message.fetch().catch(() => null) : message;
   if (!full) return;
 
@@ -121,7 +121,7 @@ export async function archiveMessageUpdate(message: Message | PartialMessage): P
 
 /** One or many messages deleted in a ticket channel. The text stays; the rows are flagged. */
 export async function archiveMessageDeletes(guildId: string, channelId: string, messageIds: string[]): Promise<void> {
-  if (!(await getOpenTicket(guildId, channelId).catch(() => null))) return;
+  if (!(await findOpenTicket(guildId, channelId))) return;
   try {
     await markArchivedMessagesDeleted(supabase, messageIds);
   } catch (error) {

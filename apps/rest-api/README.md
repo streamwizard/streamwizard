@@ -21,6 +21,13 @@ The StreamWizard API. Twitch, our own servers and some background jobs all go th
 
 EventSub notifications go through `src/modules/eventsub/registry.ts`, which dispatches to typed handlers in `src/modules/eventsub/handlers/`. All database access goes through `@repo/supabase/queries/*`; every Helix call goes through `@repo/twitch-api`.
 
+What happens when handling an event fails:
+
+- The webhook answers 503, so Twitch delivers the same message again, in two cases: we couldn't look up whose channel it is (nothing ran yet), or the handler is registered with `retryOnFailure`. Only a handler that is safe to run twice gets that option. The account deletion on `user.authorization.revoke` has it.
+- Every handler gets `happenedBy`, the time Twitch first sent the event, which stays the same when the message comes again. The account deletion keeps an account that was signed in to after it, and `stream.offline` leaves a stream alone that started after it.
+- `stream.online`, `stream.offline` and `channel.update` run after the answer to Twitch, so Twitch never repeats them. The viewer-count poller ends a stream itself when `stream.offline` never came or couldn't read or clear the live row: after three rounds without the stream on Twitch (10 to 15 minutes), or as soon as Twitch lists another stream.
+- When Twitch revokes a subscription because our webhook failed too often, `src/modules/eventsub/revoked-subscription.ts` creates it again, with retries for about an hour.
+
 ## Layout
 
 ```
@@ -32,7 +39,7 @@ src/
   sentry.ts       preloaded before index.ts
   schemas/        legacy: env and Proxmox webhook schemas
   middleware/     HTTP middleware: user auth, OBS/ingest node auth, AI agent keys, Twitch signature check, raw body, security/
-  lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS)
+  lib/            generic helpers (R2, ws-server, Tailscale keys, node field schemas, node token JWKS), and what every job and shutdown is built on: interval-job.ts, background-work.ts, shutdown.ts
   jobs/           standalone background loops (asset reconciler, CMS scheduler, token validator, inactive accounts)
   modules/
     auto-switcher/ routes.ts (service), user-routes.ts (signed-in user), configs, OBS commands, switch reports, chat notices
@@ -54,6 +61,14 @@ src/
 
 The target layout is in [backend-services.md](../../.claude/rules/architecture/backend-services.md): a module's `routes.ts` reads and parses the request, calls plain domain functions (no Hono `Context`), and shapes the response. Zod schemas for a module's input live in its `schemas.ts`; Twitch EventSub schemas come from the shared `@repo/schemas` package. Tests sit next to the file they cover.
 
+## Jobs and shutdown
+
+`index.ts` has one `jobs` list. Everything on it starts at boot (the log says `[<name>] active`) and is stopped on SIGTERM or SIGINT. Jobs are made with `createIntervalJob()`, which never runs two passes of the same job at once.
+
+A deploy sends SIGTERM. rest-api then stops taking requests, clears the timers, and waits up to 5 seconds for open requests, running passes and background work (EventSub handlers that go on after Twitch has its answer, clip syncs, viewer count rounds). A pass that works through a list ends after the item it is on, and a clip sync ends after its page and is marked failed, so the user can start it again. What is still running after 5 seconds is cut off and reported to Sentry as `shutdown.unfinished`, with the names of the jobs and the work. A `stream.online` handler can wait almost two minutes for Twitch to list the stream, so it is the one most likely to show up there; that stream isn't tracked.
+
+The whole shutdown stays under 10 seconds, after which Docker kills a container that has no other stop grace period.
+
 ## Cloud OBS storage sweep
 
 `modules/obs-nodes/storage-sweeper.ts` deletes `obs-configs/` and `obs-media/` folders that have no `obs_instances` row, once a day (first pass 5 minutes after boot). It judges them by this environment's own database, so it is off unless `OBS_STORAGE_SWEEP_ENABLED` is `true`. Set that on the deployment itself, not in the Doppler config staging and production share, and only where the bucket holds no other environment's instances. When it runs, the log says `[obs-storage-sweeper] active`.
@@ -62,11 +77,13 @@ The target layout is in [backend-services.md](../../.claude/rules/architecture/b
 
 `jobs/cms-scheduler.ts` publishes scheduled blog posts, guides and challenges, every 30 seconds, oldest first and at most 20 per tick. `modules/cms/due-posts.ts` handles one post: it reads it, runs the publish checks of `@repo/cms` on it (the ones behind web-admin's *Publish now*), and calls `cms_finish_scheduled` with the version it checked. A post that was saved in between isn't touched; the next tick checks the new version.
 
+It also puts planned updates to live posts on the site. What it checks and publishes then is the version that was stored when the update was planned (`modules/cms/due-version.ts`), and `cms_finish_scheduled` gets the id of that version. Saving the draft in between doesn't matter. First publishes go before updates of the same time. An update that was due while rest-api was down goes live once it is back.
+
 | What happened | What the post does |
 |---------------|--------------------|
 | The checks pass, or only warn | Goes live |
-| Something blocks publishing | Back to a draft, with what the checks found in `cms_schedule_failures.problems`. The editor's banner and the Discord message name it |
-| A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft |
+| Something blocks publishing | Back to a draft, or for an update: cancelled, and the post stays live as it was. What the checks found is in `cms_schedule_failures.problems`. The editor's banner and the Discord message name it |
+| A lookup failed, or the checks took over 10 seconds | Stays scheduled, next try after 1, 2, 4 and 4 minutes. The fifth failure turns it back into a draft, or cancels the update |
 | A newer web-admin wrote it (`too_new`) | The same tries, so a deploy of rest-api can catch up |
 
 `CMS_SITE_URL` has to be the same as web-admin's: the checks recognise full links to our own posts by it.

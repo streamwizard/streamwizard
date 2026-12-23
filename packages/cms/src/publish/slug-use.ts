@@ -9,7 +9,7 @@ export const SLUG_FORMAT = "Slugs use lowercase letters, numbers and single dash
 export interface SlugUse {
   title: string;
   /**
-   * taken: live there or scheduled for it, so publishing has to wait for another slug.
+   * taken: live there, or going live there later, so publishing has to wait for another slug.
    * moved: used to live there, and its old links would open this post instead.
    * draft: only another draft with the same slug.
    */
@@ -21,18 +21,23 @@ interface SlugHolder {
   title: string;
 }
 
-/** Who else has the slug of post `id`, from the post live at it, the drafts that hold it and the post that moved away. */
+/**
+ * Who else has the slug of post `id`, from the post live at it, the drafts that
+ * hold it, the post that moved away and the live posts that move there later.
+ */
 export function slugUse(
   id: string,
   live: SlugHolder | null,
   drafts: readonly (SlugHolder & { status: string })[],
   moved: SlugHolder | null = null,
+  planned: readonly SlugHolder[] = [],
 ): SlugUse | null {
   // Live there itself: a draft that wants the same slug can't hold up its updates.
   if (live?.id === id) return null;
   if (live) return { title: live.title, kind: "taken" };
   const others = drafts.filter((draft) => draft.id !== id);
-  const scheduled = others.find((draft) => draft.status === "scheduled");
+  const scheduled =
+    others.find((draft) => draft.status === "scheduled") ?? planned.find((post) => post.id !== id);
   if (scheduled) return { title: scheduled.title, kind: "taken" };
   if (moved && moved.id !== id) return { title: moved.title, kind: "moved" };
   return others[0] ? { title: others[0].title, kind: "draft" } : null;

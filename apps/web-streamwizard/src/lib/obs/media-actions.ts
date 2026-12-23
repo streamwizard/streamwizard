@@ -35,27 +35,22 @@ export async function listMediaFiles(apiUrl: string, instanceId: string): Promis
 }
 
 // Uploads one file, streaming its bytes as the raw request body with the
-// target path in the x-file-path header. Uses XHR so we can report real
+// target path in ?path=, not in the x-file-path header the node also reads: a
+// header can't carry characters beyond Latin-1. Uses XHR so we can report real
 // progress; onProgress receives 0..100.
-export function uploadMediaFile(
+export async function uploadMediaFile(
   apiUrl: string,
   instanceId: string,
   file: File,
   onProgress?: (percent: number) => void,
 ): Promise<MediaListing> {
-  return new Promise(async (resolve, reject) => {
-    let auth: string;
-    try {
-      auth = await authHeader(instanceId);
-    } catch (err) {
-      reject(err);
-      return;
-    }
+  const auth = await authHeader(instanceId);
+  const url = `${base(apiUrl, instanceId)}?path=${encodeURIComponent(file.name)}`;
 
+  return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", base(apiUrl, instanceId));
+    xhr.open("POST", url);
     xhr.setRequestHeader("Authorization", auth);
-    xhr.setRequestHeader("x-file-path", file.name);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
 
     xhr.upload.onprogress = (e) => {

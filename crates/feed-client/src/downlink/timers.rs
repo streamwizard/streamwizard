@@ -122,6 +122,10 @@ impl Downlink {
         match ev {
             ReceiverEvent::Frame(f) => {
                 let slot = f.feed_id;
+                if !self.is_subscribed(slot) || self.is_of_old_feed(&f) {
+                    self.stats.frames_old_feed += 1;
+                    return;
+                }
                 if f.frame_type == FrameType::VideoKey {
                     self.keyframe_wanted.remove(&slot);
                 }
@@ -146,6 +150,15 @@ impl Downlink {
                 self.request_keyframe(feed_id, now_us);
             }
         }
+    }
+
+    /// Whether the ingest sent `f` before its slot got the key it has now.
+    /// `false` while the clocks are not synced.
+    fn is_of_old_feed(&self, f: &Frame) -> bool {
+        self.old_feed_until
+            .get(&f.feed_id)
+            .zip(self.receiver.clock_sync().to_local(f.capture_ts))
+            .is_some_and(|(&until, sent_us)| (sent_us as i64) < until as i64)
     }
 
     /// The timing of a frame released at `now_us`: of its presentation

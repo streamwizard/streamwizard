@@ -14,9 +14,11 @@ import {
   queryServerSnapshot,
   unplannedStops,
   type AppContainer,
+  type ServerSnapshot,
 } from "@repo/metrics";
 import type { AlertRule, Breach, EnvContext, RuleOverrides, Severity } from "../types";
-import { customRule, perTick, thresholdRule } from "./builders";
+import { customRule, perTick, thresholdRule, type ThresholdSample } from "./builders";
+import { NoDataError } from "./no-data";
 import {
   APP_CRASH_COUNT,
   APP_CRASH_WINDOW_MIN,
@@ -66,14 +68,32 @@ const ageMs = (ctx: EnvContext, iso: string) => (iso ? ctx.now.getTime() - Date.
 const silentFor = (ms: number) => (ms < 120_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / MINUTE)} min`);
 const times = (n: number) => (n === 1 ? "once" : `${n} times`);
 
-/**
- * The server whose Telegraf is still writing, or undefined. Without fresh
- * data nothing below can tell a dead app from a blind spot, so every other
- * rule stays quiet and server.telegraf_silent is the one that fires.
- */
+/** The server whose Telegraf is still writing, or undefined. */
 async function reportingHost(ctx: EnvContext): Promise<string | undefined> {
-  if (!hasData()) return undefined;
   return (await lastReports(ctx)).find((r) => ageMs(ctx, r.lastSeen) <= STALE_AFTER_MS)?.tagValue;
+}
+
+/**
+ * The server to judge; undefined in an org that doesn't watch one. Without
+ * fresh data nothing below can tell a dead app from a blind spot, so then
+ * every other rule has no answer and server.telegraf_silent is the one that
+ * fires.
+ */
+async function watchedHost(ctx: EnvContext): Promise<string | undefined> {
+  if (!hasData()) return undefined;
+  const host = await reportingHost(ctx);
+  if (!host) throw new NoDataError("Telegraf on the Dokploy server is silent");
+  return host;
+}
+
+/** One number of the server, as the sample of a threshold rule. */
+async function serverSample(ctx: EnvContext, pick: (s: ServerSnapshot) => number | null): Promise<ThresholdSample[]> {
+  const host = await watchedHost(ctx);
+  if (!host) return [];
+  const snapshot = await server(ctx);
+  const value = snapshot ? pick(snapshot) : null;
+  if (value == null) throw new NoDataError("Dokploy server numbers");
+  return [{ entityId: host, value }];
 }
 
 interface WatchedApp {
@@ -92,9 +112,9 @@ export function appEntityLabel(entityId: string): string | undefined {
   return cut > 0 && cut < entityId.length - 1 ? labelOf(entityId.slice(0, cut), entityId.slice(cut + 1)) : undefined;
 }
 
-/** The apps that belong on the server; none while Telegraf is silent. */
+/** The apps that belong on the server. */
 async function watchedApps(ctx: EnvContext, staging: boolean): Promise<WatchedApp[]> {
-  if (!(await reportingHost(ctx))) return [];
+  if (!(await watchedHost(ctx))) return [];
   return EXPECTED_APPS.filter(({ env }) => staging || env !== "staging").map(({ env, app }) => ({
     env,
     app,
@@ -117,7 +137,7 @@ interface AppContainers extends WatchedApp {
 }
 
 /**
- * Each watched app with its containers; none while the container data is old.
+ * Each watched app with its containers. Throws while the container data is old.
  * Telegraf's docker input can fail or lag on its own while the server numbers
  * keep coming, and then every app would read as down. So "running" is judged
  * as of the newest container report, not as of now.
@@ -127,7 +147,9 @@ async function appsWithContainers(ctx: EnvContext, staging: boolean): Promise<Ap
   if (apps.length === 0) return [];
   const all = await containers(ctx);
   const asOf = newestContainerReport(all);
-  if (asOf === undefined || ctx.now.getTime() - asOf > STALE_AFTER_MS) return [];
+  if (asOf === undefined || ctx.now.getTime() - asOf > STALE_AFTER_MS) {
+    throw new NoDataError("containers on the Dokploy server");
+  }
   const byApp = new Map<string, AppContainer[]>();
   for (const c of all) byApp.set(c.key, [...(byApp.get(c.key) ?? []), c]);
   return apps.map((a) => {
@@ -303,12 +325,14 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
         async evaluate(ctx, t) {
           const apps = await watchedApps(ctx, staging);
           if (apps.length === 0) return [];
-          const live = new Map((await snapshots(ctx)).map((s) => [s.key, s]));
+          const fresh = (await snapshots(ctx)).filter((s) => ageMs(ctx, s.time) <= STALE_AFTER_MS);
+          if (fresh.length === 0) throw new NoDataError("app memory on the Dokploy server");
+          const live = new Map(fresh.map((s) => [s.key, s]));
           const breaches: Breach[] = [];
           for (const a of apps) {
             const budgetMb = APP_MEMORY_BUDGET_MB[a.env]?.[a.app];
             const snap = live.get(a.key);
-            if (!budgetMb || !snap || snap.memBytes === null || ageMs(ctx, snap.time) > STALE_AFTER_MS) continue;
+            if (!budgetMb || !snap || snap.memBytes === null) continue;
             const usedMb = snap.memBytes / MB;
             const share = (usedMb / budgetMb) * 100;
             if (!(share > t.warn) && !(share > t.crit)) continue;
@@ -334,11 +358,7 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
         envs: ["prod"],
         warn: SERVER_CPU_WARN_PCT,
         unit: "%",
-        fetch: async (ctx) => {
-          const host = await reportingHost(ctx);
-          const value = host ? (await server(ctx))?.cpuPct : null;
-          return host && value != null ? [{ entityId: host, value }] : [];
-        },
+        fetch: (ctx) => serverSample(ctx, (s) => s.cpuPct),
         format: (id, v, t) => `CPU on ${id} at ${v.toFixed(0)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -352,11 +372,7 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
         warn: SERVER_MEM_WARN_PCT,
         crit: SERVER_MEM_CRIT_PCT,
         unit: "%",
-        fetch: async (ctx) => {
-          const host = await reportingHost(ctx);
-          const value = host ? (await server(ctx))?.memUsedPct : null;
-          return host && value != null ? [{ entityId: host, value }] : [];
-        },
+        fetch: (ctx) => serverSample(ctx, (s) => s.memUsedPct),
         format: (id, v, t) => `Memory on ${id} at ${v.toFixed(0)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -370,11 +386,7 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
         warn: SERVER_DISK_WARN_PCT,
         crit: SERVER_DISK_CRIT_PCT,
         unit: "%",
-        fetch: async (ctx) => {
-          const host = await reportingHost(ctx);
-          const value = host ? (await server(ctx))?.diskUsedPct : null;
-          return host && value != null ? [{ entityId: host, value }] : [];
-        },
+        fetch: (ctx) => serverSample(ctx, (s) => s.diskUsedPct),
         format: (id, v, t) => `Disk on ${id} at ${v.toFixed(0)}% (warn > ${t.warn}%)`,
       },
       overrides,
@@ -388,7 +400,7 @@ export function appRules(overrides: RuleOverrides): AlertRule[] {
         // Warn only: the app that was killed has its own alert. This one says
         // the whole server was out of memory, not one container over a limit.
         async evaluate(ctx) {
-          const host = await reportingHost(ctx);
+          const host = await watchedHost(ctx);
           if (!host) return [];
           const kills = await queryServerOomKills(`${SERVER_OOM_WINDOW_MIN}m`);
           if (kills <= 0) return [];

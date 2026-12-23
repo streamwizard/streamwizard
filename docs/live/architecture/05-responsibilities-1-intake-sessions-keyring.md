@@ -93,7 +93,9 @@ the rest.
   `LINK_HELLO` until it gets an answer (SWIRL-142, SWIRL-178, SWIRL-179).
 - **Sessions come from the session endpoint only** (§4.2). An unknown id
   triggers one `GET /api/ingest-nodes/live-sessions/:id` (one lookup per id
-  in flight), within the lookup budget below. 404, a lookup error, a 429,
+  in flight), within the lookup budget below. "404" here and below is
+  rest-api's own, with `revoked: true` (§4.2); any other 404 is a lookup
+  error. 404, a lookup error, a 429,
   an expired session, another protocol version or a `latency_ms` outside
   800..=10000 (logged, counted in `sessions_bad_latency`, before any key is
   derived) put the id in a **negative cache for 10 s**, never longer (a
@@ -262,7 +264,8 @@ the rest.
     the loss attributable to it over 1 s; definitions in §4.6 "Per-link
     estimation"). No script parses it yet.
 - **Session end.** At `expires_at`; when a **re-check** against rest-api
-  (every 60 s) answers 404 (ended, revoked, key rotated, plan lost); after
+  (every 60 s) answers rest-api's 404 (ended, revoked, key rotated, plan
+  lost; a 404 without `revoked: true` is a failed re-check); after
   **60 s without authentic packets** (SWIRL-39; was 30 s) (idle: the keys are parked in the key
   ring, and the id is looked up again when packets return and resumes
   with the same keys, counter and replay window); when the phone sends

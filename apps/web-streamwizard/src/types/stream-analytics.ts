@@ -46,7 +46,6 @@ export interface RecentStream {
   title: string | null;
   categoryName: string | null;
   startedAt: string | null;
-  endedAt: string | null;
   durationSeconds: number | null;
   peakViewers: number;
 }

@@ -32,7 +32,9 @@ mock.module("@/lib/env", () => ({ env: {} }));
 mock.module("next/cache", () => ({ revalidatePath: () => {} }));
 const realSentry = await import("@repo/sentry");
 mock.module("@repo/sentry", () => ({ ...realSentry, reportError: () => {} }));
+const realWsRevoke = await import("@/lib/ws-revoke");
 mock.module("@/lib/ws-revoke", () => ({
+  ...realWsRevoke,
   revokeWsSockets: async () => {
     calls.push("revoke-sockets");
   },

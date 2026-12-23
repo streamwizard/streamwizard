@@ -40,7 +40,7 @@ class StreamControllerCoverTest {
     @Test
     fun `on saves the mute and mutes, a switch keeps the saved one, off restores it`() {
         assertEquals(CoverStep(Privacy, mutedBefore = false, micMuted = true), coverStep(None, false, micMuted = false, next = Privacy))
-        assertEquals("a mute by hand during the cover does not change what is saved",
+        assertEquals("another card keeps what is saved and mutes a mic unmuted by hand",
             CoverStep(StartingSoon, mutedBefore = false, micMuted = true), coverStep(Privacy, false, micMuted = false, next = StartingSoon))
         assertEquals(CoverStep(None, mutedBefore = false, micMuted = false), coverStep(StartingSoon, false, micMuted = true, next = None))
         assertEquals("muted by hand before: stays muted",
@@ -75,6 +75,26 @@ class StreamControllerCoverTest {
         assertEquals(None, c.state.value.cover)
         assertTrue(c.state.value.micMuted)
         assertTrue(pipeline.mutedNow)
+    }
+
+    @Test
+    fun `the last mute or unmute by hand during the cover stays after it`() = runTest {
+        val c = controller()
+        c.toggleStreamCover(Privacy)
+        c.toggleMicMuted() // talking behind the card
+        c.toggleMicMuted() // and muted again
+        c.toggleStreamCover(Privacy)
+        assertEquals(None, c.state.value.cover)
+        assertTrue("muted by hand", c.state.value.micMuted)
+        assertTrue(pipeline.mutedNow)
+
+        c.toggleStreamCover(Privacy)
+        c.toggleMicMuted()
+        c.toggleStreamCover(StartingSoon)
+        assertTrue("another card mutes again", pipeline.mutedNow)
+        c.toggleStreamCover(StartingSoon)
+        assertFalse("unmuted by hand", c.state.value.micMuted)
+        assertFalse(pipeline.mutedNow)
     }
 
     @Test

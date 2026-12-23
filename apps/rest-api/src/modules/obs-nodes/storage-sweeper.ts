@@ -4,6 +4,7 @@ import { supabase } from "@repo/supabase";
 import { obsInstanceExists, selectAllObsInstanceKeys } from "@repo/supabase/queries/obs-nodes/instances";
 import { isGuid } from "@repo/schemas/ids";
 import { env } from "@/env";
+import { createIntervalJob } from "@/lib/interval-job";
 import { obsStorage } from "@/lib/obs-storage";
 
 /**
@@ -61,10 +62,8 @@ function parseInstanceFolder(folder: string): { userId: string; instanceId: stri
 
 export function createObsStorageSweeper(deps: ObsStorageSweeperDeps) {
   const now = deps.now ?? Date.now;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<ObsStorageSweepResult> | null = null;
 
-  async function reconcile(): Promise<ObsStorageSweepResult> {
+  async function reconcile(signal: AbortSignal): Promise<ObsStorageSweepResult> {
     const startedAt = now();
     const known = await deps.selectInstanceKeys();
     let removedFolders = 0;
@@ -73,6 +72,7 @@ export function createObsStorageSweeper(deps: ObsStorageSweeperDeps) {
     for (const root of OBS_ROOT_PREFIXES) {
       for (const userFolder of await deps.listFolders(root)) {
         for (const folder of await deps.listFolders(userFolder)) {
+          if (signal.aborted) return { removedFolders, removedObjects };
           const ids = parseInstanceFolder(folder);
           // Anything not shaped like an instance folder isn't ours to judge.
           if (!ids || known.has(`${ids.userId}/${ids.instanceId}`)) continue;
@@ -98,35 +98,20 @@ export function createObsStorageSweeper(deps: ObsStorageSweeperDeps) {
     return { removedFolders, removedObjects };
   }
 
-  function sweep(): Promise<ObsStorageSweepResult> {
-    if (inFlight) return inFlight;
-    inFlight = reconcile().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  }
+  const job = createIntervalJob({
+    name: "obs-storage-sweeper",
+    firstDelayMs: FIRST_SWEEP_DELAY_MS,
+    intervalMs: SWEEP_INTERVAL_MS,
+    pass: reconcile,
+    onDone: (r) => {
+      if (r.removedFolders) {
+        console.log(`[obs-storage-sweeper] removed ${r.removedFolders} orphan folders (${r.removedObjects} objects)`);
+      }
+    },
+    errorContext: "obs-storage-sweeper.sweep",
+  });
 
-  function start(): void {
-    if (timer) return;
-    const run = () =>
-      sweep()
-        .then((r) => {
-          if (r.removedFolders) {
-            console.log(`[obs-storage-sweeper] removed ${r.removedFolders} orphan folders (${r.removedObjects} objects)`);
-          }
-        })
-        .catch((error) => reportError(error, "obs-storage-sweeper.sweep"));
-    setTimeout(run, FIRST_SWEEP_DELAY_MS).unref?.();
-    timer = setInterval(run, SWEEP_INTERVAL_MS);
-    timer.unref?.();
-  }
-
-  function stop(): void {
-    if (timer) clearInterval(timer);
-    timer = null;
-  }
-
-  return { sweep, start, stop };
+  return { ...job, sweep: job.run };
 }
 
 /** Null (off) unless OBS_STORAGE_SWEEP_ENABLED is "true". */

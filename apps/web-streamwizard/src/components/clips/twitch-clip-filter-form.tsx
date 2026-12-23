@@ -21,6 +21,7 @@ import { LookupTwitchGame, LookupTwitchUser } from "@/actions/twitch/search";
 import { SlidersHorizontal, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clipDateParams, withClipFilters } from "@/lib/clips/clip-filter-params";
 import { DatePickerWithPresets } from "@/components/shared/date-picker";
 import TwitchCategorySearch from "@/components/shared/twitch/twitch-category-search";
 import TwitchSearchBar from "./twitch-channel-search";
@@ -58,21 +59,19 @@ export default function TwitchClipSearchForm() {
 
   // The URL is the single source of truth. Every control commits its value
   // here the moment it's complete — no Apply button, no form state to sync.
+  // Read when it runs: the search commits later than it was typed, and another
+  // filter may have changed in between.
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
-      const params = new URLSearchParams(searchParams.toString());
-      for (const [key, val] of Object.entries(updates)) {
-        if (val === null || val === "") params.delete(key);
-        else params.set(key, val);
-      }
-      const next = params.toString();
-      if (next !== searchParams.toString()) {
+      const current = new URLSearchParams(window.location.search).toString();
+      const next = withClipFilters(current, updates);
+      if (next !== current) {
         // Which controls, never what was typed or picked.
         trackAction("clips_filtered", { filters: Object.keys(updates) });
         router.push(`?${next}`);
       }
     },
-    [router, searchParams]
+    [router]
   );
 
   // Free-text search is the only debounced field
@@ -105,15 +104,11 @@ export default function TwitchClipSearchForm() {
   }
 
   function clearFilter(key: string) {
-    const params = new URLSearchParams(searchParams.toString());
-    if (key === "date") {
-      params.delete("start_date");
-      params.delete("end_date");
-    } else {
-      params.delete(key);
+    if (key === "search_query") {
+      clearTimeout(debounceRef.current);
+      setSearchText("");
     }
-    if (key === "search_query") setSearchText("");
-    router.push(`?${params.toString()}`);
+    updateParams(key === "date" ? clipDateParams(undefined) : { [key]: null });
   }
 
   const activeChips = [
@@ -241,12 +236,7 @@ export default function TwitchClipSearchForm() {
                 label="Date Range"
                 className="w-full sm:flex-1 sm:min-w-[200px]"
                 value={dateValue}
-                onChange={(range) =>
-                  updateParams({
-                    start_date: range?.from ? range.from.toISOString() : null,
-                    end_date: range?.to ? range.to.toISOString() : null,
-                  })
-                }
+                onChange={(range) => updateParams(clipDateParams(range))}
               />
             </div>
 

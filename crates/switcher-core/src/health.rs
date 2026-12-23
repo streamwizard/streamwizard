@@ -15,6 +15,8 @@
 //!   since (also after earlier proof), or no samples for 3 s; no opinion,
 //!   timers stop. 15 s after the last sample on a healthy feed is `GONE`
 //!   (not blind: once gone, silence changes nothing), but without `proof`.
+//!   With no sample since the feed came back it is 45 s after that: the
+//!   ingest finds its own way back to ws-server.
 //!
 //! Every time is reduced by the measured command delay. Times are ms.
 
@@ -27,6 +29,9 @@ use crate::signals::{Sample, Signals};
 const SAMPLE_MS: u64 = 1_000;
 pub(crate) const BLIND_AFTER_MS: u64 = 3_000;
 const BLIND_GONE_MS: u64 = 15_000;
+/// Silence allowed after the feed came back: over the ingest's longest wait
+/// for ws-server (its `RETRY_MAX` 30 s and `DIAL_TIMEOUT` 10 s).
+const INGEST_BACK_MS: u64 = 45_000;
 /// A fallback this soon after a recovery grows the flap factor: going back
 /// was too early. A drop later than this is a new one (a tunnel a minute
 /// later made viewers wait 24 s for a good picture at 60 s here).
@@ -331,7 +336,12 @@ impl Health {
         if self.ended {
             return None;
         }
-        Some(self.last_sample?.max(self.feed_up_since?) + BLIND_GONE_MS)
+        let (last, up) = (self.last_sample?, self.feed_up_since?);
+        Some(if last < up {
+            up + INGEST_BACK_MS
+        } else {
+            last + BLIND_GONE_MS
+        })
     }
 
     /// The next time after `now` that [`Health::tick`] can change something.

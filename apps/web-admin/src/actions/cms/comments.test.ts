@@ -48,6 +48,8 @@ const row = {
   id: COMMENT,
   body: "Hi",
   anchor: null,
+  quote: null as string | null,
+  quote_place: null as unknown,
   section_id: null,
   parent_id: null,
   created_by: ACTOR as string | null,
@@ -95,6 +97,26 @@ describe("addContentCommentAction", () => {
     } finally {
       find.mockRestore();
     }
+  });
+
+  test("the text it is about goes along, except in a reply", async () => {
+    const quote = { text: "Open OBS.", before: "First. ", after: "", count: 1, cut: false };
+    const { text, ...place } = quote;
+    answer = { data: { ...row, quote: text, quote_place: place }, error: null };
+    const result = await addContentCommentAction({ contentId: POST, body: "Still true?", quote });
+    expect(result).toMatchObject({ error: null, comment: { quote } });
+    expect(added()).toMatchObject({ p_quote: text, p_quote_place: place });
+
+    rpcs = [];
+    post = () => ({ data: { id: COMMENT, parent_id: null }, error: null });
+    await addContentCommentAction({ contentId: POST, body: "Yes", parentId: COMMENT, quote });
+    expect(added()).toMatchObject({ p_parent_id: COMMENT, p_quote: undefined, p_quote_place: undefined });
+  });
+
+  test("a text that is too long isn't stored", async () => {
+    const quote = { text: "x".repeat(301), before: "", after: "", count: 1, cut: false };
+    expect((await addContentCommentAction({ contentId: POST, body: "Hi", quote })).error).toBeTruthy();
+    expect(rpcs).toEqual([]);
   });
 
   test("a heading that can't be looked up doesn't stop the comment", async () => {

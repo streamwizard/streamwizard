@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Switch } from "@repo/ui";
 import { createLiveRole, saveLiveSettings } from "@/actions/discord/live";
@@ -9,6 +9,7 @@ import type { PickerOption } from "@/lib/discord/options";
 import { Picker } from "@/components/discord/pickers";
 import { SaveBar, SettingRow } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface LiveFormProps {
   initial: LiveSettingsInput;
@@ -23,8 +24,8 @@ interface LiveFormProps {
 export function LiveForm({ initial, channels, roles, unhoistedRoleIds, children }: LiveFormProps) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [saving, startSave] = useTransition();
-  const [creating, startCreate] = useTransition();
+  const [saving, startSave] = useActionTransition();
+  const [creating, startCreate] = useActionTransition();
 
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
   const busy = saving || creating;

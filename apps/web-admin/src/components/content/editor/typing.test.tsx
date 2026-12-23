@@ -77,6 +77,7 @@ spyOn(outline, "EditorOutline").mockImplementation((props) => {
 });
 
 const { ContentEditor } = await import("./content-editor");
+type EditorProps = React.ComponentProps<typeof ContentEditor>;
 
 const paragraph = (text: string): Doc => ({
   type: "doc",
@@ -97,7 +98,7 @@ const guide = (): ContentDraft => ({
 const OPTIONS = { authors: [], categories: [], tags: [], related: [] };
 const IMAGES = {};
 
-const open = () =>
+const open = (live: EditorProps["live"] = null) =>
   dom.render(
     <ContentEditor
       id="11111111-1111-4111-8111-111111111111"
@@ -110,7 +111,9 @@ const open = () =>
       wasPublic={false}
       liveUrl={null}
       publishAt={null}
-      publishedAt={null}
+      planned={null}
+      publishedAt={live && "2026-01-01"}
+      live={live}
       scheduleNotice={null}
       scheduleCheckMs={null}
       futureBody={false}
@@ -126,6 +129,8 @@ const open = () =>
       readerCommentsOpen={false}
       beside={false}
       setBeside={() => {}}
+      focused={false}
+      setFocused={() => {}}
       replaceDraft={() => {}}
       replacing={false}
       proposals={[]}
@@ -168,6 +173,19 @@ test("a block that gets a mark in the margin renders no other section and no tex
   await act(async () => void type(2, "One — two. "));
   expect(document.querySelectorAll(".ProseMirror [data-check-mark]").length).toBe(1);
   expect(new Set(cards)).toEqual(new Set([2]));
+  expect(editors).toHaveLength(0);
+});
+
+test("marking what isn't on the site yet renders no section and no text editor", async () => {
+  await dom.unmount();
+  const { body, sections } = guide();
+  await open({ body, sections });
+  await act(async () => void type(2, "More. "));
+  cards = [];
+  editors = [];
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 600))));
+  expect(document.querySelectorAll("[data-live-mark=changed]")).toHaveLength(1);
+  expect(cards).toEqual([]);
   expect(editors).toHaveLength(0);
 });
 

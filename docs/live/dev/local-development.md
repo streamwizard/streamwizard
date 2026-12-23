@@ -73,6 +73,15 @@ the dev ports.
 Supabase stays `supabase start`. `up.sh down` stops it. Header of `up.sh`
 and `infra/docker/full-stack/docker-compose.yml` have the details.
 
+The OBS part is not built from this repo yet. `up.sh` looks for two checkouts
+next to it: `obs-instance-manager` (with its `.env.local`) and
+`obs-cloud-container` (with a `local/` folder that this repo's
+`infra/obs-cloud-container` doesn't have). `SW_OIM_DIR` and `SW_CLOUD_OBS_DIR`
+change where it builds from, `SW_ROOT` where it looks for all of them. With a
+build it also needs `S3_ACCESS_KEY` and `S3_SECRET_KEY` in that `.env.local` to
+upload the OBS plugin; add them by hand, `register-node.sh` in this repo
+doesn't write them.
+
 It also runs InfluxDB and the alert-worker (SWIRL-424). InfluxDB has org
 `streamwizard-dev`, the buckets of `packages/metrics` and a fixed local dev
 token (in the compose file); its UI is on `http://127.0.0.1:8086` only.
@@ -140,5 +149,5 @@ Architecture §5.3 (SRT input, "Control plane") has the details.
 
 Debug builds only: Link details (tap the links plate while streaming) ends with "Test connection": 2000–300 kbit/s or No signal for the phone's own packets, below the sender's pacing (one 100 kB drop-tail queue for all links). The links plate then shows "Test: 300 kbit/s".
 A stop returns to Normal, a recovery session keeps the choice. Without the phone, the fake phone's `--link` shaper does the same.
-No signal cuts only the stream: Android still calls the network usable, so session recovery asks for new sessions (after 3 s, then with backoff).
+No signal cuts only the stream: Android still calls the network usable, so session recovery asks for new sessions (after about 10 s without an answer, then with backoff).
 It tests the switcher and the recovery path; for a real "network gone" use airplane mode.

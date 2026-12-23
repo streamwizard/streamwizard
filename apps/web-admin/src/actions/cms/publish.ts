@@ -1,102 +1,34 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import {
-  parseFootprint,
-  pathsForChange,
-  tagsForChange,
-  transition,
-  type ContentStatus,
-} from "@repo/cms";
-import { contentType, type EditorRow } from "@repo/cms/draft/draft-row";
-import { checkRow } from "@repo/cms/publish/check-row";
-import { reportError } from "@repo/sentry";
+import { parseFootprint, pathsForChange, tagsForChange, transition, type ContentStatus } from "@repo/cms";
+import { contentType } from "@repo/cms/draft/draft-row";
 import { supabaseAdmin } from "@repo/supabase/next/admin";
-import {
-  getCmsContentForEditor,
-  publishCmsContent,
-  unarchiveCmsContent,
-  unpublishCmsContent,
-} from "@repo/supabase/queries/cms/content";
-import { scheduleCmsContent, unscheduleCmsContent } from "@repo/supabase/queries/cms/schedule";
+import { publishCmsContent, unarchiveCmsContent, unpublishCmsContent } from "@repo/supabase/queries/cms/content";
 import { logPlatformEvent } from "@repo/supabase/queries/platform/events";
+import { CmsError, parseCmsInput, requireCmsAdmin, toCmsActionError } from "@/lib/cms/action";
 import {
-  CmsError,
-  parseCmsInput,
-  requireCmsAdmin,
-  throwContentError,
-  toCmsActionError,
-  type CmsActionResult,
-} from "@/lib/cms/action";
-import { blockingMessage, publicContentUrl } from "@/lib/cms/publish/publish";
+  assertPublishable,
+  eventBase,
+  loadForMove,
+  MOVED,
+  moveSchema,
+  refreshAdmin,
+  throwDbError,
+  type PublishResult,
+} from "@/lib/cms/publish/move-post";
+import { publicContentUrl } from "@/lib/cms/publish/publish";
 import { revalidateCms } from "@/lib/cms/publish/revalidate";
-import { siteHost } from "@/lib/cms/publish/site-host";
 import { env } from "@/lib/env";
-import { actorIdentity } from "@/lib/platform-events";
-import { cmsIdSchema, lockVersionSchema } from "@/schemas/cms";
 
 // Moving a post on and off the public site. Every action re-checks on the
 // server what the editor already showed (status, lock, publish checks), then
 // lets the database function do the move in one transaction, refreshes the
-// cached pages it touched and writes a log line.
+// cached pages it touched and writes a log line. Planning that for later is in
+// schedule.ts.
 
-const CONTENT_PATH = "/content";
-const GONE = "That post doesn't exist anymore, or it's in the trash.";
-const MOVED = "Someone else changed this post. Reload to get their version, then try again.";
-
-const moveSchema = z.object({ id: cmsIdSchema(GONE), lockVersion: lockVersionSchema });
 const publishSchema = moveSchema.extend({ minorEdit: z.boolean() });
 const unpublishSchema = moveSchema.extend({ to: z.enum(["draft", "archived"], "Pick draft or archive.") });
-const scheduleSchema = moveSchema.extend({ publishAt: z.iso.datetime({ offset: true, error: "Pick a date and time." }) });
-
-interface PublishResult extends CmsActionResult {
-  /** The post's new lock version, so the editor can keep saving. */
-  lockVersion: number | null;
-  /** The live page, when this environment knows the site's URL. */
-  url: string | null;
-}
-
-async function loadForMove(id: string, lockVersion: number) {
-  const { data: row, error } = await getCmsContentForEditor(supabaseAdmin, id);
-  if (error) throw error;
-  if (!row || row.deleted_at) throw new CmsError(GONE);
-  if (row.lock_version !== lockVersion) throw new CmsError(MOVED);
-  // Throws on a type this version doesn't know, before anything moves.
-  contentType(row);
-  return row;
-}
-
-function throwDbError(error: unknown): never {
-  throwContentError(error, { conflict: MOVED, notFound: GONE });
-}
-
-/** The editor's publish checks, again on the server: an old tab or a crafted request can't skip them. */
-async function assertPublishable(row: EditorRow): Promise<void> {
-  const items = await checkRow(supabaseAdmin, row, {
-    siteHost: siteHost(),
-    // It doesn't stop anyone from publishing.
-    onLinksFailed: (error) => reportError(error, "cms.check-links"),
-  });
-  const blocked = blockingMessage(items);
-  if (blocked) throw new CmsError(blocked);
-}
-
-/** What every content.* log line carries about the post and who moved it. */
-async function eventBase(id: string, row: EditorRow, actor: string) {
-  return {
-    content_id: id,
-    content_type: contentType(row),
-    title: row.title,
-    slug: row.slug,
-    ...(await actorIdentity(actor)),
-  };
-}
-
-function refreshAdmin(id: string) {
-  revalidatePath(CONTENT_PATH);
-  revalidatePath(`${CONTENT_PATH}/${id}`, "layout");
-}
 
 /**
  * Publish a draft or archived post, or push a live post's changes ("Update").
@@ -219,91 +151,6 @@ export async function unarchiveContentAction(rawId: string, rawLockVersion: numb
   } catch (error) {
     return {
       ...toCmsActionError(error, "unarchive content", "Couldn't move it back to drafts. Try again?"),
-      lockVersion: null,
-      url: null,
-    };
-  }
-}
-
-interface ScheduleResult extends PublishResult {
-  publishAt: string | null;
-}
-
-/**
- * Schedule a draft, or move a scheduled post to a new time. The publish
- * checks run now as well, so a post that can't go live isn't scheduled; the
- * rest-api scheduler publishes it at `publishAt` on this admin's behalf.
- */
-export async function scheduleContentAction(
-  rawId: string,
-  rawLockVersion: number,
-  rawPublishAt: string,
-): Promise<ScheduleResult> {
-  try {
-    const actor = await requireCmsAdmin();
-    const { id, lockVersion, publishAt } = parseCmsInput(scheduleSchema, {
-      id: rawId,
-      lockVersion: rawLockVersion,
-      publishAt: rawPublishAt,
-    });
-    const row = await loadForMove(id, lockVersion);
-    const when = new Date(publishAt);
-    const move = transition(row.status as ContentStatus, "schedule", { now: new Date(), publishAt: when });
-    if (!move.ok) throw new CmsError(move.error);
-    await assertPublishable(row);
-
-    const { data, error } = await scheduleCmsContent(supabaseAdmin, id, actor, lockVersion, when.toISOString());
-    if (error) throwDbError(error);
-    const result = data as { lock_version: number; publish_at: string };
-
-    await logPlatformEvent(
-      supabaseAdmin,
-      {
-        type: "content.scheduled",
-        actorUserId: actor,
-        payload: { ...(await eventBase(id, row, actor)), publish_at: result.publish_at },
-      },
-      "cms.schedule",
-    );
-    refreshAdmin(id);
-    return { error: null, lockVersion: result.lock_version, url: null, publishAt: result.publish_at };
-  } catch (error) {
-    return {
-      ...toCmsActionError(error, "schedule content", "Couldn't schedule it. Try again?"),
-      lockVersion: null,
-      url: null,
-      publishAt: null,
-    };
-  }
-}
-
-/** Drop the schedule: back to a draft. */
-export async function unscheduleContentAction(rawId: string, rawLockVersion: number): Promise<PublishResult> {
-  try {
-    const actor = await requireCmsAdmin();
-    const { id, lockVersion } = parseCmsInput(moveSchema, { id: rawId, lockVersion: rawLockVersion });
-    const row = await loadForMove(id, lockVersion);
-    const move = transition(row.status as ContentStatus, "unschedule", { now: new Date() });
-    if (!move.ok) throw new CmsError(move.error);
-
-    const { data, error } = await unscheduleCmsContent(supabaseAdmin, id, actor, lockVersion);
-    if (error) throwDbError(error);
-    const result = data as { lock_version: number };
-
-    await logPlatformEvent(
-      supabaseAdmin,
-      {
-        type: "content.unscheduled",
-        actorUserId: actor,
-        payload: await eventBase(id, row, actor),
-      },
-      "cms.unschedule",
-    );
-    refreshAdmin(id);
-    return { error: null, lockVersion: result.lock_version, url: null };
-  } catch (error) {
-    return {
-      ...toCmsActionError(error, "unschedule content", "Couldn't cancel the schedule. Try again?"),
       lockVersion: null,
       url: null,
     };

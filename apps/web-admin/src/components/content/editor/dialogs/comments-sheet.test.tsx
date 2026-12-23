@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, jest, mock, spyOn, test } from "bun:test";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { installDom } from "@/lib/test-dom";
 import type { CmsCommentView } from "@/types/cms";
 
@@ -25,12 +25,13 @@ spyOn(actions, "deleteContentCommentAction").mockImplementation(async (_post, id
   removed.push(id);
   return { error: null };
 });
-const { CommentsSheet } = await import("./comments-sheet");
+const { TestComments } = await import("./test-comments");
 
 const comment = (id: string, over: Partial<CmsCommentView> = {}): CmsCommentView => ({
   id,
   body: `Comment ${id}`,
   anchor: null,
+  quote: null,
   sectionId: null,
   parentId: null,
   authorId: "admin",
@@ -41,10 +42,8 @@ const comment = (id: string, over: Partial<CmsCommentView> = {}): CmsCommentView
   ...over,
 });
 
-const show = (linkedId?: string) =>
-  dom.render(
-    <CommentsSheet contentId="post" open onOpenChange={() => {}} headings={[]} linkedId={linkedId} />,
-  );
+const show = (linkedId?: string, about: Omit<ComponentProps<typeof TestComments>, "linkedId"> = {}) =>
+  dom.render(<TestComments {...about} linkedId={linkedId} />);
 const box = (label: string) => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`);
 const type = (label: string, text: string) =>
   act(async () => {
@@ -204,4 +203,71 @@ test("a link to a comment that isn't there anymore says so", async () => {
 
   await show();
   expect(page()).not.toContain("That comment is gone.");
+});
+
+const QUOTE = { text: "Open OBS.", before: "First. ", after: "", count: 1, cut: false };
+
+test("a comment on a text goes with its quote, and the next one is about the post again", async () => {
+  add = async () => ({ error: "Couldn't add the comment." });
+  await show(undefined, { about: { quote: QUOTE, anchor: "audio" }, headings: [{ anchor: "audio", text: "Audio" }] });
+  expect(page()).toContain("About this text: Open OBS.");
+  expect(document.activeElement).toBe(box("New comment"));
+  await type("New comment", "Still true?");
+  await click("Comment");
+  // It wasn't sent, so all of it is still there.
+  expect(page()).toContain("About this text: Open OBS.");
+  add = async () => ({ error: null });
+  await click("Try again");
+  expect(sent[1]).toEqual(sent[0]!);
+  expect(sent[0]).toMatchObject({ body: "Still true?", quote: QUOTE, anchor: "audio", parentId: null });
+
+  expect(page()).not.toContain("About this text");
+  await type("New comment", "Nice post");
+  await click("Comment");
+  expect(sent[2]).toMatchObject({ quote: null, anchor: null });
+});
+
+test("the same words about another text are another comment", async () => {
+  add = async () => ({ error: "Couldn't add the comment." });
+  await show(undefined, { about: { quote: QUOTE, anchor: "audio" }, headings: [{ anchor: "audio", text: "Audio" }] });
+  await type("New comment", "Still true?");
+  await click("Comment");
+  await click("Don't quote this text");
+  expect(document.activeElement).toBe(box("New comment"));
+  // It stays under the heading the text was under.
+  expect(document.querySelector("select")!.value).toBe("audio");
+  await click("Comment");
+  expect(sent[1]).toMatchObject({ body: "Still true?", quote: null, anchor: "audio" });
+  expect(sent[1]!.id).not.toBe(sent[0]!.id);
+});
+
+test("something without text says that it can't be quoted", async () => {
+  await show(undefined, { about: { quote: null, anchor: null, wordless: true } });
+  expect(page()).toContain("Only text can be quoted");
+});
+
+test("a quote that is there is a button, and one that isn't says why", async () => {
+  load = async () => ({
+    error: null,
+    comments: [
+      comment("here", { quote: QUOTE, anchor: "audio" }),
+      comment("gone", { quote: { ...QUOTE, text: "<b>Close</b> OBS", cut: true } }),
+      comment("twice", { quote: { ...QUOTE, text: "Wait." } }),
+    ],
+  });
+  const asked: unknown[] = [];
+  await show(undefined, {
+    findQuote: (quote, anchor) => {
+      asked.push([quote.text, anchor]);
+      if (quote.text === "Open OBS.") return { found: true, part: { doc: null as never }, from: 1, to: 2 };
+      return { found: false, why: quote.text === "Wait." ? "unclear" : "gone" };
+    },
+  });
+  expect(asked).toContainEqual(["Open OBS.", "audio"]);
+  const thread = (id: string) => document.getElementById(`comment-${id}`)!;
+  expect(dom.button("Open OBS.Show in the text")).toBeTruthy();
+  expect(thread("gone").textContent).toContain("<b>Close</b> OBS…This text isn't in the post anymore.");
+  expect(thread("twice").textContent).toContain("Can't tell where this is now");
+  expect(thread("gone").querySelector("blockquote")).toBeTruthy();
+  expect(thread("here").querySelector("blockquote")).toBeNull();
 });

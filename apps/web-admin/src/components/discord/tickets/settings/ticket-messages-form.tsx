@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,6 +14,7 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Labe
 import { saveTicketMessages } from "@/actions/discord/ticket-settings";
 import { SaveBar } from "@/components/discord/setting-row";
 import { toastResult } from "@/components/discord/toast-result";
+import { useActionTransition } from "@/hooks/use-action-transition";
 
 interface TicketMessagesFormProps {
   initial: TicketMessages;
@@ -50,7 +51,7 @@ const SETTINGS = "/discord/tickets/settings";
 export function TicketMessagesForm({ initial, dmOnClose, staleOn, autoCloseOn, closeRequestsOn, workingHoursOn }: TicketMessagesFormProps) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
-  const [saving, startSave] = useTransition();
+  const [saving, startSave] = useActionTransition();
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
 
   const save = () =>

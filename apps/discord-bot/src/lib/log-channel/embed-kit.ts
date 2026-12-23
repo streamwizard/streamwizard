@@ -151,6 +151,12 @@ export function plain(text?: string | null): string | null {
   return text ? escapeMarkdown(text) : null;
 }
 
+/** Text of several lines, shown exactly as it is written: also what is only markup at the start of a line, and links. */
+export function literal(text?: string | null): string | null {
+  if (!text) return null;
+  return escapeMarkdown(text, { heading: true, bulletedList: true, numberedList: true }).replace(/[[<]/g, "\\$&");
+}
+
 export function bold(name: string | null | undefined, fallback: string): string {
   return name ? `**${escapeMarkdown(name)}**` : fallback;
 }

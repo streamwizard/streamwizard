@@ -1,10 +1,13 @@
 package com.streamwizard.irl.media.recording
 
 import android.media.MediaFormat
+import android.media.MediaMuxer
 import com.streamwizard.irl.media.EncodedFrame
 import com.streamwizard.irl.media.FrameType
 import com.streamwizard.irl.media.VideoCodec
 import com.streamwizard.irl.media.VideoStreamInfo
+import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -71,6 +74,37 @@ class LocalRecorderPartsTest {
         assertTrue(done.await(5, TimeUnit.SECONDS))
         assertEquals("the keyframe after stop stays in part 1", listOf(1), parts)
         assertEquals("part 2 is free for the next recorder", 2, counter.incrementAndGet())
+    }
+
+    /** One part through [output]; the parts reported as failed and the summary's error. */
+    private fun recordOnePart(beforeStop: () -> Unit = {}, output: (String) -> Mp4Output): Pair<List<String>, String?> {
+        val failed = CopyOnWriteArrayList<String>()
+        val rec = LocalRecorder(dir, info, withAudio = false, debugFiles = false, mp4Out = { output("rec-0$it.mp4") }, onPartFailed = failed::add)
+        rec.onFrame(frame(FrameType.CONFIG, 0))
+        rec.onFrame(frame(FrameType.KEY, 0))
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (rec.framesWritten < 1 && System.nanoTime() < deadline) Thread.sleep(5)
+        beforeStop()
+        val error = rec.stop().error
+        return failed.toList() to error
+    }
+
+    private fun muxer(name: String) = MediaMuxer(File(dir, name).path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+
+    @Test
+    fun `a part that cannot be finalized is reported and not kept`() {
+        lateinit var muxer: MediaMuxer
+        val complete = CopyOnWriteArrayList<Boolean>()
+        val result = recordOnePart(beforeStop = { muxer.release() }) { name -> Mp4Output(name, { muxer(name).also { muxer = it } }, complete::add) }
+        assertEquals(listOf("rec-01.mp4") to "rec-01.mp4 could not be finalized", result)
+        assertEquals(listOf(false), complete)
+    }
+
+    @Test
+    fun `a complete part that cannot be published is reported`() {
+        val result = recordOnePart { name -> Mp4Output(name, { muxer(name) }, { throw IOException("gallery not reachable") }) }
+        assertEquals(listOf("rec-01.mp4") to "rec-01.mp4 could not be saved", result)
+        assertEquals(emptyList<String>() to null, recordOnePart { Mp4Output.file(File(dir, it)) })
     }
 
     @Test

@@ -124,25 +124,34 @@ impl Engine {
         let Some(cfg) = &self.cfg else { return };
         let verdict = self.health.verdict(now);
         // On the live scene in auto: shown after 2 s of bad time, hidden
-        // after 5 s without any, or at once when that no longer holds.
-        let live = self.obs.actual.clone().filter(|a| {
+        // after 5 s without any, or at once when that no longer holds. Also
+        // hidden there when it is not known to be.
+        let on_live = self.obs.actual.clone().filter(|a| {
             cfg.warning_source
                 && !self.warning_broken
                 && mode == Mode::Auto
-                && verdict == Some(Verdict::Good)
                 && cfg.kind(&a.uuid) == Kind::Live
         });
+        let unsure = on_live
+            .clone()
+            .filter(|a| !self.warning_hidden.contains(&a.uuid));
+        let live = on_live.filter(|_| verdict == Some(Verdict::Good));
         let calm = self.calm_since.is_some_and(|t| now >= t + WARNING_HIDE_MS);
         let want = match &self.warning_on {
             None => live.filter(|_| self.health.bad_ms >= WARNING_SHOW_MS),
             Some(on) => live.filter(|a| a == on && !calm),
         };
-        if self.warning_on != want && self.obs.parked.is_none() {
-            let cmd = match (&self.warning_on, want) {
-                (Some(on), _) => Cmd::Warning(on.clone(), false),
-                (None, Some(scene)) => Cmd::Warning(scene, true),
-                (None, None) => unreachable!("they differ"),
-            };
+        let cmd = match (&self.warning_on, want) {
+            (Some(on), want) => {
+                (want.as_ref() != Some(on)).then(|| Cmd::Warning(on.clone(), false))
+            }
+            (None, Some(scene)) => Some(Cmd::Warning(scene, true)),
+            (None, None) => unsure.map(|scene| Cmd::Warning(scene, false)),
+        };
+        if let Some(cmd) = cmd.filter(|_| self.obs.parked.is_none()) {
+            if let Cmd::Warning(scene, true) = &cmd {
+                self.warning_hidden.remove(&scene.uuid);
+            }
             return self.issue(cmd, out);
         }
         // Ends a broadcast: only on evidence of no video, never while blind.

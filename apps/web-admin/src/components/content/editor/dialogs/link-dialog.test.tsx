@@ -4,7 +4,7 @@ import { installDom } from "@/lib/test-dom";
 import { paragraph, testEditor, text } from "../test-editor";
 
 const dom = await installDom();
-const { editor, open, caretIn, press } = await testEditor(dom);
+const { editor, changes, open, caretIn, press } = await testEditor(dom);
 
 afterEach(() => dom.unmount());
 afterAll(() => dom.restore());
@@ -41,6 +41,20 @@ test("the arrows go through the results and round, and Enter picks", async () =>
   await act(async () => field().form!.requestSubmit());
   await press("Shift"); // The dialog closes and the bars look again.
   expect(editor().getHTML()).toContain('href="/blog/clip-contest"');
+  expect(editor().getHTML()).toContain('data-post-id="aaaaaaaa-0000-4000-8000-000000000002"');
+});
+
+test("a link from before a rename shows where it goes now, and Apply alone changes nothing", async () => {
+  const renamed = text("words", "/blog/old-name#rules");
+  renamed.marks![0]!.attrs!.postId = "aaaaaaaa-0000-4000-8000-000000000002";
+  await open([paragraph(renamed)]);
+  await caretIn("words");
+  await press("Ctrl+k");
+  expect(field().value).toBe("/blog/clip-contest#rules");
+  await act(async () => field().form!.requestSubmit());
+  await press("Shift");
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(changes()).toBe(0);
 });
 
 test("other words start at the best result again", async () => {

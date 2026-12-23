@@ -1,6 +1,7 @@
 import { reportError } from "@repo/sentry";
 import type { TopLink } from "@repo/schemas/cms-stats";
 import type { CmsContentStatsInsert } from "@repo/supabase/queries/cms/stats";
+import { createIntervalJob } from "@/lib/interval-job";
 import type { ContentStatsApi } from "@/modules/cms/content-stats/client";
 
 /**
@@ -25,10 +26,7 @@ export interface ContentStatsDeps {
 }
 
 export function createContentStatsJob(deps: ContentStatsDeps) {
-  let firstTimer: ReturnType<typeof setTimeout> | null = null;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let inFlight: Promise<number> | null = null;
-
+  /** Counts every post once and resolves to how many. */
   async function count(): Promise<number> {
     const posts = await deps.listPosts();
     if (posts.length === 0) return 0;
@@ -57,39 +55,15 @@ export function createContentStatsJob(deps: ContentStatsDeps) {
     return posts.length;
   }
 
-  /** Counts every post once and resolves to how many. Shares a run that is already going. */
-  function run(): Promise<number> {
-    inFlight ??= count().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
-  }
-
-  async function runAndReport(): Promise<void> {
-    try {
-      console.log(`[cms-content-stats] counted ${await run()} posts`);
-    } catch (error) {
-      reportError(error, "cms-content-stats.run");
-      return;
-    }
-    await deps.afterCount().catch((error: unknown) => reportError(error, "cms-content-stats.after-count"));
-  }
-
-  function start(): void {
-    if (timer) return;
-    firstTimer = setTimeout(() => void runAndReport(), FIRST_RUN_DELAY_MS);
-    firstTimer.unref?.();
-    timer = setInterval(() => void runAndReport(), RUN_INTERVAL_MS);
-    timer.unref?.();
-  }
-
-  /** A run that is cut off here saves nothing, or everything: no need to wait for it. */
-  function stop(): void {
-    if (firstTimer) clearTimeout(firstTimer);
-    if (timer) clearInterval(timer);
-    firstTimer = null;
-    timer = null;
-  }
-
-  return { run, runAndReport, start, stop };
+  return createIntervalJob({
+    name: "cms-content-stats",
+    firstDelayMs: FIRST_RUN_DELAY_MS,
+    intervalMs: RUN_INTERVAL_MS,
+    pass: count,
+    onDone: async (posts) => {
+      console.log(`[cms-content-stats] counted ${posts} posts`);
+      await deps.afterCount().catch((error: unknown) => reportError(error, "cms-content-stats.after-count"));
+    },
+    errorContext: "cms-content-stats.run",
+  });
 }

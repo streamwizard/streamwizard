@@ -156,3 +156,38 @@ fn the_video_links_queue_counts() {
     let q = est.queue_us(3_000_000 + 220_000).unwrap();
     assert!(q > 150_000, "{q}");
 }
+
+/// The offered-rate window stays bounded and follows the stream again
+/// after a packet whose capture time is far from the others', and while
+/// the capture time stands still.
+#[test]
+fn offered_window_is_bounded_for_any_capture_time() {
+    let mut est = Estimator::default();
+    let hour = 3_600_000_000u64;
+    let (mut n, mut longest) = (0u32, 0);
+    let mut push = |est: &mut Estimator, capture_ts: u64| {
+        n += 1;
+        // 1 ms apart: 1000 packets of 1200 B a second.
+        let p = pkt(n, u64::from(n), hour + u64::from(n) * 1000);
+        est.on_data(&DataPacket { capture_ts, ..p });
+        longest = longest.max(est.offered.len());
+        p.arrival_us
+    };
+    let mut now = hour;
+    for _ in 0..1000 {
+        now = push(&mut est, now + 1000);
+    }
+    let steady = est.offered_bps();
+    assert!((9.0e6..10.0e6).contains(&steady), "{steady}");
+    push(&mut est, now + hour);
+    for _ in 0..20_000 {
+        now = push(&mut est, now + 1000);
+    }
+    let after = est.offered_bps();
+    assert!((9.0e6..10.0e6).contains(&after), "{after}");
+    let still = now;
+    for _ in 0..20_000 {
+        push(&mut est, still);
+    }
+    assert!(longest <= MAX_OFFERED, "{longest} entries");
+}

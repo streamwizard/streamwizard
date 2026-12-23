@@ -1,6 +1,6 @@
 import { ApplicationCommandType, ContextMenuCommandBuilder, InteractionContextType, MessageFlags } from "discord.js";
 import type { ContextMenuCommand } from "../types/discord";
-import { handleCreate, setPendingOpen } from "../lib/tickets";
+import { addPendingOpen, handleCreate } from "../lib/tickets";
 
 const QUOTE_MAX = 1500;
 
@@ -19,10 +19,10 @@ export default {
     }
     const message = interaction.targetMessage;
     const quoted = message.content.trim();
-    setPendingOpen(interaction.guildId, interaction.user.id, {
+    const noteId = addPendingOpen(interaction.guildId, interaction.user.id, {
       referencesMessageUrl: message.url,
       description: quoted ? `> ${quoted.slice(0, QUOTE_MAX).replace(/\n/g, "\n> ")}\n\n` : undefined,
     });
-    await handleCreate(interaction, null);
+    await handleCreate(interaction, null, noteId);
   },
 } satisfies ContextMenuCommand;

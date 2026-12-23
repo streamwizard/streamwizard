@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, PackageCheck, X } from "lucide-react";
@@ -8,6 +8,7 @@ import { approveLibraryEntry, rejectLibraryEntry } from "@/actions/widget-librar
 import { buildWidgetSrcdoc, mergeFieldValues } from "@repo/ui/overlay";
 import type { PendingEntry } from "@/types/widget-library";
 import { LocalTime } from "@/components/shared/local-time";
+import { useActionTransition } from "@/hooks/use-action-transition";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +34,7 @@ import {
 
 export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
   const [actionId, setActionId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<PendingEntry | null>(null);
 
@@ -50,8 +51,6 @@ export function AdminWidgetLibraryClient({ entries }: { entries: PendingEntry[] 
         toast.success(done);
         onDone?.();
         router.refresh();
-      } catch {
-        toast.error(`Couldn't update "${entry.title}"`, { description: "The request didn't go through. Try again." });
       } finally {
         setActionId(null);
       }

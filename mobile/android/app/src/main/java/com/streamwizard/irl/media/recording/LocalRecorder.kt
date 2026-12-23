@@ -70,6 +70,8 @@ class LocalRecorder(
     partUs: Long? = null,
     /** The number of the next part; shared by the recorders of one stream, so no two write the same part. */
     private val nextPart: () -> Int = AtomicInteger(firstPart)::incrementAndGet,
+    /** An MP4 part (by name) that could not be finalized or saved; called on the recorder thread. */
+    private val onPartFailed: (String) -> Unit = {},
 ) : EncodedFrameSink {
 
     data class Summary(
@@ -264,7 +266,9 @@ class LocalRecorder(
         } catch (e: RuntimeException) {
             "${mp4.name} could not be finalized (${e.javaClass.simpleName})"
         }
-        if (failed != null && error == null) error = failed
+        if (failed == null) return
+        if (error == null) error = failed
+        if (mp4.opened) runCatching { onPartFailed(mp4.name) }
     }
 
     private fun summary() = Summary(

@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type { TwitchVideo } from "@/types/twitch-video";
 import { getVideos, deleteVideos } from "@/actions/twitch/vods";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { guardRequest } from "@/lib/actions/guard-request";
 import { VodsTable } from "./vods-table";
 import { VodsTableSkeleton } from "./vods-table-skeleton";
 import { DeleteConfirmDialog } from "./delete-confirm-dialog";
@@ -10,6 +12,8 @@ import { Button } from "@repo/ui";
 import { toast } from "sonner";
 import { Trash2, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
+
+const VIDEOS_NOT_LOADED = "Couldn't load your videos. Check your connection, then try again.";
 
 interface VodsPageClientProps {
   initialVideos: TwitchVideo[];
@@ -34,7 +38,7 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Loading states
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useActionTransition();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Get selected videos for delete dialog
@@ -49,7 +53,8 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const result = await getVideos();
+      const result = await guardRequest(() => getVideos(), VIDEOS_NOT_LOADED);
+      if (!result) return;
       if (result.success && result.videos) {
         setVideos(result.videos);
         setCursor(result.cursor);
@@ -78,7 +83,7 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
       } else {
         toast.error(result.error || "Failed to load next page");
       }
-    });
+    }, VIDEOS_NOT_LOADED);
   };
 
   // Handle previous page
@@ -99,7 +104,7 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
       } else {
         toast.error(result.error || "Failed to load previous page");
       }
-    });
+    }, VIDEOS_NOT_LOADED);
   };
 
   // Handle delete confirmation
@@ -112,7 +117,11 @@ export function VodsPageClient({ initialVideos, initialCursor }: VodsPageClientP
       return;
     }
 
-    const result = await deleteVideos(idsToDelete);
+    const result = await guardRequest(
+      () => deleteVideos(idsToDelete),
+      "We didn't get an answer, so those videos may already be deleted. Refresh the list to find out."
+    );
+    if (!result) return;
 
     if (result.success) {
       toast.success(`Successfully deleted ${result.deletedIds?.length || 0} video(s)`);

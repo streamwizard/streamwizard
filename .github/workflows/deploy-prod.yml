@@ -32,21 +32,23 @@ jobs:
       }}
     steps:
       # This job runs once per completed upstream workflow. Merge only when the
-      # latest completed run of *both* upstreams on main is green, so app code
-      # never ships on top of a failed database migration. If the other
-      # upstream is still running, this run ends early and its completion
-      # triggers a fresh evaluation.
+      # latest run of *both* upstreams for this exact commit is green, so app
+      # code never ships before its own database migrations. A run for another
+      # commit doesn't count. If the other upstream is still running or hasn't
+      # started, this run ends early and its completion triggers a fresh
+      # evaluation.
       - name: Require Build Check and DB migrations both green
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           ready=true
           for wf in build-check.yml deploy-prod-db.yml; do
-            conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --branch main --limit 20 \
+            conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --branch main --commit "$SHA" --limit 20 \
               --json status,conclusion,event \
               --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")][0] | select(.status == "completed") | .conclusion')
-            echo "$wf: ${conclusion:-not completed}"
+            echo "$wf for ${SHA:0:8}: ${conclusion:-no completed run}"
             [ "$conclusion" = "success" ] || ready=false
           done
           echo "ready=$ready" >> "$GITHUB_OUTPUT"

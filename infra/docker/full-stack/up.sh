@@ -7,7 +7,10 @@
 #   infra/docker/full-stack/up.sh <args>     any other `docker compose` command
 #
 # Needs: `supabase start` in this repository, `doppler login`,
-# ../obs-instance-manager/.env.local (its scripts/local/register-node.sh),
+# separate obs-instance-manager and obs-cloud-container checkouts next to this
+# repository (not apps/obs-instance-manager and infra/obs-cloud-container in it),
+# ../obs-instance-manager/.env.local (its scripts/local/register-node.sh; add
+# S3_ACCESS_KEY and S3_SECRET_KEY by hand if it has none),
 # infra/docker/ingest/.env.local (SWL_NODE_API_KEY) and the MinIO client `mc`
 # (installs the OBS plugin in the manager's S3 bucket, SWIRL-31).
 #

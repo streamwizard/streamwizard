@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
@@ -16,6 +16,8 @@ import {
   Button,
 } from "@repo/ui";
 import { resyncEventSubAction, setAdminRoleAction, unlinkDiscordAction } from "@/actions/users/users";
+import { useActionTransition } from "@/hooks/use-action-transition";
+import { requestFailureMessage } from "@/lib/actions/guard-request";
 
 interface Controlled {
   open: boolean;
@@ -39,7 +41,7 @@ function ConfirmAction({
   run: () => Promise<{ error: string | null }>;
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const onConfirm = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -122,7 +124,7 @@ export function UnlinkDiscordButton({ userId, name }: { userId: string; name: st
 /** One resync, shared by the EventSub tab button and the Actions menu. */
 export function useResyncEventSub(userId: string) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useActionTransition();
 
   const resync = () => {
     startTransition(async () => {
@@ -131,9 +133,9 @@ export function useResyncEventSub(userId: string) {
       let result: Awaited<ReturnType<typeof resyncEventSubAction>>;
       try {
         result = await resyncEventSubAction(userId);
-      } catch {
+      } catch (error) {
         // Without this the loading toast would spin forever when the request itself fails.
-        toast.error("Couldn't run the resync. Reload and try again.", { id });
+        toast.error(requestFailureMessage(error), { id });
         return;
       }
       if (result.error) {

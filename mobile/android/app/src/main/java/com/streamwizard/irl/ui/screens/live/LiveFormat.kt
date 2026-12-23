@@ -3,6 +3,8 @@ package com.streamwizard.irl.ui.screens.live
 import android.os.PowerManager
 import com.streamwizard.irl.net.LimitState
 import com.streamwizard.irl.net.LinkKind
+import com.streamwizard.irl.stream.PartHealth
+import com.streamwizard.irl.stream.RecordingProblem
 import com.streamwizard.irl.stream.RecoveryState
 import com.streamwizard.irl.stream.StreamPhase
 import com.streamwizard.irl.stream.StreamState
@@ -104,19 +106,46 @@ val WAITING_FOR_NETWORK_BANNER = TroubleBanner("Waiting for network", "Your phon
 
 val RECONNECTING_BANNER = TroubleBanner("Reconnecting", "Connection to the server dropped. Reconnecting…", tone = NoticeTone.ERROR)
 
+/** The camera or the video encoder stopped; the watchdog restarts it until it works (SWIRL-123). */
+val NO_VIDEO_BANNER = TroubleBanner(
+    "No video",
+    "Viewers see a frozen picture. Restarting the camera. If another app uses it, close that app.",
+    tone = NoticeTone.ERROR,
+)
+
+/** No encoder on this phone takes the chosen format: a restart cannot help. */
+val NO_ENCODER_BANNER = TroubleBanner(
+    "No video",
+    "This phone can't stream in this video format. Stop, then pick another one in Settings, Video.",
+    tone = NoticeTone.ERROR,
+)
+
+val NO_SOUND_BANNER = TroubleBanner("No sound", "Viewers can't hear you. Restarting the mic.", tone = NoticeTone.ERROR)
+
 val VPN_BANNER = TroubleBanner(
     "VPN blocks bonding",
     "All links go through the VPN, so no bonding. Exclude StreamWizard in your VPN app (split tunnelling), or turn the VPN off.",
 )
 
+private fun noSoundBanner(audio: PartHealth): TroubleBanner? = when (audio) {
+    PartHealth.Ok, PartHealth.Off -> null
+    is PartHealth.Taken -> TroubleBanner(
+        "No sound",
+        "${audio.reason.replaceFirstChar { it.uppercase() }}. Viewers hear you again once it's free.",
+        tone = NoticeTone.ERROR,
+    )
+    is PartHealth.Failed -> NO_SOUND_BANNER
+}
+
 /**
- * While streaming: session recovery first, then an urgent battery, memory or heat warning (the
- * stream may stop soon, SWIRL-124), then a link that is down (one that never answered yet is still
- * coming up, not lost), then the other power warnings, then a VPN that blocks bonding (SWIRL-210),
- * then the mic choice notice ([micNotice], `MicNotice`: the chosen mic is not connected, SWIRL-341);
- * null when all is well.
+ * While streaming: session recovery first, then no video, then an urgent battery, memory or heat
+ * warning (the stream may stop soon, SWIRL-124), then all links down, then no sound, then one link
+ * that is down (one that never answered yet is still coming up, not lost), then the other power
+ * warnings, then a VPN that blocks bonding (SWIRL-210), then the mic choice notice
+ * ([micNotice], `MicNotice`: the chosen mic is not connected, SWIRL-341), then a problem with the
+ * phone [recording]; null when all is well.
  */
-fun troubleBanner(state: StreamState, micNotice: String? = null): TroubleBanner? {
+fun troubleBanner(state: StreamState, micNotice: String? = null, recording: RecordingProblem? = null): TroubleBanner? {
     if (state.phase != StreamPhase.STREAMING) return null
     // Plain words per state; the raw error ([StreamState.recoveryMessage]) stays in the event log (SWIRL-371).
     when (state.recovery) {
@@ -125,11 +154,18 @@ fun troubleBanner(state: StreamState, micNotice: String? = null): TroubleBanner?
         RecoveryState.WAITING_FOR_NETWORK -> return WAITING_FOR_NETWORK_BANNER
         RecoveryState.NEW_SESSION -> return RECONNECTING_BANNER
     }
+    (state.media.video as? PartHealth.Failed)?.let { return if (it.restartable) NO_VIDEO_BANNER else NO_ENCODER_BANNER }
     val power = state.powerWarning?.let { TroubleBanner(it.title, it.body, tone = if (it.urgent) NoticeTone.ERROR else NoticeTone.WARN) }
     if (state.powerWarning?.urgent == true) return power
     val down = state.links.filter { !it.alive && it.lastRxAgeUs != Long.MAX_VALUE }
-    if (down.isEmpty()) return power ?: (if (state.vpnBlocksBonding) VPN_BANNER else null) ?: micNotice?.let { TroubleBanner("Microphone", it) }
     val up = state.links.filter { it.alive }.map { it.kind.displayName() }.distinct()
-    if (up.isEmpty()) return TroubleBanner("All connections lost", "Reconnecting…", tone = NoticeTone.ERROR)
+    if (down.isNotEmpty() && up.isEmpty()) return TroubleBanner("All connections lost", "Reconnecting…", tone = NoticeTone.ERROR)
+    noSoundBanner(state.media.audio)?.let { return it }
+    if (down.isEmpty()) {
+        return power
+            ?: (if (state.vpnBlocksBonding) VPN_BANNER else null)
+            ?: micNotice?.let { TroubleBanner("Microphone", it) }
+            ?: recording?.let { TroubleBanner(it.title, it.body) }
+    }
     return TroubleBanner("${down.first().kind.displayName()} connection lost", "Streaming on ${up.joinToString(" and ")} only.")
 }

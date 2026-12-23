@@ -5,9 +5,9 @@
 //! | What | Where | When |
 //! |---|---|---|
 //! | session open | rest-api `POST /api/ingest-nodes/sessions` (201) | an SRT/SRTLA sender connects (stream key), or a phone session's first authentic packet (`swl`, wire id) |
-//! | session re-check | rest-api `GET /api/ingest-nodes/sessions/:id` (200 `{output_keys, srt_passphrase}`, 404 revoked) | every `recheck_interval` (60 s) per SRT/SRTLA session (SWIRL-457; 404 ends it, so does another `srt_passphrase` (SWIRL-502), other errors fail open) |
+//! | session re-check | rest-api `GET /api/ingest-nodes/sessions/:id` (200 `{output_keys, srt_passphrase}`, 404 `{"revoked": true}`) | every `recheck_interval` (60 s) per SRT/SRTLA session (SWIRL-457; that 404 ends it, so does another `srt_passphrase` (SWIRL-502), other errors fail open) |
 //! | SRT passphrase | rest-api `POST /api/ingest-nodes/srt-passphrase` `{stream_key}` (200 `{srt_passphrase}`; 403 invalid key; 429 miss limit) | a handshake with a stream key the SRT input has not cached, or cached over 60 s ago, in the background (SWIRL-502, [`srt_in`](crate::srt_in)) |
-//! | session end | rest-api `POST /api/ingest-nodes/sessions/:id/end` | the sender or phone leaves (or is silent [`DEFAULT_REPORT_GAP`]) |
+//! | session end | rest-api `POST /api/ingest-nodes/sessions/:id/end` | the sender or phone leaves (or is silent [`DEFAULT_REPORT_GAP`]); retried for [`END_RETRY_FOR`] |
 //! | stats rows | rest-api `POST /api/ingest-nodes/session-stats` | one batch per node every [`BATCH_INTERVAL`] (feeds `ingest_session_stats`) |
 //! | live stats | ws-server `/ws?role=ingest-node`, `ingest_stats` frames | every [`DEFAULT_STATS_INTERVAL`] per open session (auto scene switcher, live status card) |
 //!
@@ -67,6 +67,10 @@ pub const DEFAULT_REPORT_GAP: Duration = Duration::from_secs(5);
 /// Period of the stats batch posts to rest-api (the old ingest-control's
 /// `FLUSH_INTERVAL_MS`).
 pub const BATCH_INTERVAL: Duration = Duration::from_secs(30);
+/// How long a session end is retried: longer than a rest-api redeploy. An
+/// end that never arrives leaves the session open until the database closes
+/// it after an hour without stats.
+pub const END_RETRY_FOR: Duration = Duration::from_secs(600);
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -87,6 +91,8 @@ pub struct ControlConfig {
     pub stats_max_age: Duration,
     /// Period of the stats batch posts. Default 30 s.
     pub batch_interval: Duration,
+    /// See [`END_RETRY_FOR`]. Default 10 min.
+    pub end_retry_for: Duration,
 }
 
 impl Default for ControlConfig {
@@ -97,6 +103,7 @@ impl Default for ControlConfig {
             stats_queue: 2,
             stats_max_age: Duration::from_secs(3),
             batch_interval: BATCH_INTERVAL,
+            end_retry_for: END_RETRY_FOR,
         }
     }
 }
@@ -108,6 +115,7 @@ impl ControlConfig {
             || self.stats_queue == 0
             || self.stats_max_age.is_zero()
             || self.batch_interval.is_zero()
+            || self.end_retry_for.is_zero()
         {
             return Err(ConfigError::Invalid {
                 var: "session report config",
