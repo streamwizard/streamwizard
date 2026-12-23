@@ -227,12 +227,15 @@ export interface FakeGuild {
   addMember(id: string, options?: { roleIds?: string[]; bot?: boolean }): GuildMember;
   /** The member leaves the server. */
   removeMember(id: string): void;
+  /** A Discord category for ticket channels, still empty. */
+  addCategory(id: string): void;
   addChannel(id: string, options?: { parentId?: string | null; overwrites?: OverwriteData[] }): FakeChannel;
 }
 
 export function fakeGuild(id: string): FakeGuild {
   const members = new Collection<string, GuildMember>();
   const channels = new Map<string, FakeChannel>();
+  const categories = new Map<string, unknown>();
   const client = { user: { id: BOT_ID, username: "StreamWizard" }, users: { fetch: async () => ({ send: async () => {} }) } };
 
   const guild = {
@@ -255,6 +258,7 @@ export function fakeGuild(id: string): FakeGuild {
         return new Collection([...channels].map(([channelId, fake]) => [channelId, fake.channel]));
       },
       fetch: async (channelId: string) => {
+        if (categories.has(channelId)) return categories.get(channelId);
         const found = channels.get(channelId);
         if (!found || found.deleted) throw discordError(10003, "Unknown Channel");
         return found.channel;
@@ -345,8 +349,11 @@ export function fakeGuild(id: string): FakeGuild {
     return fake;
   }
 
+  const addCategory = (categoryId: string) =>
+    void categories.set(categoryId, { id: categoryId, type: ChannelType.GuildCategory, children: { cache: new Collection() } });
+
   addMember(BOT_ID, { bot: true });
-  return { guild, channels, addMember, removeMember: (memberId) => void members.delete(memberId), addChannel };
+  return { guild, channels, addMember, removeMember: (memberId) => void members.delete(memberId), addCategory, addChannel };
 }
 
 /** A message as the channel's history returns it. */
