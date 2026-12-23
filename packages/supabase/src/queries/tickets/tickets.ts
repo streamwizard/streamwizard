@@ -110,13 +110,13 @@ export async function createTicket(client: DBClient, input: CreateTicketInput): 
   return data;
 }
 
-export type TicketOpenerProfile = Pick<Database["public"]["Tables"]["users"]["Row"], "id" | "name" | "email">;
+export type TicketOpenerProfile = Pick<Database["public"]["Tables"]["users"]["Row"], "id" | "name">;
 
 // The linked StreamWizard account for a ticket opener, when their Discord is
 // linked (discord_tickets.opener_user_id → users.id). Lets staff see who the
 // opener is in StreamWizard, not just their Discord handle.
 export async function getTicketOpenerProfile(client: DBClient, userId: string): Promise<TicketOpenerProfile | null> {
-  const { data, error } = await client.from("users").select("id, name, email").eq("id", userId).maybeSingle();
+  const { data, error } = await client.from("users").select("id, name").eq("id", userId).maybeSingle();
 
   if (error) throw error;
   return data;

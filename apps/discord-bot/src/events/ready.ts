@@ -1,4 +1,5 @@
 import { Events } from "discord.js";
+import { env } from "@/lib/env";
 import { reconcileVoiceSessions } from "@/lib/activity/activity-tracker";
 import { startAnnouncementScheduler } from "../lib/announcements/scheduler";
 import { startLogWorker } from "../lib/log-channel/worker";
@@ -13,6 +14,7 @@ export default {
   once: true,
   async execute(client) {
     console.log(`[discord] Logged in as ${client.user.tag}`);
+    if (!env.DISCORD_GUILD_ID) console.warn("[discord] DISCORD_GUILD_ID is not set: commands work in every server the bot is in");
 
     // Close any voice sessions left open by a previous run and start fresh ones
     // for members currently in voice.

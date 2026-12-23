@@ -25,6 +25,7 @@ import {
 import { getOpenerTicketStats } from "@repo/supabase/queries/tickets/lifecycle";
 import { reportError } from "@repo/sentry";
 import { expireReply } from "@/lib/ephemeral";
+import { isOwnGuild } from "@/lib/own-guild";
 import { markSelfAction } from "@/lib/server-log/self-actions";
 import { computeTicketOverwrites, renderChannelName, whyCannotOpen } from "@/lib/tickets/access";
 import { trackTicketChannel } from "@/lib/tickets/ticket-activity";
@@ -133,6 +134,7 @@ export interface OpenContext {
  */
 export async function findDmTicketGuild(client: Client<true>, user: User): Promise<{ guild: Guild; member: GuildMember; config: TicketConfig } | null> {
   for (const guild of client.guilds.cache.values()) {
+    if (!isOwnGuild(guild.id)) continue;
     const config = await getTicketConfig(guild.id);
     if (!config.settings?.dm_open_enabled) continue;
     const member = await guild.members.fetch(user.id).catch(() => null);

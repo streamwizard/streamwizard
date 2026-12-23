@@ -1,6 +1,7 @@
 import { Events, MessageFlags } from "discord.js";
 import { isContextMenuCommand, type BotEvent } from "../types/discord";
 import { reportError } from "@repo/sentry";
+import { isOwnGuild } from "@/lib/own-guild";
 import { canRunCommand } from "../lib/permissions";
 import { handleTicketInteraction } from "../lib/tickets";
 import { handleSetupInteraction } from "@/lib/setup/setup-wizard";
@@ -11,6 +12,12 @@ import { trackCommand } from "../lib/command-tracking";
 export default {
   name: Events.InteractionCreate,
   async execute(interaction) {
+    if (interaction.guildId && !isOwnGuild(interaction.guildId)) {
+      if (interaction.isAutocomplete()) await interaction.respond([]);
+      else await interaction.reply({ content: "This bot only works in the StreamWizard server.", flags: MessageFlags.Ephemeral });
+      return;
+    }
+
     if (interaction.isAutocomplete()) {
       const command = interaction.client.commands.get(interaction.commandName);
       try {

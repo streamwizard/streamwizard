@@ -14,8 +14,8 @@ const schema = z.object({
   // Discord
   DISCORD_BOT_TOKEN: z.string().min(1),
   DISCORD_CLIENT_ID: z.string().min(1),
-  // Scopes slash command registration to a single guild for instant propagation in dev.
-  // Omit in staging/production to register commands globally.
+  // The StreamWizard server, the only one the bot answers in (lib/own-guild.ts).
+  // deploy-commands also registers the slash commands to it instead of globally.
   DISCORD_GUILD_ID: z.string().min(1).optional(),
 
   // Internal HTTP server for web-admin (cache refresh, panel re-post, test
