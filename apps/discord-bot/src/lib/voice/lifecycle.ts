@@ -123,7 +123,7 @@ export async function createForMember(member: GuildMember, hub: VoiceHub, lobby:
     // What the owner had last time in this hub, the hub's defaults otherwise.
     // A member blocked from renaming gets the lobby's name whatever they saved.
     const prefs = await loadOwnerPrefs(hub, member.id);
-    const blocked = prefs?.name ? await isRenameBlocked(guild.id, member.id) : false;
+    const blocked = await isRenameBlocked(guild.id, member.id);
     const start = startingState(hub, prefs && blocked ? { ...prefs, name: null } : prefs, {
       templateName: renderChannelName(hub.name_template, { username: member.user.username, displayname: member.displayName }),
       ownerId: member.id,
@@ -139,6 +139,7 @@ export async function createForMember(member: GuildMember, hub: VoiceHub, lobby:
         everyoneId: guild.id,
         botId: guild.client.user.id,
         ownerId: member.id,
+        ownerCanRename: !blocked,
         locked: start.locked,
         hidden: start.hidden,
         bannedUserIds: start.bannedUserIds,
