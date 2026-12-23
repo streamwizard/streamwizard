@@ -447,11 +447,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "clip_folders_parent_folder_id_fkey"
-            columns: ["parent_folder_id"]
+            foreignKeyName: "clip_folders_parent_folder_id_user_id_fkey"
+            columns: ["parent_folder_id", "user_id"]
             isOneToOne: false
             referencedRelation: "clip_folders"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "user_id"]
           },
         ]
       }
@@ -4430,6 +4430,7 @@ export type Database = {
           installs: number
           is_approved: boolean
           likes: number
+          review_hash: string
           source: Json | null
           tags: string[]
           title: string
@@ -4443,6 +4444,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          review_hash?: string
           source?: Json | null
           tags?: string[]
           title: string
@@ -4456,6 +4458,7 @@ export type Database = {
           installs?: number
           is_approved?: boolean
           likes?: number
+          review_hash?: string
           source?: Json | null
           tags?: string[]
           title?: string
@@ -5207,11 +5210,11 @@ export type Database = {
             referencedColumns: ["twitch_user_id"]
           },
           {
-            foreignKeyName: "stream_events_stream_id_fkey"
-            columns: ["stream_id"]
+            foreignKeyName: "stream_events_stream_id_broadcaster_id_fkey"
+            columns: ["stream_id", "broadcaster_id"]
             isOneToOne: false
             referencedRelation: "vods"
-            referencedColumns: ["stream_id"]
+            referencedColumns: ["stream_id", "broadcaster_id"]
           },
         ]
       }
@@ -5815,6 +5818,10 @@ export type Database = {
       apply_user_state_op: {
         Args: { p_key: string; p_op: string; p_user_id: string; p_value?: Json }
         Returns: Json
+      }
+      approve_widget_library_entry: {
+        Args: { p_entry_id: string; p_review_hash: string }
+        Returns: boolean
       }
       archive_ticket_message: {
         Args: {
@@ -6616,6 +6623,33 @@ export type Database = {
           vod_offset: number
         }[]
       }
+      get_clips_with_folders: {
+        Args: { p_broadcaster_id?: string; p_limit?: number }
+        Returns: {
+          broadcaster_id: string
+          broadcaster_name: string
+          created_at: string
+          created_at_twitch: string
+          creator_id: string
+          creator_name: string
+          duration: number
+          embed_url: string
+          folders: Json
+          game_id: string
+          game_name: string
+          id: string
+          is_featured: boolean
+          language: string
+          thumbnail_url: string
+          title: string
+          twitch_clip_id: string
+          url: string
+          user_id: string
+          video_id: string
+          view_count: number
+          vod_offset: number
+        }[]
+      }
       get_label_period_leaders: {
         Args: { p_broadcaster_id: string }
         Returns: Json
@@ -6737,6 +6771,15 @@ export type Database = {
         Returns: string
       }
       next_ticket_number: { Args: { p_guild_id: string }; Returns: number }
+      overlay_widget_library_review_hash: {
+        Args: {
+          p_description: string
+          p_source: Json
+          p_tags: string[]
+          p_title: string
+        }
+        Returns: string
+      }
       overlay_widget_source_snapshot: {
         Args: { p_widget_id: string }
         Returns: Json
