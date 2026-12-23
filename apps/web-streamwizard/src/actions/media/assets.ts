@@ -10,8 +10,8 @@ import { createAdminClient } from "@repo/supabase/next/admin";
 import { revalidatePath } from "next/cache";
 
 import {
+  confirmUserAsset,
   deleteUserAsset,
-  markAssetReady,
   reserveUserAsset,
   selectReadyAssets,
   selectStorageUsage,
@@ -29,17 +29,24 @@ import { createAssetUploadSchema, MAX_ASSET_FILE_BYTES } from "@/schemas/assets"
 // stored in Cloudflare R2. Upload flow is presign -> browser PUT -> confirm:
 // createAssetUpload checks quota and mints a presigned PUT, the client uploads
 // directly to R2, confirmAssetUpload verifies the object via HeadObject and
-// records its exact size. Only confirmed ('ready') rows count toward usage;
+// marks the row ready. Only confirmed ('ready') rows count toward usage;
 // pending rows younger than an hour reserve quota so parallel uploads can't
-// oversubscribe it. Users can only read user_assets; every write here uses the
-// service-role client, scoped by user_id. rest-api's asset reconciler cleans
-// up abandoned uploads and orphaned objects every hour.
+// oversubscribe it, and an upload confirmed after its reservation ran out is
+// checked against the quota again. Users can only read user_assets; every
+// write here uses the service-role client, scoped by user_id. rest-api's asset
+// reconciler cleans up abandoned uploads and orphaned objects every hour.
 
 // Every account gets 100MB for now, paid plans included. A plan can still raise
 // it via plans.limits->storage->asset_quota_mb.
 const DEFAULT_QUOTA_MB = 100;
 const PENDING_RESERVATION_MS = 60 * 60 * 1000;
 const PRESIGN_EXPIRY_SECONDS = 300;
+const NO_ROOM = "Not enough storage left. Delete something to make room.";
+
+/** Pending rows created at or after this still hold their room. */
+function reservationCutoff(): string {
+  return new Date(Date.now() - PENDING_RESERVATION_MS).toISOString();
+}
 
 function getR2(): R2Storage {
   const r2 = getAssetsStorage();
@@ -139,14 +146,14 @@ export async function createAssetUpload(input: {
       sizeBytes: upload.sizeBytes,
       kind,
       quotaBytes: quota,
-      reservationCutoff: new Date(Date.now() - PENDING_RESERVATION_MS).toISOString(),
+      reservationCutoff: reservationCutoff(),
     });
     if (reserveError) {
       reportError(reserveError, "actions/assets");
       return { data: null, error: "Failed to start the upload." };
     }
     if (!reserved) {
-      return { data: null, error: "Not enough storage left. Delete something to make room." };
+      return { data: null, error: NO_ROOM };
     }
 
     const uploadUrl = await r2.presignPut(key, upload.mimeType, upload.sizeBytes, PRESIGN_EXPIRY_SECONDS);
@@ -184,11 +191,24 @@ export async function confirmAssetUpload(
         await deleteUserAsset(admin, asset.id, user.id);
         return { data: null, error: "That upload doesn't match the file you picked. Try again." };
       }
-      const { error: updateError } = await markAssetReady(admin, asset.id, user.id, head.size);
-      if (updateError) {
-        reportError(updateError, "actions/assets");
+      // The plan's quota as it is now: an upload whose reservation ran out
+      // only becomes ready when it still fits.
+      const { data: outcome, error: confirmError } = await confirmUserAsset(admin, {
+        id: asset.id,
+        userId: user.id,
+        quotaBytes: await getQuotaBytes(supabase, user.id),
+        reservationCutoff: reservationCutoff(),
+      });
+      if (confirmError) {
+        reportError(confirmError, "actions/assets");
         return { data: null, error: "Failed to finish the upload." };
       }
+      if (outcome === "no_room") {
+        await r2.deleteObject(asset.key);
+        await deleteUserAsset(admin, asset.id, user.id);
+        return { data: null, error: NO_ROOM };
+      }
+      if (outcome !== "ready") return { data: null, error: "Upload not found." };
       await track("media_uploaded", { mime_type: asset.mime_type, size_kb: Math.round(head.size / 1024) }, user);
     }
     revalidatePath("/dashboard/media");
@@ -207,7 +227,10 @@ export async function deleteAsset(assetId: string): Promise<{ data: AssetListing
   if (!parsedId.success) return { data: null, error: "File not found." };
 
   const { data: asset } = await selectUserAsset(supabase, parsedId.data, user.id);
-  if (!asset) return { data: null, error: "File not found." };
+  // Only finished uploads are deleted here; the library lists nothing else. An
+  // upload still on its way keeps its row, and with it its reserved room, until
+  // it is confirmed or the hourly clean-up removes it.
+  if (!asset || asset.status !== "ready") return { data: null, error: "File not found." };
   // Rows written before the RLS lockdown could carry a rewritten key; only
   // ever delete objects under this user's own prefix.
   if (!asset.key.startsWith(`assets/${user.id}/${asset.id}/`)) {
