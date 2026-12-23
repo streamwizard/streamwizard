@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { type FileHandle, open, readdir, readlink, rm } from "node:fs/promises";
+import { type FileHandle, open, readdir, readlink, rm, symlink } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
   bucket,
@@ -99,6 +99,21 @@ describe("pullObsConfig", () => {
     expect(await Bun.file(join(cfgDir, "basic/scenes/Main.json")).text()).toBe("newer");
     expect(await Bun.file(join(cfgDir, "basic/profiles/StreamWizard/basic.ini")).text()).toBe("[Video] plan");
     expect(await Bun.file(join(cfgDir, "basic/profiles/Other/basic.ini")).exists()).toBe(false);
+  });
+
+  test("doesn't start from a leftover dir whose profile folder is behind a link", async () => {
+    bucket.set(`${TEMPLATE}basic/profiles/StreamWizard/basic.ini`, enc("[Video] plan"));
+    await pullObsConfig(USER, ID);
+    const elsewhere = join(CONFIG_BASE, "elsewhere");
+    await writeLocal(join(elsewhere, "profiles/Other/basic.ini"), "not ours");
+    await rm(join(cfgDir, "basic"), { recursive: true });
+    await symlink(elsewhere, join(cfgDir, "basic"));
+    await writeLocal(join(cfgDir, "global.ini"), "newer");
+    s3.failPut = () => true;
+
+    await expect(pullObsConfig(USER, ID)).rejects.toThrow("Symlinked paths are not allowed");
+    expect((await readdir(elsewhere, { recursive: true })).sort()).toEqual(["profiles", "profiles/Other", "profiles/Other/basic.ini"]);
+    expect(await Bun.file(join(cfgDir, "global.ini")).text()).toBe("newer");
   });
 });
 

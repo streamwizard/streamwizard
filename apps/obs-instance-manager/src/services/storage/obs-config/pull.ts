@@ -2,6 +2,7 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { debug, log } from "@/utils/logger";
 import { isPluginPath, isSyncedConfigPath, isSyncedMediaPath } from "@/services/storage/obs-sync-policy";
+import { resolveSafe } from "@/services/storage/media-paths";
 import { listObjects } from "@/services/storage/s3-objects";
 import { emptyManifest, writeManifest, type SyncManifest } from "./manifest";
 import { fsyncPath, fsyncTree } from "./fsync";
@@ -26,9 +27,10 @@ import { setAsideUnpulledConfig } from "./set-aside";
 // Replaces the local basic/profiles/ with the template's. Wipes first, so if
 // S3 is down the instance boots without a profile (OBS creates a default)
 // rather than with a user-edited one.
-async function applyTemplateProfile(instanceId: string, template: string): Promise<void> {
+// `profiles` is that folder, already checked for links.
+async function applyTemplateProfile(instanceId: string, template: string, profiles: string): Promise<void> {
   const localBase = localConfigDir(instanceId);
-  await rm(join(localBase, "basic", "profiles"), { recursive: true, force: true });
+  await rm(profiles, { recursive: true, force: true });
   const tPrefix = templatePrefix(template);
   const keys = (await listObjects(`${tPrefix}basic/profiles/`)).map((o) => o.key);
   await downloadPrefix(keys, tPrefix, localBase, {
@@ -66,8 +68,9 @@ export async function pullObsConfig(userId: string, instanceId: string, template
         error: (e as Error).message,
       });
       // The profile is still plan-owned: never start from one the user may
-      // have edited in the last run.
-      await applyTemplateProfile(instanceId, template).catch((err) =>
+      // have edited in the last run. A link in its path fails the start.
+      const profiles = await resolveSafe(localConfigDir(instanceId), "basic/profiles");
+      await applyTemplateProfile(instanceId, template, profiles).catch((err) =>
         log("warn", "could not re-apply template profile to leftover config", {
           instanceId,
           error: (err as Error).message,
