@@ -9,8 +9,10 @@ import {
   deleteOverlayItemsByIds,
   getOverlayItemGroups,
   getOverlayItems,
+  getOverlayScene as getStoredScene,
   getOverlaySceneRow,
   insertOverlayItemsReturningRows,
+  updateOverlayScene as updateSceneRow,
   upsertOverlayItemGroups,
   upsertOverlayItemsReturningRows,
 } from "@repo/supabase/queries/overlays/overlays";
@@ -21,12 +23,12 @@ import {
   type OverlayItem,
   type OverlayItemConfig,
   type OverlayItemGroup,
-  type OverlaySceneWithItems,
 } from "@repo/ui/components/overlay/types/item";
 import { sanitizeGroups } from "@/components/overlays/editor/layers/item-groups";
 import { tryAuthContext } from "@/lib/auth";
 import { track } from "@/lib/tracking/track";
 import { mergeSavedItemRows, overlayItemRowChanged } from "@/lib/overlays/save-batch";
+import { sceneSavedAt, sceneVersion, type EditorScene } from "@/lib/overlays/scene-version";
 import { diffOverlaySave, type StoredOverlayItem, type WidgetRef } from "@/lib/overlays/save-diff";
 import { getOverlayScene } from "./scenes";
 import {
@@ -38,13 +40,20 @@ import {
 
 const SAVE_FAILED = "This overlay couldn't be saved. Reload the editor and try again.";
 
+const SAVED_ELSEWHERE =
+  "This overlay was saved somewhere else after you opened it. Reload to get that version. We keep your changes here and offer them back after the reload.";
+
 // A save that swaps out a whole overlay is still one save, not 200 events.
 const MAX_WIDGET_EVENTS_PER_SAVE = 40;
 
-// A widget whose settings fail the schema; Zod's first hint is shown when it has one.
-const INVALID_ITEM = "One of the widgets has settings we can't save.";
+/** Names the widget whose settings fail the schema, with Zod's first hint. */
+function invalidItemMessage(item: SavedOverlayItem, error: Parameters<typeof zodErrorMessage>[0]): string {
+  return `"${item.label || item.type}" can't be saved like this. ${zodErrorMessage(error, "Check its settings.")}`;
+}
 
-interface OverlayItemInput {
+/** An editor item as a save sends it. `id` is missing until the item has been stored. */
+export interface SavedOverlayItem {
+  temp_id: string;
   id?: string;
   scene_id: string;
   type: string;
@@ -72,6 +81,18 @@ interface OverlayItemInput {
   group_id?: string | null;
 }
 
+export interface SaveOverlayResult {
+  success: boolean;
+  error: string | null;
+  data: EditorScene | null;
+  /** temp-N id -> the DB id it was inserted as, so the editor can keep its selection. */
+  idMap: Record<string, string>;
+  /** Set when a save broke off halfway: the version that is stored now, to try again on. */
+  version?: string;
+}
+
+const refuse = (error: string): SaveOverlayResult => ({ success: false, error, data: null, idMap: {} });
+
 /**
  * Persists the editor's whole item list in one go: deletes what's gone, writes
  * the items that changed in one upsert, inserts what's new (roots before
@@ -82,30 +103,28 @@ interface OverlayItemInput {
  * Groups go around that: written before the items (the items point at them)
  * and the stale ones deleted after (nothing points at them any more). Group
  * ids come from the editor, so they need no remap.
+ *
+ * `base` is the scene's size in the editor and the version the editor loaded
+ * or last saved. The item list replaces the stored one, so a save based on an
+ * older version than the stored one is refused before anything is written.
  */
 export async function saveAllOverlayItems(
   rawSceneId: string,
-  itemsInput: Array<OverlayItemInput & { temp_id: string }>,
-  groupsInput: OverlayItemGroup[] = [],
-): Promise<{
-  success: boolean;
-  error: string | null;
-  data: OverlaySceneWithItems | null;
-  /** temp-N id -> the DB id it was inserted as, so the editor can keep its selection. */
-  idMap: Record<string, string>;
-}> {
+  itemsInput: SavedOverlayItem[],
+  groupsInput: OverlayItemGroup[],
+  base: Pick<EditorScene, "version" | "width" | "height">,
+): Promise<SaveOverlayResult> {
   const ctx = await tryAuthContext();
-  if (!ctx) return { success: false, error: "Unauthorized", data: null, idMap: {} };
+  if (!ctx) return refuse("Unauthorized");
   const { supabase } = ctx;
 
-  const input = saveOverlayItemsSchema.safeParse({ sceneId: rawSceneId, items: itemsInput, groups: groupsInput });
-  if (!input.success) {
-    return { success: false, error: SAVE_FAILED, data: null, idMap: {} };
-  }
+  const input = saveOverlayItemsSchema.safeParse({ sceneId: rawSceneId, items: itemsInput, groups: groupsInput, base });
+  if (!input.success) return refuse(SAVE_FAILED);
   const sceneId = input.data.sceneId;
   // Each item is validated against overlayItemSchema below, before it's written.
   const rawItems = input.data.items as unknown as typeof itemsInput;
   const rawGroups = input.data.groups;
+  const { version, ...size } = input.data.base;
 
   // RLS on overlay_items limits writes to the owner's scenes too; checking
   // here turns someone else's scene into a clear error before any delete.
@@ -116,13 +135,17 @@ export async function saveAllOverlayItems(
       getOverlayItems(supabase, sceneId),
       getOverlayItemGroups(supabase, sceneId),
     ]);
-  if (!ownedScene) return { success: false, error: "Not found", data: null, idMap: {} };
-  // Without the stored rows every item would look new and be inserted twice.
-  if (itemsFetchErr) {
-    reportError(itemsFetchErr, OVERLAYS_ERROR_SCOPE);
-    return { success: false, error: SAVE_FAILED, data: null, idMap: {} };
-  }
+  if (!ownedScene) return refuse("Not found");
+  // Without the stored rows every item would look new and be inserted twice,
+  // and there would be nothing to compare the editor's version with.
+  const fetchErr = itemsFetchErr ?? groupsFetchErr;
+  if (fetchErr) return refuse(toActionError(fetchErr, OVERLAYS_ERROR_SCOPE, SAVE_FAILED));
   const dbItems = dbItemRows ?? [];
+  const storedGroups = dbGroups ?? [];
+
+  if (version !== sceneVersion({ scene: ownedScene, items: dbItems, groups: storedGroups })) {
+    return refuse(SAVED_ELSEWHERE);
+  }
 
   // Only the group tree is cleaned here (dangling refs, cycles, empty groups);
   // each item is still validated on its own below.
@@ -154,13 +177,13 @@ export async function saveAllOverlayItems(
 
   /** Validates each item and maps it to an insert row, or returns the first error. */
   function buildInsertPayloads(
-    batch: Array<OverlayItemInput & { temp_id: string }>,
-    config: (item: OverlayItemInput) => OverlayItemConfig,
+    batch: SavedOverlayItem[],
+    config: (item: SavedOverlayItem) => OverlayItemConfig,
   ): { rows: ItemInsert[]; error?: string } {
     const rows: ItemInsert[] = [];
     for (const item of batch) {
       const parsed = overlayItemSchema.safeParse({ ...item, id: undefined, config: config(item) });
-      if (!parsed.success) return { rows: [], error: zodErrorMessage(parsed.error, INVALID_ITEM) };
+      if (!parsed.success) return { rows: [], error: invalidItemMessage(item, parsed.error) };
       rows.push({ scene_id: sceneId, ...overlayItemColumns(parsed.data) });
     }
     return { rows };
@@ -175,9 +198,7 @@ export async function saveAllOverlayItems(
       id: item.id,
       config: resolveClipFieldParentRefs(item.config, idMap),
     });
-    if (!parsed.success) {
-      return { success: false, error: zodErrorMessage(parsed.error, INVALID_ITEM), data: null, idMap: {} };
-    }
+    if (!parsed.success) return refuse(invalidItemMessage(item, parsed.error));
     const columns = overlayItemColumns(parsed.data);
     const row = { id: item.id!, scene_id: sceneId, ...columns };
     // An item nobody touched since the last save costs no write.
@@ -188,7 +209,21 @@ export async function saveAllOverlayItems(
   const newRoots = newItems.filter((i) => i.type !== "clip_display_field");
   const newChildren = newItems.filter((i) => i.type === "clip_display_field");
   const rootPayloads = buildInsertPayloads(newRoots, (item) => item.config);
-  if (rootPayloads.error) return { success: false, error: rootPayloads.error, data: null, idMap: {} };
+  if (rootPayloads.error) return refuse(rootPayloads.error);
+  // Built again once their parents have ids; this only checks them.
+  const childCheck = buildInsertPayloads(newChildren, (item) => item.config);
+  if (childCheck.error) return refuse(childCheck.error);
+
+  // From here on the scene may be half written. The version that is stored now
+  // goes back with the error, so trying again isn't taken for a save made elsewhere.
+  const breakOff = async (error: string): Promise<SaveOverlayResult> => {
+    const { scene, items: itemRows, groups: groupRows, error: readErr } = await getStoredScene(supabase, sceneId, ctx.user.id);
+    if (readErr) {
+      reportError(readErr, OVERLAYS_ERROR_SCOPE);
+      return refuse(error);
+    }
+    return { ...refuse(error), version: sceneVersion({ scene, items: itemRows, groups: groupRows }) };
+  };
 
   // Groups go first (items point at them); deletes don't depend on them.
   const [groupRes, delRes] = await Promise.all([
@@ -202,21 +237,24 @@ export async function saveAllOverlayItems(
   ]);
   const firstWriteErr = groupRes?.error ?? delRes?.error;
   if (firstWriteErr) {
-    return { success: false, error: toActionError(firstWriteErr, OVERLAYS_ERROR_SCOPE, SAVE_FAILED), data: null, idMap: {} };
+    return breakOff(toActionError(firstWriteErr, OVERLAYS_ERROR_SCOPE, SAVE_FAILED));
   }
 
   // Changed items in one upsert, new root items in one insert, side by side.
-  const [updateRes, rootRes] = await Promise.all([
+  // The canvas size goes with them: the layout was made for it.
+  const sizeChanged = size.width !== ownedScene.width || size.height !== ownedScene.height;
+  const [updateRes, rootRes, sizeRes] = await Promise.all([
     changedRows.length > 0 ? upsertOverlayItemsReturningRows(supabase, changedRows) : null,
     rootPayloads.rows.length > 0 ? insertOverlayItemsReturningRows(supabase, rootPayloads.rows) : null,
+    sizeChanged ? updateSceneRow(supabase, sceneId, ctx.user.id, size) : null,
   ]);
-  const itemWriteErr = updateRes?.error ?? rootRes?.error;
+  const itemWriteErr = updateRes?.error ?? rootRes?.error ?? sizeRes?.error;
   if (itemWriteErr) {
-    return { success: false, error: toActionError(itemWriteErr, OVERLAYS_ERROR_SCOPE, SAVE_FAILED), data: null, idMap: {} };
+    return breakOff(toActionError(itemWriteErr, OVERLAYS_ERROR_SCOPE, SAVE_FAILED));
   }
   const insertedRoots = rootRes?.data ?? [];
   if (insertedRoots.length !== newRoots.length) {
-    return { success: false, error: "Failed to assign new item ids", data: null, idMap: {} };
+    return breakOff("Failed to assign new item ids");
   }
   newRoots.forEach((item, idx) => {
     const row = insertedRoots[idx];
@@ -228,11 +266,11 @@ export async function saveAllOverlayItems(
     const { rows, error: buildErr } = buildInsertPayloads(newChildren, (item) =>
       resolveClipFieldParentRefs(item.config, idMap),
     );
-    if (buildErr) return { success: false, error: buildErr, data: null, idMap: {} };
+    if (buildErr) return breakOff(buildErr);
 
     const { data, error: chErr } = await insertOverlayItemsReturningRows(supabase, rows);
     if (chErr) {
-      return { success: false, error: toActionError(chErr, OVERLAYS_ERROR_SCOPE, "Couldn't save the overlay. Try again?"), data: null, idMap: {} };
+      return breakOff(toActionError(chErr, OVERLAYS_ERROR_SCOPE, "Couldn't save the overlay. Try again?"));
     }
     insertedChildren = data ?? [];
     newChildren.forEach((item, idx) => {
@@ -244,17 +282,14 @@ export async function saveAllOverlayItems(
   // Last, so no item still points at a group being removed. The group list
   // was read before the save; the upsert above only wrote groups being kept,
   // so the stale ones are the same either way.
-  if (groupsFetchErr) {
-    reportError(groupsFetchErr, OVERLAYS_ERROR_SCOPE);
-  } else {
-    const keepGroupIds = new Set(groups.map((g) => g.id));
-    const staleGroupIds = (dbGroups ?? []).map((g) => g.id).filter((id) => !keepGroupIds.has(id));
-    if (staleGroupIds.length > 0) {
-      const { error: groupDelErr } = await deleteOverlayItemGroupsByIds(supabase, sceneId, staleGroupIds);
-      // A leftover empty group is harmless (the editor prunes it on load), so
-      // this doesn't fail a save that has already written every item.
-      if (groupDelErr) reportError(groupDelErr, OVERLAYS_ERROR_SCOPE);
-    }
+  const keepGroupIds = new Set(groups.map((g) => g.id));
+  let leftoverGroups = storedGroups.filter((g) => !keepGroupIds.has(g.id));
+  if (leftoverGroups.length > 0) {
+    const { error: groupDelErr } = await deleteOverlayItemGroupsByIds(supabase, sceneId, leftoverGroups.map((g) => g.id));
+    // A leftover empty group is harmless (the editor prunes it on load), so
+    // this doesn't fail a save that has already written every item.
+    if (groupDelErr) reportError(groupDelErr, OVERLAYS_ERROR_SCOPE);
+    else leftoverGroups = [];
   }
 
   revalidatePath("/dashboard/overlays");
@@ -319,12 +354,15 @@ export async function saveAllOverlayItems(
     // best-effort, so the save still returns success without the fresh data.
     return { success: true, error: null, data: reloaded.data ?? null, idMap: Object.fromEntries(idMap) };
   }
+  const savedScene = sizeRes?.data ?? ownedScene;
   const savedRows = mergeSavedItemRows(dbItems, idsToDelete, writtenRows);
   return {
     success: true,
     error: null,
     data: {
-      ...ownedScene,
+      ...savedScene,
+      updated_at: sceneSavedAt({ scene: savedScene, items: savedRows }),
+      version: sceneVersion({ scene: savedScene, items: savedRows, groups: [...groups, ...leftoverGroups] }),
       items: savedRows.map((row) => overlayItemFromDbRow(row)),
       groups: groups.map(({ id, parent_group_id, label }) => ({ id, scene_id: sceneId, parent_group_id, label })),
     },

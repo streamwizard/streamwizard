@@ -1,122 +1,97 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useOverlayStore } from "@/stores/overlay-editor-store";
 import {
   clearOverlayDraft,
-  isDraftNewerThan,
-  parseOverlayDraft,
-  readOverlayDraftRaw,
+  createOpeningDraftReader,
   writeOverlayDraft,
 } from "@/lib/overlays/overlay-draft";
-import type { OverlaySceneWithItems } from "@repo/ui/components/overlay/types/item";
+import type { EditorScene } from "@/lib/overlays/scene-version";
 
 /** Long enough that a drag writes once, short enough to survive a crash. */
 const DRAFT_WRITE_DEBOUNCE_MS = 1000;
 
-/**
- * What localStorage held when this scene was first opened.
- *
- * Cached because the editor writes drafts of its own while you work: reading
- * live would mean the prompt watched its own output, and `useSyncExternalStore`
- * needs a snapshot that stops changing.
- */
-const openingDraft = new Map<string, string | null>();
-
-function openingDraftSnapshot(sceneId: string): string | null {
-  if (!openingDraft.has(sceneId)) {
-    openingDraft.set(sceneId, readOverlayDraftRaw(sceneId));
-  }
-  return openingDraft.get(sceneId) ?? null;
-}
-
-/** The snapshot is fixed for the session; nothing to subscribe to. */
+/** What was found on opening is fixed until the editor closes; nothing to subscribe to. */
 const subscribeToNothing = () => () => {};
 
 export interface OverlayDraftPrompt {
   open: boolean;
   savedAt: string | null;
+  /** The overlay was saved somewhere else since, and restoring would replace that. */
+  savedElsewhere: boolean;
   onRestore: () => void;
   onDiscard: () => void;
 }
 
 /**
- * Keeps unsaved editor state in localStorage and offers it back after a reload.
+ * Keeps unsaved editor state in localStorage and offers it back when the
+ * overlay is opened again, after a reload or after leaving the editor.
  *
  * The offer is deliberate rather than automatic: restoring silently would
  * resurrect stale work over changes saved from another tab or machine, which is
  * worse than losing the draft.
  */
-export function useOverlayDraft(initialScene: OverlaySceneWithItems): OverlayDraftPrompt {
+export function useOverlayDraft(initialScene: EditorScene): OverlayDraftPrompt {
   const scene = useOverlayStore((state) => state.scene);
   const isDirty = useOverlayStore((state) => state.isDirty);
   const setScene = useOverlayStore((state) => state.setScene);
   const markDirty = useOverlayStore((state) => state.markDirty);
 
   const sceneId = initialScene.id;
-  const serverUpdatedAt = initialScene.updated_at;
+  const [readOpeningDraft] = useState(createOpeningDraftReader);
 
   // localStorage only exists in the browser, so the server render and the first
-  // client render agree on "no draft" and the offer appears once hydrated.
-  const raw = useSyncExternalStore(
+  // client render agree on "nothing read yet" and the offer appears once hydrated.
+  const opening = useSyncExternalStore(
     subscribeToNothing,
-    useCallback(() => openingDraftSnapshot(sceneId), [sceneId]),
+    useCallback(() => readOpeningDraft(initialScene), [readOpeningDraft, initialScene]),
     () => null
   );
+  const offered = opening?.draft ?? null;
 
-  const offered = useMemo(() => {
-    const draft = parseOverlayDraft(raw, sceneId);
-    return draft && isDraftNewerThan(draft, serverUpdatedAt) ? draft : null;
-  }, [raw, sceneId, serverUpdatedAt]);
-
-  const [decided, setDecided] = useState(false);
-  const settled = decided || offered === null;
-
-  // A draft older than the server's copy is stale work; drop it rather than
-  // leave it to be offered on some later visit.
-  useEffect(() => {
-    if (offered !== null || raw === null) return;
-    clearOverlayDraft(sceneId);
-  }, [offered, raw, sceneId]);
+  /** The scene whose offer was answered. */
+  const [decidedFor, setDecidedFor] = useState<string | null>(null);
+  const open = offered !== null && decidedFor !== sceneId;
+  const settled = opening !== null && !open;
 
   useEffect(() => {
     if (!settled || !scene || !isDirty) return;
-    const timer = setTimeout(
-      () => writeOverlayDraft(scene.id, scene.items, scene.groups),
-      DRAFT_WRITE_DEBOUNCE_MS
-    );
+    const timer = setTimeout(() => writeOverlayDraft(scene), DRAFT_WRITE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [settled, scene, isDirty]);
 
-  // A save — or any other return to clean — makes the draft redundant.
+  // A save, or any other return to clean, makes the draft redundant. So does
+  // opening the overlay with a draft that is too old to offer.
   useEffect(() => {
     if (!settled || !scene || isDirty) return;
     clearOverlayDraft(scene.id);
-    openingDraft.set(scene.id, null);
   }, [settled, scene, isDirty]);
 
   const onRestore = useCallback(() => {
     if (offered) {
       setScene({
         ...initialScene,
+        width: offered.width ?? initialScene.width,
+        height: offered.height ?? initialScene.height,
         items: offered.items,
-        groups: Array.isArray(offered.groups) ? offered.groups : [],
+        groups: offered.groups,
       });
       // setScene lands a clean scene; restored work is unsaved by definition.
       markDirty();
     }
-    setDecided(true);
-  }, [offered, initialScene, setScene, markDirty]);
+    setDecidedFor(sceneId);
+  }, [offered, initialScene, sceneId, setScene, markDirty]);
 
   const onDiscard = useCallback(() => {
     clearOverlayDraft(sceneId);
-    openingDraft.set(sceneId, null);
-    setDecided(true);
+    setDecidedFor(sceneId);
   }, [sceneId]);
 
   return {
-    open: !decided && offered !== null,
+    open,
     savedAt: offered?.savedAt ?? null,
+    savedElsewhere: opening?.savedElsewhere ?? false,
     onRestore,
     onDiscard,
   };

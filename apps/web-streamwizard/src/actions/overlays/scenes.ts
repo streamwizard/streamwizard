@@ -30,6 +30,7 @@ import { overlayItemFromDbRow } from "@repo/ui/components/overlay/types/item";
 import { createAdminClient } from "@repo/supabase/next/admin";
 import { tryAuthContext } from "@/lib/auth";
 import { generateSlug, isLegacySlug } from "@repo/supabase/overlay-slug";
+import { sceneSavedAt, sceneVersion } from "@/lib/overlays/scene-version";
 import { revokeWsSockets } from "@/lib/overlays/ws-revoke";
 import { sanitizeGroups } from "@/components/overlays/editor/layers/item-groups";
 import { OVERLAYS_ERROR_SCOPE } from "@/lib/overlays/overlay-items";
@@ -71,8 +72,10 @@ export async function getOverlayScene(id: string) {
   return {
     data: {
       ...scene,
-      items: (items ?? []).map((item) => overlayItemFromDbRow(item)),
-      groups: (groups ?? []).map(({ id, scene_id, parent_group_id, label }) => ({
+      updated_at: sceneSavedAt({ scene, items }),
+      version: sceneVersion({ scene, items, groups }),
+      items: items.map((item) => overlayItemFromDbRow(item)),
+      groups: groups.map(({ id, scene_id, parent_group_id, label }) => ({
         id,
         scene_id,
         parent_group_id,
@@ -141,8 +144,7 @@ export async function updateOverlayScene(formData: {
     return { data: null, error: toActionError(error, OVERLAYS_ERROR_SCOPE, "Couldn't save the overlay. Try again?") };
   }
 
-  // The same action saves the canvas size from the editor; only the two list
-  // toggles are events.
+  // Only the two list toggles are events.
   if (updates.is_favourite !== undefined) {
     await track("overlay_favourite_toggled", { overlay_id: id, favourite: updates.is_favourite }, ctx.user);
   }

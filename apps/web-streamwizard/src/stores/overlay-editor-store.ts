@@ -77,9 +77,9 @@ import type {
 import type {
   OverlayItem,
   OverlayItemGroup,
-  OverlaySceneWithItems,
 } from "@repo/ui/components/overlay/types/item";
 import { asClipDisplayFieldConfig } from "@repo/ui/components/overlay/types/clips";
+import type { EditorScene } from "@/lib/overlays/scene-version";
 
 /**
  * One undo step. The scene's size rides along with the items because changing
@@ -97,8 +97,17 @@ export interface EditorSnapshot {
 /** One shared empty list, so a scene without groups never looks changed to the no-op check. */
 const NO_GROUPS: OverlayItemGroup[] = [];
 
-function sceneGroups(scene: OverlaySceneWithItems): OverlayItemGroup[] {
+function sceneGroups(scene: EditorScene): OverlayItemGroup[] {
   return scene.groups ?? NO_GROUPS;
+}
+
+/**
+ * Whatever the database holds, the editor works on a clean tree: no empty
+ * groups, no dangling or circular references.
+ */
+function withCleanGroups(scene: EditorScene): EditorScene {
+  const { items, groups } = sanitizeGroups(scene.items, sceneGroups(scene));
+  return { ...scene, items, groups };
 }
 
 /**
@@ -107,11 +116,11 @@ function sceneGroups(scene: OverlaySceneWithItems): OverlayItemGroup[] {
  * panel draw it as one row. `override` forces one container's child order.
  */
 function restructure(
-  scene: OverlaySceneWithItems,
+  scene: EditorScene,
   items: OverlayItem[],
   groups: OverlayItemGroup[],
   override?: { containerId: string | null; children: LayerNode[] }
-): OverlaySceneWithItems {
+): EditorScene {
   const kept = pruneEmptyGroups(items, groups);
   const order = normalizeLayerOrder(items, kept, override);
   return { ...scene, items: applyLayerOrder(items, order), groups: kept };
@@ -128,11 +137,16 @@ const CONFIG_DIFF_MAX_DEPTH = 4;
 export type EditorTool = "select" | "hand";
 
 interface OverlayEditorState {
-  scene: OverlaySceneWithItems | null;
+  scene: EditorScene | null;
   selectedItemIds: string[];
   isDirty: boolean;
+  /**
+   * The scene as the save that is under way sent it, or null when there is
+   * none. Editing goes on meanwhile, so `scene` can be ahead of it.
+   */
+  pendingSave: EditorScene | null;
   zoom: number;
-  /** Undo/redo snapshots of scene.items. Cleared on every setScene (save remaps temp ids). */
+  /** Undo/redo snapshots of scene.items. Loading a scene starts an empty one; a save keeps it. */
   history: { past: EditorSnapshot[]; future: EditorSnapshot[] };
   /** Set by the canvas context menu "Rename" — the inspector focuses its Label input, then clears it. */
   renameRequestId: string | null;
@@ -152,10 +166,18 @@ interface OverlayEditorState {
   rulerCursorVisible: boolean;
   setRulerCursorVisible: (visible: boolean) => void;
 
-  setScene: (
-    scene: OverlaySceneWithItems,
-    options?: { idMap?: Record<string, string> }
-  ) => void;
+  /** Loads a scene: clean, with an empty undo stack. The answer to a save of the previous one is ignored. */
+  setScene: (scene: EditorScene) => void;
+  /** Hands out the scene to save, or null when nothing changed or a save is already under way. */
+  startSave: () => EditorScene | null;
+  /**
+   * Takes in the answer to a save. When the scene is still as it was sent, the
+   * stored one takes its place and the editor is clean. Edits made since stay
+   * as they are, unsaved, and only learn the ids their items were stored under.
+   */
+  finishSave: (sent: EditorScene, saved: EditorScene | null, idMap: Record<string, string>) => void;
+  /** Ends a save that didn't go through. `version` is what is stored now, if the save got halfway. */
+  failSave: (sent: EditorScene, version?: string) => void;
   selectItem: (id: string | null) => void;
   toggleSelectItem: (id: string) => void;
   setSelectedItems: (ids: string[]) => void;
@@ -195,7 +217,6 @@ interface OverlayEditorState {
   activeTool: EditorTool;
   setActiveTool: (tool: EditorTool) => void;
   markDirty: () => void;
-  markClean: () => void;
   setRenameRequestId: (id: string | null) => void;
 
   pushHistory: (snapshot?: OverlayItem[]) => void;
@@ -344,6 +365,19 @@ function remapItemConfigRefs(
   return { ...c, parentClipItemId: nextParent };
 }
 
+/** Gives items the ids a save stored them under. Hands back the same list when none of them changed. */
+function remapItems(items: OverlayItem[], idMap: Record<string, string>): OverlayItem[] {
+  let changed = false;
+  const next = items.map((item) => {
+    const id = idMap[item.id] ?? item.id;
+    const config = remapItemConfigRefs(item.config, idMap);
+    if (id === item.id && config === item.config) return item;
+    changed = true;
+    return { ...item, id, config };
+  });
+  return changed ? next : items;
+}
+
 /**
  * Rewrites the undo/redo stack from temp ids to the DB ids a save handed back,
  * so a snapshot taken before the save still describes rows the next save can
@@ -357,15 +391,8 @@ function remapHistory(
   if (Object.keys(idMap).length === 0) return history;
 
   const remapSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => {
-    let changed = false;
-    const next = snapshot.items.map((item) => {
-      const id = idMap[item.id] ?? item.id;
-      const config = remapItemConfigRefs(item.config, idMap);
-      if (id === item.id && config === item.config) return item;
-      changed = true;
-      return { ...item, id, config };
-    });
-    return changed ? { ...snapshot, items: next } : snapshot;
+    const items = remapItems(snapshot.items, idMap);
+    return items === snapshot.items ? snapshot : { ...snapshot, items };
   };
 
   return {
@@ -431,9 +458,9 @@ function recordConfigEdit(
  * an ungrouped item still goes on top, as it always has.
  */
 function duplicateNodes(
-  scene: OverlaySceneWithItems,
+  scene: EditorScene,
   nodes: LayerNode[]
-): { scene: OverlaySceneWithItems; selection: string[] } | null {
+): { scene: EditorScene; selection: string[] } | null {
   const groups = sceneGroups(scene);
   const index = indexGroups(groups);
   const topGroupIds = nodes.filter((n) => n.kind === "group").map((n) => n.id);
@@ -484,6 +511,7 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   scene: null,
   selectedItemIds: [],
   isDirty: false,
+  pendingSave: null,
   zoom: 0.5,
   panX: 0,
   panY: 0,
@@ -532,29 +560,52 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
     set({ rulerCursorVisible: visible });
   },
 
-  setScene: (incoming, options) => {
+  setScene: (incoming) => {
     resetConfigEditCoalescing();
-    // Whatever the database holds, the editor works on a clean tree: no empty
-    // groups, no dangling or circular references.
-    const clean = sanitizeGroups(incoming.items, incoming.groups ?? NO_GROUPS);
-    const scene = { ...incoming, items: clean.items, groups: clean.groups };
-    set((state) => {
-      const surviving = new Set(scene.items.map((i) => i.id));
-      return {
-        scene,
-        isDirty: false,
-        // A save replaces the scene wholesale, so clearing the selection here
-        // would drop the streamer out of the inspector panel they were editing.
-        // Keep what still exists; callers remap temp ids before calling this.
-        selectedItemIds: state.selectedItemIds.filter((id) => surviving.has(id)),
-        // A save hands back the temp-N -> DB id map, so the stack is rewritten
-        // onto the new ids and undo keeps working across that boundary. Loading
-        // a scene passes no map and starts from an empty stack.
-        history: options?.idMap
-          ? remapHistory(state.history, options.idMap)
-          : { past: [], future: [] },
-      };
+    const scene = withCleanGroups(incoming);
+    const ids = new Set(scene.items.map((i) => i.id));
+    set((state) => ({
+      scene,
+      isDirty: false,
+      pendingSave: null,
+      selectedItemIds: state.selectedItemIds.filter((id) => ids.has(id)),
+      history: { past: [], future: [] },
+    }));
+  },
+
+  startSave: () => {
+    const { scene, isDirty, pendingSave } = get();
+    if (!scene || !isDirty || pendingSave) return null;
+    set({ pendingSave: scene });
+    return scene;
+  },
+
+  finishSave: (sent, saved, idMap) => {
+    const { scene: current, pendingSave, selectedItemIds, history } = get();
+    if (!current || pendingSave !== sent) return;
+
+    const untouched = current === sent;
+    // The next edit starts a step of its own instead of joining one from before the save.
+    if (untouched) resetConfigEditCoalescing();
+    const scene =
+      untouched && saved
+        ? withCleanGroups(saved)
+        : { ...current, items: remapItems(current.items, idMap), version: saved?.version ?? current.version };
+    const ids = new Set(scene.items.map((i) => i.id));
+    set({
+      scene,
+      isDirty: !untouched,
+      pendingSave: null,
+      // The streamer stays in the inspector panel they were editing in.
+      selectedItemIds: selectedItemIds.map((id) => idMap[id] ?? id).filter((id) => ids.has(id)),
+      history: remapHistory(history, idMap),
     });
+  },
+
+  failSave: (sent, version) => {
+    const { scene, pendingSave } = get();
+    if (!scene || pendingSave !== sent) return;
+    set({ scene: version ? { ...scene, version } : scene, pendingSave: null });
   },
 
   selectItem: (id) => set({ selectedItemIds: id === null ? [] : [id] }),
@@ -675,8 +726,6 @@ export const useOverlayStore = create<OverlayEditorState>((set, get) => ({
   setActiveTool: (tool) => set({ activeTool: tool }),
 
   markDirty: () => set({ isDirty: true }),
-
-  markClean: () => set({ isDirty: false }),
 
   setRenameRequestId: (id) => set({ renameRequestId: id }),
 

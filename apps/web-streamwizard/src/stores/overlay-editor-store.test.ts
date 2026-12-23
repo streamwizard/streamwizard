@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { useOverlayStore } from "./overlay-editor-store";
-import type { OverlayItem, OverlaySceneWithItems } from "@repo/ui/components/overlay/types/item";
+import type { EditorScene } from "@/lib/overlays/scene-version";
+import type { OverlayItem } from "@repo/ui/components/overlay/types/item";
 import { resolveAnchoredPosition } from "@repo/ui/overlay";
 
 function makeItem(id: string, config: Record<string, unknown>): OverlayItem {
@@ -32,7 +33,7 @@ function makeItem(id: string, config: Record<string, unknown>): OverlayItem {
   };
 }
 
-function makeScene(items: OverlayItem[]): OverlaySceneWithItems {
+function makeScene(items: OverlayItem[]): EditorScene {
   return {
     id: "scene-1",
     user_id: "user-1",
@@ -44,6 +45,7 @@ function makeScene(items: OverlayItem[]): OverlaySceneWithItems {
     is_active: true,
     created_at: "2026-09-01T00:00:00.000Z",
     updated_at: "2026-09-01T00:00:00.000Z",
+    version: "v1",
     items,
   };
 }
@@ -116,51 +118,12 @@ test("two items written in one tick stay one step", async () => {
   expect(useOverlayStore.getState().history.past).toHaveLength(1);
 });
 
-test("setScene without an id map starts a fresh history", () => {
+test("loading a scene starts a fresh history", () => {
   useOverlayStore.getState().updateItem("a", { config: { title: "two", color: "#fff" } as never });
   expect(useOverlayStore.getState().history.past).toHaveLength(1);
 
   useOverlayStore.getState().setScene(makeScene([makeItem("a", { title: "two" })]));
   expect(useOverlayStore.getState().history.past).toHaveLength(0);
-});
-
-test("setScene with an id map keeps history and rewrites temp ids", () => {
-  useOverlayStore.getState().setScene(makeScene([makeItem("temp-1", { title: "one" })]));
-  useOverlayStore.setState({
-    history: {
-      past: [{ items: [makeItem("temp-1", { title: "before" })], groups: [], width: 1920, height: 1080 }],
-      future: [],
-    },
-  });
-
-  useOverlayStore
-    .getState()
-    .setScene(makeScene([makeItem("db-1", { title: "one" })]), { idMap: { "temp-1": "db-1" } });
-
-  const past = useOverlayStore.getState().history.past;
-  expect(past).toHaveLength(1);
-  expect(past[0]!.items[0]!.id).toBe("db-1");
-});
-
-test("a clip child's parent ref follows the remap", () => {
-  const child = makeItem("temp-c", { parentClipItemId: "temp-p", fieldKey: "title" });
-  useOverlayStore.getState().setScene(makeScene([]));
-  useOverlayStore.setState({
-    history: {
-      past: [{ items: [makeItem("temp-p", {}), child], groups: [], width: 1920, height: 1080 }],
-      future: [],
-    },
-  });
-
-  useOverlayStore.getState().setScene(makeScene([]), {
-    idMap: { "temp-p": "db-p", "temp-c": "db-c" },
-  });
-
-  const restored = useOverlayStore.getState().history.past[0]!.items;
-  expect(restored[0]!.id).toBe("db-p");
-  expect(
-    (restored[1]!.config as unknown as { parentClipItemId: string }).parentClipItemId
-  ).toBe("db-p");
 });
 
 test("aligning a lone item to the right pins it there", () => {
